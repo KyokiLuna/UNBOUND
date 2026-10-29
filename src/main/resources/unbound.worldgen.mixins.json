@@ -32,6 +32,8 @@
     "EntityGenerationMixin",
     "LivingEntityGenerationMixin",
     "ModifierGenerationMixin",
+    "GenerationDateMixin",
+    "ShiftableStructureGeometryMixin",
     "CanonicalAquiferFactoryMixin",
     "CanonicalAquiferSurfaceMixin",
     "CanonicalOreMixin",

@@ -221,7 +221,7 @@ public class GenerationGameTest implements FabricGameTest {
         run(c, steps);
     }
 
-    private static boolean entitiesReady(ServerWorld world, int x, int z) {
+    static boolean entitiesReady(ServerWorld world, int x, int z) {
         // Refresh the FULL ticket while yielding ticks for the asynchronous entity-load queue.
         world.getChunkManager().getChunkFutureSyncOnMainThread(x, z, net.minecraft.world.chunk.ChunkStatus.FULL, true);
         return GeneratedEntitySnapshot.ready(world, x, z);

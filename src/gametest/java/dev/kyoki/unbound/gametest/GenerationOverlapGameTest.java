@@ -11,6 +11,10 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
 import net.minecraft.block.BlockState;
+import net.minecraft.nbt.NbtCompound;
+import net.minecraft.nbt.NbtElement;
+import net.minecraft.nbt.StringNbtReader;
+import dev.kyoki.unbound.worldgen.GenerationNbtProjection;
 import net.minecraft.registry.entry.RegistryEntry;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.test.GameTest;
@@ -29,6 +33,7 @@ public final class GenerationOverlapGameTest implements FabricGameTest {
     public void genVerticalOverlap(TestContext c) {
         if (skip(c, "genVerticalOverlap", "single", "verify")) return;
         Snapshot[] reference = new Snapshot[1];
+        List<String>[] referenceEntities = new List[1];
         List<Step> steps = new ArrayList<>();
         steps.add(once(() -> {
             ServerWorld world = GenerationGameTest.world(c, GenerationGameTest.A);
@@ -36,6 +41,8 @@ public final class GenerationOverlapGameTest implements FabricGameTest {
             GenerationGameTest.generated(world, CX, CZ);
             reference[0] = capture(world);
         }));
+        steps.add(until(() -> GenerationGameTest.entitiesReady(GenerationGameTest.world(c, GenerationGameTest.A), CX, CZ)));
+        steps.add(once(() -> referenceEntities[0] = GeneratedEntitySnapshot.capture(GenerationGameTest.world(c, GenerationGameTest.A), CX, CZ)));
         for (int sector : new int[]{1, -1}) {
             ServerWorld world = GenerationGameTest.world(c, GenerationGameTest.key(sector > 0 ? "testgenvplus" : "testgenvminus"));
             CompletableFuture<RebaseEngine.Result>[] moved = new CompletableFuture[1];
@@ -66,8 +73,28 @@ public final class GenerationOverlapGameTest implements FabricGameTest {
                         c.assertTrue(chunk.getSectionArray()[i].isEmpty(), "terrain leaked outside the logical vanilla band");
                 }
             }));
+            steps.add(until(() -> GenerationGameTest.entitiesReady(world, CX, CZ)));
+            steps.add(once(() -> {
+                int offset = sector * FrameConstants.Y_SECTOR_BLOCKS;
+                int lo = Math.max(BOTTOM, world.getBottomY() + offset), hi = Math.min(TOP, world.getTopY() + offset);
+                List<String> expected = new ArrayList<>(), actual = new ArrayList<>();
+                for (String value : referenceEntities[0]) {
+                    NbtCompound nbt = parse(value);
+                    double y = nbt.getList("Pos", NbtElement.DOUBLE_TYPE).getDouble(1);
+                    if (y >= lo && y < hi) expected.add(value);
+                }
+                for (String value : GeneratedEntitySnapshot.capture(world, CX, CZ))
+                    actual.add(GenerationNbtProjection.entity(parse(value), offset).asString());
+                expected.sort(String::compareTo); actual.sort(String::compareTo);
+                c.assertTrue(expected.equals(actual), "canonical generated entity NBT differs in slab " + sector + " (" + expected.size() + " vs " + actual.size() + ")");
+            }));
         }
         run(c, steps);
+    }
+
+    private static NbtCompound parse(String value) {
+        try { return StringNbtReader.parse(value); }
+        catch (com.mojang.brigadier.exceptions.CommandSyntaxException e) { throw new IllegalStateException("Serialized generated entity could not be parsed", e); }
     }
 
     private static int index(int x, int y, int z) { return ((y - BOTTOM) * 16 + z) * 16 + x; }

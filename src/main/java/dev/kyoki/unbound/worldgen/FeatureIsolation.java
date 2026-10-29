@@ -42,6 +42,9 @@ public final class FeatureIsolation {
     }
 
     synchronized void remember(ProtoChunk chunk) {
+        var shape = generator.settings().value().generationShapeConfig();
+        if (!context.frame().ySector().equals(java.math.BigInteger.ZERO)
+                || chunk.getBottomY() != shape.minimumY() || chunk.getHeight() != shape.height()) return;
         chunk.setStatus(ChunkStatus.CARVERS);
         source.remember(chunk.getPos().x, chunk.getPos().z, GenerationChunkSnapshot.capture(chunk,
                 world.getRegistryManager().get(net.minecraft.registry.RegistryKeys.BIOME), net.minecraft.structure.StructureContext.from(world)));
@@ -56,7 +59,9 @@ public final class FeatureIsolation {
         IsolatedRegion region = new IsolatedRegion(cx, cz);
         ProtoChunk center = region.raw(cx, cz);
         Heightmap.populateHeightmaps(center, ChunkStatus.FEATURES.getHeightmapTypes());
-        region.writes.call(() -> { generator.runNativeFeatures(context, region, center); return null; });
+        source.context().withPhysicalY(() -> source.context().call(() -> region.writes.call(() -> {
+            generator.runNativeFeatures(source.context(), region, center); return null;
+        })));
         Map<Long, Contribution> results = new HashMap<>();
         for (var entry : region.chunks.entrySet()) {
             ProtoChunk after = entry.getValue();
@@ -72,12 +77,44 @@ public final class FeatureIsolation {
 
     synchronized void finish(Chunk target) {
         if (!finalized.add(target)) return;
+        if (CanonicalLighting.needsProjection(context, target)
+                || target.getBottomY() != generator.settings().value().generationShapeConfig().minimumY()
+                || target.getHeight() != generator.settings().value().generationShapeConfig().height()) {
+            if (!(target instanceof ProtoChunk proto)) throw new IllegalStateException("Source projection must precede FULL");
+            GenerationChunkProjection.apply(world, context, canonical(target.getPos().x, target.getPos().z), proto);
+            return;
+        }
         ChunkPos pos = target.getPos();
         for (int z = pos.z - 1; z <= pos.z + 1; z++) for (int x = pos.x - 1; x <= pos.x + 1; x++) {
             Contribution contribution = recipe(x, z).chunks().get(pos.toLong());
             if (contribution != null) contribution.apply(world, target);
         }
         target.setNeedsSaving(true);
+    }
+
+    /** Complete native source columns, including all neighboring owners, before a physical slab clips their state. */
+    synchronized Map<Long, ProtoChunk> canonicalNeighborhood(int cx, int cz) {
+        Map<Long, ProtoChunk> result = new LinkedHashMap<>();
+        for (int z = cz - 1; z <= cz + 1; z++) for (int x = cx - 1; x <= cx + 1; x++)
+            result.put(ChunkPos.toLong(x, z), canonical(x, z));
+        return result;
+    }
+
+    synchronized List<NbtCompound> population(int cx, int cz) {
+        return CanonicalPopulation.generate(generator, world, source.context(), canonicalNeighborhood(cx, cz), new ChunkPos(cx, cz));
+    }
+
+    private ProtoChunk canonical(int cx, int cz) {
+        return source.context().withPhysicalY(() -> source.context().call(() -> {
+            ProtoChunk target = source.snapshot(cx, cz).instantiate();
+            Heightmap.populateHeightmaps(target, ChunkStatus.FEATURES.getHeightmapTypes());
+            for (int z = cz - 1; z <= cz + 1; z++) for (int x = cx - 1; x <= cx + 1; x++) {
+                Contribution contribution = recipe(x, z).chunks().get(target.getPos().toLong());
+                if (contribution != null) contribution.apply(null, target);
+            }
+            target.setStatus(ChunkStatus.FEATURES);
+            return target;
+        }));
     }
 
     private record Recipe(Map<Long, Contribution> chunks) { }
@@ -145,7 +182,7 @@ public final class FeatureIsolation {
             for (Change change : blocks) {
                 BlockState old = target.setBlockState(change.pos(), change.state(), false);
                 if (old != null && old.hasBlockEntity() && !change.state().hasBlockEntity()) target.removeBlockEntity(change.pos());
-                if (old != null && old != change.state()) world.onBlockChanged(change.pos(), old, change.state());
+                if (world != null && old != null && old != change.state()) world.onBlockChanged(change.pos(), old, change.state());
             }
             for (BlockPos pos : removedBlockEntities) target.removeBlockEntity(pos);
             blockEntities.forEach((pos, nbt) -> target.addPendingBlockEntityNbt(nbt.copy()));
@@ -168,6 +205,10 @@ public final class FeatureIsolation {
             super(FeatureIsolation.this.world, List.of(FeatureIsolation.this.source.structures(x, z)), ChunkStatus.FEATURES, 1);
             centerX = x; centerZ = z;
         }
+        @Override public int getBottomY() { return generator.settings().value().generationShapeConfig().minimumY(); }
+        @Override public int getHeight() { return generator.settings().value().generationShapeConfig().height(); }
+        @Override public net.minecraft.world.LocalDifficulty getLocalDifficulty(BlockPos pos) { return GenerationEnvironment.difficulty(getDifficulty()); }
+        @Override public float getMoonSize() { return GenerationEnvironment.moonSize(); }
         ProtoChunk raw(int x, int z) {
             return chunks.computeIfAbsent(ChunkPos.toLong(x, z), ignored -> {
                 ProtoChunk chunk = source.snapshot(x, z).instantiate();

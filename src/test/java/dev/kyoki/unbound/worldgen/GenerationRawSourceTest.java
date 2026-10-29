@@ -32,7 +32,7 @@ class GenerationRawSourceTest {
         ProtoChunk source = new ProtoChunk(new ChunkPos(3, -5), UpgradeData.NO_UPGRADE_DATA, WorldgenSampling.HEIGHT, biomes, null);
         source.setStatus(ChunkStatus.STRUCTURE_STARTS);
         var structure = lookup.getWrapperOrThrow(RegistryKeys.STRUCTURE).getOrThrow(StructureKeys.DESERT_PYRAMID).value();
-        var piece = new DesertTempleGenerator.Piece(Random.create(1), source.getPos().getStartX(), source.getPos().getStartZ());
+        var piece = new DesertTempleGenerator(Random.create(1), source.getPos().getStartX(), source.getPos().getStartZ());
         int originalX = piece.getBoundingBox().getMinX();
         source.setStructureStart(structure, new StructureStart(structure, source.getPos(), 2, new StructurePiecesList(List.of(piece))));
         var pos = source.getPos().getBlockPos(1, 70, 1);

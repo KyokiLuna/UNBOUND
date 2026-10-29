@@ -159,6 +159,12 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
         return Stratum.VANILLA.physicalBand(context.frame().ySector(), view.getBottomY(), view.getTopY()).isEmpty();
     }
 
+    private boolean sourceProjection(GenerationContext context, HeightLimitView view) {
+        GenerationShapeConfig shape = settings.value().generationShapeConfig();
+        return CanonicalLighting.needsProjection(context, view)
+                || view.getBottomY() != shape.minimumY() || view.getHeight() != shape.height();
+    }
+
     private NoiseConfig createNoise(long seed) {
         return GenerationContext.raw(() -> NoiseConfig.create(settings.value(), noiseParameters, seed));
     }
@@ -221,18 +227,18 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
 
     @Override public CompletableFuture<Chunk> populateNoise(Executor executor, Blender blender, NoiseConfig ignored, StructureAccessor structures, Chunk chunk) {
         GenerationContext context = capture();
-        if (voidStratum(context)) return CompletableFuture.completedFuture(chunk);
+        if (voidStratum(context) || sourceProjection(context, chunk)) return CompletableFuture.completedFuture(chunk);
         return context.call(() -> delegate(context).populateNoise(context.executor(executor), blender, noise(context), structures, chunk));
     }
 
     @Override public void buildSurface(ChunkRegion region, StructureAccessor structures, NoiseConfig ignored, Chunk chunk) {
         GenerationContext context = capture();
-        if (!voidStratum(context)) context.run(() -> delegate(context).buildSurface(region, structures, noise(context), chunk));
+        if (!voidStratum(context) && !sourceProjection(context, chunk)) context.run(() -> delegate(context).buildSurface(region, structures, noise(context), chunk));
     }
 
     @Override public void carve(ChunkRegion region, long seed, NoiseConfig ignored, BiomeAccess biomes, StructureAccessor structures, Chunk chunk, GenerationStep.Carver step) {
         GenerationContext context = capture();
-        if (!voidStratum(context)) {
+        if (!voidStratum(context) && !sourceProjection(context, chunk)) {
             context.run(() -> delegate(context).carve(region, seed, noise(context), biomes, structures, chunk, step));
             if (!GenerationRawSource.active() && chunk instanceof net.minecraft.world.chunk.ProtoChunk proto) isolation(context).remember(proto);
         }
@@ -257,8 +263,8 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
     }
 
     void runNativeFeatures(GenerationContext context, ChunkRegion region, Chunk chunk) {
-        EntityGeneration.run(context, EntityGeneration.Stage.FEATURES, chunk.getPos().x, chunk.getPos().z,
-                () -> super.generateFeatures(region, chunk, requireWorld().getStructureAccessor().forRegion(region)));
+        GenerationRegion.run(region, () -> EntityGeneration.run(context, EntityGeneration.Stage.FEATURES, chunk.getPos().x, chunk.getPos().z,
+                () -> super.generateFeatures(region, chunk, requireWorld().getStructureAccessor().forRegion(region))));
     }
 
     /** Called by the native INITIALIZE_LIGHT hook only after all nine immutable owner recipes exist. */
@@ -267,15 +273,34 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
         if (!voidStratum(context)) context.run(() -> isolation(context).finish(center));
     }
 
+    /** Private complete source columns for the real native light solve; no live neighbor state is read. */
+    public Map<Long, net.minecraft.world.chunk.ProtoChunk> canonicalFeatures(int cx, int cz) {
+        return isolation(capture()).canonicalNeighborhood(cx, cz);
+    }
+
+    void runNativePopulation(GenerationContext context, ChunkRegion region) {
+        GenerationRegion.run(region, () -> EntityGeneration.run(context, EntityGeneration.Stage.POPULATION, region.getCenterPos().x, region.getCenterPos().z,
+                () -> delegate(context).populateEntities(region)));
+    }
+
     @Override public void populateEntities(ChunkRegion region) {
         GenerationContext context = capture();
-        if (!voidStratum(context)) EntityGeneration.run(context, EntityGeneration.Stage.POPULATION, region.getCenterPos().x, region.getCenterPos().z,
-                () -> delegate(context).populateEntities(region));
+        if (voidStratum(context)) return;
+        if (sourceProjection(context, region)) {
+            var center = region.getCenterPos();
+            Chunk target = region.getChunk(center.x, center.z);
+            if (!(target instanceof net.minecraft.world.chunk.ProtoChunk proto)) throw new IllegalStateException("Population projection must precede FULL");
+            for (var entity : isolation(context).population(center.x, center.z)) {
+                var shifted = GenerationNbtProjection.entity(entity, -context.yOffset());
+                double y = shifted.getList("Pos", net.minecraft.nbt.NbtElement.DOUBLE_TYPE).getDouble(1);
+                if (y >= target.getBottomY() && y < target.getTopY()) proto.addEntity(shifted);
+            }
+        } else runNativePopulation(context, region);
     }
 
     @Override public void setStructureStarts(DynamicRegistryManager registries, StructurePlacementCalculator placement, StructureAccessor structures, Chunk chunk, StructureTemplateManager templates) {
         GenerationContext context = capture();
-        if (!voidStratum(context)) context.run(() -> {
+        if (!voidStratum(context) && !sourceProjection(context, chunk)) context.run(() -> {
             StructurePlacementCalculator logical = placements(context);
             super.setStructureStarts(registries, logical, structures, chunk, templates);
         });

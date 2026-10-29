@@ -118,7 +118,7 @@ vanilla band is defined and safe.
 | P4.4 | Biome distribution near vs far: chi-square p > 0.01 against vanilla over 50,000 samples at 0 and 10^12 | `junit-passed BiomeDistributionTest` |
 | P4.5 | Structure density at 10^12 within ±15% of density at origin (villages, temples, mineshafts, strongholds excluded) | `junit-passed StructureDensityTest` |
 | P4.6 | Stronghold rings: ring k > 0 positions match the specified formula without integer overflow, lazily | `junit-passed StrongholdRingTest` |
-| P4.7 | `Stratum` interface; default void stratum; generating above/below the vanilla band at logical Y = ±10^6 yields no exceptions and no lighting artefacts; proven pristine void data elides while edits persist | `gametest-passed verticalStrataDefaultVoid pristineVoidElisionKeepsEdits` |
+| P4.7 | `Stratum` interface; default void stratum; partial slabs preserve generated block/biome/light overlap; generating above/below the vanilla band at logical Y = ±10^6 yields no exceptions and no lighting artefacts; proven pristine void data elides while edits persist | `gametest-passed genVerticalOverlap verticalStrataDefaultVoid pristineVoidElisionKeepsEdits` |
 | P4.8 | Far generation cost ≤ 1.10× near generation cost (median of 200 chunks each) | `python3 scripts/gen_perf.py` |
 
 **Out of scope:** new biomes, new structures, content.

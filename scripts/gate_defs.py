@@ -73,7 +73,7 @@ PHASES = {
         ("P4.4", "Biome distribution near vs far", f"{C} junit-passed BiomeDistributionTest"),
         ("P4.5", "Structure density near vs far", f"{C} junit-passed StructureDensityTest"),
         ("P4.6", "Stronghold rings", f"{C} junit-passed StrongholdRingTest"),
-        ("P4.7", "Vertical strata default void", f"{C} gametest-passed verticalStrataDefaultVoid pristineVoidElisionKeepsEdits"),
+        ("P4.7", "Vertical strata default void", f"{C} gametest-passed genVerticalOverlap verticalStrataDefaultVoid pristineVoidElisionKeepsEdits"),
         ("P4.8", "Far generation cost <= 1.10x near", "python3 scripts/gen_perf.py"),
     ],
     5: [

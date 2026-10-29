@@ -1,0 +1,241 @@
+package dev.kyoki.unbound.gametest;
+
+import static dev.kyoki.unbound.gametest.RebaseHarness.*;
+
+import dev.kyoki.unbound.frame.FrameState;
+import dev.kyoki.unbound.frame.RebaseEngine;
+import dev.kyoki.unbound.spatial.SimulationOrigin;
+import dev.kyoki.unbound.spatial.FrameConstants;
+import dev.kyoki.unbound.state.PositionShifter;
+import java.math.BigInteger;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
+import net.minecraft.nbt.NbtCompound;
+import net.minecraft.registry.RegistryKey;
+import net.minecraft.registry.RegistryKeys;
+import net.minecraft.server.world.ServerWorld;
+import net.minecraft.test.GameTest;
+import net.minecraft.test.TestContext;
+import net.minecraft.util.Identifier;
+import net.minecraft.world.ChunkSerializer;
+import net.minecraft.world.World;
+import net.minecraft.world.chunk.WorldChunk;
+
+/** Real registered generators, real FULL chunks; never compare a previously saved copy to itself. */
+public class GenerationGameTest implements FabricGameTest {
+    static final RegistryKey<World> A = key("testgena"), B = key("testgenb");
+    static final List<RegistryKey<World>> MAGNITUDES = List.of(key("testgenmag0"), key("testgenmag1"), key("testgenmag2"));
+    static RegistryKey<World> key(String name) { return RegistryKey.of(RegistryKeys.WORLD, new Identifier("unbound", name)); }
+    static ServerWorld world(TestContext c, RegistryKey<World> key) {
+        ServerWorld world = c.getWorld().getServer().getWorld(key);
+        c.assertTrue(world != null, "missing generation test dimension " + key.getValue());
+        return world;
+    }
+
+    /** Ignore only wall-clock simulation metadata; keep blocks, biomes, light, BEs, ticks, heightmaps and structures. */
+    static NbtCompound generated(ServerWorld world, int cx, int cz) {
+        // FULL is earlier than makeChunkTickable's post-processing (vanilla ThreadedAnvilChunkStorage:653-658).
+        // Put both snapshots at the same lifecycle point; execute the queue instead of deleting it from the evidence.
+        for (int z = cz - 1; z <= cz + 1; z++) for (int x = cx - 1; x <= cx + 1; x++) world.getChunk(x, z);
+        WorldChunk chunk = world.getChunk(cx, cz);
+        chunk.runPostProcessing();
+        world.disableTickSchedulers(chunk);
+        NbtCompound nbt = ChunkSerializer.serialize(world, chunk);
+        PositionShifter.shiftChunk(nbt, Math.multiplyExact(-cx, 16), Math.multiplyExact(-cz, 16));
+        nbt.remove("LastUpdate");
+        nbt.remove("InhabitedTime");
+        return nbt;
+    }
+
+    static void compare(TestContext c, NbtCompound a, NbtCompound b, String at) {
+        List<String> different = new ArrayList<>();
+        for (String key : a.getKeys()) if (!java.util.Objects.equals(a.get(key), b.get(key))) different.add(key);
+        for (String key : b.getKeys()) if (!a.contains(key)) different.add(key);
+        if (!different.isEmpty()) {
+            try {
+                java.nio.file.Path dir = java.nio.file.Path.of("generation-diffs", Integer.toUnsignedString(at.hashCode()));
+                java.nio.file.Files.createDirectories(dir);
+                java.nio.file.Files.writeString(dir.resolve("a.snbt"), a.toString());
+                java.nio.file.Files.writeString(dir.resolve("b.snbt"), b.toString());
+            } catch (java.io.IOException e) { throw new java.io.UncheckedIOException(e); }
+        }
+        c.assertTrue(different.isEmpty(), at + ": generated NBT differs in " + different);
+    }
+
+    @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, tickLimit = 2000000)
+    public void genFrameSmoke(TestContext c) {
+        if (skip(c, "genFrameSmoke", "single", "verify")) return;
+        ServerWorld a = world(c, A), b = world(c, B);
+        NbtCompound[] initial = new NbtCompound[1];
+        NbtCompound[] translated = new NbtCompound[1];
+        List<String>[] entities = new List[1];
+        CompletableFuture<RebaseEngine.Result>[] move = new CompletableFuture[1];
+        run(c, List.of(
+                once(() -> { calm(a.getServer()); initial[0] = generated(a, 13, 17); }),
+                until(() -> entitiesReady(a, 13, 17)),
+                once(() -> { entities[0] = GeneratedEntitySnapshot.capture(a, 13, 17); move[0] = engine(b).request(b, 1, -1, 0); }),
+                until(() -> move[0].isDone()),
+                once(() -> {
+                    c.assertTrue(move[0].join().ok(), "frame shift failed: " + move[0].join().message());
+                    translated[0] = generated(b, 13 - FrameConstants.SECTOR_CHUNKS, 17 + FrameConstants.SECTOR_CHUNKS);
+                }),
+                until(() -> entitiesReady(b, 13 - FrameConstants.SECTOR_CHUNKS, 17 + FrameConstants.SECTOR_CHUNKS)),
+                once(() -> {
+                    compare(c, initial[0], translated[0], "one fresh FULL chunk in two frames");
+                    compareEntities(c, entities[0], GeneratedEntitySnapshot.capture(b, 13 - FrameConstants.SECTOR_CHUNKS, 17 + FrameConstants.SECTOR_CHUNKS), "one fresh FULL chunk in two frames");
+                })));
+    }
+
+    @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, tickLimit = 2000000)
+    public void genFeatureProbe(TestContext c) {
+        if (skip(c, "genFeatureProbe", "single", "verify")) return;
+        ServerWorld a = world(c, A), b = world(c, B);
+        int x = 1012, z = 1015, bx = x - FrameConstants.SECTOR_CHUNKS, bz = z + FrameConstants.SECTOR_CHUNKS;
+        NbtCompound[] chunks = new NbtCompound[2];
+        CompletableFuture<RebaseEngine.Result>[] move = new CompletableFuture[1];
+        run(c, List.of(
+                once(() -> { calm(a.getServer()); GenerationStageProbe.arm(a, x, z, b, bx, bz); move[0] = engine(b).request(b, 1, -1, 0); }),
+                until(() -> move[0].isDone()),
+                once(() -> {
+                    c.assertTrue(move[0].join().ok(), "probe frame transaction failed");
+                    chunks[0] = generated(a, x, z); chunks[1] = generated(b, bx, bz);
+                }),
+                until(() -> entitiesReady(a, x, z) && entitiesReady(b, bx, bz)),
+                once(() -> {
+                    GenerationStageProbe.stop();
+                    compare(c, chunks[0], chunks[1], "feature probe");
+                    compareEntities(c, GeneratedEntitySnapshot.capture(a, x, z), GeneratedEntitySnapshot.capture(b, bx, bz), "feature probe");
+                })));
+    }
+
+    @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, tickLimit = 2000000)
+    public void genMagnitudes(TestContext c) {
+        if (skip(c, "genMagnitudes", "single", "verify")) return;
+        List<Step> steps = new ArrayList<>();
+        for (int power : new int[]{0, 6, 9, 12, 30}) for (int sign : power == 0 ? new int[]{1} : new int[]{-1, 1}) {
+            BigInteger coordinate = (power == 0 ? BigInteger.ZERO : BigInteger.TEN.pow(power)).multiply(BigInteger.valueOf(sign));
+            BigInteger sector = coordinate.divide(BigInteger.valueOf(FrameConstants.SECTOR_BLOCKS));
+            int local = coordinate.subtract(sector.multiply(BigInteger.valueOf(FrameConstants.SECTOR_BLOCKS))).intValueExact();
+            NbtCompound[] first = new NbtCompound[1];
+            List<String>[] initialEntities = new List[1];
+            for (int run = 0; run < 3; run++) {
+                int iteration = run;
+                // Independent dimension stores guarantee each run GENERATES the chunk, rather than reading run 0 from the pager.
+                ServerWorld world = world(c, MAGNITUDES.get(run));
+                BigInteger offset = BigInteger.valueOf(run);
+                FrameState target = new FrameState(new SimulationOrigin(state(world).space(), sector.add(offset), sector.subtract(offset)), BigInteger.ZERO);
+                CompletableFuture<RebaseEngine.Result>[] moved = new CompletableFuture[1];
+                int cx = Math.floorDiv(local, 16) - run * FrameConstants.SECTOR_CHUNKS;
+                int cz = Math.floorDiv(local, 16) + run * FrameConstants.SECTOR_CHUNKS;
+                steps.add(once(() -> moved[0] = engine(world).requestUnoccupied(world, target)));
+                steps.add(until(() -> moved[0].isDone()));
+                steps.add(once(() -> {
+                    c.assertTrue(moved[0].join().ok(), "magnitude frame shift: " + moved[0].join().message());
+                    NbtCompound sample = generated(world, cx, cz);
+                    if (iteration == 0) first[0] = sample;
+                    else compare(c, first[0], sample, "10^" + power + " sign " + sign + " run " + iteration);
+                }));
+                steps.add(until(() -> entitiesReady(world, cx, cz)));
+                steps.add(once(() -> {
+                    List<String> sample = GeneratedEntitySnapshot.capture(world, cx, cz);
+                    if (iteration == 0) initialEntities[0] = sample;
+                    else compareEntities(c, initialEntities[0], sample, "entities at 10^" + power + " sign " + sign + " run " + iteration);
+                }));
+            }
+        }
+        run(c, steps);
+    }
+
+    @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, tickLimit = 2000000)
+    public void genFrameIndependent(TestContext c) {
+        if (skip(c, "genFrameIndependent", "single", "verify")) return;
+        ServerWorld a = world(c, A), b = world(c, B);
+        CompletableFuture<RebaseEngine.Result>[] moved = new CompletableFuture[1];
+        int[] permutation = java.util.stream.IntStream.range(0, 1024).toArray();
+        java.util.Random random = new java.util.Random(20261029);
+        for (int i = permutation.length - 1; i > 0; i--) {
+            int j = random.nextInt(i + 1), n = permutation[i]; permutation[i] = permutation[j]; permutation[j] = n;
+        }
+        int[] count = {0};
+        boolean[] prepared = {false};
+        run(c, List.of(
+                once(() -> { calm(a.getServer()); moved[0] = engine(b).request(b, 1, -1, 0); }),
+                until(() -> moved[0].isDone()),
+                once(() -> c.assertTrue(moved[0].join().ok(), "frame selection failed: " + moved[0].join().message())),
+                () -> {
+                    if (count[0] == 1000) return true;
+                    int sample = permutation[count[0]], x = 1000 + sample % 32, z = 1000 + sample / 32;
+                    int bx = x - FrameConstants.SECTOR_CHUNKS, bz = z + FrameConstants.SECTOR_CHUNKS;
+                    if (!prepared[0]) {
+                        compare(c, generated(a, x, z), generated(b, bx, bz), "frame sample " + count[0]);
+                        prepared[0] = true;
+                        return false;
+                    }
+                    if (!entitiesReady(a, x, z) || !entitiesReady(b, bx, bz)) return false;
+                    compareEntities(c, GeneratedEntitySnapshot.capture(a, x, z), GeneratedEntitySnapshot.capture(b, bx, bz), "frame entities " + count[0]);
+                    prepared[0] = false;
+                    count[0]++;
+                    if (count[0] % 50 == 0) dev.kyoki.unbound.Unbound.LOGGER.info("P4.1 generated {} / 1000 chunk pairs", count[0]);
+                    return false; // One pair per tick lets vanilla retire old working-set tickets.
+                }));
+    }
+
+    @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, tickLimit = 2000000)
+    public void genBorderOverlap(TestContext c) {
+        if (skip(c, "genBorderOverlap", "single", "verify")) return;
+        ServerWorld a = world(c, key("testgenbordera")), b = world(c, key("testgenborderb"));
+        int side = dev.kyoki.unbound.spatial.GenerationAtlas.TILE_BLOCKS;
+        BigInteger sectors = BigInteger.valueOf(side / FrameConstants.SECTOR_BLOCKS);
+        BigInteger[] tiles = {BigInteger.ZERO, BigInteger.ONE.negate(), BigInteger.TEN.pow(12).divide(BigInteger.valueOf(side)),
+                BigInteger.TEN.pow(30).negate().divide(BigInteger.valueOf(side))};
+        List<Step> steps = new ArrayList<>();
+        for (int chart = 0; chart < tiles.length; chart++) {
+            boolean corner = chart == 3, xBoundary = chart != 1;
+            BigInteger tx = tiles[chart], tz = tiles[chart].negate();
+            FrameState right = new FrameState(new SimulationOrigin(state(b).space(), tx.multiply(sectors), tz.multiply(sectors)), BigInteger.ZERO);
+            FrameState left = new FrameState(new SimulationOrigin(state(a).space(),
+                    tx.subtract(xBoundary ? BigInteger.ONE : BigInteger.ZERO).multiply(sectors),
+                    tz.subtract(!xBoundary || corner ? BigInteger.ONE : BigInteger.ZERO).multiply(sectors)), BigInteger.ZERO);
+            CompletableFuture<RebaseEngine.Result>[] move = new CompletableFuture[2];
+            steps.add(once(() -> { calm(a.getServer()); move[0] = engine(a).requestUnoccupied(a, left); move[1] = engine(b).requestUnoccupied(b, right); }));
+            steps.add(until(() -> move[0].isDone() && move[1].isDone()));
+            steps.add(once(() -> c.assertTrue(move[0].join().ok() && move[1].join().ok(), "border working-set transaction failed")));
+            int[][] columns = corner ? new int[][]{{-1, -1}, {-1, 0}, {0, -1}, {0, 0}}
+                    : xBoundary ? new int[][]{{-1, 2048}, {0, 2048}} : new int[][]{{2048, -1}, {2048, 0}};
+            for (int[] column : columns) {
+                int bx = column[0], bz = column[1];
+                int ax = bx + (xBoundary ? side / 16 : 0), az = bz + (!xBoundary || corner ? side / 16 : 0);
+                String at = "server border chart " + chart + " chunk " + bx + "," + bz;
+                NbtCompound[] data = new NbtCompound[2];
+                steps.add(once(() -> { data[0] = generated(a, ax, az); data[1] = generated(b, bx, bz); }));
+                steps.add(until(() -> entitiesReady(a, ax, az) && entitiesReady(b, bx, bz)));
+                steps.add(once(() -> {
+                    compare(c, data[0], data[1], at);
+                    compareEntities(c, GeneratedEntitySnapshot.capture(a, ax, az), GeneratedEntitySnapshot.capture(b, bx, bz), at);
+                    dev.kyoki.unbound.Unbound.LOGGER.info("P4.3 generated overlap matched: {}", at);
+                }));
+            }
+        }
+        run(c, steps);
+    }
+
+    private static boolean entitiesReady(ServerWorld world, int x, int z) {
+        // Refresh the FULL ticket while yielding ticks for the asynchronous entity-load queue.
+        world.getChunkManager().getChunkFutureSyncOnMainThread(x, z, net.minecraft.world.chunk.ChunkStatus.FULL, true);
+        return GeneratedEntitySnapshot.ready(world, x, z);
+    }
+
+    private static void compareEntities(TestContext c, List<String> a, List<String> b, String at) {
+        if (!a.equals(b)) {
+            try {
+                var dir = java.nio.file.Path.of("generation-diffs", Integer.toUnsignedString(at.hashCode()));
+                java.nio.file.Files.createDirectories(dir);
+                java.nio.file.Files.write(dir.resolve("entities-a.snbt"), a);
+                java.nio.file.Files.write(dir.resolve("entities-b.snbt"), b);
+            } catch (java.io.IOException e) { throw new java.io.UncheckedIOException(e); }
+        }
+        c.assertTrue(a.equals(b), at + ": generated entities differ (" + a.size() + " vs " + b.size() + "; raw NBT retained in generation-diffs)");
+    }
+}

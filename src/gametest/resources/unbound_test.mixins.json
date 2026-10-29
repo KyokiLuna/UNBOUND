@@ -3,6 +3,12 @@
   "minVersion": "0.8",
   "package": "dev.kyoki.unbound.gametest.mixin",
   "compatibilityLevel": "JAVA_17",
-  "mixins": ["SaveLoadingMixin", "GeneratorOptionsMixin"],
-  "injectors": { "defaultRequire": 1 }
+  "mixins": [
+    "SaveLoadingMixin",
+    "GeneratorOptionsMixin",
+    "GenerationProbeMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
 }

@@ -143,25 +143,56 @@ public final class RebaseEngine {
             }
             RebaseJournal journal = new RebaseJournal(UUID.randomUUID().toString(), from, to, returns, forcedFrom, forcedTo);
             Job job = new Job(world, dir, frame, journal, dx, dz, dy);
-            jobs.put(world.getRegistryKey(), job);
-            Unbound.LOGGER.info("UNBOUND rebase {} of {} started: sectors ({}, {}), slabs {}, {} player(s), {} forced chunk(s)", journal.id(), world.getRegistryKey().getValue(),
-                    sectorsX, sectorsZ, slabs, returns.size(), forcedFrom.size());
-            try {
-                journal.write(dir);
-                FaultInjector.boundary("journal-written");
-                park(job, limbo);
-                job.reached = Step.PARKED;
-                FaultInjector.boundary("players-parked");
-                for (long l : forcedFrom) world.setChunkForced(ChunkPos.getPackedX(l), ChunkPos.getPackedZ(l), false);
-                FaultInjector.boundary("forced-cleared");
-            } catch (Throwable t) {
-                recoverInPlace(job, t);
-            }
-            return job.done;
+            return start(job, limbo);
         } catch (RuntimeException e) {
             Unbound.LOGGER.error("UNBOUND: could not start a rebase", e);
             return fail(none, "could not start: " + e);
         }
+    }
+
+    /**
+     * Select another logical working set when no player or forced ticket needs translating.
+     * Existing chunks/entities still unload and flush under the OLD frame, through the normal journal transaction.
+     * This is not a displacement of an occupied working set: no logical axis is narrowed into a physical delta.
+     */
+    public CompletableFuture<Result> requestUnoccupied(ServerWorld world, FrameState destination) {
+        FrameState from = null;
+        try {
+            if (!isUnbound(world.getRegistryKey())) return fail(null, "not an UNBOUND dimension");
+            if (jobs.containsKey(world.getRegistryKey())) return fail(null, "a rebase is already running");
+            if (!world.getPlayers().isEmpty() || !world.getForcedChunks().isEmpty())
+                return fail(null, "remote window selection requires no players or forced chunks");
+            ServerWorld limbo = server.getWorld(LIMBO);
+            if (limbo == null) return fail(null, "the limbo dimension is missing");
+            Path dir = dimensionDir(server, world.getRegistryKey());
+            LiveFrame frame = FrameRegistry.existing(dir);
+            if (frame == null) return fail(null, "no frame is open");
+            from = frame.state();
+            if (!from.space().equals(destination.space())) return fail(from, "remote window belongs to another dimension");
+            if (from.equals(destination)) return CompletableFuture.completedFuture(new Result(true, "already selected", from, from));
+            RebaseJournal journal = new RebaseJournal(UUID.randomUUID().toString(), from, destination, List.of(), List.of(), List.of());
+            return start(new Job(world, dir, frame, journal, 0, 0, 0), limbo);
+        } catch (RuntimeException e) {
+            return fail(from, "could not select remote window: " + e);
+        }
+    }
+
+    private CompletableFuture<Result> start(Job job, ServerWorld limbo) {
+        jobs.put(job.world.getRegistryKey(), job);
+        Unbound.LOGGER.info("UNBOUND rebase {} of {} started: {} -> {}, {} player(s), {} forced chunk(s)", job.journal.id(),
+                job.world.getRegistryKey().getValue(), job.journal.from(), job.journal.to(), job.journal.players().size(), job.journal.forcedFrom().size());
+        try {
+            job.journal.write(job.dir);
+            FaultInjector.boundary("journal-written");
+            park(job, limbo);
+            job.reached = Step.PARKED;
+            FaultInjector.boundary("players-parked");
+            for (long l : job.journal.forcedFrom()) job.world.setChunkForced(ChunkPos.getPackedX(l), ChunkPos.getPackedZ(l), false);
+            FaultInjector.boundary("forced-cleared");
+        } catch (Throwable t) {
+            recoverInPlace(job, t);
+        }
+        return job.done;
     }
 
     private static long chunkLong(int x, int z) { return ChunkPos.toLong(x, z); }

@@ -1,0 +1,68 @@
+package dev.kyoki.unbound.worldgen.mixin;
+
+import dev.kyoki.unbound.worldgen.GenerationOrdering;
+import dev.kyoki.unbound.worldgen.GenerationContext;
+import dev.kyoki.unbound.worldgen.LogicalChunkGenerator;
+import dev.kyoki.unbound.worldgen.LogicalTickScheduler;
+import net.minecraft.block.Block;
+import net.minecraft.fluid.Fluid;
+import net.minecraft.registry.Registries;
+import net.minecraft.server.world.ServerWorld;
+import net.minecraft.util.math.ChunkPos;
+import net.minecraft.world.World;
+import net.minecraft.world.chunk.ChunkSection;
+import net.minecraft.world.chunk.ProtoChunk;
+import net.minecraft.world.chunk.UpgradeData;
+import net.minecraft.world.chunk.WorldChunk;
+import net.minecraft.world.gen.chunk.BlendingData;
+import net.minecraft.world.tick.ChunkTickScheduler;
+import org.spongepowered.asm.mixin.Final;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+@Mixin(WorldChunk.class)
+public abstract class GenerationOrderMixin {
+    @Shadow @Final private ChunkTickScheduler<Block> blockTickScheduler;
+    @Shadow @Final private ChunkTickScheduler<Fluid> fluidTickScheduler;
+    @Unique private boolean unbound$fresh;
+    @Unique private boolean unbound$logical;
+    @Unique private LogicalChunkGenerator unbound$generator;
+
+    @Inject(method = "<init>(Lnet/minecraft/world/World;Lnet/minecraft/util/math/ChunkPos;Lnet/minecraft/world/chunk/UpgradeData;Lnet/minecraft/world/tick/ChunkTickScheduler;Lnet/minecraft/world/tick/ChunkTickScheduler;J[Lnet/minecraft/world/chunk/ChunkSection;Lnet/minecraft/world/chunk/WorldChunk$EntityLoader;Lnet/minecraft/world/gen/chunk/BlendingData;)V", at = @At("TAIL"))
+    private void unbound$markLogical(World world, ChunkPos pos, UpgradeData upgrade, ChunkTickScheduler<Block> blocks, ChunkTickScheduler<Fluid> fluids,
+            long inhabited, ChunkSection[] sections, WorldChunk.EntityLoader loader, BlendingData blending, CallbackInfo ci) {
+        unbound$logical = world instanceof ServerWorld server && server.getChunkManager() != null
+                && server.getChunkManager().getChunkGenerator() instanceof LogicalChunkGenerator;
+        if (unbound$logical) {
+            unbound$generator = (LogicalChunkGenerator)((ServerWorld)world).getChunkManager().getChunkGenerator();
+            ((LogicalTickScheduler<Block>)blocks).unbound$logical();
+            ((LogicalTickScheduler<Fluid>)fluids).unbound$logical();
+        }
+    }
+
+    @Inject(method = "<init>(Lnet/minecraft/server/world/ServerWorld;Lnet/minecraft/world/chunk/ProtoChunk;Lnet/minecraft/world/chunk/WorldChunk$EntityLoader;)V", at = @At("TAIL"))
+    private void unbound$normalizeInitialTicks(ServerWorld world, ProtoChunk proto, WorldChunk.EntityLoader loader, CallbackInfo ci) {
+        if (!unbound$logical) return;
+        unbound$fresh = true;
+        ((LogicalTickScheduler<Block>)blockTickScheduler).unbound$normalizeFresh(block -> Registries.BLOCK.getId(block).toString());
+        ((LogicalTickScheduler<Fluid>)fluidTickScheduler).unbound$normalizeFresh(fluid -> Registries.FLUID.getId(fluid).toString());
+    }
+
+    @Inject(method = "runPostProcessing", at = @At("HEAD"), cancellable = true)
+    private void unbound$orderInitialUpdates(CallbackInfo ci) {
+        GenerationContext active = GenerationContext.current();
+        if (unbound$fresh && (active == null || active.generator() != unbound$generator)) {
+            unbound$generator.capture().run(() -> ((WorldChunk)(Object)this).runPostProcessing());
+            ci.cancel();
+            return;
+        }
+        if (unbound$fresh) GenerationOrdering.postProcessing(((WorldChunk)(Object)this).getPostProcessingLists());
+    }
+
+    @Inject(method = "runPostProcessing", at = @At("TAIL"))
+    private void unbound$initialized(CallbackInfo ci) { unbound$fresh = false; }
+}

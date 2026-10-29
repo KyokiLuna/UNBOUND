@@ -8,6 +8,7 @@ import dev.kyoki.unbound.frame.RebaseEngine;
 import dev.kyoki.unbound.spatial.FrameConstants;
 import dev.kyoki.unbound.spatial.GenerationAtlas;
 import dev.kyoki.unbound.spatial.SpaceId;
+import dev.kyoki.unbound.pager.mc.PristineVoidChunk;
 import java.math.BigInteger;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -90,6 +91,8 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
         if (this.world != null && this.world != world) throw new IllegalStateException("Generator shared by different live worlds");
         this.world = world;
         initializeSampling(world.getRegistryManager().getWrapperOrThrow(RegistryKeys.NOISE_PARAMETERS), world.getSeed());
+        PristineVoidChunk.registerGenerator(FrameRegistry.existing(RebaseEngine.dimensionDir(world.getServer(), world.getRegistryKey())),
+                WORLDGEN_VERSION, world.getBottomY(), world.getTopY());
     }
 
     /** The live generator and the statistical checks use the same registry-backed sampling kernel. */
@@ -213,12 +216,14 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
 
     @Override public void generateFeatures(StructureWorldAccess access, Chunk chunk, StructureAccessor structures) {
         GenerationContext context = capture();
-        if (!voidStratum(context)) context.run(() -> super.generateFeatures(access, chunk, structures));
+        if (!voidStratum(context)) EntityGeneration.run(context, EntityGeneration.Stage.FEATURES, chunk.getPos().x, chunk.getPos().z,
+                () -> super.generateFeatures(access, chunk, structures));
     }
 
     @Override public void populateEntities(ChunkRegion region) {
         GenerationContext context = capture();
-        if (!voidStratum(context)) context.run(() -> vanilla.populateEntities(region));
+        if (!voidStratum(context)) EntityGeneration.run(context, EntityGeneration.Stage.POPULATION, region.getCenterPos().x, region.getCenterPos().z,
+                () -> vanilla.populateEntities(region));
     }
 
     @Override public void setStructureStarts(DynamicRegistryManager registries, StructurePlacementCalculator placement, StructureAccessor structures, Chunk chunk, StructureTemplateManager templates) {

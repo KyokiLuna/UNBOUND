@@ -26,7 +26,7 @@ import net.minecraft.util.math.ChunkPos;
  */
 public final class UnboundStorage implements AutoCloseable {
     /** Bumped when worldgen output changes; stamped on every stored chunk (Pager worldgen-version policy). */
-    public static final int WORLDGEN_VERSION = 1;
+    public static final int WORLDGEN_VERSION = dev.kyoki.unbound.worldgen.LogicalChunkGenerator.WORLDGEN_VERSION;
 
     private final SpaceId space;
     private final Pager pager;
@@ -98,9 +98,19 @@ public final class UnboundStorage implements AutoCloseable {
             }
             return;
         }
-        if (nbt == null) { pager.erase(key(pos)); return; }
+        var captured = frame.state();
+        var key = captured.chunkKey(pos.x, pos.z);
+        if (nbt == null) { pager.erase(key); return; }
+        var generator = PristineVoidChunk.generator(frame);
+        if (PristineVoidChunk.canElide(kind, nbt, captured, WORLDGEN_VERSION, generator)) {
+            var previous = pager.peek(key);
+            if (previous.isEmpty() || previous.get().worldgenVersion() == WORLDGEN_VERSION) {
+                pager.erase(key); // A revert must remove an older edited payload, not merely skip the new write.
+                return;
+            }
+        }
         StorageTranslation.stamp(nbt, pos.x, pos.z);
-        pager.store(key(pos), NbtPayload.encode(nbt));
+        pager.store(key, NbtPayload.encode(nbt));
     }
 
     public void sync() { pager.flush(); }

@@ -23,6 +23,7 @@ class GenerationStructureGeometryTest {
     private static WorldAccess slopedWorld() {
         return (WorldAccess) Proxy.newProxyInstance(WorldAccess.class.getClassLoader(), new Class<?>[]{WorldAccess.class},
                 (proxy, method, args) -> {
+                    if (method.getName().equals("getTopY") && (args == null || args.length == 0)) return 320;
                     if (method.getName().equals("getTopPosition")) {
                         BlockPos pos = (BlockPos)args[1];
                         return pos.withY(pos.getX() < 16 ? 40 : 80);

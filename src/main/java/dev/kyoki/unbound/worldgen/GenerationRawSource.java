@@ -1,0 +1,279 @@
+package dev.kyoki.unbound.worldgen;
+
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.AbstractExecutorService;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
+import net.minecraft.block.BlockState;
+import net.minecraft.entity.Entity;
+import net.minecraft.nbt.NbtCompound;
+import net.minecraft.nbt.NbtList;
+import net.minecraft.registry.Registry;
+import net.minecraft.registry.RegistryKeys;
+import net.minecraft.registry.entry.RegistryEntry;
+import net.minecraft.server.world.ServerWorld;
+import net.minecraft.structure.StructureContext;
+import net.minecraft.structure.StructurePiecesList;
+import net.minecraft.structure.StructureStart;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.ChunkPos;
+import net.minecraft.world.ChunkRegion;
+import net.minecraft.world.HeightLimitView;
+import net.minecraft.world.biome.Biome;
+import net.minecraft.world.chunk.Chunk;
+import net.minecraft.world.chunk.ChunkSection;
+import net.minecraft.world.chunk.ChunkStatus;
+import net.minecraft.world.chunk.PalettedContainer;
+import net.minecraft.world.chunk.ProtoChunk;
+import net.minecraft.world.chunk.ReadableContainer;
+import net.minecraft.world.chunk.UpgradeData;
+import net.minecraft.world.gen.GenerationStep;
+import net.minecraft.world.gen.chunk.Blender;
+import net.minecraft.world.gen.structure.Structure;
+
+/**
+ * Canonical fresh CARVERS data for one immutable frame. All chunks are private; the live world's chunk manager is never
+ * asked for a chunk. Stages follow ChunkStatus.java:47-90, omitting cacheStructures (publication) and stopping before FEATURES.
+ */
+public final class GenerationRawSource {
+    private static final ThreadLocal<Integer> DEPTH = ThreadLocal.withInitial(() -> 0);
+    private static final ExecutorService DIRECT = new AbstractExecutorService() {
+        @Override public void execute(Runnable command) { command.run(); }
+        @Override public void shutdown() { throw new UnsupportedOperationException("Borrowed inline executor"); }
+        @Override public List<Runnable> shutdownNow() { throw new UnsupportedOperationException("Borrowed inline executor"); }
+        @Override public boolean isShutdown() { return false; }
+        @Override public boolean isTerminated() { return false; }
+        @Override public boolean awaitTermination(long timeout, TimeUnit unit) { return false; }
+    };
+    private final LogicalChunkGenerator generator;
+    private final ServerWorld world;
+    private final GenerationContext context;
+    private final Registry<Biome> biomes;
+    private final StructureContext structures;
+    private final HeightLimitView height;
+    private final boolean generateStructures;
+    // Headers are compact NBT. Full palette data is bounded separately; eviction recomputes the same immutable input.
+    private final Map<Long, Starts> starts = lru(4096);
+    private final Map<Long, Biomes> biomeData = lru(64);
+    private final Map<Long, GenerationChunkSnapshot> raw = lru(64);
+
+    public GenerationRawSource(LogicalChunkGenerator generator, ServerWorld world, GenerationContext context) {
+        this.generator = Objects.requireNonNull(generator);
+        this.world = Objects.requireNonNull(world);
+        this.context = Objects.requireNonNull(context);
+        if (context.generator() != generator) throw new IllegalArgumentException("Raw source context belongs to another generator");
+        this.biomes = world.getRegistryManager().get(RegistryKeys.BIOME);
+        this.structures = StructureContext.from(world);
+        this.height = HeightLimitView.create(world.getBottomY(), world.getHeight());
+        this.generateStructures = world.getServer().getSaveProperties().getGeneratorOptions().shouldGenerateStructures();
+    }
+
+    /** Used by the existing NoiseExecutorMixin: vanilla ignores its supplied executor for biome/noise suppliers. */
+    public static boolean active() { return DEPTH.get() != 0; }
+    public static ExecutorService directExecutor() { return DIRECT; }
+
+    static <T> T isolated(Supplier<T> action) {
+        int previous = DEPTH.get();
+        DEPTH.set(Math.incrementExact(previous));
+        try { return action.get(); }
+        finally { if (previous == 0) DEPTH.remove(); else DEPTH.set(previous); }
+    }
+
+    private <T> T scoped(Supplier<T> action) {
+        return context.withPhysicalY(() -> context.call(() -> isolated(action)));
+    }
+
+    public synchronized void remember(int cx, int cz, GenerationChunkSnapshot snapshot) {
+        if (!snapshot.pos().equals(new ChunkPos(cx, cz))) throw new IllegalArgumentException("Raw snapshot has another chunk position");
+        raw.put(ChunkPos.toLong(cx, cz), snapshot);
+    }
+
+    /** Every caller gets independently cloned structure pieces, never a mutable cached start. */
+    public synchronized ProtoChunk structures(int cx, int cz) {
+        return scoped(() -> starts(cx, cz).instantiate());
+    }
+
+    public synchronized GenerationChunkSnapshot snapshot(int cx, int cz) {
+        return scoped(() -> {
+            long key = ChunkPos.toLong(cx, cz);
+            GenerationChunkSnapshot existing = raw.get(key);
+            if (existing != null) return existing;
+            ProtoChunk chunk = biomes(cx, cz).instantiate();
+            RawRegion region = region(chunk, ChunkStatus.NOISE, 0, true);
+            var access = world.getStructureAccessor().forRegion(region);
+            var noise = generator.noise(context);
+            generator.populateNoise(Runnable::run, Blender.getNoBlending(), noise, access, chunk).join();
+            chunk.setStatus(ChunkStatus.NOISE);
+            generator.buildSurface(region, access, noise, chunk);
+            chunk.setStatus(ChunkStatus.SURFACE);
+            Blender.createCarvingMasks(region, chunk);
+            generator.carve(region, world.getSeed(), noise, region.getBiomeAccess(), access, chunk, GenerationStep.Carver.AIR);
+            chunk.setStatus(ChunkStatus.CARVERS);
+            GenerationChunkSnapshot result = GenerationChunkSnapshot.capture(chunk, biomes, structures);
+            raw.put(key, result);
+            return result;
+        });
+    }
+
+    private Starts starts(int cx, int cz) {
+        long key = ChunkPos.toLong(cx, cz);
+        Starts cached = starts.get(key);
+        if (cached != null) return cached;
+        GenerationChunkSnapshot knownRaw = raw.get(key);
+        ProtoChunk chunk;
+        if (knownRaw != null) chunk = knownRaw.instantiate();
+        else {
+            chunk = new ProtoChunk(new ChunkPos(cx, cz), UpgradeData.NO_UPGRADE_DATA, height, biomes, null);
+            RawRegion region = new RawRegion(List.of(chunk), ChunkStatus.STRUCTURE_STARTS, -1);
+            if (generateStructures) generator.setStructureStarts(world.getRegistryManager(),
+                    world.getChunkManager().getStructurePlacementCalculator(), world.getStructureAccessor().forRegion(region),
+                    chunk, world.getStructureTemplateManager());
+            chunk.setStatus(ChunkStatus.STRUCTURE_STARTS);
+        }
+        cached = new Starts(chunk, biomes, structures);
+        starts.put(key, cached);
+        return cached;
+    }
+
+    private Biomes biomes(int cx, int cz) {
+        long key = ChunkPos.toLong(cx, cz);
+        Biomes cached = biomeData.get(key);
+        if (cached != null) return cached;
+        ProtoChunk chunk = starts(cx, cz).instantiate();
+        RawRegion region = region(chunk, ChunkStatus.STRUCTURE_REFERENCES, -1, false);
+        var access = world.getStructureAccessor().forRegion(region);
+        generator.addStructureReferences(region, access, chunk);
+        chunk.setStatus(ChunkStatus.STRUCTURE_REFERENCES);
+        generator.populateBiomes(Runnable::run, generator.noise(context), Blender.getNoBlending(), access, chunk).join();
+        chunk.setStatus(ChunkStatus.BIOMES);
+        cached = new Biomes(chunk);
+        biomeData.put(key, cached);
+        return cached;
+    }
+
+    private RawRegion region(ProtoChunk center, ChunkStatus status, int placementRadius, boolean withBiomes) {
+        ChunkPos pos = center.getPos();
+        List<Chunk> chunks = new ArrayList<>(17 * 17);
+        for (int z = pos.z - 8; z <= pos.z + 8; z++) for (int x = pos.x - 8; x <= pos.x + 8; x++) {
+            if (x == pos.x && z == pos.z) chunks.add(center);
+            else if (withBiomes && Math.abs(x - pos.x) <= 1 && Math.abs(z - pos.z) <= 1) chunks.add(biomes(x, z).instantiate());
+            else chunks.add(starts(x, z).instantiate());
+        }
+        return new RawRegion(chunks, status, placementRadius);
+    }
+
+    /** Compact, deeply serialized STARTS state; no blocks or current live neighbor state can enter this cache. */
+    static final class Starts {
+        private final ChunkPos pos;
+        private final HeightLimitView height;
+        private final Registry<Biome> biomes;
+        private final StructureContext structures;
+        private final Map<Structure, Start> data = new HashMap<>();
+        private record Start(ChunkPos pos, int references, NbtList children, boolean valid) { }
+
+        Starts(ProtoChunk source, Registry<Biome> biomes, StructureContext structures) {
+            if (!source.getStatus().isAtLeast(ChunkStatus.STRUCTURE_STARTS)) throw new IllegalArgumentException("Structure starts are not ready");
+            this.pos = source.getPos();
+            this.height = HeightLimitView.create(source.getBottomY(), source.getHeight());
+            this.biomes = biomes;
+            this.structures = structures;
+            source.getStructureStarts().forEach((structure, start) -> data.put(structure,
+                    new Start(start.getPos(), start.getReferences(), (NbtList)new StructurePiecesList(start.getChildren()).toNbt(structures), start.hasChildren())));
+        }
+
+        ProtoChunk instantiate() {
+            ProtoChunk result = new ProtoChunk(pos, UpgradeData.NO_UPGRADE_DATA, height, biomes, null);
+            copyInto(result);
+            result.setStatus(ChunkStatus.STRUCTURE_STARTS);
+            return result;
+        }
+
+        private void copyInto(ProtoChunk result) {
+            data.forEach((structure, start) -> {
+                if (!start.valid()) { result.setStructureStart(structure, StructureStart.DEFAULT); return; }
+                var pieces = StructurePiecesList.fromNbt(start.children().copy(), structures);
+                if (pieces.pieces().size() != start.children().size()) throw new IllegalStateException("Structure clone lost configured pieces");
+                result.setStructureStart(structure, new StructureStart(structure, start.pos(), start.references(), pieces));
+            });
+        }
+    }
+
+    private final class Biomes {
+        final Starts headers;
+        final ChunkSection[] sections;
+        final Map<Structure, long[]> references = new HashMap<>();
+
+        Biomes(ProtoChunk source) {
+            headers = new Starts(source, biomes, structures);
+            sections = copySections(source.getSectionArray());
+            source.getStructureReferences().forEach((structure, refs) -> references.put(structure, refs.toLongArray()));
+        }
+
+        ProtoChunk instantiate() {
+            ProtoChunk result = new ProtoChunk(headers.pos, UpgradeData.NO_UPGRADE_DATA, copySections(sections),
+                    new net.minecraft.world.tick.SimpleTickScheduler<>(), new net.minecraft.world.tick.SimpleTickScheduler<>(), height, biomes, null);
+            headers.copyInto(result);
+            Map<Structure, it.unimi.dsi.fastutil.longs.LongSet> copied = new HashMap<>();
+            references.forEach((structure, refs) -> copied.put(structure, new LongOpenHashSet(refs)));
+            result.setStructureReferences(copied);
+            result.setStatus(ChunkStatus.BIOMES);
+            return result;
+        }
+    }
+
+    /** Fresh-world regions must not query live blending data, cached neighbors, POI notifications, or lighting. */
+    private final class RawRegion extends ChunkRegion {
+        RawRegion(List<Chunk> chunks, ChunkStatus status, int placementRadius) { super(GenerationRawSource.this.world, chunks, status, placementRadius); }
+
+        @Override public boolean needsBlending(ChunkPos pos, int radius) { return false; }
+
+        @Override public RegistryEntry<Biome> getGeneratorStoredBiome(int x, int y, int z) {
+            return generator.getBiomeSource().getBiome(x, y, z, generator.noise(context).getMultiNoiseSampler());
+        }
+
+        @Override public boolean setBlockState(BlockPos pos, BlockState state, int flags, int maxUpdateDepth) {
+            if (!isValidForSetBlock(pos)) return false;
+            Chunk chunk = getChunk(pos);
+            BlockState previous = chunk.setBlockState(pos, state, false);
+            // ChunkRegion.java:270-301, with world.onBlockChanged intentionally omitted: these are private prototypes.
+            if (state.hasBlockEntity()) {
+                NbtCompound nbt = new NbtCompound();
+                nbt.putInt("x", pos.getX()); nbt.putInt("y", pos.getY()); nbt.putInt("z", pos.getZ()); nbt.putString("id", "DUMMY");
+                chunk.addPendingBlockEntityNbt(nbt);
+            } else if (previous != null && previous.hasBlockEntity()) chunk.removeBlockEntity(pos);
+            if (state.shouldPostProcess(this, pos)) chunk.markBlockForPostProcessing(pos);
+            return true;
+        }
+
+        @Override public boolean breakBlock(BlockPos pos, boolean drop, Entity entity, int maxUpdateDepth) {
+            throw new IllegalStateException("Raw generation cannot publish block drops into the live world");
+        }
+    }
+
+    private static ChunkSection[] copySections(ChunkSection[] source) {
+        ChunkSection[] result = new ChunkSection[source.length];
+        for (int i = 0; i < source.length; i++) result[i] = new ChunkSection(source[i].getBlockStateContainer().copy(), copyBiomes(source[i].getBiomeContainer()));
+        return result;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static ReadableContainer<RegistryEntry<Biome>> copyBiomes(ReadableContainer<RegistryEntry<Biome>> source) {
+        if (source instanceof PalettedContainer<?> palette) return ((PalettedContainer<RegistryEntry<Biome>>)palette).copy();
+        var result = source.slice();
+        for (int x = 0; x < 4; x++) for (int y = 0; y < 4; y++) for (int z = 0; z < 4; z++) result.swapUnsafe(x, y, z, source.get(x, y, z));
+        return result;
+    }
+
+    private static <V> Map<Long, V> lru(int maximum) {
+        return new LinkedHashMap<>(maximum, .75f, true) {
+            @Override protected boolean removeEldestEntry(Map.Entry<Long, V> entry) { return size() > maximum; }
+        };
+    }
+}

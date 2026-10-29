@@ -1,0 +1,123 @@
+#!/usr/bin/env python3
+"""Focused regression tests for GameTest evidence; no Minecraft process is launched."""
+import contextlib
+import io
+import os
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import checks
+import gate
+import reopen_nonzero
+import run_gametest
+
+
+def xml(*names):
+    return '<testsuite>' + ''.join(f'<testcase name="fixture.{n}"/>' for n in names) + '</testsuite>'
+
+
+class GateReportTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.reports = self.root / 'invocation' / 'reports'
+        self.reports.mkdir(parents=True)
+        shared = self.root / 'build' / 'gametest'
+        shared.mkdir(parents=True)
+        (shared / 'junit.xml').write_text(xml('filteredNoOp'))
+
+    def check(self, names, **environment):
+        with patch.object(checks, 'ROOT', str(self.root)), patch.dict(os.environ, environment, clear=True):
+            with contextlib.redirect_stdout(io.StringIO()):
+                return checks.gametest_passed(names)
+
+    def test_checker_reads_only_explicit_archive_after_shared_report_changes(self):
+        (self.reports / 'verify.xml').write_text(xml('actuallyRan'))
+        self.assertEqual(0, self.check(['actuallyRan'], UNBOUND_GAMETEST_REPORTS=str(self.reports)))
+        self.assertEqual(3, self.check(['filteredNoOp'], UNBOUND_GAMETEST_REPORTS=str(self.reports)))
+
+    def test_checker_rejects_implicit_shared_report(self):
+        self.assertEqual(1, self.check(['filteredNoOp']))
+
+    def test_failed_invocation_cannot_reuse_a_passing_archive(self):
+        (self.reports / 'verify.xml').write_text(xml('actuallyRan'))
+        self.assertEqual(1, self.check(['actuallyRan'], UNBOUND_GAMETEST_REPORTS=str(self.reports),
+                                      UNBOUND_GAMETEST_RUN_STATUS='FAIL'))
+
+    def test_archiving_removes_filtered_no_op_completions(self):
+        source = self.root / 'junit.xml'
+        destination = self.reports / 'verify.xml'
+        source.write_text(xml('actuallyRan', 'filteredNoOp'))
+        self.assertTrue(run_gametest.archive_report(source, destination, {'filteredNoOp'}))
+        contents = destination.read_text()
+        self.assertIn('actuallyRan', contents)
+        self.assertNotIn('filteredNoOp', contents)
+
+    def test_archiving_rejects_empty_or_malformed_reports(self):
+        source = self.root / 'junit.xml'
+        destination = self.reports / 'verify.xml'
+        for contents in ('<bad', xml('filteredNoOp')):
+            source.write_text(contents)
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertFalse(run_gametest.archive_report(source, destination, {'filteredNoOp'}))
+            self.assertFalse(destination.exists())
+
+    def test_missing_second_lifetime_report_cannot_reuse_first_lifetime_xml(self):
+        run = self.root / 'build' / 'gametest'
+
+        def fake_gradle(phase, only):
+            if phase == 'write':
+                (run / 'junit.xml').write_text(xml('actuallyRan'))
+            return 0, set()
+
+        with patch.object(run_gametest, 'RUN', str(run)), patch.object(run_gametest, 'gradle', side_effect=fake_gradle):
+            with patch.dict(os.environ, {'UNBOUND_GAMETEST_REPORTS': str(self.reports)}, clear=True):
+                with contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(1, run_gametest.main(['--only', 'actuallyRan']))
+        self.assertTrue((self.reports / 'GAMETEST_JUNIT_WRITE.xml').exists())
+        self.assertFalse((self.reports / 'GAMETEST_JUNIT.xml').exists())
+
+    def test_reopen_driver_cannot_reuse_the_write_report_for_verify(self):
+        run = self.root / 'build' / 'gametest'
+
+        def fake_gradle(phase):
+            if phase == 'write':
+                (run / 'junit.xml').write_text(xml('reopenNonzero'))
+            return 0
+
+        with patch.object(reopen_nonzero, 'RUN', str(run)), patch.object(reopen_nonzero, 'gradle', side_effect=fake_gradle):
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(1, reopen_nonzero.main())
+
+    def test_only_selects_named_methods_for_the_prerequisite(self):
+        calls = []
+
+        def fake_run(cid, cmd, logdir, env=None):
+            calls.append((cid, cmd, dict(env or {})))
+            return gate.PASS, None
+
+        chosen = [('P3.2', 'round trip', 'python3 scripts/checks.py gametest-passed rebaseRoundTripChecksum')]
+        with patch.object(gate, 'run_check', side_effect=fake_run), contextlib.redirect_stdout(io.StringIO()):
+            gate.evaluate(chosen, str(self.root / 'logs'), extra_pre=True)
+        self.assertIn('--only rebaseRoundTripChecksum', calls[0][1])
+        self.assertTrue(calls[1][2].get('UNBOUND_GAMETEST_REPORTS'))
+        self.assertEqual('PASS', calls[1][2].get('UNBOUND_GAMETEST_RUN_STATUS'))
+
+    def test_count_only_check_uses_boot_smoke_instead_of_full_suite(self):
+        calls = []
+
+        def fake_run(cid, cmd, logdir, env=None):
+            calls.append(cmd)
+            return gate.PASS, None
+
+        chosen = [('P0.3', 'boot', 'python3 scripts/checks.py gametest-count --min 1')]
+        with patch.object(gate, 'run_check', side_effect=fake_run), contextlib.redirect_stdout(io.StringIO()):
+            gate.evaluate(chosen, str(self.root / 'logs'), extra_pre=True)
+        self.assertIn('--only serverBootsAndRunsTests', calls[0])
+
+
+if __name__ == '__main__':
+    unittest.main()

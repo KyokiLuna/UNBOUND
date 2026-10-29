@@ -17,6 +17,7 @@ import re
 import shlex
 import subprocess
 import sys
+import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
@@ -25,7 +26,7 @@ import gate_defs  # noqa: E402
 PASS, FAIL, TODO = "PASS", "FAIL", "TODO"
 
 
-def run_check(cid, cmd, logdir):
+def run_check(cid, cmd, logdir, env=None):
     """Run one check command; return (status, logpath)."""
     if cmd is None:
         return TODO, None
@@ -38,7 +39,7 @@ def run_check(cid, cmd, logdir):
     log = os.path.join(logdir, cid.replace(".", "_") + ".log")
     with open(log, "w") as fh:
         try:
-            rc = subprocess.run(cmd, shell=True, cwd=ROOT, stdout=fh, stderr=subprocess.STDOUT).returncode
+            rc = subprocess.run(cmd, shell=True, cwd=ROOT, stdout=fh, stderr=subprocess.STDOUT, env=env).returncode
         except OSError as exc:  # runner must never crash on a bad check
             fh.write(f"runner error: {exc}\n")
             rc = 1
@@ -70,16 +71,30 @@ def evaluate(checks, logdir, skip_build=False, extra_pre=None):
     """checks: list of (id, desc, cmd). Returns list of dicts."""
     results = []
     pre_done = {}
+    run_env = os.environ.copy()
+    # One prerequisite runs only the methods required by this invocation, including --only.
+    names = []
+    for _, _, command in checks:
+        parts = shlex.split(command or "")
+        if "gametest-passed" in parts:
+            for name in parts[parts.index("gametest-passed") + 1:]:
+                if name in ("&&", "||", ";"):
+                    break
+                if name not in names:
+                    names.append(name)
     for cid, desc, cmd in checks:
         if cid == "M1" and skip_build:
             status, log = (PASS, None) if os.path.isdir(os.path.join(ROOT, "build")) else (FAIL, None)
         else:
             if cmd and "gametest-" in cmd and "gametest" not in pre_done and extra_pre is not None:
-                pre_done["gametest"] = run_check("GAMETEST_RUN", gate_defs.GAMETEST, logdir)
-                os.makedirs(os.path.join(ROOT, "build", "gates"), exist_ok=True)
-                with open(os.path.join(ROOT, "build", "gates", "gametest.rc"), "w") as fh:
-                    fh.write("0" if pre_done["gametest"][0] == PASS else "1")
-            status, log = run_check(cid, cmd, logdir)
+                os.makedirs(logdir, exist_ok=True)
+                # Reopen and kill drivers replace the shared XML. Check only this run's archived reports.
+                run_env["UNBOUND_GAMETEST_REPORTS"] = tempfile.mkdtemp(prefix="gametest-", dir=logdir)
+                selected = ",".join(names) if names else "serverBootsAndRunsTests"
+                prerequisite = f"{gate_defs.GAMETEST} --only {shlex.quote(selected)}"
+                pre_done["gametest"] = run_check("GAMETEST_RUN", prerequisite, logdir, env=run_env)
+                run_env["UNBOUND_GAMETEST_RUN_STATUS"] = pre_done["gametest"][0]
+            status, log = run_check(cid, cmd, logdir, env=run_env)
         results.append({"id": cid, "desc": desc, "status": status, "log": log})
         print(f"{status:4}  {cid:5} {desc}" + (f"   [{log}]" if log and status != PASS else ""), flush=True)
     return results
@@ -146,7 +161,9 @@ def main(argv):
         if not checks:
             print(f"no such check {only} in phase {phase}")
             return 2
-    logdir = os.path.join(ROOT, "build", "gates", f"phase{phase}")
+    parent = os.path.join(ROOT, "build", "gates", f"phase{phase}")
+    os.makedirs(parent, exist_ok=True)
+    logdir = tempfile.mkdtemp(prefix="run-", dir=parent)
     print(f"== gate {phase} ==", flush=True)
     results = evaluate(checks, logdir, skip_build=skip_build, extra_pre=True)
     good, counts = verdict(results)

@@ -9,14 +9,20 @@ def gradle(phase):
     return subprocess.run(["./gradlew", "runGametest", "--no-daemon", "--console=plain", *os.environ.get("UNBOUND_GRADLE_ARGS", "").split(), f"-PunboundPhase={phase}", "-PunboundOnly=reopenNonzero"], cwd=ROOT).returncode
 
 def passed():
-    for c in ET.parse(os.path.join(RUN, "junit.xml")).iter("testcase"):
+    try:
+        tree = ET.parse(os.path.join(RUN, "junit.xml"))
+    except (OSError, ET.ParseError):
+        return False
+    for c in tree.iter("testcase"):
         if c.get("name").lower().endswith("reopennonzero"):
-            return c.find("failure") is None and c.find("skipped") is None
+            return all(c.find(tag) is None for tag in ("failure", "error", "skipped"))
     return False
 
 def main():
     shutil.rmtree(os.path.join(RUN, "world"), ignore_errors=True)
     for phase in ("write", "verify"):
+        try: os.remove(os.path.join(RUN, "junit.xml"))
+        except FileNotFoundError: pass
         rc = gradle(phase)
         if rc != 0 or not passed():
             print(f"FAIL: reopenNonzero {phase} lifetime"); return 1

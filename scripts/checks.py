@@ -190,26 +190,31 @@ def junit_classes(args):
 
 
 def gametest_run_failed():
-    """True when gate.py ran `runGametest` and it failed. A failed run is FAIL, never TODO."""
-    p = os.path.join(ROOT, "build", "gates", "gametest.rc")
-    return os.path.exists(p) and open(p).read().strip() != "0"
+    """Invocation-scoped status; a different run's global rc/report is never evidence."""
+    return os.environ.get("UNBOUND_GAMETEST_RUN_STATUS") not in (None, "PASS")
 
 
 def gametest_count(args):
     if gametest_run_failed():
-        return out(FAIL, "the runGametest invocation failed (see build/gates/phase*/GAMETEST_RUN.log)")
+        return out(FAIL, "this runGametest invocation failed (see its GAMETEST_RUN.log)")
+    reports = os.environ.get("UNBOUND_GAMETEST_REPORTS")
+    if not reports:
+        return out(FAIL, "no explicit GameTest archive; run gate.py or set UNBOUND_GAMETEST_REPORTS")
     mn = int(args[args.index("--min") + 1]) if "--min" in args else 1
-    cases, bad, skip = summarize(junit_cases("build/gametest"))
+    cases, bad, skip = summarize(junit_cases(reports))
     if not cases:
-        return out(FAIL, "no GameTest report (build/gametest/junit.xml); did `runGametest` run?")
-    ok = len(cases) >= mn and bad == 0
+        return out(FAIL, f"no executed GameTests in archive {reports}")
+    ok = len(cases) >= mn and bad == 0 and skip == 0
     return out(PASS if ok else FAIL, f"{len(cases)} GameTests, {bad} failed (min {mn})")
 
 
 def gametest_passed(args):
     if gametest_run_failed():
-        return out(FAIL, "the runGametest invocation failed (see build/gates/phase*/GAMETEST_RUN.log)")
-    cases = list(junit_cases("build/gametest"))
+        return out(FAIL, "this runGametest invocation failed (see its GAMETEST_RUN.log)")
+    reports = os.environ.get("UNBOUND_GAMETEST_REPORTS")
+    if not reports:
+        return out(FAIL, "no explicit GameTest archive; run gate.py or set UNBOUND_GAMETEST_REPORTS")
+    cases = list(junit_cases(reports))
     code, missing = PASS, []
     for name in args:
         # The GameTest report lowercases names as "<class>.<method>"; match the method exactly, ignoring case.

@@ -37,6 +37,8 @@ final class RebaseHarness {
         boolean named = only.isBlank() || java.util.Arrays.asList(only.split(",")).contains(name);
         boolean inPhase = phases.length == 0 || java.util.Arrays.asList(phases).contains(phase());
         if (named && inPhase) return false;
+        // Vanilla reports complete() as PASS. The runner removes these no-op entries from its evidence archive.
+        System.out.println("UNBOUND_GAME_TEST_SKIPPED:" + name);
         context.complete();
         return true;
     }

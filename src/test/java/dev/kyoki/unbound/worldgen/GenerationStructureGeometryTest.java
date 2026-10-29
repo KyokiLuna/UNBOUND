@@ -16,6 +16,7 @@ import net.minecraft.world.WorldAccess;
 import org.junit.jupiter.api.Test;
 
 class GenerationStructureGeometryTest {
+    @org.junit.jupiter.api.BeforeAll static void bootstrapVanilla() { WorldgenSampling.registries(); }
     private static final BlockBox WEST = new BlockBox(0, -64, -32, 15, 319, 31);
     private static final BlockBox EAST = new BlockBox(16, -64, -32, 31, 319, 31);
     private static final StructureContext STRUCTURES = new StructureContext(null, DynamicRegistryManager.EMPTY, null);

@@ -41,7 +41,7 @@ Update this file with evidence pointers, not prose. Run `python3 scripts/gate.py
 - Auto-rebase has an off switch (`RebaseEngine.setAutoEnabled`), used by tests.
 - One unexplained `ConcurrentModificationException` in an IO worker seen in two gate runs (not failing; see `WALL_OF_SHAME.md`).
 - Test fixtures use ruined portals (not villages) and compare sentinel entities only (see `WALL_OF_SHAME.md`).
-- Pristine void classification is implemented; live save/restart proof is pending. Ordinary terrain elision stays disabled until isolated-neighbor regeneration is proven. ARCHIVE tier not built; edge writes beyond +-30M dropped (D15).
+- Pristine void classification is implemented; live save/restart proof is pending. Ordinary terrain classification is restricted to immutable no-pending-work baselines; live regeneration proof is pending (all eight default-terrain probe candidates were conservatively rejected). ARCHIVE tier not built; edge writes beyond +-30M dropped (D15).
 - Fresh Java 17 build/unit verification: 175 cases, 0 failed, 0 skipped (2026-10-29).
 - Gate report provenance fixed: unique invocation/lifetime archives, explicit checker routing, filtered completions excluded; 9 Python regressions pass. Main Phase 3 report is archived.
 - P3 chaos uses horizontal axes only; tick assertions are incomplete. These are coverage gaps, not new proof of all-axis/tick preservation.
@@ -63,9 +63,9 @@ Preserve canonical structure-piece metadata, then scale frame/magnitude/border, 
 | P4.2 | Prior magnitude decoration FAIL; isolated pipeline scale rerun pending |
 | P4.3 | Kernel PASS: 10,000 distinct boundaries, 628 corners, zero field/height disagreement; live overlap rerun pending |
 | P4.4 | Focused PASS: 50,000 samples/population, near p=0.41927265, far p=0.81900966 |
-| P4.5 | FAIL: all fixed-coverage counts meet tolerance, but structure test exceeded 20-minute timeout; exact village optimization in progress |
+| P4.5 | Focused PASS (5m10s): exact village optimization retains all fixed counts; `build/gates/phase4-structure-optimized-xml/` |
 | P4.6 | Exact/lazy rings and vanilla-inner adapter tests pass; full gate pending |
 | P4.7 | Strict live adjacent-slab overlap PASS; far-void/restart/elision checks pending |
 | P4.8 | Alternating 200-pair benchmark implemented; runtime pending |
 
-- Statistical evidence: `build/gates/phase4-production-statistics-fixed.log`; failure/probe evidence: `WALL_OF_SHAME.md`. Production mixins: 49/60; spatial narrowing check passes.
+- Statistical evidence: `build/gates/phase4-production-statistics-fixed.log`, `phase4-structure-optimized.log`; failure/probe evidence: `WALL_OF_SHAME.md`. Production mixins: 52/60; spatial narrowing check passes.

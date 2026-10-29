@@ -69,7 +69,17 @@ public final class FeatureIsolation {
             Contribution changes = Contribution.between(before, after, region.writes.intents(entry.getKey()));
             if (!changes.empty()) results.put(entry.getKey(), changes);
         }
-        Recipe result = new Recipe(Map.copyOf(results));
+        // A referenced start may have been fetched only as a STRUCTURE_STARTS header, without reading its terrain.
+        Map<Long, ProtoChunk> changedHeaders = new HashMap<>(region.structures);
+        changedHeaders.putAll(region.chunks);
+        Map<Long, StructureMetadata.Patch> metadata = new HashMap<>();
+        var structureContext = net.minecraft.structure.StructureContext.from(world);
+        changedHeaders.forEach((pos, after) -> {
+            ProtoChunk before = source.structures(after.getPos().x, after.getPos().z);
+            var patch = StructureMetadata.compare(before.getStructureStarts(), after.getStructureStarts(), structureContext);
+            if (!patch.empty()) metadata.put(pos, patch);
+        });
+        Recipe result = new Recipe(Map.copyOf(results), Map.copyOf(metadata));
         recipes.put(key, result);
         if (recipes.size() > RECIPE_CACHE_SIZE) recipes.remove(recipes.keySet().iterator().next());
         return result;
@@ -89,6 +99,7 @@ public final class FeatureIsolation {
             Contribution contribution = recipe(x, z).chunks().get(pos.toLong());
             if (contribution != null) contribution.apply(world, target);
         }
+        finishStructureMetadata(target);
         target.setNeedsSaving(true);
     }
 
@@ -112,12 +123,36 @@ public final class FeatureIsolation {
                 Contribution contribution = recipe(x, z).chunks().get(target.getPos().toLong());
                 if (contribution != null) contribution.apply(null, target);
             }
+            finishStructureMetadata(target);
             target.setStatus(ChunkStatus.FEATURES);
             return target;
         }));
     }
 
-    private record Recipe(Map<Long, Contribution> chunks) { }
+    private void finishStructureMetadata(Chunk target) {
+        if (!(target instanceof ProtoChunk proto)) throw new IllegalStateException("Structure metadata must precede FULL");
+        ChunkPos startPos = target.getPos();
+        var base = source.structures(startPos.x, startPos.z);
+        java.util.Set<ChunkPos> owners = new java.util.TreeSet<>(java.util.Comparator.comparingInt((ChunkPos p) -> p.z).thenComparingInt(p -> p.x));
+        // ChunkGenerator.addStructureReferences:453-474 admits a start only within eight chunks and its XZ box.
+        // Resolve every admitted owner now, so serialized piece state never depends on neighboring ticket order.
+        for (var start : base.getStructureStarts().values()) {
+            if (!start.hasChildren()) continue;
+            var box = start.getBoundingBox();
+            int minX = Math.max(startPos.x - 8, Math.floorDiv(box.getMinX(), 16));
+            int maxX = Math.min(startPos.x + 8, Math.floorDiv(box.getMaxX(), 16));
+            int minZ = Math.max(startPos.z - 8, Math.floorDiv(box.getMinZ(), 16));
+            int maxZ = Math.min(startPos.z + 8, Math.floorDiv(box.getMaxZ(), 16));
+            for (int z = minZ; z <= maxZ; z++) for (int x = minX; x <= maxX; x++) owners.add(new ChunkPos(x, z));
+        }
+        var structureContext = net.minecraft.structure.StructureContext.from(world);
+        for (ChunkPos owner : owners) {
+            var patch = recipe(owner.x, owner.z).metadata().get(startPos.toLong());
+            if (patch != null) StructureMetadata.apply(patch, proto, structureContext);
+        }
+    }
+
+    private record Recipe(Map<Long, Contribution> chunks, Map<Long, StructureMetadata.Patch> metadata) { }
     private record Change(BlockPos pos, BlockState state) { }
     private record Post(int section, short packed) { }
     private record Contribution(List<Change> blocks, Map<BlockPos, NbtCompound> blockEntities, List<BlockPos> removedBlockEntities,
@@ -212,6 +247,8 @@ public final class FeatureIsolation {
         ProtoChunk raw(int x, int z) {
             return chunks.computeIfAbsent(ChunkPos.toLong(x, z), ignored -> {
                 ProtoChunk chunk = source.snapshot(x, z).instantiate();
+                ProtoChunk header = structures.get(ChunkPos.toLong(x, z));
+                if (header != null) chunk.setStructureStarts(header.getStructureStarts());
                 writes.register(chunk);
                 return chunk;
             });

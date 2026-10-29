@@ -10,6 +10,7 @@ import net.minecraft.world.LocalDifficulty;
 import org.junit.jupiter.api.Test;
 
 class GenerationEnvironmentTest {
+    @org.junit.jupiter.api.BeforeAll static void bootstrapVanilla() { WorldgenSampling.registries(); }
     @Test void generatedDrownedDifficultyIsIndependentOfElapsedWorldTimeAndMoon() {
         // OceanRuinGenerator:195 -> DrownedEntity:97 -> ZombieEntity:441 persists difficulty-dependent gear/attributes.
         var young = new LocalDifficulty(Difficulty.HARD, 0, 0, 0);

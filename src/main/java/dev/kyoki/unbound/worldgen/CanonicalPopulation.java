@@ -38,6 +38,10 @@ public final class CanonicalPopulation {
             }
             LightingProvider lighting = CanonicalLighting.solveProvider(center, merged);
             ChunkRegion region = new ChunkRegion(world, ordered, ChunkStatus.SPAWN, -1) {
+                @Override public net.minecraft.world.LocalDifficulty getLocalDifficulty(BlockPos pos) {
+                    return GenerationEnvironment.difficulty(getDifficulty());
+                }
+                @Override public float getMoonSize() { return GenerationEnvironment.moonSize(); }
                 @Override public int getBottomY() { return middle.getBottomY(); }
                 @Override public int getHeight() { return middle.getHeight(); }
                 @Override public LightingProvider getLightingProvider() { return lighting; }

@@ -41,16 +41,30 @@ Update this file with evidence pointers, not prose. Run `python3 scripts/gate.py
 - Auto-rebase has an off switch (`RebaseEngine.setAutoEnabled`), used by tests.
 - One unexplained `ConcurrentModificationException` in an IO worker seen in two gate runs (not failing; see `WALL_OF_SHAME.md`).
 - Test fixtures use ruined portals (not villages) and compare sentinel entities only (see `WALL_OF_SHAME.md`).
-- Pristine elision only proven at Pager API (D14); ARCHIVE tier not built; edge writes beyond +-30M dropped (D15).
+- Pristine void classification is implemented; live save/restart proof is pending. Ordinary terrain elision stays disabled until isolated-neighbor regeneration is proven. ARCHIVE tier not built; edge writes beyond +-30M dropped (D15).
 - Fresh Java 17 build/unit verification: 175 cases, 0 failed, 0 skipped (2026-10-29).
 - Gate report provenance fixed: unique invocation/lifetime archives, explicit checker routing, filtered completions excluded; 9 Python regressions pass. Main Phase 3 report is archived.
 - P3 chaos uses horizontal axes only; tick assertions are incomplete. These are coverage gaps, not new proof of all-axis/tick preservation.
 
 ## Next action
 
-Prove one newly generated FULL chunk (including structures, features, ticks and entities) agrees in two frames before scaling Phase 4 checks. Atlas, lazy rings, deterministic generation queues/entities, void classifier and gate wiring are implemented; live acceptance and statistics remain unproven.
+Validate the isolated feature-owner pipeline and independent CARVERS fallback; then finish frame/magnitude/border, vertical, elision and performance checks. Run the full Phase 4 gate after focused checks pass.
 
 ## Phase 4 evidence
 
 - Focused production-backed checks: atlas/rings/strata 14 cases; feature noise 2; stronghold adapter 2; pristine classifier 7; entity constructors 5; tick ordering 4. Zero failures/skips in their latest targeted runs (`build/gates/phase4-*.log`).
 - First live probes found repeated stronghold discovery, lifecycle mismatch and unstable vanilla tick serialization; diagnosed and fixed in production. Failed logs and raw snapshots retained (`WALL_OF_SHAME.md`). No Phase 4 gate is claimed complete yet.
+- Strict first FULL chunk/entity comparison passed in 18.742 s (`build/gates/phase4-fourth-smoke-junit.xml`). Wider samples exposed native cross-chunk feature scheduling differences; D25 isolates their inputs and merges their writes before lighting. Current isolation probe is red on unsafe native palette copying; capacity-growth regressions/fix in progress.
+
+| Check | Current evidence (full gate pending) |
+|---|---|
+| P4.1 | FAIL: wider first pair differs after FEATURES; CARVERS inputs agree in all nine neighbors |
+| P4.2 | FAIL: positive 10^9 run 2 has decorated-block differences; earlier fresh magnitude samples agree |
+| P4.3 | Kernel PASS: 10,000 distinct boundaries, 628 corners, zero field/height disagreement; live overlap FAIL on decoration |
+| P4.4 | Focused PASS: 50,000 samples/population, near p=0.41927265, far p=0.81900966 |
+| P4.5 | Fixed geographic coverage running; includes actual nonempty starts and rare-temple coverage |
+| P4.6 | Exact/lazy rings and vanilla-inner adapter tests pass; full gate pending |
+| P4.7 | Source-band/anchor/native-column unit checks pass; live vertical/void/elision checks pending |
+| P4.8 | Alternating 200-pair benchmark implemented; runtime pending |
+
+- Statistical evidence: `build/gates/phase4-production-statistics-fixed.log`; failure/probe evidence: `WALL_OF_SHAME.md`. Production mixins: 49/60; spatial narrowing check passes.

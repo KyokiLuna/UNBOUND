@@ -33,6 +33,22 @@ class VerticalGenerationTest {
                 assertEquals(-64 - sector * 2048, YOffset.aboveBottom(0).getY(heights));
                 assertEquals(319 - sector * 2048, YOffset.belowTop(0).getY(heights));
                 assertEquals(63 - sector * 2048, YOffset.fixed(63).getY(heights));
+                assertEquals(63 - sector * 2048, sampling.logical.getSeaLevel());
+                assertEquals(-64 - sector * 2048, sampling.logical.getMinimumY());
+                assertEquals(384, sampling.logical.getWorldHeight());
+            });
+        }
+    }
+
+    @Test void farVoidGenerationGettersStayBoundedWithoutNarrowingTheLogicalOrigin() {
+        var sampling = new WorldgenSampling(0x71ca1L);
+        var zero = FrameState.zero(WorldgenSampling.SPACE);
+        for (int sign : new int[]{-1, 1}) {
+            var context = sampling.logical.context(new FrameState(zero.origin(), BigInteger.TEN.pow(100).multiply(BigInteger.valueOf(sign))));
+            context.run(() -> {
+                assertEquals(sign > 0 ? -2032 : 2032, sampling.logical.getSeaLevel());
+                assertEquals(sign > 0 ? -2032 : 2032, sampling.logical.getMinimumY());
+                assertEquals(384, sampling.logical.getWorldHeight());
             });
         }
     }

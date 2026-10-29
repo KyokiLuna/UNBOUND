@@ -1,6 +1,7 @@
 package dev.kyoki.unbound.worldgen.mixin;
 
 import dev.kyoki.unbound.worldgen.GenerationContext;
+import dev.kyoki.unbound.worldgen.GenerationRawSource;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.AbstractExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -17,6 +18,7 @@ public abstract class NoiseExecutorMixin {
     @Redirect(method = {"populateBiomes(Ljava/util/concurrent/Executor;Lnet/minecraft/world/gen/noise/NoiseConfig;Lnet/minecraft/world/gen/chunk/Blender;Lnet/minecraft/world/gen/StructureAccessor;Lnet/minecraft/world/chunk/Chunk;)Ljava/util/concurrent/CompletableFuture;", "populateNoise(Ljava/util/concurrent/Executor;Lnet/minecraft/world/gen/chunk/Blender;Lnet/minecraft/world/gen/noise/NoiseConfig;Lnet/minecraft/world/gen/StructureAccessor;Lnet/minecraft/world/chunk/Chunk;)Ljava/util/concurrent/CompletableFuture;"},
             at = @At(value = "INVOKE", target = "Lnet/minecraft/util/Util;getMainWorkerExecutor()Ljava/util/concurrent/ExecutorService;"))
     private ExecutorService unbound$captureFrame() {
+        if (GenerationRawSource.active()) return GenerationRawSource.directExecutor();
         ExecutorService pool = Util.getMainWorkerExecutor();
         GenerationContext context = GenerationContext.current();
         if (context == null) return pool;

@@ -13,8 +13,7 @@ public abstract class GenerationHeightContextMixin {
     @Inject(method = "getMinY", at = @At("HEAD"), cancellable = true)
     private void unbound$sourceBottom(CallbackInfoReturnable<Integer> cir) {
         GenerationContext context = GenerationContext.current();
-        if (context != null) cir.setReturnValue(context.generator().settings().value().generationShapeConfig().minimumY()
-                - (context.canonicalY() ? 0 : context.yOffset()));
+        if (context != null) cir.setReturnValue(context.generator().getMinimumY());
     }
 
     @Inject(method = "getHeight", at = @At("HEAD"), cancellable = true)

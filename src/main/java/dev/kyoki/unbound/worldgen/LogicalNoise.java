@@ -36,7 +36,7 @@ final class LogicalNoise {
         return field.apply(function -> {
             int slot = index[0]++;
             String type = function.getClass().getSimpleName();
-            if (POSITIONAL.contains(type)) return new Leaf(fallback, slot, function.minValue(), function.maxValue(), xzUnit, yUnit);
+            if (POSITIONAL.contains(type)) return new Leaf(fallback, fallback.generator().tile(fallback.worldSeed()).nodes().get(slot), function.minValue(), function.maxValue(), xzUnit, yUnit);
             if (type.equals("YClampedGradient")) return new VerticalLeaf(fallback, function);
             return function;
         });
@@ -55,7 +55,7 @@ final class LogicalNoise {
         return active != null && active.generator() == fallback.generator() && active.frame().equals(fallback.frame()) ? active : fallback;
     }
 
-    private record Leaf(GenerationContext fallback, int slot, double minValue, double maxValue, int xzUnit, int yUnit) implements DensityFunction.Base {
+    private record Leaf(GenerationContext fallback, DensityFunction source, double minValue, double maxValue, int xzUnit, int yUnit) implements DensityFunction.Base {
         @Override public double sample(NoisePos pos) {
             GenerationContext context = context(fallback);
             int logicalY = Math.floorDiv(context.sourceY(Math.multiplyExact(pos.blockY(), yUnit)), yUnit);
@@ -63,7 +63,6 @@ final class LogicalNoise {
             for (GenerationAtlas.Sample sample : context.address().samples(Math.multiplyExact(pos.blockX(), xzUnit), Math.multiplyExact(pos.blockZ(), xzUnit))) {
                 // Reseeding each tile mixes different vertical Perlin phases, changing a fixed world's climate statistics.
                 // Translate the same complete world-seed graph so density/climate correlations stay vanilla's.
-                DensityFunction source = context.generator().tile(context.worldSeed()).nodes().get(slot);
                 double value = GenerationContext.raw(() -> source.sample(new UnblendedNoisePos(Math.floorDiv(sample.noiseX(), xzUnit), logicalY, Math.floorDiv(sample.noiseZ(), xzUnit))));
                 result += sample.weight() * value;
             }

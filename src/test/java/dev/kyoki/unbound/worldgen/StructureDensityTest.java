@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.google.gson.JsonObject;
 import com.mojang.serialization.JsonOps;
+import dev.kyoki.unbound.spatial.GenerationStructureCell;
 import java.math.BigInteger;
 import java.nio.file.Path;
 import java.util.List;
@@ -65,46 +66,64 @@ class StructureDensityTest {
                 JsonObject metadata = StructurePlacement.TYPE_CODEC.encodeStart(JsonOps.INSTANCE, placement).result().orElseThrow().getAsJsonObject();
                 int salt = metadata.get("salt").getAsInt();
                 float frequency = metadata.has("frequency") ? metadata.get("frequency").getAsFloat() : 1;
-                int[] origin = count(sampling, BigInteger.ZERO, set, placement, salt, frequency, templates, registries);
-                int[] distant = count(sampling, farTile, set, placement, salt, frequency, templates, registries);
-                System.out.println("P4.5 " + key.getValue() + " 1048576 chunks/population: origin candidates/eligible="
-                        + origin[0] + "/" + origin[1] + ", far=" + distant[0] + "/" + distant[1]);
-                assertTrue(origin[1] > 0, "no actual eligible " + key.getValue() + " at origin");
-                double ratio = (double)distant[1] / origin[1];
+                boolean temple = key.equals(StructureSetKeys.DESERT_PYRAMIDS) || key.equals(StructureSetKeys.JUNGLE_TEMPLES);
+                // Fixed before measurement: 131072 complete cells/population for rare temples, >=1M chunks otherwise.
+                int columns = temple ? 32 : (128 + placement.getSpacing() - 1) / placement.getSpacing();
+                int rows = temple ? 64 : columns;
+                SurfaceBiomePruning pruning = temple ? new SurfaceBiomePruning(sampling,
+                        biome -> set.structures().stream().anyMatch(entry -> entry.structure().value().getValidBiomes().contains(biome))) : null;
+                Counts origin = count(sampling, BigInteger.ZERO, set, placement, salt, frequency, columns, rows, pruning, templates, registries);
+                Counts distant = count(sampling, farTile, set, placement, salt, frequency, columns, rows, pruning, templates, registries);
+                System.out.println("P4.5 " + key.getValue() + " fixed complete-cell coverage: origin=" + origin + ", far=" + distant);
+                assertEquals(origin.chunks(), distant.chunks());
+                assertTrue(origin.eligible() > 0, "no actual eligible " + key.getValue() + " at origin");
+                double ratio = ((double)distant.eligible() / distant.chunks()) / ((double)origin.eligible() / origin.chunks());
                 assertTrue(ratio >= .85 && ratio <= 1.15, key.getValue() + " eligible far/near ratio=" + ratio);
             }
         }
     }
 
-    private static int[] count(WorldgenSampling sampling, BigInteger centreTile, StructureSet set,
+    private record Counts(long cells, long chunks, int candidates, int eligible, int biomeRejected) { }
+
+    private static Counts count(WorldgenSampling sampling, BigInteger centreTile, StructureSet set,
                                RandomSpreadStructurePlacement placement, int salt, float frequency,
+                               int columns, int rows, SurfaceBiomePruning pruning,
                                StructureTemplateManager templates, DynamicRegistryManager registries) {
-        int candidates = 0, eligible = 0;
+        int candidates = 0, eligible = 0, biomeRejected = 0;
+        long cells = 0;
         java.util.Random positions = new java.util.Random(0x5a_4e1eL);
         for (int chartX = -4; chartX < 4; chartX++) for (int chartZ = -4; chartZ < 4; chartZ++) {
             var context = sampling.logical.context(WorldgenSampling.tileFrame(centreTile.add(BigInteger.valueOf(chartX)),
                     centreTile.negate().add(BigInteger.valueOf(chartZ))));
             var noise = sampling.logical.noise(context);
-            int baseX = positions.nextInt(WorldgenSampling.TILE / 16 - 128);
-            int baseZ = positions.nextInt(WorldgenSampling.TILE / 16 - 128);
-            for (int x = baseX; x < baseX + 128; x++) for (int z = baseZ; z < baseZ + 128; z++) {
-                if (!LogicalStructures.shouldGenerate(context, placement, sampling.seed, salt, frequency, x, z)) continue;
+            int spacing = placement.getSpacing();
+            int baseX = positions.nextInt(WorldgenSampling.TILE / 16 - (columns + 1) * spacing);
+            int baseZ = positions.nextInt(WorldgenSampling.TILE / 16 - (rows + 1) * spacing);
+            var first = GenerationStructureCell.containing(context.frame().origin(), baseX, baseZ, spacing);
+            int firstX = first.physicalBlockX() / 16, firstZ = first.physicalBlockZ() / 16;
+            for (int column = 0; column < columns; column++) for (int row = 0; row < rows; row++) {
+                int x = firstX + column * spacing, z = firstZ + row * spacing;
+                cells++;
+                ChunkPos chunk = LogicalStructures.start(context, sampling.seed, placement, x, z, salt);
+                assertTrue(chunk.x >= x && chunk.x < x + spacing && chunk.z >= z && chunk.z < z + spacing);
+                if (!LogicalStructures.shouldGenerate(context, placement, sampling.seed, salt, frequency, chunk.x, chunk.z)) continue;
                 candidates++;
-                ChunkPos chunk = new ChunkPos(x, z);
+                if (pruning != null && !pruning.mayContain(context, noise, chunk)) { biomeRejected++; continue; }
                 boolean present = context.call(() -> {
                     for (StructureSet.WeightedEntry entry : set.structures()) {
                         Structure structure = entry.structure().value();
-                        var input = new Structure.Context(registries, sampling.logical, sampling.biomes, noise, templates,
-                                sampling.seed, chunk, WorldgenSampling.HEIGHT, structure.getValidBiomes()::contains);
-                        if (structure.getValidStructurePosition(input).isPresent()) return true;
+                        if (structure.createStructureStart(registries, sampling.logical, sampling.biomes, noise, templates,
+                                sampling.seed, chunk, 0, WorldgenSampling.HEIGHT, structure.getValidBiomes()::contains).hasChildren()) return true;
                     }
                     return false;
                 });
                 if (present) eligible++;
                 if (candidates % 256 == 0) System.out.println("Structure density progress: " + candidates + " actual candidates, " + eligible + " eligible");
             }
+            System.out.println("Structure density fixed-coverage progress: " + cells + " cells, " + candidates + " candidates, "
+                    + biomeRejected + " impossible-biome rejects, " + eligible + " actual nonempty starts");
         }
-        return new int[]{candidates, eligible};
+        return new Counts(cells, cells * placement.getSpacing() * placement.getSpacing(), candidates, eligible, biomeRejected);
     }
 
     private static <T> void loadTags(DynamicRegistryManager.Entry<T> entry, net.minecraft.resource.ResourceManager resources) {

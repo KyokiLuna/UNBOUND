@@ -102,7 +102,8 @@ public final class UnboundStorage implements AutoCloseable {
         var key = captured.chunkKey(pos.x, pos.z);
         if (nbt == null) { pager.erase(key); return; }
         var generator = PristineVoidChunk.generator(frame);
-        if (PristineVoidChunk.canElide(kind, nbt, captured, WORLDGEN_VERSION, generator)) {
+        if (PristineVoidChunk.canElide(kind, nbt, captured, WORLDGEN_VERSION, generator)
+                || kind == StorageTranslation.Kind.REGION && PristineTerrainChunk.canElide(frame, captured, key, nbt)) {
             var previous = pager.peek(key);
             if (previous.isEmpty() || previous.get().worldgenVersion() == WORLDGEN_VERSION) {
                 pager.erase(key); // A revert must remove an older edited payload, not merely skip the new write.

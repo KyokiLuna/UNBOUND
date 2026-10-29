@@ -3,7 +3,7 @@
   "minVersion": "0.8",
   "package": "dev.kyoki.unbound.pager.mc.mixin",
   "compatibilityLevel": "JAVA_17",
-  "mixins": ["RegionBasedStorageMixin"],
+  "mixins": ["RegionBasedStorageMixin", "PristineWorldChunkMixin", "PristineChunkSerializerMixin", "PristineServerWorldAccessor", "PristineEntityManagerMixin"],
   "client": [],
   "server": [],
   "injectors": { "defaultRequire": 1 }

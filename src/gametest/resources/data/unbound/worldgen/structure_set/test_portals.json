@@ -1,0 +1,4 @@
+{
+  "structures": [ { "structure": "minecraft:ruined_portal", "weight": 1 } ],
+  "placement": { "type": "minecraft:random_spread", "salt": 20260101, "separation": 3, "spacing": 8 }
+}

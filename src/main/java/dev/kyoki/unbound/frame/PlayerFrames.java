@@ -1,0 +1,112 @@
+package dev.kyoki.unbound.frame;
+
+import dev.kyoki.unbound.Unbound;
+import dev.kyoki.unbound.spatial.FrameConstants;
+import dev.kyoki.unbound.spatial.LogicalAxis;
+import dev.kyoki.unbound.state.PositionShifter;
+import java.math.BigInteger;
+import java.nio.file.Path;
+import java.util.Optional;
+import java.util.function.Function;
+import net.minecraft.nbt.NbtCompound;
+import net.minecraft.nbt.NbtDouble;
+import net.minecraft.nbt.NbtElement;
+import net.minecraft.nbt.NbtList;
+
+/**
+ * Player files are position-bearing state like chunks: they are stamped with the frame their coordinates are valid in and translated when
+ * read under a different frame. That is what makes a rebase safe for players who are offline, and for a crash between steps.
+ * Unstamped files (written before Phase 3, or in a vanilla dimension) are left alone.
+ */
+public final class PlayerFrames {
+    public static final String KEY = "unbound_frames";
+    private static final String UNBOUND_PREFIX = "unbound:";
+
+    private PlayerFrames() { }
+
+    /** Looks up the live frame of an UNBOUND dimension id such as {@code unbound:overworld}. */
+    public static Function<String, Optional<FrameState>> liveFrames(Path worldRoot) {
+        return dim -> {
+            if (!dim.startsWith(UNBOUND_PREFIX)) return Optional.empty();
+            Path dir = worldRoot.resolve("dimensions").resolve("unbound").resolve(dim.substring(UNBOUND_PREFIX.length()));
+            LiveFrame live = FrameRegistry.existing(dir);
+            return live == null ? Optional.empty() : Optional.of(live.state());
+        };
+    }
+
+    public static void stamp(NbtCompound player, Function<String, Optional<FrameState>> now) {
+        NbtCompound stamps = new NbtCompound();
+        for (String dim : dimensionsOf(player)) now.apply(dim).ifPresent(f -> stamps.putString(dim, encode(f)));
+        if (stamps.getKeys().isEmpty()) player.remove(KEY); else player.put(KEY, stamps);
+    }
+
+    /** Express a player file's coordinates in the current frames, in place. Removes the stamp. A failure leaves the file untouched. */
+    public static void translate(NbtCompound player, Function<String, Optional<FrameState>> now) {
+        if (!player.contains(KEY, NbtElement.COMPOUND_TYPE)) return;
+        NbtCompound stamps = player.getCompound(KEY);
+        try {
+            String dimension = player.getString("Dimension");
+            String spawnDimension = player.getString("SpawnDimension");
+            NbtCompound work = player.copy();
+            for (String dim : stamps.getKeys()) {
+                Optional<FrameState> cur = now.apply(dim);
+                if (cur.isEmpty()) continue;
+                FrameState was = decode(cur.get(), stamps.getString(dim));
+                int dx = blocks(cur.get().origin().sectorX().subtract(was.origin().sectorX()), LogicalAxis.SECTOR_BLOCKS);
+                int dz = blocks(cur.get().origin().sectorZ().subtract(was.origin().sectorZ()), LogicalAxis.SECTOR_BLOCKS);
+                int dy = blocks(cur.get().ySector().subtract(was.ySector()), FrameConstants.Y_SECTOR_BLOCKS);
+                if (dim.equals(dimension)) {
+                    if (dx != 0 || dz != 0) PositionShifter.shiftPlayer(work, dx, dz, dim);
+                    shiftPosY(work, dy);
+                    if (dim.equals(spawnDimension)) shiftSpawnY(work, dy);
+                } else if (dim.equals(spawnDimension)) {
+                    if (dx != 0 || dz != 0) shiftSpawnXZ(work, dx, dz);
+                    shiftSpawnY(work, dy);
+                }
+            }
+            player.copyFrom(work);
+            player.remove(KEY);
+        } catch (RuntimeException e) {
+            Unbound.LOGGER.error("UNBOUND: could not translate player data between frames; leaving it as stored", e);
+        }
+    }
+
+    /** Physical block shift for a change of {@code sectors} whole sectors: the window moved +, so coordinates shrink. */
+    private static int blocks(BigInteger sectors, int sectorBlocks) {
+        return Math.multiplyExact(-sectors.intValueExact(), sectorBlocks);
+    }
+
+    private static java.util.List<String> dimensionsOf(NbtCompound player) {
+        var out = new java.util.ArrayList<String>(2);
+        String d = player.getString("Dimension");
+        if (d.startsWith(UNBOUND_PREFIX)) out.add(d);
+        String s = player.getString("SpawnDimension");
+        if (s.startsWith(UNBOUND_PREFIX) && !out.contains(s)) out.add(s);
+        return out;
+    }
+
+    private static String encode(FrameState f) { return f.origin().sectorX() + "," + f.origin().sectorZ() + "," + f.ySector(); }
+
+    private static FrameState decode(FrameState like, String s) {
+        String[] p = s.split(",");
+        if (p.length != 3) throw new IllegalArgumentException("Bad frame stamp: " + s);
+        return new FrameState(new dev.kyoki.unbound.spatial.SimulationOrigin(like.space(), new BigInteger(p[0]), new BigInteger(p[1])), new BigInteger(p[2]));
+    }
+
+    private static void shiftPosY(NbtCompound player, int dy) {
+        if (dy == 0 || !player.contains("Pos", NbtElement.LIST_TYPE)) return;
+        NbtList pos = player.getList("Pos", NbtElement.DOUBLE_TYPE);
+        if (pos.size() == 3) pos.set(1, NbtDouble.of(pos.getDouble(1) + dy));
+    }
+
+    private static void shiftSpawnY(NbtCompound player, int dy) {
+        if (dy != 0 && player.contains("SpawnY", NbtElement.NUMBER_TYPE)) player.putInt("SpawnY", Math.addExact(player.getInt("SpawnY"), dy));
+    }
+
+    private static void shiftSpawnXZ(NbtCompound player, int dx, int dz) {
+        if (player.contains("SpawnX", NbtElement.NUMBER_TYPE) && player.contains("SpawnZ", NbtElement.NUMBER_TYPE)) {
+            player.putInt("SpawnX", Math.addExact(player.getInt("SpawnX"), dx));
+            player.putInt("SpawnZ", Math.addExact(player.getInt("SpawnZ"), dz));
+        }
+    }
+}

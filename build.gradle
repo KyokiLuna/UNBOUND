@@ -1,0 +1,87 @@
+// Deliberately small. Attempt 1 grew a 62 KB build script of bespoke gate machinery;
+// gate logic lives in scripts/gate.py instead. Keep this file under ~150 lines.
+plugins { id 'fabric-loom' version '1.6.12' }
+
+version = project.mod_version
+group = project.maven_group
+base { archivesName = project.archives_base_name }
+
+repositories { mavenCentral() }
+
+sourceSets {
+    // Test-only mod. It must never appear in the production JAR (checked by scripts/checks.py jar-clean).
+    gametest {
+        compileClasspath += sourceSets.main.compileClasspath + sourceSets.main.output
+        runtimeClasspath += sourceSets.main.runtimeClasspath + sourceSets.main.output
+    }
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${project.minecraft_version}"
+    mappings "net.fabricmc:yarn:${project.yarn_mappings}:v2"
+    modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+
+    testImplementation "net.fabricmc:fabric-loader-junit:${project.loader_version}"
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+loom {
+    mods {
+        unbound { sourceSet sourceSets.main }
+        unbound_test { sourceSet sourceSets.gametest }
+    }
+    runs {
+        gametest {
+            inherit server
+            name 'UNBOUND GameTest'
+            source sourceSets.gametest
+            vmArg '-Dfabric-api.gametest'
+            vmArg '-Xmx3g'
+            vmArg "-Dunbound.test.phase=${project.findProperty('unboundPhase') ?: 'single'}"
+            if (project.hasProperty('unboundHalt')) vmArg "-Dunbound.haltAt=${project.property('unboundHalt')}"
+            vmArg "-Dunbound.test.only=${project.findProperty('unboundOnly') ?: ''}"
+            vmArg "-Dfabric-api.gametest.report-file=${layout.buildDirectory.get().asFile}/gametest/junit.xml"
+            runDir 'build/gametest'
+        }
+    }
+}
+
+processResources {
+    inputs.property 'version', project.version
+    filesMatching('fabric.mod.json') { expand 'version': project.version }
+}
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+    withSourcesJar()
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.release = 17
+    options.encoding = 'UTF-8'
+}
+
+test { useJUnitPlatform { excludeTags 'slow' } }
+
+// Long-running proofs (P2.5 scale). Same classes and classpath as `test`, only the @Tag("slow") ones.
+tasks.register('slowTest', Test) {
+    description = 'Runs @Tag("slow") tests (minutes, GBs of scratch disk under build/slow).'
+    group = 'verification'
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform { includeTags 'slow' }
+    maxHeapSize = '1g'
+    testLogging { events 'passed', 'failed'; showStandardStreams = true }
+}
+
+// The dedicated server refuses to start without an accepted EULA; the gametest run dir is build output.
+tasks.matching { it.name == 'runGametest' }.configureEach {
+    doFirst {
+        def dir = file('build/gametest')
+        dir.mkdirs()
+        new File(dir, 'eula.txt').text = 'eula=true\n'
+    }
+}

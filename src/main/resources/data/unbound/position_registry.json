@@ -1,0 +1,2873 @@
+{
+ "block_entities": {
+  "banner": {
+   "class": "BannerBlockEntity",
+   "classification": "universal",
+   "evidence": "BannerBlockEntity; 9 NBT keys read across chain BannerBlockEntity->BlockEntity; only the universal position (x,y,z) is positional; every other key reviewed benign (position_rules.json)",
+   "keys_matching_rules": [
+    "x",
+    "y",
+    "z"
+   ],
+   "rules": [],
+   "universal_rules": [
+    "be-root"
+   ]
+  },
+  "barrel": {
+   "class": "BarrelBlockEntity",
+   "classification": "universal",
+   "evidence": "BarrelBlockEntity; 8 NBT keys read across chain BarrelBlockEntity->LootableContainerBlockEntity->LockableContainerBlockEntity->BlockEntity; only the universal position (x,y,z) is positional; every other key reviewed benign (position_rules.json)",
+   "keys_matching_rules": [
+    "x",
+    "y",
+    "z"
+   ],
+   "rules": [],
+   "universal_rules": [
+    "be-root"
+   ]
+  },
+  "beacon": {
+   "class": "BeaconBlockEntity",
+   "classification": "universal",
+   "evidence": "BeaconBlockEntity; 9 NBT keys read across chain BeaconBlockEntity->BlockEntity; only the universal position (x,y,z) is positional; every other key reviewed benign (position_rules.json)",
+   "keys_matching_rules": [
+    "x",
+    "y",
+    "z"
+   ],
+   "rules": [],
+   "universal_rules": [
+    "be-root"
+   ]
+  },
+  "bed": {
+   "class": "BedBlockEntity",
+   "classification": "universal",
+   "evidence": "BedBlockEntity; 5 NBT keys read across chain BedBlockEntity->BlockEntity; only the universal position (x,y,z) is positional; every other key reviewed benign (position_rules.json)",
+   "keys_matching_rules": [
+    "x",
+    "y",
+    "z"
+   ],
+   "rules": [],
+   "universal_rules": [
+    "be-root"
+   ]
+  },
+  "beehive": {
+   "class": "BeehiveBlockEntity",
+   "classification": "specific",
+   "evidence": "BeehiveBlockEntity; 18 NBT keys read across chain BeehiveBlockEntity->BlockEntity->BeeEntity (collaborator); positional keys beyond the universal one: FlowerPos, HivePos",
+   "keys_matching_rules": [
+    "FlowerPos",
+    "HivePos",
+    "x",
+    "y",
+    "z"
+   ],
+   "rules": [
+    "pos-compound"
+   ],
+   "universal_rules": [
+    "be-root"
+   ]
+  },
+  "bell": {
+   "class": "BellBlockEntity",
+   "classification": "universal",
+   "evidence": "BellBlockEntity; 5 NBT keys read across chain BellBlockEntity->BlockEntity; only the universal position (x,y,z) is positional; every other key reviewed benign (position_rules.json)",
+   "keys_matching_rules": [
+    "x",
+    "y",
+    "z"
+   ],
+   "rules": [],
+   "universal_rules": [
+    "be-root"
+   ]
+  },
+  "blast_furnace": {
+   "class": "BlastFurnaceBlockEntity",
+   "classification": "universal",
+   "evidence": "BlastFurnaceBlockEntity; 10 NBT keys read across chain BlastFurnaceBlockEntity->AbstractFurnaceBlockEntity->LockableContainerBlockEntity->BlockEntity; only the universal position (x,y,z) is positional; every other key reviewed benign (position_rules.json)",
+   "keys_matching_rules": [
+    "x",
+    "y",
+    "z"
+   ],
+   "rules": [],
+   "universal_rules": [
+    "be-root"
+   ]
+  },
+  "brewing_stand": {
+   "class": "BrewingStandBlockEntity",
+   "classification": "universal",
+   "evidence": "BrewingStandBlockEntity; 8 NBT keys read across chain BrewingStandBlockEntity->LockableContainerBlockEntity->BlockEntity; only the universal position (x,y,z) is positional; every other key reviewed benign (position_rules.json)",
+   "keys_matching_rules": [
+    "x",
+    "y",
+    "z"
+   ],
+   "rules": [],
+   "universal_rules": [
+    "be-root"
+   ]
+  },
+  "brushable_block": {
+   "class": "BrushableBlockEntity",
+   "classification": "universal",
+   "evidence": "BrushableBlockEntity; 9 NBT keys read across chain BrushableBlockEntity->BlockEntity; only the universal position (x,y,z) is positional; every other key reviewed benign (position_rules.json)",
+   "keys_matching_rules": [
+    "x",
+    "y",
+    "z"
+   ],
+   "rules": [],
+   "universal_rules": [
+    "be-root"
+   ]
+  },
+  "calibrated_sculk_sensor": {
+   "class": "CalibratedSculkSensorBlockEntity",
+   "classification": "specific",
+   "evidence": "CalibratedSculkSensorBlockEntity; 7 NBT keys read across chain CalibratedSculkSensorBlockEntity->SculkSensorBlockEntity->BlockEntity; positional keys beyond the universal one: listener",
+   "keys_matching_rules": [
+    "listener",
+    "x",
+    "y",
+    "z"
+   ],
+   "rules": [
+    "vibration-listener"
+   ],
+   "universal_rules": [
+    "be-root"
+   ]
+  },
+  "campfire": {
+   "class": "CampfireBlockEntity",
+   "classification": "universal",
+   "evidence": "CampfireBlockEntity; 7 NBT keys read across chain CampfireBlockEntity->BlockEntity; only the universal position (x,y,z) is positional; every other key reviewed benign (position_rules.json)",
+   "keys_matching_rules": [
+    "x",
+    "y",
+    "z"
+   ],
+   "rules": [],
+   "universal_rules": [
+    "be-root"
+   ]
+  },
+  "chest": {
+   "class": "ChestBlockEntity",
+   "classification": "universal",
+   "evidence": "ChestBlockEntity; 8 NBT keys read across chain ChestBlockEntity->LootableContainerBlockEntity->LockableContainerBlockEntity->BlockEntity; only the universal position (x,y,z) is positional; every other key reviewed benign (position_rules.json)",
+   "keys_matching_rules": [
+    "x",
+    "y",
+    "z"
+   ],
+   "rules": [],
+   "universal_rules": [
+    "be-root"
+   ]
+  },
+  "chiseled_bookshelf": {
+   "class": "ChiseledBookshelfBlockEntity",
+   "classification": "universal",
+   "evidence": "ChiseledBookshelfBlockEntity; 6 NBT keys read across chain ChiseledBookshelfBlockEntity->BlockEntity; only the universal position (x,y,z) is positional; every other key reviewed benign (position_rules.json)",
+   "keys_matching_rules": [
+    "x",
+    "y",
+    "z"
+   ],
+   "rules": [],
+   "universal_rules": [
+    "be-root"
+   ]
+  },
+  "command_block": {
+   "class": "CommandBlockBlockEntity",
+   "classification": "universal",
+   "evidence": "CommandBlockBlockEntity; 8 NBT keys read across chain CommandBlockBlockEntity->BlockEntity; only the universal position (x,y,z) is positional; every other key reviewed benign (position_rules.json)",
+   "keys_matching_rules": [
+    "x",
+    "y",
+    "z"
+   ],
+   "rules": [],
+   "universal_rules": [
+    "be-root"
+   ]
+  },
+  "comparator": {
+   "class": "ComparatorBlockEntity",
+   "classification": "universal",
+   "evidence": "ComparatorBlockEntity; 6 NBT keys read across chain ComparatorBlockEntity->BlockEntity; only the universal position (x,y,z) is positional; every other key reviewed benign (position_rules.json)",
+   "keys_matching_rules": [
+    "x",
+    "y",
+    "z"
+   ],
+   "rules": [],
+   "universal_rules": [
+    "be-root"
+   ]
+  },
+  "conduit": {
+   "class": "ConduitBlockEntity",
+   "classification": "universal",
+   "evidence": "ConduitBlockEntity; 6 NBT keys read across chain ConduitBlockEntity->BlockEntity; only the universal position (x,y,z) is positional; every other key reviewed benign (position_rules.json)",
+   "keys_matching_rules": [
+    "x",
+    "y",
+    "z"
+   ],
+   "rules": [],
+   "universal_rules": [
+    "be-root"
+   ]
+  },
+  "daylight_detector": {
+   "class": "DaylightDetectorBlockEntity",
+   "classification": "universal",
+   "evidence": "DaylightDetectorBlockEntity; 5 NBT keys read across chain DaylightDetectorBlockEntity->BlockEntity; only the universal position (x,y,z) is positional; every other key reviewed benign (position_rules.json)",
+   "keys_matching_rules": [
+    "x",
+    "y",
+    "z"
+   ],
+   "rules": [],
+   "universal_rules": [
+    "be-root"
+   ]
+  },
+  "decorated_pot": {
+   "class": "DecoratedPotBlockEntity",
+   "classification": "universal",
+   "evidence": "DecoratedPotBlockEntity; 5 NBT keys read across chain DecoratedPotBlockEntity->BlockEntity; only the universal position (x,y,z) is positional; every other key reviewed benign (position_rules.json)",
+   "keys_matching_rules": [
+    "x",
+    "y",
+    "z"
+   ],
+   "rules": [],
+   "universal_rules": [
+    "be-root"
+   ]
+  },
+  "dispenser": {
+   "class": "DispenserBlockEntity",
+   "classification": "universal",
+   "evidence": "DispenserBlockEntity; 8 NBT keys read across chain DispenserBlockEntity->LootableContainerBlockEntity->LockableContainerBlockEntity->BlockEntity; only the universal position (x,y,z) is positional; every other key reviewed benign (position_rules.json)",
+   "keys_matching_rules": [
+    "x",
+    "y",
+    "z"
+   ],
+   "rules": [],
+   "universal_rules": [
+    "be-root"
+   ]
+  },
+  "dropper": {
+   "class": "DropperBlockEntity",
+   "classification": "universal",
+   "evidence": "DropperBlockEntity; 8 NBT keys read across chain DropperBlockEntity->DispenserBlockEntity->LootableContainerBlockEntity->LockableContainerBlockEntity->BlockEntity; only the universal position (x,y,z) is positional; every other key reviewed benign (position_rules.json)",
+   "keys_matching_rules": [
+    "x",
+    "y",
+    "z"
+   ],
+   "rules": [],
+   "universal_rules": [
+    "be-root"
+   ]
+  },
+  "enchanting_table": {
+   "class": "EnchantingTableBlockEntity",
+   "classification": "universal",
+   "evidence": "EnchantingTableBlockEntity; 6 NBT keys read across chain EnchantingTableBlockEntity->BlockEntity; only the universal position (x,y,z) is positional; every other key reviewed benign (position_rules.json)",
+   "keys_matching_rules": [
+    "x",
+    "y",
+    "z"
+   ],
+   "rules": [],
+   "universal_rules": [
+    "be-root"
+   ]
+  },
+  "end_gateway": {
+   "class": "EndGatewayBlockEntity",
+   "classification": "specific",
+   "evidence": "EndGatewayBlockEntity; 8 NBT keys read across chain EndGatewayBlockEntity->EndPortalBlockEntity->BlockEntity; positional keys beyond the universal one: ExitPortal",
+   "keys_matching_rules": [
+    "ExitPortal",
+    "x",
+    "y",
+    "z"
+   ],
+   "rules": [
+    "pos-compound"
+   ],
+   "universal_rules": [
+    "be-root"
+   ]
+  },
+  "end_portal": {
+   "class": "EndPortalBlockEntity",
+   "classification": "universal",
+   "evidence": "EndPortalBlockEntity; 5 NBT keys read across chain EndPortalBlockEntity->BlockEntity; only the universal position (x,y,z) is positional; every other key reviewed benign (position_rules.json)",
+   "keys_matching_rules": [
+    "x",
+    "y",
+    "z"
+   ],
+   "rules": [],
+   "universal_rules": [
+    "be-root"
+   ]
+  },
+  "ender_chest": {
+   "class": "EnderChestBlockEntity",
+   "classification": "universal",
+   "evidence": "EnderChestBlockEntity; 5 NBT keys read across chain EnderChestBlockEntity->BlockEntity; only the universal position (x,y,z) is positional; every other key reviewed benign (position_rules.json)",
+   "keys_matching_rules": [
+    "x",
+    "y",
+    "z"
+   ],
+   "rules": [],
+   "universal_rules": [
+    "be-root"
+   ]
+  },
+  "furnace": {
+   "class": "FurnaceBlockEntity",
+   "classification": "universal",
+   "evidence": "FurnaceBlockEntity; 10 NBT keys read across chain FurnaceBlockEntity->AbstractFurnaceBlockEntity->LockableContainerBlockEntity->BlockEntity; only the universal position (x,y,z) is positional; every other key reviewed benign (position_rules.json)",
+   "keys_matching_rules": [
+    "x",
+    "y",
+    "z"
+   ],
+   "rules": [],
+   "universal_rules": [
+    "be-root"
+   ]
+  },
+  "hanging_sign": {
+   "class": "HangingSignBlockEntity",
+   "classification": "universal",
+   "evidence": "HangingSignBlockEntity; 8 NBT keys read across chain HangingSignBlockEntity->SignBlockEntity->BlockEntity; only the universal position (x,y,z) is positional; every other key reviewed benign (position_rules.json)",
+   "keys_matching_rules": [
+    "x",
+    "y",
+    "z"
+   ],
+   "rules": [],
+   "universal_rules": [
+    "be-root"
+   ]
+  },
+  "hopper": {
+   "class": "HopperBlockEntity",
+   "classification": "universal",
+   "evidence": "HopperBlockEntity; 9 NBT keys read across chain HopperBlockEntity->LootableContainerBlockEntity->LockableContainerBlockEntity->BlockEntity; only the universal position (x,y,z) is positional; every other key reviewed benign (position_rules.json)",
+   "keys_matching_rules": [
+    "x",
+    "y",
+    "z"
+   ],
+   "rules": [],
+   "universal_rules": [
+    "be-root"
+   ]
+  },
+  "jigsaw": {
+   "class": "JigsawBlockEntity",
+   "classification": "universal",
+   "evidence": "JigsawBlockEntity; 10 NBT keys read across chain JigsawBlockEntity->BlockEntity; only the universal position (x,y,z) is positional; every other key reviewed benign (position_rules.json)",
+   "keys_matching_rules": [
+    "x",
+    "y",
+    "z"
+   ],
+   "rules": [],
+   "universal_rules": [
+    "be-root"
+   ]
+  },
+  "jukebox": {
+   "class": "JukeboxBlockEntity",
+   "classification": "universal",
+   "evidence": "JukeboxBlockEntity; 9 NBT keys read across chain JukeboxBlockEntity->BlockEntity; only the universal position (x,y,z) is positional; every other key reviewed benign (position_rules.json)",
+   "keys_matching_rules": [
+    "x",
+    "y",
+    "z"
+   ],
+   "rules": [],
+   "universal_rules": [
+    "be-root"
+   ]
+  },
+  "lectern": {
+   "class": "LecternBlockEntity",
+   "classification": "universal",
+   "evidence": "LecternBlockEntity; 7 NBT keys read across chain LecternBlockEntity->BlockEntity; only the universal position (x,y,z) is positional; every other key reviewed benign (position_rules.json)",
+   "keys_matching_rules": [
+    "x",
+    "y",
+    "z"
+   ],
+   "rules": [],
+   "universal_rules": [
+    "be-root"
+   ]
+  },
+  "mob_spawner": {
+   "class": "MobSpawnerBlockEntity",
+   "classification": "universal",
+   "evidence": "MobSpawnerBlockEntity; 6 NBT keys read across chain MobSpawnerBlockEntity->BlockEntity; only the universal position (x,y,z) is positional; every other key reviewed benign (position_rules.json)",
+   "keys_matching_rules": [
+    "x",
+    "y",
+    "z"
+   ],
+   "rules": [],
+   "universal_rules": [
+    "be-root"
+   ]
+  },
+  "piston": {
+   "class": "PistonBlockEntity",
+   "classification": "universal",
+   "evidence": "PistonBlockEntity; 10 NBT keys read across chain PistonBlockEntity->BlockEntity; only the universal position (x,y,z) is positional; every other key reviewed benign (position_rules.json)",
+   "keys_matching_rules": [
+    "x",
+    "y",
+    "z"
+   ],
+   "rules": [],
+   "universal_rules": [
+    "be-root"
+   ]
+  },
+  "sculk_catalyst": {
+   "class": "SculkCatalystBlockEntity",
+   "classification": "specific",
+   "evidence": "SculkCatalystBlockEntity; 11 NBT keys read across chain SculkCatalystBlockEntity->BlockEntity->SculkSpreadManager (collaborator); positional keys beyond the universal one: cursors",
+   "keys_matching_rules": [
+    "cursors",
+    "x",
+    "y",
+    "z"
+   ],
+   "rules": [
+    "sculk-cursors"
+   ],
+   "universal_rules": [
+    "be-root"
+   ]
+  },
+  "sculk_sensor": {
+   "class": "SculkSensorBlockEntity",
+   "classification": "specific",
+   "evidence": "SculkSensorBlockEntity; 16 NBT keys read across chain SculkSensorBlockEntity->BlockEntity->Vibrations (collaborator)->Vibration (collaborator)->VibrationSelector (collaborator); positional keys beyond the universal one: listener",
+   "keys_matching_rules": [
+    "listener",
+    "x",
+    "y",
+    "z"
+   ],
+   "rules": [
+    "vibration-listener"
+   ],
+   "universal_rules": [
+    "be-root"
+   ]
+  },
+  "sculk_shrieker": {
+   "class": "SculkShriekerBlockEntity",
+   "classification": "specific",
+   "evidence": "SculkShriekerBlockEntity; 16 NBT keys read across chain SculkShriekerBlockEntity->BlockEntity->Vibrations (collaborator)->Vibration (collaborator)->VibrationSelector (collaborator); positional keys beyond the universal one: listener",
+   "keys_matching_rules": [
+    "listener",
+    "x",
+    "y",
+    "z"
+   ],
+   "rules": [
+    "vibration-listener"
+   ],
+   "universal_rules": [
+    "be-root"
+   ]
+  },
+  "shulker_box": {
+   "class": "ShulkerBoxBlockEntity",
+   "classification": "universal",
+   "evidence": "ShulkerBoxBlockEntity; 9 NBT keys read across chain ShulkerBoxBlockEntity->LootableContainerBlockEntity->LockableContainerBlockEntity->BlockEntity; only the universal position (x,y,z) is positional; every other key reviewed benign (position_rules.json)",
+   "keys_matching_rules": [
+    "x",
+    "y",
+    "z"
+   ],
+   "rules": [],
+   "universal_rules": [
+    "be-root"
+   ]
+  },
+  "sign": {
+   "class": "SignBlockEntity",
+   "classification": "universal",
+   "evidence": "SignBlockEntity; 8 NBT keys read across chain SignBlockEntity->BlockEntity; only the universal position (x,y,z) is positional; every other key reviewed benign (position_rules.json)",
+   "keys_matching_rules": [
+    "x",
+    "y",
+    "z"
+   ],
+   "rules": [],
+   "universal_rules": [
+    "be-root"
+   ]
+  },
+  "skull": {
+   "class": "SkullBlockEntity",
+   "classification": "universal",
+   "evidence": "SkullBlockEntity; 9 NBT keys read across chain SkullBlockEntity->BlockEntity; only the universal position (x,y,z) is positional; every other key reviewed benign (position_rules.json)",
+   "keys_matching_rules": [
+    "x",
+    "y",
+    "z"
+   ],
+   "rules": [],
+   "universal_rules": [
+    "be-root"
+   ]
+  },
+  "smoker": {
+   "class": "SmokerBlockEntity",
+   "classification": "universal",
+   "evidence": "SmokerBlockEntity; 10 NBT keys read across chain SmokerBlockEntity->AbstractFurnaceBlockEntity->LockableContainerBlockEntity->BlockEntity; only the universal position (x,y,z) is positional; every other key reviewed benign (position_rules.json)",
+   "keys_matching_rules": [
+    "x",
+    "y",
+    "z"
+   ],
+   "rules": [],
+   "universal_rules": [
+    "be-root"
+   ]
+  },
+  "structure_block": {
+   "class": "StructureBlockBlockEntity",
+   "classification": "universal",
+   "evidence": "StructureBlockBlockEntity; 23 NBT keys read across chain StructureBlockBlockEntity->BlockEntity; only the universal position (x,y,z) is positional; every other key reviewed benign (position_rules.json)",
+   "keys_matching_rules": [
+    "x",
+    "y",
+    "z"
+   ],
+   "rules": [],
+   "universal_rules": [
+    "be-root"
+   ]
+  },
+  "trapped_chest": {
+   "class": "TrappedChestBlockEntity",
+   "classification": "universal",
+   "evidence": "TrappedChestBlockEntity; 8 NBT keys read across chain TrappedChestBlockEntity->ChestBlockEntity->LootableContainerBlockEntity->LockableContainerBlockEntity->BlockEntity; only the universal position (x,y,z) is positional; every other key reviewed benign (position_rules.json)",
+   "keys_matching_rules": [
+    "x",
+    "y",
+    "z"
+   ],
+   "rules": [],
+   "universal_rules": [
+    "be-root"
+   ]
+  }
+ },
+ "entities": {
+  "allay": {
+   "class": "AllayEntity",
+   "classification": "specific",
+   "evidence": "AllayEntity; 69 NBT keys read across chain AllayEntity->PathAwareEntity->MobEntity->LivingEntity->Entity->Vibrations (collaborator)->Vibration (collaborator)->VibrationSelector (collaborator); positional keys beyond the universal one: Brain, Leash, SleepingX, SleepingY, SleepingZ, listener",
+   "keys_matching_rules": [
+    "Brain",
+    "Leash",
+    "Pos",
+    "SleepingX",
+    "SleepingY",
+    "SleepingZ",
+    "listener"
+   ],
+   "rules": [
+    "brain",
+    "flat-sleeping",
+    "pos-compound",
+    "vibration-listener"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "area_effect_cloud": {
+   "class": "AreaEffectCloudEntity",
+   "classification": "universal",
+   "evidence": "AreaEffectCloudEntity; 42 NBT keys read across chain AreaEffectCloudEntity->Entity; only the universal position (Pos) is positional; every other key reviewed benign (position_rules.json)",
+   "keys_matching_rules": [
+    "Pos"
+   ],
+   "rules": [],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "armor_stand": {
+   "class": "ArmorStandEntity",
+   "classification": "specific",
+   "evidence": "ArmorStandEntity; 57 NBT keys read across chain ArmorStandEntity->LivingEntity->Entity; positional keys beyond the universal one: Brain, SleepingX, SleepingY, SleepingZ",
+   "keys_matching_rules": [
+    "Brain",
+    "Pos",
+    "SleepingX",
+    "SleepingY",
+    "SleepingZ"
+   ],
+   "rules": [
+    "brain",
+    "flat-sleeping"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "arrow": {
+   "class": "ArrowEntity",
+   "classification": "universal",
+   "evidence": "ArrowEntity; 46 NBT keys read across chain ArrowEntity->PersistentProjectileEntity->ProjectileEntity->Entity; only the universal position (Pos) is positional; every other key reviewed benign (position_rules.json)",
+   "keys_matching_rules": [
+    "Pos"
+   ],
+   "rules": [],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "axolotl": {
+   "class": "AxolotlEntity",
+   "classification": "specific",
+   "evidence": "AxolotlEntity; 63 NBT keys read across chain AxolotlEntity->AnimalEntity->PassiveEntity->PathAwareEntity->MobEntity->LivingEntity->Entity; positional keys beyond the universal one: Brain, Leash, SleepingX, SleepingY, SleepingZ",
+   "keys_matching_rules": [
+    "Brain",
+    "Leash",
+    "Pos",
+    "SleepingX",
+    "SleepingY",
+    "SleepingZ"
+   ],
+   "rules": [
+    "brain",
+    "flat-sleeping",
+    "pos-compound"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "bat": {
+   "class": "BatEntity",
+   "classification": "specific",
+   "evidence": "BatEntity; 57 NBT keys read across chain BatEntity->AmbientEntity->MobEntity->LivingEntity->Entity; positional keys beyond the universal one: Brain, Leash, SleepingX, SleepingY, SleepingZ",
+   "keys_matching_rules": [
+    "Brain",
+    "Leash",
+    "Pos",
+    "SleepingX",
+    "SleepingY",
+    "SleepingZ"
+   ],
+   "rules": [
+    "brain",
+    "flat-sleeping",
+    "pos-compound"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "bee": {
+   "class": "BeeEntity",
+   "classification": "specific",
+   "evidence": "BeeEntity; 67 NBT keys read across chain BeeEntity->AnimalEntity->PassiveEntity->PathAwareEntity->MobEntity->LivingEntity->Entity; positional keys beyond the universal one: Brain, FlowerPos, HivePos, Leash, SleepingX, SleepingY, SleepingZ",
+   "keys_matching_rules": [
+    "Brain",
+    "FlowerPos",
+    "HivePos",
+    "Leash",
+    "Pos",
+    "SleepingX",
+    "SleepingY",
+    "SleepingZ"
+   ],
+   "rules": [
+    "brain",
+    "flat-sleeping",
+    "pos-compound"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "blaze": {
+   "class": "BlazeEntity",
+   "classification": "specific",
+   "evidence": "BlazeEntity; 56 NBT keys read across chain BlazeEntity->HostileEntity->PathAwareEntity->MobEntity->LivingEntity->Entity; positional keys beyond the universal one: Brain, Leash, SleepingX, SleepingY, SleepingZ",
+   "keys_matching_rules": [
+    "Brain",
+    "Leash",
+    "Pos",
+    "SleepingX",
+    "SleepingY",
+    "SleepingZ"
+   ],
+   "rules": [
+    "brain",
+    "flat-sleeping",
+    "pos-compound"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "block_display": {
+   "class": "BlockDisplayEntity",
+   "classification": "universal",
+   "evidence": "BlockDisplayEntity; 48 NBT keys read across chain BlockDisplayEntity->DisplayEntity->Entity; only the universal position (Pos) is positional; every other key reviewed benign (position_rules.json)",
+   "keys_matching_rules": [
+    "Pos"
+   ],
+   "rules": [],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "boat": {
+   "class": "BoatEntity",
+   "classification": "universal",
+   "evidence": "BoatEntity; 30 NBT keys read across chain BoatEntity->Entity; only the universal position (Pos) is positional; every other key reviewed benign (position_rules.json)",
+   "keys_matching_rules": [
+    "Pos"
+   ],
+   "rules": [],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "camel": {
+   "class": "CamelEntity",
+   "classification": "specific",
+   "evidence": "CamelEntity; 67 NBT keys read across chain CamelEntity->AbstractHorseEntity->AnimalEntity->PassiveEntity->PathAwareEntity->MobEntity->LivingEntity->Entity; positional keys beyond the universal one: Brain, Leash, SleepingX, SleepingY, SleepingZ",
+   "keys_matching_rules": [
+    "Brain",
+    "Leash",
+    "Pos",
+    "SleepingX",
+    "SleepingY",
+    "SleepingZ"
+   ],
+   "rules": [
+    "brain",
+    "flat-sleeping",
+    "pos-compound"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "cat": {
+   "class": "CatEntity",
+   "classification": "specific",
+   "evidence": "CatEntity; 64 NBT keys read across chain CatEntity->TameableEntity->AnimalEntity->PassiveEntity->PathAwareEntity->MobEntity->LivingEntity->Entity; positional keys beyond the universal one: Brain, Leash, SleepingX, SleepingY, SleepingZ",
+   "keys_matching_rules": [
+    "Brain",
+    "Leash",
+    "Pos",
+    "SleepingX",
+    "SleepingY",
+    "SleepingZ"
+   ],
+   "rules": [
+    "brain",
+    "flat-sleeping",
+    "pos-compound"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "cave_spider": {
+   "class": "CaveSpiderEntity",
+   "classification": "specific",
+   "evidence": "CaveSpiderEntity; 56 NBT keys read across chain CaveSpiderEntity->SpiderEntity->HostileEntity->PathAwareEntity->MobEntity->LivingEntity->Entity; positional keys beyond the universal one: Brain, Leash, SleepingX, SleepingY, SleepingZ",
+   "keys_matching_rules": [
+    "Brain",
+    "Leash",
+    "Pos",
+    "SleepingX",
+    "SleepingY",
+    "SleepingZ"
+   ],
+   "rules": [
+    "brain",
+    "flat-sleeping",
+    "pos-compound"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "chest_boat": {
+   "class": "ChestBoatEntity",
+   "classification": "universal",
+   "evidence": "ChestBoatEntity; 30 NBT keys read across chain ChestBoatEntity->BoatEntity->Entity; only the universal position (Pos) is positional; every other key reviewed benign (position_rules.json)",
+   "keys_matching_rules": [
+    "Pos"
+   ],
+   "rules": [],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "chest_minecart": {
+   "class": "ChestMinecartEntity",
+   "classification": "universal",
+   "evidence": "ChestMinecartEntity; 32 NBT keys read across chain ChestMinecartEntity->StorageMinecartEntity->AbstractMinecartEntity->Entity; only the universal position (Pos) is positional; every other key reviewed benign (position_rules.json)",
+   "keys_matching_rules": [
+    "Pos"
+   ],
+   "rules": [],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "chicken": {
+   "class": "ChickenEntity",
+   "classification": "specific",
+   "evidence": "ChickenEntity; 62 NBT keys read across chain ChickenEntity->AnimalEntity->PassiveEntity->PathAwareEntity->MobEntity->LivingEntity->Entity; positional keys beyond the universal one: Brain, Leash, SleepingX, SleepingY, SleepingZ",
+   "keys_matching_rules": [
+    "Brain",
+    "Leash",
+    "Pos",
+    "SleepingX",
+    "SleepingY",
+    "SleepingZ"
+   ],
+   "rules": [
+    "brain",
+    "flat-sleeping",
+    "pos-compound"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "cod": {
+   "class": "CodEntity",
+   "classification": "specific",
+   "evidence": "CodEntity; 57 NBT keys read across chain CodEntity->SchoolingFishEntity->FishEntity->WaterCreatureEntity->PathAwareEntity->MobEntity->LivingEntity->Entity; positional keys beyond the universal one: Brain, Leash, SleepingX, SleepingY, SleepingZ",
+   "keys_matching_rules": [
+    "Brain",
+    "Leash",
+    "Pos",
+    "SleepingX",
+    "SleepingY",
+    "SleepingZ"
+   ],
+   "rules": [
+    "brain",
+    "flat-sleeping",
+    "pos-compound"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "command_block_minecart": {
+   "class": "CommandBlockMinecartEntity",
+   "classification": "universal",
+   "evidence": "CommandBlockMinecartEntity; 32 NBT keys read across chain CommandBlockMinecartEntity->AbstractMinecartEntity->Entity; only the universal position (Pos) is positional; every other key reviewed benign (position_rules.json)",
+   "keys_matching_rules": [
+    "Pos"
+   ],
+   "rules": [],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "cow": {
+   "class": "CowEntity",
+   "classification": "specific",
+   "evidence": "CowEntity; 60 NBT keys read across chain CowEntity->AnimalEntity->PassiveEntity->PathAwareEntity->MobEntity->LivingEntity->Entity; positional keys beyond the universal one: Brain, Leash, SleepingX, SleepingY, SleepingZ",
+   "keys_matching_rules": [
+    "Brain",
+    "Leash",
+    "Pos",
+    "SleepingX",
+    "SleepingY",
+    "SleepingZ"
+   ],
+   "rules": [
+    "brain",
+    "flat-sleeping",
+    "pos-compound"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "creeper": {
+   "class": "CreeperEntity",
+   "classification": "specific",
+   "evidence": "CreeperEntity; 60 NBT keys read across chain CreeperEntity->HostileEntity->PathAwareEntity->MobEntity->LivingEntity->Entity; positional keys beyond the universal one: Brain, Leash, SleepingX, SleepingY, SleepingZ",
+   "keys_matching_rules": [
+    "Brain",
+    "Leash",
+    "Pos",
+    "SleepingX",
+    "SleepingY",
+    "SleepingZ"
+   ],
+   "rules": [
+    "brain",
+    "flat-sleeping",
+    "pos-compound"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "dolphin": {
+   "class": "DolphinEntity",
+   "classification": "specific",
+   "evidence": "DolphinEntity; 61 NBT keys read across chain DolphinEntity->WaterCreatureEntity->PathAwareEntity->MobEntity->LivingEntity->Entity; positional keys beyond the universal one: Brain, Leash, SleepingX, SleepingY, SleepingZ, TreasurePosX, TreasurePosY, TreasurePosZ",
+   "keys_matching_rules": [
+    "Brain",
+    "Leash",
+    "Pos",
+    "SleepingX",
+    "SleepingY",
+    "SleepingZ",
+    "TreasurePosX",
+    "TreasurePosY",
+    "TreasurePosZ"
+   ],
+   "rules": [
+    "brain",
+    "flat-sleeping",
+    "flat-treasurepos",
+    "pos-compound"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "donkey": {
+   "class": "DonkeyEntity",
+   "classification": "specific",
+   "evidence": "DonkeyEntity; 69 NBT keys read across chain DonkeyEntity->AbstractDonkeyEntity->AbstractHorseEntity->AnimalEntity->PassiveEntity->PathAwareEntity->MobEntity->LivingEntity->Entity; positional keys beyond the universal one: Brain, Leash, SleepingX, SleepingY, SleepingZ",
+   "keys_matching_rules": [
+    "Brain",
+    "Leash",
+    "Pos",
+    "SleepingX",
+    "SleepingY",
+    "SleepingZ"
+   ],
+   "rules": [
+    "brain",
+    "flat-sleeping",
+    "pos-compound"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "dragon_fireball": {
+   "class": "DragonFireballEntity",
+   "classification": "universal",
+   "evidence": "DragonFireballEntity; 33 NBT keys read across chain DragonFireballEntity->ExplosiveProjectileEntity->ProjectileEntity->Entity; only the universal position (Pos) is positional; every other key reviewed benign (position_rules.json)",
+   "keys_matching_rules": [
+    "Pos"
+   ],
+   "rules": [],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "drowned": {
+   "class": "DrownedEntity",
+   "classification": "specific",
+   "evidence": "DrownedEntity; 60 NBT keys read across chain DrownedEntity->ZombieEntity->HostileEntity->PathAwareEntity->MobEntity->LivingEntity->Entity; positional keys beyond the universal one: Brain, Leash, SleepingX, SleepingY, SleepingZ",
+   "keys_matching_rules": [
+    "Brain",
+    "Leash",
+    "Pos",
+    "SleepingX",
+    "SleepingY",
+    "SleepingZ"
+   ],
+   "rules": [
+    "brain",
+    "flat-sleeping",
+    "pos-compound"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "egg": {
+   "class": "EggEntity",
+   "classification": "universal",
+   "evidence": "EggEntity; 33 NBT keys read across chain EggEntity->ThrownItemEntity->ThrownEntity->ProjectileEntity->Entity; only the universal position (Pos) is positional; every other key reviewed benign (position_rules.json)",
+   "keys_matching_rules": [
+    "Pos"
+   ],
+   "rules": [],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "elder_guardian": {
+   "class": "ElderGuardianEntity",
+   "classification": "specific",
+   "evidence": "ElderGuardianEntity; 56 NBT keys read across chain ElderGuardianEntity->GuardianEntity->HostileEntity->PathAwareEntity->MobEntity->LivingEntity->Entity; positional keys beyond the universal one: Brain, Leash, SleepingX, SleepingY, SleepingZ",
+   "keys_matching_rules": [
+    "Brain",
+    "Leash",
+    "Pos",
+    "SleepingX",
+    "SleepingY",
+    "SleepingZ"
+   ],
+   "rules": [
+    "brain",
+    "flat-sleeping",
+    "pos-compound"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "end_crystal": {
+   "class": "EndCrystalEntity",
+   "classification": "specific",
+   "evidence": "EndCrystalEntity; 31 NBT keys read across chain EndCrystalEntity->Entity; positional keys beyond the universal one: BeamTarget",
+   "keys_matching_rules": [
+    "BeamTarget",
+    "Pos"
+   ],
+   "rules": [
+    "pos-compound"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "ender_dragon": {
+   "class": "EnderDragonEntity",
+   "classification": "specific",
+   "evidence": "EnderDragonEntity; 58 NBT keys read across chain EnderDragonEntity->MobEntity->LivingEntity->Entity; positional keys beyond the universal one: Brain, Leash, SleepingX, SleepingY, SleepingZ",
+   "keys_matching_rules": [
+    "Brain",
+    "Leash",
+    "Pos",
+    "SleepingX",
+    "SleepingY",
+    "SleepingZ"
+   ],
+   "rules": [
+    "brain",
+    "flat-sleeping",
+    "pos-compound"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "ender_pearl": {
+   "class": "EnderPearlEntity",
+   "classification": "universal",
+   "evidence": "EnderPearlEntity; 33 NBT keys read across chain EnderPearlEntity->ThrownItemEntity->ThrownEntity->ProjectileEntity->Entity; only the universal position (Pos) is positional; every other key reviewed benign (position_rules.json)",
+   "keys_matching_rules": [
+    "Pos"
+   ],
+   "rules": [],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "enderman": {
+   "class": "EndermanEntity",
+   "classification": "specific",
+   "evidence": "EndermanEntity; 57 NBT keys read across chain EndermanEntity->HostileEntity->PathAwareEntity->MobEntity->LivingEntity->Entity; positional keys beyond the universal one: Brain, Leash, SleepingX, SleepingY, SleepingZ",
+   "keys_matching_rules": [
+    "Brain",
+    "Leash",
+    "Pos",
+    "SleepingX",
+    "SleepingY",
+    "SleepingZ"
+   ],
+   "rules": [
+    "brain",
+    "flat-sleeping",
+    "pos-compound"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "endermite": {
+   "class": "EndermiteEntity",
+   "classification": "specific",
+   "evidence": "EndermiteEntity; 57 NBT keys read across chain EndermiteEntity->HostileEntity->PathAwareEntity->MobEntity->LivingEntity->Entity; positional keys beyond the universal one: Brain, Leash, SleepingX, SleepingY, SleepingZ",
+   "keys_matching_rules": [
+    "Brain",
+    "Leash",
+    "Pos",
+    "SleepingX",
+    "SleepingY",
+    "SleepingZ"
+   ],
+   "rules": [
+    "brain",
+    "flat-sleeping",
+    "pos-compound"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "evoker": {
+   "class": "EvokerEntity",
+   "classification": "specific",
+   "evidence": "EvokerEntity; 63 NBT keys read across chain EvokerEntity->SpellcastingIllagerEntity->IllagerEntity->RaiderEntity->PatrolEntity->HostileEntity->PathAwareEntity->MobEntity->LivingEntity->Entity; positional keys beyond the universal one: Brain, Leash, PatrolTarget, SleepingX, SleepingY, SleepingZ",
+   "keys_matching_rules": [
+    "Brain",
+    "Leash",
+    "PatrolTarget",
+    "Pos",
+    "SleepingX",
+    "SleepingY",
+    "SleepingZ"
+   ],
+   "rules": [
+    "brain",
+    "flat-sleeping",
+    "pos-compound"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "evoker_fangs": {
+   "class": "EvokerFangsEntity",
+   "classification": "universal",
+   "evidence": "EvokerFangsEntity; 31 NBT keys read across chain EvokerFangsEntity->Entity; only the universal position (Pos) is positional; every other key reviewed benign (position_rules.json)",
+   "keys_matching_rules": [
+    "Pos"
+   ],
+   "rules": [],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "experience_bottle": {
+   "class": "ExperienceBottleEntity",
+   "classification": "universal",
+   "evidence": "ExperienceBottleEntity; 33 NBT keys read across chain ExperienceBottleEntity->ThrownItemEntity->ThrownEntity->ProjectileEntity->Entity; only the universal position (Pos) is positional; every other key reviewed benign (position_rules.json)",
+   "keys_matching_rules": [
+    "Pos"
+   ],
+   "rules": [],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "experience_orb": {
+   "class": "ExperienceOrbEntity",
+   "classification": "universal",
+   "evidence": "ExperienceOrbEntity; 33 NBT keys read across chain ExperienceOrbEntity->Entity; only the universal position (Pos) is positional; every other key reviewed benign (position_rules.json)",
+   "keys_matching_rules": [
+    "Pos"
+   ],
+   "rules": [],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "eye_of_ender": {
+   "class": "EyeOfEnderEntity",
+   "classification": "universal",
+   "evidence": "EyeOfEnderEntity; 30 NBT keys read across chain EyeOfEnderEntity->Entity; only the universal position (Pos) is positional; every other key reviewed benign (position_rules.json)",
+   "keys_matching_rules": [
+    "Pos"
+   ],
+   "rules": [],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "falling_block": {
+   "class": "FallingBlockEntity",
+   "classification": "universal",
+   "evidence": "FallingBlockEntity; 38 NBT keys read across chain FallingBlockEntity->Entity; only the universal position (Pos) is positional; every other key reviewed benign (position_rules.json)",
+   "keys_matching_rules": [
+    "Pos"
+   ],
+   "rules": [],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "fireball": {
+   "class": "FireballEntity",
+   "classification": "universal",
+   "evidence": "FireballEntity; 35 NBT keys read across chain FireballEntity->AbstractFireballEntity->ExplosiveProjectileEntity->ProjectileEntity->Entity; only the universal position (Pos) is positional; every other key reviewed benign (position_rules.json)",
+   "keys_matching_rules": [
+    "Pos"
+   ],
+   "rules": [],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "firework_rocket": {
+   "class": "FireworkRocketEntity",
+   "classification": "universal",
+   "evidence": "FireworkRocketEntity; 39 NBT keys read across chain FireworkRocketEntity->ProjectileEntity->Entity; only the universal position (Pos) is positional; every other key reviewed benign (position_rules.json)",
+   "keys_matching_rules": [
+    "Pos"
+   ],
+   "rules": [],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "fishing_bobber": {
+   "class": "FishingBobberEntity",
+   "classification": "universal",
+   "evidence": "FishingBobberEntity; 32 NBT keys read across chain FishingBobberEntity->ProjectileEntity->Entity; only the universal position (Pos) is positional; every other key reviewed benign (position_rules.json)",
+   "keys_matching_rules": [
+    "Pos"
+   ],
+   "rules": [],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "fox": {
+   "class": "FoxEntity",
+   "classification": "specific",
+   "evidence": "FoxEntity; 65 NBT keys read across chain FoxEntity->AnimalEntity->PassiveEntity->PathAwareEntity->MobEntity->LivingEntity->Entity; positional keys beyond the universal one: Brain, Leash, SleepingX, SleepingY, SleepingZ",
+   "keys_matching_rules": [
+    "Brain",
+    "Leash",
+    "Pos",
+    "SleepingX",
+    "SleepingY",
+    "SleepingZ"
+   ],
+   "rules": [
+    "brain",
+    "flat-sleeping",
+    "pos-compound"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "frog": {
+   "class": "FrogEntity",
+   "classification": "specific",
+   "evidence": "FrogEntity; 61 NBT keys read across chain FrogEntity->AnimalEntity->PassiveEntity->PathAwareEntity->MobEntity->LivingEntity->Entity; positional keys beyond the universal one: Brain, Leash, SleepingX, SleepingY, SleepingZ",
+   "keys_matching_rules": [
+    "Brain",
+    "Leash",
+    "Pos",
+    "SleepingX",
+    "SleepingY",
+    "SleepingZ"
+   ],
+   "rules": [
+    "brain",
+    "flat-sleeping",
+    "pos-compound"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "furnace_minecart": {
+   "class": "FurnaceMinecartEntity",
+   "classification": "universal",
+   "evidence": "FurnaceMinecartEntity; 35 NBT keys read across chain FurnaceMinecartEntity->AbstractMinecartEntity->Entity; only the universal position (Pos) is positional; every other key reviewed benign (position_rules.json)",
+   "keys_matching_rules": [
+    "Pos"
+   ],
+   "rules": [],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "ghast": {
+   "class": "GhastEntity",
+   "classification": "specific",
+   "evidence": "GhastEntity; 57 NBT keys read across chain GhastEntity->FlyingEntity->MobEntity->LivingEntity->Entity; positional keys beyond the universal one: Brain, Leash, SleepingX, SleepingY, SleepingZ",
+   "keys_matching_rules": [
+    "Brain",
+    "Leash",
+    "Pos",
+    "SleepingX",
+    "SleepingY",
+    "SleepingZ"
+   ],
+   "rules": [
+    "brain",
+    "flat-sleeping",
+    "pos-compound"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "giant": {
+   "class": "GiantEntity",
+   "classification": "specific",
+   "evidence": "GiantEntity; 56 NBT keys read across chain GiantEntity->HostileEntity->PathAwareEntity->MobEntity->LivingEntity->Entity; positional keys beyond the universal one: Brain, Leash, SleepingX, SleepingY, SleepingZ",
+   "keys_matching_rules": [
+    "Brain",
+    "Leash",
+    "Pos",
+    "SleepingX",
+    "SleepingY",
+    "SleepingZ"
+   ],
+   "rules": [
+    "brain",
+    "flat-sleeping",
+    "pos-compound"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "glow_item_frame": {
+   "class": "GlowItemFrameEntity",
+   "classification": "specific",
+   "evidence": "GlowItemFrameEntity; 38 NBT keys read across chain GlowItemFrameEntity->ItemFrameEntity->AbstractDecorationEntity->Entity; positional keys beyond the universal one: TileX, TileY, TileZ",
+   "keys_matching_rules": [
+    "Pos",
+    "TileX",
+    "TileY",
+    "TileZ"
+   ],
+   "rules": [
+    "flat-tile"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "glow_squid": {
+   "class": "GlowSquidEntity",
+   "classification": "specific",
+   "evidence": "GlowSquidEntity; 57 NBT keys read across chain GlowSquidEntity->SquidEntity->WaterCreatureEntity->PathAwareEntity->MobEntity->LivingEntity->Entity; positional keys beyond the universal one: Brain, Leash, SleepingX, SleepingY, SleepingZ",
+   "keys_matching_rules": [
+    "Brain",
+    "Leash",
+    "Pos",
+    "SleepingX",
+    "SleepingY",
+    "SleepingZ"
+   ],
+   "rules": [
+    "brain",
+    "flat-sleeping",
+    "pos-compound"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "goat": {
+   "class": "GoatEntity",
+   "classification": "specific",
+   "evidence": "GoatEntity; 63 NBT keys read across chain GoatEntity->AnimalEntity->PassiveEntity->PathAwareEntity->MobEntity->LivingEntity->Entity; positional keys beyond the universal one: Brain, Leash, SleepingX, SleepingY, SleepingZ",
+   "keys_matching_rules": [
+    "Brain",
+    "Leash",
+    "Pos",
+    "SleepingX",
+    "SleepingY",
+    "SleepingZ"
+   ],
+   "rules": [
+    "brain",
+    "flat-sleeping",
+    "pos-compound"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "guardian": {
+   "class": "GuardianEntity",
+   "classification": "specific",
+   "evidence": "GuardianEntity; 56 NBT keys read across chain GuardianEntity->HostileEntity->PathAwareEntity->MobEntity->LivingEntity->Entity; positional keys beyond the universal one: Brain, Leash, SleepingX, SleepingY, SleepingZ",
+   "keys_matching_rules": [
+    "Brain",
+    "Leash",
+    "Pos",
+    "SleepingX",
+    "SleepingY",
+    "SleepingZ"
+   ],
+   "rules": [
+    "brain",
+    "flat-sleeping",
+    "pos-compound"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "hoglin": {
+   "class": "HoglinEntity",
+   "classification": "specific",
+   "evidence": "HoglinEntity; 63 NBT keys read across chain HoglinEntity->AnimalEntity->PassiveEntity->PathAwareEntity->MobEntity->LivingEntity->Entity; positional keys beyond the universal one: Brain, Leash, SleepingX, SleepingY, SleepingZ",
+   "keys_matching_rules": [
+    "Brain",
+    "Leash",
+    "Pos",
+    "SleepingX",
+    "SleepingY",
+    "SleepingZ"
+   ],
+   "rules": [
+    "brain",
+    "flat-sleeping",
+    "pos-compound"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "hopper_minecart": {
+   "class": "HopperMinecartEntity",
+   "classification": "universal",
+   "evidence": "HopperMinecartEntity; 33 NBT keys read across chain HopperMinecartEntity->StorageMinecartEntity->AbstractMinecartEntity->Entity; only the universal position (Pos) is positional; every other key reviewed benign (position_rules.json)",
+   "keys_matching_rules": [
+    "Pos"
+   ],
+   "rules": [],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "horse": {
+   "class": "HorseEntity",
+   "classification": "specific",
+   "evidence": "HorseEntity; 68 NBT keys read across chain HorseEntity->AbstractHorseEntity->AnimalEntity->PassiveEntity->PathAwareEntity->MobEntity->LivingEntity->Entity; positional keys beyond the universal one: Brain, Leash, SleepingX, SleepingY, SleepingZ",
+   "keys_matching_rules": [
+    "Brain",
+    "Leash",
+    "Pos",
+    "SleepingX",
+    "SleepingY",
+    "SleepingZ"
+   ],
+   "rules": [
+    "brain",
+    "flat-sleeping",
+    "pos-compound"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "husk": {
+   "class": "HuskEntity",
+   "classification": "specific",
+   "evidence": "HuskEntity; 60 NBT keys read across chain HuskEntity->ZombieEntity->HostileEntity->PathAwareEntity->MobEntity->LivingEntity->Entity; positional keys beyond the universal one: Brain, Leash, SleepingX, SleepingY, SleepingZ",
+   "keys_matching_rules": [
+    "Brain",
+    "Leash",
+    "Pos",
+    "SleepingX",
+    "SleepingY",
+    "SleepingZ"
+   ],
+   "rules": [
+    "brain",
+    "flat-sleeping",
+    "pos-compound"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "illusioner": {
+   "class": "IllusionerEntity",
+   "classification": "specific",
+   "evidence": "IllusionerEntity; 63 NBT keys read across chain IllusionerEntity->SpellcastingIllagerEntity->IllagerEntity->RaiderEntity->PatrolEntity->HostileEntity->PathAwareEntity->MobEntity->LivingEntity->Entity; positional keys beyond the universal one: Brain, Leash, PatrolTarget, SleepingX, SleepingY, SleepingZ",
+   "keys_matching_rules": [
+    "Brain",
+    "Leash",
+    "PatrolTarget",
+    "Pos",
+    "SleepingX",
+    "SleepingY",
+    "SleepingZ"
+   ],
+   "rules": [
+    "brain",
+    "flat-sleeping",
+    "pos-compound"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "interaction": {
+   "class": "InteractionEntity",
+   "classification": "universal",
+   "evidence": "InteractionEntity; 34 NBT keys read across chain InteractionEntity->Entity; only the universal position (Pos) is positional; every other key reviewed benign (position_rules.json)",
+   "keys_matching_rules": [
+    "Pos"
+   ],
+   "rules": [],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "iron_golem": {
+   "class": "IronGolemEntity",
+   "classification": "specific",
+   "evidence": "IronGolemEntity; 57 NBT keys read across chain IronGolemEntity->GolemEntity->PathAwareEntity->MobEntity->LivingEntity->Entity; positional keys beyond the universal one: Brain, Leash, SleepingX, SleepingY, SleepingZ",
+   "keys_matching_rules": [
+    "Brain",
+    "Leash",
+    "Pos",
+    "SleepingX",
+    "SleepingY",
+    "SleepingZ"
+   ],
+   "rules": [
+    "brain",
+    "flat-sleeping",
+    "pos-compound"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "item": {
+   "class": "ItemEntity",
+   "classification": "universal",
+   "evidence": "ItemEntity; 35 NBT keys read across chain ItemEntity->Entity; only the universal position (Pos) is positional; every other key reviewed benign (position_rules.json)",
+   "keys_matching_rules": [
+    "Pos"
+   ],
+   "rules": [],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "item_display": {
+   "class": "ItemDisplayEntity",
+   "classification": "universal",
+   "evidence": "ItemDisplayEntity; 48 NBT keys read across chain ItemDisplayEntity->DisplayEntity->Entity; only the universal position (Pos) is positional; every other key reviewed benign (position_rules.json)",
+   "keys_matching_rules": [
+    "Pos"
+   ],
+   "rules": [],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "item_frame": {
+   "class": "ItemFrameEntity",
+   "classification": "specific",
+   "evidence": "ItemFrameEntity; 38 NBT keys read across chain ItemFrameEntity->AbstractDecorationEntity->Entity; positional keys beyond the universal one: TileX, TileY, TileZ",
+   "keys_matching_rules": [
+    "Pos",
+    "TileX",
+    "TileY",
+    "TileZ"
+   ],
+   "rules": [
+    "flat-tile"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "leash_knot": {
+   "class": "LeashKnotEntity",
+   "classification": "specific",
+   "evidence": "LeashKnotEntity; 32 NBT keys read across chain LeashKnotEntity->AbstractDecorationEntity->Entity; positional keys beyond the universal one: TileX, TileY, TileZ",
+   "keys_matching_rules": [
+    "Pos",
+    "TileX",
+    "TileY",
+    "TileZ"
+   ],
+   "rules": [
+    "flat-tile"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "lightning_bolt": {
+   "class": "LightningEntity",
+   "classification": "universal",
+   "evidence": "LightningEntity; 29 NBT keys read across chain LightningEntity->Entity; only the universal position (Pos) is positional; every other key reviewed benign (position_rules.json)",
+   "keys_matching_rules": [
+    "Pos"
+   ],
+   "rules": [],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "llama": {
+   "class": "LlamaEntity",
+   "classification": "specific",
+   "evidence": "LlamaEntity; 72 NBT keys read across chain LlamaEntity->AbstractDonkeyEntity->AbstractHorseEntity->AnimalEntity->PassiveEntity->PathAwareEntity->MobEntity->LivingEntity->Entity; positional keys beyond the universal one: Brain, Leash, SleepingX, SleepingY, SleepingZ",
+   "keys_matching_rules": [
+    "Brain",
+    "Leash",
+    "Pos",
+    "SleepingX",
+    "SleepingY",
+    "SleepingZ"
+   ],
+   "rules": [
+    "brain",
+    "flat-sleeping",
+    "pos-compound"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "llama_spit": {
+   "class": "LlamaSpitEntity",
+   "classification": "universal",
+   "evidence": "LlamaSpitEntity; 32 NBT keys read across chain LlamaSpitEntity->ProjectileEntity->Entity; only the universal position (Pos) is positional; every other key reviewed benign (position_rules.json)",
+   "keys_matching_rules": [
+    "Pos"
+   ],
+   "rules": [],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "magma_cube": {
+   "class": "MagmaCubeEntity",
+   "classification": "specific",
+   "evidence": "MagmaCubeEntity; 58 NBT keys read across chain MagmaCubeEntity->SlimeEntity->MobEntity->LivingEntity->Entity; positional keys beyond the universal one: Brain, Leash, SleepingX, SleepingY, SleepingZ",
+   "keys_matching_rules": [
+    "Brain",
+    "Leash",
+    "Pos",
+    "SleepingX",
+    "SleepingY",
+    "SleepingZ"
+   ],
+   "rules": [
+    "brain",
+    "flat-sleeping",
+    "pos-compound"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "marker": {
+   "class": "MarkerEntity",
+   "classification": "universal",
+   "evidence": "MarkerEntity; 30 NBT keys read across chain MarkerEntity->Entity; only the universal position (Pos) is positional; every other key reviewed benign (position_rules.json)",
+   "keys_matching_rules": [
+    "Pos"
+   ],
+   "rules": [],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "minecart": {
+   "class": "MinecartEntity",
+   "classification": "universal",
+   "evidence": "MinecartEntity; 32 NBT keys read across chain MinecartEntity->AbstractMinecartEntity->Entity; only the universal position (Pos) is positional; every other key reviewed benign (position_rules.json)",
+   "keys_matching_rules": [
+    "Pos"
+   ],
+   "rules": [],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "mooshroom": {
+   "class": "MooshroomEntity",
+   "classification": "specific",
+   "evidence": "MooshroomEntity; 63 NBT keys read across chain MooshroomEntity->CowEntity->AnimalEntity->PassiveEntity->PathAwareEntity->MobEntity->LivingEntity->Entity; positional keys beyond the universal one: Brain, Leash, SleepingX, SleepingY, SleepingZ",
+   "keys_matching_rules": [
+    "Brain",
+    "Leash",
+    "Pos",
+    "SleepingX",
+    "SleepingY",
+    "SleepingZ"
+   ],
+   "rules": [
+    "brain",
+    "flat-sleeping",
+    "pos-compound"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "mule": {
+   "class": "MuleEntity",
+   "classification": "specific",
+   "evidence": "MuleEntity; 69 NBT keys read across chain MuleEntity->AbstractDonkeyEntity->AbstractHorseEntity->AnimalEntity->PassiveEntity->PathAwareEntity->MobEntity->LivingEntity->Entity; positional keys beyond the universal one: Brain, Leash, SleepingX, SleepingY, SleepingZ",
+   "keys_matching_rules": [
+    "Brain",
+    "Leash",
+    "Pos",
+    "SleepingX",
+    "SleepingY",
+    "SleepingZ"
+   ],
+   "rules": [
+    "brain",
+    "flat-sleeping",
+    "pos-compound"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "ocelot": {
+   "class": "OcelotEntity",
+   "classification": "specific",
+   "evidence": "OcelotEntity; 61 NBT keys read across chain OcelotEntity->AnimalEntity->PassiveEntity->PathAwareEntity->MobEntity->LivingEntity->Entity; positional keys beyond the universal one: Brain, Leash, SleepingX, SleepingY, SleepingZ",
+   "keys_matching_rules": [
+    "Brain",
+    "Leash",
+    "Pos",
+    "SleepingX",
+    "SleepingY",
+    "SleepingZ"
+   ],
+   "rules": [
+    "brain",
+    "flat-sleeping",
+    "pos-compound"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "painting": {
+   "class": "PaintingEntity",
+   "classification": "specific",
+   "evidence": "PaintingEntity; 34 NBT keys read across chain PaintingEntity->AbstractDecorationEntity->Entity; positional keys beyond the universal one: TileX, TileY, TileZ",
+   "keys_matching_rules": [
+    "Pos",
+    "TileX",
+    "TileY",
+    "TileZ"
+   ],
+   "rules": [
+    "flat-tile"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "panda": {
+   "class": "PandaEntity",
+   "classification": "specific",
+   "evidence": "PandaEntity; 62 NBT keys read across chain PandaEntity->AnimalEntity->PassiveEntity->PathAwareEntity->MobEntity->LivingEntity->Entity; positional keys beyond the universal one: Brain, Leash, SleepingX, SleepingY, SleepingZ",
+   "keys_matching_rules": [
+    "Brain",
+    "Leash",
+    "Pos",
+    "SleepingX",
+    "SleepingY",
+    "SleepingZ"
+   ],
+   "rules": [
+    "brain",
+    "flat-sleeping",
+    "pos-compound"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "parrot": {
+   "class": "ParrotEntity",
+   "classification": "specific",
+   "evidence": "ParrotEntity; 63 NBT keys read across chain ParrotEntity->TameableShoulderEntity->TameableEntity->AnimalEntity->PassiveEntity->PathAwareEntity->MobEntity->LivingEntity->Entity; positional keys beyond the universal one: Brain, Leash, SleepingX, SleepingY, SleepingZ",
+   "keys_matching_rules": [
+    "Brain",
+    "Leash",
+    "Pos",
+    "SleepingX",
+    "SleepingY",
+    "SleepingZ"
+   ],
+   "rules": [
+    "brain",
+    "flat-sleeping",
+    "pos-compound"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "phantom": {
+   "class": "PhantomEntity",
+   "classification": "specific",
+   "evidence": "PhantomEntity; 60 NBT keys read across chain PhantomEntity->FlyingEntity->MobEntity->LivingEntity->Entity; positional keys beyond the universal one: AX, AY, AZ, Brain, Leash, SleepingX, SleepingY, SleepingZ",
+   "keys_matching_rules": [
+    "AX",
+    "AY",
+    "AZ",
+    "Brain",
+    "Leash",
+    "Pos",
+    "SleepingX",
+    "SleepingY",
+    "SleepingZ"
+   ],
+   "rules": [
+    "brain",
+    "flat-circling",
+    "flat-sleeping",
+    "pos-compound"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "pig": {
+   "class": "PigEntity",
+   "classification": "specific",
+   "evidence": "PigEntity; 60 NBT keys read across chain PigEntity->AnimalEntity->PassiveEntity->PathAwareEntity->MobEntity->LivingEntity->Entity; positional keys beyond the universal one: Brain, Leash, SleepingX, SleepingY, SleepingZ",
+   "keys_matching_rules": [
+    "Brain",
+    "Leash",
+    "Pos",
+    "SleepingX",
+    "SleepingY",
+    "SleepingZ"
+   ],
+   "rules": [
+    "brain",
+    "flat-sleeping",
+    "pos-compound"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "piglin": {
+   "class": "PiglinEntity",
+   "classification": "specific",
+   "evidence": "PiglinEntity; 60 NBT keys read across chain PiglinEntity->AbstractPiglinEntity->HostileEntity->PathAwareEntity->MobEntity->LivingEntity->Entity; positional keys beyond the universal one: Brain, Leash, SleepingX, SleepingY, SleepingZ",
+   "keys_matching_rules": [
+    "Brain",
+    "Leash",
+    "Pos",
+    "SleepingX",
+    "SleepingY",
+    "SleepingZ"
+   ],
+   "rules": [
+    "brain",
+    "flat-sleeping",
+    "pos-compound"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "piglin_brute": {
+   "class": "PiglinBruteEntity",
+   "classification": "specific",
+   "evidence": "PiglinBruteEntity; 58 NBT keys read across chain PiglinBruteEntity->AbstractPiglinEntity->HostileEntity->PathAwareEntity->MobEntity->LivingEntity->Entity; positional keys beyond the universal one: Brain, Leash, SleepingX, SleepingY, SleepingZ",
+   "keys_matching_rules": [
+    "Brain",
+    "Leash",
+    "Pos",
+    "SleepingX",
+    "SleepingY",
+    "SleepingZ"
+   ],
+   "rules": [
+    "brain",
+    "flat-sleeping",
+    "pos-compound"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "pillager": {
+   "class": "PillagerEntity",
+   "classification": "specific",
+   "evidence": "PillagerEntity; 62 NBT keys read across chain PillagerEntity->IllagerEntity->RaiderEntity->PatrolEntity->HostileEntity->PathAwareEntity->MobEntity->LivingEntity->Entity; positional keys beyond the universal one: Brain, Leash, PatrolTarget, SleepingX, SleepingY, SleepingZ",
+   "keys_matching_rules": [
+    "Brain",
+    "Leash",
+    "PatrolTarget",
+    "Pos",
+    "SleepingX",
+    "SleepingY",
+    "SleepingZ"
+   ],
+   "rules": [
+    "brain",
+    "flat-sleeping",
+    "pos-compound"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "player": {
+   "class": "PlayerEntity",
+   "classification": "specific",
+   "evidence": "PlayerEntity; 54 NBT keys read across chain PlayerEntity->LivingEntity->Entity; positional keys beyond the universal one: Brain, LastDeathLocation, SleepingX, SleepingY, SleepingZ",
+   "keys_matching_rules": [
+    "Brain",
+    "LastDeathLocation",
+    "Pos",
+    "SleepingX",
+    "SleepingY",
+    "SleepingZ"
+   ],
+   "rules": [
+    "brain",
+    "flat-sleeping",
+    "globalpos"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "polar_bear": {
+   "class": "PolarBearEntity",
+   "classification": "specific",
+   "evidence": "PolarBearEntity; 60 NBT keys read across chain PolarBearEntity->AnimalEntity->PassiveEntity->PathAwareEntity->MobEntity->LivingEntity->Entity; positional keys beyond the universal one: Brain, Leash, SleepingX, SleepingY, SleepingZ",
+   "keys_matching_rules": [
+    "Brain",
+    "Leash",
+    "Pos",
+    "SleepingX",
+    "SleepingY",
+    "SleepingZ"
+   ],
+   "rules": [
+    "brain",
+    "flat-sleeping",
+    "pos-compound"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "potion": {
+   "class": "PotionEntity",
+   "classification": "universal",
+   "evidence": "PotionEntity; 34 NBT keys read across chain PotionEntity->ThrownItemEntity->ThrownEntity->ProjectileEntity->Entity; only the universal position (Pos) is positional; every other key reviewed benign (position_rules.json)",
+   "keys_matching_rules": [
+    "Pos"
+   ],
+   "rules": [],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "pufferfish": {
+   "class": "PufferfishEntity",
+   "classification": "specific",
+   "evidence": "PufferfishEntity; 58 NBT keys read across chain PufferfishEntity->FishEntity->WaterCreatureEntity->PathAwareEntity->MobEntity->LivingEntity->Entity; positional keys beyond the universal one: Brain, Leash, SleepingX, SleepingY, SleepingZ",
+   "keys_matching_rules": [
+    "Brain",
+    "Leash",
+    "Pos",
+    "SleepingX",
+    "SleepingY",
+    "SleepingZ"
+   ],
+   "rules": [
+    "brain",
+    "flat-sleeping",
+    "pos-compound"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "rabbit": {
+   "class": "RabbitEntity",
+   "classification": "specific",
+   "evidence": "RabbitEntity; 62 NBT keys read across chain RabbitEntity->AnimalEntity->PassiveEntity->PathAwareEntity->MobEntity->LivingEntity->Entity; positional keys beyond the universal one: Brain, Leash, SleepingX, SleepingY, SleepingZ",
+   "keys_matching_rules": [
+    "Brain",
+    "Leash",
+    "Pos",
+    "SleepingX",
+    "SleepingY",
+    "SleepingZ"
+   ],
+   "rules": [
+    "brain",
+    "flat-sleeping",
+    "pos-compound"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "ravager": {
+   "class": "RavagerEntity",
+   "classification": "specific",
+   "evidence": "RavagerEntity; 65 NBT keys read across chain RavagerEntity->RaiderEntity->PatrolEntity->HostileEntity->PathAwareEntity->MobEntity->LivingEntity->Entity; positional keys beyond the universal one: Brain, Leash, PatrolTarget, SleepingX, SleepingY, SleepingZ",
+   "keys_matching_rules": [
+    "Brain",
+    "Leash",
+    "PatrolTarget",
+    "Pos",
+    "SleepingX",
+    "SleepingY",
+    "SleepingZ"
+   ],
+   "rules": [
+    "brain",
+    "flat-sleeping",
+    "pos-compound"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "salmon": {
+   "class": "SalmonEntity",
+   "classification": "specific",
+   "evidence": "SalmonEntity; 57 NBT keys read across chain SalmonEntity->SchoolingFishEntity->FishEntity->WaterCreatureEntity->PathAwareEntity->MobEntity->LivingEntity->Entity; positional keys beyond the universal one: Brain, Leash, SleepingX, SleepingY, SleepingZ",
+   "keys_matching_rules": [
+    "Brain",
+    "Leash",
+    "Pos",
+    "SleepingX",
+    "SleepingY",
+    "SleepingZ"
+   ],
+   "rules": [
+    "brain",
+    "flat-sleeping",
+    "pos-compound"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "sheep": {
+   "class": "SheepEntity",
+   "classification": "specific",
+   "evidence": "SheepEntity; 62 NBT keys read across chain SheepEntity->AnimalEntity->PassiveEntity->PathAwareEntity->MobEntity->LivingEntity->Entity; positional keys beyond the universal one: Brain, Leash, SleepingX, SleepingY, SleepingZ",
+   "keys_matching_rules": [
+    "Brain",
+    "Leash",
+    "Pos",
+    "SleepingX",
+    "SleepingY",
+    "SleepingZ"
+   ],
+   "rules": [
+    "brain",
+    "flat-sleeping",
+    "pos-compound"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "shulker": {
+   "class": "ShulkerEntity",
+   "classification": "specific",
+   "evidence": "ShulkerEntity; 59 NBT keys read across chain ShulkerEntity->GolemEntity->PathAwareEntity->MobEntity->LivingEntity->Entity; positional keys beyond the universal one: Brain, Leash, SleepingX, SleepingY, SleepingZ",
+   "keys_matching_rules": [
+    "Brain",
+    "Leash",
+    "Pos",
+    "SleepingX",
+    "SleepingY",
+    "SleepingZ"
+   ],
+   "rules": [
+    "brain",
+    "flat-sleeping",
+    "pos-compound"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "shulker_bullet": {
+   "class": "ShulkerBulletEntity",
+   "classification": "universal",
+   "evidence": "ShulkerBulletEntity; 38 NBT keys read across chain ShulkerBulletEntity->ProjectileEntity->Entity; only the universal position (Pos) is positional; every other key reviewed benign (position_rules.json)",
+   "keys_matching_rules": [
+    "Pos"
+   ],
+   "rules": [],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "silverfish": {
+   "class": "SilverfishEntity",
+   "classification": "specific",
+   "evidence": "SilverfishEntity; 56 NBT keys read across chain SilverfishEntity->HostileEntity->PathAwareEntity->MobEntity->LivingEntity->Entity; positional keys beyond the universal one: Brain, Leash, SleepingX, SleepingY, SleepingZ",
+   "keys_matching_rules": [
+    "Brain",
+    "Leash",
+    "Pos",
+    "SleepingX",
+    "SleepingY",
+    "SleepingZ"
+   ],
+   "rules": [
+    "brain",
+    "flat-sleeping",
+    "pos-compound"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "skeleton": {
+   "class": "SkeletonEntity",
+   "classification": "specific",
+   "evidence": "SkeletonEntity; 57 NBT keys read across chain SkeletonEntity->AbstractSkeletonEntity->HostileEntity->PathAwareEntity->MobEntity->LivingEntity->Entity; positional keys beyond the universal one: Brain, Leash, SleepingX, SleepingY, SleepingZ",
+   "keys_matching_rules": [
+    "Brain",
+    "Leash",
+    "Pos",
+    "SleepingX",
+    "SleepingY",
+    "SleepingZ"
+   ],
+   "rules": [
+    "brain",
+    "flat-sleeping",
+    "pos-compound"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "skeleton_horse": {
+   "class": "SkeletonHorseEntity",
+   "classification": "specific",
+   "evidence": "SkeletonHorseEntity; 68 NBT keys read across chain SkeletonHorseEntity->AbstractHorseEntity->AnimalEntity->PassiveEntity->PathAwareEntity->MobEntity->LivingEntity->Entity; positional keys beyond the universal one: Brain, Leash, SleepingX, SleepingY, SleepingZ",
+   "keys_matching_rules": [
+    "Brain",
+    "Leash",
+    "Pos",
+    "SleepingX",
+    "SleepingY",
+    "SleepingZ"
+   ],
+   "rules": [
+    "brain",
+    "flat-sleeping",
+    "pos-compound"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "slime": {
+   "class": "SlimeEntity",
+   "classification": "specific",
+   "evidence": "SlimeEntity; 58 NBT keys read across chain SlimeEntity->MobEntity->LivingEntity->Entity; positional keys beyond the universal one: Brain, Leash, SleepingX, SleepingY, SleepingZ",
+   "keys_matching_rules": [
+    "Brain",
+    "Leash",
+    "Pos",
+    "SleepingX",
+    "SleepingY",
+    "SleepingZ"
+   ],
+   "rules": [
+    "brain",
+    "flat-sleeping",
+    "pos-compound"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "small_fireball": {
+   "class": "SmallFireballEntity",
+   "classification": "universal",
+   "evidence": "SmallFireballEntity; 34 NBT keys read across chain SmallFireballEntity->AbstractFireballEntity->ExplosiveProjectileEntity->ProjectileEntity->Entity; only the universal position (Pos) is positional; every other key reviewed benign (position_rules.json)",
+   "keys_matching_rules": [
+    "Pos"
+   ],
+   "rules": [],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "sniffer": {
+   "class": "SnifferEntity",
+   "classification": "specific",
+   "evidence": "SnifferEntity; 60 NBT keys read across chain SnifferEntity->AnimalEntity->PassiveEntity->PathAwareEntity->MobEntity->LivingEntity->Entity; positional keys beyond the universal one: Brain, Leash, SleepingX, SleepingY, SleepingZ",
+   "keys_matching_rules": [
+    "Brain",
+    "Leash",
+    "Pos",
+    "SleepingX",
+    "SleepingY",
+    "SleepingZ"
+   ],
+   "rules": [
+    "brain",
+    "flat-sleeping",
+    "pos-compound"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "snow_golem": {
+   "class": "SnowGolemEntity",
+   "classification": "specific",
+   "evidence": "SnowGolemEntity; 57 NBT keys read across chain SnowGolemEntity->GolemEntity->PathAwareEntity->MobEntity->LivingEntity->Entity; positional keys beyond the universal one: Brain, Leash, SleepingX, SleepingY, SleepingZ",
+   "keys_matching_rules": [
+    "Brain",
+    "Leash",
+    "Pos",
+    "SleepingX",
+    "SleepingY",
+    "SleepingZ"
+   ],
+   "rules": [
+    "brain",
+    "flat-sleeping",
+    "pos-compound"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "snowball": {
+   "class": "SnowballEntity",
+   "classification": "universal",
+   "evidence": "SnowballEntity; 33 NBT keys read across chain SnowballEntity->ThrownItemEntity->ThrownEntity->ProjectileEntity->Entity; only the universal position (Pos) is positional; every other key reviewed benign (position_rules.json)",
+   "keys_matching_rules": [
+    "Pos"
+   ],
+   "rules": [],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "spawner_minecart": {
+   "class": "SpawnerMinecartEntity",
+   "classification": "universal",
+   "evidence": "SpawnerMinecartEntity; 32 NBT keys read across chain SpawnerMinecartEntity->AbstractMinecartEntity->Entity; only the universal position (Pos) is positional; every other key reviewed benign (position_rules.json)",
+   "keys_matching_rules": [
+    "Pos"
+   ],
+   "rules": [],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "spectral_arrow": {
+   "class": "SpectralArrowEntity",
+   "classification": "universal",
+   "evidence": "SpectralArrowEntity; 43 NBT keys read across chain SpectralArrowEntity->PersistentProjectileEntity->ProjectileEntity->Entity; only the universal position (Pos) is positional; every other key reviewed benign (position_rules.json)",
+   "keys_matching_rules": [
+    "Pos"
+   ],
+   "rules": [],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "spider": {
+   "class": "SpiderEntity",
+   "classification": "specific",
+   "evidence": "SpiderEntity; 56 NBT keys read across chain SpiderEntity->HostileEntity->PathAwareEntity->MobEntity->LivingEntity->Entity; positional keys beyond the universal one: Brain, Leash, SleepingX, SleepingY, SleepingZ",
+   "keys_matching_rules": [
+    "Brain",
+    "Leash",
+    "Pos",
+    "SleepingX",
+    "SleepingY",
+    "SleepingZ"
+   ],
+   "rules": [
+    "brain",
+    "flat-sleeping",
+    "pos-compound"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "squid": {
+   "class": "SquidEntity",
+   "classification": "specific",
+   "evidence": "SquidEntity; 56 NBT keys read across chain SquidEntity->WaterCreatureEntity->PathAwareEntity->MobEntity->LivingEntity->Entity; positional keys beyond the universal one: Brain, Leash, SleepingX, SleepingY, SleepingZ",
+   "keys_matching_rules": [
+    "Brain",
+    "Leash",
+    "Pos",
+    "SleepingX",
+    "SleepingY",
+    "SleepingZ"
+   ],
+   "rules": [
+    "brain",
+    "flat-sleeping",
+    "pos-compound"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "stray": {
+   "class": "StrayEntity",
+   "classification": "specific",
+   "evidence": "StrayEntity; 56 NBT keys read across chain StrayEntity->AbstractSkeletonEntity->HostileEntity->PathAwareEntity->MobEntity->LivingEntity->Entity; positional keys beyond the universal one: Brain, Leash, SleepingX, SleepingY, SleepingZ",
+   "keys_matching_rules": [
+    "Brain",
+    "Leash",
+    "Pos",
+    "SleepingX",
+    "SleepingY",
+    "SleepingZ"
+   ],
+   "rules": [
+    "brain",
+    "flat-sleeping",
+    "pos-compound"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "strider": {
+   "class": "StriderEntity",
+   "classification": "specific",
+   "evidence": "StriderEntity; 60 NBT keys read across chain StriderEntity->AnimalEntity->PassiveEntity->PathAwareEntity->MobEntity->LivingEntity->Entity; positional keys beyond the universal one: Brain, Leash, SleepingX, SleepingY, SleepingZ",
+   "keys_matching_rules": [
+    "Brain",
+    "Leash",
+    "Pos",
+    "SleepingX",
+    "SleepingY",
+    "SleepingZ"
+   ],
+   "rules": [
+    "brain",
+    "flat-sleeping",
+    "pos-compound"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "tadpole": {
+   "class": "TadpoleEntity",
+   "classification": "specific",
+   "evidence": "TadpoleEntity; 58 NBT keys read across chain TadpoleEntity->FishEntity->WaterCreatureEntity->PathAwareEntity->MobEntity->LivingEntity->Entity; positional keys beyond the universal one: Brain, Leash, SleepingX, SleepingY, SleepingZ",
+   "keys_matching_rules": [
+    "Brain",
+    "Leash",
+    "Pos",
+    "SleepingX",
+    "SleepingY",
+    "SleepingZ"
+   ],
+   "rules": [
+    "brain",
+    "flat-sleeping",
+    "pos-compound"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "text_display": {
+   "class": "TextDisplayEntity",
+   "classification": "universal",
+   "evidence": "TextDisplayEntity; 48 NBT keys read across chain TextDisplayEntity->DisplayEntity->Entity; only the universal position (Pos) is positional; every other key reviewed benign (position_rules.json)",
+   "keys_matching_rules": [
+    "Pos"
+   ],
+   "rules": [],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "tnt": {
+   "class": "TntEntity",
+   "classification": "universal",
+   "evidence": "TntEntity; 30 NBT keys read across chain TntEntity->Entity; only the universal position (Pos) is positional; every other key reviewed benign (position_rules.json)",
+   "keys_matching_rules": [
+    "Pos"
+   ],
+   "rules": [],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "tnt_minecart": {
+   "class": "TntMinecartEntity",
+   "classification": "universal",
+   "evidence": "TntMinecartEntity; 33 NBT keys read across chain TntMinecartEntity->AbstractMinecartEntity->Entity; only the universal position (Pos) is positional; every other key reviewed benign (position_rules.json)",
+   "keys_matching_rules": [
+    "Pos"
+   ],
+   "rules": [],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "trader_llama": {
+   "class": "TraderLlamaEntity",
+   "classification": "specific",
+   "evidence": "TraderLlamaEntity; 73 NBT keys read across chain TraderLlamaEntity->LlamaEntity->AbstractDonkeyEntity->AbstractHorseEntity->AnimalEntity->PassiveEntity->PathAwareEntity->MobEntity->LivingEntity->Entity; positional keys beyond the universal one: Brain, Leash, SleepingX, SleepingY, SleepingZ",
+   "keys_matching_rules": [
+    "Brain",
+    "Leash",
+    "Pos",
+    "SleepingX",
+    "SleepingY",
+    "SleepingZ"
+   ],
+   "rules": [
+    "brain",
+    "flat-sleeping",
+    "pos-compound"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "trident": {
+   "class": "TridentEntity",
+   "classification": "universal",
+   "evidence": "TridentEntity; 44 NBT keys read across chain TridentEntity->PersistentProjectileEntity->ProjectileEntity->Entity; only the universal position (Pos) is positional; every other key reviewed benign (position_rules.json)",
+   "keys_matching_rules": [
+    "Pos"
+   ],
+   "rules": [],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "tropical_fish": {
+   "class": "TropicalFishEntity",
+   "classification": "specific",
+   "evidence": "TropicalFishEntity; 59 NBT keys read across chain TropicalFishEntity->SchoolingFishEntity->FishEntity->WaterCreatureEntity->PathAwareEntity->MobEntity->LivingEntity->Entity; positional keys beyond the universal one: Brain, Leash, SleepingX, SleepingY, SleepingZ",
+   "keys_matching_rules": [
+    "Brain",
+    "Leash",
+    "Pos",
+    "SleepingX",
+    "SleepingY",
+    "SleepingZ"
+   ],
+   "rules": [
+    "brain",
+    "flat-sleeping",
+    "pos-compound"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "turtle": {
+   "class": "TurtleEntity",
+   "classification": "specific",
+   "evidence": "TurtleEntity; 67 NBT keys read across chain TurtleEntity->AnimalEntity->PassiveEntity->PathAwareEntity->MobEntity->LivingEntity->Entity; positional keys beyond the universal one: Brain, HomePosX, HomePosY, HomePosZ, Leash, SleepingX, SleepingY, SleepingZ, TravelPosX, TravelPosY, TravelPosZ",
+   "keys_matching_rules": [
+    "Brain",
+    "HomePosX",
+    "HomePosY",
+    "HomePosZ",
+    "Leash",
+    "Pos",
+    "SleepingX",
+    "SleepingY",
+    "SleepingZ",
+    "TravelPosX",
+    "TravelPosY",
+    "TravelPosZ"
+   ],
+   "rules": [
+    "brain",
+    "flat-homepos",
+    "flat-sleeping",
+    "flat-travelpos",
+    "pos-compound"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "vex": {
+   "class": "VexEntity",
+   "classification": "specific",
+   "evidence": "VexEntity; 60 NBT keys read across chain VexEntity->HostileEntity->PathAwareEntity->MobEntity->LivingEntity->Entity; positional keys beyond the universal one: BoundX, BoundY, BoundZ, Brain, Leash, SleepingX, SleepingY, SleepingZ",
+   "keys_matching_rules": [
+    "BoundX",
+    "BoundY",
+    "BoundZ",
+    "Brain",
+    "Leash",
+    "Pos",
+    "SleepingX",
+    "SleepingY",
+    "SleepingZ"
+   ],
+   "rules": [
+    "brain",
+    "flat-bound",
+    "flat-sleeping",
+    "pos-compound"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "villager": {
+   "class": "VillagerEntity",
+   "classification": "specific",
+   "evidence": "VillagerEntity; 67 NBT keys read across chain VillagerEntity->MerchantEntity->PassiveEntity->PathAwareEntity->MobEntity->LivingEntity->Entity; positional keys beyond the universal one: Brain, Leash, SleepingX, SleepingY, SleepingZ",
+   "keys_matching_rules": [
+    "Brain",
+    "Leash",
+    "Pos",
+    "SleepingX",
+    "SleepingY",
+    "SleepingZ"
+   ],
+   "rules": [
+    "brain",
+    "flat-sleeping",
+    "pos-compound"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "vindicator": {
+   "class": "VindicatorEntity",
+   "classification": "specific",
+   "evidence": "VindicatorEntity; 63 NBT keys read across chain VindicatorEntity->IllagerEntity->RaiderEntity->PatrolEntity->HostileEntity->PathAwareEntity->MobEntity->LivingEntity->Entity; positional keys beyond the universal one: Brain, Leash, PatrolTarget, SleepingX, SleepingY, SleepingZ",
+   "keys_matching_rules": [
+    "Brain",
+    "Leash",
+    "PatrolTarget",
+    "Pos",
+    "SleepingX",
+    "SleepingY",
+    "SleepingZ"
+   ],
+   "rules": [
+    "brain",
+    "flat-sleeping",
+    "pos-compound"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "wandering_trader": {
+   "class": "WanderingTraderEntity",
+   "classification": "specific",
+   "evidence": "WanderingTraderEntity; 61 NBT keys read across chain WanderingTraderEntity->MerchantEntity->PassiveEntity->PathAwareEntity->MobEntity->LivingEntity->Entity; positional keys beyond the universal one: Brain, Leash, SleepingX, SleepingY, SleepingZ, WanderTarget",
+   "keys_matching_rules": [
+    "Brain",
+    "Leash",
+    "Pos",
+    "SleepingX",
+    "SleepingY",
+    "SleepingZ",
+    "WanderTarget"
+   ],
+   "rules": [
+    "brain",
+    "flat-sleeping",
+    "pos-compound"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "warden": {
+   "class": "WardenEntity",
+   "classification": "specific",
+   "evidence": "WardenEntity; 67 NBT keys read across chain WardenEntity->HostileEntity->PathAwareEntity->MobEntity->LivingEntity->Entity->Vibrations (collaborator)->Vibration (collaborator)->VibrationSelector (collaborator); positional keys beyond the universal one: Brain, Leash, SleepingX, SleepingY, SleepingZ, listener",
+   "keys_matching_rules": [
+    "Brain",
+    "Leash",
+    "Pos",
+    "SleepingX",
+    "SleepingY",
+    "SleepingZ",
+    "listener"
+   ],
+   "rules": [
+    "brain",
+    "flat-sleeping",
+    "pos-compound",
+    "vibration-listener"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "witch": {
+   "class": "WitchEntity",
+   "classification": "specific",
+   "evidence": "WitchEntity; 62 NBT keys read across chain WitchEntity->RaiderEntity->PatrolEntity->HostileEntity->PathAwareEntity->MobEntity->LivingEntity->Entity; positional keys beyond the universal one: Brain, Leash, PatrolTarget, SleepingX, SleepingY, SleepingZ",
+   "keys_matching_rules": [
+    "Brain",
+    "Leash",
+    "PatrolTarget",
+    "Pos",
+    "SleepingX",
+    "SleepingY",
+    "SleepingZ"
+   ],
+   "rules": [
+    "brain",
+    "flat-sleeping",
+    "pos-compound"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "wither": {
+   "class": "WitherEntity",
+   "classification": "specific",
+   "evidence": "WitherEntity; 57 NBT keys read across chain WitherEntity->HostileEntity->PathAwareEntity->MobEntity->LivingEntity->Entity; positional keys beyond the universal one: Brain, Leash, SleepingX, SleepingY, SleepingZ",
+   "keys_matching_rules": [
+    "Brain",
+    "Leash",
+    "Pos",
+    "SleepingX",
+    "SleepingY",
+    "SleepingZ"
+   ],
+   "rules": [
+    "brain",
+    "flat-sleeping",
+    "pos-compound"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "wither_skeleton": {
+   "class": "WitherSkeletonEntity",
+   "classification": "specific",
+   "evidence": "WitherSkeletonEntity; 56 NBT keys read across chain WitherSkeletonEntity->AbstractSkeletonEntity->HostileEntity->PathAwareEntity->MobEntity->LivingEntity->Entity; positional keys beyond the universal one: Brain, Leash, SleepingX, SleepingY, SleepingZ",
+   "keys_matching_rules": [
+    "Brain",
+    "Leash",
+    "Pos",
+    "SleepingX",
+    "SleepingY",
+    "SleepingZ"
+   ],
+   "rules": [
+    "brain",
+    "flat-sleeping",
+    "pos-compound"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "wither_skull": {
+   "class": "WitherSkullEntity",
+   "classification": "universal",
+   "evidence": "WitherSkullEntity; 33 NBT keys read across chain WitherSkullEntity->ExplosiveProjectileEntity->ProjectileEntity->Entity; only the universal position (Pos) is positional; every other key reviewed benign (position_rules.json)",
+   "keys_matching_rules": [
+    "Pos"
+   ],
+   "rules": [],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "wolf": {
+   "class": "WolfEntity",
+   "classification": "specific",
+   "evidence": "WolfEntity; 63 NBT keys read across chain WolfEntity->TameableEntity->AnimalEntity->PassiveEntity->PathAwareEntity->MobEntity->LivingEntity->Entity; positional keys beyond the universal one: Brain, Leash, SleepingX, SleepingY, SleepingZ",
+   "keys_matching_rules": [
+    "Brain",
+    "Leash",
+    "Pos",
+    "SleepingX",
+    "SleepingY",
+    "SleepingZ"
+   ],
+   "rules": [
+    "brain",
+    "flat-sleeping",
+    "pos-compound"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "zoglin": {
+   "class": "ZoglinEntity",
+   "classification": "specific",
+   "evidence": "ZoglinEntity; 57 NBT keys read across chain ZoglinEntity->HostileEntity->PathAwareEntity->MobEntity->LivingEntity->Entity; positional keys beyond the universal one: Brain, Leash, SleepingX, SleepingY, SleepingZ",
+   "keys_matching_rules": [
+    "Brain",
+    "Leash",
+    "Pos",
+    "SleepingX",
+    "SleepingY",
+    "SleepingZ"
+   ],
+   "rules": [
+    "brain",
+    "flat-sleeping",
+    "pos-compound"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "zombie": {
+   "class": "ZombieEntity",
+   "classification": "specific",
+   "evidence": "ZombieEntity; 60 NBT keys read across chain ZombieEntity->HostileEntity->PathAwareEntity->MobEntity->LivingEntity->Entity; positional keys beyond the universal one: Brain, Leash, SleepingX, SleepingY, SleepingZ",
+   "keys_matching_rules": [
+    "Brain",
+    "Leash",
+    "Pos",
+    "SleepingX",
+    "SleepingY",
+    "SleepingZ"
+   ],
+   "rules": [
+    "brain",
+    "flat-sleeping",
+    "pos-compound"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "zombie_horse": {
+   "class": "ZombieHorseEntity",
+   "classification": "specific",
+   "evidence": "ZombieHorseEntity; 66 NBT keys read across chain ZombieHorseEntity->AbstractHorseEntity->AnimalEntity->PassiveEntity->PathAwareEntity->MobEntity->LivingEntity->Entity; positional keys beyond the universal one: Brain, Leash, SleepingX, SleepingY, SleepingZ",
+   "keys_matching_rules": [
+    "Brain",
+    "Leash",
+    "Pos",
+    "SleepingX",
+    "SleepingY",
+    "SleepingZ"
+   ],
+   "rules": [
+    "brain",
+    "flat-sleeping",
+    "pos-compound"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "zombie_villager": {
+   "class": "ZombieVillagerEntity",
+   "classification": "specific",
+   "evidence": "ZombieVillagerEntity; 66 NBT keys read across chain ZombieVillagerEntity->ZombieEntity->HostileEntity->PathAwareEntity->MobEntity->LivingEntity->Entity; positional keys beyond the universal one: Brain, Leash, SleepingX, SleepingY, SleepingZ",
+   "keys_matching_rules": [
+    "Brain",
+    "Leash",
+    "Pos",
+    "SleepingX",
+    "SleepingY",
+    "SleepingZ"
+   ],
+   "rules": [
+    "brain",
+    "flat-sleeping",
+    "pos-compound"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  },
+  "zombified_piglin": {
+   "class": "ZombifiedPiglinEntity",
+   "classification": "specific",
+   "evidence": "ZombifiedPiglinEntity; 60 NBT keys read across chain ZombifiedPiglinEntity->ZombieEntity->HostileEntity->PathAwareEntity->MobEntity->LivingEntity->Entity; positional keys beyond the universal one: Brain, Leash, SleepingX, SleepingY, SleepingZ",
+   "keys_matching_rules": [
+    "Brain",
+    "Leash",
+    "Pos",
+    "SleepingX",
+    "SleepingY",
+    "SleepingZ"
+   ],
+   "rules": [
+    "brain",
+    "flat-sleeping",
+    "pos-compound"
+   ],
+   "universal_rules": [
+    "entity-pos"
+   ]
+  }
+ },
+ "rules_file": "position_rules.json",
+ "scan_file": "position_scan.json",
+ "unreviewed": {}
+}

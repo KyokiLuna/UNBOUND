@@ -1,0 +1,99 @@
+{
+ "phase": 0,
+ "machine_complete": true,
+ "counts": {
+  "PASS": 14,
+  "FAIL": 0,
+  "TODO": 0
+ },
+ "human": "n/a",
+ "git_sha": "uncommitted",
+ "dirty": true,
+ "time_utc": "2026-10-28T18:55:34+00:00",
+ "checks": [
+  {
+   "id": "M1",
+   "desc": "Build green, all unit tests pass",
+   "status": "PASS",
+   "log": "build/gates/phase0/M1.log"
+  },
+  {
+   "id": "M2",
+   "desc": "STATUS.md <= 150 lines",
+   "status": "PASS",
+   "log": "build/gates/phase0/M2.log"
+  },
+  {
+   "id": "M3",
+   "desc": "Mixin count <= 60 (production)",
+   "status": "PASS",
+   "log": "build/gates/phase0/M3.log"
+  },
+  {
+   "id": "M4",
+   "desc": "Production JAR has no test-mod classes",
+   "status": "PASS",
+   "log": "build/gates/phase0/M4.log"
+  },
+  {
+   "id": "M5",
+   "desc": "No BigInteger narrowing in spatial/",
+   "status": "PASS",
+   "log": "build/gates/phase0/M5.log"
+  },
+  {
+   "id": "M6",
+   "desc": "GATES.md and gate_defs.py agree",
+   "status": "PASS",
+   "log": "build/gates/phase0/M6.log"
+  },
+  {
+   "id": "M7",
+   "desc": "Previous phase passed (and accepted if human-gated)",
+   "status": "PASS",
+   "log": "build/gates/phase0/M7.log"
+  },
+  {
+   "id": "M8",
+   "desc": "No disabled/skipped tests",
+   "status": "PASS",
+   "log": "build/gates/phase0/M8.log"
+  },
+  {
+   "id": "P0.1",
+   "desc": "Toolchain pinned",
+   "status": "PASS",
+   "log": "build/gates/phase0/P0_1.log"
+  },
+  {
+   "id": "P0.2",
+   "desc": "JUnit harness runs >= 1 test",
+   "status": "PASS",
+   "log": "build/gates/phase0/P0_2.log"
+  },
+  {
+   "id": "P0.3",
+   "desc": "Headless GameTest boots a server and passes >= 1 test",
+   "status": "PASS",
+   "log": "build/gates/phase0/P0_3.log"
+  },
+  {
+   "id": "P0.4",
+   "desc": "/unbound unstick GameTests pass",
+   "status": "PASS",
+   "log": "build/gates/phase0/P0_4.log"
+  },
+  {
+   "id": "P0.5",
+   "desc": "LIMITS.md ledger complete with source citations",
+   "status": "PASS",
+   "log": "build/gates/phase0/P0_5.log"
+  },
+  {
+   "id": "P0.6",
+   "desc": "Gate runner self-test",
+   "status": "PASS",
+   "log": "build/gates/phase0/P0_6.log"
+  }
+ ]
+}

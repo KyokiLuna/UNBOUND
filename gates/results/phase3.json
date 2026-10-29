@@ -1,0 +1,117 @@
+{
+ "phase": 3,
+ "machine_complete": true,
+ "counts": {
+  "PASS": 16,
+  "FAIL": 0,
+  "TODO": 0
+ },
+ "human": "PENDING",
+ "git_sha": "uncommitted",
+ "dirty": true,
+ "time_utc": "2026-10-29T04:16:20+00:00",
+ "checks": [
+  {
+   "id": "M1",
+   "desc": "Build green, all unit tests pass",
+   "status": "PASS",
+   "log": "build/gates/phase3/M1.log"
+  },
+  {
+   "id": "M2",
+   "desc": "STATUS.md <= 150 lines",
+   "status": "PASS",
+   "log": "build/gates/phase3/M2.log"
+  },
+  {
+   "id": "M3",
+   "desc": "Mixin count <= 60 (production)",
+   "status": "PASS",
+   "log": "build/gates/phase3/M3.log"
+  },
+  {
+   "id": "M4",
+   "desc": "Production JAR has no test-mod classes",
+   "status": "PASS",
+   "log": "build/gates/phase3/M4.log"
+  },
+  {
+   "id": "M5",
+   "desc": "No BigInteger narrowing in spatial/",
+   "status": "PASS",
+   "log": "build/gates/phase3/M5.log"
+  },
+  {
+   "id": "M6",
+   "desc": "GATES.md and gate_defs.py agree",
+   "status": "PASS",
+   "log": "build/gates/phase3/M6.log"
+  },
+  {
+   "id": "M7",
+   "desc": "Previous phase passed (and accepted if human-gated)",
+   "status": "PASS",
+   "log": "build/gates/phase3/M7.log"
+  },
+  {
+   "id": "M8",
+   "desc": "No disabled/skipped tests",
+   "status": "PASS",
+   "log": "build/gates/phase3/M8.log"
+  },
+  {
+   "id": "P3.1",
+   "desc": "Position-bearing-state registry covers all vanilla types",
+   "status": "PASS",
+   "log": "build/gates/phase3/P3_1.log"
+  },
+  {
+   "id": "P3.2",
+   "desc": "Rebase round trip checksum",
+   "status": "PASS",
+   "log": "build/gates/phase3/P3_2.log"
+  },
+  {
+   "id": "P3.3",
+   "desc": "100 random rebases invariant",
+   "status": "PASS",
+   "log": "build/gates/phase3/P3_3.log"
+  },
+  {
+   "id": "P3.4",
+   "desc": "Reopen at nonzero frame",
+   "status": "PASS",
+   "log": "build/gates/phase3/P3_4.log"
+  },
+  {
+   "id": "P3.5",
+   "desc": "Fault injection at every rebase step",
+   "status": "PASS",
+   "log": "build/gates/phase3/P3_5.log"
+  },
+  {
+   "id": "P3.6",
+   "desc": "Physical bound holds over 10^7-block walk",
+   "status": "PASS",
+   "log": "build/gates/phase3/P3_6.log"
+  },
+  {
+   "id": "P3.7",
+   "desc": "Vertical rebase while falling",
+   "status": "PASS",
+   "log": "build/gates/phase3/P3_7.log"
+  },
+  {
+   "id": "P3.8",
+   "desc": "Frame-edge jitter measured, D6 recorded",
+   "status": "PASS",
+   "log": "build/gates/phase3/P3_8.log"
+  },
+  {
+   "id": "P3.H",
+   "desc": "Human gate",
+   "status": "FAIL",
+   "log": "build/gates/phase3/P3_H.log"
+  }
+ ]
+}

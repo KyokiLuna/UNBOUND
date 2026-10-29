@@ -1,0 +1,47 @@
+package dev.kyoki.unbound.gametest.mixin;
+
+import com.mojang.serialization.Lifecycle;
+import java.util.List;
+import net.minecraft.registry.DynamicRegistryManager;
+import net.minecraft.registry.Registry;
+import net.minecraft.registry.RegistryKey;
+import net.minecraft.registry.RegistryKeys;
+import net.minecraft.registry.SimpleRegistry;
+import net.minecraft.server.SaveLoading;
+import net.minecraft.util.Identifier;
+import net.minecraft.world.dimension.DimensionOptions;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.ModifyVariable;
+
+/**
+ * TEST ONLY. Vanilla's GameTest server builds its world from a fixed flat preset with an empty "existing dimensions"
+ * registry, so datapack dimensions never load there (a real server merges them: DimensionOptionsRegistryHolder.toConfig).
+ * This adds every datapack-defined {@code unbound:*} / {@code unbound_limbo:*} dimension (overworld, the limbo, the flat test dimension) to the test server's dimension registry so the real
+ * dimension JSON, the real chunk generator and the real storage path are what the tests exercise.
+ */
+@Mixin(SaveLoading.class)
+public abstract class SaveLoadingMixin {
+    private static final RegistryKey<DimensionOptions> UNBOUND = RegistryKey.of(RegistryKeys.DIMENSION, new Identifier("unbound", "overworld"));
+    private static boolean ours(Identifier id) { return id.getNamespace().equals("unbound") || id.getNamespace().equals("unbound_limbo"); }
+
+    @ModifyVariable(method = "load", at = @At("HEAD"), argsOnly = true)
+    private static <D> SaveLoading.LoadContextSupplier<D> unbound$addDatapackDimension(SaveLoading.LoadContextSupplier<D> original) {
+        return context -> {
+            SaveLoading.LoadContext<D> loaded = original.get(context);
+            Registry<DimensionOptions> datapack = context.dimensionsRegistryManager().get(RegistryKeys.DIMENSION);
+            var ours = datapack.getOrEmpty(UNBOUND);
+            if (ours.isEmpty()) throw new IllegalStateException("data/unbound/dimension/overworld.json was not loaded by the datapack");
+            Registry<DimensionOptions> base = loaded.dimensionsRegistryManager().get(RegistryKeys.DIMENSION);
+            SimpleRegistry<DimensionOptions> merged = new SimpleRegistry<>(RegistryKeys.DIMENSION, Lifecycle.experimental());
+            for (var key : base.getKeys()) {
+                DimensionOptions value = base.get(key);
+                merged.add(key, value, base.getEntryLifecycle(value));
+            }
+            for (var key : datapack.getKeys()) {
+                if (ours(key.getValue()) && !merged.contains(key)) merged.add(key, datapack.get(key), Lifecycle.stable());
+            }
+            return new SaveLoading.LoadContext<>(loaded.extraData(), new DynamicRegistryManager.ImmutableImpl(List.of(merged.freeze())).toImmutable());
+        };
+    }
+}

@@ -1,0 +1,13 @@
+{
+ "summary": {
+  "cases": 1000,
+  "failures": 0,
+  "killed": 871,
+  "killed_mid_operation": 417,
+  "tail_damaged": 215,
+  "recovered_to_new_value": 21,
+  "seconds": 272.8,
+  "platform": "linux"
+ },
+ "failures": []
+}

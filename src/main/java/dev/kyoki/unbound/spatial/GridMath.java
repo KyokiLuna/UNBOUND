@@ -1,0 +1,21 @@
+package dev.kyoki.unbound.spatial;
+
+import java.math.BigInteger;
+import java.util.Objects;
+
+/** Shared floor division for grids. Java/BigInteger truncation is wrong for negative cells. */
+public final class GridMath {
+    private GridMath() { }
+    public static Cell split(BigInteger coordinate, int size) {
+        Objects.requireNonNull(coordinate, "coordinate");
+        if (size <= 0) throw new IllegalArgumentException("Nonpositive grid size");
+        BigInteger divisor = BigInteger.valueOf(size);
+        BigInteger[] parts = coordinate.divideAndRemainder(divisor);
+        if (parts[1].signum() < 0) {
+            parts[0] = parts[0].subtract(BigInteger.ONE);
+            parts[1] = parts[1].add(divisor);
+        }
+        return new Cell(parts[0], parts[1].intValueExact());
+    }
+    public record Cell(BigInteger index, int offset) { }
+}

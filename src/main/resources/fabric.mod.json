@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "unbound",
+  "version": "${version}",
+  "name": "Minecraft UNBOUND",
+  "description": "Unbounded logical coordinates for Minecraft 1.20.1 via a bounded physical simulation frame.",
+  "authors": ["Kyoki"],
+  "license": "All-Rights-Reserved",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["dev.kyoki.unbound.Unbound"]
+  },
+  "mixins": ["unbound.mixins.json", "unbound.pager.mixins.json", "unbound.frame.mixins.json"],
+  "depends": {
+    "fabricloader": ">=0.15.11",
+    "minecraft": "1.20.1",
+    "java": ">=17",
+    "fabric-api": "*"
+  }
+}

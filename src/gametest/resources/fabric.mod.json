@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "id": "unbound_test",
+  "version": "0.0.0",
+  "name": "UNBOUND test-only mod",
+  "description": "GameTests for UNBOUND. Must never ship in the production JAR.",
+  "environment": "server",
+  "mixins": ["unbound_test.mixins.json"],
+  "entrypoints": {
+    "fabric-gametest": [
+      "dev.kyoki.unbound.gametest.HarnessGameTest",
+      "dev.kyoki.unbound.gametest.UnstickGameTest",
+      "dev.kyoki.unbound.gametest.PagerGameTest",
+      "dev.kyoki.unbound.gametest.RebaseGameTest",
+      "dev.kyoki.unbound.gametest.VerticalGameTest",
+      "dev.kyoki.unbound.gametest.ReopenGameTest",
+      "dev.kyoki.unbound.gametest.KillGameTest"
+    ]
+  },
+  "depends": {
+    "unbound": "*",
+    "fabric-api": "*"
+  }
+}

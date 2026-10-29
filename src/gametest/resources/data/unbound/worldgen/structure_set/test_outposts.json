@@ -1,0 +1,4 @@
+{
+  "structures": [ { "structure": "minecraft:pillager_outpost", "weight": 1 } ],
+  "placement": { "type": "minecraft:random_spread", "salt": 20260102, "separation": 5, "spacing": 12 }
+}

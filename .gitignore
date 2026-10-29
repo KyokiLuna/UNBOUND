@@ -1,0 +1,12 @@
+/.gradle/
+/build/
+/run/
+/out/
+*.log
+__pycache__/
+*.pyc
+.idea/
+*.iml
+/Archive*.zip
+/gates/results/*.tmp
+*.tgz

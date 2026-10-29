@@ -1,0 +1,108 @@
+package dev.kyoki.unbound.spatial;
+
+import java.math.BigInteger;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
+import java.util.Objects;
+
+/**
+ * Exact logical region routing with a bounded, sector-aligned native Anvil address.
+ * The digest is a filename token, not an identity proof; storage must verify the
+ * saved logical region and chunk keys independently of that token.
+ */
+public final class LogicalAnvilAddress {
+    private static final int CHUNKS_PER_SECTOR =
+            LogicalAxis.SECTOR_BLOCKS / PhysicalChunkPosition.CHUNK_BLOCKS;
+    // Entire regions must fit the native signed chunk coordinates, so every
+    // slot chooses the same naming family, including its external payload.
+    private static final BigInteger MIN_NATIVE_REGION = BigInteger.valueOf(Integer.MIN_VALUE)
+            .divide(BigInteger.valueOf(LogicalRegionKey.REGION_CHUNKS));
+    private static final BigInteger MAX_NATIVE_REGION = BigInteger.valueOf(Integer.MAX_VALUE)
+            .divide(BigInteger.valueOf(LogicalRegionKey.REGION_CHUNKS));
+
+    private final LogicalChunkKey key;
+    private final LogicalRegionKey region;
+    private final SimulationOrigin storageFrame;
+    private final PhysicalChunkPosition physical;
+    private final String digest;
+
+    private LogicalAnvilAddress(LogicalChunkKey key) {
+        this.key = Objects.requireNonNull(key, "key");
+        var x = GridMath.split(key.x(), CHUNKS_PER_SECTOR);
+        var z = GridMath.split(key.z(), CHUNKS_PER_SECTOR);
+        this.storageFrame = new SimulationOrigin(key.space(), x.index(), z.index());
+        this.physical = storageFrame.physicalChunk(key);
+        var regionAddress = key.regionAddress();
+        this.region = regionAddress.region();
+
+        int nativeSlotMask = LogicalRegionKey.REGION_CHUNKS - 1;
+        if (physical.x() < 0 || physical.x() >= CHUNKS_PER_SECTOR
+                || physical.z() < 0 || physical.z() >= CHUNKS_PER_SECTOR
+                || (physical.x() & nativeSlotMask) != regionAddress.localX()
+                || (physical.z() & nativeSlotMask) != regionAddress.localZ()
+                || !storageFrame.chunkKey(physical).equals(key)) {
+            throw new IllegalStateException("Canonical Anvil address lost logical identity or its native region slot");
+        }
+        this.digest = regionDigest(region);
+    }
+
+    public static LogicalAnvilAddress of(LogicalChunkKey key) {
+        return new LogicalAnvilAddress(key);
+    }
+
+    public LogicalChunkKey key() { return key; }
+    public LogicalRegionKey region() { return region; }
+    public SimulationOrigin storageFrame() { return storageFrame; }
+    public PhysicalChunkPosition physical() { return physical; }
+    public String digest() { return digest; }
+
+    /** Legacy ZERO files retain their original names even after their frame changes. */
+    public boolean usesLegacyNativeNames() {
+        return fitsNativeRegion(region.x()) && fitsNativeRegion(region.z());
+    }
+
+    /** Stable flat name; the request's temporary physical region never enters it. */
+    public String nativeRegionFileName() { // UNBOUND-ALLOW: attempt-1 native file-name string only; this class opens nothing (pager/ owns all UNBOUND files)
+        return usesLegacyNativeNames()
+                ? "r." + region.x().intValueExact() + "." + region.z().intValueExact() + ".mca" // UNBOUND-ALLOW: attempt-1 native file-name string only; this class opens nothing (pager/ owns all UNBOUND files)
+                : "r." + digest + ".mca"; // UNBOUND-ALLOW: attempt-1 native file-name string only; this class opens nothing (pager/ owns all UNBOUND files)
+    }
+
+    /** Exact SpatialNbt.writeRegion metadata belongs beside this native container. */
+    public String nativeRegionIdentityFileName() {
+        return usesLegacyNativeNames()
+                ? "r." + region.x().intValueExact() + "." + region.z().intValueExact() + ".unbound.key.dat"
+                : "r." + digest + ".key.dat";
+    }
+
+    /** Covers original external reads, writes and deletions as well as internal slots. */
+    public String nativeExternalFileName() {
+        if (usesLegacyNativeNames())
+            return "c." + key.x().intValueExact() + "." + key.z().intValueExact() + ".mcc";
+        var slot = key.regionAddress();
+        return "unbound." + digest + ".c." + slot.localX() + "." + slot.localZ() + ".mcc";
+    }
+
+    private static boolean fitsNativeRegion(BigInteger coordinate) {
+        return coordinate.compareTo(MIN_NATIVE_REGION) >= 0 && coordinate.compareTo(MAX_NATIVE_REGION) <= 0;
+    }
+
+    private static String regionDigest(LogicalRegionKey region) {
+        String identity = region.space().value() + "\n" + region.x() + "\n" + region.z();
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                    .digest(identity.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException failure) {
+            // SHA-256 is mandatory in Java 17; never substitute a different naming scheme.
+            throw new IllegalStateException("Required SHA-256 digest is unavailable", failure);
+        }
+    }
+
+    @Override public boolean equals(Object other) {
+        return other instanceof LogicalAnvilAddress address && key.equals(address.key);
+    }
+
+    @Override public int hashCode() { return key.hashCode(); }
+}

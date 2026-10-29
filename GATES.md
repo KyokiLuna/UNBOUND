@@ -1,0 +1,188 @@
+# GATES — what "done" means
+
+Run: `python3 scripts/gate.py <phase>` (all checks) · `--only P1.5` (one) · `--list` (show definitions).
+Results: `gates/results/phaseN.json` (git SHA, per-check status, log path). Not hand-edited.
+Status values: **PASS**, **FAIL**, **TODO** (check not implemented yet — counts as FAIL).
+A phase is *machine-complete* when every check below it plus all meta-checks pass, and *accepted* when, additionally,
+its human gate (if any) holds `STATUS: ACCEPTED` in `acceptance/phaseN.md` (written by Kyoki only).
+
+Check IDs in the tables below must match `scripts/gate_defs.py`; `M6` fails on any drift.
+
+## Meta-checks (run with every phase)
+
+| ID | Check | How |
+|---|---|---|
+| M1 | Build green, all unit tests pass | `./gradlew build` |
+| M2 | `STATUS.md` ≤ 150 lines | `checks.py status-cap` |
+| M3 | Mixin count ≤ 60 (production `*.mixins.json`) | `checks.py mixin-budget` |
+| M4 | Production JAR contains no test-mod classes/resources | `checks.py jar-clean` |
+| M5 | No BigInteger→`long`/`int`/`double` narrowing in `spatial/` without `// UNBOUND-ALLOW: <reason>` | `checks.py bigint-narrowing` |
+| M6 | `GATES.md` ↔ `gate_defs.py` check IDs identical | `checks.py docs-sync` |
+| M7 | Previous phase's result file exists, is PASS, and (if it has a human gate) is accepted | `checks.py prior-gates` |
+| M8 | No `@Disabled`/`assumeTrue`-skipped tests | `checks.py no-disabled` |
+
+---
+
+## Phase 0 — Ground truth & harness
+
+**Done means:** a clean checkout builds, tests, and boots a headless server under test with one command each; every claim about
+vanilla coordinate limits is cited to decompiled source; a trapped player can always escape.
+
+| ID | Check | How / threshold |
+|---|---|---|
+| P0.1 | Toolchain pinned as in `gradle.properties`/wrapper (MC 1.20.1, Yarn 1.20.1+build.10, loader 0.15.11, API 0.92.2, Gradle 8.8, Loom 1.6.12, release 17) | `checks.py toolchain` |
+| P0.2 | JUnit harness executes ≥ 1 test, 0 failures | `checks.py junit-count --min 1` |
+| P0.3 | Headless GameTest run boots a dedicated server and passes ≥ 1 test, 0 failures | `gate.py` runs `./gradlew runGametest` once, then `checks.py gametest-count --min 1` |
+| P0.4 | `/unbound unstick`: GameTests `unstickKillsCaller`, `unstickWorksWithoutCheats`, `unstickCooldown` pass | `checks.py gametest-passed unstickKillsCaller unstickWorksWithoutCheats unstickCooldown` |
+| P0.5 | `LIMITS.md` ledger complete: every required topic has ≥ 1 `file:line` citation into the decompiled 1.20.1 sources; every cited line re-verifies by sha256; `LIMITS.md` equals what `LIMITS.json` renders | `python3 scripts/limits_scan.py --verify` |
+| P0.6 | Gate runner self-test: every check in this file is either runnable or reports TODO (never crashes), and a deliberately failing check makes the runner exit non-zero | `python3 scripts/gate.py --self-test` |
+
+Required ledger topics (P0.5): BlockPos packing widths · ChunkPos/SectionPos packing · world-bounds and spawnable-height checks ·
+world border limit · max dimension height · noise wrap period · entity position clamps · movement/teleport packet limits ·
+region file naming · NBT position storage conventions · client chunk cache indexing · void/out-of-world death rule.
+
+**Not done until:** no ledger entry is "from memory". **Out of scope:** any rebase, storage or worldgen behaviour.
+
+---
+
+## Phase 1 — Logical core
+
+**Done means:** one tested, Minecraft-free model of logical position, chunk, region and frame, exact from 0 to 10^100 on X, Y and Z,
+canonical on disk, un-narrowable by accident.
+
+| ID | Check | How / threshold |
+|---|---|---|
+| P1.1 | `spatial` imports only `java.*` | `checks.py spatial-pure` |
+| P1.2 | All carried Tier-A test classes present and green: ≥ 11 classes and ≥ 87 test cases from the old `spatial` tests (see `docs/PHASE1.md`); tests may be generalized (literal 8192 → `FrameConstants`), never weakened or deleted | `checks.py junit-classes --pkg spatial --min 11 --min-cases 87` |
+| P1.3 | Tier-D files absent from `spatial/` (entity/dragon/crystal/arrow/native-* layouts) | `checks.py banned-files` |
+| P1.4 | `FrameConstants` is the single source of frame size; `FrameConstantsTest` passes (sector is a power of two, threshold in (½, 1] sector, max physical coordinate < 2^22) | `checks.py junit-passed FrameConstantsTest` |
+| P1.5 | Magnitude round-trip: logical ↔ absolute ↔ (sector, local) is exact for 100,000 seeded random values per magnitude at 10^0, 10^6, 10^12, 10^30, 10^100, both signs, all three axes | `checks.py junit-passed LogicalMagnitudeFuzzTest` |
+| P1.6 | Vertical axis exists: logical Y with its own sector/window, same exactness (`VerticalAxisTest`) | `checks.py junit-passed VerticalAxisTest` |
+| P1.7 | Canonical serialization: round-trips; rejects non-canonical input; golden files checked in; byte size of a coordinate triple with every value in [-2^63, 2^63) is ≤ 26 bytes (was 24; impossible, see `D12`) | `checks.py junit-passed LogicalCodecGoldenTest` |
+| P1.8 | Rebase planning is pure and exact: `RebasePlan` composition is associative; plan∘inverse = identity over 100,000 seeded random plans | `checks.py junit-passed RebasePlanAlgebraTest` |
+
+**Not done until:** unit tests run on JDK 17 (not just newer). **Out of scope:** any Minecraft class.
+
+---
+
+## Phase 2 — Pager
+
+**Done means:** edits at arbitrary logical chunk keys survive crashes and restarts, disk use scales with edited chunks only, and nothing
+else touches UNBOUND region files.
+
+| ID | Check | How / threshold |
+|---|---|---|
+| P2.1 | Tier transitions: hot → warm → cold → hot returns byte-identical chunk data; invalid transitions rejected | `junit-passed PagerTierTest` |
+| P2.2 | Warm-tier byte budget enforced (LRU); eviction never loses unflushed data | `junit-passed WarmCacheBudgetTest` |
+| P2.3 | Crash fuzz: 1,000 randomized writer kills/truncations at random byte offsets → every read returns either the complete old or complete new value; zero corrupt chunks; recovery completes | `python3 scripts/crash_fuzz.py --cases 1000` |
+| P2.4 | Pristine elision: an unmodified regenerable chunk writes 0 bytes; a modified one persists; worldgen-version mismatch follows the documented policy | `junit-passed PristineElisionTest` |
+| P2.5 | Scale: 1,000,000 chunk keys spread across ±10^30, written and read back exactly; no directory > 4,096 entries; on-disk overhead ≤ 64 bytes/chunk beyond payload | `./gradlew slowTest --tests PagerScaleTest` |
+| P2.6 | Integration: GameTests `edgeAtFarKeyPersists` and `restartKeepsEdits` (two server lifetimes) pass in an UNBOUND dimension at ZERO frame | `gametest-passed edgeAtFarKeyPersists restartKeepsEdits` |
+| P2.7 | Isolation: no code outside `pager/` opens UNBOUND region files (static check) | `checks.py pager-isolation` |
+
+**Not done until:** P2.3 ran on Linux with real process kills, not simulated exceptions. **Out of scope:** nonzero frames, rebase.
+
+---
+
+## Phase 3 — Frame & rebase engine
+
+**Done means:** a live world moves to a nonzero frame and back with everything preserved exactly (modulo translation); a crash at any
+step recovers to old or new, never between; reopening at a nonzero frame restores the exact logical position. The rebase may be visible.
+
+| ID | Check | How / threshold |
+|---|---|---|
+| P3.1 | Position-bearing-state registry classifies 100% of vanilla `EntityType` and `BlockEntityType` ids (either "no absolute positions" with cited evidence, or the NBT paths to rewrite) | `junit-passed PositionRegistryCoverageTest` |
+| P3.2 | Rebase round trip: +1 sector X, then −1: checksum of a 32×32-chunk area (blocks, block entities, entities by UUID, ticks, structure starts, POIs) equals the original; and equals the original shifted when viewed mid-way | `gametest-passed rebaseRoundTripChecksum` |
+| P3.3 | Chaos: 100 consecutive random rebases (all axes, diagonal, signed boundaries) leave the checksum invariant | `gametest-passed rebaseChaos100` |
+| P3.4 | Reopen at nonzero frame (two JVM lifetimes): player's exact logical position, inventory and nearby blocks restored | `python3 scripts/reopen_nonzero.py` |
+| P3.5 | Fault injection at every step boundary of a rebase (process killed): recovery lands on the old or the new frame, checksum valid, never mixed | `gametest-passed rebaseFaultInjection` + `python3 scripts/rebase_kill.py` |
+| P3.6 | Physical bound holds: during a simulated 10^7-block walk, max \|physical coordinate\| ≤ 2^22 at every tick | `gametest-passed physicalBoundHolds` |
+| P3.7 | Vertical rebase: a player free-falls across ≥ 3 vertical rebases; logical Y exact at every sample; inventory intact | `gametest-passed verticalRebaseFall` |
+| P3.8 | Frame-edge jitter measured and recorded in `DECISIONS.md` (float error at the threshold; sector size confirmed or changed) | `checks.py decision-recorded D6` |
+| P3.H | **Human gate:** Kyoki rebases in a real singleplayer world (walk across a threshold, die and respawn, save/quit/reopen); `acceptance/phase3.md` says `STATUS: ACCEPTED` | `checks.py human-gate 3` |
+
+**Not done until:** P3.2–P3.5 run against the real server (not a mock). **Out of scope:** hiding the rebase, multiplayer.
+
+---
+
+## Phase 4 — Worldgen over logical coordinates
+
+**Done means:** same chunk in any frame and at any magnitude; vanilla-like statistics near and far; no visible seam; vertical beyond the
+vanilla band is defined and safe.
+
+| ID | Check | How / threshold |
+|---|---|---|
+| P4.1 | Frame independence: 1,000 random logical chunks generated in two different frames are byte-identical after translation | `gametest-passed genFrameIndependent` |
+| P4.2 | Magnitudes: generation succeeds and is deterministic at logical X/Z of 0, 10^6, 10^9, 10^12, 10^30 (3 runs each, same bytes) | `gametest-passed genMagnitudes` |
+| P4.3 | Seam continuity: across 10,000 sampled superregion border pairs, max surface-height discontinuity ≤ 4 blocks and climate parameters continuous | `junit-passed SeamContinuityTest` |
+| P4.4 | Biome distribution near vs far: chi-square p > 0.01 against vanilla over 50,000 samples at 0 and 10^12 | `junit-passed BiomeDistributionTest` |
+| P4.5 | Structure density at 10^12 within ±15% of density at origin (villages, temples, mineshafts, strongholds excluded) | `junit-passed StructureDensityTest` |
+| P4.6 | Stronghold rings: ring k > 0 positions match the specified formula without integer overflow, lazily | `junit-passed StrongholdRingTest` |
+| P4.7 | `Stratum` interface; default void stratum; generating above/below the vanilla band at logical Y = ±10^6 yields no exceptions and no lighting artefacts | `gametest-passed verticalStrataDefaultVoid` |
+| P4.8 | Far generation cost ≤ 1.10× near generation cost (median of 200 chunks each) | `python3 scripts/gen_perf.py` |
+
+**Out of scope:** new biomes, new structures, content.
+
+---
+
+## Phase 5 — Gameplay systems
+
+**Done means:** normal survival works at any coordinate in all three dimensions, and no player can be permanently stuck.
+
+| ID | Check | How / threshold |
+|---|---|---|
+| P5.1 | `/unbound tp <x> <y> <z>` accepts BigIntegers (to 10^100); player arrives at exactly that logical position | `gametest-passed bigTeleportExact` |
+| P5.2 | Logical position reaches the client HUD/F3 exactly (packet round trip, no `double`) | `junit-passed LogicalHudPacketTest` |
+| P5.3 | Spawn, respawn, beds, lodestones, compasses and maps store/resolve logical positions at 10^12 | `gametest-passed logicalAnchorsFarAway` |
+| P5.4 | Portal scaling exact: Nether ↔ Overworld ×8/÷8 on BigIntegers round-trips for 100,000 random positions | `junit-passed PortalScalingTest` |
+| P5.5 | Void policy: vanilla void kill disabled in UNBOUND dimensions; unstick works mid-fall; recall prompt offered after the configured fall time | `gametest-passed voidPolicy` |
+| P5.6 | Nether and End each pass the equivalents of P3.2, P4.1 and P2.6 | `gametest-passed allDimensionsBaseline` |
+| P5.7 | Simulation catch-up on load: crops/furnaces/timers advance by elapsed time within tolerance after far-region unload and reload | `gametest-passed catchUpAfterReload` |
+| P5.H | **Human gate:** Kyoki plays a survival session across dimensions at large coordinates | `checks.py human-gate 5` |
+
+---
+
+## Phase 6 — Seamless client
+
+**Done means:** crossing a rebase threshold is indistinguishable from walking.
+
+| ID | Check | How / threshold |
+|---|---|---|
+| P6.1 | Live translation: during a rebase, entity objects/UUIDs and chunk holders persist (no unload/reload of the working set) | `gametest-passed liveTranslationNoUnload` |
+| P6.2 | Frame-shift sync packet is idempotent and ordered; replay/duplication cannot desync client and server | `junit-passed FrameShiftPacketTest` |
+| P6.3 | Client probe (instrumented run, scripted movement): across 20 rebases camera position delta per frame ≤ 0.001 beyond expected motion; visible chunk count never drops below render distance; zero entity pops | `python3 scripts/client_probe.py` |
+| P6.4 | Particles, sounds, projectiles and leashes survive a rebase (probe + server GameTest) | `gametest-passed transientStateSurvivesRebase` |
+| P6.5 | Compatibility smoke: client + server with Sodium and Iris present boot, load a world, cross a rebase, and exit cleanly (60 s each) | `python3 scripts/compat_smoke.py` |
+| P6.H | **Human gate:** Kyoki crosses rebases on foot, elytra and falling and does not notice | `checks.py human-gate 6` |
+
+Note: 1.20.1 has no client GameTest API; P6.3 is an instrumented probe, so P6.H carries real weight.
+
+---
+
+## Phase 7 — Multiplayer
+
+**Done means:** players at unrelated logical places in one dimension coexist and can meet without desync or corruption.
+
+| ID | Check | How / threshold |
+|---|---|---|
+| P7.1 | Frame slot allocator: N ≥ 64 concurrent clusters get disjoint physical slots; reuse after release; exhaustion handled | `junit-passed FrameSlotAllocatorTest` |
+| P7.2 | Merge and split: two clusters meet (one rebases into the other's frame) and separate again; checksums invariant | `gametest-passed clusterMergeSplit` |
+| P7.3 | Per-player logical authority survives relog and cluster reassignment | `gametest-passed playerAuthoritySurvives` |
+| P7.4 | Independent saves: players at 10^12 and −10^12 edit, server restarts, both edits present | `gametest-passed independentFarEdits` |
+| P7.5 | Dedicated server with ≥ 4 mock players for 30 minutes of scripted movement: zero errors, no desync | `python3 scripts/mp_smoke.py` |
+| P7.H | **Human gate:** Kyoki plus at least one other client play together at distant coordinates | `checks.py human-gate 7` |
+
+---
+
+## Phase 8 — Soak & release
+
+**Done means:** survives long unattended abuse, stays in budget, rebuilds bit-for-bit.
+
+| ID | Check | How / threshold |
+|---|---|---|
+| P8.1 | 24h soak (random walk, elytra, falling, digging, portals): zero errors, no leaked chunks/entities, heap slope ≈ 0 | `python3 scripts/soak.py --hours 24` |
+| P8.2 | Corruption fuzz at world scale (kill -9 every 1–10 min for 6h) leaves the world loadable and consistent | `python3 scripts/world_fuzz.py` |
+| P8.3 | Performance: MSPT p99 within +15% of vanilla at equal load; chunk I/O within +25% | `python3 scripts/perf_budget.py` |
+| P8.4 | User docs: install, config, commands, limits, recovery | `checks.py docs-present` |
+| P8.5 | Reproducible release: two clean builds produce identical JARs | `checks.py reproducible` |
+| P8.H | **Human gate:** final acceptance | `checks.py human-gate 8` |

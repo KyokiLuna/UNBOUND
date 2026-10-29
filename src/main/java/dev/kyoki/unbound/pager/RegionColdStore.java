@@ -1,0 +1,172 @@
+package dev.kyoki.unbound.pager;
+
+import dev.kyoki.unbound.spatial.LogicalAnvilAddress;
+import dev.kyoki.unbound.spatial.LogicalChunkKey;
+import dev.kyoki.unbound.spatial.SpaceId;
+import java.io.IOException;
+import java.nio.channels.FileChannel;
+import java.nio.channels.FileLock;
+import java.nio.channels.OverlappingFileLockException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.*;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Stream;
+
+/**
+ * Cold tier: logical region logs in a hash-routed directory trie.
+ * <pre>root/s-&lt;space hash&gt;/&lt;digest[0..2)&gt;/&lt;digest[2..4)&gt;/&lt;digest&gt;.ubr</pre>
+ * Two hex levels give at most 256 entries per directory above the leaves and, for random region digests, a
+ * leaf fan-out of (regions / 65,536). This class is the only code that opens UNBOUND region files.
+ * One process may own a store at a time (lock file); the OS releases the lock if the process is killed.
+ */
+public final class RegionColdStore implements ColdBacking {
+    private final Path root;
+    private final PagerConfig config;
+    private final FileChannel lockChannel;
+    private final FileLock lock;
+    private final Path runningMarker;
+    private final Map<Path, RegionLog> open;
+    private final Set<Path> dirty = new HashSet<>();
+    private boolean closed;
+
+    public RegionColdStore(Path root, PagerConfig config) throws IOException {
+        this.root = root;
+        this.config = config;
+        Files.createDirectories(root);
+        this.lockChannel = FileChannel.open(root.resolve("pager.lock"), StandardOpenOption.CREATE, StandardOpenOption.WRITE);
+        FileLock acquired;
+        try { acquired = lockChannel.tryLock(); } catch (OverlappingFileLockException e) { acquired = null; }
+        if (acquired == null) { lockChannel.close(); throw new IOException("Pager store is in use by another owner: " + root); }
+        this.lock = acquired;
+        this.runningMarker = root.resolve("pager.running");
+        if (Files.exists(runningMarker)) cleanStaleTemps(); // previous owner did not close cleanly
+        Files.writeString(runningMarker, "owner is running; delete only if no process holds pager.lock\n");
+        this.open = new LinkedHashMap<>(16, 0.75f, true) {
+            private static final long serialVersionUID = 1L;
+            @Override protected boolean removeEldestEntry(Map.Entry<Path, RegionLog> eldest) {
+                return size() > RegionColdStore.this.config.openRegionLimit() && !dirty.contains(eldest.getKey());
+            }
+        };
+    }
+
+    // ---- ColdBacking ----
+
+    @Override public synchronized Optional<StoredChunk> read(LogicalChunkKey key) throws IOException {
+        requireOpen();
+        var addr = LogicalAnvilAddress.of(key);
+        var log = region(addr);
+        return log.read(slot(key));
+    }
+
+    @Override public synchronized boolean contains(LogicalChunkKey key) throws IOException {
+        requireOpen();
+        return region(LogicalAnvilAddress.of(key)).has(slot(key));
+    }
+
+    @Override public synchronized void write(LogicalChunkKey key, byte[] payload, int worldgenVersion) throws IOException {
+        requireOpen();
+        var addr = LogicalAnvilAddress.of(key);
+        var log = region(addr);
+        boolean sync = config.durability() == PagerConfig.Durability.SYNC;
+        log.put(slot(key), payload, worldgenVersion, sync);
+        if (!sync) dirty.add(log.path);
+    }
+
+    @Override public synchronized void delete(LogicalChunkKey key) throws IOException {
+        requireOpen();
+        var addr = LogicalAnvilAddress.of(key);
+        var log = region(addr);
+        boolean sync = config.durability() == PagerConfig.Durability.SYNC;
+        log.delete(slot(key), sync);
+        if (!sync) dirty.add(log.path);
+    }
+
+    @Override public synchronized void sync() throws IOException {
+        requireOpen();
+        for (Path p : dirty) {
+            if (!Files.exists(p)) continue;
+            try (var ch = FileChannel.open(p, StandardOpenOption.WRITE)) { ch.force(true); }
+            RegionLog.fsyncDir(p.getParent());
+        }
+        dirty.clear();
+    }
+
+    @Override public synchronized void close() throws IOException {
+        if (closed) return;
+        try { sync(); } finally {
+            closed = true;
+            try { Files.deleteIfExists(runningMarker); } finally {
+                lock.release();
+                lockChannel.close();
+            }
+        }
+    }
+
+    // ---- introspection (tests, fuzz, tooling) ----
+
+    public Path root() { return root; }
+
+    /** Path of the region file that holds {@code key}. */
+    public Path regionPath(LogicalChunkKey key) { return pathFor(LogicalAnvilAddress.of(key)); }
+
+    /** Length of the valid, committed prefix of the region file holding {@code key} (0 if absent). */
+    public synchronized long committedLength(LogicalChunkKey key) throws IOException {
+        return region(LogicalAnvilAddress.of(key)).validLength();
+    }
+
+    /** Crash-test hook: see {@code RegionLog.appendOnlyFloor}. */
+    public synchronized long appendOnlyFloor(LogicalChunkKey key, boolean delete, int payloadLength) throws IOException {
+        return region(LogicalAnvilAddress.of(key)).appendOnlyFloor(slot(key), delete, payloadLength);
+    }
+
+    /** Deletes leftover {@code *.tmp} files from interrupted creations/compactions. */
+    public synchronized int cleanStaleTemps() throws IOException {
+        int[] removed = {0};
+        try (Stream<Path> walk = Files.walk(root)) {
+            for (Path p : (Iterable<Path>) walk.filter(f -> f.getFileName().toString().endsWith(".ubr.tmp"))::iterator) {
+                Files.deleteIfExists(p);
+                removed[0]++;
+            }
+        }
+        return removed[0];
+    }
+
+    // ---- internals ----
+
+    private RegionLog region(LogicalAnvilAddress addr) throws IOException {
+        Path path = pathFor(addr);
+        var cached = open.get(path);
+        if (cached != null) return cached;
+        var log = RegionLog.open(path, HexFormat.of().parseHex(addr.digest()));
+        open.put(path, log);
+        return log;
+    }
+
+    private Path pathFor(LogicalAnvilAddress addr) {
+        String d = addr.digest();
+        return root.resolve(spaceDir(addr.key().space())).resolve(d.substring(0, 2)).resolve(d.substring(2, 4)).resolve(d + ".ubr");
+    }
+
+    private static String spaceDir(SpaceId space) {
+        try {
+            byte[] h = MessageDigest.getInstance("SHA-256").digest(space.value().getBytes(StandardCharsets.UTF_8));
+            return "s-" + HexFormat.of().formatHex(h, 0, 6);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 unavailable", e);
+        }
+    }
+
+    private static int slot(LogicalChunkKey key) {
+        var a = key.regionAddress();
+        return a.localZ() * 32 + a.localX();
+    }
+
+    private void requireOpen() { if (closed) throw new IllegalStateException("Cold store is closed"); }
+}

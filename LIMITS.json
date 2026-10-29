@@ -1,0 +1,294 @@
+{
+ "minecraft": "1.20.1",
+ "mappings": "yarn 1.20.1+build.10",
+ "topics": [
+  {
+   "id": "blockpos-packing",
+   "title": "BlockPos packing widths",
+   "derived": "SIZE_BITS_X = SIZE_BITS_Z = 1 + floorLog2(smallestEncompassingPowerOfTwo(30,000,000)) = 1 + 25 = 26; SIZE_BITS_Y = 64 - 26 - 26 = 12 (Y is 12 bits, i.e. 4096 values).",
+   "citations": [
+    {
+     "file": "net/minecraft/util/math/BlockPos.java",
+     "line": 673,
+     "sha256": "c5ecac653ac098cb5c9220687f13f3449d0ea7cbb64884b6a16d483c2d9d5cd0",
+     "excerpt": "SIZE_BITS_Z = SIZE_BITS_X = 1 + MathHelper.floorLog2(MathHelper.smallestEncompassingPowerOfTwo(30000000));"
+    },
+    {
+     "file": "net/minecraft/util/math/BlockPos.java",
+     "line": 674,
+     "sha256": "3fa648f5152233e7af43d3739f30e84cc45201a962b1d0dd7881e906a57aa84f",
+     "excerpt": "SIZE_BITS_Y = 64 - SIZE_BITS_X - SIZE_BITS_Z;"
+    },
+    {
+     "file": "net/minecraft/util/math/BlockPos.java",
+     "line": 108,
+     "sha256": "a6b99a95aa0acdfb8b3cc12d4156fe78631e8e23eb7e7fed3488564c45c8af9a",
+     "excerpt": "l |= ((long)x & BITS_X) << BIT_SHIFT_X;"
+    }
+   ]
+  },
+  {
+   "id": "chunkpos-sectionpos-packing",
+   "title": "ChunkPos and ChunkSectionPos packing",
+   "derived": "ChunkPos packs two full 32-bit ints into a long. ChunkSectionPos packs x:22, y:20, z:22 bits (section coordinate range +-2^21, i.e. +-33,554,432 blocks horizontally).",
+   "citations": [
+    {
+     "file": "net/minecraft/util/math/ChunkPos.java",
+     "line": 82,
+     "sha256": "515d5a3b36257f5137cb1afbf08cce91c549bbd74bf8b217cbb725e6cc3884d0",
+     "excerpt": "return (long)chunkX & 0xFFFFFFFFL | ((long)chunkZ & 0xFFFFFFFFL) << 32;"
+    },
+    {
+     "file": "net/minecraft/util/math/ChunkSectionPos.java",
+     "line": 303,
+     "sha256": "4a33ee10e28ca8a2dbd6d0e60b25b0e1983cc55af908e562bda33a49592c7f67",
+     "excerpt": "l |= ((long)x & 0x3FFFFFL) << 42;"
+    },
+    {
+     "file": "net/minecraft/util/math/ChunkSectionPos.java",
+     "line": 304,
+     "sha256": "0b8dda16fe21c963a8ff1023fcf3bcfecb9e8389fe24a62e26cb9ca5e514f541",
+     "excerpt": "l |= ((long)y & 0xFFFFFL) << 0;"
+    },
+    {
+     "file": "net/minecraft/util/math/ChunkSectionPos.java",
+     "line": 305,
+     "sha256": "818f4c95541a507adb2183871cfdfe178ab588707c72589a6843e5939845e148",
+     "excerpt": "return l |= ((long)z & 0x3FFFFFL) << 20;"
+    }
+   ]
+  },
+  {
+   "id": "world-bounds",
+   "title": "World bounds and spawnable height",
+   "derived": "Horizontal block validity is [-30,000,000, 30,000,000); vertical validity is [-20,000,000, 20,000,000).",
+   "citations": [
+    {
+     "file": "net/minecraft/world/World.java",
+     "line": 91,
+     "sha256": "38c128f96a905eb2a9f0219b27c48ae458ac1bcb9df37f52db025e11cf2712c0",
+     "excerpt": "public static final int HORIZONTAL_LIMIT = 30000000;"
+    },
+    {
+     "file": "net/minecraft/world/World.java",
+     "line": 96,
+     "sha256": "a3fc94197a77be7cefc88f8a61625e6c00a9335d7e27c0d8119ac00079965bee",
+     "excerpt": "public static final int MAX_Y = 20000000;"
+    },
+    {
+     "file": "net/minecraft/world/World.java",
+     "line": 97,
+     "sha256": "ba99e64129482221f265124bae077afdb4a7fbd92fcae9f702a359b608d98c80",
+     "excerpt": "public static final int MIN_Y = -20000000;"
+    },
+    {
+     "file": "net/minecraft/world/World.java",
+     "line": 204,
+     "sha256": "755508e4c378d8deb8fc628429d3af21e42570d308ca2b9ac02ef487d0d842bf",
+     "excerpt": "return pos.getX() >= -30000000 && pos.getZ() >= -30000000 && pos.getX() < 30000000 && pos.getZ() < 30000000;"
+    },
+    {
+     "file": "net/minecraft/world/World.java",
+     "line": 208,
+     "sha256": "3399d8d461010ce8c7cd6cecbe7d5d63d207f6615106a0bb0047569116ad2b0b",
+     "excerpt": "return y < -20000000 || y >= 20000000;"
+    }
+   ]
+  },
+  {
+   "id": "world-border",
+   "title": "World border limit",
+   "derived": "Border center clamp is +-29,999,984; the default border's size argument is 59,999,968 (7th constructor parameter, per the cited signature).",
+   "citations": [
+    {
+     "file": "net/minecraft/world/border/WorldBorder.java",
+     "line": 24,
+     "sha256": "6ecdc062de358a38bac94c300b75649cdb4de9e688bad7ea6a7d318fe30d2ae5",
+     "excerpt": "public static final double MAX_CENTER_COORDINATES = 2.9999984E7;"
+    },
+    {
+     "file": "net/minecraft/world/border/WorldBorder.java",
+     "line": 32,
+     "sha256": "8cef5874d448ac812ed45a62c92545a1e099099a4a962f0c37cacc5fedb95d88",
+     "excerpt": "int maxRadius = 29999984;"
+    },
+    {
+     "file": "net/minecraft/world/border/WorldBorder.java",
+     "line": 34,
+     "sha256": "2a564b5568773f81f3a32789897401012ebcb313371149772d6b18af01c7e72a",
+     "excerpt": "public static final Properties DEFAULT_BORDER = new Properties(0.0, 0.0, 0.2, 5.0, 5, 15, 5.9999968E7, 0L, 0.0);"
+    },
+    {
+     "file": "net/minecraft/world/border/WorldBorder.java",
+     "line": 503,
+     "sha256": "13abab3922b2ad43a5c8f1c78b30f75463f38f382f7f40cf193437066fe58e64",
+     "excerpt": "Properties(double centerX, double centerZ, double damagePerBlock, double safeZone, int warningBlocks, int warningTime..."
+    }
+   ]
+  },
+  {
+   "id": "max-dimension-height",
+   "title": "Maximum dimension height",
+   "derived": "MAX_HEIGHT = (1 << 12) - 32 = 4064; MAX_COLUMN_HEIGHT = 4064/2 - 1 = 2031; MIN_HEIGHT = 2031 - 4064 + 1 = -2032. A dimension's min_y must lie in [-2032, 2031] and min_y + height <= 2032.",
+   "citations": [
+    {
+     "file": "net/minecraft/world/dimension/DimensionType.java",
+     "line": 32,
+     "sha256": "122176509907a29ce0dc57cdb8969942ff85467788d8e4aaaaaad04accbf22c2",
+     "excerpt": "public static final int MAX_HEIGHT = (1 << SIZE_BITS_Y) - 32;"
+    },
+    {
+     "file": "net/minecraft/world/dimension/DimensionType.java",
+     "line": 33,
+     "sha256": "42c090cb63368ed7d4796de8b240814ffe6f63fae71b718c169ef3da5b8462ec",
+     "excerpt": "public static final int MAX_COLUMN_HEIGHT = (MAX_HEIGHT >> 1) - 1;"
+    },
+    {
+     "file": "net/minecraft/world/dimension/DimensionType.java",
+     "line": 34,
+     "sha256": "36c465b0a04d0b96f16677744bc7947bced4b92fefc0e5c1938f3e7758253f69",
+     "excerpt": "public static final int MIN_HEIGHT = MAX_COLUMN_HEIGHT - MAX_HEIGHT + 1;"
+    },
+    {
+     "file": "net/minecraft/world/dimension/DimensionType.java",
+     "line": 37,
+     "sha256": "2b59398527769ecd05216c649c34b4c87b96282f6baa0c314077fc700fe1d621",
+     "excerpt": "public static final Codec<DimensionType> CODEC = Codecs.exceptionCatching(RecordCodecBuilder.create(instance -> insta..."
+    },
+    {
+     "file": "net/minecraft/world/dimension/DimensionType.java",
+     "line": 46,
+     "sha256": "87ef5529cf1b113d69f872966ba3130f50c10ba646f4770a8254f973ac02d298",
+     "excerpt": "if (i + j > MAX_COLUMN_HEIGHT + 1) {"
+    }
+   ]
+  },
+  {
+   "id": "noise-wrap",
+   "title": "Noise wrap period",
+   "derived": "Perlin coordinates are wrapped with period 33,554,432 (2^25) before sampling, so vanilla terrain noise is periodic at 2^25 blocks.",
+   "citations": [
+    {
+     "file": "net/minecraft/util/math/noise/OctavePerlinNoiseSampler.java",
+     "line": 176,
+     "sha256": "78e372626b1dcc291266505c0031385bf6f73cebcc1ae132b256d83802bf6bab",
+     "excerpt": "return value - (double)MathHelper.lfloor(value / 3.3554432E7 + 0.5) * 3.3554432E7;"
+    }
+   ]
+  },
+  {
+   "id": "entity-position-clamps",
+   "title": "Entity position clamps",
+   "derived": "Player movement packets are clamped to +-30,000,000 horizontally and +-20,000,000 vertically.",
+   "citations": [
+    {
+     "file": "net/minecraft/server/network/ServerPlayNetworkHandler.java",
+     "line": 393,
+     "sha256": "4bce934fe0813f8e79275a216220f7e6d1aafa4bb62c22369eda7e7ccd7a7dfc",
+     "excerpt": "return MathHelper.clamp(d, -3.0E7, 3.0E7);"
+    },
+    {
+     "file": "net/minecraft/server/network/ServerPlayNetworkHandler.java",
+     "line": 397,
+     "sha256": "9411c0a17d51e3d700820f835222b6b9140876c4ffbc3e535e24fa8db38c4654",
+     "excerpt": "return MathHelper.clamp(d, -2.0E7, 2.0E7);"
+    }
+   ]
+  },
+  {
+   "id": "movement-packet-limits",
+   "title": "Movement and teleport packet limits",
+   "derived": "Relative entity moves carry three 16-bit shorts; when a delta does not fit in [-32768, 32767] the server falls back to a full position packet carrying doubles.",
+   "citations": [
+    {
+     "file": "net/minecraft/network/packet/s2c/play/EntityS2CPacket.java",
+     "line": 16,
+     "sha256": "31059d54f96247ed1a9029292ca0abd3d3539c7ad2e892ab80852d2f0ede271a",
+     "excerpt": "protected final short deltaX;"
+    },
+    {
+     "file": "net/minecraft/server/network/EntityTrackerEntry.java",
+     "line": 147,
+     "sha256": "3ebf06629a5a29e1d5e4e8bfa153c86fa36eb15a09a90658b4ce4f78e3130992",
+     "excerpt": "boolean bl = bl7 = l < -32768L || l > 32767L || m < -32768L || m > 32767L || n < -32768L || n > 32767L;"
+    },
+    {
+     "file": "net/minecraft/network/packet/s2c/play/EntityPositionS2CPacket.java",
+     "line": 35,
+     "sha256": "600af4a909c61ab60e0ae9efde7b29c54f684adfe0be86c0266925096ee81335",
+     "excerpt": "this.x = buf.readDouble();"
+    }
+   ]
+  },
+  {
+   "id": "region-file-naming",
+   "title": "Region file naming",
+   "derived": "Region files are named r.<regionX>.<regionZ>.mca with int region coordinates (chunk coordinate >> 5).",
+   "citations": [
+    {
+     "file": "net/minecraft/world/storage/RegionBasedStorage.java",
+     "line": 44,
+     "sha256": "914d046ee121cd7e8baf95c5b7579c6b93a3ff2a3e1a71db97bc71914594e63c",
+     "excerpt": "Path path = this.directory.resolve(\"r.\" + pos.getRegionX() + \".\" + pos.getRegionZ() + MCA_EXTENSION);"
+    },
+    {
+     "file": "net/minecraft/world/storage/RegionBasedStorage.java",
+     "line": 23,
+     "sha256": "822b1cb6d15be2aabc47b00831f570afd67550f9ac16f0acf806318bc9436a5e",
+     "excerpt": "public static final String MCA_EXTENSION = \".mca\";"
+    },
+    {
+     "file": "net/minecraft/util/math/ChunkPos.java",
+     "line": 148,
+     "sha256": "b5b7b9e27eba9515c085e5118f57e8dfc00e6030481aa92853d66094e7b17322",
+     "excerpt": "return this.x >> 5;"
+    }
+   ]
+  },
+  {
+   "id": "nbt-position-storage",
+   "title": "NBT position storage conventions",
+   "derived": "Block positions are stored as three NBT ints (X, Y, Z); entity positions are stored as a list of doubles under Pos.",
+   "citations": [
+    {
+     "file": "net/minecraft/nbt/NbtHelper.java",
+     "line": 263,
+     "sha256": "571e8d9713670a829519d39b1b3e83536ea18134a105607c0956642cf4338c7d",
+     "excerpt": "nbtCompound.putInt(\"X\", pos.getX());"
+    },
+    {
+     "file": "net/minecraft/entity/Entity.java",
+     "line": 2102,
+     "sha256": "d84e215b19ba71b87d32a1bda7d01b7e6bfabb1d4b145e50282ec21d24c19125",
+     "excerpt": "nbt.put(\"Pos\", this.toNbtList(this.getX(), this.getY(), this.getZ()));"
+    }
+   ]
+  },
+  {
+   "id": "client-chunk-cache",
+   "title": "Client chunk cache indexing",
+   "derived": "The client stores chunks in a fixed ring array indexed by floorMod of the chunk coordinates by the view diameter.",
+   "citations": [
+    {
+     "file": "net/minecraft/client/world/ClientChunkManager.java",
+     "line": 195,
+     "sha256": "e9fd1e2d963d8fc8d61eacb50492050ed82cca50d0365ecfc6967ee95b76e043",
+     "excerpt": "return Math.floorMod(chunkZ, this.diameter) * this.diameter + Math.floorMod(chunkX, this.diameter);"
+    }
+   ]
+  },
+  {
+   "id": "void-death",
+   "title": "Void / out-of-world death rule",
+   "derived": "Entities are sent to tickInVoid when below the dimension's bottom Y minus 64.",
+   "citations": [
+    {
+     "file": "net/minecraft/entity/Entity.java",
+     "line": 748,
+     "sha256": "f3726b31e0e052bc722dfc17fc807580e89869f76e4e071934c42e1d09fdb9a0",
+     "excerpt": "if (this.getY() < (double)(this.getWorld().getBottomY() - 64)) {"
+    }
+   ]
+  }
+ ]
+}

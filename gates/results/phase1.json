@@ -1,0 +1,111 @@
+{
+ "phase": 1,
+ "machine_complete": true,
+ "counts": {
+  "PASS": 16,
+  "FAIL": 0,
+  "TODO": 0
+ },
+ "human": "n/a",
+ "git_sha": "uncommitted",
+ "dirty": true,
+ "time_utc": "2026-10-28T18:54:56+00:00",
+ "checks": [
+  {
+   "id": "M1",
+   "desc": "Build green, all unit tests pass",
+   "status": "PASS",
+   "log": "build/gates/phase1/M1.log"
+  },
+  {
+   "id": "M2",
+   "desc": "STATUS.md <= 150 lines",
+   "status": "PASS",
+   "log": "build/gates/phase1/M2.log"
+  },
+  {
+   "id": "M3",
+   "desc": "Mixin count <= 60 (production)",
+   "status": "PASS",
+   "log": "build/gates/phase1/M3.log"
+  },
+  {
+   "id": "M4",
+   "desc": "Production JAR has no test-mod classes",
+   "status": "PASS",
+   "log": "build/gates/phase1/M4.log"
+  },
+  {
+   "id": "M5",
+   "desc": "No BigInteger narrowing in spatial/",
+   "status": "PASS",
+   "log": "build/gates/phase1/M5.log"
+  },
+  {
+   "id": "M6",
+   "desc": "GATES.md and gate_defs.py agree",
+   "status": "PASS",
+   "log": "build/gates/phase1/M6.log"
+  },
+  {
+   "id": "M7",
+   "desc": "Previous phase passed (and accepted if human-gated)",
+   "status": "PASS",
+   "log": "build/gates/phase1/M7.log"
+  },
+  {
+   "id": "M8",
+   "desc": "No disabled/skipped tests",
+   "status": "PASS",
+   "log": "build/gates/phase1/M8.log"
+  },
+  {
+   "id": "P1.1",
+   "desc": "spatial imports only java.*",
+   "status": "PASS",
+   "log": "build/gates/phase1/P1_1.log"
+  },
+  {
+   "id": "P1.2",
+   "desc": "Carried Tier-A tests green (>= 11 classes, >= 87 cases)",
+   "status": "PASS",
+   "log": "build/gates/phase1/P1_2.log"
+  },
+  {
+   "id": "P1.3",
+   "desc": "Tier-D files absent from spatial/",
+   "status": "PASS",
+   "log": "build/gates/phase1/P1_3.log"
+  },
+  {
+   "id": "P1.4",
+   "desc": "FrameConstants single source + invariants",
+   "status": "PASS",
+   "log": "build/gates/phase1/P1_4.log"
+  },
+  {
+   "id": "P1.5",
+   "desc": "Magnitude round-trip fuzz 10^0..10^100",
+   "status": "PASS",
+   "log": "build/gates/phase1/P1_5.log"
+  },
+  {
+   "id": "P1.6",
+   "desc": "Vertical axis exact",
+   "status": "PASS",
+   "log": "build/gates/phase1/P1_6.log"
+  },
+  {
+   "id": "P1.7",
+   "desc": "Canonical serialization + golden files",
+   "status": "PASS",
+   "log": "build/gates/phase1/P1_7.log"
+  },
+  {
+   "id": "P1.8",
+   "desc": "Rebase plan algebra exact",
+   "status": "PASS",
+   "log": "build/gates/phase1/P1_8.log"
+  }
+ ]
+}

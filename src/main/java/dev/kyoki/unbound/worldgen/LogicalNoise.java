@@ -29,7 +29,7 @@ final class LogicalNoise {
                 bind(source.depth(), fallback, index, 1, 1), bind(source.ridges(), fallback, index, 1, 1),
                 bind(source.initialDensityWithoutJaggedness(), fallback, index, 1, 1), bind(source.finalDensity(), fallback, index, 1, 1),
                 bind(source.veinToggle(), fallback, index, 1, 1), bind(source.veinRidged(), fallback, index, 1, 1), bind(source.veinGap(), fallback, index, 1, 1));
-        return fallback.generator().createBoundNoise(router);
+        return fallback.generator().createBoundNoise(router, fallback.frame());
     }
 
     private static DensityFunction bind(DensityFunction field, GenerationContext fallback, int[] index, int xzUnit, int yUnit) {
@@ -58,11 +58,13 @@ final class LogicalNoise {
     private record Leaf(GenerationContext fallback, int slot, double minValue, double maxValue, int xzUnit, int yUnit) implements DensityFunction.Base {
         @Override public double sample(NoisePos pos) {
             GenerationContext context = context(fallback);
-            int logicalY = Math.floorDiv(context.generator().logicalY(context.frame(), Math.multiplyExact(pos.blockY(), yUnit)), yUnit);
+            int logicalY = Math.floorDiv(context.sourceY(Math.multiplyExact(pos.blockY(), yUnit)), yUnit);
             double result = 0;
             for (GenerationAtlas.Sample sample : context.address().samples(Math.multiplyExact(pos.blockX(), xzUnit), Math.multiplyExact(pos.blockZ(), xzUnit))) {
-                DensityFunction source = context.generator().tile(sample.seed()).nodes().get(slot);
-                double value = GenerationContext.raw(() -> source.sample(new UnblendedNoisePos(Math.floorDiv(sample.sampleX(), xzUnit), logicalY, Math.floorDiv(sample.sampleZ(), xzUnit))));
+                // Reseeding each tile mixes different vertical Perlin phases, changing a fixed world's climate statistics.
+                // Translate the same complete world-seed graph so density/climate correlations stay vanilla's.
+                DensityFunction source = context.generator().tile(context.worldSeed()).nodes().get(slot);
+                double value = GenerationContext.raw(() -> source.sample(new UnblendedNoisePos(Math.floorDiv(sample.noiseX(), xzUnit), logicalY, Math.floorDiv(sample.noiseZ(), xzUnit))));
                 result += sample.weight() * value;
             }
             return result;
@@ -73,7 +75,7 @@ final class LogicalNoise {
     private record VerticalLeaf(GenerationContext fallback, DensityFunction source) implements DensityFunction.Base {
         @Override public double sample(NoisePos pos) {
             GenerationContext context = context(fallback);
-            return source.sample(new UnblendedNoisePos(pos.blockX(), context.generator().logicalY(context.frame(), pos.blockY()), pos.blockZ()));
+            return source.sample(new UnblendedNoisePos(pos.blockX(), context.sourceY(pos.blockY()), pos.blockZ()));
         }
         @Override public double minValue() { return source.minValue(); }
         @Override public double maxValue() { return source.maxValue(); }

@@ -7,8 +7,9 @@ import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * A frame-independent atlas of bounded vanilla sampling domains. Every 2^20-block tile has an independent seed, blended smoothly
- * over 2,048 blocks on each side of a boundary. Only tile identities are unbounded; vanilla receives small domain-local samples.
+ * A frame-independent atlas of bounded vanilla sampling domains. Every 2^20-block tile has a hashed identity and bounded noise
+ * translation, blended smoothly over 2,048 blocks on each side of a boundary. The world-seed graph retains its vertical phases.
+ * Only tile identities are unbounded; vanilla receives small domain-local samples.
  */
 public final class GenerationAtlas {
     public static final int TILE_BLOCKS = 1 << 20;
@@ -62,7 +63,20 @@ public final class GenerationAtlas {
     }
 
     /** The seed and bounded sample coordinates to give one vanilla noise domain. */
-    public record Sample(long seed, int sampleX, int sampleZ, double weight) { }
+    public record Sample(long seed, int sampleX, int sampleZ, double weight) {
+        // The density router's coarsest coordinate unit is 64 blocks (lava noise). Align before division.
+        private static final int TRANSLATION_ALIGNMENT = 64;
+        private static final int TRANSLATION_COUNT = TILE_BLOCKS / TRANSLATION_ALIGNMENT;
+        private static final int TRANSLATION_BITS = Integer.numberOfTrailingZeros(TRANSLATION_COUNT);
+
+        /** Translate a fixed world-seed noise graph instead of changing its seed-specific vertical phase. */
+        public int noiseX() { return Math.addExact(sampleX, translation(seed)); }
+        public int noiseZ() { return Math.addExact(sampleZ, translation(seed >>> TRANSLATION_BITS)); }
+
+        private static int translation(long bits) {
+            return Math.toIntExact(bits & (TRANSLATION_COUNT - 1L)) * TRANSLATION_ALIGNMENT;
+        }
+    }
 
     private record TileOffset(int x, int z) { }
     private record Axis(int tile, int sample, double weight) { }

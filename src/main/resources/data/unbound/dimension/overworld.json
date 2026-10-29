@@ -1,7 +1,8 @@
 {
   "type": "unbound:tall_overworld",
   "generator": {
-    "type": "minecraft:noise",
+    "type": "unbound:logical",
+    "logical_dimension": "unbound:overworld",
     "settings": "minecraft:overworld",
     "biome_source": {
       "type": "minecraft:multi_noise",

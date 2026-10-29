@@ -10,7 +10,7 @@
   "entrypoints": {
     "main": ["dev.kyoki.unbound.Unbound"]
   },
-  "mixins": ["unbound.mixins.json", "unbound.pager.mixins.json", "unbound.frame.mixins.json"],
+  "mixins": ["unbound.mixins.json", "unbound.pager.mixins.json", "unbound.frame.mixins.json", "unbound.worldgen.mixins.json"],
   "depends": {
     "fabricloader": ">=0.15.11",
     "minecraft": "1.20.1",

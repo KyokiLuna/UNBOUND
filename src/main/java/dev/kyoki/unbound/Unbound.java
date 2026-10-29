@@ -3,6 +3,7 @@ package dev.kyoki.unbound;
 import dev.kyoki.unbound.command.FrameCommand;
 import dev.kyoki.unbound.command.UnstickCommand;
 import dev.kyoki.unbound.frame.FrameEvents;
+import dev.kyoki.unbound.worldgen.LogicalChunkGenerator;
 import net.fabricmc.api.ModInitializer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -17,6 +18,7 @@ public final class Unbound implements ModInitializer {
         UnstickCommand.register();
         FrameCommand.register();
         FrameEvents.register();
+        LogicalChunkGenerator.register();
         LOGGER.info("UNBOUND loaded (phase 0)");
     }
 }

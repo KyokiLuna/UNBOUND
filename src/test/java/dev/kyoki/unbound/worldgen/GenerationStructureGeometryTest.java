@@ -64,6 +64,39 @@ class GenerationStructureGeometryTest {
         assertFalse(EntityGeneration.active());
     }
 
+
+    private static void adjustMinimum(ShiftableStructurePiece piece, int offset) {
+        assertDoesNotThrow(() -> {
+            var method = ShiftableStructurePiece.class.getDeclaredMethod("adjustToMinHeight", WorldAccess.class, int.class);
+            method.setAccessible(true);
+            assertEquals(true, method.invoke(piece, slopedWorld(), offset));
+        });
+    }
+
+    @Test void nativeMinimumHeightKeepsItsSmallJitterButIgnoresWhichOwnerDrewIt() {
+        var sampling = new WorldgenSampling(41);
+        var frame = WorldgenSampling.tileFrame(BigInteger.ZERO, BigInteger.ZERO);
+        var context = sampling.logical.context(frame);
+        var west = piece(true); var east = piece(true);
+        EntityGeneration.run(context, EntityGeneration.Stage.FEATURES, 0, 0, () -> adjustMinimum(west, 0));
+        EntityGeneration.run(context, EntityGeneration.Stage.FEATURES, 1, 0, () -> adjustMinimum(east, -2));
+        assertEquals(west.toNbt(STRUCTURES), east.toNbt(STRUCTURES), "Different owner RNG draws must not split one temple's geometry");
+        assertTrue(west.getBoundingBox().getMinY() >= 38 && west.getBoundingBox().getMinY() <= 40);
+        assertEquals(40, west.toNbt(STRUCTURES).getInt("HPos"));
+        var shifted = piece(true);
+        int blocks = dev.kyoki.unbound.spatial.FrameConstants.SECTOR_BLOCKS;
+        shifted.translate(-blocks, 0, blocks);
+        var moved = sampling.logical.context(frame.moved(BigInteger.ONE, BigInteger.ONE.negate(), BigInteger.ZERO));
+        EntityGeneration.run(moved, EntityGeneration.Stage.FEATURES,
+                -dev.kyoki.unbound.spatial.FrameConstants.SECTOR_CHUNKS,
+                dev.kyoki.unbound.spatial.FrameConstants.SECTOR_CHUNKS, () -> adjustMinimum(shifted, -1));
+        assertEquals(west.getBoundingBox().getMinY(), shifted.getBoundingBox().getMinY(), "Same logical piece in another physical frame keeps its jitter");
+        var vanillaFirst = piece(true); var vanillaSecond = piece(true);
+        adjustMinimum(vanillaFirst, 0); adjustMinimum(vanillaSecond, -2);
+        assertEquals(40, vanillaFirst.getBoundingBox().getMinY());
+        assertEquals(38, vanillaSecond.getBoundingBox().getMinY());
+    }
+
     @Test void ordinaryVanillaCallsStillUseTheirSuppliedChunkIntersection() {
         for (boolean temple : new boolean[]{false, true}) {
             var west = piece(temple); var east = piece(temple);

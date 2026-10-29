@@ -11,6 +11,7 @@ import net.minecraft.item.Items;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.registry.DynamicRegistryManager;
 import net.minecraft.registry.Registry;
+import net.minecraft.registry.Registries;
 import net.minecraft.registry.RegistryKeys;
 import net.minecraft.registry.SimpleRegistry;
 import net.minecraft.structure.DesertTempleGenerator;
@@ -38,6 +39,13 @@ class GenerationChunkSnapshotTest {
         var registry = new SimpleRegistry<Biome>(RegistryKeys.BIOME, Lifecycle.stable());
         Registry.register(registry, BiomeKeys.PLAINS, lookup.getOrThrow(BiomeKeys.PLAINS).value());
         Registry.register(registry, BiomeKeys.DESERT, lookup.getOrThrow(BiomeKeys.DESERT).value());
+        Registry.register(registry, BiomeKeys.FOREST, lookup.getOrThrow(BiomeKeys.FOREST).value());
+        Registry.register(registry, BiomeKeys.TAIGA, lookup.getOrThrow(BiomeKeys.TAIGA).value());
+        Registry.register(registry, BiomeKeys.SWAMP, lookup.getOrThrow(BiomeKeys.SWAMP).value());
+        Registry.register(registry, BiomeKeys.RIVER, lookup.getOrThrow(BiomeKeys.RIVER).value());
+        Registry.register(registry, BiomeKeys.OCEAN, lookup.getOrThrow(BiomeKeys.OCEAN).value());
+        Registry.register(registry, BiomeKeys.SAVANNA, lookup.getOrThrow(BiomeKeys.SAVANNA).value());
+        Registry.register(registry, BiomeKeys.WINDSWEPT_HILLS, lookup.getOrThrow(BiomeKeys.WINDSWEPT_HILLS).value());
         return registry;
     }
 
@@ -106,5 +114,62 @@ class GenerationChunkSnapshotTest {
         assertEquals(piece.getBoundingBox().getMinX(), second.getStructureStart(structure).getChildren().get(0).getBoundingBox().getMinX());
         assertEquals(1, second.getStructureReferences(structure).size());
         assertEquals(7, chest.getStack(0).getCount());
+    }
+
+    @Test void anAllAirSnapshotCanExpandItsPaletteWithoutChangingItsSource() {
+        var biomes = biomes(); var source = empty(biomes);
+        var snapshot = GenerationChunkSnapshot.capture(source, biomes, new StructureContext(null, DynamicRegistryManager.EMPTY, null));
+        var owner = snapshot.instantiate();
+        var pos = new BlockPos(2, 70, 3);
+        assertDoesNotThrow(() -> owner.setBlockState(pos, Blocks.STONE.getDefaultState(), false));
+        assertTrue(owner.getBlockState(pos).isOf(Blocks.STONE));
+        assertTrue(source.getBlockState(pos).isAir());
+        assertTrue(snapshot.instantiate().getBlockState(pos).isAir());
+    }
+
+    @Test void aNonuniformBlockPaletteCanGrowPastArrayCapacityWithoutMutatingItsSource() {
+        var biomes = biomes(); var source = empty(biomes); var pos = new BlockPos(2, 70, 3);
+        source.setBlockState(pos, Blocks.STONE.getDefaultState(), false);
+        var snapshot = GenerationChunkSnapshot.capture(source, biomes, new StructureContext(null, DynamicRegistryManager.EMPTY, null));
+        var owner = snapshot.instantiate();
+        var states = Registries.BLOCK.stream().map(block -> block.getDefaultState()).distinct().limit(40).toList();
+        assertEquals(40, states.size());
+        for (int i = 0; i < states.size(); i++) {
+            var write = new BlockPos(i % 16, 72 + i / 16, 6);
+            var state = states.get(i);
+            assertDoesNotThrow(() -> owner.setBlockState(write, state, false));
+            assertEquals(state, owner.getBlockState(write));
+            assertTrue(source.getBlockState(write).isAir());
+        }
+        assertTrue(source.getBlockState(pos).isOf(Blocks.STONE));
+        assertTrue(snapshot.instantiate().getBlockState(new BlockPos(0, 73, 6)).isAir());
+    }
+
+    @Test void aNonuniformBiomePaletteCanGrowBeyondItsCopiedCapacity() {
+        var biomes = biomes(); var source = empty(biomes);
+        mutableBiomes(source).swapUnsafe(1, 1, 1, biomes.entryOf(BiomeKeys.DESERT));
+        var snapshot = GenerationChunkSnapshot.capture(source, biomes, new StructureContext(null, DynamicRegistryManager.EMPTY, null));
+        var owner = snapshot.instantiate();
+        var values = biomes.streamEntries().toList();
+        assertTrue(values.size() > 8);
+        for (int i = 0; i < values.size(); i++) {
+            int x = i % 4, z = i / 4;
+            assertDoesNotThrow(() -> mutableBiomes(owner).swapUnsafe(x, 2, z, values.get(x + 4 * z)));
+            assertEquals(values.get(i), mutableBiomes(owner).get(x, 2, z));
+            assertEquals(biomes.entryOf(BiomeKeys.PLAINS), mutableBiomes(source).get(x, 2, z));
+        }
+        assertEquals(biomes.entryOf(BiomeKeys.DESERT), mutableBiomes(source).get(1, 1, 1));
+        assertEquals(biomes.entryOf(BiomeKeys.PLAINS), mutableBiomes(snapshot.instantiate()).get(0, 2, 0));
+    }
+
+    private static ProtoChunk empty(Registry<Biome> biomes) {
+        var chunk = new ProtoChunk(new ChunkPos(0, 0), UpgradeData.NO_UPGRADE_DATA, HeightLimitView.create(-64, 384), biomes, null);
+        chunk.setStatus(ChunkStatus.CARVERS);
+        return chunk;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static net.minecraft.world.chunk.PalettedContainer<net.minecraft.registry.entry.RegistryEntry<Biome>> mutableBiomes(ProtoChunk chunk) {
+        return (net.minecraft.world.chunk.PalettedContainer<net.minecraft.registry.entry.RegistryEntry<Biome>>) chunk.getSection(chunk.getSectionIndex(70)).getBiomeContainer();
     }
 }

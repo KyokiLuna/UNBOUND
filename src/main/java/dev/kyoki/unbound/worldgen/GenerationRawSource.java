@@ -30,9 +30,7 @@ import net.minecraft.world.biome.Biome;
 import net.minecraft.world.chunk.Chunk;
 import net.minecraft.world.chunk.ChunkSection;
 import net.minecraft.world.chunk.ChunkStatus;
-import net.minecraft.world.chunk.PalettedContainer;
 import net.minecraft.world.chunk.ProtoChunk;
-import net.minecraft.world.chunk.ReadableContainer;
 import net.minecraft.world.chunk.UpgradeData;
 import net.minecraft.world.gen.GenerationStep;
 import net.minecraft.world.gen.chunk.Blender;
@@ -258,17 +256,7 @@ public final class GenerationRawSource {
     }
 
     private static ChunkSection[] copySections(ChunkSection[] source) {
-        ChunkSection[] result = new ChunkSection[source.length];
-        for (int i = 0; i < source.length; i++) result[i] = new ChunkSection(source[i].getBlockStateContainer().copy(), copyBiomes(source[i].getBiomeContainer()));
-        return result;
-    }
-
-    @SuppressWarnings("unchecked")
-    private static ReadableContainer<RegistryEntry<Biome>> copyBiomes(ReadableContainer<RegistryEntry<Biome>> source) {
-        if (source instanceof PalettedContainer<?> palette) return ((PalettedContainer<RegistryEntry<Biome>>)palette).copy();
-        var result = source.slice();
-        for (int x = 0; x < 4; x++) for (int y = 0; y < 4; y++) for (int z = 0; z < 4; z++) result.swapUnsafe(x, y, z, source.get(x, y, z));
-        return result;
+        return GenerationChunkSnapshot.copySections(source);
     }
 
     private static <V> Map<Long, V> lru(int maximum) {

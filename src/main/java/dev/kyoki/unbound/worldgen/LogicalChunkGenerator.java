@@ -6,6 +6,7 @@ import dev.kyoki.unbound.frame.FrameRegistry;
 import dev.kyoki.unbound.frame.FrameState;
 import dev.kyoki.unbound.frame.RebaseEngine;
 import dev.kyoki.unbound.spatial.GenerationProjection;
+import dev.kyoki.unbound.spatial.FrameConstants;
 import dev.kyoki.unbound.spatial.Stratum;
 import dev.kyoki.unbound.spatial.GenerationAtlas;
 import dev.kyoki.unbound.spatial.SpaceId;
@@ -66,6 +67,7 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
     private volatile ServerWorld world;
     private volatile Bound bound;
     private volatile Placements placements;
+    private volatile Features features;
     private GenerationAtlas atlas;
     private RegistryWrapper<StructureSet> structureSets;
     private RegistryEntryLookup<DoublePerlinNoiseSampler.NoiseParameters> noiseParameters;
@@ -73,6 +75,7 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
 
     private record Bound(FrameState frame, NoiseConfig noise, NoiseChunkGenerator delegate) { }
     private record Placements(FrameState frame, StructurePlacementCalculator calculator) { }
+    private record Features(FrameState frame, FeatureIsolation isolation) { }
 
     public LogicalChunkGenerator(BiomeSource source, RegistryEntry<ChunkGeneratorSettings> settings, Identifier logicalDimension) {
         super(source);
@@ -115,6 +118,8 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
     }
 
     public GenerationContext capture() {
+        GenerationContext active = GenerationContext.current();
+        if (active != null && active.generator() == this) return active;
         ServerWorld w = requireWorld();
         var frame = FrameRegistry.existing(RebaseEngine.dimensionDir(w.getServer(), w.getRegistryKey()));
         if (frame == null) throw new IllegalStateException("Logical generation started before frame recovery");
@@ -227,13 +232,39 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
 
     @Override public void carve(ChunkRegion region, long seed, NoiseConfig ignored, BiomeAccess biomes, StructureAccessor structures, Chunk chunk, GenerationStep.Carver step) {
         GenerationContext context = capture();
-        if (!voidStratum(context)) context.run(() -> delegate(context).carve(region, seed, noise(context), biomes, structures, chunk, step));
+        if (!voidStratum(context)) {
+            context.run(() -> delegate(context).carve(region, seed, noise(context), biomes, structures, chunk, step));
+            if (!GenerationRawSource.active() && chunk instanceof net.minecraft.world.chunk.ProtoChunk proto) isolation(context).remember(proto);
+        }
     }
 
     @Override public void generateFeatures(StructureWorldAccess access, Chunk chunk, StructureAccessor structures) {
         GenerationContext context = capture();
-        if (!voidStratum(context)) EntityGeneration.run(context, EntityGeneration.Stage.FEATURES, chunk.getPos().x, chunk.getPos().z,
-                () -> super.generateFeatures(access, chunk, structures));
+        if (!voidStratum(context)) context.run(() -> isolation(context).generate(chunk));
+    }
+
+    private FeatureIsolation isolation(GenerationContext context) {
+        Features result = features;
+        if (result != null && result.frame().equals(context.frame())) return result.isolation();
+        synchronized (this) {
+            result = features;
+            if (result == null || !result.frame().equals(context.frame())) {
+                result = new Features(context.frame(), new FeatureIsolation(this, requireWorld(), context));
+                features = result;
+            }
+        }
+        return result.isolation();
+    }
+
+    void runNativeFeatures(GenerationContext context, ChunkRegion region, Chunk chunk) {
+        EntityGeneration.run(context, EntityGeneration.Stage.FEATURES, chunk.getPos().x, chunk.getPos().z,
+                () -> super.generateFeatures(region, chunk, requireWorld().getStructureAccessor().forRegion(region)));
+    }
+
+    /** Called by the native INITIALIZE_LIGHT hook only after all nine immutable owner recipes exist. */
+    public void finalizeFeatures(Chunk center, List<Chunk> neighbors) {
+        GenerationContext context = capture();
+        if (!voidStratum(context)) context.run(() -> isolation(context).finish(center));
     }
 
     @Override public void populateEntities(ChunkRegion region) {
@@ -278,11 +309,21 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
     @Override public void getDebugHudText(List<String> text, NoiseConfig config, BlockPos pos) { text.add("UNBOUND logical atlas v" + WORLDGEN_VERSION); }
     @Override public int getWorldHeight() { return vanilla.getWorldHeight(); }
     @Override public int getSeaLevel() {
-        GenerationContext context = GenerationContext.current();
-        return context != null && context.generator() == this ? settings.value().seaLevel() - context.yOffset() : vanilla.getSeaLevel();
+        return generationHeight(settings.value().seaLevel(), vanilla.getSeaLevel());
     }
     @Override public int getMinimumY() {
+        return generationHeight(settings.value().generationShapeConfig().minimumY(), vanilla.getMinimumY());
+    }
+
+    private int generationHeight(int sourceY, int ordinary) {
         GenerationContext context = GenerationContext.current();
-        return context != null && context.generator() == this ? settings.value().generationShapeConfig().minimumY() - context.yOffset() : vanilla.getMinimumY();
+        if (context == null || context.generator() != this) return ordinary;
+        if (context.canonicalY()) return sourceY;
+        ServerWorld w = world;
+        int bottom = w == null ? -FrameConstants.Y_WINDOW_HALF_BLOCKS : w.getBottomY();
+        int top = w == null ? FrameConstants.Y_WINDOW_HALF_BLOCKS : w.getTopY();
+        if (Stratum.VANILLA.physicalBand(context.frame().ySector(), bottom, top).isEmpty())
+            return GenerationProjection.physicalYClamped(context.frame().ySector(), sourceY, bottom, top);
+        return GenerationProjection.physicalY(context.frame().ySector(), sourceY);
     }
 }

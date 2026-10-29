@@ -1,0 +1,210 @@
+package dev.kyoki.unbound.worldgen;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import net.minecraft.block.Block;
+import net.minecraft.block.BlockState;
+import net.minecraft.fluid.Fluid;
+import net.minecraft.nbt.NbtCompound;
+import net.minecraft.nbt.NbtList;
+import net.minecraft.registry.Registries;
+import net.minecraft.server.world.ServerWorld;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.ChunkPos;
+import net.minecraft.world.ChunkRegion;
+import net.minecraft.world.Heightmap;
+import net.minecraft.world.LightType;
+import net.minecraft.world.chunk.Chunk;
+import net.minecraft.world.chunk.ChunkStatus;
+import net.minecraft.world.chunk.ProtoChunk;
+import net.minecraft.world.tick.Tick;
+
+/**
+ * Configured-feature owners read private CARVERS worlds. Their completed contributions are applied in
+ * (Z,X) owner order after the nine owners finish, before lighting. Neither scheduling nor edited live
+ * neighbors can become an input to regeneration. The native feature implementations remain unchanged.
+ */
+public final class FeatureIsolation {
+    private static final int RECIPE_CACHE_SIZE = 4096;
+    private final LogicalChunkGenerator generator;
+    private final ServerWorld world;
+    private final GenerationContext context;
+    private final GenerationRawSource source;
+    private final Map<Long, Recipe> recipes = new LinkedHashMap<>(64, .75f, true);
+    private final java.util.Set<Chunk> finalized = java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
+
+    FeatureIsolation(LogicalChunkGenerator generator, ServerWorld world, GenerationContext context) {
+        this.generator = generator; this.world = world; this.context = context;
+        source = new GenerationRawSource(generator, world, context);
+    }
+
+    synchronized void remember(ProtoChunk chunk) {
+        chunk.setStatus(ChunkStatus.CARVERS);
+        source.remember(chunk.getPos().x, chunk.getPos().z, GenerationChunkSnapshot.capture(chunk,
+                world.getRegistryManager().get(net.minecraft.registry.RegistryKeys.BIOME), net.minecraft.structure.StructureContext.from(world)));
+    }
+
+    synchronized void generate(Chunk owner) { recipe(owner.getPos().x, owner.getPos().z); }
+
+    private Recipe recipe(int cx, int cz) {
+        long key = ChunkPos.toLong(cx, cz);
+        Recipe existing = recipes.get(key);
+        if (existing != null) return existing;
+        IsolatedRegion region = new IsolatedRegion(cx, cz);
+        ProtoChunk center = region.raw(cx, cz);
+        Heightmap.populateHeightmaps(center, ChunkStatus.FEATURES.getHeightmapTypes());
+        region.writes.call(() -> { generator.runNativeFeatures(context, region, center); return null; });
+        Map<Long, Contribution> results = new HashMap<>();
+        for (var entry : region.chunks.entrySet()) {
+            ProtoChunk after = entry.getValue();
+            ProtoChunk before = source.snapshot(after.getPos().x, after.getPos().z).instantiate();
+            Contribution changes = Contribution.between(before, after, region.writes.intents(entry.getKey()));
+            if (!changes.empty()) results.put(entry.getKey(), changes);
+        }
+        Recipe result = new Recipe(Map.copyOf(results));
+        recipes.put(key, result);
+        if (recipes.size() > RECIPE_CACHE_SIZE) recipes.remove(recipes.keySet().iterator().next());
+        return result;
+    }
+
+    synchronized void finish(Chunk target) {
+        if (!finalized.add(target)) return;
+        ChunkPos pos = target.getPos();
+        for (int z = pos.z - 1; z <= pos.z + 1; z++) for (int x = pos.x - 1; x <= pos.x + 1; x++) {
+            Contribution contribution = recipe(x, z).chunks().get(pos.toLong());
+            if (contribution != null) contribution.apply(world, target);
+        }
+        target.setNeedsSaving(true);
+    }
+
+    private record Recipe(Map<Long, Contribution> chunks) { }
+    private record Change(BlockPos pos, BlockState state) { }
+    private record Post(int section, short packed) { }
+    private record Contribution(List<Change> blocks, Map<BlockPos, NbtCompound> blockEntities, List<BlockPos> removedBlockEntities,
+                                List<NbtCompound> entities, List<Tick<Block>> blockTicks, List<Tick<Fluid>> fluidTicks, List<Post> post) {
+        boolean empty() { return blocks.isEmpty() && blockEntities.isEmpty() && removedBlockEntities.isEmpty() && entities.isEmpty()
+                && blockTicks.isEmpty() && fluidTicks.isEmpty() && post.isEmpty(); }
+
+        static Contribution between(ProtoChunk before, ProtoChunk after, Map<BlockPos, BlockState> intent) {
+            List<Change> blocks = new ArrayList<>();
+            BlockPos.Mutable p = new BlockPos.Mutable();
+            for (int section = 0; section < before.getSectionArray().length; section++) {
+                var a = before.getSectionArray()[section]; var b = after.getSectionArray()[section];
+                if (a.isEmpty() && b.isEmpty()) continue;
+                int bottom = before.getBottomY() + section * 16;
+                for (int y = 0; y < 16; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
+                    BlockState old = a.getBlockState(x, y, z), value = b.getBlockState(x, y, z);
+                    if (old != value) {
+                        p.set(before.getPos().getStartX() + x, bottom + y, before.getPos().getStartZ() + z);
+                        if (intent.get(p) != value) throw new IllegalStateException("Unrecorded configured-feature mutation at " + p);
+                    }
+                }
+            }
+            intent.forEach((pos, state) -> blocks.add(new Change(pos, state)));
+            Map<BlockPos, NbtCompound> changed = new HashMap<>(); List<BlockPos> removed = new ArrayList<>();
+            for (BlockPos pos : after.getBlockEntityPositions()) {
+                NbtCompound value = after.getPackedBlockEntityNbt(pos), old = before.getPackedBlockEntityNbt(pos);
+                if (value == null) throw new IllegalStateException("Generated block entity is not serializable at " + pos);
+                if (!value.equals(old)) changed.put(pos.toImmutable(), value.copy());
+            }
+            for (BlockPos pos : before.getBlockEntityPositions()) if (!after.getBlockEntityPositions().contains(pos)) removed.add(pos.toImmutable());
+            List<NbtCompound> entities = additions(before.getEntities(), after.getEntities());
+            List<Tick<Block>> blockTicks = additions(ticks(before, true), ticks(after, true));
+            List<Tick<Fluid>> fluidTicks = additions(ticks(before, false), ticks(after, false));
+            List<Post> post = new ArrayList<>();
+            for (int i = 0; i < after.getPostProcessingLists().length; i++) {
+                var a = before.getPostProcessingLists()[i]; var b = after.getPostProcessingLists()[i];
+                List<Short> old = new ArrayList<>(); if (a != null) for (short v : a) old.add(v);
+                if (b != null) for (short v : b) if (!old.remove(Short.valueOf(v))) post.add(new Post(i, v));
+                if (!old.isEmpty()) throw new IllegalStateException("Feature removed a pre-existing post-processing update");
+            }
+            return new Contribution(List.copyOf(blocks), Map.copyOf(changed), List.copyOf(removed), entities, blockTicks, fluidTicks, List.copyOf(post));
+        }
+
+        @SuppressWarnings("unchecked")
+        private static <T> List<Tick<T>> ticks(ProtoChunk chunk, boolean blocks) {
+            NbtList nbt = blocks ? (NbtList)chunk.getTickSchedulers().blocks().toNbt(0, block -> Registries.BLOCK.getId(block).toString())
+                    : (NbtList)chunk.getTickSchedulers().fluids().toNbt(0, fluid -> Registries.FLUID.getId(fluid).toString());
+            List<Tick<T>> result = new ArrayList<>();
+            if (blocks) Tick.tick(nbt, id -> Registries.BLOCK.getOrEmpty(new net.minecraft.util.Identifier(id)), chunk.getPos(), t -> result.add((Tick<T>)t));
+            else Tick.tick(nbt, id -> Registries.FLUID.getOrEmpty(new net.minecraft.util.Identifier(id)), chunk.getPos(), t -> result.add((Tick<T>)t));
+            return List.copyOf(result);
+        }
+
+        private static <T> List<T> additions(List<T> before, List<T> after) {
+            List<T> remaining = new ArrayList<>(before), added = new ArrayList<>();
+            for (T item : after) if (!remaining.remove(item)) added.add(item);
+            if (!remaining.isEmpty()) throw new IllegalStateException("Feature removed pre-existing generated state");
+            return List.copyOf(added);
+        }
+
+        void apply(ServerWorld world, Chunk target) {
+            for (Change change : blocks) {
+                BlockState old = target.setBlockState(change.pos(), change.state(), false);
+                if (old != null && old.hasBlockEntity() && !change.state().hasBlockEntity()) target.removeBlockEntity(change.pos());
+                if (old != null && old != change.state()) world.onBlockChanged(change.pos(), old, change.state());
+            }
+            for (BlockPos pos : removedBlockEntities) target.removeBlockEntity(pos);
+            blockEntities.forEach((pos, nbt) -> target.addPendingBlockEntityNbt(nbt.copy()));
+            if (!(target instanceof ProtoChunk proto)) throw new IllegalStateException("Feature merge must precede FULL");
+            for (NbtCompound entity : entities) proto.addEntity(entity.copy());
+            long order = 0;
+            for (Tick<Block> tick : blockTicks) target.getBlockTickScheduler().scheduleTick(tick.createOrderedTick(0, order++));
+            for (Tick<Fluid> tick : fluidTicks) target.getFluidTickScheduler().scheduleTick(tick.createOrderedTick(0, order++));
+            for (Post value : post) Chunk.getList(target.getPostProcessingLists(), value.section()).add(value.packed());
+        }
+    }
+
+    /** The constructor retains native bounds/seed metadata; every state lookup returns a private deterministic input. */
+    private final class IsolatedRegion extends ChunkRegion {
+        private final int centerX, centerZ;
+        private final Map<Long, ProtoChunk> chunks = new HashMap<>();
+        private final Map<Long, ProtoChunk> structures = new HashMap<>();
+        private final GenerationWrites writes = new GenerationWrites();
+        IsolatedRegion(int x, int z) {
+            super(FeatureIsolation.this.world, List.of(FeatureIsolation.this.source.structures(x, z)), ChunkStatus.FEATURES, 1);
+            centerX = x; centerZ = z;
+        }
+        ProtoChunk raw(int x, int z) {
+            return chunks.computeIfAbsent(ChunkPos.toLong(x, z), ignored -> {
+                ProtoChunk chunk = source.snapshot(x, z).instantiate();
+                writes.register(chunk);
+                return chunk;
+            });
+        }
+        @Override public boolean isChunkLoaded(int x, int z) { return Math.abs(x - centerX) <= 8 && Math.abs(z - centerZ) <= 8; }
+        @Override public Chunk getChunk(int x, int z) { return getChunk(x, z, ChunkStatus.EMPTY, true); }
+        @Override public Chunk getChunk(int x, int z, ChunkStatus minimum, boolean create) {
+            if (!isChunkLoaded(x, z)) {
+                if (!create) return null;
+                throw new IllegalStateException("Configured feature requested outside native 17x17 region: " + x + "," + z);
+            }
+            long key = ChunkPos.toLong(x, z);
+            if (minimum == ChunkStatus.STRUCTURE_STARTS && !chunks.containsKey(key))
+                return structures.computeIfAbsent(key, ignored -> source.structures(x, z));
+            return raw(x, z);
+        }
+        @Override public boolean needsBlending(ChunkPos pos, int radius) { return false; }
+        // FEATURES precedes lighting. Never let an edited or already-lit live neighbor influence freeze/snow decisions.
+        @Override public int getLightLevel(LightType type, BlockPos pos) { return 0; }
+        @Override public boolean setBlockState(BlockPos pos, BlockState state, int flags, int depth) {
+            if (!isValidForSetBlock(pos)) return false;
+            Chunk chunk = getChunk(pos);
+            // ProtoChunk can return early for AIR in an empty section. That is still an owner's explicit clear.
+            if (pos.getY() >= chunk.getBottomY() && pos.getY() < chunk.getTopY()) {
+                var section = chunk.getSectionArray()[(pos.getY() - chunk.getBottomY()) / 16];
+                GenerationWrites.record(section, pos.getX() & 15, pos.getY() & 15, pos.getZ() & 15, state);
+            }
+            BlockState old = chunk.setBlockState(pos, state, false);
+            if (state.hasBlockEntity()) {
+                NbtCompound nbt = new NbtCompound(); nbt.putInt("x", pos.getX()); nbt.putInt("y", pos.getY()); nbt.putInt("z", pos.getZ()); nbt.putString("id", "DUMMY");
+                chunk.addPendingBlockEntityNbt(nbt);
+            } else if (old != null && old.hasBlockEntity()) chunk.removeBlockEntity(pos);
+            if (state.shouldPostProcess(this, pos)) chunk.markBlockForPostProcessing(pos);
+            return true;
+        }
+    }
+}

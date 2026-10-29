@@ -7,7 +7,6 @@ import dev.kyoki.unbound.frame.RebaseEngine;
 import dev.kyoki.unbound.frame.StorageTranslation;
 import dev.kyoki.unbound.pager.mc.mixin.PristineServerWorldAccessor;
 import dev.kyoki.unbound.spatial.LogicalChunkKey;
-import dev.kyoki.unbound.spatial.Stratum;
 import dev.kyoki.unbound.worldgen.LogicalChunkGenerator;
 import java.lang.ref.WeakReference;
 import java.util.ArrayDeque;
@@ -20,15 +19,17 @@ import net.minecraft.SharedConstants;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtElement;
 import net.minecraft.server.world.ServerWorld;
-import net.minecraft.util.math.ChunkPos;
 import net.minecraft.world.ChunkSerializer;
 import net.minecraft.world.chunk.ProtoChunk;
+import net.minecraft.world.chunk.UpgradeData;
 import net.minecraft.world.chunk.WorldChunk;
 
 /**
  * A bounded, fresh-generation baseline, never a first-save heuristic. The fresh WorldChunk constructor
- * runs before publication (ThreadedAnvilChunkStorage:638-648). Postprocessing can refresh it once only
- * when its input still matches; an edit before that point invalidates it. A missed/evicted proof persists.
+ * runs before publication (ThreadedAnvilChunkStorage:638-648). Only ordinary Y0 chunks with no pending
+ * postprocessing, ticks, block entities, generated entities or upgrade work qualify. The baseline is
+ * immutable: neighbor-dependent postprocessing can never become a new generation baseline.
+ * A missed/evicted proof persists.
  */
 public final class PristineTerrainChunk {
     // Capability guard, not a user option: mutable neighbor reads/writes make vanilla feature regeneration unsafe.
@@ -62,13 +63,13 @@ public final class PristineTerrainChunk {
 
     public static Candidate fresh(ServerWorld world, WorldChunk chunk, ProtoChunk source) {
         if (!REGENERATION_NEIGHBORS_ISOLATED) return null;
-        if (!(world.getChunkManager().getChunkGenerator() instanceof LogicalChunkGenerator) || !source.getEntities().isEmpty()) return null;
+        if (!(world.getChunkManager().getChunkGenerator() instanceof LogicalChunkGenerator)) return null;
         LiveFrame live = FrameRegistry.existing(RebaseEngine.dimensionDir(world.getServer(), world.getRegistryKey()));
         if (live == null) return null;
         var generator = PristineVoidChunk.generator(live);
         FrameState frame = live.state();
         if (generator == null || generator.version() != UnboundStorage.WORLDGEN_VERSION
-                || Stratum.VANILLA.physicalBand(frame.ySector(), generator.bottomY(), generator.topY()).isEmpty()) return null;
+                || !safeFreshSource(source, frame)) return null;
         NbtCompound nbt = snapshot(world, chunk);
         if (!knownShape(nbt)) return null;
         Baselines cache = cache(live);
@@ -76,14 +77,15 @@ public final class PristineTerrainChunk {
         return token == null ? null : new Candidate(new WeakReference<>(live), frame, frame.chunkKey(chunk.getPos().x, chunk.getPos().z), cache, token);
     }
 
-    public static boolean beginPostProcessing(ServerWorld world, WorldChunk chunk) {
-        Candidate candidate = ((TrackedChunk) chunk).unbound$pristineBaseline();
-        return current(candidate) && candidate.cache().beginPostProcessing(candidate.token(), candidate.frame(), snapshot(world, chunk));
-    }
-
-    public static void finishPostProcessing(ServerWorld world, WorldChunk chunk) {
-        Candidate candidate = ((TrackedChunk) chunk).unbound$pristineBaseline();
-        if (current(candidate)) candidate.cache().finishPostProcessing(candidate.token(), candidate.frame(), snapshot(world, chunk));
+    /** WorldChunk:451-472 has no local world mutation when all of these pre-access inputs are empty. */
+    static boolean safeFreshSource(ProtoChunk source, FrameState frame) {
+        if (frame.ySector().signum() != 0 || !source.getEntities().isEmpty() || !source.getBlockEntityPositions().isEmpty()
+                || source.getBlockTickScheduler().getTickCount() != 0 || source.getFluidTickScheduler().getTickCount() != 0
+                || source.getBlendingData() != null || source.getBelowZeroRetrogen() != null) return false;
+        for (var section : source.getPostProcessingLists()) if (section != null && !section.isEmpty()) return false;
+        // UpgradeData.isDone:186-191 ignores its neighbor tick lists. Compare the full empty payload too.
+        return source.getUpgradeData().isDone()
+                && source.getUpgradeData().toNbt().equals(UpgradeData.NO_UPGRADE_DATA.toNbt());
     }
 
     public static void serialized(ServerWorld world, WorldChunk chunk, NbtCompound nbt) {
@@ -152,8 +154,7 @@ public final class PristineTerrainChunk {
         private long bytes;
         private static final class Entry {
             final FrameState frame;
-            NbtCompound nbt;
-            boolean postAvailable = true, refreshing;
+            final NbtCompound nbt;
             Entry(FrameState frame, NbtCompound nbt) { this.frame = frame; this.nbt = nbt; }
         }
         Baselines(int countLimit, long byteLimit) { this.countLimit = countLimit; this.byteLimit = byteLimit; }
@@ -166,23 +167,10 @@ public final class PristineTerrainChunk {
         }
         synchronized boolean matches(Token token, FrameState frame, NbtCompound nbt, boolean entitiesLoadedEmpty) {
             Entry entry = entries.get(token);
-            if (entry == null || entry.refreshing || entry.frame != frame || !entitiesLoadedEmpty) return false;
+            if (entry == null || entry.frame != frame || !entitiesLoadedEmpty) return false;
             if (entry.nbt.equals(canonical(nbt))) return true;
             remove(token); // Never replace an edit with a first-save baseline.
             return false;
-        }
-        synchronized boolean beginPostProcessing(Token token, FrameState frame, NbtCompound nbt) {
-            Entry entry = entries.get(token);
-            if (entry == null || !entry.postAvailable || !matches(token, frame, nbt, true)) return false;
-            entry.postAvailable = false; entry.refreshing = true;
-            return true;
-        }
-        synchronized void finishPostProcessing(Token token, FrameState frame, NbtCompound nbt) {
-            Entry entry = entries.get(token);
-            if (entry == null || !entry.refreshing || entry.frame != frame) return;
-            NbtCompound next = canonical(nbt);
-            if (next.getSizeInBytes() <= 0 || next.getSizeInBytes() > byteLimit) { remove(token); return; }
-            bytes -= entry.nbt.getSizeInBytes(); entry.nbt = next; bytes += entry.nbt.getSizeInBytes(); entry.refreshing = false; trim();
         }
         private void remove(Token token) { Entry old = entries.remove(token); if (old != null) bytes -= old.nbt.getSizeInBytes(); }
         private void trim() {

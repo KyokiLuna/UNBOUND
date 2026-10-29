@@ -65,6 +65,7 @@ public class PagerGameTest implements FabricGameTest {
 
     @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, tickLimit = 1200)
     public void edgeAtFarKeyPersists(TestContext context) throws IOException {
+        if (RebaseHarness.skip(context, "edgeAtFarKeyPersists", "single", "write", "verify")) return;
         ServerWorld world = unbound(context);
         MinecraftServer server = world.getServer();
         Edit edit = EDITS.get(1);
@@ -88,6 +89,7 @@ public class PagerGameTest implements FabricGameTest {
 
     @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, tickLimit = 2400)
     public void restartKeepsEdits(TestContext context) throws IOException {
+        if (RebaseHarness.skip(context, "restartKeepsEdits", "write", "verify")) return;
         ServerWorld world = unbound(context);
         Path marker = world.getServer().getSavePath(WorldSavePath.ROOT).normalize().resolve(MARKER);
         String phase = System.getProperty("unbound.test.phase", "single");

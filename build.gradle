@@ -64,7 +64,12 @@ tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
 }
 
-test { useJUnitPlatform { excludeTags 'slow' } }
+test {
+    useJUnitPlatform { excludeTags 'slow' }
+    // Phase 4 checks load real vanilla registries and structure templates, not stubbed samplers.
+    maxHeapSize = '2g'
+    testLogging { events 'failed'; showStandardStreams = true }
+}
 
 // Long-running proofs (P2.5 scale). Same classes and classpath as `test`, only the @Tag("slow") ones.
 tasks.register('slowTest', Test) {

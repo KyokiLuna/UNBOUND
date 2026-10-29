@@ -23,6 +23,7 @@ public class UnstickGameTest implements FabricGameTest {
 
     @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE)
     public void unstickKillsCaller(TestContext context) {
+        if (RebaseHarness.skip(context, "unstickKillsCaller")) return;
         MinecraftServer server = context.getWorld().getServer();
         ServerPlayerEntity caller = context.createMockCreativeServerPlayerInWorld();
         ServerPlayerEntity bystander = context.createMockCreativeServerPlayerInWorld();
@@ -39,6 +40,7 @@ public class UnstickGameTest implements FabricGameTest {
 
     @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE)
     public void unstickWorksWithoutCheats(TestContext context) {
+        if (RebaseHarness.skip(context, "unstickWorksWithoutCheats")) return;
         MinecraftServer server = context.getWorld().getServer();
         ServerPlayerEntity player = context.createMockCreativeServerPlayerInWorld();
         ServerCommandSource source = player.getCommandSource();
@@ -56,6 +58,7 @@ public class UnstickGameTest implements FabricGameTest {
 
     @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE)
     public void unstickCooldown(TestContext context) {
+        if (RebaseHarness.skip(context, "unstickCooldown")) return;
         MinecraftServer server = context.getWorld().getServer();
         ServerPlayerEntity first = context.createMockCreativeServerPlayerInWorld();
         ServerPlayerEntity other = context.createMockCreativeServerPlayerInWorld();

@@ -65,7 +65,15 @@ def main():
     result, report = RUN / 'gen-performance.json', RUN / 'junit.xml'
     result.unlink(missing_ok=True)
     report.unlink(missing_ok=True)
-    shutil.rmtree(RUN / 'world', ignore_errors=True)
+    world = RUN / 'world'
+    try:
+        if world.exists():
+            shutil.rmtree(world)
+        if world.exists():
+            raise OSError(f'previous benchmark world still exists: {world}')
+    except OSError as exc:
+        print(f'FAIL: P4.8 cannot prepare a fresh benchmark world: {exc}; evidence: {archive}', flush=True)
+        return 1
     started = time.time_ns() // 1_000_000
     cmd = ['./gradlew', 'runGametest', '--no-daemon', '--console=plain',
            *os.environ.get('UNBOUND_GRADLE_ARGS', '').split(), '-PunboundPhase=single', '-PunboundOnly=genPerformance']

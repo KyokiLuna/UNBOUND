@@ -93,6 +93,21 @@ class GenerationPerformanceValidationTest(unittest.TestCase):
             self.assertEqual(1, len(evidence))
             self.assertEqual(200, len(json.loads(evidence[0].read_text())['pairs']))
 
+    def test_world_removal_failure_prevents_benchmark_launch(self):
+        for failure in (PermissionError('world removal denied'), None):
+            with self.subTest(failure=failure), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                run = root / 'build' / 'gametest'
+                world = run / 'world'
+                world.mkdir(parents=True)
+                (world / 'old-chunk').write_text('previous benchmark terrain')
+                with patch.object(gen_perf, 'ROOT', root), patch.object(gen_perf, 'RUN', run):
+                    with patch.object(gen_perf.shutil, 'rmtree', side_effect=failure), patch.object(gen_perf.subprocess, 'run') as launch:
+                        with contextlib.redirect_stdout(io.StringIO()):
+                            self.assertEqual(1, gen_perf.main())
+                        launch.assert_not_called()
+                self.assertEqual('previous benchmark terrain', (world / 'old-chunk').read_text())
+
 
 if __name__ == '__main__':
     unittest.main()

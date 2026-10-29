@@ -5,11 +5,11 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
 import dev.kyoki.unbound.frame.FrameRegistry;
 import dev.kyoki.unbound.frame.FrameState;
 import dev.kyoki.unbound.frame.RebaseEngine;
-import dev.kyoki.unbound.spatial.FrameConstants;
+import dev.kyoki.unbound.spatial.GenerationProjection;
+import dev.kyoki.unbound.spatial.Stratum;
 import dev.kyoki.unbound.spatial.GenerationAtlas;
 import dev.kyoki.unbound.spatial.SpaceId;
 import dev.kyoki.unbound.pager.mc.PristineVoidChunk;
-import java.math.BigInteger;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -43,6 +43,7 @@ import net.minecraft.world.gen.StructureAccessor;
 import net.minecraft.world.gen.chunk.Blender;
 import net.minecraft.world.gen.chunk.ChunkGenerator;
 import net.minecraft.world.gen.chunk.ChunkGeneratorSettings;
+import net.minecraft.world.gen.chunk.GenerationShapeConfig;
 import net.minecraft.world.gen.chunk.NoiseChunkGenerator;
 import net.minecraft.world.gen.chunk.VerticalBlockSample;
 import net.minecraft.world.gen.chunk.placement.StructurePlacementCalculator;
@@ -70,7 +71,7 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
     private RegistryEntryLookup<DoublePerlinNoiseSampler.NoiseParameters> noiseParameters;
     private long generationSeed;
 
-    private record Bound(FrameState frame, NoiseConfig noise) { }
+    private record Bound(FrameState frame, NoiseConfig noise, NoiseChunkGenerator delegate) { }
     private record Placements(FrameState frame, StructurePlacementCalculator calculator) { }
 
     public LogicalChunkGenerator(BiomeSource source, RegistryEntry<ChunkGeneratorSettings> settings, Identifier logicalDimension) {
@@ -142,7 +143,7 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
     }
 
     public int logicalY(FrameState frame, int physicalY) {
-        return frame.ySector().multiply(BigInteger.valueOf(FrameConstants.Y_SECTOR_BLOCKS)).add(BigInteger.valueOf(physicalY)).intValueExact();
+        return GenerationProjection.sampleY(frame.ySector(), physicalY);
     }
 
     private boolean voidStratum(GenerationContext context) {
@@ -150,20 +151,34 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
     }
 
     private boolean voidStratum(GenerationContext context, HeightLimitView view) {
-        BigInteger offset = context.frame().ySector().multiply(BigInteger.valueOf(FrameConstants.Y_SECTOR_BLOCKS));
-        return offset.add(BigInteger.valueOf(view.getBottomY())).compareTo(BigInteger.valueOf(320)) >= 0
-                || offset.add(BigInteger.valueOf(view.getTopY())).compareTo(BigInteger.valueOf(-64)) <= 0;
+        return Stratum.VANILLA.physicalBand(context.frame().ySector(), view.getBottomY(), view.getTopY()).isEmpty();
     }
 
     private NoiseConfig createNoise(long seed) {
         return GenerationContext.raw(() -> NoiseConfig.create(settings.value(), noiseParameters, seed));
     }
 
-    NoiseConfig createBoundNoise(NoiseRouter router) {
-        ChunkGeneratorSettings s = settings.value();
-        ChunkGeneratorSettings runtime = new ChunkGeneratorSettings(s.generationShapeConfig(), s.defaultBlock(), s.defaultFluid(), router,
-                s.surfaceRule(), s.spawnTarget(), s.seaLevel(), s.mobGenerationDisabled(), s.hasAquifers(), s.oreVeins(), s.usesLegacyRandom());
+    NoiseConfig createBoundNoise(NoiseRouter router, FrameState frame) {
+        ChunkGeneratorSettings runtime = shiftedSettings(router, frame);
         return GenerationContext.raw(() -> NoiseConfig.create(runtime, noiseParameters, generationSeed));
+    }
+
+    private ChunkGeneratorSettings shiftedSettings(NoiseRouter router, FrameState frame) {
+        ChunkGeneratorSettings s = settings.value();
+        GenerationShapeConfig shape = s.generationShapeConfig();
+        int offset = GenerationProjection.verticalOffset(frame.ySector());
+        // Runtime records are deliberately constructed directly: the full finite source band can extend
+        // beyond the physical window and is clipped only when vanilla writes an actual chunk.
+        GenerationShapeConfig shifted = new GenerationShapeConfig(shape.minimumY() - offset, shape.height(), shape.horizontalSize(), shape.verticalSize());
+        return new ChunkGeneratorSettings(shifted, s.defaultBlock(), s.defaultFluid(), router,
+                s.surfaceRule(), s.spawnTarget(), s.seaLevel() - offset, s.mobGenerationDisabled(), s.hasAquifers(), s.oreVeins(), s.usesLegacyRandom());
+    }
+
+    private NoiseChunkGenerator delegate(GenerationContext context) {
+        noise(context);
+        Bound result = bound;
+        if (result.frame().equals(context.frame())) return result.delegate();
+        return new NoiseChunkGenerator(getBiomeSource(), RegistryEntry.of(shiftedSettings(settings.value().noiseRouter(), context.frame())));
     }
 
     synchronized LogicalNoise.Tile tile(long seed) {
@@ -182,7 +197,8 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
         synchronized (this) {
             result = bound;
             if (result == null || !result.frame().equals(context.frame())) {
-                result = new Bound(context.frame(), LogicalNoise.bind(createNoise(worldSeed()), context));
+                result = new Bound(context.frame(), LogicalNoise.bind(createNoise(worldSeed()), context),
+                        new NoiseChunkGenerator(getBiomeSource(), RegistryEntry.of(shiftedSettings(settings.value().noiseRouter(), context.frame()))));
                 bound = result;
             }
         }
@@ -195,23 +211,23 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
             chunk.populateBiomes((x, y, z, sampler) -> requireWorld().getRegistryManager().get(RegistryKeys.BIOME).entryOf(net.minecraft.world.biome.BiomeKeys.THE_VOID), ignored.getMultiNoiseSampler());
             return CompletableFuture.completedFuture(chunk);
         }
-        return context.call(() -> vanilla.populateBiomes(context.executor(executor), noise(context), blender, structures, chunk));
+        return context.call(() -> delegate(context).populateBiomes(context.executor(executor), noise(context), blender, structures, chunk));
     }
 
     @Override public CompletableFuture<Chunk> populateNoise(Executor executor, Blender blender, NoiseConfig ignored, StructureAccessor structures, Chunk chunk) {
         GenerationContext context = capture();
         if (voidStratum(context)) return CompletableFuture.completedFuture(chunk);
-        return context.call(() -> vanilla.populateNoise(context.executor(executor), blender, noise(context), structures, chunk));
+        return context.call(() -> delegate(context).populateNoise(context.executor(executor), blender, noise(context), structures, chunk));
     }
 
     @Override public void buildSurface(ChunkRegion region, StructureAccessor structures, NoiseConfig ignored, Chunk chunk) {
         GenerationContext context = capture();
-        if (!voidStratum(context)) context.run(() -> vanilla.buildSurface(region, structures, noise(context), chunk));
+        if (!voidStratum(context)) context.run(() -> delegate(context).buildSurface(region, structures, noise(context), chunk));
     }
 
     @Override public void carve(ChunkRegion region, long seed, NoiseConfig ignored, BiomeAccess biomes, StructureAccessor structures, Chunk chunk, GenerationStep.Carver step) {
         GenerationContext context = capture();
-        if (!voidStratum(context)) context.run(() -> vanilla.carve(region, seed, noise(context), biomes, structures, chunk, step));
+        if (!voidStratum(context)) context.run(() -> delegate(context).carve(region, seed, noise(context), biomes, structures, chunk, step));
     }
 
     @Override public void generateFeatures(StructureWorldAccess access, Chunk chunk, StructureAccessor structures) {
@@ -223,7 +239,7 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
     @Override public void populateEntities(ChunkRegion region) {
         GenerationContext context = capture();
         if (!voidStratum(context)) EntityGeneration.run(context, EntityGeneration.Stage.POPULATION, region.getCenterPos().x, region.getCenterPos().z,
-                () -> vanilla.populateEntities(region));
+                () -> delegate(context).populateEntities(region));
     }
 
     @Override public void setStructureStarts(DynamicRegistryManager registries, StructurePlacementCalculator placement, StructureAccessor structures, Chunk chunk, StructureTemplateManager templates) {
@@ -239,7 +255,12 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
         if (context == null) context = capture();
         if (voidStratum(context, view)) return view.getBottomY();
         GenerationContext captured = context;
-        return captured.call(() -> vanilla.getHeight(x, z, type, view, noise(captured)));
+        return captured.call(() -> {
+            GenerationShapeConfig shape = settings.value().generationShapeConfig();
+            int bottom = GenerationProjection.physicalY(captured.frame().ySector(), shape.minimumY());
+            HeightLimitView fullSourceBand = HeightLimitView.create(bottom, shape.height());
+            return delegate(captured).getHeight(x, z, type, fullSourceBand, noise(captured));
+        });
     }
 
     @Override public VerticalBlockSample getColumnSample(int x, int z, HeightLimitView view, NoiseConfig ignored) {
@@ -251,11 +272,17 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
             return new VerticalBlockSample(view.getBottomY(), air);
         }
         GenerationContext captured = context;
-        return captured.call(() -> vanilla.getColumnSample(x, z, view, noise(captured)));
+        return captured.call(() -> delegate(captured).getColumnSample(x, z, view, noise(captured)));
     }
 
     @Override public void getDebugHudText(List<String> text, NoiseConfig config, BlockPos pos) { text.add("UNBOUND logical atlas v" + WORLDGEN_VERSION); }
     @Override public int getWorldHeight() { return vanilla.getWorldHeight(); }
-    @Override public int getSeaLevel() { return vanilla.getSeaLevel(); }
-    @Override public int getMinimumY() { return vanilla.getMinimumY(); }
+    @Override public int getSeaLevel() {
+        GenerationContext context = GenerationContext.current();
+        return context != null && context.generator() == this ? settings.value().seaLevel() - context.yOffset() : vanilla.getSeaLevel();
+    }
+    @Override public int getMinimumY() {
+        GenerationContext context = GenerationContext.current();
+        return context != null && context.generator() == this ? settings.value().generationShapeConfig().minimumY() - context.yOffset() : vanilla.getMinimumY();
+    }
 }

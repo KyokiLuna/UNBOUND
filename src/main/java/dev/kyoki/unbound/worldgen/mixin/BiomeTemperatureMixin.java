@@ -22,6 +22,12 @@ public abstract class BiomeTemperatureMixin {
         if (GenerationContext.current() != null) cir.setReturnValue(computeTemperature(pos));
     }
 
+    @Redirect(method = "computeTemperature", at = @At(value = "INVOKE", target = "Lnet/minecraft/util/math/BlockPos;getY()I"))
+    private int unbound$sourceTemperatureHeight(BlockPos pos) {
+        GenerationContext context = GenerationContext.current();
+        return context == null ? pos.getY() : context.sourceY(pos.getY());
+    }
+
     @Redirect(method = "computeTemperature", at = @At(value = "INVOKE", target = "Lnet/minecraft/util/math/noise/OctaveSimplexNoiseSampler;sample(DDZ)D"))
     private double unbound$logicalTemperature(OctaveSimplexNoiseSampler sampler, double x, double z, boolean origin, BlockPos pos) {
         GenerationContext context = GenerationContext.current();

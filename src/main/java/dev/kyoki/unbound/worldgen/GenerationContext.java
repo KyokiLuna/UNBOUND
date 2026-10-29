@@ -4,6 +4,7 @@ import dev.kyoki.unbound.frame.FrameState;
 import dev.kyoki.unbound.spatial.GenerationAtlas;
 import dev.kyoki.unbound.spatial.SimulationOrigin;
 import dev.kyoki.unbound.spatial.SpaceId;
+import dev.kyoki.unbound.spatial.GenerationProjection;
 import java.util.concurrent.Executor;
 import java.util.function.Supplier;
 import java.math.BigInteger;
@@ -11,6 +12,7 @@ import java.math.BigInteger;
 /** Immutable frame captured before a generation task is queued, including all its worker continuations. */
 public final class GenerationContext {
     private static final ThreadLocal<GenerationContext> CURRENT = new ThreadLocal<>();
+    private static final ThreadLocal<Boolean> CANONICAL_Y = ThreadLocal.withInitial(() -> false);
     private final LogicalChunkGenerator generator;
     private final FrameState frame;
     private final GenerationAtlas atlas;
@@ -30,9 +32,22 @@ public final class GenerationContext {
     public long worldSeed() { return generator.worldSeed(); }
     public LogicalChunkGenerator generator() { return generator; }
     public GenerationAtlas.Context address() { return address; }
+    public int yOffset() { return GenerationProjection.verticalOffset(frame.ySector()); }
+    public int logicalFromPhysicalY(int physicalY) { return GenerationProjection.sampleY(frame.ySector(), physicalY); }
+    public int sourceY(int physicalY) { return canonicalY() ? physicalY : logicalFromPhysicalY(physicalY); }
+    public boolean canonicalY() { return CANONICAL_Y.get(); }
+
+    public <T> T withCanonicalY(Supplier<T> action) { return yScope(true, action); }
+    public <T> T withPhysicalY(Supplier<T> action) { return yScope(false, action); }
+    private <T> T yScope(boolean canonical, Supplier<T> action) {
+        boolean previous = CANONICAL_Y.get();
+        CANONICAL_Y.set(canonical);
+        try { return action.get(); }
+        finally { CANONICAL_Y.set(previous); }
+    }
 
     public long seed(long sourceSeed, long salt, int physicalX, int physicalY, int physicalZ) {
-        return atlas.seed(terrainOrigin, frame.ySector(), sourceSeed, salt, physicalX, physicalY, physicalZ);
+        return atlas.seed(terrainOrigin, canonicalY() ? BigInteger.ZERO : frame.ySector(), sourceSeed, salt, physicalX, physicalY, physicalZ);
     }
 
     public long columnSeed(long sourceSeed, long salt, int physicalX, int physicalZ) {

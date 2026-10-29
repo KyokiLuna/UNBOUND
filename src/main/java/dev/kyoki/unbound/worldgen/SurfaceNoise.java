@@ -20,8 +20,8 @@ public final class SurfaceNoise {
         int physicalZ = Math.toIntExact(Math.round(z / scale));
         double result = 0;
         for (GenerationAtlas.Sample sample : context.address().samples(physicalX, physicalZ)) {
-            result += sample.weight() * GenerationContext.raw(() -> context.generator().tile(sample.seed()).config().getOrCreateSampler(key)
-                    .sample(sample.sampleX() * scale, y, sample.sampleZ() * scale));
+            result += sample.weight() * GenerationContext.raw(() -> context.generator().tile(context.worldSeed()).config().getOrCreateSampler(key)
+                    .sample(sample.noiseX() * scale, y, sample.noiseZ() * scale));
         }
         return result;
     }

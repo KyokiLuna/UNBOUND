@@ -1,16 +1,12 @@
 package dev.kyoki.unbound.worldgen;
 
-import dev.kyoki.unbound.spatial.GridMath;
-import dev.kyoki.unbound.spatial.LogicalAxis;
-import dev.kyoki.unbound.spatial.LogicalChunkKey;
-import java.math.BigInteger;
+import dev.kyoki.unbound.spatial.GenerationStructureCell;
 import net.minecraft.util.math.ChunkPos;
 import net.minecraft.util.math.random.Random;
 import net.minecraft.world.gen.chunk.placement.RandomSpreadStructurePlacement;
 
 /** Exact logical spacing cells. Physical frames only project the selected candidate back to vanilla. */
 public final class LogicalStructures {
-    private static final BigInteger CHUNKS_PER_SECTOR = BigInteger.valueOf(LogicalAxis.SECTOR_BLOCKS / 16);
     private LogicalStructures() { }
 
     public static boolean frequency(GenerationContext context, long seed, int salt, int chunkX, int chunkZ, float frequency) {
@@ -24,22 +20,12 @@ public final class LogicalStructures {
     }
 
     public static ChunkPos start(GenerationContext context, long worldSeed, RandomSpreadStructurePlacement placement, int physicalChunkX, int physicalChunkZ, int salt) {
-        BigInteger originX = context.frame().origin().sectorX().multiply(CHUNKS_PER_SECTOR);
-        BigInteger originZ = context.frame().origin().sectorZ().multiply(CHUNKS_PER_SECTOR);
-        BigInteger chunkX = originX.add(BigInteger.valueOf(physicalChunkX));
-        BigInteger chunkZ = originZ.add(BigInteger.valueOf(physicalChunkZ));
-        int spacing = placement.getSpacing();
-        BigInteger regionX = GridMath.split(chunkX, spacing).index().multiply(BigInteger.valueOf(spacing));
-        BigInteger regionZ = GridMath.split(chunkZ, spacing).index().multiply(BigInteger.valueOf(spacing));
-        // This difference is a bounded neighbourhood of the requested physical chunk, not a narrowed logical coordinate.
-        int physicalRegionX = regionX.subtract(originX).multiply(BigInteger.valueOf(16)).intValueExact();
-        int physicalRegionZ = regionZ.subtract(originZ).multiply(BigInteger.valueOf(16)).intValueExact();
-        Random random = Random.create(context.columnSeed(worldSeed, 0x535452554354L ^ salt, physicalRegionX, physicalRegionZ));
-        int bound = spacing - placement.getSeparation();
+        var cell = GenerationStructureCell.containing(context.frame().origin(), physicalChunkX, physicalChunkZ, placement.getSpacing());
+        Random random = Random.create(context.columnSeed(worldSeed, 0x535452554354L ^ salt, cell.physicalBlockX(), cell.physicalBlockZ()));
+        int bound = placement.getSpacing() - placement.getSeparation();
         int dx = placement.getSpreadType().get(random, bound);
         int dz = placement.getSpreadType().get(random, bound);
-        LogicalChunkKey logical = new LogicalChunkKey(context.frame().space(), regionX.add(BigInteger.valueOf(dx)), regionZ.add(BigInteger.valueOf(dz)));
-        var physical = context.frame().origin().physicalChunk(logical);
+        var physical = cell.candidate(dx, dz);
         return new ChunkPos(physical.x(), physical.z());
     }
 }

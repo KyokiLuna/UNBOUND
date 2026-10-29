@@ -48,7 +48,7 @@ Update this file with evidence pointers, not prose. Run `python3 scripts/gate.py
 
 ## Next action
 
-Preserve canonical structure-piece metadata, then scale frame/magnitude/border, prove elision and benchmark. Run the full Phase 4 gate after focused checks pass.
+Validate the logical archaeology seed correction, then scale frame/magnitude/border, finish two-JVM elision/void proofs and benchmark. Run the full Phase 4 gate after focused checks pass.
 
 ## Phase 4 evidence
 
@@ -56,6 +56,7 @@ Preserve canonical structure-piece metadata, then scale frame/magnitude/border, 
 - First live probes found repeated stronghold discovery, lifecycle mismatch and unstable vanilla tick serialization; diagnosed and fixed in production. Failed logs and raw snapshots retained (`WALL_OF_SHAME.md`). No Phase 4 gate is claimed complete yet.
 - Isolated feature-owner probe PASS (22.556 s); complete source-column projection now passes strict adjacent-slab block/biome/SKY/BLOCK/entity overlap (67.671 s, `build/gates/phase4-canonical-vertical-live-junit.xml`). Source review exposed missing mutated structure-piece metadata; generic geometry/metadata correction in progress.
 - Focused canonical source/ownership/baseline suite: 41 tests, zero failures/skips; includes 640 village API equivalence cases (28 nonempty / 612 rejected), `build/gates/phase4-canonical-source-focused-xml/`.
+- Structure metadata/environment/geometry suite: 14 tests, zero failures/skips (`build/gates/phase4-structure-state-focused-xml/`). Safe nonvoid elision/regeneration beside saved edits PASS (17.631 s); second-JVM proof pending. Real temple piece/chest state agrees; one physical archaeology loot seed mismatch is corrected, runtime retest pending.
 
 | Check | Current evidence (full gate pending) |
 |---|---|
@@ -65,7 +66,7 @@ Preserve canonical structure-piece metadata, then scale frame/magnitude/border, 
 | P4.4 | Focused PASS: 50,000 samples/population, near p=0.41927265, far p=0.81900966 |
 | P4.5 | Focused PASS (5m10s): exact village optimization retains all fixed counts; `build/gates/phase4-structure-optimized-xml/` |
 | P4.6 | Exact/lazy rings and vanilla-inner adapter tests pass; full gate pending |
-| P4.7 | Strict live adjacent-slab overlap PASS; far-void/restart/elision checks pending |
+| P4.7 | Strict live adjacent-slab overlap and safe nonvoid regeneration PASS; far-void/two-JVM checks pending |
 | P4.8 | Alternating 200-pair benchmark implemented; runtime pending |
 
-- Statistical evidence: `build/gates/phase4-production-statistics-fixed.log`, `phase4-structure-optimized.log`; failure/probe evidence: `WALL_OF_SHAME.md`. Production mixins: 52/60; spatial narrowing check passes.
+- Statistical evidence: `build/gates/phase4-production-statistics-fixed.log`, `phase4-structure-optimized.log`; failure/probe evidence: `WALL_OF_SHAME.md`. Production mixins: 53/60; spatial narrowing check passes.

@@ -32,9 +32,8 @@ import net.minecraft.world.chunk.WorldChunk;
  * A missed/evicted proof persists.
  */
 public final class PristineTerrainChunk {
-    // Capability guard, not a user option: mutable neighbor reads/writes make vanilla feature regeneration unsafe.
-    // Enable only after owner-isolated feature generation proves that persisted neighboring edits are independent.
-    private static final boolean REGENERATION_NEIGHBORS_ISOLATED = false;
+    // Owner-isolated reads/writes are required; the live regeneration test also verifies saved neighboring edits.
+    private static final boolean REGENERATION_NEIGHBORS_ISOLATED = true;
     private static final Map<LiveFrame, Baselines> CACHES = new WeakHashMap<>();
     private static final Map<NbtCompound, Approval> APPROVALS = new IdentityHashMap<>();
     private static final ArrayDeque<NbtCompound> APPROVAL_ORDER = new ArrayDeque<>();

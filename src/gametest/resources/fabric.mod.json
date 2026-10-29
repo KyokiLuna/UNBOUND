@@ -21,7 +21,9 @@
       "dev.kyoki.unbound.gametest.GenerationVerticalGameTest",
       "dev.kyoki.unbound.gametest.GenerationPerformanceGameTest",
       "dev.kyoki.unbound.gametest.PristineVoidGameTest",
-      "dev.kyoki.unbound.gametest.GenerationOverlapGameTest"
+      "dev.kyoki.unbound.gametest.PristineTerrainGameTest",
+      "dev.kyoki.unbound.gametest.GenerationOverlapGameTest",
+      "dev.kyoki.unbound.gametest.GenerationStructureGameTest"
     ]
   },
   "depends": {

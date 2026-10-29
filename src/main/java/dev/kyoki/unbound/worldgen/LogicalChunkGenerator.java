@@ -63,12 +63,14 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
     private final Map<Long, LogicalNoise.Tile> tiles = new LinkedHashMap<>(16, 0.75f, true);
     private volatile ServerWorld world;
     private volatile Bound bound;
+    private volatile Placements placements;
     private GenerationAtlas atlas;
     private RegistryWrapper<StructureSet> structureSets;
     private RegistryEntryLookup<DoublePerlinNoiseSampler.NoiseParameters> noiseParameters;
     private long generationSeed;
 
     private record Bound(FrameState frame, NoiseConfig noise) { }
+    private record Placements(FrameState frame, StructurePlacementCalculator calculator) { }
 
     public LogicalChunkGenerator(BiomeSource source, RegistryEntry<ChunkGeneratorSettings> settings, Identifier logicalDimension) {
         super(source);
@@ -121,6 +123,19 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
     @Override public StructurePlacementCalculator createStructurePlacementCalculator(RegistryWrapper<StructureSet> structures, NoiseConfig noise, long seed) {
         this.structureSets = structures;
         return super.createStructurePlacementCalculator(structures, noise, seed);
+    }
+
+    private StructurePlacementCalculator placements(GenerationContext context) {
+        Placements result = placements;
+        if (result != null && result.frame().equals(context.frame())) return result.calculator();
+        synchronized (this) {
+            result = placements;
+            if (result == null || !result.frame().equals(context.frame())) {
+                result = new Placements(context.frame(), StructurePlacementCalculator.create(noise(context), worldSeed(), getBiomeSource(), structureSets));
+                placements = result;
+            }
+        }
+        return result.calculator();
     }
 
     public int logicalY(FrameState frame, int physicalY) {
@@ -209,7 +224,7 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
     @Override public void setStructureStarts(DynamicRegistryManager registries, StructurePlacementCalculator placement, StructureAccessor structures, Chunk chunk, StructureTemplateManager templates) {
         GenerationContext context = capture();
         if (!voidStratum(context)) context.run(() -> {
-            StructurePlacementCalculator logical = StructurePlacementCalculator.create(noise(context), worldSeed(), getBiomeSource(), structureSets);
+            StructurePlacementCalculator logical = placements(context);
             super.setStructureStarts(registries, logical, structures, chunk, templates);
         });
     }

@@ -51,3 +51,8 @@ Format: **date · phase · what was tried · what happened (evidence) · do not 
 - Seen once in a full gate-3 run: `Failed to store chunk [-4, 6]`, `NbtCompound.write` -> `RegionBasedStorage.write` (vanilla path, on IO-Worker).
 - A compound was mutated while the IO thread serialized it. It did not fail any test in that run. Cause not yet found; candidates: a save racing a rebase purge, or a vanilla entity-save race.
 - Evidence: build/gates/phase3/GAMETEST_RUN.log around 21:33:24. If it recurs, capture which dimension and whether a rebase was mid-flight.
+
+## 2026-10-29 · handoff / verification provenance
+- The gate archived its main GameTest XML but checkers still read shared `build/gametest/junit.xml`, overwritten by restart/kill runs. Filtered methods call `complete()` and therefore appear PASS without executing.
+- Evidence: `build/gates/phase3/GAMETEST_JUNIT.xml` contains the real ~44-minute suite; final shared XML reports the same heavy methods in ~1.7 s. Do not treat those filtered completions as evidence or rerun expensive suites to diagnose report routing.
+- Source review also found P3.3 chaos is horizontal only and snapshot diffs omit stored tick problems. Keep those gaps visible; do not infer coverage from method names.

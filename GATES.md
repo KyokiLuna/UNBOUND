@@ -114,7 +114,7 @@ vanilla band is defined and safe.
 |---|---|---|
 | P4.1 | Frame independence: 1,000 random logical chunks generated in two different frames are byte-identical after translation | `gametest-passed genFrameIndependent` |
 | P4.2 | Magnitudes: generation succeeds and is deterministic at logical X/Z of 0, 10^6, 10^9, 10^12, 10^30 (3 runs each, same bytes) | `gametest-passed genMagnitudes` |
-| P4.3 | Seam continuity: across 10,000 sampled superregion border pairs, max surface-height discontinuity ≤ 4 blocks and climate parameters continuous | `junit-passed SeamContinuityTest` |
+| P4.3 | Seam continuity (D21): across 10,000 sampled superregion boundaries, independent charts at the same logical positions agree in density/climate within 1e-9 and reconstructed surface height within 4 blocks (target zero); natural cliffs are allowed; real-server generated overlaps also agree | `junit-passed SeamContinuityTest` |
 | P4.4 | Biome distribution near vs far: chi-square p > 0.01 against vanilla over 50,000 samples at 0 and 10^12 | `junit-passed BiomeDistributionTest` |
 | P4.5 | Structure density at 10^12 within ±15% of density at origin (villages, temples, mineshafts, strongholds excluded) | `junit-passed StructureDensityTest` |
 | P4.6 | Stronghold rings: ring k > 0 positions match the specified formula without integer overflow, lazily | `junit-passed StrongholdRingTest` |

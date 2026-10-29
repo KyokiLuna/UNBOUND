@@ -1,0 +1,140 @@
+package dev.kyoki.unbound.worldgen;
+
+import dev.kyoki.unbound.spatial.Stratum;
+import java.math.BigInteger;
+import java.util.HashMap;
+import java.util.Map;
+import net.minecraft.block.BlockState;
+import net.minecraft.block.Blocks;
+import net.minecraft.block.entity.BlockEntity;
+import net.minecraft.fluid.FluidState;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.ChunkPos;
+import net.minecraft.util.math.ChunkSectionPos;
+import net.minecraft.world.BlockView;
+import net.minecraft.world.HeightLimitView;
+import net.minecraft.world.LightType;
+import net.minecraft.world.chunk.Chunk;
+import net.minecraft.world.chunk.ChunkNibbleArray;
+import net.minecraft.world.chunk.ChunkProvider;
+import net.minecraft.world.chunk.ProtoChunk;
+import net.minecraft.world.chunk.light.LightSourceView;
+import net.minecraft.world.chunk.light.LightingProvider;
+
+/** A real vanilla light solve over complete source columns, then bounded projection of its native section data. */
+public final class CanonicalLighting {
+    private CanonicalLighting() { }
+
+    public static boolean needsProjection(GenerationContext context, HeightLimitView physicalWindow) {
+        return !context.frame().ySector().equals(BigInteger.ZERO)
+                && Stratum.VANILLA.physicalBand(context.frame().ySector(), physicalWindow.getBottomY(), physicalWindow.getTopY()).isPresent();
+    }
+
+    public static LightingProvider solveProvider(ChunkPos center, Map<Long, ProtoChunk> neighbors) {
+        ProtoChunk middle = neighbors.get(center.toLong());
+        if (middle == null || neighbors.size() != 9) throw new IllegalArgumentException("Canonical lighting requires a full three-by-three source neighborhood");
+        int bottom = middle.getBottomY(), height = middle.getHeight();
+        for (int z = -1; z <= 1; z++) for (int x = -1; x <= 1; x++) {
+            ProtoChunk chunk = neighbors.get(ChunkPos.toLong(center.x + x, center.z + z));
+            if (chunk == null || chunk.getBottomY() != bottom || chunk.getHeight() != height)
+                throw new IllegalArgumentException("Canonical lighting source columns have inconsistent bounds");
+            chunk.refreshSurfaceY();
+        }
+        LightingProvider lighting = new LightingProvider(new Source(neighbors, bottom, height), true, true);
+        for (ProtoChunk chunk : neighbors.values()) for (int section = 0; section < chunk.getSectionArray().length; section++)
+            if (!chunk.getSectionArray()[section].isEmpty())
+                lighting.setSectionStatus(ChunkSectionPos.from(chunk.getPos(), chunk.sectionIndexToCoord(section)), false);
+        drain(lighting);
+        for (ProtoChunk chunk : neighbors.values()) lighting.propagateLight(chunk.getPos());
+        drain(lighting);
+        return lighting;
+    }
+
+    public static Snapshot solve(ChunkPos center, Map<Long, ProtoChunk> neighbors) {
+        LightingProvider lighting = solveProvider(center, neighbors);
+        ProtoChunk middle = neighbors.get(center.toLong());
+        Map<Integer, ChunkNibbleArray> sky = new HashMap<>(), block = new HashMap<>();
+        for (int section = lighting.getBottomY(); section < lighting.getTopY(); section++) {
+            sky.put(section, section(lighting, LightType.SKY, center, section));
+            block.put(section, section(lighting, LightType.BLOCK, center, section));
+        }
+        return new Snapshot(center, middle.getBottomY(), middle.getHeight(), Map.copyOf(sky), Map.copyOf(block));
+    }
+
+    private static void drain(LightingProvider provider) { while (provider.hasUpdates()) provider.doLightUpdates(); }
+
+    private static ChunkNibbleArray section(LightingProvider provider, LightType type, ChunkPos chunk, int section) {
+        var view = provider.get(type);
+        var existing = view.getLightSection(ChunkSectionPos.from(chunk, section));
+        if (existing != null) return existing.copy();
+        // SkyLightStorage has an implicit upper-column rule and a sparse-array fallback. Materialize its actual answer.
+        var result = new ChunkNibbleArray();
+        var pos = new BlockPos.Mutable();
+        for (int y = 0; y < 16; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
+            pos.set(chunk.getStartX() + x, section * 16 + y, chunk.getStartZ() + z);
+            result.set(x, y, z, view.getLightLevel(pos));
+        }
+        return result;
+    }
+
+    public static final class Snapshot {
+        private final ChunkPos center;
+        private final int bottom, height;
+        private final Map<Integer, ChunkNibbleArray> sky, block;
+        private Snapshot(ChunkPos center, int bottom, int height, Map<Integer, ChunkNibbleArray> sky, Map<Integer, ChunkNibbleArray> block) {
+            this.center = center; this.bottom = bottom; this.height = height; this.sky = sky; this.block = block;
+        }
+
+        public int light(LightType type, int x, int sourceY, int z) {
+            var data = (type == LightType.SKY ? sky : block).get(Math.floorDiv(sourceY, 16));
+            if (data == null) throw new IllegalArgumentException("Outside captured source light sections");
+            return data.get(Math.floorMod(x, 16), Math.floorMod(sourceY, 16), Math.floorMod(z, 16));
+        }
+
+        /** Called after native INITIALIZE_LIGHT; native LIGHT must then retain these results by excluding propagation. */
+        public void projectTo(LightingProvider lighting, GenerationContext context, Chunk target) {
+            if (!center.equals(target.getPos())) throw new IllegalArgumentException("Canonical light belongs to another chunk");
+            int offset = context.yOffset();
+            if (Math.floorMod(offset, 16) != 0) throw new IllegalArgumentException("Vertical frame is not section aligned");
+            int sections = offset / 16;
+            // Track the visible source band even when a section contains only incoming boundary light.
+            // Only real world sections are marked ready; native storage allocates its one-section halo itself.
+            for (int source = Math.floorDiv(bottom, 16); source < Math.floorDiv(bottom + height, 16); source++) {
+                int physical = source - sections;
+                if (physical >= target.getBottomSectionCoord() && physical < target.getTopSectionCoord())
+                    lighting.setSectionStatus(ChunkSectionPos.from(center, physical), false);
+            }
+            lighting.setColumnEnabled(center, true);
+            for (int source : sky.keySet()) {
+                int physical = source - sections;
+                if (physical < lighting.getBottomY() || physical >= lighting.getTopY()) continue;
+                var pos = ChunkSectionPos.from(center, physical);
+                lighting.enqueueSectionData(LightType.SKY, pos, sky.get(source).copy());
+                lighting.enqueueSectionData(LightType.BLOCK, pos, block.get(source).copy());
+            }
+        }
+    }
+
+    private static final class Source implements ChunkProvider {
+        private final Map<Long, ProtoChunk> chunks;
+        private final BlockView view;
+        Source(Map<Long, ProtoChunk> chunks, int bottom, int height) {
+            this.chunks = Map.copyOf(chunks);
+            this.view = new BlockView() {
+                @Override public int getBottomY() { return bottom; }
+                @Override public int getHeight() { return height; }
+                @Override public BlockEntity getBlockEntity(BlockPos pos) {
+                    var chunk = getChunkAt(pos); return chunk == null ? null : chunk.getBlockEntity(pos);
+                }
+                @Override public BlockState getBlockState(BlockPos pos) {
+                    var chunk = getChunkAt(pos);
+                    return chunk == null ? Blocks.BEDROCK.getDefaultState() : chunk.getBlockState(pos);
+                }
+                @Override public FluidState getFluidState(BlockPos pos) { return getBlockState(pos).getFluidState(); }
+            };
+        }
+        private ProtoChunk getChunkAt(BlockPos pos) { return chunks.get(ChunkPos.toLong(pos.getX() >> 4, pos.getZ() >> 4)); }
+        @Override public LightSourceView getChunk(int x, int z) { return chunks.get(ChunkPos.toLong(x, z)); }
+        @Override public BlockView getWorld() { return view; }
+    }
+}

@@ -2,6 +2,8 @@ package dev.kyoki.unbound.worldgen.mixin;
 
 import com.mojang.datafixers.util.Either;
 import dev.kyoki.unbound.worldgen.FeatureBarrier;
+import dev.kyoki.unbound.worldgen.GenerationContext;
+import dev.kyoki.unbound.worldgen.CanonicalLighting;
 import dev.kyoki.unbound.worldgen.LogicalChunkGenerator;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -17,6 +19,7 @@ import net.minecraft.world.gen.chunk.ChunkGenerator;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(ChunkStatus.class)
@@ -26,8 +29,26 @@ public abstract class ChunkStatusFeatureBarrierMixin {
             ServerLightingProvider lighting, Function<Chunk, CompletableFuture<Either<Chunk, ChunkHolder.Unloaded>>> converter,
             List<Chunk> original, CallbackInfoReturnable<CompletableFuture<Either<Chunk, ChunkHolder.Unloaded>>> cir) {
         ChunkStatus status = (ChunkStatus)(Object)this;
-        if (FeatureBarrier.intercept(status) && generator instanceof LogicalChunkGenerator logical)
+        if (!(generator instanceof LogicalChunkGenerator logical)) return;
+        if (FeatureBarrier.intercept(status)) {
             cir.setReturnValue(FeatureBarrier.initialize(executor, world, logical, original,
                     () -> status.runGenerationTask(executor, world, generator, templates, lighting, converter, original)));
+        } else if (status == ChunkStatus.LIGHT) {
+            GenerationContext active = GenerationContext.current();
+            if (active == null || active.generator() != logical) {
+                GenerationContext captured = logical.context();
+                if (CanonicalLighting.needsProjection(captured, original.get(original.size() / 2)))
+                    cir.setReturnValue(captured.call(() -> status.runGenerationTask(executor, world, generator, templates, lighting, converter, original)));
+            }
+        }
+    }
+
+    @Redirect(method = "getLightingFuture", at = @At(value = "INVOKE", target = "Lnet/minecraft/server/world/ServerLightingProvider;light(Lnet/minecraft/world/chunk/Chunk;Z)Ljava/util/concurrent/CompletableFuture;"))
+    private static CompletableFuture<Chunk> unbound$completeSourceLight(ServerLightingProvider lighting, Chunk chunk, boolean excludeBlocks) {
+        GenerationContext context = GenerationContext.current();
+        if (context == null || !CanonicalLighting.needsProjection(context, chunk)) return lighting.light(chunk, excludeBlocks);
+        var source = context.generator().canonicalFeatures(chunk.getPos().x, chunk.getPos().z);
+        CanonicalLighting.solve(chunk.getPos(), source).projectTo(lighting, context, chunk);
+        return lighting.light(chunk, true);
     }
 }

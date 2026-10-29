@@ -1,6 +1,8 @@
 package dev.kyoki.unbound.worldgen;
 
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
+import dev.kyoki.unbound.frame.FrameState;
+import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -57,6 +59,7 @@ public final class GenerationRawSource {
     private final StructureContext structures;
     private final HeightLimitView height;
     private final boolean generateStructures;
+    private final boolean rememberNative;
     // Headers are compact NBT. Full palette data is bounded separately; eviction recomputes the same immutable input.
     private final Map<Long, Starts> starts = lru(4096);
     private final Map<Long, Biomes> biomeData = lru(64);
@@ -65,13 +68,19 @@ public final class GenerationRawSource {
     public GenerationRawSource(LogicalChunkGenerator generator, ServerWorld world, GenerationContext context) {
         this.generator = Objects.requireNonNull(generator);
         this.world = Objects.requireNonNull(world);
-        this.context = Objects.requireNonNull(context);
+        Objects.requireNonNull(context);
+        this.context = generator.context(new FrameState(context.frame().origin(), BigInteger.ZERO));
         if (context.generator() != generator) throw new IllegalArgumentException("Raw source context belongs to another generator");
         this.biomes = world.getRegistryManager().get(RegistryKeys.BIOME);
         this.structures = StructureContext.from(world);
-        this.height = HeightLimitView.create(world.getBottomY(), world.getHeight());
+        var shape = generator.settings().value().generationShapeConfig();
+        this.height = HeightLimitView.create(shape.minimumY(), shape.height());
+        this.rememberNative = context.frame().ySector().equals(BigInteger.ZERO)
+                && world.getBottomY() == height.getBottomY() && world.getHeight() == height.getHeight();
         this.generateStructures = world.getServer().getSaveProperties().getGeneratorOptions().shouldGenerateStructures();
     }
+
+    public GenerationContext context() { return context; }
 
     /** Used by the existing NoiseExecutorMixin: vanilla ignores its supplied executor for biome/noise suppliers. */
     public static boolean active() { return DEPTH.get() != 0; }
@@ -90,7 +99,7 @@ public final class GenerationRawSource {
 
     public synchronized void remember(int cx, int cz, GenerationChunkSnapshot snapshot) {
         if (!snapshot.pos().equals(new ChunkPos(cx, cz))) throw new IllegalArgumentException("Raw snapshot has another chunk position");
-        raw.put(ChunkPos.toLong(cx, cz), snapshot);
+        if (rememberNative) raw.put(ChunkPos.toLong(cx, cz), snapshot);
     }
 
     /** Every caller gets independently cloned structure pieces, never a mutable cached start. */
@@ -230,6 +239,8 @@ public final class GenerationRawSource {
     private final class RawRegion extends ChunkRegion {
         RawRegion(List<Chunk> chunks, ChunkStatus status, int placementRadius) { super(GenerationRawSource.this.world, chunks, status, placementRadius); }
 
+        @Override public int getBottomY() { return height.getBottomY(); }
+        @Override public int getHeight() { return height.getHeight(); }
         @Override public boolean needsBlending(ChunkPos pos, int radius) { return false; }
 
         @Override public RegistryEntry<Biome> getGeneratorStoredBiome(int x, int y, int z) {

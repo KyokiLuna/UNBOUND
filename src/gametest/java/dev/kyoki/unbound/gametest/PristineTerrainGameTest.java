@@ -27,7 +27,13 @@ import net.minecraft.util.math.ChunkPos;
 import net.minecraft.util.math.Direction;
 import net.minecraft.world.LightType;
 
-/** A real pristine terrain record is elided, regenerated beside saved edits, then edited and reopened in another JVM. */
+/**
+ * A real nonvoid terrain record is elided, regenerated beside saved edits, then edited and reopened in another JVM.
+ * The test-only profile copies vanilla's complete overworld noise router and surface rules, through the registered
+ * logical generator and atlas. Its fixed biome has no features/carvers/spawns; aquifers, veins and mob population
+ * are disabled, and the fluid is AIR below sea level -64. This proves the strict no-pending-work subset. Default
+ * overworld aquifer chunks remain uncertain and persist when the production source guard rejects them.
+ */
 public final class PristineTerrainGameTest implements FabricGameTest {
     private static final int[][] CANDIDATES = {{31, 37}, {127, 193}, {-233, 389}, {509, -613},
             {-787, -887}, {1049, 1153}, {-1409, 1543}, {1789, -1867}};
@@ -78,6 +84,8 @@ public final class PristineTerrainGameTest implements FabricGameTest {
                     return false;
                 }
                 target[0] = chunk.getPos();
+                long solidSections = java.util.Arrays.stream(chunk.getSectionArray()).filter(section -> !section.isEmpty()).count();
+                context.assertTrue(solidSections >= 4, "safe ordinary terrain fixture must contain real nonvoid generated terrain in at least four sections");
                 dev.kyoki.unbound.Unbound.LOGGER.info("P4.7 ordinary terrain fixture selected actual pristine baseline {} ({}/8)", target[0], attempt[0]);
                 return true;
             });

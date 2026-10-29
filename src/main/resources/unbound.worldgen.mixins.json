@@ -3,6 +3,6 @@
   "minVersion": "0.8",
   "package": "dev.kyoki.unbound.worldgen.mixin",
   "compatibilityLevel": "JAVA_17",
-  "mixins": ["NoiseExecutorMixin", "NoiseSamplerMixin", "DoublePerlinSamplerMixin", "ChunkRandomMixin", "CheckedSplitterMixin", "XoroshiroSplitterMixin", "RandomSpreadMixin", "StructurePlacementAccessor", "StructureFrequencyMixin", "ChunkRegionRandomMixin", "AquiferSeedMixin", "BiomeAccessMixin"],
+  "mixins": ["NoiseExecutorMixin", "NoiseSamplerMixin", "DoublePerlinSamplerMixin", "ChunkRandomMixin", "CheckedSplitterMixin", "XoroshiroSplitterMixin", "RandomSpreadMixin", "StructurePlacementAccessor", "StructureFrequencyMixin", "ChunkRegionRandomMixin", "AquiferSeedMixin", "BiomeAccessMixin", "StrongholdPlacementMixin", "StrongholdLocateMixin", "PositionHashMixin"],
   "injectors": { "defaultRequire": 1 }
 }

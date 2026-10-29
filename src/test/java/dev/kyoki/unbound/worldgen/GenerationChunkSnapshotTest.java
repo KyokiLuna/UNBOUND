@@ -1,0 +1,110 @@
+package dev.kyoki.unbound.worldgen;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import com.mojang.serialization.Lifecycle;
+import java.util.List;
+import net.minecraft.block.Blocks;
+import net.minecraft.block.entity.ChestBlockEntity;
+import net.minecraft.item.ItemStack;
+import net.minecraft.item.Items;
+import net.minecraft.nbt.NbtCompound;
+import net.minecraft.registry.DynamicRegistryManager;
+import net.minecraft.registry.Registry;
+import net.minecraft.registry.RegistryKeys;
+import net.minecraft.registry.SimpleRegistry;
+import net.minecraft.structure.DesertTempleGenerator;
+import net.minecraft.structure.StructureContext;
+import net.minecraft.structure.StructurePiecesList;
+import net.minecraft.structure.StructureStart;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.ChunkPos;
+import net.minecraft.util.math.random.Random;
+import net.minecraft.world.HeightLimitView;
+import net.minecraft.world.Heightmap;
+import net.minecraft.world.biome.Biome;
+import net.minecraft.world.biome.BiomeKeys;
+import net.minecraft.world.chunk.ChunkStatus;
+import net.minecraft.world.chunk.ProtoChunk;
+import net.minecraft.world.chunk.UpgradeData;
+import net.minecraft.world.gen.GenerationStep;
+import net.minecraft.world.gen.structure.StructureKeys;
+import net.minecraft.world.tick.OrderedTick;
+import org.junit.jupiter.api.Test;
+
+class GenerationChunkSnapshotTest {
+    private static Registry<Biome> biomes() {
+        var lookup = WorldgenSampling.registries().getWrapperOrThrow(RegistryKeys.BIOME);
+        var registry = new SimpleRegistry<Biome>(RegistryKeys.BIOME, Lifecycle.stable());
+        Registry.register(registry, BiomeKeys.PLAINS, lookup.getOrThrow(BiomeKeys.PLAINS).value());
+        Registry.register(registry, BiomeKeys.DESERT, lookup.getOrThrow(BiomeKeys.DESERT).value());
+        return registry;
+    }
+
+    @Test void separateFeatureOwnersCannotMutateEachOtherOrTheCarversSnapshot() {
+        Registry<Biome> biomes = biomes();
+        var source = new ProtoChunk(new ChunkPos(2, -3), UpgradeData.NO_UPGRADE_DATA, HeightLimitView.create(-64, 384), biomes, null);
+        source.setStatus(ChunkStatus.CARVERS);
+        BlockPos pos = source.getPos().getBlockPos(2, 70, 3);
+        source.setBlockState(pos, Blocks.STONE.getDefaultState(), false);
+        var biomeData = source.getSection(source.getSectionIndex(70)).getBiomeContainer();
+        @SuppressWarnings("unchecked") var mutableBiomes = (net.minecraft.world.chunk.PalettedContainer<net.minecraft.registry.entry.RegistryEntry<Biome>>) biomeData;
+        mutableBiomes.swapUnsafe(1, 1, 1, biomes.entryOf(BiomeKeys.DESERT));
+        source.markBlockForPostProcessing(pos);
+        source.getBlockTickScheduler().scheduleTick(new OrderedTick<>(Blocks.STONE, pos, 10, 3));
+        source.getOrCreateCarvingMask(GenerationStep.Carver.AIR).set(2, 70, 3);
+        var mob = new NbtCompound(); mob.putString("id", "minecraft:armor_stand"); mob.putString("CustomName", "generated"); source.addEntity(mob);
+        var context = new StructureContext(null, DynamicRegistryManager.EMPTY, null);
+        var snapshot = GenerationChunkSnapshot.capture(source, biomes, context);
+        source.setBlockState(pos, Blocks.GOLD_BLOCK.getDefaultState(), false);
+        mutableBiomes.swapUnsafe(1, 1, 1, biomes.entryOf(BiomeKeys.PLAINS));
+        mob.putString("CustomName", "mutated source");
+        ProtoChunk first = snapshot.instantiate(), second = snapshot.instantiate();
+        assertTrue(first.getBlockState(pos).isOf(Blocks.STONE));
+        assertEquals(BiomeKeys.DESERT, first.getSection(first.getSectionIndex(70)).getBiome(1, 1, 1).getKey().orElseThrow());
+        assertEquals(1, first.getBlockTickScheduler().getTickCount());
+        assertEquals("generated", first.getEntities().get(0).getString("CustomName"));
+        assertTrue(first.getCarvingMask(GenerationStep.Carver.AIR).get(2, 70, 3));
+        assertArrayEquals(source.getHeightmap(Heightmap.Type.WORLD_SURFACE_WG).asLongArray(), second.getHeightmap(Heightmap.Type.WORLD_SURFACE_WG).asLongArray());
+        first.setBlockState(pos, Blocks.DIAMOND_BLOCK.getDefaultState(), false);
+        first.getEntities().get(0).putString("CustomName", "mutated owner");
+        first.getPostProcessingLists()[first.getSectionIndex(70)].clear();
+        @SuppressWarnings("unchecked") var ownerBiomes = (net.minecraft.world.chunk.PalettedContainer<net.minecraft.registry.entry.RegistryEntry<Biome>>) first.getSection(first.getSectionIndex(70)).getBiomeContainer();
+        ownerBiomes.swapUnsafe(1, 1, 1, biomes.entryOf(BiomeKeys.PLAINS));
+        first.getBlockTickScheduler().scheduleTick(new OrderedTick<>(Blocks.GOLD_BLOCK, pos.add(1, 0, 0), 20, 4));
+        first.getOrCreateCarvingMask(GenerationStep.Carver.AIR).set(4, 70, 4);
+        assertTrue(second.getBlockState(pos).isOf(Blocks.STONE));
+        assertEquals("generated", second.getEntities().get(0).getString("CustomName"));
+        assertEquals(1, second.getPostProcessingLists()[second.getSectionIndex(70)].size());
+        assertEquals(1, second.getBlockTickScheduler().getTickCount());
+        assertEquals(BiomeKeys.DESERT, second.getSection(second.getSectionIndex(70)).getBiome(1, 1, 1).getKey().orElseThrow());
+        assertFalse(second.getCarvingMask(GenerationStep.Carver.AIR).get(4, 70, 4));
+        assertTrue(snapshot.instantiate().getBlockState(pos).isOf(Blocks.STONE));
+    }
+
+    @Test void liveAndPendingBlockEntitiesAndStructurePiecesAreDeepCopies() {
+        Registry<Biome> biomes = biomes();
+        var source = new ProtoChunk(new ChunkPos(0, 0), UpgradeData.NO_UPGRADE_DATA, HeightLimitView.create(-64, 384), biomes, null);
+        source.setStatus(ChunkStatus.CARVERS);
+        BlockPos pos = new BlockPos(3, 70, 5);
+        source.setBlockState(pos, Blocks.CHEST.getDefaultState(), false);
+        var chest = new ChestBlockEntity(pos, Blocks.CHEST.getDefaultState());
+        chest.setStack(0, new ItemStack(Items.DIAMOND, 7)); source.setBlockEntity(chest);
+        var pending = new NbtCompound(); pending.putString("id", "DUMMY"); pending.putInt("x", 4); pending.putInt("y", 70); pending.putInt("z", 5); source.addPendingBlockEntityNbt(pending);
+        var structure = WorldgenSampling.registries().getWrapperOrThrow(RegistryKeys.STRUCTURE).getOrThrow(StructureKeys.DESERT_PYRAMID).value();
+        var piece = new DesertTempleGenerator(Random.create(1), 0, 0);
+        source.setStructureStart(structure, new StructureStart(structure, source.getPos(), 2, new StructurePiecesList(List.of(piece))));
+        source.addStructureReference(structure, new ChunkPos(2, 3).toLong());
+        var snapshot = GenerationChunkSnapshot.capture(source, biomes, new StructureContext(null, DynamicRegistryManager.EMPTY, null));
+        var first = snapshot.instantiate(); var second = snapshot.instantiate();
+        ((ChestBlockEntity) first.getBlockEntity(pos)).setStack(0, ItemStack.EMPTY);
+        first.getBlockEntityNbts().get(new BlockPos(4, 70, 5)).putString("custom", "changed");
+        first.getStructureStart(structure).getChildren().get(0).translate(100, 0, 0);
+        first.getStructureReferences(structure).clear();
+        assertEquals(7, ((ChestBlockEntity) second.getBlockEntity(pos)).getStack(0).getCount());
+        assertFalse(second.getBlockEntityNbts().get(new BlockPos(4, 70, 5)).contains("custom"));
+        assertEquals(piece.getBoundingBox().getMinX(), second.getStructureStart(structure).getChildren().get(0).getBoundingBox().getMinX());
+        assertEquals(1, second.getStructureReferences(structure).size());
+        assertEquals(7, chest.getStack(0).getCount());
+    }
+}

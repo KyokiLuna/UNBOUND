@@ -1,0 +1,158 @@
+package dev.kyoki.unbound.worldgen;
+
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import net.minecraft.block.entity.BlockEntity;
+import net.minecraft.nbt.NbtCompound;
+import net.minecraft.nbt.NbtList;
+import net.minecraft.registry.Registries;
+import net.minecraft.registry.Registry;
+import net.minecraft.registry.entry.RegistryEntry;
+import net.minecraft.structure.StructureContext;
+import net.minecraft.structure.StructurePiecesList;
+import net.minecraft.structure.StructureStart;
+import net.minecraft.util.Identifier;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.ChunkPos;
+import net.minecraft.world.HeightLimitView;
+import net.minecraft.world.Heightmap;
+import net.minecraft.world.biome.Biome;
+import net.minecraft.world.chunk.ChunkSection;
+import net.minecraft.world.chunk.ChunkStatus;
+import net.minecraft.world.chunk.PalettedContainer;
+import net.minecraft.world.chunk.ProtoChunk;
+import net.minecraft.world.chunk.ReadableContainer;
+import net.minecraft.world.chunk.UpgradeData;
+import net.minecraft.world.gen.GenerationStep;
+import net.minecraft.world.gen.carver.CarvingMask;
+import net.minecraft.world.gen.structure.Structure;
+import net.minecraft.world.tick.SimpleTickScheduler;
+
+/**
+ * Immutable CARVERS input for an isolated configured-feature owner. Unlike ChunkSerializer.deserialize,
+ * constructing a private ProtoChunk publishes no POI or lighting state into the real world.
+ * Copies follow ProtoChunk:59-66, ChunkSection:32-35, SimpleTickScheduler:63-66 and StructurePiecesList:58-78.
+ */
+public final class GenerationChunkSnapshot {
+    private final ChunkPos pos;
+    private final HeightLimitView height;
+    private final Registry<Biome> biomes;
+    private final StructureContext structures;
+    private final ChunkSection[] sections;
+    private final Map<Heightmap.Type, long[]> heightmaps = new EnumMap<>(Heightmap.Type.class);
+    private final Map<GenerationStep.Carver, long[]> masks = new EnumMap<>(GenerationStep.Carver.class);
+    private final Map<Structure, Start> starts = new HashMap<>();
+    private final Map<Structure, long[]> references = new HashMap<>();
+    private final List<BlockEntityState> blockEntities = new ArrayList<>();
+    private final List<NbtCompound> entities = new ArrayList<>();
+    private final short[][] postprocessing;
+    private final NbtList blockTicks, fluidTicks;
+    private final NbtCompound upgrade;
+    private final long inhabitedTime;
+    private final boolean needsSaving;
+
+    private record BlockEntityState(BlockPos pos, NbtCompound nbt, boolean live) { }
+    private record Start(ChunkPos pos, int references, NbtList children, boolean valid) { }
+
+    private GenerationChunkSnapshot(ProtoChunk source, Registry<Biome> biomes, StructureContext structures) {
+        if (source.getStatus() != ChunkStatus.CARVERS || source.isLightOn() || source.getBlendingData() != null || source.hasBelowZeroRetrogen())
+            throw new IllegalArgumentException("Feature snapshots require an unlit, fresh CARVERS chunk");
+        this.pos = source.getPos();
+        this.height = HeightLimitView.create(source.getBottomY(), source.getHeight());
+        this.biomes = biomes;
+        this.structures = structures;
+        this.sections = copySections(source.getSectionArray());
+        this.upgrade = source.getUpgradeData().toNbt().copy();
+        this.inhabitedTime = source.getInhabitedTime();
+        this.needsSaving = source.needsSaving();
+        for (var entry : source.getHeightmaps()) heightmaps.put(entry.getKey(), entry.getValue().asLongArray().clone());
+        for (GenerationStep.Carver step : GenerationStep.Carver.values()) {
+            CarvingMask mask = source.getCarvingMask(step);
+            if (mask != null) masks.put(step, mask.getMask());
+        }
+        source.getStructureStarts().forEach((structure, start) -> {
+            var children = new StructurePiecesList(start.getChildren());
+            starts.put(structure, new Start(start.getPos(), start.getReferences(), (NbtList) children.toNbt(structures), start.hasChildren()));
+        });
+        source.getStructureReferences().forEach((structure, refs) -> references.put(structure, refs.toLongArray()));
+        for (BlockPos p : source.getBlockEntityPositions()) {
+            NbtCompound nbt = source.getPackedBlockEntityNbt(p);
+            if (nbt == null) throw new IllegalStateException("Block entity has no serializable state at " + p);
+            blockEntities.add(new BlockEntityState(p.toImmutable(), nbt.copy(), source.getBlockEntity(p) != null));
+        }
+        for (NbtCompound entity : source.getEntities()) entities.add(entity.copy());
+        this.postprocessing = new short[source.getPostProcessingLists().length][];
+        for (int i = 0; i < postprocessing.length; i++) {
+            var list = source.getPostProcessingLists()[i];
+            if (list != null) postprocessing[i] = list.toShortArray();
+        }
+        var ticks = source.getTickSchedulers();
+        this.blockTicks = ((NbtList) ticks.blocks().toNbt(0, block -> Registries.BLOCK.getId(block).toString())).copy();
+        this.fluidTicks = ((NbtList) ticks.fluids().toNbt(0, fluid -> Registries.FLUID.getId(fluid).toString())).copy();
+    }
+
+    /** Capture must run at the CARVERS barrier, before any feature owner can write into source. */
+    public static GenerationChunkSnapshot capture(ProtoChunk source, Registry<Biome> biomes, StructureContext structures) {
+        return new GenerationChunkSnapshot(source, biomes, structures);
+    }
+
+    public ChunkPos pos() { return pos; }
+
+    /** Every caller gets independent sections, palettes, BEs, queues, masks, references and structure pieces. */
+    public ProtoChunk instantiate() {
+        var blocks = SimpleTickScheduler.tick(blockTicks.copy(), id -> Registries.BLOCK.getOrEmpty(new Identifier(id)), pos);
+        var fluids = SimpleTickScheduler.tick(fluidTicks.copy(), id -> Registries.FLUID.getOrEmpty(new Identifier(id)), pos);
+        if (blocks.getTickCount() != blockTicks.size() || fluids.getTickCount() != fluidTicks.size())
+            throw new IllegalStateException("A configured tick could not be cloned without loss");
+        var chunk = new ProtoChunk(pos, new UpgradeData(upgrade.copy(), height), copySections(sections), blocks, fluids, height, biomes, null);
+        chunk.setStatus(ChunkStatus.CARVERS);
+        chunk.setInhabitedTime(inhabitedTime);
+        heightmaps.forEach((type, data) -> chunk.setHeightmap(type, data.clone()));
+        masks.forEach((step, data) -> chunk.setCarvingMask(step, new CarvingMask(data.clone(), height.getBottomY())));
+        starts.forEach((structure, start) -> {
+            if (!start.valid()) { chunk.setStructureStart(structure, StructureStart.DEFAULT); return; }
+            StructurePiecesList children = StructurePiecesList.fromNbt(start.children().copy(), structures);
+            if (children.pieces().size() != start.children().size())
+                throw new IllegalStateException("A configured structure piece could not be cloned without loss");
+            chunk.setStructureStart(structure, new StructureStart(structure, start.pos(), start.references(), children));
+        });
+        Map<Structure, it.unimi.dsi.fastutil.longs.LongSet> copiedReferences = new HashMap<>();
+        references.forEach((structure, refs) -> copiedReferences.put(structure, new LongOpenHashSet(refs)));
+        chunk.setStructureReferences(copiedReferences);
+        for (BlockEntityState state : blockEntities) {
+            NbtCompound nbt = state.nbt().copy();
+            if (state.live()) {
+                BlockEntity entity = BlockEntity.createFromNbt(state.pos(), chunk.getBlockState(state.pos()), nbt);
+                if (entity == null) throw new IllegalStateException("A configured block entity could not be cloned at " + state.pos());
+                chunk.setBlockEntity(entity);
+            } else chunk.addPendingBlockEntityNbt(nbt);
+        }
+        for (NbtCompound entity : entities) chunk.addEntity(entity.copy());
+        for (int i = 0; i < postprocessing.length; i++) {
+            if (postprocessing[i] == null) continue;
+            // Preserve the distinction between a present empty queue and an absent queue as well as its order.
+            var list = net.minecraft.world.chunk.Chunk.getList(chunk.getPostProcessingLists(), i);
+            for (short value : postprocessing[i]) list.add(value);
+        }
+        chunk.setNeedsSaving(needsSaving);
+        return chunk;
+    }
+
+    private static ChunkSection[] copySections(ChunkSection[] source) {
+        ChunkSection[] copy = new ChunkSection[source.length];
+        for (int i = 0; i < source.length; i++) copy[i] = new ChunkSection(source[i].getBlockStateContainer().copy(), copyBiomes(source[i].getBiomeContainer()));
+        return copy;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static ReadableContainer<RegistryEntry<Biome>> copyBiomes(ReadableContainer<RegistryEntry<Biome>> source) {
+        if (source instanceof PalettedContainer<?> palette) return ((PalettedContainer<RegistryEntry<Biome>>) palette).copy();
+        var copy = source.slice();
+        for (int x = 0; x < 4; x++) for (int y = 0; y < 4; y++) for (int z = 0; z < 4; z++) copy.swapUnsafe(x, y, z, source.get(x, y, z));
+        return copy;
+    }
+}

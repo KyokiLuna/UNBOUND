@@ -23,4 +23,14 @@ class StratumTest {
         assertEquals(new Stratum.PhysicalBand(0, 256), Stratum.VANILLA.physicalBand(BigInteger.ZERO, 0, 256).orElseThrow());
         assertThrows(IllegalArgumentException.class, () -> Stratum.VANILLA.physicalBand(BigInteger.ZERO, 1, 0));
     }
+
+    @Test void touchingHalfOpenBandsAreVoidAndAContentBandCanLiveAtHugeLogicalY() {
+        assertTrue(Stratum.VANILLA.physicalBand(BigInteger.ZERO, 320, 336).isEmpty());
+        assertTrue(Stratum.VANILLA.physicalBand(BigInteger.ZERO, -80, -64).isEmpty());
+        assertTrue(Stratum.VANILLA.physicalBand(BigInteger.TWO, -2032, 2032).isEmpty());
+        assertTrue(Stratum.VANILLA.physicalBand(BigInteger.TWO.negate(), -2032, 2032).isEmpty());
+        BigInteger sector = BigInteger.TEN.pow(100), origin = sector.multiply(BigInteger.valueOf(FrameConstants.Y_SECTOR_BLOCKS));
+        var distantContent = new Stratum.Band(origin.subtract(BigInteger.valueOf(4)), origin.add(BigInteger.valueOf(12)));
+        assertEquals(new Stratum.PhysicalBand(-4, 8), distantContent.physicalBand(sector, -8, 8).orElseThrow());
+    }
 }

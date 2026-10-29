@@ -2,12 +2,12 @@ package dev.kyoki.unbound.worldgen;
 
 import com.mojang.datafixers.util.Pair;
 import dev.kyoki.unbound.frame.FrameState;
-import dev.kyoki.unbound.spatial.FrameConstants;
+import dev.kyoki.unbound.spatial.GenerationChunkGeometry;
 import dev.kyoki.unbound.spatial.LogicalChunkKey;
 import dev.kyoki.unbound.spatial.LogicalStrongholdRings;
 import dev.kyoki.unbound.spatial.PhysicalChunkPosition;
 import dev.kyoki.unbound.spatial.SpaceId;
-import java.math.BigInteger;
+import dev.kyoki.unbound.spatial.Stratum;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.IdentityHashMap;
@@ -37,7 +37,6 @@ import net.minecraft.world.gen.structure.Structure;
  * ChunkGenerator.java:195-212,235-255 (locate and reference checks), decompiled Yarn 1.20.1+build.10.
  */
 public final class LogicalStrongholds {
-    private static final BigInteger CHUNKS_PER_SECTOR = BigInteger.valueOf(FrameConstants.SECTOR_CHUNKS);
     private static final Map<LogicalChunkGenerator, Map<ConcentricRingsStructurePlacement, LogicalStrongholds>> CACHE = new WeakHashMap<>();
     private final SpaceId space;
     private final List<VanillaCandidate> vanilla;
@@ -95,7 +94,7 @@ public final class LogicalStrongholds {
         var result = new ArrayList<ChunkPos>();
         for (var logical : adapter.query(context, placement, adapter.logical(context, physicalChunkX, physicalChunkZ), radius)) {
             try {
-                var physical = context.frame().origin().physicalChunk(new LogicalChunkKey(context.frame().space(), logical.x(), logical.z()));
+                var physical = GenerationChunkGeometry.physical(context.frame().origin(), adapter.space, logical);
                 result.add(new ChunkPos(physical.x(), physical.z()));
             } catch (IllegalArgumentException outsidePhysicalWindow) {
                 // A vanilla BlockPos cannot describe a candidate outside this frame; subsequent frames can query the same exact key.
@@ -106,14 +105,12 @@ public final class LogicalStrongholds {
 
     private List<LogicalChunkKey> query(GenerationContext context, ConcentricRingsStructurePlacement placement, LogicalChunkKey center, int radius) {
         if (radius < 0) throw new IllegalArgumentException("Negative query radius");
-        BigInteger reach = BigInteger.valueOf(radius), rawReach = reach.add(BigInteger.valueOf(8));
         var result = new LinkedHashSet<LogicalChunkKey>();
         for (VanillaCandidate candidate : vanilla) {
             // Vanilla's 112-block biome search moves the selected chunk by at most seven chunks on either horizontal axis.
-            if (BigInteger.valueOf(candidate.chunk().x).subtract(center.x()).abs().compareTo(rawReach) > 0
-                    || BigInteger.valueOf(candidate.chunk().z).subtract(center.z()).abs().compareTo(rawReach) > 0) continue;
+            if (!GenerationChunkGeometry.withinSquare(GenerationChunkGeometry.atOrigin(space, candidate.chunk().x, candidate.chunk().z), center, radius, 8)) continue;
             LogicalChunkKey actual = adjusted.computeIfAbsent(candidate, c -> adjust(context, placement, c));
-            if (actual.x().subtract(center.x()).abs().compareTo(reach) <= 0 && actual.z().subtract(center.z()).abs().compareTo(reach) <= 0)
+            if (GenerationChunkGeometry.withinSquare(actual, center, radius, 0))
                 result.add(actual);
         }
         if (placement.getCount() == 128) result.addAll(outer.query(center, radius));
@@ -128,21 +125,17 @@ public final class LogicalStrongholds {
                 ChunkSectionPos.getOffsetPos(candidate.chunk().x, 8), 0, ChunkSectionPos.getOffsetPos(candidate.chunk().z, 8),
                 112, placement.getPreferredBiomes()::contains, Random.create(candidate.biomeSeed()), noise.getMultiNoiseSampler()));
         ChunkPos chunk = found == null ? candidate.chunk() : new ChunkPos(found.getFirst());
-        return new LogicalChunkKey(space, BigInteger.valueOf(chunk.x), BigInteger.valueOf(chunk.z));
+        return GenerationChunkGeometry.atOrigin(space, chunk.x, chunk.z);
     }
 
     private LogicalChunkKey logical(GenerationContext context, int chunkX, int chunkZ) {
-        return new LogicalChunkKey(space,
-                context.frame().origin().sectorX().multiply(CHUNKS_PER_SECTOR).add(BigInteger.valueOf(chunkX)),
-                context.frame().origin().sectorZ().multiply(CHUNKS_PER_SECTOR).add(BigInteger.valueOf(chunkZ)));
+        return GenerationChunkGeometry.logical(context.frame().origin(), space, chunkX, chunkZ);
     }
 
     /** Vanilla's locate checks, applied to progressively larger finite local windows until the nearest hit is proved. */
     public static Pair<BlockPos, RegistryEntry<Structure>> locate(GenerationContext context, Set<RegistryEntry<Structure>> structures,
             ServerWorld world, StructureAccessor accessor, BlockPos center, boolean skipReferenced, ConcentricRingsStructurePlacement placement) {
-        BigInteger verticalOffset = context.frame().ySector().multiply(BigInteger.valueOf(FrameConstants.Y_SECTOR_BLOCKS));
-        if (verticalOffset.add(BigInteger.valueOf(world.getBottomY())).compareTo(BigInteger.valueOf(320)) >= 0
-                || verticalOffset.add(BigInteger.valueOf(world.getTopY())).compareTo(BigInteger.valueOf(-64)) <= 0) return null;
+        if (Stratum.VANILLA.physicalBand(context.frame().ySector(), world.getBottomY(), world.getTopY()).isEmpty()) return null;
         int cx = ChunkSectionPos.getSectionCoord(center.getX()), cz = ChunkSectionPos.getSectionCoord(center.getZ());
         int maximum = PhysicalChunkPosition.LIMIT + Math.max(Math.abs(cx), Math.abs(cz));
         var inspected = new LinkedHashSet<ChunkPos>();

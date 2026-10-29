@@ -1,0 +1,7 @@
+{
+  "type": "minecraft:desert_pyramid",
+  "biomes": ["unbound:geometry_fixture"],
+  "step": "surface_structures",
+  "spawn_overrides": {},
+  "terrain_adaptation": "none"
+}

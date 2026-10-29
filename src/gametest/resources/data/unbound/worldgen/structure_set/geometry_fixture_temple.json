@@ -1,0 +1,9 @@
+{
+  "structures": [{"structure": "unbound:geometry_fixture_temple", "weight": 1}],
+  "placement": {
+    "type": "minecraft:random_spread",
+    "spacing": 32,
+    "separation": 31,
+    "salt": 14357617
+  }
+}

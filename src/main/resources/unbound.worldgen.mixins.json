@@ -15,6 +15,7 @@
     "StructureFrequencyMixin",
     "StructureRegionQueryMixin",
     "MonumentChildrenAccessor",
+    "GenerationPieceBoundsAccessor",
     "GenerationDeserializeMixin",
     "ChunkRegionRandomMixin",
     "AquiferSeedMixin",

@@ -2,15 +2,18 @@ package dev.kyoki.unbound.worldgen;
 
 import dev.kyoki.unbound.state.PositionShifter;
 import dev.kyoki.unbound.worldgen.mixin.MonumentChildrenAccessor;
+import dev.kyoki.unbound.worldgen.mixin.GenerationPieceBoundsAccessor;
 import java.util.List;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtList;
+import net.minecraft.nbt.NbtOps;
 import net.minecraft.structure.OceanMonumentGenerator;
 import net.minecraft.structure.StructureContext;
 import net.minecraft.structure.StructurePiece;
 import net.minecraft.structure.StructurePiecesList;
 import net.minecraft.structure.StructureStart;
 import net.minecraft.util.math.ChunkPos;
+import net.minecraft.util.math.BlockBox;
 import net.minecraft.world.gen.structure.OceanMonumentStructure;
 import net.minecraft.world.gen.structure.Structure;
 
@@ -22,6 +25,7 @@ public final class GenerationStructureClone {
             StructureContext registries, GenerationContext captured) {
         StructurePiecesList decoded = StructurePiecesList.fromNbt(serialized.copy(), registries);
         if (decoded.pieces().size() != serialized.size()) throw new IllegalStateException("Structure clone lost configured pieces");
+        restoreBounds(serialized, decoded);
         if (structure instanceof OceanMonumentStructure && !decoded.isEmpty()) {
             GenerationContext context = captured == null ? GenerationContext.current() : captured;
             if (context == null) throw new IllegalStateException("Monument reconstruction requires a captured logical generation context");
@@ -31,8 +35,23 @@ public final class GenerationStructureClone {
             decoded = context.call(() -> OceanMonumentStructure.modifyPiecesOnRead(start, context.worldSeed(), input));
             alignMonumentY(serialized, decoded);
         }
-        if (!decoded.toNbt(registries).equals(serialized)) throw new IllegalStateException("Structure clone changed serialized piece state");
+        NbtList written = (NbtList)decoded.toNbt(registries);
+        if (!written.equals(serialized)) throw new IllegalStateException(mismatch(structure, start, serialized, written));
         return decoded;
+    }
+
+    private static String mismatch(Structure structure, ChunkPos start, NbtList expected, NbtList actual) {
+        for (int i = 0; i < Math.min(expected.size(), actual.size()); i++) {
+            NbtCompound before = expected.getCompound(i), after = actual.getCompound(i);
+            if (before.equals(after)) continue;
+            var keys = new java.util.TreeSet<>(before.getKeys()); keys.addAll(after.getKeys());
+            var changed = new java.util.ArrayList<String>();
+            for (String key : keys) if (!java.util.Objects.equals(before.get(key), after.get(key)))
+                changed.add(key + "=" + before.get(key) + " -> " + after.get(key));
+            return "Structure clone changed serialized piece state: structure=" + structure.getClass().getSimpleName()
+                    + " start=" + start + " piece=" + i + "/" + before.getString("id") + " fields=" + changed;
+        }
+        return "Structure clone changed serialized piece state: start=" + start + " count=" + expected.size() + " -> " + actual.size();
     }
 
     public static StructureStart copy(StructureStart start, StructureContext registries,
@@ -63,9 +82,26 @@ public final class GenerationStructureClone {
     /** Used only by the captured logical ChunkSerializer hook; ordinary saved worlds keep vanilla decoding. */
     public static StructureStart read(StructureContext registries, NbtCompound nbt, long seed) {
         StructureStart result = StructureStart.fromNbt(registries, nbt, seed);
-        if (GenerationContext.current() != null && result != null && result.getStructure() instanceof OceanMonumentStructure)
-            alignMonumentY(nbt.getList("Children", net.minecraft.nbt.NbtElement.COMPOUND_TYPE), new StructurePiecesList(result.getChildren()));
+        if (GenerationContext.current() != null && result != null && result.hasChildren()) {
+            NbtList serialized = nbt.getList("Children", net.minecraft.nbt.NbtElement.COMPOUND_TYPE);
+            StructurePiecesList pieces = new StructurePiecesList(result.getChildren());
+            if (result.getStructure() instanceof OceanMonumentStructure) alignMonumentY(serialized, pieces);
+            restoreBounds(serialized, pieces);
+        }
         return result;
+    }
+
+    private static void restoreBounds(NbtList serialized, StructurePiecesList decoded) {
+        if (serialized.size() != decoded.pieces().size()) throw new IllegalStateException("Structure clone lost configured pieces");
+        for (int i = 0; i < serialized.size(); i++) {
+            // StructurePoolBasedGenerator:249-257 expands a template's reservation box before storing
+            // the piece. PoolStructurePiece:60 and SimpleStructurePiece:61 instead recompute template
+            // bounds while reading. Preserve the complete saved box, alongside all decoded fields.
+            BlockBox saved = BlockBox.CODEC.parse(NbtOps.INSTANCE, serialized.getCompound(i).get("BB"))
+                    .result().orElseThrow(() -> new IllegalStateException("Structure piece has no complete serialized bounds"));
+            StructurePiece piece = decoded.pieces().get(i);
+            if (!saved.equals(piece.getBoundingBox())) ((GenerationPieceBoundsAccessor) piece).unbound$setBoundingBox(saved);
+        }
     }
 
     private static void alignMonumentY(NbtList serialized, StructurePiecesList rebuilt) {

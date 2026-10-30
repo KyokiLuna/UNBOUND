@@ -48,7 +48,7 @@ Update this file with evidence pointers, not prose. Run `python3 scripts/gate.py
 
 ## Next action
 
-Complete bounded outer-stronghold biome adjustment (2 native regressions red; inner 128 goldens pass), then rerun the full Phase 4 gate. Ordering/source fixes pass focused suites.
+Bounded outer-stronghold biome adjustment is fixed (15 native/pure cases PASS), including independent huge-coordinate charts; run the full Phase 4 gate against committed sources.
 
 ## Phase 4 evidence
 
@@ -66,7 +66,7 @@ Complete bounded outer-stronghold biome adjustment (2 native regressions red; in
 | P4.3 | Kernel PASS: 10,000 distinct boundaries, 628 corners, zero field/height disagreement; live overlap rerun pending |
 | P4.4 | Focused PASS: 50,000 samples/population, near p=0.41927265, far p=0.81900966 |
 | P4.5 | Focused PASS (5m10s): exact village optimization retains all fixed counts; `build/gates/phase4-structure-optimized-xml/` |
-| P4.6 | Inner goldens/pure lazy rings/STARTS pass; new native tests expose missing outer preferred-biome adjustment (correction in progress) |
+| P4.6 | Inner goldens, lazy rings, bounded native outer adjustment and exact charts PASS (15 cases); fresh STARTS PASS; full gate pending |
 | P4.7 | Void and safe-nonvoid two-JVM regeneration PASS; latest overlap trips structure-clone guard |
 | P4.8 | Full-run warmup trips structure-clone guard; no performance verdict |
 

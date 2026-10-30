@@ -43,8 +43,8 @@ class LogicalMagnitudeFuzzTest {
                     assertEquals(absolute.shiftRight(sizeBits), axis.sector().toBigIntegerExact());
                     assertEquals(absolute.and(mask).intValueExact(), axis.block());
                     assertEquals(0, fraction.compareTo(axis.fraction().toBigDecimalExact()));
-                    assertEquals(axis, LogicalAxis.ofBlock(axis.absoluteBlock().toBigIntegerExact(), axis.fraction().toBigDecimalExact()));
-                    assertEquals(axis, new LogicalAxis(axis.sector().toBigIntegerExact(), axis.block(), axis.fraction().toBigDecimalExact()));
+                    assertEquals(axis, LogicalAxis.ofBlock(axis.absoluteBlock(), axis.fraction()));
+                    assertEquals(axis, new LogicalAxis(axis.sector(), axis.block(), axis.fraction()));
                     // Adding and removing the same delta is an identity at any magnitude.
                     BigInteger delta = sample(random, exponent, -sign);
                     assertEquals(axis, axis.addBlocks(delta).addBlocks(delta.negate()));

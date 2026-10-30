@@ -121,7 +121,7 @@ logical positions across borders, preserving natural cliffs (`D21`); vertical be
 | P4.7 | `Stratum` interface; default void stratum; partial slabs preserve generated block/biome/light overlap; generating above/below the vanilla band at logical Y = ±10^6 yields no exceptions and no lighting artefacts; proven pristine void and safe nonvoid data elide while edits persist across JVMs | `gametest-passed genVerticalOverlap verticalStrataDefaultVoid pristineVoidElisionKeepsEdits pristineTerrainRegeneratesBesideEdits` |
 | P4.8 | Far generation cost ≤ 1.10× near generation cost (median of 200 chunks each) | `python3 scripts/gen_perf.py` |
 
-**Out of scope:** new biomes, new structures, content.
+**Out of scope:** new biomes, new structures, content. The historical default-void policy in P4.7 is superseded by Kyoki’s Phase 5 D2 terrain requirements; its accepted report remains historical evidence.
 
 ---
 
@@ -131,12 +131,12 @@ logical positions across borders, preserving natural cliffs (`D21`); vertical be
 
 | ID | Check | How / threshold |
 |---|---|---|
-| P5.1 | `/unbound tp <x> <y> <z>` accepts BigIntegers (to 10^100); player arrives at exactly that logical position; interrupted travel retains durable recovery | `gametest-passed bigTeleportExact logicalTravelRecoveryAtomic` |
+| P5.1 | `/unbound tp <x> <y> <z>` accepts exact scalable integers (finite magnitudes through 10^100 plus symbolic bit indices beyond Java limits); player arrives at exactly that logical position; interrupted travel retains durable recovery | `gametest-passed bigTeleportExact logicalTravelRecoveryAtomic` |
 | P5.2 | Logical position reaches the client HUD/F3 exactly (packet round trip, no `double`) | `junit-passed LogicalHudPacketTest` |
 | P5.3 | Spawn, respawn, beds, lodestones, compasses and maps store/resolve logical positions at 10^12 | `gametest-passed logicalAnchorsWrite logicalAnchorsFarAway` |
-| P5.4 | Portal scaling exact: Nether ↔ Overworld ×8/÷8 on BigIntegers round-trips for 100,000 random positions; native portals, dragon arena, gateways and generic entity transit work | `junit-passed PortalScalingTest` + `gametest-passed logicalPortalTravel logicalEndFightLifecycle logicalEndGateways entityTransitWrite entityTransitVerify` |
+| P5.4 | Portal scaling exact: Nether ↔ Overworld ×8/÷8 on exact scalable integers round-trips for 100,000 random positions; native portals, dragon arena, gateways and generic entity transit work | `junit-passed PortalScalingTest` + `gametest-passed logicalPortalTravel logicalEndFightLifecycle logicalEndGateways entityTransitWrite entityTransitVerify` |
 | P5.5 | Void policy: vanilla void kill disabled in UNBOUND dimensions; unstick works mid-fall; recall prompt offered after the configured fall time | `gametest-passed voidPolicy` |
-| P5.6 | Nether and End each pass the equivalents of P3.2, P4.1 and P2.6; native authored template entity geometry and generated self references remain frame-independent | `gametest-passed genEntityLogicalDimension genTemplateEntityFrameIndependent allDimensionsBaseline` |
+| P5.6 | Nether and End each pass the equivalents of P3.2, P4.1 and P2.6; native authored template entity geometry and generated self references remain frame-independent; D2 terrain extensions, bedrock removal and harmless End void work through FULL | `gametest-passed presetDefaultsDecode genSymbolicMagnitudeFull genEntityLogicalDimension genTemplateEntityFrameIndependent genDeepOverworldFull genUpperNetherFull genAmplifiedUpperFull genEndVerticalVoidFull endBreakableFountainLifecycle allDimensionsBaseline` |
 | P5.7 | Simulation catch-up on load: crops/furnaces/timers advance by elapsed time within tolerance after far-region unload and reload; native furnace and crop oracles agree | `gametest-passed furnaceCatchUpMatchesNative cropCatchUpMatchesNativeDistribution catchUpAfterReload` |
 | P5.H | **Human gate:** Kyoki plays a survival session across dimensions at large coordinates | `checks.py human-gate 5` |
 

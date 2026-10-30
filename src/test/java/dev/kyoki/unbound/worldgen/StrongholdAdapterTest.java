@@ -9,6 +9,7 @@ import java.util.stream.Stream;
 import com.mojang.serialization.Codec;
 import dev.kyoki.unbound.frame.FrameState;
 import dev.kyoki.unbound.spatial.FrameConstants;
+import dev.kyoki.unbound.spatial.ExactInteger;
 import dev.kyoki.unbound.spatial.GenerationChunkGeometry;
 import dev.kyoki.unbound.spatial.GridMath;
 import dev.kyoki.unbound.spatial.LogicalChunkKey;
@@ -111,6 +112,19 @@ class StrongholdAdapterTest {
         assertEquals(57 * 57, first.biomes().samples.get()); assertEquals(57 * 57, second.biomes().samples.get());
     }
 
+    @Test void nativeOuterPlacementRemainsLocalAtASymbolicDiagonalChart() {
+        ExactInteger ring=ExactInteger.pow2(ExactInteger.TEN.pow(100)).floorDivRem(192)[0];
+        Fixture first=fixture(ring,false),independent=fixture(ring,false);
+        var a=GenerationChunkGeometry.physical(first.context().frame().origin(),SPACE,first.preferred());
+        assertTrue(first.context().call(()->first.placement().shouldGenerate(null,a.x(),a.z())));
+        var translated=independent.context().generator().context(independent.context().frame().moved(BigInteger.ONE,BigInteger.ONE.negate(),BigInteger.ONE));
+        var b=GenerationChunkGeometry.physical(translated.frame().origin(),SPACE,independent.preferred());
+        assertEquals(List.of(new ChunkPos(a.x(),a.z())),LogicalStrongholds.candidates(first.context(),first.placement(),a.x(),a.z(),0));
+        assertEquals(List.of(new ChunkPos(b.x(),b.z())),LogicalStrongholds.candidates(translated,independent.placement(),b.x(),b.z(),0));
+        assertTrue(translated.call(()->independent.placement().shouldGenerate(null,b.x(),b.z())));
+        assertEquals(57*57,first.biomes().samples.get());assertEquals(57*57,independent.biomes().samples.get());
+    }
+
     private record Fixture(GenerationContext context, ConcentricRingsStructurePlacement placement,
                            LogicalChunkKey raw, LogicalChunkKey preferred, PreferredBiomeSource biomes) { }
 
@@ -119,8 +133,12 @@ class StrongholdAdapterTest {
     }
 
     private static Fixture fixture(BigInteger ring, boolean allPreferred) {
+        return fixture(ExactInteger.of(ring),allPreferred);
+    }
+
+    private static Fixture fixture(ExactInteger ring, boolean allPreferred) {
         var sampling = new WorldgenSampling(0x5710_8a11L);
-        var raw = new LogicalStrongholdRings(sampling.seed, SPACE, List.of()).candidate(ring, BigInteger.ZERO);
+        var raw = new LogicalStrongholdRings(sampling.seed, SPACE, List.of()).candidate(ring, ExactInteger.ZERO);
         var preferred = new LogicalChunkKey(SPACE, raw.x().add(BigInteger.valueOf(6)), raw.z().subtract(BigInteger.valueOf(3)));
         var x = GridMath.split(preferred.x(), FrameConstants.SECTOR_CHUNKS);
         var z = GridMath.split(preferred.z(), FrameConstants.SECTOR_CHUNKS);

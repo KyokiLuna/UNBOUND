@@ -39,7 +39,9 @@
       "dev.kyoki.unbound.gametest.AllDimensionsGameTest",
       "dev.kyoki.unbound.gametest.GameplayPortalGameTest",
       "dev.kyoki.unbound.gametest.GameplayAnchorGameTest",
-      "dev.kyoki.unbound.gametest.GameplayTravelRecoveryGameTest"
+      "dev.kyoki.unbound.gametest.GameplayTravelRecoveryGameTest",
+      "dev.kyoki.unbound.gametest.VerticalTerrainGameTest",
+      "dev.kyoki.unbound.gametest.PresetGameTest"
     ]
   },
   "depends": {

@@ -82,7 +82,7 @@ PHASES = {
         ("P5.3", "Spawn/respawn/lodestone/map anchors at 10^12", f"{C} gametest-passed logicalAnchorsWrite logicalAnchorsFarAway"),
         ("P5.4", "Portal scaling exact and native travel", f"{C} junit-passed PortalScalingTest && {C} gametest-passed logicalPortalTravel logicalEndFightLifecycle logicalEndGateways entityTransitWrite entityTransitVerify"),
         ("P5.5", "Void policy", f"{C} gametest-passed voidPolicy"),
-        ("P5.6", "All three dimensions meet earlier baselines", f"{C} gametest-passed genTemplateEntityFrameIndependent allDimensionsBaseline"),
+        ("P5.6", "All three dimensions meet earlier baselines", f"{C} gametest-passed genEntityLogicalDimension genTemplateEntityFrameIndependent allDimensionsBaseline"),
         ("P5.7", "Simulation catch-up after reload", f"{C} gametest-passed furnaceCatchUpMatchesNative cropCatchUpMatchesNativeDistribution catchUpAfterReload"),
         ("P5.H", "Human gate", f"{C} human-gate 5"),
     ],

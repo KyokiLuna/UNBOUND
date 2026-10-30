@@ -1,7 +1,6 @@
 package dev.kyoki.unbound.worldgen;
 
 import dev.kyoki.unbound.state.PositionShifter;
-import dev.kyoki.unbound.worldgen.mixin.MonumentChildrenAccessor;
 import java.util.List;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtList;
@@ -117,7 +116,7 @@ public final class GenerationStructureClone {
     private static void translateMonument(StructurePiece piece, int dx, int dy, int dz) {
         piece.translate(dx, dy, dz);
         if (piece instanceof OceanMonumentGenerator.Base base) {
-            List<StructurePiece> children = ((MonumentChildrenAccessor) base).unbound$children();
+            List<? extends StructurePiece> children = base.children;
             if (children.isEmpty()) throw new IllegalStateException("Native monument reconstruction lost its room graph");
             for (StructurePiece child : children) child.translate(dx, dy, dz);
         }

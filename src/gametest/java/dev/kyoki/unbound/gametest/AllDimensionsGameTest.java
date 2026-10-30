@@ -60,6 +60,36 @@ public class AllDimensionsGameTest implements FabricGameTest {
         return GenerationGameTest.world(c, GenerationGameTest.key("test5" + kind + suffix));
     }
 
+    @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, tickLimit = 2000000)
+    public void genEntityLogicalDimension(TestContext c) {
+        if (skip(c, "genEntityLogicalDimension", "single", "verify")) return;
+        run(c, List.of(once(() -> {
+            ServerWorld a = GenerationGameTest.world(c, GenerationGameTest.key("test5entitygeometrya"));
+            ServerWorld b = GenerationGameTest.world(c, GenerationGameTest.key("test5entitygeometryb"));
+            for (ServerWorld world : List.of(a, b)) {
+                var nativeKey = world.getRegistryKey();
+                var other = world == a ? b : a;
+                var otherKey = other.getRegistryKey();
+                var generator = (dev.kyoki.unbound.worldgen.LogicalChunkGenerator)world.getChunkManager().getChunkGenerator();
+                var captured = generator.context();
+                var home = dev.kyoki.unbound.worldgen.EntityGeneration.call(captured,
+                        dev.kyoki.unbound.worldgen.EntityGeneration.Stage.FEATURES, 0, 0, () -> {
+                            var brute = EntityType.PIGLIN_BRUTE.create(world);
+                            brute.refreshPositionAndAngles(5.5, 74, 10.5, 0, 0);
+                            brute.initialize(world, dev.kyoki.unbound.worldgen.GenerationEnvironment.difficulty(world.getDifficulty()),
+                                    net.minecraft.entity.SpawnReason.STRUCTURE, null, null);
+                            c.assertTrue(other.getRegistryKey().equals(otherKey), "generation does not change another world's identity");
+                            return brute.getBrain().getOptionalMemory(net.minecraft.entity.ai.brain.MemoryModuleType.HOME).orElseThrow();
+                        });
+                c.assertTrue(home.getDimension().getValue().equals(generator.logicalDimension()),
+                        "native generated HOME belongs to the logical dimension, not the storage chart");
+                c.assertTrue(home.getPos().equals(new BlockPos(5, 74, 10)), "the complete native HOME position is retained");
+                c.assertTrue(world.getRegistryKey().equals(nativeKey), "ordinary world identity remains native");
+                c.assertTrue(captured.call(world::getRegistryKey).equals(nativeKey), "non-entity generation retains native world identity");
+            }
+        })));
+    }
+
     /** Native authored template fractions must survive physical chart translation before publication. */
     @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, tickLimit = 2000000)
     public void genTemplateEntityFrameIndependent(TestContext c) {

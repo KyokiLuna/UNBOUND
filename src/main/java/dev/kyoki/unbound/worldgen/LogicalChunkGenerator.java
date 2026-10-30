@@ -127,6 +127,7 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
     }
 
     public RegistryEntry<ChunkGeneratorSettings> settings() { return settings; }
+    public boolean owns(net.minecraft.world.World candidate) { return candidate != null && world == candidate; }
     public Identifier logicalDimension() { return logicalDimension; }
     public Stratum stratum() { return stratum; }
     public HeightLimitView generationBand() { return generationBand; }

@@ -5,3 +5,5 @@ accessible field net/minecraft/entity/boss/dragon/EnderDragonFight bossBar Lnet/
 accessible field net/minecraft/world/storage/EntityChunkDataAccess emptyChunks Lit/unimi/dsi/fastutil/longs/LongSet;
 # Restore the full serialized structure reservation box after native piece reconstruction.
 accessible field net/minecraft/structure/StructurePiece boundingBox Lnet/minecraft/util/math/BlockBox;
+# Translate reconstructed monument rooms with their outer reservation box.
+accessible field net/minecraft/structure/OceanMonumentGenerator$Base children Ljava/util/List;

@@ -13,7 +13,7 @@
     "RandomSpreadMixin",
     "StructureFrequencyMixin",
     "StructureRegionQueryMixin",
-    "MonumentChildrenAccessor",
+    "GenerationDimensionMixin",
     "TemplateEntityGeometryMixin",
     "ChunkRegionRandomMixin",
     "AquiferSeedMixin",

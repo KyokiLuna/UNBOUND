@@ -222,6 +222,13 @@ public class AllDimensionsGameTest implements FabricGameTest {
             steps.add(selectFrame(c, a, BigInteger.ZERO, BigInteger.ZERO));
             steps.add(selectFrame(c, b, BigInteger.ONE, BigInteger.ONE.negate()));
             steps.add(compareFresh(c, a, b, kind, 4, true));
+            steps.add(once(() -> {
+                for (ServerWorld chart : List.of(a, b)) {
+                    c.assertTrue(chart.getChunkManager().getLoadedChunkCount() == 0
+                                    && !chart.getChunkManager().threadedAnvilChunkStorage.shouldDelayShutdown(),
+                            "completed comparison samples retire their native holders, unload work and light state before the next stage");
+                }
+            }));
             steps.addAll(checksum(c, a, kind, 2));
         }
         run(c, steps);
@@ -289,8 +296,21 @@ public class AllDimensionsGameTest implements FabricGameTest {
         }
         int[] at = {0}, xz = new int[4];
         boolean[] waiting = {false};
+        boolean[] retiring = {false};
+        long[] retirementSince = {0};
         long[] entitiesSince={0},nextReport={0};
         return () -> {
+            if (retiring[0]) {
+                boolean retiredA = retireComparisonChart(a), retiredB = retireComparisonChart(b);
+                if (retiredA && retiredB) retiring[0] = false;
+                else if (System.nanoTime() - retirementSince[0] >= java.util.concurrent.TimeUnit.SECONDS.toNanos(120)) {
+                    DimensionTicketProbe.capture(a, kind + "-sample-" + (at[0] - 1) + "-retirement");
+                    DimensionTicketProbe.capture(b, kind + "-sample-" + (at[0] - 1) + "-retirement");
+                    throw new IllegalStateException("Native comparison retirement timed out: " + kind + " sample " + (at[0] - 1));
+                }
+                // Let the ordinary world tick finish entity unloading before any next sample.
+                return false;
+            }
             if (at[0] == count) return true;
             if (!waiting[0]) {
                 int sample = permutation[at[0]];
@@ -333,9 +353,26 @@ public class AllDimensionsGameTest implements FabricGameTest {
             GenerationGameTest.compareEntities(c, GeneratedEntitySnapshot.capture(a, xz[0], xz[1]), GeneratedEntitySnapshot.capture(b, xz[2], xz[3]), kind + " frame entities " + at[0]);
             if(at[0]==0)dev.kyoki.unbound.Unbound.LOGGER.info("P5.6 {} first native entity snapshots matched",kind);
             waiting[0] = false;
+            retiring[0] = true;
+            retirementSince[0] = System.nanoTime();
             if (++at[0] % 50 == 0) dev.kyoki.unbound.Unbound.LOGGER.info("P5.6 {} generated {} / {} fresh FULL pairs", kind, at[0], count);
             return false;
         };
+    }
+
+    private static boolean comparisonRetired(ServerWorld world) {
+        return world.getChunkManager().getLoadedChunkCount() == 0
+                && !world.getChunkManager().threadedAnvilChunkStorage.shouldDelayShutdown();
+    }
+
+    private static boolean retireComparisonChart(ServerWorld world) {
+        if (comparisonRetired(world)) return true;
+        long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(50);
+        // ServerChunkManager:302-313 ages native UNKNOWN tickets and executes real unloads.
+        // Queue pumping alone does neither; do not keep refreshing the finished sample's tickets.
+        world.getChunkManager().tick(() -> System.nanoTime() < deadline, false);
+        DimensionTicketProbe.pumpNativeTick(world, () -> comparisonRetired(world));
+        return comparisonRetired(world);
     }
 
     /** Streaming the complete 32x32 area keeps D17's tall-world memory limit out of the proof. */

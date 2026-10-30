@@ -90,6 +90,8 @@ All rows refer to `build/gates/phase4/run-ceq_2hc6/` (frozen source `b668720`); 
 
 - No-sky lighting now omits discarded SKY tasks/backing arrays while retaining compact BLOCK zeros. Four lighting cases pass9.737s, including the unchanged real-SKY native PRE/column-enable regression (`no-sky-lighting-unit-xml/`); this alone does not prove the residency OOM fixed.
 
+- Native sample retirement is now real ticket aging/unload/light teardown between comparisons, yielding for entity unloads before the next sample. Focused red fails136.188s at the retirement assertion (`single-a8hnl53o/`); green passes419.416s (`single-xy2c1dp_/`), including4strict pairs/dimension, native End spike and occupied2x2 rebases both directions. Full1000/32x32 volume remains pending; no physical-disk durability is inferred from retirement alone.
+
 ## Next action
 
-Fix the diagnosed native residency/lighting overhead with a focused unchanged smoke, then retry the full Phase5 machine gate on frozen source. Kyoki requested a stop with the fresh client ready for human review; do not start Phase 6. Seamless transitions remain Phase 6; multiplayer remains Phase 7.
+Freeze the retirement/no-sky source, complete the full build, then retry the full Phase5 machine gate. Kyoki requested a stop with the fresh client ready for human review; do not start Phase 6. Seamless transitions remain Phase 6; multiplayer remains Phase 7.

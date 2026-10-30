@@ -2,6 +2,7 @@ package dev.kyoki.unbound.review;
 
 import dev.kyoki.unbound.Unbound;
 import dev.kyoki.unbound.client.UnboundClient;
+import dev.kyoki.unbound.frame.AtomicFiles;
 import dev.kyoki.unbound.gameplay.GameplayAnchors;
 import dev.kyoki.unbound.gameplay.LogicalCompasses;
 import dev.kyoki.unbound.gameplay.PortalTravel;
@@ -10,7 +11,6 @@ import dev.kyoki.unbound.spatial.GameplayPosition;
 import dev.kyoki.unbound.spatial.SpaceId;
 import java.io.IOException;
 import java.math.BigInteger;
-import java.nio.file.Files;
 import java.util.List;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -62,6 +62,10 @@ public final class ReviewClient implements ClientModInitializer {
     private static boolean travelling;
     private static boolean serverDone;
     private static boolean clientDone;
+    private static boolean pauseRequested;
+    private static boolean pauseOptionSaved;
+    private static boolean originalPauseOnLostFocus;
+    private static volatile BlockPos preparedFloor;
     private static volatile GameplayPosition readyPosition;
     private static volatile String failure;
 
@@ -71,30 +75,51 @@ public final class ReviewClient implements ClientModInitializer {
     }
 
     private void clientTick(MinecraftClient client) {
+        if (failure != null) { restorePauseOption(client); return; }
         if (!started && client.currentScreen instanceof TitleScreen && client.getOverlay() == null) {
             started = true;
             if (client.getLevelStorage().levelExists(FOLDER)) {
                 fail("Review directory already contains the review world. Launch with a fresh -PunboundReviewDir; no existing world was changed.");
                 return;
             }
+            originalPauseOnLostFocus = client.options.pauseOnLostFocus;
+            pauseOptionSaved = true;
+            // GameRenderer:877-882 otherwise pauses a background launch after 500 ms,
+            // preventing the integrated server from completing its fresh setup.
+            client.options.pauseOnLostFocus = false;
             client.options.getViewDistance().setValue(2);
             client.options.getSimulationDistance().setValue(2);
             client.createIntegratedServerLoader().createAndStart(FOLDER,
                     new LevelInfo(NAME, GameMode.SURVIVAL, false, Difficulty.NORMAL, true, new GameRules(), DataConfiguration.SAFE_MODE),
                     new GeneratorOptions(0x554E424F554E44L, true, false), WorldPresets::createDemoOptions);
         }
-        if (clientDone || readyPosition == null || client.player == null || client.world == null) return;
+        if (clientDone || readyPosition == null || preparedFloor == null || client.player == null || client.world == null) return;
         var received = UnboundClient.logicalPosition();
         if (received == null || !readyPosition.equals(received.position())
                 || !client.world.getRegistryKey().equals(PortalTravel.OVERWORLD)) return;
-        clientDone = true;
+        // Native DownloadingTerrainScreen:45-63 waits for rendered terrain too. A HUD
+        // packet alone can arrive before the chunk packets that contain our platform.
+        if (!client.player.getBlockPos().down().equals(preparedFloor)
+                || !client.world.getBlockState(preparedFloor).isOf(Blocks.STONE_BRICKS)
+                || !client.worldRenderer.isRenderingReady(client.player.getBlockPos())) return;
+        if (!pauseRequested) {
+            if (client.currentScreen != null || client.interactionManager == null
+                    || client.interactionManager.getCurrentGameMode() != GameMode.SURVIVAL || !client.player.isAlive()) return;
+            restorePauseOption(client);
+            client.setScreen(new GameMenuScreen(true));
+            pauseRequested = true;
+            return;
+        }
+        // Pause state is updated by MinecraftClient's render loop after setScreen.
+        // Publish readiness only on a later client tick which observes the actual pause.
+        if (!(client.currentScreen instanceof GameMenuScreen) || !client.isPaused()) return;
         try {
-            Files.writeString(client.runDirectory.toPath().resolve("REVIEW.md"), instructions(readyPosition));
-            Files.writeString(client.runDirectory.toPath().resolve("READY.txt"), "STATUS: READY FOR HUMAN REVIEW\nWorld: " + NAME
+            AtomicFiles.write(client.runDirectory.toPath().resolve("REVIEW.md"), instructions(readyPosition));
+            AtomicFiles.write(client.runDirectory.toPath().resolve("READY.txt"), "STATUS: READY FOR HUMAN REVIEW\nWorld: " + NAME
                     + "\nClient received exact logical HUD packet: " + readyPosition.displayX() + " " + readyPosition.displayY() + " " + readyPosition.displayZ()
-                    + "\nMode: SURVIVAL\nProduction dimensions: unbound:overworld, unbound:the_nether, unbound:the_end\n");
+                    + "\nMode: SURVIVAL\nNative destination terrain rendered; prepared floor received; pause confirmed.\nProduction dimensions: unbound:overworld, unbound:the_nether, unbound:the_end\n");
         } catch (IOException error) { fail("Could not write review instructions: " + error); return; }
-        client.setScreen(new GameMenuScreen(true));
+        clientDone = true;
         Unbound.LOGGER.info("UNBOUND_REVIEW_READY: paused survival client; exact HUD {}, {}, {}; {}", readyPosition.displayX(), readyPosition.displayY(), readyPosition.displayZ(), client.runDirectory);
     }
 
@@ -180,8 +205,9 @@ public final class ReviewClient implements ClientModInitializer {
         player.setNoGravity(false);
         player.setVelocity(Vec3d.ZERO);
         player.fallDistance = 0;
-        readyPosition = TeleportService.position(player);
         world.save(null, true, false);
+        preparedFloor = floor;
+        readyPosition = TeleportService.position(player);
         player.sendMessage(Text.literal("Phase 5 review is ready. Escape resumes survival. Your guide is in hotbar slot 9; the client will pause after receiving exact logical coordinates."));
     }
 
@@ -225,4 +251,11 @@ public final class ReviewClient implements ClientModInitializer {
     }
 
     private static void fail(String message) { failure = message; Unbound.LOGGER.error("UNBOUND_REVIEW_FAILED: {}", message); }
+
+    private static void restorePauseOption(MinecraftClient client) {
+        if (!pauseOptionSaved) return;
+        client.options.pauseOnLostFocus = originalPauseOnLostFocus;
+        client.options.write();
+        pauseOptionSaved = false;
+    }
 }

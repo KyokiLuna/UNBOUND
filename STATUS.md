@@ -48,7 +48,7 @@ Update this file with evidence pointers, not prose. Run `python3 scripts/gate.py
 
 ## Next action
 
-Native SKY restore and effective-array serialization are now red/green; both clipped-slab all-voxel guards and all five native light regressions PASS. Two-JVM VOID elision PASS unchanged. Freeze source for direct1,000framepairs, then run the complete formal gate/benchmark.
+Direct scale passes former51/154/252/260/269, then sample434 differs in one aged fluid deadline (t−45 vs−8), not order. Reproduce real neighboring generation callbacks into unactivated FULL recipients across residence/reload; preserve activated/gameplay deadlines. Then resume direct1,000pairs.
 
 ## Phase 4 evidence
 
@@ -61,7 +61,7 @@ Native SKY restore and effective-array serialization are now red/green; both cli
 
 | Check | Current evidence (full gate pending) |
 |---|---|
-| P4.1 | Latest scale FAIL269; native SKY correction + selected-edge/all-voxel clipped guard + five actual light regressions PASS; direct1,000pair proof next |
+| P4.1 | Direct scale FAIL434: one older callback deadline only; former light/order failures PASS; generation-owned relative-callback regression in progress |
 | P4.2 | Latest live test PASS: 0 and signed 10^6/10^9/10^12/10^30 in three independent stores; invocation has other failures |
 | P4.3 | Latest kernel and live overlaps PASS: 10,000 boundaries/628 corners; zero field/height disagreement, four server charts |
 | P4.4 | Focused PASS: 50,000 samples/population, near p=0.41927265, far p=0.81900966 |

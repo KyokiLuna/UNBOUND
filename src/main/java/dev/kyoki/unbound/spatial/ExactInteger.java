@@ -281,6 +281,7 @@ public final class ExactInteger extends Number implements Comparable<ExactIntege
         if(source.kind==0||start.compareTo(source.bits())>=0||end.sign<=0||end.compareTo(lowest(source))<=0)result=fill(length,false);
         else if(inside&&start.sign==0&&length.equals(source.length))result=source;
         else if(inside&&source.kind<=1)result=fill(length,source.kind==1);
+        else if(inside&&(start.compareTo(source.zeroBits())>=0||end.compareTo(source.lowestZero())<=0))result=fill(length,true);
         else if(start.compareTo(source.length)>=0||end.sign<=0)result=fill(length,false);
         else if(inside&&source.kind==3&&start.compareTo(source.low.length)>=0)
             result=range(source.high,start.subtract(source.low.length),length,cache);
@@ -375,10 +376,14 @@ public final class ExactInteger extends Number implements Comparable<ExactIntege
         }
     }
     private static final class Node {
-        final int kind;final ExactInteger length;final BigInteger leaf;final Node low,high;private final int hash;private volatile ExactInteger bits,lowest;private volatile byte[] digest;
+        final int kind;final ExactInteger length;final BigInteger leaf;final Node low,high;private final int hash;private volatile ExactInteger bits,lowest,zeroBits,lowestZero;private volatile byte[] digest;
         Node(int kind,ExactInteger length,BigInteger leaf,Node low,Node high){this.kind=kind;this.length=length;this.leaf=leaf;this.low=low;this.high=high;hash=Objects.hash(kind,length,leaf,low,high);}
         ExactInteger bits(){if(bits==null)bits=kind==0?ZERO:kind==1?length:kind==2?of(leaf.bitLength()):high.bits().sign==0?low.bits():low.length.add(high.bits());return bits;}
         ExactInteger lowest(){if(lowest==null){if(kind==0)lowest=of(-1);else if(kind==1)lowest=ZERO;else if(kind==2)lowest=of(leaf.getLowestSetBit());else{ExactInteger lower=low.lowest();lowest=lower.sign>=0?lower:low.length.add(high.lowest());}}return lowest;}
+        // Occupancy of the complement within this span. A small borrow often
+        // leaves a huge all-ones interval even though this node is a branch.
+        ExactInteger zeroBits(){if(zeroBits==null)zeroBits=kind==0?length:kind==1?ZERO:kind==2?of(leaf.xor(BigInteger.ONE.shiftLeft(length.intValueExact()).subtract(BigInteger.ONE)).bitLength()):high.zeroBits().sign==0?low.zeroBits():low.length.add(high.zeroBits());return zeroBits;}
+        ExactInteger lowestZero(){if(lowestZero==null){if(kind==0)lowestZero=ZERO;else if(kind==1)lowestZero=of(-1);else if(kind==2)lowestZero=of(leaf.xor(BigInteger.ONE.shiftLeft(length.intValueExact()).subtract(BigInteger.ONE)).getLowestSetBit());else{ExactInteger lower=low.lowestZero();lowestZero=lower.sign>=0?lower:low.length.add(high.lowestZero());}}return lowestZero;}
         byte[] canonicalDigest(){
             byte[] value=digest;
             if(value==null){MessageDigest hash=sha256();hash.update((byte)kind);hash.update(length.canonicalDigest());

@@ -136,6 +136,29 @@ class LogicalAnvilAddressTest {
         assertEquals(64,address.digest().length());
     }
 
+    @Test void capturedSymbolicBorrowIntervalsKeepNativeRoutingAndStructureCellsLocal() {
+        ExactInteger n=ExactInteger.TEN.pow(100),power=ExactInteger.pow2(n.add(ExactInteger.of(13)));
+        var key=new LogicalChunkKey(SPACE,power.add(ExactInteger.of(13)),power.negate().add(ExactInteger.of(17)));
+        var address=LogicalAnvilAddress.of(key);
+        ExactInteger regionPower=ExactInteger.pow2(n.add(ExactInteger.of(8)));
+        assertEquals(new LogicalRegionKey(SPACE,regionPower,regionPower.negate()),address.region());
+        assertEquals(new PhysicalChunkPosition(13,17),address.physical());
+        assertEquals(13,key.regionAddress().localX());assertEquals(17,key.regionAddress().localZ());
+        assertEquals(key,address.storageFrame().chunkKey(address.physical()));
+        var frame=address.storageFrame();var translated=frame.shifted(FrameConstants.SECTOR_BLOCKS,-FrameConstants.SECTOR_BLOCKS);
+        for(int spacing:new int[]{1,3,17,31,34,64,127,4096}) {
+            var cell=GenerationStructureCell.containing(frame,13,17,spacing);
+            int x=cell.physicalBlockX()/16,z=cell.physicalBlockZ()/16;
+            assertEquals(0,cell.physicalBlockX()%16);assertEquals(0,cell.physicalBlockZ()%16);
+            assertTrue(x<=13&&13-x<spacing);assertTrue(z<=17&&17-z<spacing);
+            assertEquals(new PhysicalChunkPosition(13,17),cell.candidate(13-x,17-z));
+            var moved=GenerationStructureCell.containing(translated,13-FrameConstants.SECTOR_CHUNKS,17+FrameConstants.SECTOR_CHUNKS,spacing);
+            assertEquals(cell.physicalBlockX()-FrameConstants.SECTOR_BLOCKS,moved.physicalBlockX());
+            assertEquals(cell.physicalBlockZ()+FrameConstants.SECTOR_BLOCKS,moved.physicalBlockZ());
+            assertEquals(new PhysicalChunkPosition(13-FrameConstants.SECTOR_CHUNKS,17+FrameConstants.SECTOR_CHUNKS),moved.candidate(13-x,17-z));
+        }
+    }
+
     private static LogicalChunkKey key(SpaceId space, long x, long z) {
         return new LogicalChunkKey(space, BigInteger.valueOf(x), BigInteger.valueOf(z));
     }

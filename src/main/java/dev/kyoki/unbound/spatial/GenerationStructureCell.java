@@ -26,8 +26,10 @@ public final class GenerationStructureCell {
     public static GenerationStructureCell containing(SimulationOrigin origin, int physicalChunkX, int physicalChunkZ, int spacing) {
         if (spacing <= 0 || spacing > GenerationChunkPosition.MAX_SPACING_CHUNKS) throw new IllegalArgumentException("Invalid native structure spacing");
         LogicalChunkKey chunk = GenerationChunkPosition.query(physicalChunkX, physicalChunkZ).logical(origin);
-        return new GenerationStructureCell(origin, GridMath.split(chunk.x(), spacing).index().multiply(ExactInteger.of(spacing)),
-                GridMath.split(chunk.z(), spacing).index().multiply(ExactInteger.of(spacing)), spacing);
+        // The Euclidean offset already identifies the exact cell base. Reconstructing it as
+        // quotient*spacing needlessly realigns a potentially enormous periodic quotient.
+        return new GenerationStructureCell(origin, chunk.x().subtract(ExactInteger.of(GridMath.split(chunk.x(), spacing).offset())),
+                chunk.z().subtract(ExactInteger.of(GridMath.split(chunk.z(), spacing).offset())), spacing);
     }
 
     public int physicalBlockX() { return physicalX; }

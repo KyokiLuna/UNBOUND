@@ -29,6 +29,8 @@ import net.minecraft.util.math.ChunkPos;
 import net.minecraft.world.ChunkRegion;
 import net.minecraft.world.HeightLimitView;
 import net.minecraft.world.biome.Biome;
+import net.minecraft.world.biome.GenerationSettings;
+import net.minecraft.world.biome.source.BiomeCoords;
 import net.minecraft.world.chunk.Chunk;
 import net.minecraft.world.chunk.ChunkSection;
 import net.minecraft.world.chunk.ChunkStatus;
@@ -183,6 +185,7 @@ public final class GenerationRawSource {
         private final Registry<Biome> biomes;
         private final StructureContext structures;
         private final GenerationContext captured;
+        private final GenerationSettings generationSettings;
         private final Map<Structure, Start> data = new HashMap<>();
         private record Start(ChunkPos pos, int references, NbtList children, boolean valid) { }
 
@@ -193,6 +196,14 @@ public final class GenerationRawSource {
             this.biomes = biomes;
             this.structures = structures;
             this.captured = GenerationContext.current();
+            // NoiseChunkGenerator.carve:232 memoizes this immutable registry value on each neighbor.
+            // Keep that native memo across private header clones, using the captured column's source context.
+            this.generationSettings = captured == null ? null : source.getOrCreateGenerationSettings(() -> {
+                var generator = captured.generator();
+                return generator.getGenerationSettings(generator.getBiomeSource().getBiome(
+                        BiomeCoords.fromBlock(pos.getStartX()), -captured.yOffset() / 4,
+                        BiomeCoords.fromBlock(pos.getStartZ()), generator.noise(captured).getMultiNoiseSampler()));
+            });
             source.getStructureStarts().forEach((structure, start) -> data.put(structure,
                     new Start(start.getPos(), start.getReferences(), (NbtList)new StructurePiecesList(start.getChildren()).toNbt(structures), start.hasChildren())));
         }
@@ -205,6 +216,7 @@ public final class GenerationRawSource {
         }
 
         private void copyInto(ProtoChunk result) {
+            if (generationSettings != null) result.getOrCreateGenerationSettings(() -> generationSettings);
             data.forEach((structure, start) -> {
                 if (!start.valid()) { result.setStructureStart(structure, StructureStart.DEFAULT); return; }
                 var pieces = GenerationStructureClone.pieces(structure, start.pos(), start.children(), structures, captured);

@@ -312,7 +312,7 @@ public final class ExactInteger extends Number implements Comparable<ExactIntege
     private static Node complement(Node n,Map<Node,Node> cache){Node known=cache.get(n);if(known!=null)return known;Node result;if(n.kind<=1)result=fill(n.length,n.kind==0);else if(n.kind==2)result=leaf(n.length,n.leaf.xor(BigInteger.ONE.shiftLeft(n.length.intValueExact()).subtract(BigInteger.ONE)));else result=branch(complement(n.low,cache),complement(n.high,cache));cache.put(n,result);return result;}
     private static int compareNodes(Node a,Node b){if(a==b||a.equals(b))return 0;if(a.kind==0)return -1;if(b.kind==0)return 1;if(a.kind==1)return 1;if(b.kind==1)return -1;if(a.kind==2)return a.leaf.compareTo(b.leaf);int high=compareNodes(a.high,b.high);return high!=0?high:compareNodes(a.low,b.low);}
     private static Node low(Node n){return n.kind==3?n.low:range(n,ZERO,splitLength(n.length));}
-    private static Node high(Node n){ExactInteger half=splitLength(n.length);return n.kind==3?n.high:range(n,half,n.length.subtract(half));}
+    private static Node high(Node n){if(n.kind==3)return n.high;ExactInteger half=splitLength(n.length);return range(n,half,n.length.subtract(half));}
     private record Add(Node value,int carry){}
     private record AddKey(Node a,Node b,int carry){}
     private static Add addNodes(Node a,Node b,int carry,Map<AddKey,Add> cache){AddKey key=new AddKey(a,b,carry);Add known=cache.get(key);if(known!=null)return known;Add result;

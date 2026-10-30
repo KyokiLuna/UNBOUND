@@ -42,6 +42,9 @@ public final class GenerationStructureCell {
 
     public GenerationChunkPosition samplingCandidate(int x, int z) {
         if (x < 0 || z < 0 || x >= spacing || z >= spacing) throw new IllegalArgumentException("Candidate outside spacing cell");
-        return GenerationChunkPosition.project(origin, new LogicalChunkKey(origin.space(), baseX.add(ExactInteger.of(x)), baseZ.add(ExactInteger.of(z))));
+        // Constructor projection is already checked and exactly chunk-aligned, including negatives.
+        // The private position constructor retains the same candidate-envelope check as project().
+        return new GenerationChunkPosition(physicalX / PhysicalChunkPosition.CHUNK_BLOCKS + x,
+                physicalZ / PhysicalChunkPosition.CHUNK_BLOCKS + z);
     }
 }

@@ -24,6 +24,7 @@ public final class LogicalStrongholdRings {
     private final SpaceId dimension;
     private final List<LogicalChunkKey> vanilla;
     private final LinkedHashMap<ExactInteger,Ring> charts=new LinkedHashMap<>(16,.75f,true);
+    private final LinkedHashMap<CandidateKey,LogicalChunkKey> rawCandidates=new LinkedHashMap<>(64,.75f,true);
 
     /** Supply the complete128 native positions, or an empty list for only the extension. */
     public LogicalStrongholdRings(long worldSeed,SpaceId dimension,List<LogicalChunkKey> vanillaFirst128) {
@@ -38,7 +39,11 @@ public final class LogicalStrongholdRings {
     public LogicalChunkKey candidate(java.math.BigInteger ring,java.math.BigInteger index){return candidate(ExactInteger.of(ring),ExactInteger.of(index));}
     public ExactInteger count(ExactInteger ring){requireRing(ring);return ring.add(THREE).shiftLeft(2);}
     public ExactInteger radius(ExactInteger ring,ExactInteger index){requireIndex(ring,index);return nominal(ring).add(ExactInteger.of(jitter(ring,index)));}
-    public LogicalChunkKey candidate(ExactInteger ring,ExactInteger index){requireIndex(ring,index);return candidate(ring,index,chart(ring));}
+    public LogicalChunkKey candidate(ExactInteger ring,ExactInteger index){
+        requireIndex(ring,index);Ring chart=chart(ring);int face=0;ExactInteger j=index;
+        while(j.compareTo(chart.q)>=0){j=j.subtract(chart.q);face++;}
+        return candidate(ring,face,j,chart);
+    }
 
     public long biomeSeed(LogicalChunkKey candidate) {
         if(!dimension.equals(candidate.space()))throw new IllegalArgumentException("Cross-dimension stronghold candidate");
@@ -70,9 +75,8 @@ public final class LogicalStrongholdRings {
                 if(local.x.subtract(chart.nominal).abs().compareTo(reach.add(JITTER))>0)continue;
                 ExactInteger estimate=local.z.add(chart.nominal).add(FACE_OFFSET).floorDivRem(384)[0];
                 ExactInteger start=estimate.subtract(spread).max(ExactInteger.ZERO),end=estimate.add(inclusive).min(chart.q);
-                ExactInteger faceIndex=chart.faceBases.get(face);
                 for(ExactInteger j=start;j.compareTo(end)<0;j=j.add(ExactInteger.ONE)) {
-                    var p=candidate(ring,faceIndex.add(j),chart);
+                    var p=candidate(ring,face,j,chart);
                     if(inside(p,center,reach))found.add(p);
                 }
             }
@@ -80,10 +84,18 @@ public final class LogicalStrongholdRings {
         return List.copyOf(found);
     }
 
-    private LogicalChunkKey candidate(ExactInteger ring,ExactInteger index,Ring chart) {
-        int face=0;ExactInteger j=index;
-        // The quotient is proven[0,4); do not run general enormous-divisor division.
-        while(j.compareTo(chart.q)>=0){j=j.subtract(chart.q);face++;}
+    private record CandidateKey(ExactInteger ring,int face,ExactInteger j){}
+    private LogicalChunkKey candidate(ExactInteger ring,int face,ExactInteger j,Ring chart) {
+        CandidateKey key=new CandidateKey(ring,face,j);
+        synchronized(rawCandidates) {
+            LogicalChunkKey known=rawCandidates.get(key);if(known!=null)return known;
+            // Query the immutable identity before reconstructing a huge face index.
+            LogicalChunkKey created=generateCandidate(ring,chart.faceBases.get(face).add(j),face,j,chart);
+            rawCandidates.put(key,created);if(rawCandidates.size()>256)rawCandidates.remove(rawCandidates.keySet().iterator().next());
+            return created;
+        }
+    }
+    private LogicalChunkKey generateCandidate(ExactInteger ring,ExactInteger index,int face,ExactInteger j,Ring chart) {
         ExactInteger fromEnd=chart.q.subtract(j);
         ExactInteger s=j.compareTo(fromEnd)<=0?j.shiftLeft(1).subtract(chart.q):chart.q.subtract(fromEnd.shiftLeft(1));
         int jitter=Math.toIntExact(jitter(ring,index)),factor=448-jitter;

@@ -42,13 +42,13 @@ Update this file with evidence pointers, not prose. Run `python3 scripts/gate.py
 - One unexplained `ConcurrentModificationException` in an IO worker seen in two gate runs (not failing; see `WALL_OF_SHAME.md`).
 - Test fixtures use ruined portals (not villages) and compare sentinel entities only (see `WALL_OF_SHAME.md`).
 - Pristine void classification is implemented; live save/restart proof is pending. Ordinary terrain classification is restricted to immutable no-pending-work baselines; live regeneration proof is pending (all eight default-terrain probe candidates were conservatively rejected). ARCHIVE tier not built; edge writes beyond +-30M dropped (D15).
-- Fresh Java 17 build/unit verification: 175 cases, 0 failed, 0 skipped (2026-10-29).
+- Latest complete Java 17 build/unit verification: 287 cases, 0 failed, 0 skipped (`build/gates/phase4/run-0nyk5vul/unit-xml/`); subsequent native leaf/bounds fixes pass focused checks.
 - Gate report provenance fixed: unique invocation/lifetime archives, explicit checker routing, filtered completions excluded; 9 Python regressions pass. Main Phase 3 report is archived.
 - P3 chaos uses horizontal axes only; tick assertions are incomplete. These are coverage gaps, not new proof of all-axis/tick preservation.
 
 ## Next action
 
-Fix native tree-set ordering and the structure-clone mismatch exposed by `run-0nyk5vul`, then targeted live checks and the full Phase 4 gate.
+Native tree ordering and complete structure bounds are fixed (4 + 17 focused native tests PASS); rerun the full Phase 4 gate against these committed sources.
 
 ## Phase 4 evidence
 
@@ -70,4 +70,4 @@ Fix native tree-set ordering and the structure-clone mismatch exposed by `run-0n
 | P4.7 | Void and safe-nonvoid two-JVM regeneration PASS; latest overlap trips structure-clone guard |
 | P4.8 | Full-run warmup trips structure-clone guard; no performance verdict |
 
-- Statistical evidence: `build/gates/phase4-production-statistics-fixed.log`, `phase4-structure-optimized.log`; failure/probe evidence: `WALL_OF_SHAME.md`. Production mixins: 55/60; spatial narrowing check passes.
+- Statistical evidence: `build/gates/phase4-production-statistics-fixed.log`, `phase4-structure-optimized.log`; failure/probe evidence: `WALL_OF_SHAME.md`. Production mixins: 57/60; spatial narrowing check passes.

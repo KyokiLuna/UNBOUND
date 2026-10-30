@@ -317,13 +317,35 @@ public class AllDimensionsGameTest implements FabricGameTest {
         for (int i = permutation.length - 1; i > 0; i--) {
             int j = random.nextInt(i + 1), value = permutation[i]; permutation[i] = permutation[j]; permutation[j] = value;
         }
+        // Preserve the exact original random selection, grouping only its chosen targets.
+        // A FULL33 lease enables neither block ticking nor entity ticking (native levels32/31).
+        var batches = new java.util.LinkedHashMap<Long, List<ComparisonSample>>();
+        int smokeX = 13, smokeZ = 17;
+        if (smoke && kind.equals("end")) {
+            var spike = EndSpikeFeature.getSpikes(a).get(0);
+            smokeX = Math.floorDiv(spike.getCenterX(), 16); smokeZ = Math.floorDiv(spike.getCenterZ(), 16);
+        }
+        for (int ordinal = 0; ordinal < count; ordinal++) {
+            int selected = permutation[ordinal];
+            int x = BASE + selected % 32, z = BASE + selected / 32;
+            if (smoke) {
+                // Four adjacent targets exercise a real multi-target lease; retain the central spike.
+                x = smokeX + (Math.floorMod(smokeX, 4) == 3 ? -1 : 1) * (ordinal % 2);
+                z = smokeZ + (Math.floorMod(smokeZ, 4) == 3 ? -1 : 1) * (ordinal / 2);
+            }
+            long tile = ChunkPos.toLong(Math.floorDiv(x, 4), Math.floorDiv(z, 4));
+            batches.computeIfAbsent(tile, ignored -> new ArrayList<>()).add(new ComparisonSample(ordinal, x, z, tile));
+        }
+        List<ComparisonSample> samples = batches.values().stream().flatMap(List::stream).toList();
+        Set<ChunkPos> keptA = new HashSet<>(), keptB = new HashSet<>();
         int[] at = {0}, xz = new int[4];
         boolean[] waiting = {false};
-        boolean[] retiring = {false};
+        boolean[] retiring = {true}; // Drain earlier fixture worlds before leasing this batch.
         long[] retirementSince = {0};
         long[] entitiesSince={0},nextReport={0};
-        return () -> {
+        Step comparison = () -> {
             if (retiring[0]) {
+                if (retirementSince[0] == 0) retirementSince[0] = System.nanoTime();
                 boolean retiredA = retireComparisonChart(a), retiredB = retireComparisonChart(b);
                 if (retiredA && retiredB) retiring[0] = false;
                 else if (System.nanoTime() - retirementSince[0] >= java.util.concurrent.TimeUnit.SECONDS.toNanos(120)) {
@@ -336,17 +358,12 @@ public class AllDimensionsGameTest implements FabricGameTest {
             }
             if (at[0] == count) return true;
             if (!waiting[0]) {
-                int sample = permutation[at[0]];
-                int x = BASE + sample % 32, z = BASE + sample / 32;
-                if (smoke && at[0] == 0) {
-                    if (kind.equals("end")) {
-                        var spike = EndSpikeFeature.getSpikes(a).get(0);
-                        x = Math.floorDiv(spike.getCenterX(), 16); z = Math.floorDiv(spike.getCenterZ(), 16);
-                    } else { x = 13; z = 17; }
-                }
+                ComparisonSample sample = samples.get(at[0]);
+                int x = sample.x(), z = sample.z();
                 if(at[0]==0)dev.kyoki.unbound.Unbound.LOGGER.info("P5.6 {} first FULL pair begins at {},{}",kind,x,z);
                 xz[0] = x; xz[1] = z; xz[2] = x - FrameConstants.SECTOR_CHUNKS; xz[3] = z + FrameConstants.SECTOR_CHUNKS;
-                GenerationGameTest.compare(c, GenerationGameTest.generated(a, x, z), GenerationGameTest.generated(b, xz[2], xz[3]), kind + " FULL frame pair " + at[0]);
+                retainNeighborhood(a, keptA, x, z); retainNeighborhood(b, keptB, xz[2], xz[3]);
+                GenerationGameTest.compare(c, GenerationGameTest.generated(a, x, z), GenerationGameTest.generated(b, xz[2], xz[3]), kind + " FULL frame pair " + sample.ordinal());
                 if(at[0]==0)dev.kyoki.unbound.Unbound.LOGGER.info("P5.6 {} first FULL snapshots matched; await native entity loading",kind);
                 if (smoke && at[0] == 0 && kind.equals("end")) {
                     var spike = EndSpikeFeature.getSpikes(a).get(0);
@@ -373,14 +390,29 @@ public class AllDimensionsGameTest implements FabricGameTest {
                 }
                 return false;
             }
-            GenerationGameTest.compareEntities(c, GeneratedEntitySnapshot.capture(a, xz[0], xz[1]), GeneratedEntitySnapshot.capture(b, xz[2], xz[3]), kind + " frame entities " + at[0]);
+            GenerationGameTest.compareEntities(c, GeneratedEntitySnapshot.capture(a, xz[0], xz[1]), GeneratedEntitySnapshot.capture(b, xz[2], xz[3]), kind + " frame entities " + samples.get(at[0]).ordinal());
             if(at[0]==0)dev.kyoki.unbound.Unbound.LOGGER.info("P5.6 {} first native entity snapshots matched",kind);
             waiting[0] = false;
-            retiring[0] = true;
-            retirementSince[0] = System.nanoTime();
+            boolean batchEnd = at[0] + 1 == count || samples.get(at[0]).tile() != samples.get(at[0] + 1).tile();
+            if (batchEnd) {
+                releaseRetained(a, keptA); releaseRetained(b, keptB);
+                retiring[0] = true;
+                retirementSince[0] = System.nanoTime();
+            }
             if (++at[0] % 50 == 0) dev.kyoki.unbound.Unbound.LOGGER.info("P5.6 {} generated {} / {} fresh FULL pairs", kind, at[0], count);
             return false;
         };
+        return () -> {
+            try { return comparison.run(); }
+            catch (Exception | Error failure) { releaseRetained(a, keptA); releaseRetained(b, keptB); throw failure; }
+        };
+    }
+
+    private record ComparisonSample(int ordinal, int x, int z, long tile) { }
+
+    private static void retainNeighborhood(ServerWorld world, Set<ChunkPos> retained, int cx, int cz) {
+        for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++)
+            retain(world, retained, new ChunkPos(cx + dx, cz + dz));
     }
 
     private static boolean comparisonRetired(ServerWorld world) {
@@ -565,6 +597,11 @@ public class AllDimensionsGameTest implements FabricGameTest {
             }
             world.getChunkManager().removeTicket(RESIDENCY,cell,0,cell);
             retained.remove(cell);
+            // This world stays occupied: service real native unloads without waiting for zero
+            // holders or dropping the player's tickets. TestServer otherwise supplies no budget.
+            long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(50);
+            world.getChunkManager().tick(() -> System.nanoTime() < deadline, false);
+            DimensionTicketProbe.pumpNativeTick(world, () -> false);
             at[0]++;
             if (at[0] % 256 == 0) dev.kyoki.unbound.Unbound.LOGGER.info("P5.6 {} checksum pass {}: {} / {} cells", kind, pass, at[0], baseline.length);
             return false;

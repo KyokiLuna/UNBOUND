@@ -96,6 +96,8 @@ All rows refer to `build/gates/phase4/run-ceq_2hc6/` (frozen source `b668720`); 
 
 - Live HPROF accounts for all10033holders:6470ready unload callbacks in five earlier worlds,1354active A/B and2209primary spawn holders (`frozen-un67eb_v/heap-owner-analysis/FINDINGS.md`). Accelerated TestServer starves native unload queues at/below2000items. Current comparison retirement now gives all idle charts a native unload window; unchanged focused regression fails18.502s before and passes22.727s after (`single-m32_b6mf/`, `single-scj4yd34/`). Occupied/forced charts and primary spawn stay resident; no production ticket deletion/cache purge.
 
+- Baseline batches preserve exactly the original first1000seeded targets and ordinals, retaining only FULL33 neighborhoods in one4x4tile until comparison, then native retirement. No block/entity ticking is enabled. Occupied photographs receive native unload windows without removing player tickets. Final focused native run `single-bz2skmi8/` exits0: harness, idle-chart regression23.404s and four adjacent strict pairs/dimension plus central End spike/occupied2x2 both-direction proof325.394s. Full1000/32x32 remains required.
+
 ## Next action
 
-Trace the live-heap retaining paths, fix the retention and byte-bound feature recipes, then prove bounded behavior with focused native work before another full Phase5 machine gate. Kyoki requested a stop with the fresh client ready for human review; do not start Phase 6. Seamless transitions remain Phase 6; multiplayer remains Phase 7.
+Freeze the byte-budget/native-unload/batched source, complete the full build and rerun the full Phase5 machine gate. Trace and focused fixes are retained; do not repeat earlier failed approaches. Kyoki requested a stop with the fresh client ready for human review; do not start Phase 6. Seamless transitions remain Phase 6; multiplayer remains Phase 7.

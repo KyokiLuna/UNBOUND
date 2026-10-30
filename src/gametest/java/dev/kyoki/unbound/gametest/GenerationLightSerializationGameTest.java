@@ -1,0 +1,188 @@
+package dev.kyoki.unbound.gametest;
+
+import static dev.kyoki.unbound.gametest.RebaseHarness.*;
+
+import com.mojang.datafixers.util.Either;
+import dev.kyoki.unbound.frame.FrameState;
+import dev.kyoki.unbound.frame.RebaseEngine;
+import java.lang.reflect.InvocationTargetException;
+import java.math.BigInteger;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.Function;
+import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
+import net.minecraft.block.Block;
+import net.minecraft.block.BlockState;
+import net.minecraft.block.Blocks;
+import net.minecraft.nbt.NbtCompound;
+import net.minecraft.server.world.ChunkHolder;
+import net.minecraft.server.world.ServerLightingProvider;
+import net.minecraft.server.world.ServerWorld;
+import net.minecraft.test.GameTest;
+import net.minecraft.test.TestContext;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.ChunkPos;
+import net.minecraft.util.math.ChunkSectionPos;
+import net.minecraft.world.ChunkSerializer;
+import net.minecraft.world.LightType;
+import net.minecraft.world.chunk.Chunk;
+import net.minecraft.world.chunk.ChunkStatus;
+import net.minecraft.world.chunk.WrapperProtoChunk;
+
+/** Actual serialization must preserve native sparse sky semantics without encoding allocation history. */
+public final class GenerationLightSerializationGameTest implements FabricGameTest {
+    private static final int CX = 19, CZ = 21, MIDDLE_SECTION = 4;
+
+    @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, tickLimit = 2000000)
+    public void genSparseLightSerialization(TestContext c) {
+        if (skip(c, "genSparseLightSerialization", "single", "verify")) return;
+        ServerWorld world = GenerationGameTest.world(c, GenerationGameTest.key("testgenlightserialization"));
+        @SuppressWarnings("unchecked") CompletableFuture<RebaseEngine.Result>[] move = new CompletableFuture[1];
+        run(c, List.of(
+                once(() -> {
+                    calm(world.getServer());
+                    // Select an empty stratum before any chunk is requested. The fixture's geometry
+                    // then consists solely of its own real floor/roof, with no generated terrain edits.
+                    move[0] = engine(world).requestUnoccupied(world,
+                            new FrameState(state(world).origin(), BigInteger.valueOf(488)));
+                }),
+                until(() -> move[0].isDone()),
+                once(() -> {
+                    c.assertTrue(move[0].join().ok(), "select empty light fixture: " + move[0].join().message());
+                    GenerationGameTest.generated(world, CX, CZ);
+                    for (int z = CZ - 1; z <= CZ + 1; z++) for (int x = CX - 1; x <= CX + 1; x++)
+                        for (var section : world.getChunk(x, z).getSectionArray())
+                            c.assertTrue(section.isEmpty(), "sparse light fixture requires genuinely empty source columns");
+                    // Nonempty sections0 and7 allocate their native one-section halos1 and6.
+                    // Middle AIR sections2..5 remain sparse; a single opening creates an XZ-varying
+                    // upper-row fallback, rather than allowing a constant15 implementation to pass.
+                    for (int z = (CZ - 1) * 16; z < (CZ + 2) * 16; z++)
+                        for (int x = (CX - 1) * 16; x < (CX + 2) * 16; x++) {
+                            set(world, new BlockPos(x, 0, z), Blocks.STONE.getDefaultState());
+                            if (x != CX * 16 + 8 || z != CZ * 16 + 8)
+                                set(world, new BlockPos(x, 112, z), Blocks.STONE.getDefaultState());
+                        }
+                    GenerationLightBarrier.awaitNeighborhood(world, CX, CZ);
+                    var chunk = world.getChunk(CX, CZ);
+                    var provider = world.getChunkManager().getLightingProvider();
+                    var sectionPos = ChunkSectionPos.from(chunk.getPos(), MIDDLE_SECTION);
+                    c.assertTrue(chunk.getSection(MIDDLE_SECTION - chunk.getBottomSectionCoord()).isEmpty(),
+                            "the sparse/dense transition must leave actual AIR geometry unchanged");
+                    c.assertTrue(provider.get(LightType.SKY).getLightSection(sectionPos) == null,
+                            "fixture must begin with a genuinely absent native sky array");
+                    LightField field = LightField.capture(world);
+                    field.assertGradient(c, MIDDLE_SECTION);
+                    BlockState[] geometry = geometry(chunk);
+                    NbtCompound sparse = ChunkSerializer.serialize(world, chunk), sparseInput = sparse.copy();
+
+                    // The public native readiness operation allocates SkyLightStorage.createSection's
+                    // copy of the next upper bottom row. No nibble values or NBT are supplied by this test.
+                    provider.setSectionStatus(sectionPos, false);
+                    GenerationLightBarrier.awaitNeighborhood(world, CX, CZ);
+                    c.assertTrue(provider.get(LightType.SKY).getLightSection(sectionPos) != null,
+                            "fixture must acquire an actual native dense sky array");
+                    field.assertEqual(c, world, "native sparse-to-dense allocation");
+                    assertGeometry(c, chunk, geometry);
+                    NbtCompound dense = ChunkSerializer.serialize(world, chunk), denseInput = dense.copy();
+
+                    // Exercise both real FULL reader/load-task paths before the strict equality
+                    // assertion. Only the light provider is unloaded; identical installed geometry
+                    // remains available, as in the cached-FULL restoration regression.
+                    restore(c, world, sparse, field, geometry);
+                    restore(c, world, dense, field, geometry);
+                    c.assertTrue(sparse.equals(sparseInput) && dense.equals(denseInput),
+                            "native read/write must not mutate either saved input");
+                    c.assertTrue(sparse.get("sections").equals(dense.get("sections")),
+                            "actual ChunkSerializer encoded native sparse/dense allocation history despite identical effective light");
+                })));
+    }
+
+    private static void restore(TestContext c, ServerWorld world, NbtCompound input, LightField field, BlockState[] geometry) {
+        var provider = world.getChunkManager().getLightingProvider();
+        unload(provider, new ChunkPos(CX, CZ));
+        GenerationLightBarrier.awaitNeighborhood(world, CX, CZ);
+        var decoded = ChunkSerializer.deserialize(world, world.getPointOfInterestStorage(), new ChunkPos(CX, CZ), input.copy());
+        c.assertTrue(decoded instanceof WrapperProtoChunk && ((WrapperProtoChunk) decoded).getWrappedChunk().isLightOn(),
+                "both records must follow the real already-lit FULL decoder path");
+        assertGeometry(c, decoded, geometry);
+        Function<Chunk, CompletableFuture<Either<Chunk, ChunkHolder.Unloaded>>> converter =
+                chunk -> CompletableFuture.completedFuture(Either.left(chunk));
+        var templates = world.getServer().getStructureTemplateManager();
+        var future = ChunkStatus.INITIALIZE_LIGHT.runLoadTask(world, templates, provider, converter, decoded)
+                .thenCompose(result -> ChunkStatus.LIGHT.runLoadTask(world, templates, provider, converter, result.left().orElseThrow()));
+        long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(30);
+        world.getServer().runTasks(() -> {
+            if (future.isDone()) return true;
+            if (System.nanoTime() > deadline) throw new IllegalStateException("Native sparse light restoration timed out");
+            provider.tick(); world.getChunkManager().executeQueuedTasks(); return future.isDone();
+        });
+        future.join();
+        GenerationLightBarrier.awaitNeighborhood(world, CX, CZ);
+        field.assertEqual(c, world, "native FULL round-trip");
+        assertGeometry(c, world.getChunk(CX, CZ), geometry);
+    }
+
+    private static void set(ServerWorld world, BlockPos pos, BlockState state) {
+        world.setBlockState(pos, state, Block.NOTIFY_LISTENERS | Block.FORCE_STATE);
+    }
+
+    private static BlockState[] geometry(Chunk chunk) {
+        BlockState[] result = new BlockState[chunk.getHeight() * 256];
+        var pos = new BlockPos.Mutable(); int i = 0;
+        for (int y = chunk.getBottomY(); y < chunk.getTopY(); y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++)
+            result[i++] = chunk.getBlockState(pos.set(CX * 16 + x, y, CZ * 16 + z));
+        return result;
+    }
+
+    private static void assertGeometry(TestContext c, Chunk chunk, BlockState[] expected) {
+        var pos = new BlockPos.Mutable(); int i = 0;
+        for (int y = chunk.getBottomY(); y < chunk.getTopY(); y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++)
+            c.assertTrue(chunk.getBlockState(pos.set(CX * 16 + x, y, CZ * 16 + z)) == expected[i++],
+                    "light serialization/restoration changed geometry at " + pos);
+    }
+
+    private record LightField(int bottom, int top, byte[][] values) {
+        static LightField capture(ServerWorld world) {
+            var provider = world.getChunkManager().getLightingProvider();
+            int bottom = provider.getBottomY() * 16, top = provider.getTopY() * 16;
+            byte[][] values = new byte[LightType.values().length][(top - bottom) * 256];
+            var pos = new BlockPos.Mutable();
+            for (LightType type : LightType.values()) {
+                int i = 0;
+                for (int y = bottom; y < top; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++)
+                    values[type.ordinal()][i++] = (byte)provider.get(type).getLightLevel(pos.set(CX * 16 + x, y, CZ * 16 + z));
+            }
+            return new LightField(bottom, top, values);
+        }
+
+        void assertEqual(TestContext c, ServerWorld world, String operation) {
+            var provider = world.getChunkManager().getLightingProvider();
+            var pos = new BlockPos.Mutable();
+            for (LightType type : LightType.values()) {
+                int i = 0;
+                for (int y = bottom; y < top; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
+                    int expected = values[type.ordinal()][i++];
+                    int actual = provider.get(type).getLightLevel(pos.set(CX * 16 + x, y, CZ * 16 + z));
+                    c.assertTrue(actual == expected, operation + " changed effective " + type + " at " + pos + ": " + expected + "→" + actual);
+                }
+            }
+        }
+
+        void assertGradient(TestContext c, int section) {
+            int min = 15, max = 0; boolean intermediate = false;
+            for (int y = section * 16; y < section * 16 + 16; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
+                int value = values[LightType.SKY.ordinal()][(y - bottom) * 256 + z * 16 + x];
+                min = Math.min(min, value); max = Math.max(max, value); intermediate |= value > 0 && value < 15;
+            }
+            c.assertTrue(min < max && intermediate, "native sparse sky fixture must contain an actual non15 XZ gradient: " + min + ".." + max);
+        }
+    }
+
+    private static void unload(ServerLightingProvider provider, ChunkPos pos) {
+        try {
+            var method = ServerLightingProvider.class.getDeclaredMethod("updateChunkStatus", ChunkPos.class);
+            method.setAccessible(true); method.invoke(provider, pos);
+        } catch (IllegalAccessException | NoSuchMethodException failure) { throw new IllegalStateException(failure); }
+        catch (InvocationTargetException failure) { throw new IllegalStateException(failure.getCause()); }
+    }
+}

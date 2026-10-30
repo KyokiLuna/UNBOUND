@@ -27,7 +27,8 @@
       "dev.kyoki.unbound.gametest.GenerationStartsGameTest",
       "dev.kyoki.unbound.gametest.GenerationPendingUpdatesGameTest",
       "dev.kyoki.unbound.gametest.GenerationLightBarrierGameTest",
-      "dev.kyoki.unbound.gametest.GenerationLightRestoreGameTest"
+      "dev.kyoki.unbound.gametest.GenerationLightRestoreGameTest",
+      "dev.kyoki.unbound.gametest.GenerationLightSerializationGameTest"
     ]
   },
   "depends": {

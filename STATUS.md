@@ -48,7 +48,7 @@ Update this file with evidence pointers, not prose. Run `python3 scripts/gate.py
 
 ## Next action
 
-Latest frozen run passes former252 and every other live check; frame260 differs only by full15 versus omitted native sparse SKY array. Reproduce actual sparse/dense serialization and load equivalence before production canonical encoding; no obsolete benchmark rerun.
+Native sparse/dense serialization regression now red/green with non15 XZ gradients, all effective SKY/BLOCK voxels and two actual FULL restore paths. Production encoding preserves those values. Freeze source and rerun the complete gate; 1,000-pair proof remains pending.
 
 ## Phase 4 evidence
 
@@ -61,7 +61,7 @@ Latest frozen run passes former252 and every other live check; frame260 differs 
 
 | Check | Current evidence (full gate pending) |
 |---|---|
-| P4.1 | Latest scale FAIL at260 (sparse SKY encoding only), former252 PASS; native cached-FULL regression PASS (`run-6wa01occ`); canonical encoding proof pending |
+| P4.1 | Latest scale FAIL at260, former252 PASS; native sparse/dense encoding regression now PASS1.683s with all-voxel native round trips; full rerun pending |
 | P4.2 | Latest live test PASS: 0 and signed 10^6/10^9/10^12/10^30 in three independent stores; invocation has other failures |
 | P4.3 | Latest kernel and live overlaps PASS: 10,000 boundaries/628 corners; zero field/height disagreement, four server charts |
 | P4.4 | Focused PASS: 50,000 samples/population, near p=0.41927265, far p=0.81900966 |
@@ -73,3 +73,5 @@ Latest frozen run passes former252 and every other live check; frame260 differs 
 - Statistical evidence: `build/gates/phase4-production-statistics-fixed.log`, `phase4-structure-optimized.log`; failure/probe evidence: `WALL_OF_SHAME.md`. Production mixins: 60/60; spatial narrowing check passes.
 
 - Cached FULL restoration now reconciles block-light boundaries on the native executor without regenerating edited/slab data; actual native red/green and complete projected SKY/BLOCK guard: `build/gates/phase4-restored-light-{wrapper-red,fixed}-executed.xml`, `phase4-restored-light-halo-fixed-xml/` (2 cases, zero failures/skips).
+
+- Sparse native light allocation now has deterministic production serialization; actual gradient/geometry/two-FULL-load red/green: `build/gates/phase4-sparse-light-{red,fixed}-executed.xml`. Native values are retained; comparison bytes are not normalized.

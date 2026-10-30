@@ -29,6 +29,7 @@
     "GeodeNoiseMixin",
     "NoiseStateProviderMixin",
     "DualNoiseStateProviderMixin",
+    "TreeOrderMixin",
     "GenerationTickSchedulerMixin",
     "GenerationOrderMixin",
     "EntityGenerationMixin",

@@ -1,0 +1,147 @@
+package dev.kyoki.unbound.gametest;
+
+import static dev.kyoki.unbound.gametest.RebaseHarness.*;
+
+import dev.kyoki.unbound.frame.FrameState;
+import dev.kyoki.unbound.frame.RebaseEngine;
+import dev.kyoki.unbound.gameplay.GameplayAnchors;
+import dev.kyoki.unbound.gameplay.PortalTravel;
+import dev.kyoki.unbound.gameplay.TeleportService;
+import dev.kyoki.unbound.spatial.GameplayPosition;
+import dev.kyoki.unbound.spatial.SpaceId;
+import java.math.BigInteger;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
+import net.minecraft.block.Blocks;
+import net.minecraft.block.NetherPortalBlock;
+import net.minecraft.entity.boss.dragon.EnderDragonFight;
+import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.server.world.ServerWorld;
+import net.minecraft.test.GameTest;
+import net.minecraft.test.TestContext;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Direction;
+
+/** Actual block collisions and native portal creation, rather than only a coordinate transform. */
+public class GameplayPortalGameTest implements FabricGameTest {
+    @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, tickLimit = 2000000)
+    public void logicalPortalTravel(TestContext c) {
+        if (skip(c,"logicalPortalTravel","single","verify")) return;
+        var server = c.getWorld().getServer();
+        ServerWorld overworld = server.getWorld(PortalTravel.OVERWORLD), nether = server.getWorld(PortalTravel.NETHER), end = server.getWorld(PortalTravel.END);
+        ServerPlayerEntity[] p = new ServerPlayerEntity[1];
+        CompletableFuture<TeleportService.Result>[] move = new CompletableFuture[1];
+        GameplayPosition[] entered = new GameplayPosition[1], home = new GameplayPosition[1];
+        List<Step> steps = new ArrayList<>();
+        steps.add(once(() -> {
+            calm(server);
+            c.assertTrue(overworld != null && nether != null && end != null,"all production dimensions exist");
+            p[0] = player(server,overworld,"LogicalPortal",4,160,4); p[0].setNoGravity(true);
+            BigInteger far = BigInteger.TEN.pow(12);
+            move[0] = TeleportService.teleport(p[0],GameplayPosition.blocks(new SpaceId(PortalTravel.OVERWORLD.getValue().toString()),far.add(BigInteger.valueOf(32)),BigInteger.valueOf(80),far.negate().add(BigInteger.valueOf(16))));
+        }));
+        steps.add(until(() -> move[0].isDone()));
+        steps.add(once(() -> {
+            c.assertTrue(move[0].join().ok(),"prepare far source");
+            BlockPos base = p[0].getBlockPos();
+            for(int x=-2;x<=12;x++) for(int z=-3;z<=3;z++) overworld.setBlockState(base.add(x,-1,z),Blocks.OBSIDIAN.getDefaultState());
+            for(int x=-1;x<=2;x++) for(int y=-1;y<=3;y++) overworld.setBlockState(base.add(x,y,0),
+                    (x==-1 || x==2 || y==-1 || y==3) ? Blocks.OBSIDIAN.getDefaultState() : Blocks.NETHER_PORTAL.getDefaultState().with(NetherPortalBlock.AXIS,Direction.Axis.X));
+            p[0].teleport(overworld,base.getX()+0.5,base.getY(),base.getZ()+0.5,0,0);
+            entered[0] = TeleportService.position(p[0]);
+            BlockPos safeHome = base.add(8,0,0);
+            p[0].setSpawnPoint(overworld.getRegistryKey(),safeHome,0,true,false);
+            home[0] = GameplayAnchors.home(p[0]).position();
+            enterNetherPortal(p[0]);
+        }));
+        steps.add(until(() -> p[0].getWorld()==nether && !engine(nether).anyBusy()));
+        steps.add(once(() -> {
+            GameplayPosition actual = TeleportService.position(p[0]);
+            GameplayPosition scaled = dev.kyoki.unbound.spatial.PortalScaling.toNether(entered[0],actual.space());
+            c.assertTrue(actual.x().absoluteBlock().subtract(scaled.x().absoluteBlock()).abs().compareTo(BigInteger.valueOf(32)) < 0,"native Nether portal is near exact divided logical X");
+            c.assertTrue(actual.z().absoluteBlock().subtract(scaled.z().absoluteBlock()).abs().compareTo(BigInteger.valueOf(32)) < 0,"native Nether portal is near exact divided logical Z");
+            c.assertTrue(nether.getBlockState(p[0].getBlockPos()).isOf(Blocks.NETHER_PORTAL),"native portal created at the actual destination");
+            enterNetherPortal(p[0]);
+        }));
+        steps.add(until(() -> p[0].getWorld()==overworld && !engine(overworld).anyBusy()));
+        steps.add(once(() -> {
+            GameplayPosition returned = TeleportService.position(p[0]);
+            c.assertTrue(returned.x().absoluteBlock().subtract(entered[0].x().absoluteBlock()).abs().compareTo(BigInteger.valueOf(3))<=0,"Nether return finds original far logical portal");
+            c.assertTrue(returned.z().absoluteBlock().subtract(entered[0].z().absoluteBlock()).abs().compareTo(BigInteger.valueOf(3))<=0,"Nether return preserves original far logical Z");
+            enterEndPortal(p[0]);
+        }));
+        steps.add(until(() -> p[0].getWorld()==end && !engine(end).anyBusy()));
+        steps.add(once(() -> {
+            GameplayPosition arrived = TeleportService.position(p[0]);
+            c.assertTrue(arrived.x().absoluteBlock().equals(BigInteger.valueOf(100)) && arrived.y().absoluteBlock().equals(BigInteger.valueOf(49)),"End portal arrives at logical central platform");
+            c.assertTrue(end.getBlockState(p[0].getBlockPos().down()).isOf(Blocks.OBSIDIAN),"native-style End entry platform exists");
+            c.assertTrue(end.getEnderDragonFight()!=null,"custom End has a native dragon fight");
+            enterEndPortal(p[0]);
+        }));
+        steps.add(until(() -> p[0].getWorld()==overworld && !engine(overworld).anyBusy()));
+        steps.add(once(() -> {
+            var actual = TeleportService.position(p[0]);
+            c.assertTrue(actual.x().absoluteBlock().subtract(home[0].x().absoluteBlock()).abs().compareTo(BigInteger.valueOf(2))<=0,"End exit resolves the far logical home");
+            c.assertTrue(overworld.isSpaceEmpty(p[0]),"End exit is a safe native respawn position");
+            disconnect(server,p[0]);
+        }));
+        run(c,steps);
+    }
+
+    @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, tickLimit = 2000000)
+    public void logicalEndFightLifecycle(TestContext c) {
+        if (skip(c,"logicalEndFightLifecycle","single","verify")) return;
+        var server = c.getWorld().getServer();
+        ServerWorld end = server.getWorld(PortalTravel.END), overworld = server.getWorld(PortalTravel.OVERWORLD);
+        ServerPlayerEntity[] p = new ServerPlayerEntity[1];
+        EnderDragonFight[] fight = new EnderDragonFight[1];
+        EnderDragonFight.Data[] data = new EnderDragonFight.Data[1];
+        CompletableFuture<RebaseEngine.Result>[] shift = new CompletableFuture[1];
+        List<Step> steps = new ArrayList<>();
+        steps.add(once(() -> {
+            calm(server);
+            c.assertTrue(state(end).isZero(),"fight fixture starts at logical origin chart");
+            fight[0] = end.getEnderDragonFight();
+            c.assertTrue(fight[0]!=null,"native custom-End fight installed");
+            p[0] = player(server,overworld,"FightLifecycle",0.5,100,0.5); p[0].setNoGravity(true);
+            fight[0].bossBar.addPlayer(p[0]);
+            c.assertTrue(fight[0].bossBar.getPlayers().contains(p[0]),"actual native cached boss bar has a departed player");
+            data[0] = fight[0].toData();
+            FrameState far = state(end).moved(BigInteger.TEN.pow(12),BigInteger.ZERO,BigInteger.ZERO);
+            shift[0] = engine(end).requestUnoccupied(end,far);
+        }));
+        steps.add(until(() -> shift[0].isDone()));
+        steps.add(once(() -> {
+            c.assertTrue(shift[0].join().ok(),"native arena detaches without blocking unload");
+            c.assertTrue(end.getEnderDragonFight()==null && fight[0].bossBar.getPlayers().isEmpty(),"far chart cannot tick the physical-origin arena or retain its boss bar");
+            c.assertTrue(data[0].equals(fight[0].toData()),"pausing never advances native arena work");
+            shift[0] = engine(end).requestUnoccupied(end,FrameState.zero(state(end).space()));
+        }));
+        steps.add(until(() -> shift[0].isDone()));
+        steps.add(until(() -> end.getEnderDragonFight()!=null));
+        steps.add(once(() -> {
+            c.assertTrue(shift[0].join().ok() && data[0].equals(end.getEnderDragonFight().toData()),"logical origin resumes the same durable fight state");
+            disconnect(server,p[0]);
+        }));
+        run(c,steps);
+    }
+
+    private static void enterNetherPortal(ServerPlayerEntity player) {
+        ServerWorld source = player.getServerWorld();
+        player.setPortalCooldown(0);
+        for(int tick=0;tick<=player.getMaxNetherPortalTime()+1 && player.getWorld()==source;tick++) {
+            BlockPos pos = player.getBlockPos();
+            Blocks.NETHER_PORTAL.onEntityCollision(source.getBlockState(pos),source,pos,player);
+            player.baseTick();
+        }
+    }
+    private static void enterEndPortal(ServerPlayerEntity player) {
+        ServerWorld source = player.getServerWorld();
+        BlockPos pos = player.getBlockPos();
+        source.setBlockState(pos,Blocks.END_PORTAL.getDefaultState());
+        player.setPortalCooldown(0);
+        Blocks.END_PORTAL.onEntityCollision(Blocks.END_PORTAL.getDefaultState(),source,pos,player);
+    }
+}

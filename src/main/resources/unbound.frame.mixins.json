@@ -3,6 +3,14 @@
   "minVersion": "0.8",
   "package": "dev.kyoki.unbound.frame.mixin",
   "compatibilityLevel": "JAVA_17",
-  "mixins": ["RaidManagerMixin", "ServerChunkManagerMixin", "SerializingRegionBasedStorageMixin", "ServerWorldMixin", "StructureLocatorMixin", "WorldSaveHandlerMixin"],
-  "injectors": { "defaultRequire": 1 }
+  "mixins": [
+    "RaidManagerMixin",
+    "ServerChunkManagerMixin",
+    "SerializingRegionBasedStorageMixin",
+    "ServerWorldMixin",
+    "StructureLocatorMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
 }

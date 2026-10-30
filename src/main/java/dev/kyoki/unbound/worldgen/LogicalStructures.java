@@ -25,7 +25,7 @@ public final class LogicalStructures {
         int bound = placement.getSpacing() - placement.getSeparation();
         int dx = placement.getSpreadType().get(random, bound);
         int dz = placement.getSpreadType().get(random, bound);
-        var physical = cell.candidate(dx, dz);
+        var physical = cell.samplingCandidate(dx, dz);
         return new ChunkPos(physical.x(), physical.z());
     }
 }

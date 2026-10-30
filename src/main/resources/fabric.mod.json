@@ -7,10 +7,12 @@
   "authors": ["Kyoki"],
   "license": "All-Rights-Reserved",
   "environment": "*",
+  "accessWidener": "unbound.accesswidener",
   "entrypoints": {
-    "main": ["dev.kyoki.unbound.Unbound"]
+    "main": ["dev.kyoki.unbound.Unbound"],
+    "client": ["dev.kyoki.unbound.client.UnboundClient"]
   },
-  "mixins": ["unbound.mixins.json", "unbound.pager.mixins.json", "unbound.frame.mixins.json", "unbound.worldgen.mixins.json"],
+  "mixins": ["unbound.mixins.json", "unbound.pager.mixins.json", "unbound.frame.mixins.json", "unbound.worldgen.mixins.json", "unbound.gameplay.mixins.json"],
   "depends": {
     "fabricloader": ">=0.15.11",
     "minecraft": "1.20.1",

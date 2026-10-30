@@ -1,5 +1,6 @@
 package dev.kyoki.unbound.worldgen.mixin;
 
+import dev.kyoki.unbound.pager.mc.PristineTerrainChunk;
 import dev.kyoki.unbound.worldgen.GenerationOrdering;
 import dev.kyoki.unbound.worldgen.GenerationContext;
 import dev.kyoki.unbound.worldgen.LogicalChunkGenerator;
@@ -25,7 +26,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(WorldChunk.class)
-public abstract class GenerationOrderMixin {
+public abstract class GenerationOrderMixin implements PristineTerrainChunk.TrackedChunk, dev.kyoki.unbound.simulation.SimulationCatchUp.TrackedChunk {
     @Shadow @Final private ChunkTickScheduler<Block> blockTickScheduler;
     @Shadow @Final private ChunkTickScheduler<Fluid> fluidTickScheduler;
     @Unique private boolean unbound$fresh;
@@ -74,4 +75,40 @@ public abstract class GenerationOrderMixin {
 
     @Inject(method = "runPostProcessing", at = @At("TAIL"))
     private void unbound$initialized(CallbackInfo ci) { unbound$fresh = false; }
+
+    @Unique private PristineTerrainChunk.Candidate unbound$baseline;
+
+    @Override public PristineTerrainChunk.Candidate unbound$pristineBaseline() { return unbound$baseline; }
+    @Override public void unbound$pristineBaseline(PristineTerrainChunk.Candidate candidate) { unbound$baseline = candidate; }
+
+    @Inject(method = "<init>(Lnet/minecraft/server/world/ServerWorld;Lnet/minecraft/world/chunk/ProtoChunk;Lnet/minecraft/world/chunk/WorldChunk$EntityLoader;)V", at = @At("TAIL"))
+    private void unbound$freshBaseline(ServerWorld world, ProtoChunk proto, WorldChunk.EntityLoader loader, CallbackInfo ci) {
+        unbound$baseline = PristineTerrainChunk.fresh(world, (WorldChunk) (Object) this, proto);
+    }
+    @Unique private long unbound$lastSimulation = -1;
+    @Unique private int unbound$randomTickSpeed;
+    @Unique private boolean unbound$catchUpPending;
+    @Unique private boolean unbound$simulationRead;
+    @Override public long unbound$lastSimulation() { return unbound$lastSimulation; }
+    @Override public int unbound$randomTickSpeed() { return unbound$randomTickSpeed; }
+    @Override public boolean unbound$catchUpPending() { return unbound$catchUpPending; }
+    @Override public boolean unbound$simulationRead() { return unbound$simulationRead; }
+    @Override public void unbound$simulationRead(boolean value) { unbound$simulationRead = value; }
+    @Override public void unbound$simulation(long time, int speed, boolean pending) {
+        unbound$lastSimulation = time; unbound$randomTickSpeed = speed; unbound$catchUpPending = pending;
+    }
+    @Inject(method = "disableTickSchedulers", at = @At("HEAD"))
+    private void unbound$catchUpBeforeActivation(long time, CallbackInfo ci) {
+        WorldChunk chunk = (WorldChunk)(Object)this;
+        if (chunk.getWorld() instanceof ServerWorld server)
+            dev.kyoki.unbound.simulation.SimulationCatchUp.activate(server, chunk, time);
+    }
+
+    /** Native FULL conversion registers BE tickers before its neighborhood activation future finishes. */
+    @Inject(method = "canTickBlockEntity", at = @At("HEAD"), cancellable = true)
+    private void unbound$waitForCatchUp(net.minecraft.util.math.BlockPos pos,
+            org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<Boolean> callback) {
+        if (unbound$catchUpPending) callback.setReturnValue(false);
+    }
+
 }

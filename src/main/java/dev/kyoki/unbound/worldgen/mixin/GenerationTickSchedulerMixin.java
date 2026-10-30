@@ -21,11 +21,15 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(ChunkTickScheduler.class)
-public abstract class GenerationTickSchedulerMixin<T> implements LogicalTickScheduler<T> {
+public abstract class GenerationTickSchedulerMixin<T> implements LogicalTickScheduler<T>, dev.kyoki.unbound.simulation.SimulationCatchUp.PendingScheduler {
     @Shadow private List<Tick<T>> ticks;
     @Shadow @Final private Queue<OrderedTick<T>> tickQueue;
     @Shadow @Final private Set<OrderedTick<?>> queuedTicks;
     @Unique private boolean unbound$logical;
+
+    @Override public void unbound$restoreSavedEpoch(long savedTime) {
+        ((ChunkTickScheduler<T>)(Object)this).disable(savedTime);
+    }
 
     @Override public void unbound$logical() { unbound$logical = true; }
     @Override public void unbound$normalizeFresh(Function<T, String> names) { ticks = GenerationOrdering.freshTicks(ticks, names); }

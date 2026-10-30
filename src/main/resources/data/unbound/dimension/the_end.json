@@ -1,0 +1,9 @@
+{
+  "type": "unbound:tall_end",
+  "generator": {
+    "type": "unbound:logical",
+    "logical_dimension": "unbound:the_end",
+    "settings": "minecraft:end",
+    "biome_source": {"type": "minecraft:the_end"}
+  }
+}

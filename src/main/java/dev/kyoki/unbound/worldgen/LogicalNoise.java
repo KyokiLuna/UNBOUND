@@ -36,10 +36,18 @@ final class LogicalNoise {
         return field.apply(function -> {
             int slot = index[0]++;
             String type = function.getClass().getSimpleName();
+            if (type.equals("EndIslands")) return new EndLeaf(fallback, new EndIslandNoise(fallback.worldSeed()));
             if (POSITIONAL.contains(type)) return new Leaf(fallback, fallback.generator().tile(fallback.worldSeed()).nodes().get(slot), function.minValue(), function.maxValue(), xzUnit, yUnit);
             if (type.equals("YClampedGradient")) return new VerticalLeaf(fallback, function);
             return function;
         });
+    }
+
+    private record EndLeaf(GenerationContext fallback, EndIslandNoise islands) implements DensityFunction.Base {
+        @Override public double sample(NoisePos pos) { return islands.sample(context(fallback), pos.blockX(), pos.blockZ()); }
+        @Override public double minValue() { return -0.84375; }
+        @Override public double maxValue() { return 0.5625; }
+        @Override public CodecHolder<? extends DensityFunction> getCodecHolder() { throw new UnsupportedOperationException("Runtime logical End islands are not serialized"); }
     }
 
     static Tile tile(NoiseConfig config) {

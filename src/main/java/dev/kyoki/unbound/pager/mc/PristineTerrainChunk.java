@@ -5,7 +5,7 @@ import dev.kyoki.unbound.frame.FrameState;
 import dev.kyoki.unbound.frame.LiveFrame;
 import dev.kyoki.unbound.frame.RebaseEngine;
 import dev.kyoki.unbound.frame.StorageTranslation;
-import dev.kyoki.unbound.pager.mc.mixin.PristineServerWorldAccessor;
+import dev.kyoki.unbound.pager.mc.ServerEntityAccess;
 import dev.kyoki.unbound.spatial.LogicalChunkKey;
 import dev.kyoki.unbound.worldgen.LogicalChunkGenerator;
 import java.lang.ref.WeakReference;
@@ -94,7 +94,7 @@ public final class PristineTerrainChunk {
         if (CAPTURING.get()) return;
         Candidate candidate = ((TrackedChunk) chunk).unbound$pristineBaseline();
         if (!current(candidate) || !knownShape(nbt)) return;
-        var manager = ((PristineServerWorldAccessor) world).unbound$entityManager();
+        var manager = ((ServerEntityAccess) world).unbound$entityManager();
         boolean empty = ((EntityState) manager).unbound$loadedEntitiesEmpty(chunk.getPos().toLong());
         if (!candidate.cache().matches(candidate.token(), candidate.frame(), nbt, empty)) return;
         approve(candidate, nbt);

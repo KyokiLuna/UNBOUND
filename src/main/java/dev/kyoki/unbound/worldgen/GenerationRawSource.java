@@ -75,8 +75,7 @@ public final class GenerationRawSource {
         if (context.generator() != generator) throw new IllegalArgumentException("Raw source context belongs to another generator");
         this.biomes = world.getRegistryManager().get(RegistryKeys.BIOME);
         this.structures = StructureContext.from(world);
-        var shape = generator.settings().value().generationShapeConfig();
-        this.height = HeightLimitView.create(shape.minimumY(), shape.height());
+        this.height = generator.generationBand();
         this.rememberNative = context.frame().ySector().equals(BigInteger.ZERO)
                 && world.getBottomY() == height.getBottomY() && world.getHeight() == height.getHeight();
         this.generateStructures = world.getServer().getSaveProperties().getGeneratorOptions().shouldGenerateStructures();

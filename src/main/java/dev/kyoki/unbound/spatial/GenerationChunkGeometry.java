@@ -13,7 +13,7 @@ public final class GenerationChunkGeometry {
     }
 
     public static LogicalChunkKey logical(SimulationOrigin frame, SpaceId generationSpace, int physicalX, int physicalZ) {
-        LogicalChunkKey storage = frame.chunkKey(new PhysicalChunkPosition(physicalX, physicalZ));
+        LogicalChunkKey storage = GenerationChunkPosition.query(physicalX, physicalZ).logical(frame);
         return new LogicalChunkKey(generationSpace, storage.x(), storage.z());
     }
 

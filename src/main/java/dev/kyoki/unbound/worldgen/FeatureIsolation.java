@@ -42,9 +42,9 @@ public final class FeatureIsolation {
     }
 
     synchronized void remember(ProtoChunk chunk) {
-        var shape = generator.settings().value().generationShapeConfig();
+        var band = generator.generationBand();
         if (!context.frame().ySector().equals(java.math.BigInteger.ZERO)
-                || chunk.getBottomY() != shape.minimumY() || chunk.getHeight() != shape.height()) return;
+                || chunk.getBottomY() != band.getBottomY() || chunk.getHeight() != band.getHeight()) return;
         chunk.setStatus(ChunkStatus.CARVERS);
         source.remember(chunk.getPos().x, chunk.getPos().z, GenerationChunkSnapshot.capture(chunk,
                 world.getRegistryManager().get(net.minecraft.registry.RegistryKeys.BIOME), net.minecraft.structure.StructureContext.from(world)));
@@ -106,8 +106,8 @@ public final class FeatureIsolation {
     synchronized void finish(Chunk target) {
         if (!finalized.add(target)) return;
         if (CanonicalLighting.needsProjection(context, target)
-                || target.getBottomY() != generator.settings().value().generationShapeConfig().minimumY()
-                || target.getHeight() != generator.settings().value().generationShapeConfig().height()) {
+                || target.getBottomY() != generator.generationBand().getBottomY()
+                || target.getHeight() != generator.generationBand().getHeight()) {
             if (!(target instanceof ProtoChunk proto)) throw new IllegalStateException("Source projection must precede FULL");
             GenerationChunkProjection.apply(world, context, canonical(target.getPos().x, target.getPos().z), proto);
             return;
@@ -258,8 +258,8 @@ public final class FeatureIsolation {
             super(FeatureIsolation.this.world, List.of(FeatureIsolation.this.source.structures(x, z)), ChunkStatus.FEATURES, 1);
             centerX = x; centerZ = z;
         }
-        @Override public int getBottomY() { return generator.settings().value().generationShapeConfig().minimumY(); }
-        @Override public int getHeight() { return generator.settings().value().generationShapeConfig().height(); }
+        @Override public int getBottomY() { return generator.generationBand().getBottomY(); }
+        @Override public int getHeight() { return generator.generationBand().getHeight(); }
         @Override public net.minecraft.world.LocalDifficulty getLocalDifficulty(BlockPos pos) { return GenerationEnvironment.difficulty(getDifficulty()); }
         @Override public float getMoonSize() { return GenerationEnvironment.moonSize(); }
         ProtoChunk raw(int x, int z) {

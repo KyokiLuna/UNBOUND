@@ -36,7 +36,7 @@ public final class CanonicalPopulation {
                 ordered.add(chunk);
                 before.add(chunk.getEntities().stream().map(NbtCompound::copy).toList());
             }
-            LightingProvider lighting = CanonicalLighting.solveProvider(center, merged);
+            LightingProvider lighting = CanonicalLighting.solveProvider(center, merged, world.getDimension().hasSkyLight());
             ChunkRegion region = new ChunkRegion(world, ordered, ChunkStatus.SPAWN, -1) {
                 @Override public net.minecraft.world.LocalDifficulty getLocalDifficulty(BlockPos pos) {
                     return GenerationEnvironment.difficulty(getDifficulty());

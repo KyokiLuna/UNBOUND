@@ -66,6 +66,16 @@ class StrongholdAdapterTest {
         assertEquals(samples, f.biomes().samples.get(), "repeated local placement must reuse the bounded adjustment cache");
     }
 
+    @Test void nativeShouldGenerateDispatchesLogicalRingsAtAnEnormousFrame() {
+        Fixture f = fixture(BigInteger.TEN.pow(100));
+        var preferred = GenerationChunkGeometry.physical(f.context().frame().origin(), SPACE, f.preferred());
+        var raw = GenerationChunkGeometry.physical(f.context().frame().origin(), SPACE, f.raw());
+        // The production entrypoint must intercept before native consults a finite calculator list.
+        // Frequency is1 and there is no exclusion zone, so this path does not otherwise need a calculator.
+        assertTrue(f.context().call(() -> f.placement().shouldGenerate(null,preferred.x(),preferred.z())));
+        assertFalse(f.context().call(() -> f.placement().shouldGenerate(null,raw.x(),raw.z())));
+    }
+
     @Test void enormousOuterAdjustmentAndLocateCandidatesAreFrameIndependentAndLocal() {
         Fixture f = fixture(BigInteger.TEN.pow(100));
         Fixture independent = fixture(BigInteger.TEN.pow(100));

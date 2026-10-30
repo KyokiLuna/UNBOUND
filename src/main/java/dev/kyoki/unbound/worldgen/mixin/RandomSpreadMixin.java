@@ -1,5 +1,7 @@
 package dev.kyoki.unbound.worldgen.mixin;
 
+import dev.kyoki.unbound.worldgen.StructurePlacementBridge;
+
 import dev.kyoki.unbound.worldgen.GenerationContext;
 import dev.kyoki.unbound.worldgen.LogicalStructures;
 import net.minecraft.util.math.ChunkPos;
@@ -16,6 +18,6 @@ public abstract class RandomSpreadMixin {
     private void unbound$logicalCell(long seed, int x, int z, CallbackInfoReturnable<ChunkPos> cir) {
         GenerationContext context = GenerationContext.current();
         if (context != null) cir.setReturnValue(LogicalStructures.start(context, seed, (RandomSpreadStructurePlacement)(Object)this, x, z,
-                ((StructurePlacementAccessor)this).unbound$salt()));
+                ((StructurePlacementBridge)this).unbound$salt()));
     }
 }

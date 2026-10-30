@@ -1,5 +1,10 @@
 package dev.kyoki.unbound.worldgen.mixin;
 
+import net.minecraft.registry.entry.RegistryEntry;
+import net.minecraft.world.ChunkRegion;
+import net.minecraft.world.biome.Biome;
+import net.minecraft.world.biome.source.BiomeSource;
+import net.minecraft.world.biome.source.util.MultiNoiseUtil;
 import dev.kyoki.unbound.worldgen.GenerationContext;
 import dev.kyoki.unbound.worldgen.GenerationRawSource;
 import java.util.concurrent.ExecutorService;
@@ -30,5 +35,18 @@ public abstract class NoiseExecutorMixin {
             public boolean isTerminated() { return pool.isTerminated(); }
             public boolean awaitTermination(long timeout, TimeUnit unit) throws InterruptedException { return pool.awaitTermination(timeout, unit); }
         };
+    }
+
+    @Redirect(method = "method_38330", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/biome/source/BiomeSource;getBiome(IIILnet/minecraft/world/biome/source/util/MultiNoiseUtil$MultiNoiseSampler;)Lnet/minecraft/registry/entry/RegistryEntry;"))
+    private RegistryEntry<Biome> unbound$sourceCarverBiome(BiomeSource source, int x, int y, int z, MultiNoiseUtil.MultiNoiseSampler sampler) {
+        GenerationContext context = GenerationContext.current();
+        return source.getBiome(x, context == null ? y : y - context.yOffset() / 4, z, sampler);
+    }
+
+    @Redirect(method = "populateEntities", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/ChunkRegion;getTopY()I"))
+    private int unbound$sourcePopulationTop(ChunkRegion region) {
+        GenerationContext context = GenerationContext.current();
+        if (context == null) return region.getTopY();
+        return context.generator().generationBand().getTopY() - context.yOffset();
     }
 }

@@ -37,11 +37,11 @@ import net.minecraft.world.tick.Tick;
 
 /** Copies freshly completed canonical generation into an unpublished physical slab, before native lighting. */
 public final class GenerationChunkProjection {
-    private static final int SOURCE_BOTTOM = -64, SOURCE_TOP = 320;
     private GenerationChunkProjection() { }
 
     public static void apply(ServerWorld world, GenerationContext actual, ProtoChunk source, ProtoChunk target) {
-        apply(Math.negateExact(actual.yOffset()), world.getRegistryManager().get(RegistryKeys.BIOME),
+        var band = actual.generator().generationBand();
+        apply(Math.negateExact(actual.yOffset()), band.getBottomY(), band.getTopY(), world.getRegistryManager().get(RegistryKeys.BIOME),
                 StructureContext.from(world), source, target, world::onBlockChanged);
     }
 
@@ -49,12 +49,13 @@ public final class GenerationChunkProjection {
     interface BlockChange { void accept(BlockPos pos, BlockState before, BlockState after); }
 
     /** Package-visible kernel keeps projection tests independent of a live ServerWorld. */
-    static void apply(int dy, Registry<Biome> biomes, StructureContext structures, ProtoChunk source,
+    static void apply(int dy, int sourceBottom, int sourceTop, Registry<Biome> biomes, StructureContext structures, ProtoChunk source,
                       ProtoChunk target, BlockChange publishPoi) {
         if (source == target || !source.getPos().equals(target.getPos()) || (dy & 15) != 0)
             throw new IllegalArgumentException("Generation projection requires distinct aligned charts of the same chunk");
-        if (source.getStatus() != ChunkStatus.FEATURES || source.isLightOn()
-                || source.getBottomY() > SOURCE_BOTTOM || source.getTopY() < SOURCE_TOP)
+        if (sourceBottom >= sourceTop || (sourceBottom & 15) != 0 || (sourceTop & 15) != 0
+                || source.getStatus() != ChunkStatus.FEATURES || source.isLightOn()
+                || source.getBottomY() > sourceBottom || source.getTopY() < sourceTop)
             throw new IllegalArgumentException("Generation projection requires the complete unlit canonical FEATURES band");
         if (!target.getEntities().isEmpty() || !target.getBlockEntityPositions().isEmpty()
                 || target.getBlockTickScheduler().getTickCount() != 0 || target.getFluidTickScheduler().getTickCount() != 0)
@@ -64,7 +65,7 @@ public final class GenerationChunkProjection {
 
         // Validate and deep-copy persistent records before replacing any physical section.
         List<NbtCompound> blockEntities = new ArrayList<>(), entities = new ArrayList<>();
-        for (BlockPos pos : source.getBlockEntityPositions()) if (included(pos.getY(), dy, target)) {
+        for (BlockPos pos : source.getBlockEntityPositions()) if (included(pos.getY(), dy, sourceBottom, sourceTop, target)) {
             NbtCompound nbt = source.getPackedBlockEntityNbt(pos);
             if (nbt == null) throw new IllegalStateException("Generated block entity has no serializable state at " + pos);
             blockEntities.add(GenerationNbtProjection.blockEntity(nbt, dy));
@@ -74,11 +75,11 @@ public final class GenerationChunkProjection {
             if (pos.size() != 3 || !Double.isFinite(pos.getDouble(1)))
                 throw new IllegalStateException("Generated entity has no finite root position");
             double y = pos.getDouble(1), projected = y + dy;
-            if (y >= SOURCE_BOTTOM && y < SOURCE_TOP && projected >= target.getBottomY() && projected < target.getTopY())
+            if (y >= sourceBottom && y < sourceTop && projected >= target.getBottomY() && projected < target.getTopY())
                 entities.add(GenerationNbtProjection.entity(nbt, dy));
         }
-        var blocks = projectedTicks(source.getBlockTickScheduler(), dy, target);
-        var fluids = projectedTicks(source.getFluidTickScheduler(), dy, target);
+        var blocks = projectedTicks(source.getBlockTickScheduler(), dy, sourceBottom, sourceTop, target);
+        var fluids = projectedTicks(source.getFluidTickScheduler(), dy, sourceBottom, sourceTop, target);
         Map<Structure, StructureStart> starts = new HashMap<>();
         source.getStructureStarts().forEach((structure, start) -> {
             if (!start.hasChildren()) { starts.put(structure, StructureStart.DEFAULT); return; }
@@ -95,7 +96,7 @@ public final class GenerationChunkProjection {
         ChunkSection[] destination = target.getSectionArray();
         ChunkSection[] replacement = new ChunkSection[destination.length];
         for (int i = 0; i < replacement.length; i++) replacement[i] = voidSection(biomes);
-        for (int y = SOURCE_BOTTOM; y < SOURCE_TOP; y += 16) {
+        for (int y = sourceBottom; y < sourceTop; y += 16) {
             int projected = Math.addExact(y, dy);
             if (target.isOutOfHeightLimit(projected)) continue;
             replacement[target.getSectionIndex(projected)] = GenerationChunkSnapshot.copySections(
@@ -109,7 +110,7 @@ public final class GenerationChunkProjection {
             if (list == null) continue;
             for (short packed : list) {
                 BlockPos pos = ProtoChunk.joinBlockPos(packed, source.sectionIndexToCoord(i), source.getPos());
-                if (included(pos.getY(), dy, target)) target.markBlockForPostProcessing(pos.withY(Math.addExact(pos.getY(), dy)));
+                if (included(pos.getY(), dy, sourceBottom, sourceTop, target)) target.markBlockForPostProcessing(pos.withY(Math.addExact(pos.getY(), dy)));
             }
         }
         target.setStructureStarts(starts);
@@ -133,18 +134,18 @@ public final class GenerationChunkProjection {
         return new ChunkSection(blocks, biome);
     }
 
-    private static boolean included(int sourceY, int dy, ProtoChunk target) {
-        return sourceY >= SOURCE_BOTTOM && sourceY < SOURCE_TOP && !target.isOutOfHeightLimit(Math.addExact(sourceY, dy));
+    private static boolean included(int sourceY, int dy, int sourceBottom, int sourceTop, ProtoChunk target) {
+        return sourceY >= sourceBottom && sourceY < sourceTop && !target.isOutOfHeightLimit(Math.addExact(sourceY, dy));
     }
 
     @SuppressWarnings("unchecked")
-    private static <T> List<Tick<T>> projectedTicks(BasicTickScheduler<T> scheduler, int dy, ProtoChunk target) {
+    private static <T> List<Tick<T>> projectedTicks(BasicTickScheduler<T> scheduler, int dy, int sourceBottom, int sourceTop, ProtoChunk target) {
         if (!(scheduler instanceof SimpleTickScheduler<?> simple)) throw new IllegalStateException("Generated ticks require a proto scheduler");
         List<Tick<T>> result = new ArrayList<>();
         for (Tick<T> tick : ((SimpleTickScheduler<T>) simple).getTicks()) {
             // Fresh ProtoChunk.scheduleTick always records delay=0 (SimpleTickScheduler.java:28-30).
             if (tick.delay() != 0) throw new IllegalStateException("Projection cannot discard an existing delayed tick");
-            if (included(tick.pos().getY(), dy, target))
+            if (included(tick.pos().getY(), dy, sourceBottom, sourceTop, target))
                 result.add(new Tick<>(tick.type(), tick.pos().withY(Math.addExact(tick.pos().getY(), dy)), 0, tick.priority()));
         }
         return result;

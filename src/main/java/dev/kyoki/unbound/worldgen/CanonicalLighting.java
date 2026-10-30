@@ -27,10 +27,14 @@ public final class CanonicalLighting {
 
     public static boolean needsProjection(GenerationContext context, HeightLimitView physicalWindow) {
         return !context.frame().ySector().equals(BigInteger.ZERO)
-                && Stratum.VANILLA.physicalBand(context.frame().ySector(), physicalWindow.getBottomY(), physicalWindow.getTopY()).isPresent();
+                && context.generator().stratum().physicalBand(context.frame().ySector(), physicalWindow.getBottomY(), physicalWindow.getTopY()).isPresent();
     }
 
     public static LightingProvider solveProvider(ChunkPos center, Map<Long, ProtoChunk> neighbors) {
+        return solveProvider(center, neighbors, true);
+    }
+
+    public static LightingProvider solveProvider(ChunkPos center, Map<Long, ProtoChunk> neighbors, boolean hasSkyLight) {
         ProtoChunk middle = neighbors.get(center.toLong());
         if (middle == null || neighbors.size() != 9) throw new IllegalArgumentException("Canonical lighting requires a full three-by-three source neighborhood");
         int bottom = middle.getBottomY(), height = middle.getHeight();
@@ -40,7 +44,7 @@ public final class CanonicalLighting {
                 throw new IllegalArgumentException("Canonical lighting source columns have inconsistent bounds");
             chunk.refreshSurfaceY();
         }
-        LightingProvider lighting = new LightingProvider(new Source(neighbors, bottom, height), true, true);
+        LightingProvider lighting = new LightingProvider(new Source(neighbors, bottom, height), true, hasSkyLight);
         for (ProtoChunk chunk : neighbors.values()) for (int section = 0; section < chunk.getSectionArray().length; section++)
             if (!chunk.getSectionArray()[section].isEmpty())
                 lighting.setSectionStatus(ChunkSectionPos.from(chunk.getPos(), chunk.sectionIndexToCoord(section)), false);
@@ -51,7 +55,11 @@ public final class CanonicalLighting {
     }
 
     public static Snapshot solve(ChunkPos center, Map<Long, ProtoChunk> neighbors) {
-        LightingProvider lighting = solveProvider(center, neighbors);
+        return solve(center, neighbors, true);
+    }
+
+    public static Snapshot solve(ChunkPos center, Map<Long, ProtoChunk> neighbors, boolean hasSkyLight) {
+        LightingProvider lighting = solveProvider(center, neighbors, hasSkyLight);
         ProtoChunk middle = neighbors.get(center.toLong());
         Map<Integer, ChunkNibbleArray> sky = new HashMap<>(), block = new HashMap<>();
         for (int section = lighting.getBottomY(); section < lighting.getTopY(); section++) {

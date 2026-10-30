@@ -55,13 +55,15 @@ import net.minecraft.world.gen.noise.NoiseRouter;
 public final class LogicalChunkGenerator extends ChunkGenerator {
     public static final int WORLDGEN_VERSION = 2;
     public static final Codec<LogicalChunkGenerator> CODEC = RecordCodecBuilder.create(instance -> instance.group(
-            BiomeSource.CODEC.fieldOf("biome_source").forGetter(LogicalChunkGenerator::getBiomeSource),
+            BiomeSource.CODEC.fieldOf("biome_source").forGetter(LogicalChunkGenerator::serializedBiomeSource),
             ChunkGeneratorSettings.REGISTRY_CODEC.fieldOf("settings").forGetter(LogicalChunkGenerator::settings),
             Identifier.CODEC.optionalFieldOf("logical_dimension", new Identifier("unbound", "overworld")).forGetter(LogicalChunkGenerator::logicalDimension)
     ).apply(instance, LogicalChunkGenerator::new));
 
     private final RegistryEntry<ChunkGeneratorSettings> settings;
     private final Identifier logicalDimension;
+    private final Stratum stratum;
+    private final HeightLimitView generationBand;
     private final NoiseChunkGenerator vanilla;
     private final Map<Long, LogicalNoise.Tile> tiles = new LinkedHashMap<>(16, 0.75f, true);
     private volatile ServerWorld world;
@@ -78,14 +80,29 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
     private record Features(FrameState frame, FeatureIsolation isolation) { }
 
     public LogicalChunkGenerator(BiomeSource source, RegistryEntry<ChunkGeneratorSettings> settings, Identifier logicalDimension) {
-        super(source);
+        super(logicalBiomes(source));
         this.settings = settings;
         this.logicalDimension = logicalDimension;
-        this.vanilla = new NoiseChunkGenerator(source, settings);
+        var shape = settings.value().generationShapeConfig();
+        // Vanilla Nether/End worlds are 256 blocks tall although their density/noise shape is only
+        // 128. FEATURES must retain the whole native build window, including upper End-city pieces.
+        int sourceHeight = settings.matchesKey(ChunkGeneratorSettings.NETHER) || settings.matchesKey(ChunkGeneratorSettings.END) ? 256 : shape.height();
+        this.generationBand = HeightLimitView.create(shape.minimumY(), sourceHeight);
+        this.stratum = new Stratum.Band(java.math.BigInteger.valueOf(generationBand.getBottomY()), java.math.BigInteger.valueOf(generationBand.getTopY()));
+        this.vanilla = new NoiseChunkGenerator(getBiomeSource(), settings);
+    }
+
+    private static BiomeSource logicalBiomes(BiomeSource source) {
+        return source instanceof net.minecraft.world.biome.source.TheEndBiomeSource end ? new LogicalEndBiomeSource(end) : source;
+    }
+
+    private BiomeSource serializedBiomeSource() {
+        return getBiomeSource() instanceof LogicalEndBiomeSource end ? end.source() : getBiomeSource();
     }
 
     public static void register() {
         Registry.register(Registries.CHUNK_GENERATOR, new Identifier("unbound", "logical"), CODEC);
+        Registry.register(Registries.BIOME_SOURCE, new Identifier("unbound", "logical_end"), LogicalEndBiomeSource.CODEC);
         ServerWorldEvents.LOAD.register((server, world) -> {
             if (world.getChunkManager().getChunkGenerator() instanceof LogicalChunkGenerator generator) generator.bind(world);
         });
@@ -108,6 +125,13 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
 
     public RegistryEntry<ChunkGeneratorSettings> settings() { return settings; }
     public Identifier logicalDimension() { return logicalDimension; }
+    public Stratum stratum() { return stratum; }
+    public HeightLimitView generationBand() { return generationBand; }
+    public boolean hasSkyLight() {
+        ServerWorld boundWorld = world;
+        return boundWorld != null ? boundWorld.getDimension().hasSkyLight()
+                : !settings.matchesKey(ChunkGeneratorSettings.NETHER) && !settings.matchesKey(ChunkGeneratorSettings.END);
+    }
     public long worldSeed() { return generationSeed; }
     @Override protected Codec<? extends ChunkGenerator> getCodec() { return CODEC; }
 
@@ -156,13 +180,12 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
     }
 
     private boolean voidStratum(GenerationContext context, HeightLimitView view) {
-        return Stratum.VANILLA.physicalBand(context.frame().ySector(), view.getBottomY(), view.getTopY()).isEmpty();
+        return stratum.physicalBand(context.frame().ySector(), view.getBottomY(), view.getTopY()).isEmpty();
     }
 
     private boolean sourceProjection(GenerationContext context, HeightLimitView view) {
-        GenerationShapeConfig shape = settings.value().generationShapeConfig();
         return CanonicalLighting.needsProjection(context, view)
-                || view.getBottomY() != shape.minimumY() || view.getHeight() != shape.height();
+                || view.getBottomY() != generationBand.getBottomY() || view.getHeight() != generationBand.getHeight();
     }
 
     private NoiseConfig createNoise(long seed) {
@@ -351,7 +374,7 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
         ServerWorld w = world;
         int bottom = w == null ? -FrameConstants.Y_WINDOW_HALF_BLOCKS : w.getBottomY();
         int top = w == null ? FrameConstants.Y_WINDOW_HALF_BLOCKS : w.getTopY();
-        if (Stratum.VANILLA.physicalBand(context.frame().ySector(), bottom, top).isEmpty())
+        if (stratum.physicalBand(context.frame().ySector(), bottom, top).isEmpty())
             return GenerationProjection.physicalYClamped(context.frame().ySector(), sourceY, bottom, top);
         return GenerationProjection.physicalY(context.frame().ySector(), sourceY);
     }

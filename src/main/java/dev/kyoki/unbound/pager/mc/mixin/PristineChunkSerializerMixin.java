@@ -51,6 +51,16 @@ public abstract class PristineChunkSerializerMixin {
         GenerationLightSerialization.canonicalize(logical, world.getDimension().hasSkyLight(),
                 world.getChunkManager().getLightingProvider(), chunk, cir.getReturnValue());
         WorldChunk full = chunk instanceof WorldChunk c ? c : chunk instanceof WrapperProtoChunk wrapper ? wrapper.getWrappedChunk() : null;
-        if (full != null) PristineTerrainChunk.serialized(world, full, cir.getReturnValue());
+        if (full != null) {
+            dev.kyoki.unbound.simulation.SimulationCatchUp.serialized(world, full, cir.getReturnValue());
+            PristineTerrainChunk.serialized(world, full, cir.getReturnValue());
+        }
     }
+    @Inject(method = "deserialize", at = @At("RETURN"))
+    private static void unbound$restoreSimulationClock(ServerWorld world, PointOfInterestStorage poi, ChunkPos pos,
+            NbtCompound nbt, CallbackInfoReturnable<ProtoChunk> cir) {
+        if (cir.getReturnValue() instanceof WrapperProtoChunk wrapper)
+            dev.kyoki.unbound.simulation.SimulationCatchUp.restored(world, wrapper.getWrappedChunk(), nbt);
+    }
+
 }

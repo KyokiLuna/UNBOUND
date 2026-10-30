@@ -32,6 +32,46 @@ import net.minecraft.world.tick.OrderedTick;
 import org.junit.jupiter.api.Test;
 
 class GenerationChunkProjectionTest {
+    @Test void nativeNetherAndEndBandsProjectAllStateIntoTheTallWindow() {
+        var biomes = biomes();
+        for (String dimension : new String[]{"nether", "end"}) {
+            var generator = DimensionGenerationProfileTest.generator(dimension);
+            var band = generator.generationBand();
+            var source = chunk(biomes, band.getBottomY(), band.getHeight());
+            var target = chunk(biomes, -2032, 4064);
+            BlockPos first = new BlockPos(1, 0, 1), last = new BlockPos(2, 255, 2), work = new BlockPos(3, 200, 3);
+            source.setBlockState(first, Blocks.NETHERRACK.getDefaultState(), false);
+            source.setBlockState(last, Blocks.END_STONE.getDefaultState(), false);
+            source.getBlockTickScheduler().scheduleTick(new OrderedTick<>(Blocks.STONE, work, 0, 1));
+            source.markBlockForPostProcessing(work);
+            var chest = new NbtCompound(); chest.putString("id", "minecraft:chest");
+            chest.putInt("x", 4); chest.putInt("y", 202); chest.putInt("z", 5); source.addPendingBlockEntityNbt(chest);
+            source.addEntity(entity(203.5)); source.setStatus(ChunkStatus.FEATURES);
+            GenerationChunkProjection.apply(0, band.getBottomY(), band.getTopY(), biomes, new StructureContext(null, DynamicRegistryManager.EMPTY, null), source, target, null);
+            assertTrue(target.getBlockState(first).isOf(Blocks.NETHERRACK));
+            assertTrue(target.getBlockState(last).isOf(Blocks.END_STONE));
+            assertTrue(target.getBlockState(first.down()).isAir());
+            assertTrue(target.getBlockState(last.up()).isAir());
+            assertEquals(1, target.getEntities().size());
+            assertEquals(203.5, target.getEntities().get(0).getList("Pos", 6).getDouble(1));
+            assertEquals(202, target.getPackedBlockEntityNbt(new BlockPos(4, 202, 5)).getInt("y"));
+            assertTrue(target.getBlockTickScheduler().isQueued(work, Blocks.STONE));
+            assertEquals(1, java.util.Arrays.stream(target.getPostProcessingLists()).filter(java.util.Objects::nonNull).mapToInt(List::size).sum());
+            assertTrue(source.getBlockState(last).isOf(Blocks.END_STONE), "source palettes and records stay immutable");
+        }
+    }
+
+    @Test void shorterSettingsBandStillRequiresItsCompleteSourceBeforeMutation() {
+        var biomes = biomes();
+        var incomplete = chunk(biomes, 0, 112); incomplete.setStatus(ChunkStatus.FEATURES);
+        var target = chunk(biomes, -2032, 4064);
+        var untouched = new BlockPos(1, 150, 1);
+        target.setBlockState(untouched, Blocks.DIAMOND_BLOCK.getDefaultState(), false);
+        assertThrows(IllegalArgumentException.class, () -> GenerationChunkProjection.apply(0, 0, 128, biomes,
+                new StructureContext(null, DynamicRegistryManager.EMPTY, null), incomplete, target, null));
+        assertTrue(target.getBlockState(untouched).isOf(Blocks.DIAMOND_BLOCK));
+    }
+
     private static Registry<Biome> biomes() {
         var lookup = WorldgenSampling.registries().getWrapperOrThrow(RegistryKeys.BIOME);
         var registry = new SimpleRegistry<Biome>(RegistryKeys.BIOME, Lifecycle.stable());
@@ -65,7 +105,7 @@ class GenerationChunkProjectionTest {
         target.setBlockState(new BlockPos(1, 1900, 1), Blocks.DIAMOND_BLOCK.getDefaultState(), false);
         target.markBlockForPostProcessing(new BlockPos(1, 1900, 1));
         var poi = new ArrayList<BlockPos>();
-        GenerationChunkProjection.apply(2048, biomes, new StructureContext(null, DynamicRegistryManager.EMPTY, null), source, target,
+        GenerationChunkProjection.apply(2048, -64, 320, biomes, new StructureContext(null, DynamicRegistryManager.EMPTY, null), source, target,
                 (pos, oldState, newState) -> poi.add(pos.toImmutable()));
         var projected = retained.up(2048);
         assertTrue(target.getBlockState(projected).isOf(Blocks.BELL));
@@ -97,7 +137,7 @@ class GenerationChunkProjectionTest {
         var piece = new DesertTempleGenerator(Random.create(1), 0, 0);
         source.setStructureStart(structure, new StructureStart(structure, source.getPos(), 2, new StructurePiecesList(List.of(piece))));
         source.addStructureReference(structure, new ChunkPos(2, 3).toLong()); source.setStatus(ChunkStatus.FEATURES);
-        GenerationChunkProjection.apply(-2048, biomes, new StructureContext(null, DynamicRegistryManager.EMPTY, null), source, target, null);
+        GenerationChunkProjection.apply(-2048, -64, 320, biomes, new StructureContext(null, DynamicRegistryManager.EMPTY, null), source, target, null);
         assertTrue(target.getBlockState(new BlockPos(1, -2032, 1)).isOf(Blocks.GOLD_BLOCK));
         assertTrue(target.getBlockState(new BlockPos(2, -1729, 2)).isOf(Blocks.DIAMOND_BLOCK));
         assertEquals(piece.getBoundingBox().getMinY() - 2048, target.getStructureStart(structure).getBoundingBox().getMinY());
@@ -115,7 +155,7 @@ class GenerationChunkProjectionTest {
             if (kind == 0) target.addEntity(entity(70));
             else if (kind == 1) target.getBlockTickScheduler().scheduleTick(new OrderedTick<>(Blocks.STONE, pos, 0, 0));
             else { var nbt = new NbtCompound(); nbt.putString("id", "DUMMY"); nbt.putInt("x", 1); nbt.putInt("y", 70); nbt.putInt("z", 1); target.addPendingBlockEntityNbt(nbt); }
-            assertThrows(IllegalStateException.class, () -> GenerationChunkProjection.apply(0, biomes,
+            assertThrows(IllegalStateException.class, () -> GenerationChunkProjection.apply(0, -64, 320, biomes,
                     new StructureContext(null, DynamicRegistryManager.EMPTY, null), source, target, null));
             assertTrue(target.getBlockState(pos).isOf(Blocks.DIAMOND_BLOCK));
         }
@@ -132,7 +172,7 @@ class GenerationChunkProjectionTest {
         var published = new StructureStart(structure, target.getPos(), 0, new StructurePiecesList(List.of(original)));
         published.incrementReferences(); target.setStructureStart(structure, published);
         source.setStatus(ChunkStatus.FEATURES); target.setStatus(ChunkStatus.STRUCTURE_STARTS);
-        GenerationChunkProjection.apply(-2048, biomes, registries, source, target, null);
+        GenerationChunkProjection.apply(-2048, -64, 320, biomes, registries, source, target, null);
         var result = target.getStructureStart(structure);
         assertEquals(1, result.getReferences());
         assertEquals(GenerationNbtProjection.structurePiece(completed, -2048), result.getChildren().get(0).toNbt(registries));

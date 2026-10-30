@@ -43,6 +43,12 @@ public final class PlayerFrames {
     /** Express a player file's coordinates in the current frames, in place. Removes the stamp. A failure leaves the file untouched. */
     public static void translate(NbtCompound player, Function<String, Optional<FrameState>> now) {
         if (!player.contains(KEY, NbtElement.COMPOUND_TYPE)) return;
+        // Phase 5 saves carry authoritative exact axes, including the integrated-host load path.
+        // The join preflight selects their frame; an arbitrary logical jump must not become an int displacement.
+        if (player.contains(dev.kyoki.unbound.gameplay.GameplayAnchors.KEY, NbtElement.COMPOUND_TYPE)) {
+            player.remove(KEY);
+            return;
+        }
         NbtCompound stamps = player.getCompound(KEY);
         try {
             String dimension = player.getString("Dimension");

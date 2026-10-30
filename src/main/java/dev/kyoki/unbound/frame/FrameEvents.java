@@ -14,8 +14,10 @@ public final class FrameEvents {
     public static void register() {
         ServerWorldEvents.LOAD.register((server, world) -> RebaseEngine.recoverWorld(server, world));
         ServerTickEvents.END_WORLD_TICK.register(world -> RebaseEngine.of(world.getServer()).tick(world));
+        ServerTickEvents.END_SERVER_TICK.register(dev.kyoki.unbound.gameplay.TeleportService::tick);
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
             var player = handler.getPlayer();
+            if (dev.kyoki.unbound.gameplay.TeleportService.recover(player)) return;
             boolean returned = RebaseEngine.applyReturn(server, player);
             if (!returned && player.getWorld().getRegistryKey().equals(RebaseEngine.LIMBO)) {
                 // Saved while parked and nothing says where to go back to: never strand a player in limbo.
@@ -28,7 +30,12 @@ public final class FrameEvents {
                     }
                 }
             }
+            if (!returned) dev.kyoki.unbound.gameplay.GameplayAnchors.restoreLogin(player);
         });
-        ServerLifecycleEvents.SERVER_STOPPED.register(server -> FrameRegistry.reset());
+        ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
+            FrameRegistry.reset();
+            dev.kyoki.unbound.gameplay.TeleportService.reset();
+            dev.kyoki.unbound.gameplay.PortalTravel.reset();
+        });
     }
 }

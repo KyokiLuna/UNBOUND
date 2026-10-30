@@ -137,8 +137,23 @@ public final class ExactInteger extends Number implements Comparable<ExactIntege
         if(comparison<0)return new ExactInteger[]{ZERO,this};
         if(comparison==0)return new ExactInteger[]{sign==divisor.sign?ONE:ONE.negate(),ZERO};
         if(d.isPowerOfTwo()) {
-            ExactInteger shift=d.getLowestSetBit(),q=abs().shiftRight(shift),r=abs().subtract(q.shiftLeft(shift));
+            ExactInteger shift=d.getLowestSetBit(),q=abs().shiftRight(shift);
+            // A power-of-two remainder is only the retained low interval. Reconstructing
+            // quotient<<shift realigns the entire enormous value to obtain a few bits.
+            ExactInteger r=fromNode(1,range(magnitude(),ZERO,shift));
             return new ExactInteger[]{sign==divisor.sign?q:q.negate(),sign<0?r.negate():r};
+        }
+        // Near-sized enormous operands can have a tiny quotient. Iterate its
+        // bounded digits, never all the dividend's logical bit positions.
+        ExactInteger quotientBits=bitLength().subtract(d.bitLength());
+        if(quotientBits.compareTo(of(64))<=0) {
+            BigInteger quotient=BigInteger.ZERO;ExactInteger remainder=abs();
+            for(int bit=quotientBits.intValueExact();bit>=0&&remainder.sign!=0;bit--) {
+                ExactInteger aligned=d.shiftLeft(bit);
+                if(remainder.compareTo(aligned)>=0){remainder=remainder.subtract(aligned);quotient=quotient.setBit(bit);}
+            }
+            ExactInteger q=of(quotient);
+            return new ExactInteger[]{sign==divisor.sign?q:q.negate(),sign<0?remainder.negate():remainder};
         }
         Node quotient;ExactInteger remainder;
         if(d.dense!=null&&d.dense.bitLength()<31){SmallDivision qr=divideSmall(magnitude(),0,d.dense.intValueExact(),new HashMap<>());quotient=qr.value;remainder=of(qr.remainder);}
@@ -258,14 +273,19 @@ public final class ExactInteger extends Number implements Comparable<ExactIntege
     private record RangeKey(Node source,ExactInteger start,ExactInteger length){}
     private static Node range(Node source,ExactInteger start,ExactInteger length){return range(source,start,length,new HashMap<>());}
     private static Node range(Node source,ExactInteger start,ExactInteger length,Map<RangeKey,Node> cache){
-        if(length.sign==0)return fill(ZERO,false);if(start.sign>=0&&start.add(length).compareTo(source.length)<=0){if(start.sign==0&&length.equals(source.length))return source;if(source.kind<=1)return fill(length,source.kind==1);}
-        if(start.compareTo(source.length)>=0||start.add(length).sign<=0)return fill(length,false);
-        if(source.kind==3&&start.sign>=0&&start.add(length).compareTo(source.length)<=0){
-            if(start.compareTo(source.low.length)>=0)return range(source.high,start.subtract(source.low.length),length,cache);
-            if(start.add(length).compareTo(source.low.length)<=0)return range(source.low,start,length,cache);
-        }
-        RangeKey key=new RangeKey(source,start,length);Node known=cache.get(key);if(known!=null)return known;Node result;
-        if(length.compareTo(of(PAGE_BITS))<=0)result=leaf(length,extract(source,start,length.intValueExact()));
+        if(length.sign==0)return fill(ZERO,false);
+        RangeKey key=new RangeKey(source,start,length);Node known=cache.get(key);if(known!=null)return known;
+        ExactInteger end=start.add(length);boolean inside=start.sign>=0&&end.compareTo(source.length)<=0;
+        Node result;
+        if(source.kind==0||start.compareTo(source.bits())>=0||end.sign<=0||end.compareTo(lowest(source))<=0)result=fill(length,false);
+        else if(inside&&start.sign==0&&length.equals(source.length))result=source;
+        else if(inside&&source.kind<=1)result=fill(length,source.kind==1);
+        else if(start.compareTo(source.length)>=0||end.sign<=0)result=fill(length,false);
+        else if(inside&&source.kind==3&&start.compareTo(source.low.length)>=0)
+            result=range(source.high,start.subtract(source.low.length),length,cache);
+        else if(inside&&source.kind==3&&end.compareTo(source.low.length)<=0)
+            result=range(source.low,start,length,cache);
+        else if(length.compareTo(of(PAGE_BITS))<=0)result=leaf(length,extract(source,start,length.intValueExact()));
         else {ExactInteger half=splitLength(length);result=branch(range(source,start,half,cache),range(source,start.add(half),length.subtract(half),cache));}
         cache.put(key,result);return result;
     }
@@ -285,7 +305,7 @@ public final class ExactInteger extends Number implements Comparable<ExactIntege
     }
     private static boolean bit(Node n,ExactInteger index){if(n.kind<=1)return n.kind==1;if(n.kind==2)return n.leaf.testBit(index.intValueExact());return index.compareTo(n.low.length)<0?bit(n.low,index):bit(n.high,index.subtract(n.low.length));}
     private static BigInteger collect(Node n){if(n.kind==0)return BigInteger.ZERO;if(n.kind==1)return BigInteger.ONE.shiftLeft(n.length.intValueExact()).subtract(BigInteger.ONE);if(n.kind==2)return n.leaf;return collect(n.low).or(collect(n.high).shiftLeft(n.low.length.intValueExact()));}
-    private static ExactInteger lowest(Node n){if(n.kind==0)return of(-1);if(n.kind==1)return ZERO;if(n.kind==2)return of(n.leaf.getLowestSetBit());ExactInteger low=lowest(n.low);return low.sign>=0?low:n.low.length.add(lowest(n.high));}
+    private static ExactInteger lowest(Node n){return n.lowest();}
     private static Node complement(Node n){return complement(n,new HashMap<>());}
     private static Node complement(Node n,Map<Node,Node> cache){Node known=cache.get(n);if(known!=null)return known;Node result;if(n.kind<=1)result=fill(n.length,n.kind==0);else if(n.kind==2)result=leaf(n.length,n.leaf.xor(BigInteger.ONE.shiftLeft(n.length.intValueExact()).subtract(BigInteger.ONE)));else result=branch(complement(n.low,cache),complement(n.high,cache));cache.put(n,result);return result;}
     private static int compareNodes(Node a,Node b){if(a==b||a.equals(b))return 0;if(a.kind==0)return -1;if(b.kind==0)return 1;if(a.kind==1)return 1;if(b.kind==1)return -1;if(a.kind==2)return a.leaf.compareTo(b.leaf);int high=compareNodes(a.high,b.high);return high!=0?high:compareNodes(a.low,b.low);}
@@ -294,7 +314,11 @@ public final class ExactInteger extends Number implements Comparable<ExactIntege
     private record Add(Node value,int carry){}
     private record AddKey(Node a,Node b,int carry){}
     private static Add addNodes(Node a,Node b,int carry,Map<AddKey,Add> cache){AddKey key=new AddKey(a,b,carry);Add known=cache.get(key);if(known!=null)return known;Add result;
-        if(a.length.compareTo(of(PAGE_BITS))<=0){int bits=a.length.intValueExact();BigInteger n=collect(a).add(collect(b)).add(BigInteger.valueOf(carry));result=new Add(leaf(a.length,n.and(BigInteger.ONE.shiftLeft(bits).subtract(BigInteger.ONE))),n.testBit(bits)?1:0);}
+        if(carry==0&&a.kind==0)result=new Add(b,0);
+        else if(carry==0&&b.kind==0)result=new Add(a,0);
+        else if(carry==1&&a.kind==1)result=new Add(b,1);
+        else if(carry==1&&b.kind==1)result=new Add(a,1);
+        else if(a.length.compareTo(of(PAGE_BITS))<=0){int bits=a.length.intValueExact();BigInteger n=collect(a).add(collect(b)).add(BigInteger.valueOf(carry));result=new Add(leaf(a.length,n.and(BigInteger.ONE.shiftLeft(bits).subtract(BigInteger.ONE))),n.testBit(bits)?1:0);}
         else if(a.kind<=1&&b.kind<=1){int sum=a.kind+b.kind;Node n;if(sum==0)n=carry==0?fill(a.length,false):point(a.length,ZERO);else if(sum==1)n=fill(a.length,carry==0);else n=carry==1?fill(a.length,true):complement(point(a.length,ZERO));result=new Add(n,sum==2||sum==1&&carry==1?1:0);}
         else {Add lo=addNodes(low(a),low(b),carry,cache),hi=addNodes(high(a),high(b),lo.carry,cache);result=new Add(branch(lo.value,hi.value),hi.carry);}cache.put(key,result);return result;}
     private record SmallDivision(Node value,int remainder){}
@@ -330,9 +354,10 @@ public final class ExactInteger extends Number implements Comparable<ExactIntege
         @Override public boolean equals(Object other){return this==other||other instanceof NodeKey key&&kind==key.kind&&length.equals(key.length)&&Objects.equals(leaf,key.leaf)&&low==key.low&&high==key.high;}
     }
     private static final class Node {
-        final int kind;final ExactInteger length;final BigInteger leaf;final Node low,high;private final int hash;private ExactInteger bits;private volatile byte[] digest;
+        final int kind;final ExactInteger length;final BigInteger leaf;final Node low,high;private final int hash;private volatile ExactInteger bits,lowest;private volatile byte[] digest;
         Node(int kind,ExactInteger length,BigInteger leaf,Node low,Node high){this.kind=kind;this.length=length;this.leaf=leaf;this.low=low;this.high=high;hash=Objects.hash(kind,length,leaf,low,high);}
         ExactInteger bits(){if(bits==null)bits=kind==0?ZERO:kind==1?length:kind==2?of(leaf.bitLength()):high.bits().sign==0?low.bits():low.length.add(high.bits());return bits;}
+        ExactInteger lowest(){if(lowest==null){if(kind==0)lowest=of(-1);else if(kind==1)lowest=ZERO;else if(kind==2)lowest=of(leaf.getLowestSetBit());else{ExactInteger lower=low.lowest();lowest=lower.sign>=0?lower:low.length.add(high.lowest());}}return lowest;}
         byte[] canonicalDigest(){
             byte[] value=digest;
             if(value==null){MessageDigest hash=sha256();hash.update((byte)kind);hash.update(length.canonicalDigest());

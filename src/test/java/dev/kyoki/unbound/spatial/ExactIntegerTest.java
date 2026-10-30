@@ -68,6 +68,15 @@ class ExactIntegerTest {
         assertEquals(ExactInteger.pow2(ExactInteger.of(5000)),ExactInteger.pow2(ExactInteger.of(10000)).sqrt());
     }
 
+    @Test void enormousOperandsWithABoundedQuotientDoNotScanEveryLogicalBit() {
+        ExactInteger d=ExactInteger.pow2(ExactInteger.TEN.pow(100)).add(ExactInteger.of(37));
+        ExactInteger numerator=d.shiftLeft(20).subtract(ExactInteger.of(17));
+        var qr=numerator.divideAndRemainder(d);
+        assertEquals(ExactInteger.of(1048575),qr[0]);assertEquals(d.subtract(ExactInteger.of(17)),qr[1]);
+        var negative=numerator.negate().divideAndRemainder(d);
+        assertEquals(qr[0].negate(),negative[0]);assertEquals(qr[1].negate(),negative[1]);
+    }
+
     @Test void symbolicSyntaxAndCanonicalIdentityAgreeWithArithmetic() throws Exception {
         ExactInteger a=ExactInteger.parse("2^(2147483648)+37");
         ExactInteger b=ExactInteger.parse("37").add(ExactInteger.TWO.pow(ExactInteger.of(2147483648L)));

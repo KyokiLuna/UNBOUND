@@ -34,22 +34,20 @@ public final class GenerationLightSerialization {
             // ChunkSerializer:247-251 omits null or uniform-default-zero layers. BlockLightStorage:23-28
             // returns zero for null; ChunkNibbleArray:67-74,167-168 supplies zero for the other omission case.
             if (!section.contains("BlockLight")) section.putByteArray("BlockLight", new byte[2048]);
-            if (hasSkyLight && !section.contains("SkyLight"))
-                section.putByteArray("SkyLight", sparseSky(sky, chunk, y, position));
+            if (hasSkyLight) section.putByteArray("SkyLight", effectiveSky(sky, chunk, y, position));
         }
         NbtList ordered = new NbtList(); sections.values().forEach(ordered::add); nbt.put("sections", ordered);
     }
 
-    private static byte[] sparseSky(ChunkLightingView sky, Chunk chunk, int section, BlockPos.Mutable position) {
+    private static byte[] effectiveSky(ChunkLightingView sky, Chunk chunk, int section, BlockPos.Mutable position) {
         byte[] result = new byte[2048];
-        // SkyLightStorage.getLight:28-50 removes local Y before seeking the next upper layer.
-        // A missing/omitted layer therefore has one actual native XZ row repeated through its sixteen Ys.
-        for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
-            position.set(chunk.getPos().getStartX() + x, section * 16, chunk.getPos().getStartZ() + z);
-            int value = sky.getLightLevel(position), index = z * 16 + x;
+        // SkyLightStorage.getLight:28-50 checks its upper-column override BEFORE any stored array.
+        // Even a present array may contain stale bytes hidden by that native effective-light rule.
+        for (int y = 0; y < 16; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
+            position.set(chunk.getPos().getStartX() + x, section * 16 + y, chunk.getPos().getStartZ() + z);
+            int value = sky.getLightLevel(position), index = y * 256 + z * 16 + x;
             result[index / 2] |= (byte) (value << ((index & 1) * 4));
         }
-        for (int y = 1; y < 16; y++) System.arraycopy(result, 0, result, y * 128, 128);
         return result;
     }
 }

@@ -23,6 +23,7 @@ import net.minecraft.world.LightType;
 import net.minecraft.world.biome.Biome;
 import net.minecraft.world.biome.BiomeKeys;
 import net.minecraft.world.chunk.ChunkProvider;
+import net.minecraft.world.chunk.ChunkNibbleArray;
 import net.minecraft.world.chunk.ChunkStatus;
 import net.minecraft.world.chunk.ProtoChunk;
 import net.minecraft.world.chunk.UpgradeData;
@@ -61,41 +62,92 @@ class CanonicalLightingTest {
             for (int dz = 0; dz < 16; dz++) for (int dx = 0; dx < 16; dx++) {
                 chunk.setBlockState(new BlockPos(x * 16 + dx, -64, z * 16 + dz), Blocks.BEDROCK.getDefaultState(), false);
                 chunk.setBlockState(new BlockPos(x * 16 + dx, 0, z * 16 + dz), Blocks.STONE.getDefaultState(), false);
+                chunk.setBlockState(new BlockPos(x * 16 + dx, 80, z * 16 + dz), Blocks.STONE.getDefaultState(), false);
             }
         }
         chunks.get(ChunkPos.toLong(-1, 0)).setBlockState(new BlockPos(-1, 0, 8), Blocks.AIR.getDefaultState(), false);
+        chunks.get(ChunkPos.toLong(-1, 0)).setBlockState(new BlockPos(-1, 80, 8), Blocks.AIR.getDefaultState(), false);
         ProtoChunk center = chunks.get(0L);
         // Both excluded sources lie on an XZ face, so restored positive-edge reconciliation must select their visible light.
         center.setBlockState(new BlockPos(0, 15, 7), Blocks.GLOWSTONE.getDefaultState(), false);
         center.setBlockState(new BlockPos(15, -16, 8), Blocks.GLOWSTONE.getDefaultState(), false);
         var source = CanonicalLighting.solve(center.getPos(), chunks);
+        var sourceProvider = CanonicalLighting.solveProvider(center.getPos(), chunks);
         assertEquals(14, source.light(LightType.SKY, 0, -17, 8), "lateral skylight from a real adjacent-chunk opening");
         assertEquals(14, source.light(LightType.BLOCK, 0, 16, 7), "light crosses the lower clip from its excluded source");
         assertEquals(14, source.light(LightType.BLOCK, 15, -17, 8), "light crosses the upper clip from its excluded source");
         for (int sector : new int[]{-1, 1}) {
             var context = sampling.logical.context(new FrameState(FrameState.zero(WorldgenSampling.SPACE).origin(), BigInteger.valueOf(sector)));
             ProtoChunk target = chunk(biomes, 0, 0, -2032, 4064);
+            ProtoChunk west = chunk(biomes, -1, 0, -2032, 4064);
+            Map<Long, ProtoChunk> visible = Map.of(target.getPos().toLong(), target, west.getPos().toLong(), west);
             int offset = sector * 2048, lo = Math.max(-64, target.getBottomY() + offset), hi = Math.min(320, target.getTopY() + offset);
-            for (int y = lo; y < hi; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++)
-                target.setBlockState(new BlockPos(x, y - offset, z), center.getBlockState(new BlockPos(x, y, z)), false);
-            target.refreshSurfaceY();
-            LightingProvider projected = new LightingProvider(new View(target), true, true);
+            for (ProtoChunk physical : visible.values()) {
+                ProtoChunk original = chunks.get(physical.getPos().toLong());
+                for (int y = lo; y < hi; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
+                    int bx = physical.getPos().getStartX() + x;
+                    physical.setBlockState(new BlockPos(bx, y - offset, z), original.getBlockState(new BlockPos(bx, y, z)), false);
+                }
+                physical.refreshSurfaceY();
+            }
+            LightingProvider projected = new LightingProvider(new View(visible), true, true);
             // Same native initialization as ServerLightingProvider:118-133, before the projection is applied.
-            for (int i = 0; i < target.getSectionArray().length; i++) if (!target.getSectionArray()[i].isEmpty())
-                projected.setSectionStatus(ChunkSectionPos.from(target.getPos(), target.sectionIndexToCoord(i)), false);
+            for (ProtoChunk physical : visible.values()) for (int i = 0; i < physical.getSectionArray().length; i++)
+                if (!physical.getSectionArray()[i].isEmpty())
+                    projected.setSectionStatus(ChunkSectionPos.from(physical.getPos(), physical.sectionIndexToCoord(i)), false);
             drain(projected);
             source.projectTo(projected, context, target);
+            projectNeighbor(sourceProvider, projected, west, offset);
             drain(projected);
             var pos = new BlockPos.Mutable();
             for (int pass = 0; pass < 2; pass++) {
-                if (pass == 1) GenerationLightRestore.load(context, () -> {
-                    GenerationLightRestore.reconcileBlockEdges(projected, target); drain(projected); return null;
-                });
-                for (LightType type : LightType.values()) for (int y = lo; y < hi; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
-                    pos.set(x, y - offset, z);
-                    assertEquals(source.light(type, x, y, z), projected.get(type).getLightLevel(pos),
-                            type + " sourceY=" + y + " frame=" + sector + " restored=" + (pass == 1));
+                if (pass == 1) {
+                    int sourceY = sector < 0 ? -17 : 63;
+                    BlockPos stale = new BlockPos(0, sourceY - offset, 8);
+                    assertEquals(14, projected.get(LightType.SKY).getLightLevel(stale), "fixture requires actual incoming west skylight");
+                    assertEquals(15, projected.get(LightType.SKY).getLightLevel(stale.west()), "ready neighbor supplies the actual source");
+                    var section = ChunkSectionPos.from(stale);
+                    var cached = projected.get(LightType.SKY).getLightSection(section).copy();
+                    cached.set(0, Math.floorMod(stale.getY(), 16), 8, 2);
+                    projected.enqueueSectionData(LightType.SKY, section, cached); drain(projected);
+                    assertEquals(2, projected.get(LightType.SKY).getLightLevel(stale), "native cached data must really replace the old target level");
+                    int selected = GenerationLightRestore.load(context, () -> GenerationLightRestore.reconcileEdgesOnLightThread(projected, target));
+                    assertTrue(selected > 0, "the new native SKY brightening path must actually enqueue a boundary source");
+                    drain(projected);
                 }
+                // Include both actual neighbors and the projected one-section halos, including the excluded roof
+                // and both outside-cut glowstones. A SKY.checkBlock heightmap rebuild would corrupt this field.
+                for (ProtoChunk physical : visible.values()) for (LightType type : LightType.values())
+                    for (int y = lo - 16; y < hi + 16; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
+                        int bx = physical.getPos().getStartX() + x;
+                        pos.set(bx, y, z); int expected = sourceProvider.get(type).getLightLevel(pos);
+                        pos.setY(y - offset);
+                        assertEquals(expected, projected.get(type).getLightLevel(pos),
+                                type + " source=" + bx + "," + y + "," + z + " frame=" + sector + " restored=" + (pass == 1));
+                    }
+                }
+        }
+    }
+
+    private static void projectNeighbor(LightingProvider source, LightingProvider target, ProtoChunk chunk, int offset) {
+        int shift = offset / 16;
+        for (int section = -4; section < 20; section++) {
+            int physical = section - shift;
+            if (physical >= chunk.getBottomSectionCoord() && physical < chunk.getTopSectionCoord())
+                target.setSectionStatus(ChunkSectionPos.from(chunk.getPos(), physical), false);
+        }
+        target.setColumnEnabled(chunk.getPos(), true);
+        var pos = new BlockPos.Mutable();
+        for (int section = source.getBottomY(); section < source.getTopY(); section++) {
+            int physical = section - shift;
+            if (physical < target.getBottomY() || physical >= target.getTopY()) continue;
+            for (LightType type : LightType.values()) {
+                var data = new ChunkNibbleArray();
+                for (int y = 0; y < 16; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
+                    pos.set(chunk.getPos().getStartX() + x, section * 16 + y, chunk.getPos().getStartZ() + z);
+                    data.set(x, y, z, source.get(type).getLightLevel(pos));
+                }
+                target.enqueueSectionData(type, ChunkSectionPos.from(chunk.getPos(), physical), data);
             }
         }
     }
@@ -106,13 +158,16 @@ class CanonicalLightingTest {
     }
     private static void drain(LightingProvider provider) { while (provider.hasUpdates()) provider.doLightUpdates(); }
 
-    private record View(ProtoChunk chunk) implements ChunkProvider, BlockView {
-        @Override public LightSourceView getChunk(int x, int z) { return x == chunk.getPos().x && z == chunk.getPos().z ? chunk : null; }
+    private record View(Map<Long, ProtoChunk> chunks) implements ChunkProvider, BlockView {
+        View(ProtoChunk chunk) { this(Map.of(chunk.getPos().toLong(), chunk)); }
+        private ProtoChunk first() { return chunks.values().iterator().next(); }
+        private ProtoChunk at(BlockPos pos) { return chunks.get(ChunkPos.toLong(pos.getX() >> 4, pos.getZ() >> 4)); }
+        @Override public LightSourceView getChunk(int x, int z) { return chunks.get(ChunkPos.toLong(x, z)); }
         @Override public BlockView getWorld() { return this; }
-        @Override public int getBottomY() { return chunk.getBottomY(); }
-        @Override public int getHeight() { return chunk.getHeight(); }
-        @Override public BlockEntity getBlockEntity(BlockPos pos) { return chunk.getBlockEntity(pos); }
-        @Override public BlockState getBlockState(BlockPos pos) { return chunk.getBlockState(pos); }
-        @Override public FluidState getFluidState(BlockPos pos) { return chunk.getFluidState(pos); }
+        @Override public int getBottomY() { return first().getBottomY(); }
+        @Override public int getHeight() { return first().getHeight(); }
+        @Override public BlockEntity getBlockEntity(BlockPos pos) { var chunk = at(pos); return chunk == null ? null : chunk.getBlockEntity(pos); }
+        @Override public BlockState getBlockState(BlockPos pos) { var chunk = at(pos); return chunk == null ? Blocks.BEDROCK.getDefaultState() : chunk.getBlockState(pos); }
+        @Override public FluidState getFluidState(BlockPos pos) { return getBlockState(pos).getFluidState(); }
     }
 }

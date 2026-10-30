@@ -59,7 +59,7 @@ public abstract class ChunkStatusFeatureBarrierMixin {
         GenerationContext context = GenerationContext.current();
         if (context == null) return lighting.light(chunk, excludeBlocks);
         if (GenerationLightRestore.loading()) {
-            if (excludeBlocks) GenerationLightRestore.reconcileBlockEdges(lighting, chunk);
+            if (excludeBlocks) GenerationLightRestore.reconcileEdges(lighting, chunk);
             return lighting.light(chunk, excludeBlocks);
         }
         if (!CanonicalLighting.needsProjection(context, chunk)) return lighting.light(chunk, excludeBlocks);

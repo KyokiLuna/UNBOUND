@@ -48,7 +48,7 @@ Update this file with evidence pointers, not prose. Run `python3 scripts/gate.py
 
 ## Next action
 
-Latest frozen run passes former252/260 and native regressions; frame269 has15real SKY differences at north canopy edge. Reverted-VOID elision also retained a record. Inspect saved neighbor/history and void rejection, reproduce native SKY restore, then direct1,000-pair proof before another formal gate.
+Native SKY restore and effective-array serialization are now red/green; both clipped-slab all-voxel guards and all five native light regressions PASS. Two-JVM VOID elision PASS unchanged. Freeze source for direct1,000framepairs, then run the complete formal gate/benchmark.
 
 ## Phase 4 evidence
 
@@ -61,13 +61,13 @@ Latest frozen run passes former252/260 and native regressions; frame269 has15rea
 
 | Check | Current evidence (full gate pending) |
 |---|---|
-| P4.1 | Latest scale FAIL269 (15 SKY nibbles); former252/260 PASS; cached-FULL and sparse/dense native regressions PASS; SKY diagnosis pending |
+| P4.1 | Latest scale FAIL269; native SKY correction + selected-edge/all-voxel clipped guard + five actual light regressions PASS; direct1,000pair proof next |
 | P4.2 | Latest live test PASS: 0 and signed 10^6/10^9/10^12/10^30 in three independent stores; invocation has other failures |
 | P4.3 | Latest kernel and live overlaps PASS: 10,000 boundaries/628 corners; zero field/height disagreement, four server charts |
 | P4.4 | Focused PASS: 50,000 samples/population, near p=0.41927265, far p=0.81900966 |
 | P4.5 | Focused PASS (5m10s): exact village optimization retains all fixed counts; `build/gates/phase4-structure-optimized-xml/` |
 | P4.6 | Inner goldens, lazy rings, bounded native outer adjustment and exact charts PASS; latest live fresh STARTS PASS |
-| P4.7 | Latest vertical/void generation + safe-nonvoid restart PASS; reverted-VOID elision FAIL (record retained), `run-ac6f0qab`; conservative diagnosis pending |
+| P4.7 | Vertical/void generation + safe-nonvoid restart PASS; reverted-VOID two-JVM elision now PASS (`phase4-void-sky-fixed/`), unchanged conservative classifier |
 | P4.8 | PASS: 200 matched FULL pairs, median far/near 1.029335 (`genperf-xkbefs3m`); near 2652.427 ms / far 2730.236 ms, source e5fc3a7 |
 
 - Statistical evidence: `build/gates/phase4-production-statistics-fixed.log`, `phase4-structure-optimized.log`; failure/probe evidence: `WALL_OF_SHAME.md`. Production mixins: 60/60; spatial narrowing check passes.
@@ -75,3 +75,5 @@ Latest frozen run passes former252/260 and native regressions; frame269 has15rea
 - Cached FULL restoration now reconciles block-light boundaries on the native executor without regenerating edited/slab data; actual native red/green and complete projected SKY/BLOCK guard: `build/gates/phase4-restored-light-{wrapper-red,fixed}-executed.xml`, `phase4-restored-light-halo-fixed-xml/` (2 cases, zero failures/skips).
 
 - Sparse native light allocation now has deterministic production serialization; actual gradient/geometry/two-FULL-load red/green: `build/gates/phase4-sparse-light-{red,fixed}-executed.xml`. Native values are retained; comparison bytes are not normalized.
+
+- Actual SKY boundary/empty-column fixes: `build/gates/phase4-sky-native-{red,fixed}-executed.xml`, `phase4-empty-column-sky-red-executed.xml`, `phase4-sky-clipped-guard-fixed-xml/`; no private regeneration or test-output normalization.

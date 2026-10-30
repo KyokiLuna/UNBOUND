@@ -15,6 +15,7 @@ import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
 import net.minecraft.nbt.NbtCompound;
+import net.minecraft.nbt.NbtElement;
 import net.minecraft.server.world.ChunkHolder;
 import net.minecraft.server.world.ServerLightingProvider;
 import net.minecraft.server.world.ServerWorld;
@@ -32,6 +33,46 @@ import net.minecraft.world.chunk.WrapperProtoChunk;
 /** Actual serialization must preserve native sparse sky semantics without encoding allocation history. */
 public final class GenerationLightSerializationGameTest implements FabricGameTest {
     private static final int CX = 19, CZ = 21, MIDDLE_SECTION = 4;
+
+    @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, tickLimit = 2000000)
+    public void genSkySerializationAfterColumnBecomesEmpty(TestContext c) {
+        if (skip(c, "genSkySerializationAfterColumnBecomesEmpty", "single", "verify")) return;
+        ServerWorld world = GenerationGameTest.world(c, GenerationGameTest.key("testgenlightserializationempty"));
+        @SuppressWarnings("unchecked") CompletableFuture<RebaseEngine.Result>[] move = new CompletableFuture[1];
+        run(c, List.of(
+                once(() -> {
+                    calm(world.getServer());
+                    move[0] = engine(world).requestUnoccupied(world,
+                            new FrameState(state(world).origin(), BigInteger.valueOf(488)));
+                }),
+                until(() -> move[0].isDone()),
+                once(() -> {
+                    c.assertTrue(move[0].join().ok(), "select empty restored column: " + move[0].join().message());
+                    GenerationGameTest.generated(world, CX, CZ);
+                    var chunk = world.getChunk(CX, CZ);
+                    for (var section : chunk.getSectionArray()) c.assertTrue(section.isEmpty(), "fixture starts in a real empty stratum");
+                    var edit = new BlockPos(CX * 16 + 8, 100, CZ * 16 + 8);
+                    set(world, edit, Blocks.DIAMOND_BLOCK.getDefaultState());
+                    GenerationLightBarrier.awaitNeighborhood(world, CX, CZ);
+                    c.assertTrue(world.getLightLevel(LightType.SKY, edit.down()) == 14,
+                            "actual diamond must cast a native skylight shadow before saving");
+                    LightField shadow = LightField.capture(world);
+                    NbtCompound saved = ChunkSerializer.serialize(world, chunk).copy(), immutableInput = saved.copy();
+                    restore(c, world, saved, shadow, geometry(chunk));
+
+                    set(world, edit, Blocks.AIR.getDefaultState());
+                    GenerationLightBarrier.awaitNeighborhood(world, CX, CZ);
+                    for (var section : chunk.getSectionArray()) c.assertTrue(section.isEmpty(), "diamond removal must restore actual empty geometry");
+                    LightField empty = LightField.capture(world);
+                    for (byte value : empty.values()[LightType.SKY.ordinal()])
+                        c.assertTrue(value == 15, "native upper-column semantics must restore effective sky15 everywhere");
+                    c.assertTrue(empty.hasDisagreeingNativeSkyArray(world),
+                            "fixture must expose a real retained native array that differs from the effective sky getter");
+                    NbtCompound serialized = ChunkSerializer.serialize(world, chunk);
+                    c.assertTrue(saved.equals(immutableInput), "restoring/removing the diamond must not rewrite the saved input");
+                    empty.assertSerializedEqual(c, serialized);
+                })));
+    }
 
     @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, tickLimit = 2000000)
     public void genSparseLightSerialization(TestContext c) {
@@ -175,6 +216,43 @@ public final class GenerationLightSerializationGameTest implements FabricGameTes
                 min = Math.min(min, value); max = Math.max(max, value); intermediate |= value > 0 && value < 15;
             }
             c.assertTrue(min < max && intermediate, "native sparse sky fixture must contain an actual non15 XZ gradient: " + min + ".." + max);
+        }
+
+        boolean hasDisagreeingNativeSkyArray(ServerWorld world) {
+            var view = world.getChunkManager().getLightingProvider().get(LightType.SKY);
+            for (int section = bottom / 16; section < top / 16; section++) {
+                var data = view.getLightSection(ChunkSectionPos.from(CX, section, CZ));
+                if (data == null) continue;
+                for (int y = 0; y < 16; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
+                    int expected = values[LightType.SKY.ordinal()][(section * 16 + y - bottom) * 256 + z * 16 + x];
+                    if (data.get(x, y, z) != expected) return true;
+                }
+            }
+            return false;
+        }
+
+        void assertSerializedEqual(TestContext c, NbtCompound nbt) {
+            var sections = new java.util.HashMap<Integer, NbtCompound>();
+            for (NbtElement element : nbt.getList("sections", NbtElement.COMPOUND_TYPE)) {
+                NbtCompound section = (NbtCompound)element;
+                c.assertTrue(sections.put((int)section.getByte("Y"), section) == null, "serializer duplicated a section");
+            }
+            for (int section = bottom / 16; section < top / 16; section++) {
+                NbtCompound saved = sections.get(section);
+                c.assertTrue(saved != null, "serializer omitted effective light section " + section);
+                for (LightType type : LightType.values()) {
+                    byte[] data = saved.getByteArray(type == LightType.SKY ? "SkyLight" : "BlockLight");
+                    c.assertTrue(data.length == 2048, "serializer omitted effective " + type + " at section " + section);
+                    for (int y = 0; y < 16; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
+                        int index = y * 256 + z * 16 + x;
+                        int actual = data[index / 2] >> ((index & 1) * 4) & 15;
+                        int expected = values[type.ordinal()][(section * 16 + y - bottom) * 256 + z * 16 + x];
+                        c.assertTrue(actual == expected, "actual serializer disagrees with native effective " + type
+                                + " at " + new BlockPos(CX * 16 + x, section * 16 + y, CZ * 16 + z)
+                                + ": expected=" + expected + ", serialized=" + actual);
+                    }
+                }
+            }
         }
     }
 

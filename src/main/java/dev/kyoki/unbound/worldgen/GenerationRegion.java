@@ -1,7 +1,12 @@
 package dev.kyoki.unbound.worldgen;
 
+import it.unimi.dsi.fastutil.longs.LongArrays;
+import it.unimi.dsi.fastutil.longs.LongIterator;
+import it.unimi.dsi.fastutil.longs.LongIterators;
+import it.unimi.dsi.fastutil.longs.LongSet;
 import java.util.Objects;
 import java.util.function.Supplier;
+import net.minecraft.util.math.ChunkPos;
 import net.minecraft.world.ChunkRegion;
 import net.minecraft.world.gen.StructureAccessor;
 
@@ -26,6 +31,21 @@ public final class GenerationRegion {
     public static StructureAccessor route(StructureAccessor invoked) {
         Active active = CURRENT.get();
         return active != null && invoked == active.live() ? active.privateAccessor() : null;
+    }
+
+    /**
+     * StructureAccessor:73-80 visits packed references in hash order, while ChunkGenerator:287-291
+     * supplies one shared decorator RNG to that entire list of starts. Signed physical chunk X/Z
+     * order survives a frame translation; only these bounded positions are unpacked or sorted.
+     */
+    public static LongIterator references(LongSet positions) {
+        if (GenerationContext.current() == null) return positions.iterator();
+        long[] ordered = positions.toLongArray();
+        LongArrays.quickSort(ordered, (left, right) -> {
+            int x = Integer.compare(ChunkPos.getPackedX(left), ChunkPos.getPackedX(right));
+            return x != 0 ? x : Integer.compare(ChunkPos.getPackedZ(left), ChunkPos.getPackedZ(right));
+        });
+        return LongIterators.wrap(ordered);
     }
 
     /** Package-visible scope kernel permits real accessor identity/restoration tests without a manufactured world. */

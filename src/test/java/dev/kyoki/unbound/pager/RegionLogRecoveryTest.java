@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import dev.kyoki.unbound.spatial.LogicalAnvilAddress;
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
 import java.nio.file.*;
 import java.util.HexFormat;
 import java.util.Random;
@@ -79,6 +81,37 @@ class RegionLogRecoveryTest {
         assertArrayEquals(c, after.read(3).orElseThrow().payload());
         assertArrayEquals(new byte[]{1}, after.read(9).orElseThrow().payload());
         assertTrue(afterB > afterA);
+    }
+
+    @Test void sparseRegionPastTwoGiBResynchronizesAcrossBufferBoundaryAndReopens() throws IOException {
+        var original = log();
+        byte[] before = {1, 2, 3}, after = {4, 5, 6, 7};
+        original.put(1, before, 3, true);
+        long committed = Files.size(original.path);
+        // Produce the later record through the real writer, preserving its native format and CRC.
+        var donor = RegionLog.open(dir.resolve("donor.ubr"), digest(0, 0));
+        donor.put(9, after, 7, true);
+        byte[] donorFile = Files.readAllBytes(donor.path);
+        byte[] record = java.util.Arrays.copyOfRange(donorFile, RegionLog.HEADER_BYTES, donorFile.length);
+        // The scan begins at committed+1. Its UBRr marker straddles a 64-KiB search-buffer edge.
+        long later = committed + (1L << 31) - 1;
+        try (var channel = FileChannel.open(original.path, StandardOpenOption.WRITE)) {
+            channel.position(later);
+            var bytes = ByteBuffer.wrap(record);
+            while (bytes.hasRemaining()) channel.write(bytes);
+            channel.force(true);
+        }
+        assertTrue(Files.size(original.path) > Integer.MAX_VALUE);
+        for (int reopen = 0; reopen < 2; reopen++) {
+            var recovered = log();
+            assertTrue(recovered.salvaged(), "a valid record follows the sparse corrupt gap");
+            assertEquals(Files.size(original.path), recovered.validLength());
+            assertEquals(2, recovered.liveCount());
+            assertArrayEquals(before, recovered.read(1).orElseThrow().payload());
+            var restored = recovered.read(9).orElseThrow();
+            assertArrayEquals(after, restored.payload());
+            assertEquals(7, restored.worldgenVersion());
+        }
     }
 
     @Test void regionOfADifferentIdentityIsRefusedNotAdopted() throws IOException {

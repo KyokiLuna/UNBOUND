@@ -32,6 +32,7 @@ final class RegionLog {
     static final int RECORD_HEADER_BYTES = 12;
     static final int BODY_META_BYTES = 7;
     static final int MAX_BODY_BYTES = 128 << 20;
+    private static final int SCAN_BUFFER_BYTES = 64 << 10;
     private static final byte[] FILE_MAGIC = {'U', 'B', 'R', '1'};
     private static final byte[] REC_MAGIC = {'U', 'B', 'R', 'r'};
     private static final int PUT = 1, DELETE = 2;
@@ -94,16 +95,14 @@ final class RegionLog {
             var crc = new CRC32C(); crc.update(h, 0, 20);
             if ((int) crc.getValue() != ByteBuffer.wrap(h, 20, 4).getInt()) throw new CorruptRegionException("Bad region header checksum: " + path);
             exists = true;
-            byte[] data = new byte[(int) Math.min(size, Integer.MAX_VALUE - 16)];
-            if (size > data.length) throw new CorruptRegionException("Region file too large to index: " + path);
-            readFully(ch, ByteBuffer.wrap(data), 0);
+            var scanner = new RecordScanner(ch, size);
             long pos = HEADER_BYTES;
             validEnd = HEADER_BYTES;
             while (pos < size) {
-                long next = parseRecord(data, pos);
+                long next = scanner.parseRecord(pos, true);
                 if (next < 0) {
                     // Bad record at pos. Torn tail if no valid record follows; otherwise corruption: resync and salvage.
-                    long resync = findNextValid(data, pos + 1);
+                    long resync = scanner.findNextValid(pos + 1);
                     if (resync < 0) break;
                     salvaged = true;
                     pos = resync;
@@ -116,34 +115,68 @@ final class RegionLog {
         }
     }
 
-    /** Applies the record at pos to the index if valid; returns its end offset or -1. */
-    private long parseRecord(byte[] d, long pos) {
-        if (pos + RECORD_HEADER_BYTES > d.length) return -1;
-        int p = (int) pos;
-        if (d[p] != REC_MAGIC[0] || d[p + 1] != REC_MAGIC[1] || d[p + 2] != REC_MAGIC[2] || d[p + 3] != REC_MAGIC[3]) return -1;
-        int len = ByteBuffer.wrap(d, p + 4, 4).getInt();
-        if (len < BODY_META_BYTES || len > MAX_BODY_BYTES || pos + RECORD_HEADER_BYTES + len > d.length) return -1;
-        var crc = new CRC32C(); crc.update(d, p + 4, 4); crc.update(d, p + RECORD_HEADER_BYTES, len);
-        if ((int) crc.getValue() != ByteBuffer.wrap(d, p + 8, 4).getInt()) return -1;
-        var body = ByteBuffer.wrap(d, p + RECORD_HEADER_BYTES, len);
-        int slot = body.getShort() & 0xFFFF;
-        int kind = body.get() & 0xFF;
-        int version = body.getInt();
-        if (slot >= SLOTS || (kind != PUT && kind != DELETE) || (kind == DELETE && len != BODY_META_BYTES)) return -1;
-        long recordBytes = RECORD_HEADER_BYTES + len;
-        var old = index.remove(slot);
-        if (old != null) garbageBytes += RECORD_HEADER_BYTES + BODY_META_BYTES + old.payloadLength;
-        if (kind == PUT) index.put(slot, new Entry(pos + RECORD_HEADER_BYTES, len - BODY_META_BYTES, version));
-        else garbageBytes += recordBytes;
-        return pos + recordBytes;
-    }
+    /** File offsets stay long; neither a region nor an individual record is materialized during indexing. */
+    private final class RecordScanner {
+        private final FileChannel channel;
+        private final long size;
+        private final ByteBuffer header = ByteBuffer.allocate(RECORD_HEADER_BYTES);
+        private final ByteBuffer metadata = ByteBuffer.allocate(BODY_META_BYTES);
+        private final ByteBuffer body = ByteBuffer.allocate(SCAN_BUFFER_BYTES);
+        private final ByteBuffer search = ByteBuffer.allocate(SCAN_BUFFER_BYTES);
+        RecordScanner(FileChannel channel, long size) { this.channel = channel; this.size = size; }
 
-    private long findNextValid(byte[] d, long from) {
-        var probe = new RegionLog(path, digest16); // scratch index so probing does not mutate this one
-        for (long p = from; p + RECORD_HEADER_BYTES <= d.length; p++) {
-            if (d[(int) p] == REC_MAGIC[0] && d[(int) p + 1] == REC_MAGIC[1] && probe.parseRecord(d, p) >= 0) return p;
+        /** Returns the end of a valid record, applying it only during the main scan. */
+        long parseRecord(long pos, boolean apply) throws IOException {
+            if (size - pos < RECORD_HEADER_BYTES) return -1;
+            header.clear(); readFully(channel, header, pos);
+            byte[] h = header.array();
+            for (int i = 0; i < REC_MAGIC.length; i++) if (h[i] != REC_MAGIC[i]) return -1;
+            int length = header.getInt(4);
+            if (length < BODY_META_BYTES || length > MAX_BODY_BYTES || length > size - pos - RECORD_HEADER_BYTES) return -1;
+            metadata.clear(); readFully(channel, metadata, pos + RECORD_HEADER_BYTES);
+            int slot = metadata.getShort(0) & 0xFFFF;
+            int kind = metadata.get(2) & 0xFF;
+            int version = metadata.getInt(3);
+            if (slot >= SLOTS || (kind != PUT && kind != DELETE) || (kind == DELETE && length != BODY_META_BYTES)) return -1;
+            var crc = new CRC32C(); crc.update(h, 4, 4); crc.update(metadata.array(), 0, BODY_META_BYTES);
+            long offset = pos + RECORD_HEADER_BYTES + BODY_META_BYTES;
+            int remaining = length - BODY_META_BYTES;
+            while (remaining > 0) {
+                int count = Math.min(remaining, body.capacity());
+                body.clear().limit(count); readFully(channel, body, offset);
+                crc.update(body.array(), 0, count); offset += count; remaining -= count;
+            }
+            if ((int) crc.getValue() != header.getInt(8)) return -1;
+            long recordBytes = RECORD_HEADER_BYTES + (long) length;
+            if (apply) {
+                var old = index.remove(slot);
+                if (old != null) garbageBytes += RECORD_HEADER_BYTES + BODY_META_BYTES + old.payloadLength;
+                if (kind == PUT) index.put(slot, new Entry(pos + RECORD_HEADER_BYTES, length - BODY_META_BYTES, version));
+                else garbageBytes += recordBytes;
+            }
+            return pos + recordBytes;
         }
-        return -1;
+
+        long findNextValid(long from) throws IOException {
+            int matched = 0;
+            for (long offset = from; offset < size;) {
+                int count = (int) Math.min(search.capacity(), size - offset);
+                search.clear().limit(count); readFully(channel, search, offset);
+                byte[] bytes = search.array();
+                for (int i = 0; i < count; i++) {
+                    byte value = bytes[i];
+                    // UBRr has no repeated prefix; retain a possible U when a candidate mismatches.
+                    matched = value == REC_MAGIC[matched] ? matched + 1 : value == REC_MAGIC[0] ? 1 : 0;
+                    if (matched == REC_MAGIC.length) {
+                        long candidate = offset + i + 1 - REC_MAGIC.length;
+                        matched = 0;
+                        if (parseRecord(candidate, false) >= 0) return candidate;
+                    }
+                }
+                offset += count;
+            }
+            return -1;
+        }
     }
 
     // ---- writing ----

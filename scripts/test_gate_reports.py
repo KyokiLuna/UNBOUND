@@ -80,6 +80,20 @@ class GateReportTest(unittest.TestCase):
         self.assertTrue((self.reports / 'GAMETEST_JUNIT_WRITE.xml').exists())
         self.assertFalse((self.reports / 'GAMETEST_JUNIT.xml').exists())
 
+    def test_world_removal_failure_prevents_both_server_lifetimes(self):
+        run = self.root / 'build' / 'gametest'
+        world = run / 'world'
+        world.mkdir()
+        (world / 'old-chunk').write_text('previous generation evidence')
+        for failure in (PermissionError('world removal denied'), None):
+            with self.subTest(failure=failure), patch.object(run_gametest, 'RUN', str(run)):
+                with patch.dict(os.environ, {'UNBOUND_GAMETEST_REPORTS': str(self.reports)}, clear=True):
+                    with patch.object(run_gametest.shutil, 'rmtree', side_effect=failure), patch.object(run_gametest, 'gradle', return_value=(0, set())) as launch:
+                        with contextlib.redirect_stdout(io.StringIO()):
+                            self.assertEqual(1, run_gametest.main(['--only', 'actuallyRan']))
+                        launch.assert_not_called()
+                self.assertEqual('previous generation evidence', (world / 'old-chunk').read_text())
+
     def test_reopen_driver_cannot_reuse_the_write_report_for_verify(self):
         run = self.root / 'build' / 'gametest'
 

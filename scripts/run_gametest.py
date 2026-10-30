@@ -71,7 +71,15 @@ def main(argv=None):
         print(f"FAIL: refusing to reuse a GameTest archive: {reports}")
         return 1
     print(f"GameTest archive: {reports}", flush=True)
-    shutil.rmtree(os.path.join(RUN, 'world'), ignore_errors=True)
+    world = Path(RUN) / 'world'
+    try:
+        if world.exists():
+            shutil.rmtree(world)
+        if world.exists():
+            raise OSError(f'previous GameTest world still exists: {world}')
+    except OSError as exc:
+        print(f'FAIL: cannot prepare a fresh GameTest world: {exc}; evidence: {reports}', flush=True)
+        return 1
     report = Path(RUN) / 'junit.xml'
     for phase, filename in (('write', 'GAMETEST_JUNIT_WRITE.xml'), ('verify', 'GAMETEST_JUNIT.xml')):
         report.unlink(missing_ok=True)  # A missing report must never reuse an earlier lifetime's XML.

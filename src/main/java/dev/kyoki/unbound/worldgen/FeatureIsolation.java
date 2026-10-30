@@ -143,6 +143,7 @@ public final class FeatureIsolation {
             }
             finishStructureMetadata(target);
             target.setStatus(ChunkStatus.FEATURES);
+            generator.finishVerticalTerrain(source.context(), target);
             return target;
         }));
     }

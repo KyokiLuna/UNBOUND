@@ -1,7 +1,6 @@
 package dev.kyoki.unbound.worldgen;
 
 import java.util.function.Supplier;
-import dev.kyoki.unbound.worldgen.mixin.LightPropagationInvoker;
 import net.minecraft.server.world.ServerLightingProvider;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.ChunkSectionPos;
@@ -86,7 +85,7 @@ public final class GenerationLightRestore {
                     // The source flag brings an allocated but hidden stale nibble up to its already-effective level
                     // (SkyLightStorage's upper-column override may return 15 despite an existing raw value of 14).
                     long flags = ChunkLightProvider.class_8531.method_51579(incoming, false, face.getOpposite()) | SOURCE_FLAG;
-                    ((LightPropagationInvoker) sky).unbound$enqueueIncrease(source.asLong(), flags);
+                    sky.method_51566(source.asLong(), flags);
                     skyEdges++;
                 }
             }

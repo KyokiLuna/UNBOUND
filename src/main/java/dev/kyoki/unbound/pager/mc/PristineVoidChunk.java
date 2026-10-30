@@ -27,7 +27,8 @@ public final class PristineVoidChunk {
 
     private PristineVoidChunk() { }
 
-    public record GeneratorInfo(int version, int bottomY, int topY) {
+    public record GeneratorInfo(int version, int bottomY, int topY, Stratum stratum) {
+        public GeneratorInfo(int version, int bottomY, int topY) { this(version, bottomY, topY, Stratum.VANILLA); }
         public GeneratorInfo {
             if (version < 0 || bottomY < -FrameConstants.Y_WINDOW_HALF_BLOCKS || topY > FrameConstants.Y_WINDOW_HALF_BLOCKS
                     || bottomY >= topY || Math.floorMod(bottomY, 16) != 0 || Math.floorMod(topY, 16) != 0)
@@ -38,14 +39,19 @@ public final class PristineVoidChunk {
     /** Only the real logical generator's bind path registers a live frame; another server lifetime has another frame identity. */
     public static synchronized void registerGenerator(LiveFrame frame, int version, int bottomY, int topY) {
         if (frame == null) throw new IllegalArgumentException("Frame must be open before generator binding");
-        GENERATORS.put(frame, new GeneratorInfo(version, bottomY, topY));
+        registerGenerator(frame, version, bottomY, topY, Stratum.VANILLA);
+    }
+
+    public static synchronized void registerGenerator(LiveFrame frame, int version, int bottomY, int topY, Stratum stratum) {
+        if (frame == null) throw new IllegalArgumentException("Frame must be open before generator binding");
+        GENERATORS.put(frame, new GeneratorInfo(version, bottomY, topY, java.util.Objects.requireNonNull(stratum)));
     }
 
     static synchronized GeneratorInfo generator(LiveFrame frame) { return GENERATORS.get(frame); }
 
     public static boolean canElide(StorageTranslation.Kind kind, NbtCompound nbt, FrameState frame, int payloadVersion, GeneratorInfo generator) {
         if (generator == null || generator.version() != UnboundStorage.WORLDGEN_VERSION || payloadVersion != generator.version()
-                || Stratum.VANILLA.physicalBand(frame.ySector(), generator.bottomY(), generator.topY()).isPresent()
+                || generator.stratum().physicalBand(frame.ySector(), generator.bottomY(), generator.topY()).isPresent()
                 || !nbt.contains("DataVersion", NbtElement.INT_TYPE)
                 || nbt.getInt("DataVersion") != SharedConstants.getGameVersion().getSaveVersion().getId()
                 || !validStamp(nbt)) return false;

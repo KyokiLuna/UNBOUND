@@ -48,7 +48,7 @@ public abstract class ChunkStatusFeatureBarrierMixin {
             GenerationContext active = GenerationContext.current();
             if (active == null || active.generator() != logical) {
                 GenerationContext captured = logical.context();
-                if (CanonicalLighting.needsProjection(captured, original.get(original.size() / 2)))
+                if (CanonicalLighting.needsProjection(captured, original.get(original.size() / 2)) || CanonicalLighting.extensionTerrain(captured, original.get(original.size() / 2)))
                     cir.setReturnValue(captured.call(() -> status.runGenerationTask(executor, world, generator, templates, lighting, converter, original)));
             }
         }
@@ -62,7 +62,11 @@ public abstract class ChunkStatusFeatureBarrierMixin {
             if (excludeBlocks) GenerationLightRestore.reconcileEdges(lighting, chunk);
             return lighting.light(chunk, excludeBlocks);
         }
-        if (!CanonicalLighting.needsProjection(context, chunk)) return lighting.light(chunk, excludeBlocks);
+        if (CanonicalLighting.extensionOnly(context, chunk)) {
+            CanonicalLighting.prepareExtensions(lighting, context, chunk);
+            return lighting.light(chunk, true);
+        }
+        if (!CanonicalLighting.needsProjection(context, chunk) && !CanonicalLighting.extensionTerrain(context, chunk)) return lighting.light(chunk, excludeBlocks);
         var source = context.generator().canonicalFeatures(chunk.getPos().x, chunk.getPos().z);
         CanonicalLighting.solve(chunk.getPos(), source, context.generator().hasSkyLight()).projectTo(lighting, context, chunk);
         return lighting.light(chunk, true);

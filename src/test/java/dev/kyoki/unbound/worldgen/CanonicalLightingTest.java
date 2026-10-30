@@ -32,6 +32,42 @@ import net.minecraft.world.chunk.light.LightingProvider;
 import org.junit.jupiter.api.Test;
 
 class CanonicalLightingTest {
+    @Test void extensionSkyRemainsDarkAcrossNativeLightTaskBatchBoundary() {
+        var sampling = new WorldgenSampling(0x71ca1);
+        var biomes = new SimpleRegistry<Biome>(RegistryKeys.BIOME, Lifecycle.stable());
+        Registry.register(biomes, BiomeKeys.PLAINS, sampling.lookup.getWrapperOrThrow(RegistryKeys.BIOME).getOrThrow(BiomeKeys.PLAINS).value());
+        ProtoChunk chunk = chunk(biomes, 0, 0, -64, 128);
+        for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++)
+            chunk.setBlockState(new BlockPos(x, 0, z), Blocks.STONE.getDefaultState(), false);
+        chunk.refreshSurfaceY();
+        var context = sampling.logical.context(new FrameState(FrameState.zero(WorldgenSampling.SPACE).origin(), BigInteger.TEN.pow(30).negate()));
+        // ServerLightingProvider.runTasks caps each PRE_UPDATE batch at 1000 tasks. Place the final
+        // native column enable in its next batch, after the authoritative queued arrays publish.
+        class NativeBatchBoundary extends LightingProvider {
+            private ChunkPos enabledColumn;
+            NativeBatchBoundary() { super(new View(chunk), true, true); }
+            @Override public void setColumnEnabled(ChunkPos pos, boolean enabled) {
+                assertTrue(enabled);
+                enabledColumn = pos;
+            }
+            void nextBatch() {
+                assertNotNull(enabledColumn, "the production path must queue the native enable");
+                super.setColumnEnabled(enabledColumn, true);
+            }
+        }
+        var lighting = new NativeBatchBoundary();
+        CanonicalLighting.prepareExtensions(lighting, context, chunk);
+        drain(lighting);
+        assertEquals(0, lighting.get(LightType.SKY).getLightLevel(new BlockPos(8, 62, 8)));
+        lighting.nextBatch();
+        drain(lighting);
+        for (int y : new int[]{-63, 8, 62}) for (int z : new int[]{1, 8, 14}) for (int x : new int[]{1, 8, 14}) {
+            var pos = new BlockPos(x, y, z);
+            assertEquals(0, lighting.get(LightType.SKY).getLightLevel(pos), "infinite extension SKY survives native column enabling at " + pos);
+            assertEquals(0, lighting.get(LightType.BLOCK).getLightLevel(pos));
+        }
+    }
+
     @Test void completedNativePropagationMustPublishTheFinalNibbleArrays() throws Exception {
         var sampling = new WorldgenSampling(0x71ca1);
         var biomes = new SimpleRegistry<Biome>(RegistryKeys.BIOME, Lifecycle.stable());

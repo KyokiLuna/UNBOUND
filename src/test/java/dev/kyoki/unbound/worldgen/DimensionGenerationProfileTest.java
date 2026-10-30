@@ -24,13 +24,13 @@ class DimensionGenerationProfileTest {
         for (String dimension : new String[]{"overworld", "nether", "end"}) {
             var generator = generator(dimension);
             assertEquals(dimension.equals("overworld"), generator.hasSkyLight(), "native Nether and End profiles never acquire skylight");
-            var band = generator.stratum().physicalBand(BigInteger.ZERO, view.getBottomY(), view.getTopY()).orElseThrow();
+            var band = generator.nativeStratum().physicalBand(BigInteger.ZERO, view.getBottomY(), view.getTopY()).orElseThrow();
             var shape = generator.settings().value().generationShapeConfig();
             assertEquals(shape.minimumY(), band.minY());
             assertEquals(dimension.equals("overworld") ? shape.minimumY() + shape.height() : 256, band.maxYExclusive(),
                     "vanilla Nether/End dimension height is 256 even though noise shape stops at 128; End-city tops need the complete feature window");
-            assertTrue(generator.stratum().physicalBand(BigInteger.TEN.pow(100), -2032, 2032).isEmpty());
-            assertTrue(generator.stratum().physicalBand(BigInteger.TEN.pow(100).negate(), -2032, 2032).isEmpty());
+            assertTrue(generator.nativeStratum().physicalBand(BigInteger.TEN.pow(100), -2032, 2032).isEmpty());
+            assertTrue(generator.nativeStratum().physicalBand(BigInteger.TEN.pow(100).negate(), -2032, 2032).isEmpty());
         }
     }
 

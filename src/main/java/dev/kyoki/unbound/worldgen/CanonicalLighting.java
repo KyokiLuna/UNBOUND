@@ -27,7 +27,35 @@ public final class CanonicalLighting {
 
     public static boolean needsProjection(GenerationContext context, HeightLimitView physicalWindow) {
         return context.frame().ySector().signum() != 0
-                && context.generator().stratum().physicalBand(context.frame().ySector(), physicalWindow.getBottomY(), physicalWindow.getTopY()).isPresent();
+                && context.generator().nativeStratum().physicalBand(context.frame().ySector(), physicalWindow.getBottomY(), physicalWindow.getTopY()).isPresent();
+    }
+
+    public static boolean extensionTerrain(GenerationContext context, HeightLimitView window) {
+        var profile = dev.kyoki.unbound.spatial.VerticalTerrain.window(context.generator().verticalProfile(), context.frame().ySector(), window.getBottomY(), window.getTopY());
+        return profile.terrain(window.getBottomY()) || profile.terrain(window.getTopY() - 1);
+    }
+
+    public static boolean extensionOnly(GenerationContext context, HeightLimitView window) {
+        return context.generator().nativeStratum().physicalBand(context.frame().ySector(), window.getBottomY(), window.getTopY()).isEmpty()
+                && context.generator().stratum().physicalBand(context.frame().ySector(), window.getBottomY(), window.getTopY()).isPresent();
+    }
+
+    /** Extension caves have no sky above their infinite rock/landmass columns and no generated emitters. */
+    public static void prepareExtensions(LightingProvider lighting, GenerationContext context, Chunk target) {
+        var window = dev.kyoki.unbound.spatial.VerticalTerrain.window(context.generator().verticalProfile(), context.frame().ySector(), target.getBottomY(), target.getTopY());
+        var nativeBand = context.generator().nativeStratum().physicalBand(context.frame().ySector(), target.getBottomY(), target.getTopY());
+        boolean all = nativeBand.isEmpty();
+        for (int section = lighting.getBottomY(); section < lighting.getTopY(); section++) {
+            int y = section * 16;
+            if (!all && (nativeBand.orElseThrow().minY() <= y && y < nativeBand.orElseThrow().maxYExclusive() || !window.terrain(y))) continue;
+            var pos = ChunkSectionPos.from(target.getPos(), section);
+            if (section >= target.getBottomSectionCoord() && section < target.getTopSectionCoord()) lighting.setSectionStatus(pos, false);
+            // Native column enabling treats uniform/uninitialized zero SKY as missing data and
+            // fills sections above the physical surface with 15. These zeros are authoritative.
+            lighting.enqueueSectionData(LightType.SKY, pos, new ChunkNibbleArray(new byte[ChunkNibbleArray.BYTES_LENGTH]));
+            lighting.enqueueSectionData(LightType.BLOCK, pos, new ChunkNibbleArray());
+        }
+        lighting.setColumnEnabled(target.getPos(), true);
     }
 
     public static LightingProvider solveProvider(ChunkPos center, Map<Long, ProtoChunk> neighbors) {
@@ -102,6 +130,7 @@ public final class CanonicalLighting {
         /** Called after native INITIALIZE_LIGHT; native LIGHT must then retain these results by excluding propagation. */
         public void projectTo(LightingProvider lighting, GenerationContext context, Chunk target) {
             if (!center.equals(target.getPos())) throw new IllegalArgumentException("Canonical light belongs to another chunk");
+            prepareExtensions(lighting, context, target);
             int offset = context.yOffset();
             if (Math.floorMod(offset, 16) != 0) throw new IllegalArgumentException("Vertical frame is not section aligned");
             int sections = offset / 16;

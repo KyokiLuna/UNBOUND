@@ -31,7 +31,7 @@
     "VegetationOrderMixin",
     "DecoratorRandomMixin",
     "BlockLightTaskMixin",
-    "LightPropagationInvoker",
+    "EndFountainMixin",
     "GenerationTickSchedulerMixin",
     "GenerationOrderMixin",
     "EntityGenerationMixin",

@@ -52,6 +52,25 @@ class StrongholdAdapterTest {
         assertNotEquals(LogicalStrongholds.vanillaCandidates(1, 32, 3, 128), LogicalStrongholds.vanillaCandidates(2, 32, 3, 128));
     }
 
+    @Test void finiteNativeBoundsKeepTheFullBiomeAdjustmentMarginAndEmptyPlacements() {
+        var sampling = new WorldgenSampling(0x5710_8a11L);
+        ChunkPos raw = LogicalStrongholds.vanillaCandidates(sampling.seed, 32, 3, 1).get(0).chunk();
+        var preferred = GenerationChunkGeometry.atOrigin(SPACE, raw.x + 7, raw.z - 7);
+        var biomes = new PreferredBiomeSource(sampling, preferred, false);
+        var generator = new LogicalChunkGenerator(biomes, sampling.settings, new Identifier(SPACE.value()));
+        generator.initializeSampling(sampling.lookup.getWrapperOrThrow(RegistryKeys.NOISE_PARAMETERS), sampling.seed);
+        var context = generator.context(FrameState.zero(SPACE));
+        var placement = new ConcentricRingsStructurePlacement(32, 3, 1, RegistryEntryList.of(biomes.preferred));
+        var target = GenerationChunkGeometry.physical(context.frame().origin(), SPACE, preferred);
+        assertEquals(List.of(new ChunkPos(target.x(), target.z())),
+                LogicalStrongholds.candidates(context, placement, target.x(), target.z(), 0),
+                "native biome adjustment can place a candidate beyond both finite raw bounds");
+        assertEquals(57 * 57, biomes.samples.get(), "the native112-block search actually supplies the adjusted candidate");
+        var empty = new ConcentricRingsStructurePlacement(32, 3, 0, RegistryEntryList.of(biomes.preferred));
+        assertEquals(List.of(), LogicalStrongholds.candidates(context, empty, target.x(), target.z(), 0));
+        assertEquals(57 * 57, biomes.samples.get(), "empty native placements never sample biomes");
+    }
+
     @Test void outerPreferredBiomeAdjustmentMovesCandidateIntoZeroRadiusPlacementQuery() {
         Fixture f = fixture(BigInteger.valueOf(37));
         var physical = GenerationChunkGeometry.physical(f.context().frame().origin(), SPACE, f.preferred());

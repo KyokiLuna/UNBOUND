@@ -57,9 +57,9 @@ class EndFeatureProjectionTest {
         var context = generator.context(new FrameState(origin, BigInteger.TEN.pow(100)));
         var destination = EndFeatureProjection.gatewayExit(context, new net.minecraft.util.math.BlockPos(100, 50, 0));
         assertEquals(space, destination.space());
-        assertEquals(BigInteger.valueOf(100), destination.x().absoluteBlock());
-        assertEquals(BigInteger.valueOf(50), destination.y().absoluteBlock());
-        assertEquals(BigInteger.ZERO, destination.z().absoluteBlock());
+        assertEquals(BigInteger.valueOf(100), destination.x().absoluteBlock().toBigIntegerExact());
+        assertEquals(BigInteger.valueOf(50), destination.y().absoluteBlock().toBigIntegerExact());
+        assertEquals(BigInteger.ZERO, destination.z().absoluteBlock().toBigIntegerExact());
     }
 
     @Test void finiteNativeSpikePositionsProjectWithoutChangingTheirGeometry() {

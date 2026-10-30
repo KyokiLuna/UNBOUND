@@ -2,6 +2,7 @@ package dev.kyoki.unbound.worldgen;
 
 import com.mojang.datafixers.util.Pair;
 import dev.kyoki.unbound.frame.FrameState;
+import dev.kyoki.unbound.spatial.ExactInteger;
 import dev.kyoki.unbound.spatial.GenerationChunkGeometry;
 import dev.kyoki.unbound.spatial.LogicalChunkKey;
 import dev.kyoki.unbound.spatial.LogicalStrongholdRings;
@@ -42,6 +43,7 @@ public final class LogicalStrongholds {
     private static final Map<LogicalChunkGenerator, Map<ConcentricRingsStructurePlacement, LogicalStrongholds>> CACHE = new WeakHashMap<>();
     private final SpaceId space;
     private final List<VanillaCandidate> vanilla;
+    private final int vanillaMinX, vanillaMaxX, vanillaMinZ, vanillaMaxZ;
     private final LogicalStrongholdRings outer;
     private final ConcurrentHashMap<VanillaCandidate, LogicalChunkKey> adjusted = new ConcurrentHashMap<>();
     private static final int OUTER_ADJUSTMENT_CACHE_SIZE = 256;
@@ -50,6 +52,12 @@ public final class LogicalStrongholds {
     private LogicalStrongholds(GenerationContext context, ConcentricRingsStructurePlacement placement) {
         this.space = new SpaceId(context.generator().logicalDimension().toString());
         this.vanilla = vanillaCandidates(context.worldSeed(), placement.getDistance(), placement.getSpread(), placement.getCount());
+        int minX = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE, minZ = Integer.MAX_VALUE, maxZ = Integer.MIN_VALUE;
+        for (VanillaCandidate candidate : vanilla) {
+            minX = Math.min(minX, candidate.chunk().x); maxX = Math.max(maxX, candidate.chunk().x);
+            minZ = Math.min(minZ, candidate.chunk().z); maxZ = Math.max(maxZ, candidate.chunk().z);
+        }
+        vanillaMinX = minX; vanillaMaxX = maxX; vanillaMinZ = minZ; vanillaMaxZ = maxZ;
         this.outer = new LogicalStrongholdRings(context.worldSeed(), space, List.of());
     }
 
@@ -110,7 +118,7 @@ public final class LogicalStrongholds {
     private List<LogicalChunkKey> query(GenerationContext context, ConcentricRingsStructurePlacement placement, LogicalChunkKey center, int radius) {
         if (radius < 0) throw new IllegalArgumentException("Negative query radius");
         var result = new LinkedHashSet<LogicalChunkKey>();
-        for (VanillaCandidate candidate : vanilla) {
+        if (vanillaMayOverlap(center, radius)) for (VanillaCandidate candidate : vanilla) {
             // Vanilla's 112-block biome search moves the selected chunk by at most seven chunks on either horizontal axis.
             if (!GenerationChunkGeometry.withinSquare(GenerationChunkGeometry.atOrigin(space, candidate.chunk().x, candidate.chunk().z), center, radius, 8)) continue;
             LogicalChunkKey actual = adjusted.computeIfAbsent(candidate, c -> adjust(context, placement, c));
@@ -122,6 +130,17 @@ public final class LogicalStrongholds {
             if (GenerationChunkGeometry.withinSquare(actual, center, radius, 0)) result.add(actual);
         }
         return List.copyOf(result);
+    }
+
+    private boolean vanillaMayOverlap(LogicalChunkKey center, int radius) {
+        if (vanilla.isEmpty()) return false;
+        // Preserve the existing inclusive eight-chunk biome margin without subtracting a huge
+        // query center from every finite native candidate. Long bounds also avoid radius overflow.
+        long reach = (long) radius + 8;
+        return center.x().compareTo(ExactInteger.of((long) vanillaMinX - reach)) >= 0
+                && center.x().compareTo(ExactInteger.of((long) vanillaMaxX + reach)) <= 0
+                && center.z().compareTo(ExactInteger.of((long) vanillaMinZ - reach)) >= 0
+                && center.z().compareTo(ExactInteger.of((long) vanillaMaxZ + reach)) <= 0;
     }
 
     private LogicalChunkKey adjustOuter(GenerationContext context, ConcentricRingsStructurePlacement placement, LogicalChunkKey raw) {

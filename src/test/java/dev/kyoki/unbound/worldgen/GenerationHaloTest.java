@@ -45,7 +45,7 @@ class GenerationHaloTest {
             assertTrue(Math.abs(first.x) < PhysicalChunkPosition.LIMIT + 4096 + GenerationChunkPosition.QUERY_HALO_CHUNKS);
             assertTrue(Math.abs(first.z) < PhysicalChunkPosition.LIMIT + 4096 + GenerationChunkPosition.QUERY_HALO_CHUNKS);
             var logical = GenerationChunkGeometry.logical(frame, space, x, z);
-            assertEquals(huge.multiply(BigInteger.valueOf(FrameConstants.SECTOR_CHUNKS)).add(BigInteger.valueOf(x)), logical.x());
+            assertEquals(huge.multiply(BigInteger.valueOf(FrameConstants.SECTOR_CHUNKS)).add(BigInteger.valueOf(x)), logical.x().toBigIntegerExact());
             // Native metadata may traverse the entire finite dependency chain beyond a live edge.
             int deep = sign * (PhysicalChunkPosition.LIMIT + GenerationChunkPosition.QUERY_HALO_CHUNKS - 1);
             assertDoesNotThrow(() -> LogicalStructures.start(context, generator.worldSeed(), placement, deep, -deep, 987654));

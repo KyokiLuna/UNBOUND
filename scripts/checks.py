@@ -45,7 +45,8 @@ def jar_clean(_):
     bad = []
     for j in jars:
         with zipfile.ZipFile(j) as z:
-            bad += [n for n in z.namelist() if "gametest" in n.lower() or "unbound_test" in n.lower()]
+            bad += [n for n in z.namelist() if "gametest" in n.lower() or "unbound_test" in n.lower()
+                    or "/review/" in n.lower() or "unbound_review" in n.lower()]
     return out(FAIL if bad else PASS, f"test-mod entries in jar: {bad[:5]}" if bad else f"{len(jars)} jar(s) clean")
 
 

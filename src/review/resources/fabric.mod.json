@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "unbound_review",
+  "version": "0.0.0",
+  "name": "UNBOUND development review setup",
+  "description": "Creates one disposable Phase 5 survival review world. Never included in the production JAR.",
+  "environment": "client",
+  "entrypoints": { "client": ["dev.kyoki.unbound.review.ReviewClient"] },
+  "depends": { "unbound": "*", "fabric-api": "*" }
+}

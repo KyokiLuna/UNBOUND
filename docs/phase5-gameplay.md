@@ -1,0 +1,47 @@
+# Phase 5 gameplay and review
+
+Phase 5 adds survival systems to the logical Overworld, Nether and End. Human acceptance remains pending until Kyoki plays the review world and records it in [the acceptance file](../acceptance/phase5.md). Phase 6 seamless transitions and Phase 7 multiplayer are separate work.
+
+## Coordinates and travel
+
+`/unbound tp <x> <y> <z>` accepts three integer logical coordinates in the current dimension and requires cheats/operator permission. Addresses remain exact, including coordinates beyond vanilla's numeric range; travel prepares the destination physical frame before placing the player. The HUD displays the authoritative logical X/Y/Z, including while F3 is open. Vanilla's F3 physical coordinates remain bounded and can differ from the logical HUD.
+
+Beds, respawn anchors, world spawn and player saves store exact logical addresses. Returning to a remote bed prepares its frame and then uses native bed/anchor validation and respawn placement. An invalid home falls back to logical world spawn. Phase 5 supports **fresh worlds**: pre-Phase-5 saves have no complete logical anchor metadata and are not a supported migration path. Existing saves are left untouched.
+
+Native Nether portals use exact logical ×8/÷8 arithmetic, including the division remainder. Vanilla portal search and creation still choose the actual exit position, so the exit can differ from the mathematically scaled point. End portals enter the native central End arena; its native dragon fight, crystals, gateways and exit portal use the arena's logical origin. The exit portal becomes available after defeating the dragon and returns to the validated logical home or world spawn. The fight pauses when its arena frame is absent and resumes when it returns.
+
+## Compasses and maps
+
+Per [D18](../DECISIONS.md), compasses provide a direction to logical world spawn or a bound logical lodestone. Remote or unloaded lodestones retain their binding; validation occurs when the relevant block is actually loaded. This is directional navigation, with native compass behavior applying across dimensions.
+
+A filled map has a fixed logical chart and slab identity. Native map colors update from the currently addressable local slice. When its chart is outside the active frame or slab, updates pause and its existing colors are retained; returning to the chart resumes updates. Copying and zooming preserve its logical chart identity. Other compass/map uses remain the accepted D18 risk.
+
+## Empty space and recovery
+
+UNBOUND dimensions suppress vanilla's automatic below-world void kill. Hold **U for 2 seconds** to invoke `/unbound unstick`; release before another use. The key can be rebound in Controls. The command requires no cheats, kills only the caller and has a 30-second cooldown. Native death and respawn rules still apply.
+
+After **15 seconds of falling through empty space**, chat offers a clickable recall. `/unbound recall` uses that offer and returns to the nearest recorded safe location in the same logical dimension. Safe locations are recorded while standing on suitable solid ground and persist across saves. Recall needs an existing safe record; if none exists, unstick remains available. Flying, gliding, riding and falling through water or lava do not count toward the empty-space offer.
+
+## Time away from a chunk
+
+Chunks remember their last actual simulation time and random-tick speed. On activation, elapsed **in-world ticks** advance supported frozen work once. Closing the server does not advance its world clock, so real time while the game is stopped does not count.
+
+- Furnaces, blast furnaces and smokers use native fuel, recipe and inventory transitions. Linear burn/cook intervals can be skipped, while recipe completion and fuel/container boundaries run through native ticks.
+- Wheat, carrots, potatoes, beetroot, nether wart, cocoa and sweet berry bushes receive native random growth attempts with the native per-section selection probability and recorded random-tick speed. This preserves the growth probability, not the exact uninterrupted random-number sequence. Other random-tick families are not covered by this catch-up.
+- Saved block/fluid tick deadlines retain their original world-time epoch. Overdue work becomes eligible on activation under native scheduler ordering and limits.
+
+Catch-up uses the saved environment and inventory. It does not replay historical redstone changes, hopper deliveries, player actions, weather/light changes or every missed fluid/circuit transition. A farm or furnace can progress using the conditions left in that chunk; it is not a simulation of everything that could have happened while absent.
+
+The [D19 storage limitation](../DECISIONS.md) also remains: vertical slab windows overlap, but edits in the overlap margin stay local to the slab in which they were made. They are not copied to the neighbouring slab.
+
+## Verification applicability
+
+P5.6 compares 1,000 complete translated FULL chunk snapshots per Nether/End profile, checks native profile features and their complete generation bands, performs the occupied 32×32 rebase checksum, and checks far edge edits across two JVM lifetimes. The central End spike has an additional actual generated comparison. Both profiles have no skylight; their lighting unit guard checks native block-light propagation and the absence of SKY light. The accepted Overworld regressions continue to cover the shared generation, post-processing, tick and lighting code, but each named P4.1 regression is not individually parameterized through both additional dimensions. The retained gate reports identify what was actually executed; this applicability statement does not add evidence or change any gate threshold.
+
+## Fresh review client
+
+The development-only review launcher is `./gradlew runReviewClient`. It creates an isolated `build/review-client-<timestamp>/` directory, with render distance 2, simulation distance 2 and a 6 GiB client heap. `-PunboundReviewDir=<new-directory>` selects an explicit isolated directory. Review code is excluded from the production JAR.
+
+The launcher creates a fresh survival world near logical X/Z ±10^12, prepares it through production travel, waits for the exact HUD position, and leaves the client paused and ready. It supplies a bed, workbench, furnace, chest, wheat plot, bound lodestone compass, spawn compass, local map, native Nether/End portals and modest gear. Automation stops after setup. The generated **`REVIEW.md` and `READY.txt` in that run directory** record the actual starting coordinates; a written guide is in hotbar slot 9. Existing `run/saves` worlds are not used.
+
+Resume with Escape and follow the [human review checklist](../acceptance/phase5.md), including survival, portals, death/respawn, navigation, save/reopen, empty-space recovery and returning to a farm/furnace after time away. Only Kyoki may change `STATUS: PENDING` to `STATUS: ACCEPTED` in that file after playing; record the build commit, date and observations there. Machine gate results do not substitute for that review.

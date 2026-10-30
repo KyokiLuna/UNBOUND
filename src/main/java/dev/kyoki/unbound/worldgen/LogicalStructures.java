@@ -1,6 +1,5 @@
 package dev.kyoki.unbound.worldgen;
 
-import dev.kyoki.unbound.spatial.GenerationStructureCell;
 import net.minecraft.util.math.ChunkPos;
 import net.minecraft.util.math.random.Random;
 import net.minecraft.world.gen.chunk.placement.RandomSpreadStructurePlacement;
@@ -20,7 +19,7 @@ public final class LogicalStructures {
     }
 
     public static ChunkPos start(GenerationContext context, long worldSeed, RandomSpreadStructurePlacement placement, int physicalChunkX, int physicalChunkZ, int salt) {
-        var cell = GenerationStructureCell.containing(context.frame().origin(), physicalChunkX, physicalChunkZ, placement.getSpacing());
+        var cell = context.structureGrid().containing(physicalChunkX, physicalChunkZ, placement.getSpacing());
         Random random = Random.create(context.columnSeed(worldSeed, 0x535452554354L ^ salt, cell.physicalBlockX(), cell.physicalBlockZ()));
         int bound = placement.getSpacing() - placement.getSeparation();
         int dx = placement.getSpreadType().get(random, bound);

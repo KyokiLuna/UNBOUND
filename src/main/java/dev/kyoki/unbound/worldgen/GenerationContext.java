@@ -5,6 +5,7 @@ import dev.kyoki.unbound.spatial.GenerationAtlas;
 import dev.kyoki.unbound.spatial.SimulationOrigin;
 import dev.kyoki.unbound.spatial.SpaceId;
 import dev.kyoki.unbound.spatial.GenerationProjection;
+import dev.kyoki.unbound.spatial.GenerationStructureCell;
 import java.util.concurrent.Executor;
 import java.util.function.Supplier;
 import dev.kyoki.unbound.spatial.ExactInteger;
@@ -18,6 +19,7 @@ public final class GenerationContext {
     private final GenerationAtlas.Context address;
     private final GenerationAtlas.PositionSeeds physicalSeeds;
     private final GenerationAtlas.PositionSeeds canonicalSeeds;
+    private final GenerationStructureCell.Grid structureGrid;
 
     GenerationContext(LogicalChunkGenerator generator, FrameState frame, GenerationAtlas atlas) {
         this.generator = generator;
@@ -26,6 +28,7 @@ public final class GenerationContext {
         this.address = atlas.map(terrainOrigin, frame.ySector(), 0, 0);
         this.physicalSeeds = atlas.positionSeeds(terrainOrigin, frame.ySector());
         this.canonicalSeeds = frame.ySector().signum() == 0 ? physicalSeeds : atlas.positionSeeds(terrainOrigin, ExactInteger.ZERO);
+        this.structureGrid = new GenerationStructureCell.Grid(frame.origin());
     }
 
     public static GenerationContext current() { return CURRENT.get(); }
@@ -33,6 +36,7 @@ public final class GenerationContext {
     public long worldSeed() { return generator.worldSeed(); }
     public LogicalChunkGenerator generator() { return generator; }
     public GenerationAtlas.Context address() { return address; }
+    public GenerationStructureCell.Grid structureGrid() { return structureGrid; }
     public int yOffset() { return GenerationProjection.verticalOffset(frame.ySector()); }
     public int logicalFromPhysicalY(int physicalY) { return GenerationProjection.sampleY(frame.ySector(), physicalY); }
     public int sourceY(int physicalY) { return canonicalY() ? physicalY : logicalFromPhysicalY(physicalY); }

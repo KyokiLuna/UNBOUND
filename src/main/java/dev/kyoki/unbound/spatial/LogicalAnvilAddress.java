@@ -33,7 +33,7 @@ public final class LogicalAnvilAddress {
         var x = GridMath.split(key.x(), CHUNKS_PER_SECTOR);
         var z = GridMath.split(key.z(), CHUNKS_PER_SECTOR);
         this.storageFrame = new SimulationOrigin(key.space(), x.index(), z.index());
-        this.physical = storageFrame.physicalChunk(key);
+        this.physical = new PhysicalChunkPosition(x.offset(), z.offset());
         var regionAddress = key.regionAddress();
         this.region = regionAddress.region();
 

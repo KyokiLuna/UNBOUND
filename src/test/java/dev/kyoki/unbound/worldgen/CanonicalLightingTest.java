@@ -31,6 +31,26 @@ import net.minecraft.world.chunk.light.LightingProvider;
 import org.junit.jupiter.api.Test;
 
 class CanonicalLightingTest {
+    @Test void completedNativePropagationMustPublishTheFinalNibbleArrays() throws Exception {
+        var sampling = new WorldgenSampling(0x71ca1);
+        var biomes = new SimpleRegistry<Biome>(RegistryKeys.BIOME, Lifecycle.stable());
+        Registry.register(biomes, BiomeKeys.PLAINS, sampling.lookup.getWrapperOrThrow(RegistryKeys.BIOME).getOrThrow(BiomeKeys.PLAINS).value());
+        ProtoChunk chunk = chunk(biomes, 0, 0, -64, 384);
+        chunk.setBlockState(new BlockPos(8, 8, 8), Blocks.GLOWSTONE.getDefaultState(), false);
+        // No sky provider can incidentally cause a second native pass that publishes block light.
+        LightingProvider lighting = new LightingProvider(new View(chunk), true, false);
+        lighting.setSectionStatus(ChunkSectionPos.from(chunk.getPos(), 0), false);
+        while (lighting.hasUpdates()) lighting.doLightUpdates();
+        lighting.propagateLight(chunk.getPos());
+        assertTrue(lighting.hasUpdates(), "fixture must enqueue real native luminance propagation");
+        var complete = CanonicalLighting.class.getDeclaredMethod("drain", LightingProvider.class);
+        complete.setAccessible(true); complete.invoke(null, lighting);
+        assertFalse(lighting.hasUpdates(), "native propagation queues must actually be empty");
+        assertEquals(14, lighting.get(LightType.BLOCK).getLightLevel(new BlockPos(9, 8, 8)),
+                "completed propagation must publish its final public light data before a snapshot reads it");
+        assertEquals(14, lighting.get(LightType.BLOCK).getLightSection(ChunkSectionPos.from(chunk.getPos(), 0)).get(9, 8, 8));
+    }
+
     @Test void realVanillaLightSolveSurvivesBothClipsIncludingLightSourcesOutsideTheVisibleWindow() {
         var sampling = new WorldgenSampling(0x71ca1);
         var biomes = new SimpleRegistry<Biome>(RegistryKeys.BIOME, Lifecycle.stable());

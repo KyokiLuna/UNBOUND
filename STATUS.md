@@ -21,9 +21,9 @@ Phase 3 human acceptance remains recorded in `acceptance/phase3.md` (Kyoki, 2026
 
 `GATE 5: FAIL (9 pass, 6 fail, 0 todo) | human gate: PENDING`
 
-- Command: `python3 scripts/gate.py 5`, Java 17; frozen HEAD `9c41b1a`. Retained invocation: `build/gates/phase5/run-clhk4e9g/`; source manifest, reports and empty source-drift list: `frozen-hmip2r7l/`.
-- M1: 346 unit cases, 0 failures/errors/skips; M2–M8 pass. Four writer cases and twelve verify cases pass; one actual native failure makes the shared prerequisite fail six check rows.
-- P5.6 stops at Nether frame pair14: identical bastion piglin NBT except translated X differs by ~7.28e-12 blocks. Raw unmodified entity output: `frozen-hmip2r7l/nether-entity-diff/`. Full-scale baseline remains unproven; correct local template geometry before physical offset, keep exact comparisons.
+- Command: `python3 scripts/gate.py 5`, Java 17; frozen HEAD `3b80bb7`. Invocation: `build/gates/phase5/run-i_1ywj_3/`; retained source/reports and empty drift list: `frozen-m858xmst/`.
+- M1: 351 unit cases, 0 failures/errors/skips; M2–M8 pass. Four writer and thirteen verify cases pass; one actual native failure makes the shared prerequisite fail six rows.
+- P5.6 stops at Nether frame pair77 after50 logged matching pairs: two brute home memories differ only by cloned storage-world dimension id. Raw NBT: `frozen-m858xmst/nether-entity-pair77-diff/`. Earlier template-fraction regression passes in this run.
 
 ## Phase 5 progress (targeted evidence; full gate failed as recorded above)
 
@@ -34,7 +34,7 @@ Phase 3 human acceptance remains recorded in `acceptance/phase3.md` (Kyoki, 2026
 | P5.3 | Both JVM lifetimes pass: exact login, native bed respawn, home/spawn, held lodestone compass and map persistence; native player membership checked throughout parking |
 | P5.4 | 100,000 exact portal round trips pass; actual far Nether/End block collisions and dragon-fight pause/resume pass |
 | P5.5 | Native void controls, real 15-second recall and mid-fall unstick pass; native gateway and two-JVM passenger transit pass, including two rollback boundaries |
-| P5.6 | Nether/End four-pair and occupied2x2 smokes pass; both two-JVM far-edge persistence checks pass. Focused native template precision regression now passes; full1,000 pairs/dimension and32x32 baselines remain pending |
+| P5.6 | Nether/End four-pair and occupied2x2 smokes pass; both two-JVM far-edge persistence checks pass. Template precision passes; current full run fails at pair77 on generated home dimension identity; full baselines remain pending |
 | P5.7 | Native furnace boundary oracle, unchanged reload/two-tick tolerance and 768-crop native distribution oracle pass |
 | P5.H | PENDING. Isolated fresh survival review client compiles; launch only after machine checks, then stop for Kyoki |
 
@@ -63,7 +63,7 @@ All rows refer to `build/gates/phase4/run-ceq_2hc6/` (frozen source `b668720`); 
 - Registered `unbound:logical` captures immutable generation context before asynchronous work; exact addressing remains in pure Java spatial code. Superregions: 2^20 blocks, 4096-block quintic border blending (D23).
 - Canonical private source columns isolate feature inputs/writes and preserve native structure-piece metadata, entities, ticks and lighting before bounded projection (D25/D26).
 - Cached light uses native queued boundary reconciliation; saved SKY captures effective native values. Initial generation callbacks remain relative only until native recipient activation; ordinary/established deadlines are unchanged (D24).
-- Generator stamp version: **2**. Fresh worlds are allowed; existing user saves were not edited. Natural cliffs are preserved (D21); inner stronghold candidates remain with lazy additional rings (D22).
+- Historical accepted generator stamp: **2** (current content revision4 / atlas identity2). Fresh worlds are allowed; existing user saves were not edited. Natural cliffs are preserved (D21); inner stronghold candidates remain with lazy additional rings (D22).
 
 ## Accepted Phase 3 work and remaining limits
 
@@ -77,6 +77,17 @@ All rows refer to `build/gates/phase4/run-ceq_2hc6/` (frozen source `b668720`); 
 - Live pristine elision is conservative: proven VOID and safe nonvoid baselines only. Default aquifer terrain and uncertain data persist; all eight default-terrain probes were rejected. ARCHIVE tier and HOT residency through the loader remain deferred (D14); outside-envelope handling remains D15.
 - Report provenance now uses invocation/lifetime-specific archives and excludes filtered completions. Phase 3's original machine report is retained; its runtime coverage was not expanded by Phase 4.
 
+## Expanded user requirements (2026-10-30)
+
+- No logical build floor/ceiling in +/-Y for any preset; all bedrock removed; no void damage.
+- Default Overworld and all Nether presets generate varied negative-Y terrain; Nether also generates positive-Y terrain in every preset. Amplified Overworld additionally generates positive-Y terrain. End islands/arena remain, with harmless vertical void.
+- Replace BigInteger/BigDecimal implementation ceilings, fixed codec fields and HUD total-size caps with exact scalable paged/symbolic values, streaming persistence/transport and bounded display work. Do not merely raise constants.
+- Implement real focused slices before broad verification; preserve prior failing evidence. Terrain/numeric changes are in progress, not proved complete.
+- Exact backend committed `98fbc59`: focused33 pure spatial cases pass; 18/20 first integrated cases pass, then the two diagnosed HUD/cave-corner regressions pass in a focused6-case run (`expanded-focused-{second,third}.log`). Frame and paged-store reopening pass.
+- Kyoki approved square outer stronghold rings (D22) for practical exact symbolic lookup; vanilla128 remain. Native `single-mkr63q8f/` exits0: five executed cases (four requested plus harness) pass, including actual symbolic survival placement/saved frame+player, logical HOME, six-preset decode and breakable fountain respawn. Large view10 shutdown cost is retained; future fixture distances match review2.
+
+- Current focused47-unit run passes (0 failed/skipped), including actual stronghold dispatch, >2GiB sparse log recovery, and preset codecs (`expanded-adapters-unit-xml/`). Native/review compilation passes. Exact-node weak keys remove cascading graph retention; seven core cases pass2.601s (`exact-weak-key-fixed/`). Three native lighting units pass (`expanded-interner-light-focused.log`); actual Amplified/symbolic FULL rerun is pending.
+
 ## Next action
 
-Native template precision regression is red/green; rerun the complete Phase 5 gate on frozen source, retaining source manifest, fresh unit XML and both native lifetimes. Kyoki requested a stop with the fresh client ready for human review; do not start Phase 6. Seamless transitions remain Phase 6; multiplayer remains Phase 7.
+Complete the focused Amplified/symbolic FULL regressions, then run the unchanged full Phase5 machine gate once on frozen source. Kyoki requested a stop with the fresh client ready for human review; do not start Phase 6. Seamless transitions remain Phase 6; multiplayer remains Phase 7.

@@ -3,13 +3,13 @@
 Target: Minecraft Java 1.20.1 · Fabric · Java 17. Singleplayer first, multiplayer in Phase 7.
 Outcome: a player can travel, fall, climb and dig in ±X, ±Y, ±Z without meeting a coordinate boundary.
 "Unbounded" means **unbounded addressing with finite storage**: only visited or modified chunks cost disk,
-and logical coordinates are BigInteger-backed. It does not mean pre-generated or infinitely stored.
+and logical coordinates use exact paged/symbolic integers and sparse exact fractions. It does not mean pre-generated or infinitely stored.
 
 ## 1. Architecture in one page
 
 | Layer | What it is | Rule |
 |---|---|---|
-| **Logical** | Authoritative world identity: `SpaceId` + BigInteger-backed X/Y/Z (sector + local) | Never narrowed to `double`/`long`. Lives in `spatial/` (pure Java). |
+| **Logical** | Authoritative world identity: `SpaceId` + exact X/Y/Z (paged/symbolic sector + checked local) | Never narrowed to `double`/`long`. Lives in `spatial/` (pure Java). |
 | **Frame** | A chunk-aligned offset (`SimulationOrigin`) mapping logical to physical for one player cluster | Changed only by a rebase transaction. |
 | **Physical** | A normal vanilla dimension holding the active working set, kept far inside vanilla limits | Vanilla never sees an out-of-range coordinate, so vanilla packets and saves need no changes. |
 | **Pager** | Moves chunks between residency tiers, keyed by logical coordinates | The only code that touches region files for UNBOUND dimensions. |
@@ -28,10 +28,10 @@ Phase 3 builds one generic **position-bearing-state registry** and uses it for s
 ### Tiers ("every flavor")
 
 - **Residency:** hot / warm / cold / archive (Phase 2).
-- **Spatial:** block → section → chunk → region → superregion (seed domain) → BigInteger index (Phases 1, 4).
+- **Spatial:** block → section → chunk → region → superregion (seed domain) → exact index (Phases 1, 4).
 - **Simulation fidelity:** full tick / reduced / frozen with catch-up on load (elapsed-time catch-up for crops, etc.) / unloaded (Phase 5).
 - **Storage elision:** pristine, regenerable chunks are not written (Phase 2, `D3`).
-- **Coordinate:** fast path (`long`) vs exact path (BigInteger) behind one API (Phase 1).
+- **Coordinate:** bounded dense optimization vs paged/symbolic exact values behind one API (Phase 1).
 
 ### Frame sizing (decided, tunable constant)
 
@@ -98,15 +98,15 @@ never between; reopening at a nonzero frame restores the player's exact logical 
 ### Phase 4 — Worldgen over logical coordinates
 **Deliverables:** frame-independent generation with captured logical contexts; superregion seed derivation with density/climate blending
 (vanilla noise is periodic at 2^25); isolated feature-owner inputs and deterministic contributions, complete native structure metadata
-available from STARTS, logical placement and stronghold rings; `Stratum` interface with default void outside the vanilla band (`D2`).
+available from STARTS, logical placement and stronghold rings; `Stratum` interface; the original void default was superseded by the Phase 5 terrain policy (`D2`).
 Partial slabs project complete finite source columns, including light and population; the D19 overlap-edit storage limitation remains.
 **Completion statement:** *Generating a chunk gives the same result in any frame and at any magnitude, terrain and biomes match vanilla
 statistics near and far, independent charts agree at identical logical positions across superregion borders (natural cliffs remain,
 `D21`), and the vertical extent beyond the vanilla band is defined and safe.*
 
 ### Phase 5 — Gameplay systems
-**Deliverables:** BigInteger `/unbound tp`; logical HUD/F3; spawn, respawn, bed, lodestone stored logically; map/compass behaviour documented;
-portal scaling (exact ÷8 and ×8 on BigIntegers); void policy; Nether and End on the same machinery.
+**Deliverables:** exact scalable `/unbound tp`; paged logical HUD/F3 and coordinate inspector; spawn, respawn, bed, lodestone stored logically; map/compass behaviour documented;
+portal scaling (exact ÷8 and ×8); durable continuation pages; no logical build floor/ceiling, bedrock or void damage; Nether and End on the same machinery. Default Overworld extends underground, Amplified also extends above, Nether extends both ways in every preset, and End retains islands with harmless vertical void (`D2`).
 **Completion statement:** *Normal survival mechanics work at any coordinate in all three dimensions, and no player can be permanently stuck.*
 
 ### Phase 6 — Seamless client

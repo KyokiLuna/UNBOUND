@@ -42,13 +42,13 @@ Update this file with evidence pointers, not prose. Run `python3 scripts/gate.py
 - One unexplained `ConcurrentModificationException` in an IO worker seen in two gate runs (not failing; see `WALL_OF_SHAME.md`).
 - Phase 3 fixtures use ruined portals (not villages) and compare sentinel entities only (see `WALL_OF_SHAME.md`).
 - Void and safe-nonvoid live elision/restart tests passed (`run-0nyk5vul`); default aquifer terrain and uncertain chunks persist. Immutable baselines exclude pending work/entities/BEs/referenced starts. All eight default-terrain probe candidates were conservatively rejected. ARCHIVE tier not built; edge writes beyond +-30M dropped (D15).
-- Latest Java 17 build/unit verification: 306 cases, 0 failed, 0 skipped (`build/gates/phase4/run-75vdc54p/unit-xml/`).
+- Latest Java 17 build/unit verification: 307 cases, 0 failed, 0 skipped (`build/gates/phase4/run-xmbkugsf/unit-xml/`).
 - Gate report provenance fixed: unique invocation/lifetime archives, explicit checker routing, filtered completions excluded; 9 Python regressions pass. Main Phase 3 report is archived.
 - P3 chaos uses horizontal axes only; tick assertions are incomplete. These are coverage gaps, not new proof of all-axis/tick preservation.
 
 ## Next action
 
-Native held-light regression reproduced immediate stale capture and now passes after awaiting real queue completion. Production light is unchanged. Commit the test lifecycle fix and freeze sources for the full Phase 4 gate; the 1,000-pair result remains pending.
+Reproduce sample 252's persistent missing west-edge block light with native emitter/init/restore coverage before changing production. Saved 3x3 blocks/biomes and west light/emitter inputs match; 250 pairs and all other live checks pass. No obsolete benchmark rerun.
 
 ## Phase 4 evidence
 
@@ -61,13 +61,13 @@ Native held-light regression reproduced immediate stale capture and now passes a
 
 | Check | Current evidence (full gate pending) |
 |---|---|
-| P4.1 | Latest scale FAIL at 154 (skylight only); held-worker snapshot regression now red/green PASS; full 1,000-pair rerun pending |
+| P4.1 | Latest scale FAIL at 252 (block light only), past former 154; 250 pairs PASS; native snapshot/pending/temple regressions PASS |
 | P4.2 | Latest live test PASS: 0 and signed 10^6/10^9/10^12/10^30 in three independent stores; invocation has other failures |
 | P4.3 | Latest kernel and live overlaps PASS: 10,000 boundaries/628 corners; zero field/height disagreement, four server charts |
 | P4.4 | Focused PASS: 50,000 samples/population, near p=0.41927265, far p=0.81900966 |
 | P4.5 | Focused PASS (5m10s): exact village optimization retains all fixed counts; `build/gates/phase4-structure-optimized-xml/` |
 | P4.6 | Inner goldens, lazy rings, bounded native outer adjustment and exact charts PASS; latest live fresh STARTS PASS |
-| P4.7 | Latest strict vertical overlap, void and safe-nonvoid two-JVM regeneration PASS (`run-75vdc54p/gametest-qkqjsfuk/`); full gate pending |
+| P4.7 | Latest strict vertical overlap, void and safe-nonvoid two-JVM regeneration PASS (`run-xmbkugsf/gametest-5wf9wbxz/`); full gate pending |
 | P4.8 | PASS: 200 matched FULL pairs, median far/near 1.029335 (`genperf-xkbefs3m`); near 2652.427 ms / far 2730.236 ms, source e5fc3a7 |
 
 - Statistical evidence: `build/gates/phase4-production-statistics-fixed.log`, `phase4-structure-optimized.log`; failure/probe evidence: `WALL_OF_SHAME.md`. Production mixins: 59/60; spatial narrowing check passes.

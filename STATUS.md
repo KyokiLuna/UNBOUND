@@ -21,9 +21,9 @@ Phase 3 human acceptance remains recorded in `acceptance/phase3.md` (Kyoki, 2026
 
 `GATE 5: FAIL (9 pass, 6 fail, 0 todo) | human gate: PENDING`
 
-- Command: `python3 scripts/gate.py 5`, Java 17; frozen HEAD `3b80bb7`. Invocation: `build/gates/phase5/run-i_1ywj_3/`; retained source/reports and empty drift list: `frozen-m858xmst/`.
-- M1: 351 unit cases, 0 failures/errors/skips; M2–M8 pass. Four writer and thirteen verify cases pass; one actual native failure makes the shared prerequisite fail six rows.
-- P5.6 stops at Nether frame pair77 after50 logged matching pairs: two brute home memories differ only by cloned storage-world dimension id. Raw NBT: `frozen-m858xmst/nether-entity-pair77-diff/`. Earlier template-fraction regression passes in this run.
+- Command: `python3 scripts/gate.py 5`, Java17; frozen HEAD `3937048`. Invocation: `build/gates/phase5/run-p8l3511b/`; source,408unit XMLs/build report and empty drift list retained in `frozen-_ly8gqlp/`.
+- M1:408unit cases,0failures/errors/skips; M2–M8 pass. Four executed writer cases pass. Native verify has no completed report: unchanged3GiB heap exhausts in native block-light map publication before the50-pair checkpoint; worker failure was retained then the JVM terminated.
+- Histogram retains2,071,150native chunk sections and4,142,300paletted containers. Investigate genuine sample retirement/native ticket expiration and unnecessary no-sky tasks before a focused retry; no claim that full baselines passed. Earlier template/HOME failures remain in `WALL_OF_SHAME.md`.
 
 ## Phase 5 progress (targeted evidence; full gate failed as recorded above)
 
@@ -34,7 +34,7 @@ Phase 3 human acceptance remains recorded in `acceptance/phase3.md` (Kyoki, 2026
 | P5.3 | Both JVM lifetimes pass: exact login, native bed respawn, home/spawn, held lodestone compass and map persistence; native player membership checked throughout parking |
 | P5.4 | 100,000 exact portal round trips pass; actual far Nether/End block collisions and dragon-fight pause/resume pass |
 | P5.5 | Native void controls, real 15-second recall and mid-fall unstick pass; native gateway and two-JVM passenger transit pass, including two rollback boundaries |
-| P5.6 | Nether/End four-pair and occupied2x2 smokes pass; both two-JVM far-edge persistence checks pass. Template precision passes; current full run fails at pair77 on generated home dimension identity; full baselines remain pending |
+| P5.6 | Earlier Nether/End four-pair and occupied2x2 smokes and restart persistence pass. Generic HOME and symbolic FULL targeted proofs pass; current full baseline is blocked by native residency/heap exhaustion before50Netherpairs |
 | P5.7 | Native furnace boundary oracle, unchanged reload/two-tick tolerance and 768-crop native distribution oracle pass |
 | P5.H | PENDING. Isolated fresh survival review client compiles; launch only after machine checks, then stop for Kyoki |
 
@@ -90,4 +90,4 @@ All rows refer to `build/gates/phase4/run-ceq_2hc6/` (frozen source `b668720`); 
 
 ## Next action
 
-Finish final cache-equivalence checks and full build, then run the full Phase5 machine gate on frozen source. Kyoki requested a stop with the fresh client ready for human review; do not start Phase 6. Seamless transitions remain Phase 6; multiplayer remains Phase 7.
+Fix the diagnosed native residency/lighting overhead with a focused unchanged smoke, then retry the full Phase5 machine gate on frozen source. Kyoki requested a stop with the fresh client ready for human review; do not start Phase 6. Seamless transitions remain Phase 6; multiplayer remains Phase 7.

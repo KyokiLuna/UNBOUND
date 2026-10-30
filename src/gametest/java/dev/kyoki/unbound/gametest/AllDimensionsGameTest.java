@@ -202,6 +202,29 @@ public class AllDimensionsGameTest implements FabricGameTest {
         }).toList());
     }
 
+    /** A different chart's ready unload callbacks must receive a native unload window too. */
+    @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, tickLimit = 2000000)
+    public void idleDimensionUnloadsRetire(TestContext c) {
+        if (skip(c, "idleDimensionUnloadsRetire", "single", "verify")) return;
+        ServerWorld idle = GenerationGameTest.world(c, GenerationGameTest.key("test5entitygeometrya"));
+        ServerWorld observed = dimension(c, "nether", "a");
+        run(c, List.of(
+                once(() -> { calm(c.getWorld().getServer()); GenerationGameTest.generated(idle, 13, 17); }),
+                awaitStage(idle, "idle-chart-unload-precondition", () -> {
+                    // Native unloadChunks:460 drains ready callbacks only with a time budget
+                    // (or a backlog above2000). Reproduce TestServer's exhausted budget.
+                    idle.getChunkManager().tick(() -> false, false);
+                    DimensionTicketProbe.pumpNativeTick(idle, () -> false);
+                    return idle.getChunkManager().getLoadedChunkCount() == 0;
+                }, () -> new ChunkPos(13, 17), null),
+                once(() -> c.assertTrue(idle.getChunkManager().threadedAnvilChunkStorage.shouldDelayShutdown(),
+                        "zero visible holders must coexist with actual pending native unload work")),
+                awaitStage(observed, "all-idle-chart-retirement", () -> retireComparisonChart(observed),
+                        () -> new ChunkPos(0, 0), null),
+                once(() -> c.assertTrue(!idle.getChunkManager().threadedAnvilChunkStorage.shouldDelayShutdown(),
+                        "native unload callbacks in another idle chart must drain before comparison work continues"))));
+    }
+
     @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, tickLimit = 2000000)
     public void allDimensionsSmoke(TestContext c) {
         if (skip(c, "allDimensionsSmoke", "single")) return;
@@ -366,6 +389,19 @@ public class AllDimensionsGameTest implements FabricGameTest {
     }
 
     private static boolean retireComparisonChart(ServerWorld world) {
+        boolean retired = true;
+        for (ServerWorld chart : world.getServer().getWorlds()) {
+            // TestServer's exhausted tick budget leaves ready unload callbacks in old charts.
+            // An ordinary server gives every world a real unload window, including idle limbo.
+            // Preserve the primary test world's spawn tickets and any intentionally occupied/forced chart.
+            if (chart == world.getServer().getOverworld()
+                    || chart != world && (!chart.getPlayers().isEmpty() || !chart.getForcedChunks().isEmpty())) continue;
+            if (!retireIdleChart(chart)) retired = false;
+        }
+        return retired;
+    }
+
+    private static boolean retireIdleChart(ServerWorld world) {
         if (comparisonRetired(world)) return true;
         long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(50);
         // ServerChunkManager:302-313 ages native UNKNOWN tickets and executes real unloads.

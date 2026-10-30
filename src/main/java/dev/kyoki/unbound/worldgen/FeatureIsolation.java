@@ -29,11 +29,12 @@ import net.minecraft.world.tick.Tick;
  */
 public final class FeatureIsolation {
     private static final int RECIPE_CACHE_SIZE = 4096;
+    private static final long RECIPE_CACHE_BYTES = 32L << 20;
     private final LogicalChunkGenerator generator;
     private final ServerWorld world;
     private final GenerationContext context;
     private final GenerationRawSource source;
-    private final Map<Long, Recipe> recipes = new LinkedHashMap<>(64, .75f, true);
+    private final RecipeCache recipes = new RecipeCache(RECIPE_CACHE_SIZE, RECIPE_CACHE_BYTES);
     private final java.util.Set<Chunk> finalized = java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
 
     FeatureIsolation(LogicalChunkGenerator generator, ServerWorld world, GenerationContext context) {
@@ -99,7 +100,6 @@ public final class FeatureIsolation {
         });
         Recipe result = new Recipe(Map.copyOf(results), Map.copyOf(metadata));
         recipes.put(key, result);
-        if (recipes.size() > RECIPE_CACHE_SIZE) recipes.remove(recipes.keySet().iterator().next());
         return result;
     }
 
@@ -171,13 +171,64 @@ public final class FeatureIsolation {
         }
     }
 
-    private record Recipe(Map<Long, Contribution> chunks, Map<Long, StructureMetadata.Patch> metadata) { }
-    private record Change(BlockPos pos, BlockState state) { }
+    record Recipe(Map<Long, Contribution> chunks, Map<Long, StructureMetadata.Patch> metadata) {
+        long retainedBytes() {
+            long bytes = 64 + mapBytes(chunks.size()) + mapBytes(metadata.size());
+            for (var contribution : chunks.values()) bytes = StructureMetadata.retainedSum(bytes, contribution.retainedBytes());
+            for (var patch : metadata.values()) bytes = StructureMetadata.retainedSum(bytes, patch.retainedBytes());
+            return bytes;
+        }
+    }
+
+    /** A cache miss recomputes the same immutable owner; capacity can never alter the generation recipe. */
+    static final class RecipeCache {
+        private record Cached(Recipe recipe, long bytes) { }
+        private final int maximumEntries;
+        private final long maximumBytes;
+        private final Map<Long, Cached> values = new LinkedHashMap<>(64, .75f, true);
+        private long retained;
+        RecipeCache(int maximumEntries, long maximumBytes) {
+            if (maximumEntries < 1 || maximumBytes < 0) throw new IllegalArgumentException("Invalid feature recipe cache capacity");
+            this.maximumEntries = maximumEntries; this.maximumBytes = maximumBytes;
+        }
+        Recipe get(long key) { var cached = values.get(key); return cached == null ? null : cached.recipe(); }
+        static long entryBytes(Recipe recipe) {
+            // Boxed key, LinkedHashMap entry/table share and Cached wrapper, conservatively rounded upward.
+            return StructureMetadata.retainedSum(128, recipe.retainedBytes());
+        }
+        void put(long key, Recipe recipe) {
+            var previous = values.remove(key);
+            if (previous != null) retained -= previous.bytes();
+            long bytes = entryBytes(recipe);
+            if (bytes > maximumBytes) return; // Keep an oversized result for its caller, not in the cache.
+            var eldest = values.entrySet().iterator();
+            while (!values.isEmpty() && (values.size() >= maximumEntries || retained > maximumBytes - bytes)) {
+                var removed = eldest.next(); retained -= removed.getValue().bytes(); eldest.remove();
+            }
+            values.put(key, new Cached(recipe, bytes)); retained += bytes;
+        }
+        int size() { return values.size(); }
+        long retainedBytes() { return retained; }
+    }
+
+    private static long mapBytes(int count) { return 64L + 96L * count; }
+    record Change(BlockPos pos, BlockState state) { }
     private record Post(int section, short packed) { }
-    private record Contribution(List<Change> blocks, Map<BlockPos, NbtCompound> blockEntities, List<BlockPos> removedBlockEntities,
+    record Contribution(List<Change> blocks, Map<BlockPos, NbtCompound> blockEntities, List<BlockPos> removedBlockEntities,
                                 List<NbtCompound> entities, List<Tick<Block>> blockTicks, List<Tick<Fluid>> fluidTicks, List<Post> post) {
         boolean empty() { return blocks.isEmpty() && blockEntities.isEmpty() && removedBlockEntities.isEmpty() && entities.isEmpty()
                 && blockTicks.isEmpty() && fluidTicks.isEmpty() && post.isEmpty(); }
+
+        long retainedBytes() {
+            // Include list arrays, per-write Change + BlockPos, native Tick positions and post records.
+            // BlockState/Block/Fluid values are registry-owned and are not retained uniquely by this cache.
+            long bytes = 128 + 6L * 64 + mapBytes(blockEntities.size()) + 96L * blocks.size()
+                    + 40L * removedBlockEntities.size() + 8L * entities.size()
+                    + 128L * (blockTicks.size() + (long) fluidTicks.size()) + 48L * post.size();
+            for (var nbt : blockEntities.values()) bytes = StructureMetadata.retainedSum(bytes, StructureMetadata.retainedNbtBytes(nbt));
+            for (var nbt : entities) bytes = StructureMetadata.retainedSum(bytes, StructureMetadata.retainedNbtBytes(nbt));
+            return bytes;
+        }
 
         static Contribution between(ProtoChunk before, ProtoChunk after, Map<BlockPos, BlockState> intent) {
             List<Change> blocks = new ArrayList<>();

@@ -25,6 +25,15 @@ public final class StructureMetadata {
         private final Map<Structure, StartPatch> starts;
         private Patch(Map<Structure, StartPatch> starts) { this.starts = Map.copyOf(starts); }
         public boolean empty() { return starts.isEmpty(); }
+        long retainedBytes() {
+            long bytes = 64L + 96L * starts.size();
+            for (var start : starts.values()) {
+                bytes = retainedSum(bytes, 160L + 8L * (start.types().size() + (long) start.children().size()));
+                for (String type : start.types()) bytes = retainedSum(bytes, retainedTextBytes(type));
+                for (var child : start.children()) bytes = retainedSum(bytes, child.retainedBytes());
+            }
+            return bytes;
+        }
     }
 
     private record StartPatch(ChunkPos pos, int references, List<String> types, List<Fields> children) { }
@@ -96,6 +105,15 @@ public final class StructureMetadata {
             this.changed = Map.copyOf(changed); this.deleted = Set.copyOf(deleted);
         }
         boolean empty() { return changed.isEmpty() && deleted.isEmpty(); }
+        long retainedBytes() {
+            long bytes = 192L + 96L * (changed.size() + (long) deleted.size());
+            for (var entry : changed.entrySet()) {
+                bytes = retainedSum(bytes, retainedTextBytes(entry.getKey()));
+                bytes = retainedSum(bytes, retainedNbtBytes(entry.getValue()));
+            }
+            for (String key : deleted) bytes = retainedSum(bytes, retainedTextBytes(key));
+            return bytes;
+        }
         void apply(NbtCompound target) {
             deleted.forEach(target::remove);
             changed.forEach((key, value) -> target.put(key, value.copy()));
@@ -107,5 +125,16 @@ public final class StructureMetadata {
         for (String key : before.getKeys()) if (!after.contains(key)) deleted.add(key);
         for (String key : after.getKeys()) if (!Objects.equals(before.get(key), after.get(key))) changed.put(key, after.get(key).copy());
         return new Fields(changed, deleted);
+    }
+
+    static long retainedNbtBytes(NbtElement value) {
+        // Native NbtCompound.getSizeInBytes:189-198 includes compound entries, names and nested values.
+        // Double its footprint estimate for conservative backing-array/object overhead. Overflow means bypass.
+        int nativeBytes = value.getSizeInBytes();
+        return nativeBytes < 0 ? Long.MAX_VALUE : 2L * nativeBytes;
+    }
+    private static long retainedTextBytes(String value) { return 48L + 2L * value.length(); }
+    static long retainedSum(long first, long second) {
+        return first > Long.MAX_VALUE - second ? Long.MAX_VALUE : first + second;
     }
 }

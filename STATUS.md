@@ -92,6 +92,8 @@ All rows refer to `build/gates/phase4/run-ceq_2hc6/` (frozen source `b668720`); 
 
 - Native sample retirement is now real ticket aging/unload/light teardown between comparisons, yielding for entity unloads before the next sample. Focused red fails136.188s at the retirement assertion (`single-a8hnl53o/`); green passes419.416s (`single-xy2c1dp_/`), including4strict pairs/dimension, native End spike and occupied2x2 rebases both directions. Full1000/32x32 volume remains pending; no physical-disk durability is inferred from retirement alone.
 
+- Feature recipes now have a conservative32MiB retained-byte budget per isolation alongside the existing4096entry cap; oversized recipes recompute deterministically. Four focused native-data/cache cases pass8.421s (`recipe-byte-budget-unit-xml/`), including complete contribution reconstruction after eviction. Full native proof remains required.
+
 ## Next action
 
 Trace the live-heap retaining paths, fix the retention and byte-bound feature recipes, then prove bounded behavior with focused native work before another full Phase5 machine gate. Kyoki requested a stop with the fresh client ready for human review; do not start Phase 6. Seamless transitions remain Phase 6; multiplayer remains Phase 7.

@@ -19,7 +19,7 @@ Update this file with evidence pointers, not prose. Run `python3 scripts/gate.py
 
 ## Last gate summary
 
-`GATE 3: PASS (16 pass, 0 fail, 0 todo) | human gate: PENDING` — 2026-10-28. (Gates 0-2 passed earlier: 14/16/15.)
+`GATE 4: FAIL (11 pass, 5 fail, 0 todo) | human gate: n/a` — `build/gates/phase4/run-j32lb7df/`, 2026-10-30. Previous Phase 3 machine PASS and human acceptance remain recorded separately.
 
 - Stamp-based translate-on-read: every stored chunk carries the physical chunk it was written at; reads shift by the difference. Storage key comes from the live frame.
 - Rebase flow: journal, park players in `unbound_limbo:limbo`, clear forced chunks, drain, flush, commit, purge, re-force, restore, delete journal. Single commit point `LiveFrame.commit`.
@@ -42,13 +42,13 @@ Update this file with evidence pointers, not prose. Run `python3 scripts/gate.py
 - One unexplained `ConcurrentModificationException` in an IO worker seen in two gate runs (not failing; see `WALL_OF_SHAME.md`).
 - Phase 3 fixtures use ruined portals (not villages) and compare sentinel entities only (see `WALL_OF_SHAME.md`).
 - Void and safe-nonvoid live elision/restart tests passed (`run-0nyk5vul`); default aquifer terrain and uncertain chunks persist. Immutable baselines exclude pending work/entities/BEs/referenced starts. All eight default-terrain probe candidates were conservatively rejected. ARCHIVE tier not built; edge writes beyond +-30M dropped (D15).
-- Latest complete Java 17 build/unit verification: 299 cases, 0 failed, 0 skipped (`build/gates/phase4/run-wdizzgix/unit-xml/`); outer biome-adjustment coverage subsequently added and red.
+- Latest Java 17 build/unit verification: 304 cases, 0 failed, 0 skipped (`build/gates/phase4/run-j32lb7df/unit-xml/`).
 - Gate report provenance fixed: unique invocation/lifetime archives, explicit checker routing, filtered completions excluded; 9 Python regressions pass. Main Phase 3 report is archived.
 - P3 chaos uses horizontal axes only; tick assertions are incomplete. These are coverage gaps, not new proof of all-axis/tick preservation.
 
 ## Next action
 
-Bounded outer-stronghold biome adjustment is fixed (15 native/pure cases PASS), including independent huge-coordinate charts; run the full Phase 4 gate against committed sources.
+Fix the two retained live failures from `run-j32lb7df`: frame sample 51 fluid-tick order and border chart 1 bee-nest placement. Its matched benchmark passed; use focused native regressions before another scale run.
 
 ## Phase 4 evidence
 
@@ -61,13 +61,13 @@ Bounded outer-stronghold biome adjustment is fixed (15 native/pure cases PASS), 
 
 | Check | Current evidence (full gate pending) |
 |---|---|
-| P4.1 | Latest full run: frame sample 4 FAIL (five oak-leaf distances); strict four-chunk temple PASS |
-| P4.2 | Live three-store comparisons now pass 0, signed 10^6 and 10^9; interrupted before finishing 10^12/10^30 for outer-ring contract correction |
-| P4.3 | Kernel PASS: 10,000 distinct boundaries, 628 corners, zero field/height disagreement; live overlap rerun pending |
+| P4.1 | Latest live run: 50 pairs PASS, sample 51 FAIL (fluid-tick order only); strict four-chunk temple PASS |
+| P4.2 | Latest live test PASS: 0 and signed 10^6/10^9/10^12/10^30 in three independent stores; invocation has other failures |
+| P4.3 | Kernel PASS: 10,000 distinct boundaries, 628 corners, zero field/height disagreement; live chart 1 FAIL (two bee-nest blocks) |
 | P4.4 | Focused PASS: 50,000 samples/population, near p=0.41927265, far p=0.81900966 |
 | P4.5 | Focused PASS (5m10s): exact village optimization retains all fixed counts; `build/gates/phase4-structure-optimized-xml/` |
-| P4.6 | Inner goldens, lazy rings, bounded native outer adjustment and exact charts PASS (15 cases); fresh STARTS PASS; full gate pending |
-| P4.7 | Void and safe-nonvoid two-JVM regeneration PASS; latest overlap trips structure-clone guard |
-| P4.8 | Full-run warmup trips structure-clone guard; no performance verdict |
+| P4.6 | Inner goldens, lazy rings, bounded native outer adjustment and exact charts PASS; latest live fresh STARTS PASS |
+| P4.7 | Latest strict vertical overlap, void and safe-nonvoid two-JVM regeneration PASS (`run-j32lb7df/gametest-wz2f2atf/`); full gate pending |
+| P4.8 | PASS: 200 matched FULL pairs, median far/near 1.029335 (`genperf-xkbefs3m`); near 2652.427 ms / far 2730.236 ms, source e5fc3a7 |
 
 - Statistical evidence: `build/gates/phase4-production-statistics-fixed.log`, `phase4-structure-optimized.log`; failure/probe evidence: `WALL_OF_SHAME.md`. Production mixins: 58/60; spatial narrowing check passes.

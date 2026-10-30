@@ -48,7 +48,7 @@ Update this file with evidence pointers, not prose. Run `python3 scripts/gate.py
 
 ## Next action
 
-Fix STARTS-stage projected structure lookup and monument room reconstruction found by the completion audit; then finish the scale/restart/benchmark checks and full Phase 4 gate.
+STARTS-stage projected lookup and monument reconstruction are fixed; verify the native cache lifecycle, then run the scale/restart/benchmark checks in the full Phase 4 gate.
 
 ## Phase 4 evidence
 
@@ -57,7 +57,7 @@ Fix STARTS-stage projected structure lookup and monument room reconstruction fou
 - Isolated feature-owner probe PASS (22.556 s); complete source-column projection now passes strict adjacent-slab block/biome/SKY/BLOCK/entity overlap (67.671 s, `build/gates/phase4-canonical-vertical-live-junit.xml`). Source review exposed missing mutated structure-piece metadata; generic geometry/metadata correction in progress.
 - Focused canonical source/ownership/baseline suite: 41 tests, zero failures/skips; includes 640 village API equivalence cases (28 nonempty / 612 rejected), `build/gates/phase4-canonical-source-focused-xml/`.
 - Structure metadata/environment/geometry suite: 14 tests, zero failures/skips; archaeology seed tests: 2 PASS. Safe nonvoid elision/regeneration beside saved edits PASS (17.631 s); second-JVM proof pending. Strict real four-chunk temple comparison PASS (33.639 s, `build/gates/phase4-logical-temple-live-junit.xml`).
-- First completion gate stopped intentionally (143) during M1 after source audit found missing early projected STARTS and omitted monument room reconstruction; fixes in progress. Partial log: `build/gates/phase4/run-xmbxrkoz/`.
+- First completion gate stopped intentionally (143) during M1 after source audit found missing early projected STARTS and omitted monument room reconstruction. Both fixed; focused native monument/projection/metadata/pristine suite: 24 cases, zero failures/skips (`build/gates/phase4-monument-reference-focused-fixed-xml/`). Interrupted gate: `build/gates/phase4/run-xmbxrkoz/`.
 
 | Check | Current evidence (full gate pending) |
 |---|---|
@@ -70,4 +70,4 @@ Fix STARTS-stage projected structure lookup and monument room reconstruction fou
 | P4.7 | Strict live adjacent-slab overlap and safe nonvoid regeneration PASS; far-void/two-JVM checks pending |
 | P4.8 | Alternating 200-pair benchmark implemented; runtime pending |
 
-- Statistical evidence: `build/gates/phase4-production-statistics-fixed.log`, `phase4-structure-optimized.log`; failure/probe evidence: `WALL_OF_SHAME.md`. Production mixins: 53/60; spatial narrowing check passes.
+- Statistical evidence: `build/gates/phase4-production-statistics-fixed.log`, `phase4-structure-optimized.log`; failure/probe evidence: `WALL_OF_SHAME.md`. Production mixins: 55/60; spatial narrowing check passes.

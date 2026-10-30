@@ -48,7 +48,7 @@ Update this file with evidence pointers, not prose. Run `python3 scripts/gate.py
 
 ## Next action
 
-Tree, vegetation and structure-reference order plus complete structure bounds are fixed; finish bounded native-selector reuse checks, then rerun the full Phase 4 gate.
+Tree, vegetation and structure-reference order plus complete structure bounds are fixed (11 native ordering cases PASS). Native carver-settings reuse passes 15 source/snapshot/structure cases; run the full Phase 4 gate.
 
 ## Phase 4 evidence
 

@@ -4,17 +4,31 @@ Phase 5 adds survival systems to the logical Overworld, Nether and End. Human ac
 
 ## Coordinates and travel
 
-`/unbound tp <x> <y> <z>` accepts three integer logical coordinates in the current dimension and requires cheats/operator permission. Addresses remain exact, including coordinates beyond vanilla's numeric range; travel prepares the destination physical frame before placing the player. The HUD displays the authoritative logical X/Y/Z, including while F3 is open. Vanilla's F3 physical coordinates remain bounded and can differ from the logical HUD.
+`/unbound tp <x> <y> <z>` accepts three integer logical coordinates in the current dimension and requires cheats/operator permission. Symbolic integers use quotes, for example `/unbound tp "2^(2147483648)+37" 100 "-2^(2147483648)-19"`. Addresses remain exact, including coordinates beyond vanilla's numeric range; travel prepares the destination physical frame before placing the player. The HUD displays the authoritative logical X/Y/Z, including while F3 is open. Large values use bounded exponent/magnitude previews. Press **I** to inspect exact integer bits for X, Y or Z: Low/Top jumps to either end, and Previous/Next moves a 192-bit viewport using an exact cursor. The sign and fractional part are shown separately. Vanilla's F3 physical coordinates remain bounded and can differ from the logical HUD.
+
+Exact origin descriptors travel through bounded continuation packets with client acknowledgements; walking updates only the bounded physical displacement. A coordinate is not restricted to one packet or byte array. Persistent addresses use compact descriptors where possible and durable world-local continuation pages otherwise. These formats are independent of HUD transport; finite legacy address records remain readable.
 
 Beds, respawn anchors, world spawn and player saves store exact logical addresses. Returning to a remote bed prepares its frame and then uses native bed/anchor validation and respawn placement. An invalid home falls back to logical world spawn. Phase 5 supports **fresh worlds**: pre-Phase-5 saves have no complete logical anchor metadata and are not a supported migration path. Existing saves are left untouched.
 
 Native Nether portals use exact logical ×8/÷8 arithmetic, including the division remainder. Vanilla portal search and creation still choose the actual exit position, so the exit can differ from the mathematically scaled point. End portals enter the native central End arena; its native dragon fight, crystals, gateways and exit portal use the arena's logical origin. The exit portal becomes available after defeating the dragon and returns to the validated logical home or world spawn. The fight pauses when its arena frame is absent and resumes when it returns.
+
+## World presets and vertical terrain
+
+The six default world presets enter their logical worlds automatically. Normal and Large Biomes retain their native central terrain; Amplified adds varied upper landmasses. Single Biome defaults to Plains. Superflat has a mineable dirt/grass surface. Debug retains the native block-state gallery over a mineable glass floor. Nether terrain extends above and below its native band in every preset. Overworld negative Y contains varied underground rock, caves and ores; ordinary upper Overworld and the End outside its native islands remain harmless void. Generation removes bedrock; the End fountain uses mineable obsidian so native crystal placement and dragon respawn remain available.
+
+The supported configurations are the defaults: native Superflat layer customization and Single Biome customization currently change only the hidden primary generator, not its embedded logical terrain. Debug gallery generation does not claim the native debug world's tick-suppression/options identity. These limitations remain open rather than being covered by the default-preset claim.
 
 ## Compasses and maps
 
 Per [D18](../DECISIONS.md), compasses provide a direction to logical world spawn or a bound logical lodestone. Remote or unloaded lodestones retain their binding; validation occurs when the relevant block is actually loaded. This is directional navigation, with native compass behavior applying across dimensions.
 
 A filled map has a fixed logical chart and slab identity. Native map colors update from the currently addressable local slice. When its chart is outside the active frame or slab, updates pause and its existing colors are retained; returning to the chart resumes updates. Copying and zooming preserve its logical chart identity. Other compass/map uses remain the accepted D18 risk.
+
+## Vertical terrain
+
+New Normal and Amplified worlds enter the logical Overworld automatically. Default Overworld terrain continues below the original band; Amplified also generates varied landmasses above it. Nether terrain continues in both vertical directions in every supported preset. End islands, dragon arena and outer islands remain, with harmless buildable void above and below. Logical builds have no floor or ceiling. Bedrock becomes mineable rock; End fountain blocks become obsidian so native crystal placement and dragon respawn still work.
+
+The original vanilla terrain band stays at its exact logical height. Distant underground/Nether slabs have completed dark lighting, and extension terrain uses exact 3D chart addresses. The existing visible frame transition and overlapping-slab edit limitation still apply.
 
 ## Empty space and recovery
 

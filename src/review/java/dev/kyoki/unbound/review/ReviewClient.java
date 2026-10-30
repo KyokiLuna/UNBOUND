@@ -228,9 +228,12 @@ public final class ReviewClient implements ClientModInitializer {
         var tag = stack.getOrCreateNbt();
         tag.putString("title", "Phase 5 review"); tag.putString("author", "UNBOUND");
         NbtList pages = new NbtList();
-        for (String page : List.of("Welcome to Phase 5 survival.\n\nLogical coordinates are shown above your hotbar, also during F3. Vanilla physical coordinates remain small.\n\nThis fresh world is separate from your existing saves.",
+        for (String page : List.of("Welcome to Phase 5 survival.\n\nThe logical HUD also works during F3. Huge values use short previews. Press I to inspect exact X/Y/Z bits with Low/Top and Previous/Next.\n\nVanilla physical coordinates stay small.",
                 "Bed, furnace, crafting table and supplies are on the left. Lodestone is ahead right.\n\nHotbar 1 points to that lodestone; 2 points to logical spawn; 3 is a vanilla map of this local slice.",
                 "Obsidian portal: logical Nether. Scaling is exact; native portal search chooses the exit.\n\nFloor portal: End. Defeat its dragon to open the exit, which returns to your validated logical home.",
+                "Build above or below the old height limits. Bedrock is replaced with mineable blocks; there is no automatic void damage.\n\nDeep Overworld and both Nether directions have terrain.",
+                "The End keeps its islands and dragon arena, with harmless void above/below.\n\nFor extra upper Overworld landmasses, create another fresh Amplified world.\n\nPreset defaults are supported.",
+                "Try symbolic travel with cheats:\n\n/unbound tp \"2^(2147483648)+37\" 100 \"-2^(2147483648)-19\"\n\nI inspects exact integer bits without printing the entire coordinate. Save/reopen should retain that address.",
                 "Hold U for 2 seconds to unstick: kills only you, no cheats needed, 30-second cooldown.\n\nAfter 15 seconds falling in empty space, chat offers recall to a recorded safe spot. /unbound recall uses that offer.",
                 "Try sleeping, death/respawn, compasses, maps, mining/building, dimension travel and save/reopen.\n\nThe world is SURVIVAL with cheats enabled for coordinate experiments.\n\nAcceptance remains yours to record.")) pages.add(NbtString.of(Text.Serializer.toJson(Text.literal(page))));
         tag.put("pages", pages);
@@ -244,6 +247,10 @@ public final class ReviewClient implements ClientModInitializer {
                 + "- Left: bed, crafting table, a working furnace, supply chest and wheat farm.\n"
                 + "- Ahead right: lodestone. Behind right: native Nether portal. Right in the floor: native End portal.\n"
                 + "- Verify survival in all three dimensions, bed/respawn, map/compass directions, saves, large coordinates and recall.\n"
+                + "- Press I for the exact coordinate inspector. Low/Top selects either end; Previous/Next moves a 192-bit view. Huge HUD values use bounded previews while the exact origin arrives through continuation pages.\n"
+                + "- With cheats enabled, try `/unbound tp \"2^(2147483648)+37\" 100 \"-2^(2147483648)-19\"`, inspect it with I, build there, then save/reopen. The existing visible frame transition still applies.\n"
+                + "- Build above/below the old height limits. Bedrock is replaced with mineable blocks and empty vertical space causes no automatic void damage. Deep Overworld and both Nether directions contain terrain; the End keeps its islands and dragon arena.\n"
+                + "- This fresh world uses the default Normal preset and its production logical-world entry. Create another fresh Amplified world to inspect upper Overworld landmasses. The six preset defaults are supported; native Superflat layer/Single Biome customization and native debug-world options remain documented limitations in docs/phase5-gameplay.md.\n"
                 + "- Nether scaling is exact; native portal search chooses the exit. Defeat the End dragon to open its return portal.\n"
                 + "- Hold U for 2 seconds to invoke /unbound unstick. Falling through empty space for 15 seconds offers recall to a recorded safe spot; without one, use unstick.\n\n"
                 + "This setup mod stops making changes after preparation. Existing run/saves worlds were not used.\n"

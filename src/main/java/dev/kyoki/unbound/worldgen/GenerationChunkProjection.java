@@ -82,13 +82,12 @@ public final class GenerationChunkProjection {
         Map<Structure, StructureStart> starts = new HashMap<>();
         source.getStructureStarts().forEach((structure, start) -> {
             if (!start.hasChildren()) { starts.put(structure, StructureStart.DEFAULT); return; }
-            NbtList children = (NbtList) new StructurePiecesList(start.getChildren()).toNbt(structures);
-            NbtList shifted = new NbtList();
-            for (NbtElement piece : children) shifted.add(GenerationNbtProjection.structurePiece((NbtCompound) piece, dy));
-            // StructureStart.fromNbt rerandomizes ocean monuments; clone pieces directly instead.
-            StructurePiecesList pieces = StructurePiecesList.fromNbt(shifted, structures);
-            if (pieces.pieces().size() != children.size()) throw new IllegalStateException("Generated structure piece was lost during projection");
-            starts.put(structure, new StructureStart(structure, start.getPos(), start.getReferences(), pieces));
+            StructureStart copied = GenerationStructureClone.copy(start, structures, GenerationContext.current(), 0, dy, 0);
+            StructureStart published = target.getStructureStart(structure);
+            if (published != null && published.hasChildren() && published.getStructure() == structure
+                    && published.getPos().equals(copied.getPos()))
+                copied = new StructureStart(structure, copied.getPos(), published.getReferences(), new StructurePiecesList(copied.getChildren()));
+            starts.put(structure, copied);
         });
         Map<Structure, LongSet> references = new HashMap<>();
         source.getStructureReferences().forEach((structure, refs) -> references.put(structure, new LongOpenHashSet(refs.toLongArray())));

@@ -182,6 +182,7 @@ public final class GenerationRawSource {
         private final HeightLimitView height;
         private final Registry<Biome> biomes;
         private final StructureContext structures;
+        private final GenerationContext captured;
         private final Map<Structure, Start> data = new HashMap<>();
         private record Start(ChunkPos pos, int references, NbtList children, boolean valid) { }
 
@@ -191,6 +192,7 @@ public final class GenerationRawSource {
             this.height = HeightLimitView.create(source.getBottomY(), source.getHeight());
             this.biomes = biomes;
             this.structures = structures;
+            this.captured = GenerationContext.current();
             source.getStructureStarts().forEach((structure, start) -> data.put(structure,
                     new Start(start.getPos(), start.getReferences(), (NbtList)new StructurePiecesList(start.getChildren()).toNbt(structures), start.hasChildren())));
         }
@@ -205,8 +207,7 @@ public final class GenerationRawSource {
         private void copyInto(ProtoChunk result) {
             data.forEach((structure, start) -> {
                 if (!start.valid()) { result.setStructureStart(structure, StructureStart.DEFAULT); return; }
-                var pieces = StructurePiecesList.fromNbt(start.children().copy(), structures);
-                if (pieces.pieces().size() != start.children().size()) throw new IllegalStateException("Structure clone lost configured pieces");
+                var pieces = GenerationStructureClone.pieces(structure, start.pos(), start.children(), structures, captured);
                 result.setStructureStart(structure, new StructureStart(structure, start.pos(), start.references(), pieces));
             });
         }

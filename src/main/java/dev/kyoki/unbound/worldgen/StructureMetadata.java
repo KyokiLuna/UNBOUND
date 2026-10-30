@@ -60,14 +60,12 @@ public final class StructureMetadata {
         Map<Structure, StructureStart> replacements = new HashMap<>();
         patch.starts.forEach((structure, change) -> {
             StructureStart current = target.getStructureStart(structure);
-            if (current == null || current.getStructure() != structure || !current.getPos().equals(change.pos())
-                    || current.getReferences() != change.references())
-                throw new IllegalStateException("Structure metadata patch has another start or reference count");
+            if (current == null || current.getStructure() != structure || !current.getPos().equals(change.pos()))
+                throw new IllegalStateException("Structure metadata patch has another start");
             NbtList nbt = pieces(current, context);
             if (!types(nbt).equals(change.types())) throw new IllegalStateException("Structure metadata patch has another piece layout");
             for (int i = 0; i < nbt.size(); i++) change.children().get(i).apply(nbt.getCompound(i));
-            // StructureStart.fromNbt rerandomizes monuments (StructureStart:78-79); decode only the pieces.
-            StructurePiecesList decoded = StructurePiecesList.fromNbt(nbt, context);
+            StructurePiecesList decoded = GenerationStructureClone.pieces(structure, current.getPos(), nbt, context, GenerationContext.current());
             if (decoded.pieces().size() != nbt.size() || !decoded.toNbt(context).equals(nbt))
                 throw new IllegalStateException("Structure metadata did not survive an exact piece serialization round trip");
             replacements.put(structure, new StructureStart(structure, current.getPos(), current.getReferences(), decoded));

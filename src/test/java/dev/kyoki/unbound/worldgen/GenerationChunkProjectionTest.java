@@ -120,4 +120,22 @@ class GenerationChunkProjectionTest {
             assertTrue(target.getBlockState(pos).isOf(Blocks.DIAMOND_BLOCK));
         }
     }
+
+    @Test void completedProjectionKeepsAReferenceIncrementedAtNativeStarts() {
+        var biomes = biomes(); var source = chunk(biomes, -64, 384); var target = chunk(biomes, -2032, 4064);
+        var registries = new StructureContext(null, DynamicRegistryManager.EMPTY, null);
+        var structure = WorldgenSampling.registries().getWrapperOrThrow(RegistryKeys.STRUCTURE).getOrThrow(StructureKeys.DESERT_PYRAMID).value();
+        var original = new DesertTempleGenerator(Random.create(8), 0, 0);
+        var completed = original.toNbt(registries); completed.putInt("HPos", 73); completed.putBoolean("hasPlacedChest0", true);
+        source.setStructureStart(structure, new StructureStart(structure, source.getPos(), 0,
+                new StructurePiecesList(List.of(new DesertTempleGenerator(completed)))));
+        var published = new StructureStart(structure, target.getPos(), 0, new StructurePiecesList(List.of(original)));
+        published.incrementReferences(); target.setStructureStart(structure, published);
+        source.setStatus(ChunkStatus.FEATURES); target.setStatus(ChunkStatus.STRUCTURE_STARTS);
+        GenerationChunkProjection.apply(-2048, biomes, registries, source, target, null);
+        var result = target.getStructureStart(structure);
+        assertEquals(1, result.getReferences());
+        assertEquals(GenerationNbtProjection.structurePiece(completed, -2048), result.getChildren().get(0).toNbt(registries));
+        assertEquals(0, source.getStructureStart(structure).getReferences());
+    }
 }

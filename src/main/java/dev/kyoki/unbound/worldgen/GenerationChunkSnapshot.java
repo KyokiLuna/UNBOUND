@@ -41,6 +41,7 @@ public final class GenerationChunkSnapshot {
     private final HeightLimitView height;
     private final Registry<Biome> biomes;
     private final StructureContext structures;
+    private final GenerationContext captured;
     private final ChunkSection[] sections;
     private final Map<Heightmap.Type, long[]> heightmaps = new EnumMap<>(Heightmap.Type.class);
     private final Map<GenerationStep.Carver, long[]> masks = new EnumMap<>(GenerationStep.Carver.class);
@@ -64,6 +65,7 @@ public final class GenerationChunkSnapshot {
         this.height = HeightLimitView.create(source.getBottomY(), source.getHeight());
         this.biomes = biomes;
         this.structures = structures;
+        this.captured = GenerationContext.current();
         this.sections = copySections(source.getSectionArray());
         this.upgrade = source.getUpgradeData().toNbt().copy();
         this.inhabitedTime = source.getInhabitedTime();
@@ -114,9 +116,7 @@ public final class GenerationChunkSnapshot {
         masks.forEach((step, data) -> chunk.setCarvingMask(step, new CarvingMask(data.clone(), height.getBottomY())));
         starts.forEach((structure, start) -> {
             if (!start.valid()) { chunk.setStructureStart(structure, StructureStart.DEFAULT); return; }
-            StructurePiecesList children = StructurePiecesList.fromNbt(start.children().copy(), structures);
-            if (children.pieces().size() != start.children().size())
-                throw new IllegalStateException("A configured structure piece could not be cloned without loss");
+            StructurePiecesList children = GenerationStructureClone.pieces(structure, start.pos(), start.children(), structures, captured);
             chunk.setStructureStart(structure, new StructureStart(structure, start.pos(), start.references(), children));
         });
         Map<Structure, it.unimi.dsi.fastutil.longs.LongSet> copiedReferences = new HashMap<>();

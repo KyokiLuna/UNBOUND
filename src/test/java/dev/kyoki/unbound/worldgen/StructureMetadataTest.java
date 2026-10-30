@@ -115,12 +115,30 @@ class StructureMetadataTest {
         var patch = StructureMetadata.compare(Map.of(hut, hutBefore, temple, templeBefore),
                 Map.of(hut, start(hut, new SwampHutGenerator(hutNbt)), temple, start(temple, new DesertTempleGenerator(templeNbt))), fixture.context());
         fixture.chunk().setStructureStart(hut, hutBefore);
-        var wrongReferences = new StructureStart(temple, templeBefore.getPos(), 1, new StructurePiecesList(List.of(templePiece)));
-        fixture.chunk().setStructureStart(temple, wrongReferences);
+        var wrongIdentity = new StructureStart(temple, new ChunkPos(1, 0), 1, new StructurePiecesList(List.of(templePiece)));
+        fixture.chunk().setStructureStart(temple, wrongIdentity);
         assertThrows(IllegalStateException.class, () -> StructureMetadata.apply(patch, fixture.chunk(), fixture.context()));
         assertSame(hutBefore, fixture.chunk().getStructureStart(hut));
-        assertSame(wrongReferences, fixture.chunk().getStructureStart(temple));
+        assertSame(wrongIdentity, fixture.chunk().getStructureStart(temple));
         assertFalse(hutPiece.toNbt(fixture.context()).getBoolean("Cat"));
+    }
+
+    @Test void completingRealPieceMetadataKeepsAStartReferenceIncrementedByLocate() {
+        var fixture = fixture(); Structure temple = structure(StructureKeys.DESERT_PYRAMID);
+        var piece = new DesertTempleGenerator(Random.create(7), 0, 0);
+        var before = start(temple, piece);
+        NbtCompound completed = piece.toNbt(fixture.context());
+        completed.putInt("HPos", 73); completed.putBoolean("hasPlacedChest0", true);
+        var patch = StructureMetadata.compare(Map.of(temple, before),
+                Map.of(temple, start(temple, new DesertTempleGenerator(completed))), fixture.context());
+        var published = start(temple, new DesertTempleGenerator(piece.toNbt(fixture.context())));
+        published.incrementReferences();
+        fixture.chunk().setStructureStart(temple, published);
+        StructureMetadata.apply(patch, fixture.chunk(), fixture.context());
+        var result = fixture.chunk().getStructureStart(temple);
+        assertEquals(1, result.getReferences(), "feature metadata cannot reset an earlier locate(skipReferenced) increment");
+        assertEquals(completed, result.getChildren().get(0).toNbt(fixture.context()));
+        assertEquals(0, before.getReferences(), "private source references remain immutable");
     }
 
     private record Fixture(ProtoChunk chunk, StructureContext context) { }

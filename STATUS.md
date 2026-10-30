@@ -12,22 +12,20 @@ Phase 3 human acceptance remains recorded in `acceptance/phase3.md` (Kyoki, 2026
 | 2 Pager | **PASS** (15 pass, 0 fail, 0 todo) | n/a | `gates/results/phase2.json`, `crash_fuzz.json` |
 | 3 Frame & rebase engine | recorded **PASS** (16 pass, 0 fail, 0 todo) | **ACCEPTED** (Kyoki) | `acceptance/phase3.md`; coverage/provenance limits below |
 | 4 Worldgen over logical coords | **PASS** (16 pass, 0 fail, 0 todo) | n/a | `gates/results/phase4.json`, `build/gates/phase4/run-ceq_2hc6/` |
-| 5 Gameplay systems | in progress | **PENDING** (Kyoki review required) | `build/gates/phase5/` |
+| 5 Gameplay systems | **FAIL** (9 pass, 6 fail, 0 todo; shared native prerequisite) | **PENDING** (Kyoki review required) | `build/gates/phase5/` |
 | 6 Seamless client | not started | pending | — |
 | 7 Multiplayer | not started | pending | — |
 | 8 Soak & release | not started | pending | — |
 
 ## Last gate summary
 
-`GATE 4: PASS (16 pass, 0 fail, 0 todo) | human gate: n/a`
+`GATE 5: FAIL (9 pass, 6 fail, 0 todo) | human gate: PENDING`
 
-- Command: `python3 scripts/gate.py 4`, Java 17; completed 2026-10-30. Tested HEAD: `b6687201736b864d6a71cdea32384136318040cd`, plus preserved preexisting acceptance/rebase files (gate records `dirty: true`).
-- Retained console/result: `build/gates/phase4/run-ceq_2hc6/{gate-console.log,gate-result.json}`. Source manifest: 333 files; final `source-drift.json` is empty.
-- Build: 310 unit cases, 0 failures, 0 errors, 0 skipped; `unit-xml/` and `unit-summary.json` in that invocation. Production mixins: **60/60**. Production JAR excludes test code; spatial narrowing check passes.
-- Main server reports: `gametest-vkecsd2y/GAMETEST_JUNIT_WRITE.xml` (4 executed cases), `GAMETEST_JUNIT.xml` (17), all PASS. Filtered immediate completions are excluded.
-- Benchmark: `build/gates/genperf-e_p7j1_7/`; 200 measured FULL pairs after 16 warm pairs, alternating 100 near-first / 100 far-first. Median near **2799.041 ms**, far **2755.986 ms**, ratio **0.984618 <= 1.10**. Raw samples, summary and executed-only XML retained.
+- Command: `python3 scripts/gate.py 5`, Java 17; frozen HEAD `9c41b1a`. Retained invocation: `build/gates/phase5/run-clhk4e9g/`; source manifest, reports and empty source-drift list: `frozen-hmip2r7l/`.
+- M1: 346 unit cases, 0 failures/errors/skips; M2–M8 pass. Four writer cases and twelve verify cases pass; one actual native failure makes the shared prerequisite fail six check rows.
+- P5.6 stops at Nether frame pair14: identical bastion piglin NBT except translated X differs by ~7.28e-12 blocks. Raw unmodified entity output: `frozen-hmip2r7l/nether-entity-diff/`. Full-scale baseline remains unproven; correct local template geometry before physical offset, keep exact comparisons.
 
-## Phase 5 progress (targeted evidence; full gate pending)
+## Phase 5 progress (targeted evidence; full gate failed as recorded above)
 
 | Check | Current evidence / remaining work |
 |---|---|
@@ -36,7 +34,7 @@ Phase 3 human acceptance remains recorded in `acceptance/phase3.md` (Kyoki, 2026
 | P5.3 | Both JVM lifetimes pass: exact login, native bed respawn, home/spawn, held lodestone compass and map persistence; native player membership checked throughout parking |
 | P5.4 | 100,000 exact portal round trips pass; actual far Nether/End block collisions and dragon-fight pause/resume pass |
 | P5.5 | Native void controls, real 15-second recall and mid-fall unstick pass; native gateway and two-JVM passenger transit pass, including two rollback boundaries |
-| P5.6 | Nether/End four-pair and occupied2x2 smokes pass; both two-JVM far-edge persistence checks pass. Full1,000 pairs/dimension and32x32 baselines pending |
+| P5.6 | Nether/End four-pair and occupied2x2 smokes pass; both two-JVM far-edge persistence checks pass. Full1,000 pairs/dimension and32x32 baselines blocked by the retained template-position precision failure |
 | P5.7 | Native furnace boundary oracle, unchanged reload/two-tick tolerance and 768-crop native distribution oracle pass |
 | P5.H | PENDING. Isolated fresh survival review client compiles; launch only after machine checks, then stop for Kyoki |
 
@@ -48,7 +46,7 @@ Phase 3 human acceptance remains recorded in `acceptance/phase3.md` (Kyoki, 2026
 
 ## Phase 4 evidence
 
-All rows refer to the successful frozen invocation above; failures and targeted red/green evidence remain in `WALL_OF_SHAME.md`.
+All rows refer to `build/gates/phase4/run-ceq_2hc6/` (frozen source `b668720`); failures and targeted red/green evidence remain in `WALL_OF_SHAME.md`.
 
 | Check | Passing evidence |
 |---|---|
@@ -80,4 +78,4 @@ All rows refer to the successful frozen invocation above; failures and targeted 
 
 ## Next action
 
-Run the complete Phase 5 gate on frozen source, retaining source manifest, fresh unit XML and both native lifetimes. Kyoki requested a stop with the fresh client ready for human review; do not start Phase 6. Seamless transitions remain Phase 6; multiplayer remains Phase 7.
+Prove the native template precision regression red/green, then rerun the complete Phase 5 gate on frozen source, retaining source manifest, fresh unit XML and both native lifetimes. Kyoki requested a stop with the fresh client ready for human review; do not start Phase 6. Seamless transitions remain Phase 6; multiplayer remains Phase 7.

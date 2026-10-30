@@ -54,13 +54,19 @@ public abstract class GenerationOrderMixin {
 
     @Inject(method = "runPostProcessing", at = @At("HEAD"), cancellable = true)
     private void unbound$orderInitialUpdates(CallbackInfo ci) {
+        if (!unbound$logical) return;
+        var positions = ((WorldChunk)(Object)this).getPostProcessingLists();
+        // ChunkSerializer:134-137 reads a saved FULL chunk through the base constructor, so the
+        // transient fresh flag is absent even when :171-175 restores unexecuted generation work.
+        // Keep the original fresh scope as well: block entities and upgrade work run after the lists.
+        boolean initial = unbound$fresh || GenerationOrdering.hasPending(positions);
         GenerationContext active = GenerationContext.current();
-        if (unbound$fresh && (active == null || active.generator() != unbound$generator)) {
+        if (initial && (active == null || active.generator() != unbound$generator)) {
             unbound$generator.capture().run(() -> ((WorldChunk)(Object)this).runPostProcessing());
             ci.cancel();
             return;
         }
-        if (unbound$fresh) GenerationOrdering.postProcessing(((WorldChunk)(Object)this).getPostProcessingLists());
+        if (initial) GenerationOrdering.postProcessing(positions);
     }
 
     @Inject(method = "runPostProcessing", at = @At("TAIL"))

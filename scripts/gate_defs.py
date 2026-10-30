@@ -67,7 +67,7 @@ PHASES = {
         ("P3.H", "Human gate", f"{C} human-gate 3"),
     ],
     4: [
-        ("P4.1", "Generation frame-independent", f"{C} gametest-passed genFrameIndependent genStraddlingStructure"),
+        ("P4.1", "Generation frame-independent", f"{C} gametest-passed genFrameIndependent genStraddlingStructure genSavedPendingPostProcessing"),
         ("P4.2", "Generation deterministic at 10^0..10^30", f"{C} gametest-passed genMagnitudes"),
         ("P4.3", "Superregion seam continuity", f"{C} junit-passed SeamContinuityTest && {C} gametest-passed genBorderOverlap"),
         ("P4.4", "Biome distribution near vs far", f"{C} junit-passed BiomeDistributionTest"),

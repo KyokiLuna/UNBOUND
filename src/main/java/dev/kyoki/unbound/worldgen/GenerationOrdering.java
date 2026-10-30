@@ -34,6 +34,12 @@ public final class GenerationOrdering {
         }
     }
 
+    /** A saved FULL chunk can still carry generation updates that have never been activated. */
+    public static boolean hasPending(ShortList[] sections) {
+        for (ShortList section : sections) if (section != null && !section.isEmpty()) return true;
+        return false;
+    }
+
     /** PriorityQueue's iterator is heap-array order. Persist execution order so reload does not invent a different tie order. */
     public static <T> NbtList serialize(long time, Function<T, String> names, List<Tick<T>> pending, Queue<OrderedTick<T>> queue) {
         NbtList nbt = new NbtList();

@@ -48,7 +48,7 @@ Update this file with evidence pointers, not prose. Run `python3 scripts/gate.py
 
 ## Next action
 
-Fix the two retained live failures from `run-j32lb7df`: frame sample 51 fluid-tick order and border chart 1 bee-nest placement. Its matched benchmark passed; use focused native regressions before another scale run.
+Both retained live defects have native red/green regressions and production fixes. Commit the focused slices, then freeze sources for the full Phase 4 gate; do not claim the 1,000-pair proof before it completes.
 
 ## Phase 4 evidence
 
@@ -61,13 +61,13 @@ Fix the two retained live failures from `run-j32lb7df`: frame sample 51 fluid-ti
 
 | Check | Current evidence (full gate pending) |
 |---|---|
-| P4.1 | Latest live run: 50 pairs PASS, sample 51 FAIL (fluid-tick order only); strict four-chunk temple PASS |
+| P4.1 | Latest scale run FAIL at 51; actual save-before-activation tick-order regression now red/green PASS; strict temple PASS |
 | P4.2 | Latest live test PASS: 0 and signed 10^6/10^9/10^12/10^30 in three independent stores; invocation has other failures |
-| P4.3 | Kernel PASS: 10,000 distinct boundaries, 628 corners, zero field/height disagreement; live chart 1 FAIL (two bee-nest blocks) |
+| P4.3 | Kernel PASS: 10,000 distinct boundaries, 628 corners; native bee-nest red/green PASS; live overlap rerun pending |
 | P4.4 | Focused PASS: 50,000 samples/population, near p=0.41927265, far p=0.81900966 |
 | P4.5 | Focused PASS (5m10s): exact village optimization retains all fixed counts; `build/gates/phase4-structure-optimized-xml/` |
 | P4.6 | Inner goldens, lazy rings, bounded native outer adjustment and exact charts PASS; latest live fresh STARTS PASS |
 | P4.7 | Latest strict vertical overlap, void and safe-nonvoid two-JVM regeneration PASS (`run-j32lb7df/gametest-wz2f2atf/`); full gate pending |
 | P4.8 | PASS: 200 matched FULL pairs, median far/near 1.029335 (`genperf-xkbefs3m`); near 2652.427 ms / far 2730.236 ms, source e5fc3a7 |
 
-- Statistical evidence: `build/gates/phase4-production-statistics-fixed.log`, `phase4-structure-optimized.log`; failure/probe evidence: `WALL_OF_SHAME.md`. Production mixins: 58/60; spatial narrowing check passes.
+- Statistical evidence: `build/gates/phase4-production-statistics-fixed.log`, `phase4-structure-optimized.log`; failure/probe evidence: `WALL_OF_SHAME.md`. Production mixins: 59/60; spatial narrowing check passes.

@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.io.Reader;
 import java.math.BigInteger;
 import java.util.HashMap;
+import java.lang.ref.Reference;
 import java.lang.ref.ReferenceQueue;
 import java.lang.ref.WeakReference;
 import java.util.Map;
@@ -336,22 +337,42 @@ public final class ExactInteger extends Number implements Comparable<ExactIntege
     private static final ReferenceQueue<Node> COLLECTED_NODES=new ReferenceQueue<>();
     private static final Map<NodeKey,NodeReference> NODES=new HashMap<>();
     private static synchronized Node intern(int kind,ExactInteger length,BigInteger leaf,Node low,Node high) {
-        NodeReference collected;
-        while((collected=(NodeReference)COLLECTED_NODES.poll())!=null)NODES.remove(collected.key,collected);
-        NodeKey key=new NodeKey(kind,length,leaf,low,high);
-        NodeReference reference=NODES.get(key);Node existing=reference==null?null:reference.get();
-        if(existing!=null)return existing;
-        Node created=new Node(kind,length,leaf,low,high);NODES.put(key,new NodeReference(created,key));return created;
+        try {
+            NodeReference collected;
+            while((collected=(NodeReference)COLLECTED_NODES.poll())!=null)NODES.remove(collected.key,collected);
+            NodeKey key=new NodeKey(kind,length,leaf,low,high);
+            NodeReference reference=NODES.get(key);Node existing=reference==null?null:reference.get();
+            if(existing!=null)return existing;
+            Node created=new Node(kind,length,leaf,low,high);NODES.put(key,new NodeReference(created,key));return created;
+        } finally {
+            // A temporary lookup key is weak too. Keep its arguments alive until the
+            // live canonical node has been recovered or constructed and owns them.
+            Reference.reachabilityFence(length);Reference.reachabilityFence(low);Reference.reachabilityFence(high);
+        }
     }
     private static final class NodeReference extends WeakReference<Node> {
         final NodeKey key;
         NodeReference(Node node,NodeKey key){super(node,COLLECTED_NODES);this.key=key;}
     }
     private static final class NodeKey {
-        final int kind;final ExactInteger length;final BigInteger leaf;final Node low,high;final int hash;
-        NodeKey(int kind,ExactInteger length,BigInteger leaf,Node low,Node high){this.kind=kind;this.length=length;this.leaf=leaf;this.low=low;this.high=high;hash=Objects.hash(kind,length,leaf,System.identityHashCode(low),System.identityHashCode(high));}
+        final int kind;final WeakReference<ExactInteger> length;final BigInteger leaf;
+        final WeakReference<Node> low,high;final int hash;
+        NodeKey(int kind,ExactInteger length,BigInteger leaf,Node low,Node high){
+            this.kind=kind;this.length=new WeakReference<>(length);this.leaf=leaf;
+            this.low=low==null?null:new WeakReference<>(low);this.high=high==null?null:new WeakReference<>(high);
+            hash=Objects.hash(kind,length,leaf,System.identityHashCode(low),System.identityHashCode(high));
+        }
         @Override public int hashCode(){return hash;}
-        @Override public boolean equals(Object other){return this==other||other instanceof NodeKey key&&kind==key.kind&&length.equals(key.length)&&Objects.equals(leaf,key.leaf)&&low==key.low&&high==key.high;}
+        @Override public boolean equals(Object other){
+            if(this==other)return true; // Queued removal must still work after referents clear.
+            if(!(other instanceof NodeKey key)||kind!=key.kind||hash!=key.hash||!Objects.equals(leaf,key.leaf))return false;
+            ExactInteger a=length.get(),b=key.length.get();
+            return a!=null&&b!=null&&a.equals(b)&&sameChild(low,key.low)&&sameChild(high,key.high);
+        }
+        private static boolean sameChild(WeakReference<Node> a,WeakReference<Node> b){
+            if(a==null||b==null)return a==b;
+            Node child=a.get();return child!=null&&child==b.get();
+        }
     }
     private static final class Node {
         final int kind;final ExactInteger length;final BigInteger leaf;final Node low,high;private final int hash;private volatile ExactInteger bits,lowest;private volatile byte[] digest;

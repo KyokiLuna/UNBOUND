@@ -68,6 +68,12 @@ class ExactIntegerTest {
         assertEquals(ExactInteger.pow2(ExactInteger.of(5000)),ExactInteger.pow2(ExactInteger.of(10000)).sqrt());
     }
 
+    @Test void globalInternerKeysDoNotOwnNumericGraphsStrongly()throws Exception {
+        Class<?> key=java.util.Arrays.stream(ExactInteger.class.getDeclaredClasses()).filter(type->type.getSimpleName().equals("NodeKey")).findFirst().orElseThrow();
+        for(String field:new String[]{"length","low","high"})
+            assertEquals(java.lang.ref.WeakReference.class,key.getDeclaredField(field).getType(),"interner metadata must not retain a coordinate DAG between collections");
+    }
+
     @Test void enormousOperandsWithABoundedQuotientDoNotScanEveryLogicalBit() {
         ExactInteger d=ExactInteger.pow2(ExactInteger.TEN.pow(100)).add(ExactInteger.of(37));
         ExactInteger numerator=d.shiftLeft(20).subtract(ExactInteger.of(17));

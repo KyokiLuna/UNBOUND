@@ -70,7 +70,7 @@ public final class LogicalStrongholdRings {
                 if(local.x.subtract(chart.nominal).abs().compareTo(reach.add(JITTER))>0)continue;
                 ExactInteger estimate=local.z.add(chart.nominal).add(FACE_OFFSET).floorDivRem(384)[0];
                 ExactInteger start=estimate.subtract(spread).max(ExactInteger.ZERO),end=estimate.add(inclusive).min(chart.q);
-                ExactInteger faceIndex=chart.q.multiply(ExactInteger.of(face));
+                ExactInteger faceIndex=chart.faceBases.get(face);
                 for(ExactInteger j=start;j.compareTo(end)<0;j=j.add(ExactInteger.ONE)) {
                     var p=candidate(ring,faceIndex.add(j),chart);
                     if(inside(p,center,reach))found.add(p);
@@ -117,12 +117,13 @@ public final class LogicalStrongholdRings {
         synchronized(charts) {
             Ring existing=charts.get(ring);if(existing!=null)return existing;
             long seed=GenerationSeed.hash("unbound-stronghold-rotation-v1",worldSeed,dimension,1,ring);
-            Ring created=new Ring(ring.add(THREE),nominal(ring),(int)((seed>>>16)&3));
+            ExactInteger q=ring.add(THREE),twice=q.shiftLeft(1);
+            Ring created=new Ring(q,nominal(ring),(int)((seed>>>16)&3),List.of(ExactInteger.ZERO,q,twice,twice.add(q)));
             charts.put(ring,created);if(charts.size()>64)charts.remove(charts.keySet().iterator().next());
             return created;
         }
     }
-    private record Ring(ExactInteger q,ExactInteger nominal,int rotation){}
+    private record Ring(ExactInteger q,ExactInteger nominal,int rotation,List<ExactInteger> faceBases){}
     private record Vector(ExactInteger x,ExactInteger z){}
     private static Vector turn(ExactInteger x,ExactInteger z,int quarterTurns) {
         return switch(quarterTurns){case 0->new Vector(x,z);case 1->new Vector(z.negate(),x);case 2->new Vector(x.negate(),z.negate());case 3->new Vector(z,x.negate());default->throw new IllegalArgumentException("Invalid quarter-turn");};

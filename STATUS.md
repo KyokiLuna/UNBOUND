@@ -48,7 +48,7 @@ Update this file with evidence pointers, not prose. Run `python3 scripts/gate.py
 
 ## Next action
 
-STARTS-stage projected lookup and monument reconstruction are fixed and verified; run the scale/restart/benchmark checks in the full Phase 4 gate.
+Fix native tree-set ordering and the structure-clone mismatch exposed by `run-0nyk5vul`, then targeted live checks and the full Phase 4 gate.
 
 ## Phase 4 evidence
 
@@ -61,13 +61,13 @@ STARTS-stage projected lookup and monument reconstruction are fixed and verified
 
 | Check | Current evidence (full gate pending) |
 |---|---|
-| P4.1 | Targeted former failure PASS; required 1,000-pair scale rerun pending |
-| P4.2 | Prior magnitude decoration FAIL; isolated pipeline scale rerun pending |
+| P4.1 | Latest full run: frame sample 4 FAIL (five oak-leaf distances); strict four-chunk temple PASS |
+| P4.2 | Latest full run: -10^6 run 1 FAIL (12 oak-leaf distances); native ordering fix in progress |
 | P4.3 | Kernel PASS: 10,000 distinct boundaries, 628 corners, zero field/height disagreement; live overlap rerun pending |
 | P4.4 | Focused PASS: 50,000 samples/population, near p=0.41927265, far p=0.81900966 |
 | P4.5 | Focused PASS (5m10s): exact village optimization retains all fixed counts; `build/gates/phase4-structure-optimized-xml/` |
 | P4.6 | Exact/lazy rings and vanilla-inner adapter pass; native STARTS/cache/reference-through-FULL PASS in slabs 0/+1/-1 (8.713 s, `phase4-early-starts-live-fixed-junit.xml`); full gate pending |
-| P4.7 | Strict live adjacent-slab overlap and safe nonvoid regeneration PASS; far-void/two-JVM checks pending |
-| P4.8 | Alternating 200-pair benchmark implemented; runtime pending |
+| P4.7 | Void and safe-nonvoid two-JVM regeneration PASS; latest overlap trips structure-clone guard |
+| P4.8 | Full-run warmup trips structure-clone guard; no performance verdict |
 
 - Statistical evidence: `build/gates/phase4-production-statistics-fixed.log`, `phase4-structure-optimized.log`; failure/probe evidence: `WALL_OF_SHAME.md`. Production mixins: 55/60; spatial narrowing check passes.

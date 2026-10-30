@@ -1,0 +1,111 @@
+{
+ "phase": 4,
+ "machine_complete": false,
+ "counts": {
+  "PASS": 10,
+  "FAIL": 6,
+  "TODO": 0
+ },
+ "human": "n/a",
+ "git_sha": "eae807392f5048f0b8dee804de85634f451094c8",
+ "dirty": true,
+ "time_utc": "2026-10-30T05:01:02+00:00",
+ "checks": [
+  {
+   "id": "M1",
+   "desc": "Build green, all unit tests pass",
+   "status": "PASS",
+   "log": "build/gates/phase4/run-0nyk5vul/M1.log"
+  },
+  {
+   "id": "M2",
+   "desc": "STATUS.md <= 150 lines",
+   "status": "PASS",
+   "log": "build/gates/phase4/run-0nyk5vul/M2.log"
+  },
+  {
+   "id": "M3",
+   "desc": "Mixin count <= 60 (production)",
+   "status": "PASS",
+   "log": "build/gates/phase4/run-0nyk5vul/M3.log"
+  },
+  {
+   "id": "M4",
+   "desc": "Production JAR has no test-mod classes",
+   "status": "PASS",
+   "log": "build/gates/phase4/run-0nyk5vul/M4.log"
+  },
+  {
+   "id": "M5",
+   "desc": "No BigInteger narrowing in spatial/",
+   "status": "PASS",
+   "log": "build/gates/phase4/run-0nyk5vul/M5.log"
+  },
+  {
+   "id": "M6",
+   "desc": "GATES.md and gate_defs.py agree",
+   "status": "PASS",
+   "log": "build/gates/phase4/run-0nyk5vul/M6.log"
+  },
+  {
+   "id": "M7",
+   "desc": "Previous phase passed (and accepted if human-gated)",
+   "status": "PASS",
+   "log": "build/gates/phase4/run-0nyk5vul/M7.log"
+  },
+  {
+   "id": "M8",
+   "desc": "No disabled/skipped tests",
+   "status": "PASS",
+   "log": "build/gates/phase4/run-0nyk5vul/M8.log"
+  },
+  {
+   "id": "P4.1",
+   "desc": "Generation frame-independent",
+   "status": "FAIL",
+   "log": "build/gates/phase4/run-0nyk5vul/P4_1.log"
+  },
+  {
+   "id": "P4.2",
+   "desc": "Generation deterministic at 10^0..10^30",
+   "status": "FAIL",
+   "log": "build/gates/phase4/run-0nyk5vul/P4_2.log"
+  },
+  {
+   "id": "P4.3",
+   "desc": "Superregion seam continuity",
+   "status": "FAIL",
+   "log": "build/gates/phase4/run-0nyk5vul/P4_3.log"
+  },
+  {
+   "id": "P4.4",
+   "desc": "Biome distribution near vs far",
+   "status": "PASS",
+   "log": "build/gates/phase4/run-0nyk5vul/P4_4.log"
+  },
+  {
+   "id": "P4.5",
+   "desc": "Structure density near vs far",
+   "status": "PASS",
+   "log": "build/gates/phase4/run-0nyk5vul/P4_5.log"
+  },
+  {
+   "id": "P4.6",
+   "desc": "Stronghold rings and native structure-start lookup",
+   "status": "FAIL",
+   "log": "build/gates/phase4/run-0nyk5vul/P4_6.log"
+  },
+  {
+   "id": "P4.7",
+   "desc": "Vertical strata default void",
+   "status": "FAIL",
+   "log": "build/gates/phase4/run-0nyk5vul/P4_7.log"
+  },
+  {
+   "id": "P4.8",
+   "desc": "Far generation cost <= 1.10x near",
+   "status": "FAIL",
+   "log": "build/gates/phase4/run-0nyk5vul/P4_8.log"
+  }
+ ]
+}

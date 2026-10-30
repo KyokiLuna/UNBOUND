@@ -24,7 +24,7 @@ import net.minecraft.test.TestContext;
 /** A private biome guarantees a real 21x21 temple spanning four native chunks without changing other test worlds. */
 public final class GenerationStructureGameTest implements FabricGameTest {
     private static final String STRUCTURE = "unbound:geometry_fixture_temple";
-    private record Fixture(int x, int z) { }
+    record Fixture(int x, int z) { }
 
     @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, tickLimit = 2000000)
     public void genStraddlingStructure(TestContext c) {
@@ -54,7 +54,7 @@ public final class GenerationStructureGameTest implements FabricGameTest {
         run(c, steps);
     }
 
-    private static Fixture selectFixture(TestContext c, ServerWorld world) {
+    static Fixture selectFixture(TestContext c, ServerWorld world) {
         c.assertTrue(world.getChunkManager().getChunkGenerator() instanceof LogicalChunkGenerator, "structure fixture needs the production generator");
         var generator = (LogicalChunkGenerator)world.getChunkManager().getChunkGenerator();
         var structure = world.getRegistryManager().get(RegistryKeys.STRUCTURE).get(new Identifier(STRUCTURE));

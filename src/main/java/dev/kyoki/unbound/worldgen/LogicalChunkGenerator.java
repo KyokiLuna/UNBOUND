@@ -300,9 +300,13 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
 
     @Override public void setStructureStarts(DynamicRegistryManager registries, StructurePlacementCalculator placement, StructureAccessor structures, Chunk chunk, StructureTemplateManager templates) {
         GenerationContext context = capture();
-        if (!voidStratum(context) && !sourceProjection(context, chunk)) context.run(() -> {
-            StructurePlacementCalculator logical = placements(context);
-            super.setStructureStarts(registries, logical, structures, chunk, templates);
+        if (voidStratum(context)) return;
+        context.run(() -> {
+            if (sourceProjection(context, chunk)) isolation(context).projectStructureStarts(chunk);
+            else {
+                StructurePlacementCalculator logical = placements(context);
+                super.setStructureStarts(registries, logical, structures, chunk, templates);
+            }
         });
     }
 

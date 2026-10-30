@@ -50,6 +50,17 @@ public final class FeatureIsolation {
                 world.getRegistryManager().get(net.minecraft.registry.RegistryKeys.BIOME), net.minecraft.structure.StructureContext.from(world)));
     }
 
+    /** Publish canonical metadata at vanilla's real STARTS barrier, before locate can query this target. */
+    synchronized void projectStructureStarts(Chunk target) {
+        ProtoChunk header = source.structures(target.getPos().x, target.getPos().z);
+        var registries = net.minecraft.structure.StructureContext.from(world);
+        Map<net.minecraft.world.gen.structure.Structure, net.minecraft.structure.StructureStart> projected = new HashMap<>();
+        int dy = Math.negateExact(context.yOffset());
+        header.getStructureStarts().forEach((structure, start) -> projected.put(structure,
+                GenerationStructureClone.copy(start, registries, source.context(), 0, dy, 0)));
+        target.setStructureStarts(projected);
+    }
+
     synchronized void generate(Chunk owner) { recipe(owner.getPos().x, owner.getPos().z); }
 
     private Recipe recipe(int cx, int cz) {

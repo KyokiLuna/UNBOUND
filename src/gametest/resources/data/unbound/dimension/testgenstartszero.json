@@ -1,0 +1,12 @@
+{
+  "type": "unbound:tall_overworld",
+  "generator": {
+    "type": "unbound:logical",
+    "logical_dimension": "unbound:overworld",
+    "settings": "minecraft:overworld",
+    "biome_source": {
+      "type": "minecraft:fixed",
+      "biome": "unbound:geometry_fixture"
+    }
+  }
+}

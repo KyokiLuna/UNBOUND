@@ -48,7 +48,7 @@ Update this file with evidence pointers, not prose. Run `python3 scripts/gate.py
 
 ## Next action
 
-Reproduce sample 252's persistent missing west-edge block light with native emitter/init/restore coverage before changing production. Saved 3x3 blocks/biomes and west light/emitter inputs match; 250 pairs and all other live checks pass. No obsolete benchmark rerun.
+Native cached-FULL restore regression now red/green (expected4/actual1 before; actual4 after), with all-voxel partial-slab light guard PASS. Freeze source and run the complete Phase 4 gate; no 1,000-pair completion is claimed yet.
 
 ## Phase 4 evidence
 
@@ -61,7 +61,7 @@ Reproduce sample 252's persistent missing west-edge block light with native emit
 
 | Check | Current evidence (full gate pending) |
 |---|---|
-| P4.1 | Latest scale FAIL at 252 (block light only), past former 154; 250 pairs PASS; native snapshot/pending/temple regressions PASS |
+| P4.1 | Latest scale FAIL at 252, 250 pairs PASS; cached-FULL edge repair now passes actual native regression (36.717 s) and projected-light guard; scale rerun pending |
 | P4.2 | Latest live test PASS: 0 and signed 10^6/10^9/10^12/10^30 in three independent stores; invocation has other failures |
 | P4.3 | Latest kernel and live overlaps PASS: 10,000 boundaries/628 corners; zero field/height disagreement, four server charts |
 | P4.4 | Focused PASS: 50,000 samples/population, near p=0.41927265, far p=0.81900966 |
@@ -70,4 +70,6 @@ Reproduce sample 252's persistent missing west-edge block light with native emit
 | P4.7 | Latest strict vertical overlap, void and safe-nonvoid two-JVM regeneration PASS (`run-xmbkugsf/gametest-5wf9wbxz/`); full gate pending |
 | P4.8 | PASS: 200 matched FULL pairs, median far/near 1.029335 (`genperf-xkbefs3m`); near 2652.427 ms / far 2730.236 ms, source e5fc3a7 |
 
-- Statistical evidence: `build/gates/phase4-production-statistics-fixed.log`, `phase4-structure-optimized.log`; failure/probe evidence: `WALL_OF_SHAME.md`. Production mixins: 59/60; spatial narrowing check passes.
+- Statistical evidence: `build/gates/phase4-production-statistics-fixed.log`, `phase4-structure-optimized.log`; failure/probe evidence: `WALL_OF_SHAME.md`. Production mixins: 60/60; spatial narrowing check passes.
+
+- Cached FULL restoration now reconciles block-light boundaries on the native executor without regenerating edited/slab data; actual native red/green and complete projected SKY/BLOCK guard: `build/gates/phase4-restored-light-{wrapper-red,fixed}-executed.xml`, `phase4-restored-light-halo-fixed-xml/` (2 cases, zero failures/skips).

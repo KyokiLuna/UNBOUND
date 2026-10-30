@@ -65,12 +65,13 @@ class CanonicalLightingTest {
         }
         chunks.get(ChunkPos.toLong(-1, 0)).setBlockState(new BlockPos(-1, 0, 8), Blocks.AIR.getDefaultState(), false);
         ProtoChunk center = chunks.get(0L);
-        center.setBlockState(new BlockPos(7, 15, 7), Blocks.GLOWSTONE.getDefaultState(), false);
-        center.setBlockState(new BlockPos(8, -16, 8), Blocks.GLOWSTONE.getDefaultState(), false);
+        // Both excluded sources lie on an XZ face, so restored positive-edge reconciliation must select their visible light.
+        center.setBlockState(new BlockPos(0, 15, 7), Blocks.GLOWSTONE.getDefaultState(), false);
+        center.setBlockState(new BlockPos(15, -16, 8), Blocks.GLOWSTONE.getDefaultState(), false);
         var source = CanonicalLighting.solve(center.getPos(), chunks);
         assertEquals(14, source.light(LightType.SKY, 0, -17, 8), "lateral skylight from a real adjacent-chunk opening");
-        assertEquals(14, source.light(LightType.BLOCK, 7, 16, 7), "light crosses the lower clip from its excluded source");
-        assertEquals(14, source.light(LightType.BLOCK, 8, -17, 8), "light crosses the upper clip from its excluded source");
+        assertEquals(14, source.light(LightType.BLOCK, 0, 16, 7), "light crosses the lower clip from its excluded source");
+        assertEquals(14, source.light(LightType.BLOCK, 15, -17, 8), "light crosses the upper clip from its excluded source");
         for (int sector : new int[]{-1, 1}) {
             var context = sampling.logical.context(new FrameState(FrameState.zero(WorldgenSampling.SPACE).origin(), BigInteger.valueOf(sector)));
             ProtoChunk target = chunk(biomes, 0, 0, -2032, 4064);
@@ -86,9 +87,15 @@ class CanonicalLightingTest {
             source.projectTo(projected, context, target);
             drain(projected);
             var pos = new BlockPos.Mutable();
-            for (LightType type : LightType.values()) for (int y = lo; y < hi; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
-                pos.set(x, y - offset, z);
-                assertEquals(source.light(type, x, y, z), projected.get(type).getLightLevel(pos), type + " sourceY=" + y + " frame=" + sector);
+            for (int pass = 0; pass < 2; pass++) {
+                if (pass == 1) GenerationLightRestore.load(context, () -> {
+                    GenerationLightRestore.reconcileBlockEdges(projected, target); drain(projected); return null;
+                });
+                for (LightType type : LightType.values()) for (int y = lo; y < hi; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
+                    pos.set(x, y - offset, z);
+                    assertEquals(source.light(type, x, y, z), projected.get(type).getLightLevel(pos),
+                            type + " sourceY=" + y + " frame=" + sector + " restored=" + (pass == 1));
+                }
             }
         }
     }

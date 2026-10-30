@@ -4,6 +4,7 @@ import com.mojang.datafixers.util.Either;
 import dev.kyoki.unbound.worldgen.FeatureBarrier;
 import dev.kyoki.unbound.worldgen.GenerationContext;
 import dev.kyoki.unbound.worldgen.CanonicalLighting;
+import dev.kyoki.unbound.worldgen.GenerationLightRestore;
 import dev.kyoki.unbound.worldgen.LogicalChunkGenerator;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -24,6 +25,16 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(ChunkStatus.class)
 public abstract class ChunkStatusFeatureBarrierMixin {
+    @Inject(method = "runLoadTask", at = @At("HEAD"), cancellable = true)
+    private void unbound$captureLightRestore(ServerWorld world, StructureTemplateManager templates, ServerLightingProvider lighting,
+            Function<Chunk, CompletableFuture<Either<Chunk, ChunkHolder.Unloaded>>> converter, Chunk chunk,
+            CallbackInfoReturnable<CompletableFuture<Either<Chunk, ChunkHolder.Unloaded>>> cir) {
+        ChunkStatus status = (ChunkStatus)(Object)this;
+        if (status != ChunkStatus.LIGHT || GenerationLightRestore.loading()) return;
+        if (world.getChunkManager().getChunkGenerator() instanceof LogicalChunkGenerator logical)
+            cir.setReturnValue(GenerationLightRestore.load(logical.context(), () -> status.runLoadTask(world, templates, lighting, converter, chunk)));
+    }
+
     @Inject(method = "runGenerationTask", at = @At("HEAD"), cancellable = true)
     private void unbound$mergeBeforeLight(Executor executor, ServerWorld world, ChunkGenerator generator, StructureTemplateManager templates,
             ServerLightingProvider lighting, Function<Chunk, CompletableFuture<Either<Chunk, ChunkHolder.Unloaded>>> converter,
@@ -46,7 +57,12 @@ public abstract class ChunkStatusFeatureBarrierMixin {
     @Redirect(method = "getLightingFuture", at = @At(value = "INVOKE", target = "Lnet/minecraft/server/world/ServerLightingProvider;light(Lnet/minecraft/world/chunk/Chunk;Z)Ljava/util/concurrent/CompletableFuture;"))
     private static CompletableFuture<Chunk> unbound$completeSourceLight(ServerLightingProvider lighting, Chunk chunk, boolean excludeBlocks) {
         GenerationContext context = GenerationContext.current();
-        if (context == null || !CanonicalLighting.needsProjection(context, chunk)) return lighting.light(chunk, excludeBlocks);
+        if (context == null) return lighting.light(chunk, excludeBlocks);
+        if (GenerationLightRestore.loading()) {
+            if (excludeBlocks) GenerationLightRestore.reconcileBlockEdges(lighting, chunk);
+            return lighting.light(chunk, excludeBlocks);
+        }
+        if (!CanonicalLighting.needsProjection(context, chunk)) return lighting.light(chunk, excludeBlocks);
         var source = context.generator().canonicalFeatures(chunk.getPos().x, chunk.getPos().z);
         CanonicalLighting.solve(chunk.getPos(), source).projectTo(lighting, context, chunk);
         return lighting.light(chunk, true);

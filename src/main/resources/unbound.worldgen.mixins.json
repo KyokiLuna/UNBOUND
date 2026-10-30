@@ -33,6 +33,7 @@
     "TreeOrderMixin",
     "VegetationOrderMixin",
     "DecoratorRandomMixin",
+    "BlockLightTaskMixin",
     "GenerationTickSchedulerMixin",
     "GenerationOrderMixin",
     "EntityGenerationMixin",

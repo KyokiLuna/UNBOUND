@@ -1,0 +1,85 @@
+package dev.kyoki.unbound.spatial;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.math.BigInteger;
+import org.junit.jupiter.api.Test;
+
+class ExactIntegerTest {
+    @Test void radixArithmeticAgreesWithIndependentDenseOracleAcrossTheFastPath() throws Exception {
+        BigInteger a=BigInteger.ONE.shiftLeft(5003).add(new BigInteger("123456789012345678901234567890"));
+        BigInteger b=BigInteger.ONE.shiftLeft(4207).subtract(BigInteger.valueOf(79));
+        ExactInteger x=ExactInteger.of(a),y=ExactInteger.of(b);
+        assertEquals(a.add(b),x.add(y).toBigIntegerExact());
+        assertEquals(a.subtract(b),x.subtract(y).toBigIntegerExact());
+        assertEquals(b.subtract(a),y.subtract(x).toBigIntegerExact());
+        assertEquals(a.multiply(BigInteger.valueOf(34)),x.multiply(ExactInteger.of(34)).toBigIntegerExact());
+        assertEquals(a.shiftLeft(73),x.shiftLeft(73).toBigIntegerExact());
+        assertEquals(a.negate().shiftRight(93),x.negate().shiftRight(93).toBigIntegerExact());
+        assertEquals(x,roundTrip(x));
+        assertEquals(x.hashCode(),roundTrip(x).hashCode());
+        assertEquals(ExactInteger.of(a.negate()),x.negate());
+    }
+
+    @Test void addressesPastBigIntegerBitLengthRetainLocalGridAndBorrow() throws Exception {
+        hugeAddress(ExactInteger.of(2147483648L));
+        hugeAddress(ExactInteger.parse("10^100"));
+    }
+
+    private static void hugeAddress(ExactInteger exponent)throws Exception {
+        ExactInteger power=ExactInteger.pow2(exponent),address=power.add(ExactInteger.of(37));
+        assertTrue(power.bitLength().compareTo(ExactInteger.of(Integer.MAX_VALUE))>0);
+        assertEquals(37,address.boundedDifference(power,-100,100));
+        assertEquals(power,address.subtract(ExactInteger.of(37)));
+        assertEquals(power, power.subtract(ExactInteger.ONE).add(ExactInteger.ONE));
+        ExactInteger[] grid=address.floorDivRem(131072);
+        assertEquals(ExactInteger.pow2(exponent.subtract(ExactInteger.of(17))),grid[0]);
+        assertEquals(ExactInteger.of(37),grid[1]);
+        ExactInteger[] negative=address.negate().floorDivRem(131072);
+        assertEquals(grid[0].negate().subtract(ExactInteger.ONE),negative[0]);
+        assertEquals(ExactInteger.of(131072-37),negative[1]);
+        assertEquals(power.shiftLeft(1),power.add(power));
+        assertEquals(address,roundTrip(address));
+        assertEquals(address.hashCode(),roundTrip(address).hashCode());
+        assertArrayEquals(encoded(address),encoded(roundTrip(address)));
+        assertTrue(encoded(address).length<262144,"a symbolic address must not expand into its bit/digit count");
+        assertThrows(ArithmeticException.class,address::toBigIntegerExact);
+    }
+
+    @Test void hugeOddStructureGridQuotientRemainsPagedAndExact() throws Exception {
+        ExactInteger address=ExactInteger.parse("2^(10^100)+37");
+        ExactInteger divisor=ExactInteger.of(34);
+        ExactInteger[] qr=address.divideAndRemainder(divisor);
+        assertEquals(ExactInteger.of(21),qr[1]);
+        assertEquals(address,qr[0].multiply(divisor).add(qr[1]));
+        assertEquals(qr[0],roundTrip(qr[0]));
+        assertTrue(encoded(qr[0]).length<1048576,"periodic quotient pages must share repeated subtrees");
+    }
+
+    @Test void generalDivisionAndSquareRootDoNotFallBackToBigIntegerLimits() {
+        ExactInteger divisor=ExactInteger.pow2(ExactInteger.of(4200)).add(ExactInteger.of(3));
+        ExactInteger n=divisor.multiply(ExactInteger.of(9)).add(ExactInteger.of(7));
+        ExactInteger[] qr=n.divideAndRemainder(divisor);
+        assertEquals(ExactInteger.of(9),qr[0]);assertEquals(ExactInteger.of(7),qr[1]);
+        assertEquals(ExactInteger.pow2(ExactInteger.of(5000)),ExactInteger.pow2(ExactInteger.of(10000)).sqrt());
+    }
+
+    @Test void symbolicSyntaxAndCanonicalIdentityAgreeWithArithmetic() throws Exception {
+        ExactInteger a=ExactInteger.parse("2^(2147483648)+37");
+        ExactInteger b=ExactInteger.parse("37").add(ExactInteger.TWO.pow(ExactInteger.of(2147483648L)));
+        assertEquals(a,b);assertEquals(a.hashCode(),b.hashCode());assertArrayEquals(encoded(a),encoded(b));
+        assertEquals(a.negate().subtract(ExactInteger.of(19)),ExactInteger.parse("-2^(2147483648)-56"));
+        assertTrue(a.summary(80).length()<=80);
+    }
+
+    private static byte[] encoded(ExactInteger value)throws Exception {
+        var bytes=new ByteArrayOutputStream();value.writeTo(new DataOutputStream(bytes));return bytes.toByteArray();
+    }
+    private static ExactInteger roundTrip(ExactInteger value)throws Exception {
+        return ExactInteger.readFrom(new DataInputStream(new ByteArrayInputStream(encoded(value))));
+    }
+}

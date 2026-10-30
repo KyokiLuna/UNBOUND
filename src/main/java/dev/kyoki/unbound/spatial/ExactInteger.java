@@ -1,0 +1,350 @@
+package dev.kyoki.unbound.spatial;
+
+import java.io.DataInput;
+import java.io.DataOutput;
+import java.io.IOException;
+import java.io.Reader;
+import java.math.BigInteger;
+import java.util.HashMap;
+import java.lang.ref.ReferenceQueue;
+import java.lang.ref.WeakReference;
+import java.util.Map;
+import java.util.Objects;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.nio.charset.StandardCharsets;
+
+/**
+ * Exact signed integer with bounded leaves and a canonical, shared binary radix tree.
+ * A tree's bit count is another exact integer: neither coordinates nor page positions
+ * are restricted to Java's array indexes. Uniform zero/one spans are never expanded.
+ * Dense arithmetic is an optimization, not the authoritative representation's limit.
+ */
+public final class ExactInteger extends Number implements Comparable<ExactInteger> {
+    private static final long serialVersionUID = 1L;
+    private static final int DENSE_BITS = 4096;
+    private static final int PAGE_BITS = 256;
+    public static final ExactInteger ZERO = new ExactInteger(BigInteger.ZERO);
+    public static final ExactInteger ONE = new ExactInteger(BigInteger.ONE);
+    public static final ExactInteger TWO = new ExactInteger(BigInteger.TWO);
+    public static final ExactInteger TEN = new ExactInteger(BigInteger.TEN);
+    private final BigInteger dense;
+    private final Node tree;
+    private final int sign;
+    private volatile byte[] digest;
+
+    private ExactInteger(BigInteger dense) { this.dense=dense; tree=null; sign=dense.signum(); }
+    private ExactInteger(int sign,Node tree) { dense=null; this.tree=tree; this.sign=sign; }
+    public static ExactInteger of(long value) { return of(BigInteger.valueOf(value)); }
+    public static ExactInteger valueOf(long value) { return of(value); }
+    public static ExactInteger of(BigInteger value) {
+        Objects.requireNonNull(value);
+        if(value.getClass()!=BigInteger.class)throw new IllegalArgumentException("Integer adapter requires an immutable native BigInteger");
+        if(value.signum()==0)return ZERO;
+        if(value.abs().bitLength()<=DENSE_BITS)return new ExactInteger(value);
+        return new ExactInteger(value.signum(),fromDense(value.abs(),of(value.abs().bitLength())));
+    }
+    public static ExactInteger pow2(ExactInteger exponent) {
+        if(exponent.signum()<0)throw new ArithmeticException("Negative integer power");
+        ExactInteger length=exponent.add(ONE);
+        return fromNode(1,point(length,exponent));
+    }
+    public static ExactInteger parse(String text) {
+        String s=Objects.requireNonNull(text).trim();
+        if(s.isEmpty())throw new NumberFormatException("Empty integer");
+        while(s.startsWith("(")&&matchingOuter(s))s=s.substring(1,s.length()-1);
+        int depth=0;
+        for(int i=s.length()-1;i>0;i--) {
+            char c=s.charAt(i); if(c==')')depth++;else if(c=='(')depth--;
+            else if(depth==0&&(c=='+'||c=='-'))return c=='+'?parse(s.substring(0,i)).add(parse(s.substring(i+1))):parse(s.substring(0,i)).subtract(parse(s.substring(i+1)));
+        }
+        if(s.charAt(0)=='-')return parse(s.substring(1)).negate();
+        if(s.charAt(0)=='+')return parse(s.substring(1));
+        depth=0;
+        for(int i=0;i<s.length();i++) {
+            char c=s.charAt(i);if(c=='(')depth++;else if(c==')')depth--;
+            else if(c=='^'&&depth==0)return parse(s.substring(0,i)).pow(parse(s.substring(i+1)));
+        }
+        ExactInteger out=ZERO;
+        // Stream-sized digit groups avoid a single BigInteger constructor/string-size contract.
+        for(int at=0;at<s.length();) {
+            int end=Math.min(at+9,s.length());int part=0;
+            for(int i=at;i<end;i++){char c=s.charAt(i);if(c<'0'||c>'9')throw new NumberFormatException("Invalid integer digit");part=part*10+c-'0';}
+            out=out.multiply(of(BigInteger.TEN.pow(end-at))).add(of(part));at=end;
+        }
+        return out;
+    }
+    public static ExactInteger parse(Reader input) throws IOException {
+        ExactInteger out=ZERO;int sign=1,c=input.read();
+        if(c=='-'||c=='+'){if(c=='-')sign=-1;c=input.read();}
+        boolean any=false;
+        while(c!=-1){if(c<'0'||c>'9')throw new NumberFormatException("Invalid streamed integer digit");out=out.multiply(TEN).add(of(c-'0'));any=true;c=input.read();}
+        if(!any)throw new NumberFormatException("Empty integer");return sign<0?out.negate():out;
+    }
+    private static boolean matchingOuter(String s){int n=0;for(int i=0;i<s.length();i++){if(s.charAt(i)=='(')n++;if(s.charAt(i)==')'&&--n==0&&i<s.length()-1)return false;}return n==0;}
+    public int signum(){return sign;}
+    public ExactInteger abs(){return sign<0?negate():this;}
+    public ExactInteger negate(){return sign==0?this:dense!=null?of(dense.negate()):new ExactInteger(-sign,tree);}
+    public ExactInteger min(ExactInteger other){return compareTo(other)<=0?this:other;}
+    public ExactInteger max(ExactInteger other){return compareTo(other)>=0?this:other;}
+    public ExactInteger add(BigInteger other){return add(of(other));}
+    public ExactInteger subtract(BigInteger other){return subtract(of(other));}
+    public ExactInteger multiply(BigInteger other){return multiply(of(other));}
+    public ExactInteger divide(BigInteger other){return divide(of(other));}
+    public int compareTo(BigInteger other){return compareTo(of(other));}
+    public ExactInteger add(ExactInteger other) {
+        if(sign==0)return other;if(other.sign==0)return this;
+        if(dense!=null&&other.dense!=null)return of(dense.add(other.dense));
+        if(sign!=other.sign)return sign>0?subtractMagnitude(this,other.abs()):subtractMagnitude(other,abs());
+        ExactInteger width=bitLength().max(other.bitLength()).add(ONE);
+        Add result=addNodes(resize(magnitude(),width),resize(other.magnitude(),width),0,new HashMap<>());
+        return fromNode(sign,result.value);
+    }
+    public ExactInteger subtract(ExactInteger other){return add(other.negate());}
+    private static ExactInteger subtractMagnitude(ExactInteger a,ExactInteger b) {
+        int compared=a.compareTo(b);if(compared==0)return ZERO;if(compared<0)return subtractMagnitude(b,a).negate();
+        ExactInteger width=a.bitLength();
+        Add result=addNodes(a.magnitude(),complement(resize(b.magnitude(),width)),1,new HashMap<>());
+        return fromNode(1,result.value);
+    }
+    public ExactInteger multiply(ExactInteger other) {
+        if(sign==0||other.sign==0)return ZERO;
+        if(dense!=null&&other.dense!=null)return of(dense.multiply(other.dense));
+        ExactInteger a=abs(),b=other.abs(),out;
+        if(a.isPowerOfTwo())out=b.shiftLeft(a.getLowestSetBit());
+        else if(b.isPowerOfTwo())out=a.shiftLeft(b.getLowestSetBit());
+        else if(a.tree!=null&&a.tree.kind==1)out=b.shiftLeft(a.bitLength()).subtract(b);
+        else if(b.tree!=null&&b.tree.kind==1)out=a.shiftLeft(b.bitLength()).subtract(a);
+        else if(a.dense!=null)out=multiplyDense(b,a.dense);
+        else if(b.dense!=null)out=multiplyDense(a,b.dense);
+        else {
+            Node n=a.tree;
+            ExactInteger low=fromNode(1,n.low),high=fromNode(1,n.high);
+            out=low.multiply(b).add(high.multiply(b).shiftLeft(n.low.length));
+        }
+        return sign==other.sign?out:out.negate();
+    }
+    private static ExactInteger multiplyDense(ExactInteger value,BigInteger factor) {
+        ExactInteger out=ZERO;
+        for(int i=0;i<factor.bitLength();i++)if(factor.testBit(i))out=out.add(value.shiftLeft(i));
+        return out;
+    }
+    public ExactInteger[] divideAndRemainder(ExactInteger divisor) {
+        if(divisor.sign==0)throw new ArithmeticException("Division by zero");
+        if(sign==0)return new ExactInteger[]{ZERO,ZERO};
+        if(dense!=null&&divisor.dense!=null){BigInteger[] qr=dense.divideAndRemainder(divisor.dense);return new ExactInteger[]{of(qr[0]),of(qr[1])};}
+        ExactInteger d=divisor.abs();int comparison=abs().compareTo(d);
+        if(comparison<0)return new ExactInteger[]{ZERO,this};
+        if(comparison==0)return new ExactInteger[]{sign==divisor.sign?ONE:ONE.negate(),ZERO};
+        if(d.isPowerOfTwo()) {
+            ExactInteger shift=d.getLowestSetBit(),q=abs().shiftRight(shift),r=abs().subtract(q.shiftLeft(shift));
+            return new ExactInteger[]{sign==divisor.sign?q:q.negate(),sign<0?r.negate():r};
+        }
+        Node quotient;ExactInteger remainder;
+        if(d.dense!=null&&d.dense.bitLength()<31){SmallDivision qr=divideSmall(magnitude(),0,d.dense.intValueExact(),new HashMap<>());quotient=qr.value;remainder=of(qr.remainder);}
+        else {Division qr=divideNode(magnitude(),ZERO,d,new HashMap<>());quotient=qr.value;remainder=qr.remainder;}
+        return new ExactInteger[]{fromNode(sign==divisor.sign?1:-1,quotient),sign<0?remainder.negate():remainder};
+    }
+    public ExactInteger[] divideAndRemainder(BigInteger divisor){return divideAndRemainder(of(divisor));}
+    public ExactInteger divide(ExactInteger divisor){return divideAndRemainder(divisor)[0];}
+    public ExactInteger remainder(ExactInteger divisor){return divideAndRemainder(divisor)[1];}
+    public ExactInteger mod(ExactInteger positive){if(positive.sign<=0)throw new ArithmeticException("Nonpositive modulus");ExactInteger r=remainder(positive);return r.sign<0?r.add(positive):r;}
+    public ExactInteger mod(BigInteger positive){return mod(of(positive));}
+    public ExactInteger[] floorDivRem(int positive) {
+        if(positive<=0)throw new ArithmeticException("Nonpositive grid size");
+        ExactInteger d=of(positive);ExactInteger[] qr=divideAndRemainder(d);
+        if(qr[1].sign<0){qr[0]=qr[0].subtract(ONE);qr[1]=qr[1].add(d);}return qr;
+    }
+    public ExactInteger shiftLeft(int count){return shiftLeft(of(count));}
+    public ExactInteger shiftLeft(ExactInteger count) {
+        if(count.sign<0)return shiftRight(count.negate());if(sign==0||count.sign==0)return this;
+        if(dense!=null&&count.compareTo(of(DENSE_BITS))<=0&&bitLength().add(count).compareTo(of(DENSE_BITS))<=0)return of(dense.shiftLeft(count.intValueExact()));
+        return fromNode(sign,range(magnitude(),count.negate(),bitLength().add(count)));
+    }
+    public ExactInteger shiftRight(int count){return shiftRight(of(count));}
+    public ExactInteger shiftRight(ExactInteger count) {
+        if(count.sign<0)return shiftLeft(count.negate());if(sign==0||count.sign==0)return this;
+        if(count.compareTo(bitLength())>=0)return sign<0?ONE.negate():ZERO;
+        if(dense!=null)return of(dense.shiftRight(count.intValueExact()));
+        ExactInteger q=fromNode(1,range(tree,count,bitLength().subtract(count)));
+        if(sign<0){if(range(tree,ZERO,count).bits().signum()!=0)q=q.add(ONE);return q.negate();}return q;
+    }
+    public ExactInteger pow(int exponent){return pow(of(exponent));}
+    public ExactInteger pow(ExactInteger exponent) {
+        if(exponent.sign<0)throw new ArithmeticException("Negative integer exponent");
+        if(equals(TWO))return pow2(exponent);
+        ExactInteger out=ONE,base=this,remaining=exponent;
+        while(remaining.sign!=0){if(remaining.testBit(0))out=out.multiply(base);remaining=remaining.shiftRight(1);if(remaining.sign!=0)base=base.multiply(base);}return out;
+    }
+    public ExactInteger sqrt() {
+        if(sign<0)throw new ArithmeticException("Square root of negative integer");if(dense!=null)return of(dense.sqrt());
+        if(isPowerOfTwo()&&!getLowestSetBit().testBit(0))return pow2(getLowestSetBit().shiftRight(1));
+        ExactInteger x=pow2(bitLength().add(ONE).shiftRight(1));
+        while(true){ExactInteger next=x.add(divide(x)).shiftRight(1);if(next.compareTo(x)>=0)return x;x=next;}
+    }
+    public ExactInteger bitLength(){return dense!=null?of(dense.abs().bitLength()):tree.length;}
+    public ExactInteger getLowestSetBit(){return sign==0?of(-1):dense!=null?of(dense.abs().getLowestSetBit()):lowest(tree);}
+    public boolean isPowerOfTwo(){return sign>0&&getLowestSetBit().equals(bitLength().subtract(ONE));}
+    public boolean testBit(int bit){return testBit(of(bit));}
+    public boolean testBit(ExactInteger bit){if(bit.sign<0)throw new ArithmeticException("Negative bit index");if(sign<0)return !negate().subtract(ONE).testBit(bit);return sign!=0&&bit.compareTo(bitLength())<0&&bit(magnitude(),bit);}
+    public int boundedDifference(ExactInteger other,int minInclusive,int maxInclusive) {
+        ExactInteger delta=subtract(other);if(delta.compareTo(of(minInclusive))<0||delta.compareTo(of(maxInclusive))>0)throw new ArithmeticException("Difference outside checked local interval");return delta.intValueExact();
+    }
+    @Override public int compareTo(ExactInteger other){if(sign!=other.sign)return Integer.compare(sign,other.sign);if(sign==0)return 0;if(dense!=null&&other.dense!=null)return dense.compareTo(other.dense);int length=bitLength().compareTo(other.bitLength());return sign*(length!=0?length:compareNodes(magnitude(),other.magnitude()));}
+    @Override public boolean equals(Object other){return this==other||other instanceof ExactInteger value&&compareTo(value)==0;}
+    @Override public int hashCode(){return dense!=null?dense.hashCode():31*tree.hashCode()+sign;}
+    public int intValueExact(){if(dense!=null)return dense.intValueExact();throw new ArithmeticException("Integer is outside checked int adapter");}
+    public long longValueExact(){if(dense!=null)return dense.longValueExact();throw new ArithmeticException("Integer is outside checked long adapter");}
+    /** Dense storage is a bounded optimization; callers must use the stream beyond it. */
+    public boolean isDense(){return dense!=null;}
+    public byte[] denseBytes(){if(dense==null)throw new ArithmeticException("Use canonical digest or paged integer stream");return dense.toByteArray();}
+    /** Cached canonical value identity for routing/seeding, never an equality proof. */
+    public byte[] canonicalDigest(){
+        byte[] value=digest;
+        if(value==null){MessageDigest hash=sha256();hash.update("UNBOUND exact integer 1\0".getBytes(StandardCharsets.UTF_8));
+            if(dense!=null){hash.update((byte)0);hash.update(dense.toByteArray());}
+            else {hash.update((byte)(sign>0?1:2));hash.update(tree.canonicalDigest());}
+            value=hash.digest();digest=value;
+        }
+        return value.clone();
+    }
+    private static MessageDigest sha256(){try{return MessageDigest.getInstance("SHA-256");}catch(NoSuchAlgorithmException failure){throw new AssertionError("SHA-256 is mandatory",failure);}}
+    public BigInteger toBigIntegerExact(){if(dense!=null)return dense;ExactInteger bits=bitLength();if(bits.compareTo(of(Integer.MAX_VALUE-1L))>0)throw new ArithmeticException("Use paged integer access rather than BigInteger");BigInteger n=collect(magnitude());return sign<0?n.negate():n;}
+    @Override public int intValue(){return intValueExact();}
+    @Override public long longValue(){return longValueExact();}
+    @Override public float floatValue(){throw new ArithmeticException("Project a checked local difference before floating conversion");}
+    @Override public double doubleValue(){throw new ArithmeticException("Project a checked local difference before floating conversion");}
+    public String summary(int maxChars){if(maxChars<1)return "";String text;if(dense!=null)text=dense.toString();else if(isPowerOfTwo())text="2^("+getLowestSetBit().summary(Math.max(1,maxChars-6))+")";else text=(sign<0?"-":"")+"integer[bits="+bitLength().summary(Math.max(1,maxChars-17))+"]";return text.length()<=maxChars?text:text.substring(0,Math.max(0,maxChars-1))+"…";}
+    @Override public String toString(){return summary(256);}
+
+    /** Canonical compact DAG stream; bounded leaf sizes never bound the total coordinate. */
+    public void writeTo(DataOutput out)throws IOException {
+        if(dense!=null){out.writeByte(0);byte[] bytes=dense.toByteArray();out.writeShort(bytes.length);out.write(bytes);return;}
+        out.writeByte(sign>0?1:2);writeNode(out,tree,new HashMap<>(),new ExactInteger[]{ZERO});
+    }
+    public static ExactInteger readFrom(DataInput in)throws IOException {
+        int kind=in.readUnsignedByte();if(kind==0){int length=in.readUnsignedShort();if(length==0||length>(DENSE_BITS+8)/8)throw new IOException("Invalid dense leaf");byte[] bytes=new byte[length];in.readFully(bytes);BigInteger n=new BigInteger(bytes);if(!java.util.Arrays.equals(bytes,n.toByteArray())||n.abs().bitLength()>DENSE_BITS)throw new IOException("Noncanonical dense leaf");return of(n);}
+        if(kind!=1&&kind!=2)throw new IOException("Unknown exact integer tag");
+        Node n=readNode(in,new HashMap<>(),new HashMap<>(),new ExactInteger[]{ZERO});ExactInteger value=fromNode(kind==1?1:-1,n);if(value.dense!=null||!value.tree.equals(n))throw new IOException("Noncanonical radix integer");return value;
+    }
+    private static void writeNode(DataOutput out,Node node,Map<Node,ExactInteger> seen,ExactInteger[] next)throws IOException {
+        ExactInteger previous=seen.get(node);if(previous!=null){out.writeByte(4);previous.writeTo(out);return;}
+        seen.put(node,next[0]);next[0]=next[0].add(ONE);out.writeByte(node.kind);node.length.writeTo(out);
+        if(node.kind==2){byte[] bytes=node.leaf.toByteArray();out.writeByte(bytes.length);out.write(bytes);}
+        else if(node.kind==3){writeNode(out,node.low,seen,next);writeNode(out,node.high,seen,next);}
+    }
+    private static Node readNode(DataInput in,Map<ExactInteger,Node> seen,Map<Node,ExactInteger> canonical,ExactInteger[] next)throws IOException {
+        int kind=in.readUnsignedByte();if(kind==4){Node n=seen.get(readFrom(in));if(n==null)throw new IOException("Forward or missing radix reference");return n;}
+        ExactInteger id=next[0];next[0]=next[0].add(ONE);ExactInteger length=readFrom(in);if(length.sign<=0)throw new IOException("Nonpositive radix span");Node node;
+        if(kind==0||kind==1)node=fill(length,kind==1);
+        else if(kind==2){int n=in.readUnsignedByte();if(n==0||n>PAGE_BITS/8+1||length.compareTo(of(PAGE_BITS))>0)throw new IOException("Invalid bit page");byte[] bytes=new byte[n];in.readFully(bytes);BigInteger b=new BigInteger(bytes);if(b.signum()<0||b.bitLength()>length.intValueExact()||!java.util.Arrays.equals(bytes,b.toByteArray()))throw new IOException("Invalid unsigned bit page");node=leaf(length,b);if(node.kind!=2)throw new IOException("Redundant bit page");}
+        else if(kind==3){Node low=readNode(in,seen,canonical,next),high=readNode(in,seen,canonical,next);if(!low.length.equals(splitLength(length))||!high.length.equals(length.subtract(low.length))||length.compareTo(of(PAGE_BITS))<=0)throw new IOException("Invalid radix split");node=branch(low,high);if(node.kind!=3)throw new IOException("Redundant radix branch");}
+        else throw new IOException("Unknown radix node");
+        if(canonical.putIfAbsent(node,id)!=null)throw new IOException("Duplicate radix definition must use a backward reference");
+        seen.put(id,node);return node;
+    }
+    private Node magnitude(){return dense!=null?fromDense(dense.abs(),of(dense.abs().bitLength())):tree;}
+    private static ExactInteger fromNode(int sign,Node node){ExactInteger bits=node.bits();if(bits.sign==0)return ZERO;if(!bits.equals(node.length))node=range(node,ZERO,bits);if(bits.compareTo(of(DENSE_BITS))<=0){BigInteger n=collect(node);return of(sign<0?n.negate():n);}return new ExactInteger(sign,node);}
+    private static Node fromDense(BigInteger value,ExactInteger length){if(length.sign==0)return fill(ZERO,false);if(value.signum()==0)return fill(length,false);if(length.compareTo(of(PAGE_BITS))<=0)return leaf(length,value);ExactInteger lowLength=splitLength(length);int shift=lowLength.intValueExact();BigInteger mask=BigInteger.ONE.shiftLeft(shift).subtract(BigInteger.ONE);return branch(fromDense(value.and(mask),lowLength),fromDense(value.shiftRight(shift),length.subtract(lowLength)));}
+    private static Node point(ExactInteger length,ExactInteger index){if(length.compareTo(of(PAGE_BITS))<=0)return leaf(length,BigInteger.ONE.shiftLeft(index.intValueExact()));ExactInteger low=splitLength(length),high=length.subtract(low);return index.compareTo(low)<0?branch(point(low,index),fill(high,false)):branch(fill(low,false),point(high,index.subtract(low)));}
+    /** Canonical dyadic spans preserve aligned pages when local offsets shift a huge value. */
+    private static ExactInteger splitLength(ExactInteger length) {
+        return pow2(length.subtract(ONE).bitLength().subtract(ONE));
+    }
+    private static Node fill(ExactInteger length,boolean ones){return intern(ones?1:0,length,null,null,null);}
+    private static Node leaf(ExactInteger length,BigInteger value){if(value.signum()==0)return fill(length,false);if(value.bitLength()==length.intValueExact()&&value.bitCount()==length.intValueExact())return fill(length,true);return intern(2,length,value,null,null);}
+    private static Node branch(Node low,Node high){ExactInteger length=low.length.add(high.length);if(low.kind<=1&&low.kind==high.kind)return fill(length,low.kind==1);if(length.compareTo(of(PAGE_BITS))<=0)return leaf(length,collect(low).or(collect(high).shiftLeft(low.length.intValueExact())));return intern(3,length,null,low,high);}
+    private static Node resize(Node n,ExactInteger length){return range(n,ZERO,length);}
+    private record RangeKey(Node source,ExactInteger start,ExactInteger length){}
+    private static Node range(Node source,ExactInteger start,ExactInteger length){return range(source,start,length,new HashMap<>());}
+    private static Node range(Node source,ExactInteger start,ExactInteger length,Map<RangeKey,Node> cache){
+        if(length.sign==0)return fill(ZERO,false);if(start.sign>=0&&start.add(length).compareTo(source.length)<=0){if(start.sign==0&&length.equals(source.length))return source;if(source.kind<=1)return fill(length,source.kind==1);}
+        if(start.compareTo(source.length)>=0||start.add(length).sign<=0)return fill(length,false);
+        if(source.kind==3&&start.sign>=0&&start.add(length).compareTo(source.length)<=0){
+            if(start.compareTo(source.low.length)>=0)return range(source.high,start.subtract(source.low.length),length,cache);
+            if(start.add(length).compareTo(source.low.length)<=0)return range(source.low,start,length,cache);
+        }
+        RangeKey key=new RangeKey(source,start,length);Node known=cache.get(key);if(known!=null)return known;Node result;
+        if(length.compareTo(of(PAGE_BITS))<=0)result=leaf(length,extract(source,start,length.intValueExact()));
+        else {ExactInteger half=splitLength(length);result=branch(range(source,start,half,cache),range(source,start.add(half),length.subtract(half),cache));}
+        cache.put(key,result);return result;
+    }
+    /** Read one bounded page interval, descending each contributing radix branch once. */
+    private static BigInteger extract(Node source,ExactInteger start,int length) {
+        if(length==0||start.compareTo(source.length)>=0||start.add(of(length)).signum()<=0)return BigInteger.ZERO;
+        if(start.signum()<0){int padding=start.negate().intValueExact();return extract(source,ZERO,length-padding).shiftLeft(padding);}
+        if(source.kind==0)return BigInteger.ZERO;
+        if(source.kind==1){ExactInteger available=source.length.subtract(start);int count=available.compareTo(of(length))>=0?length:available.intValueExact();return BigInteger.ONE.shiftLeft(count).subtract(BigInteger.ONE);}
+        if(source.kind==2)return source.leaf.shiftRight(start.intValueExact()).and(BigInteger.ONE.shiftLeft(length).subtract(BigInteger.ONE));
+        ExactInteger boundary=source.low.length;
+        if(start.compareTo(boundary)>=0)return extract(source.high,start.subtract(boundary),length);
+        ExactInteger lowAvailable=boundary.subtract(start);
+        if(lowAvailable.compareTo(of(length))>=0)return extract(source.low,start,length);
+        int lower=lowAvailable.intValueExact();
+        return extract(source.low,start,lower).or(extract(source.high,ZERO,length-lower).shiftLeft(lower));
+    }
+    private static boolean bit(Node n,ExactInteger index){if(n.kind<=1)return n.kind==1;if(n.kind==2)return n.leaf.testBit(index.intValueExact());return index.compareTo(n.low.length)<0?bit(n.low,index):bit(n.high,index.subtract(n.low.length));}
+    private static BigInteger collect(Node n){if(n.kind==0)return BigInteger.ZERO;if(n.kind==1)return BigInteger.ONE.shiftLeft(n.length.intValueExact()).subtract(BigInteger.ONE);if(n.kind==2)return n.leaf;return collect(n.low).or(collect(n.high).shiftLeft(n.low.length.intValueExact()));}
+    private static ExactInteger lowest(Node n){if(n.kind==0)return of(-1);if(n.kind==1)return ZERO;if(n.kind==2)return of(n.leaf.getLowestSetBit());ExactInteger low=lowest(n.low);return low.sign>=0?low:n.low.length.add(lowest(n.high));}
+    private static Node complement(Node n){return complement(n,new HashMap<>());}
+    private static Node complement(Node n,Map<Node,Node> cache){Node known=cache.get(n);if(known!=null)return known;Node result;if(n.kind<=1)result=fill(n.length,n.kind==0);else if(n.kind==2)result=leaf(n.length,n.leaf.xor(BigInteger.ONE.shiftLeft(n.length.intValueExact()).subtract(BigInteger.ONE)));else result=branch(complement(n.low,cache),complement(n.high,cache));cache.put(n,result);return result;}
+    private static int compareNodes(Node a,Node b){if(a==b||a.equals(b))return 0;if(a.kind==0)return -1;if(b.kind==0)return 1;if(a.kind==1)return 1;if(b.kind==1)return -1;if(a.kind==2)return a.leaf.compareTo(b.leaf);int high=compareNodes(a.high,b.high);return high!=0?high:compareNodes(a.low,b.low);}
+    private static Node low(Node n){return n.kind==3?n.low:range(n,ZERO,splitLength(n.length));}
+    private static Node high(Node n){ExactInteger half=splitLength(n.length);return n.kind==3?n.high:range(n,half,n.length.subtract(half));}
+    private record Add(Node value,int carry){}
+    private record AddKey(Node a,Node b,int carry){}
+    private static Add addNodes(Node a,Node b,int carry,Map<AddKey,Add> cache){AddKey key=new AddKey(a,b,carry);Add known=cache.get(key);if(known!=null)return known;Add result;
+        if(a.length.compareTo(of(PAGE_BITS))<=0){int bits=a.length.intValueExact();BigInteger n=collect(a).add(collect(b)).add(BigInteger.valueOf(carry));result=new Add(leaf(a.length,n.and(BigInteger.ONE.shiftLeft(bits).subtract(BigInteger.ONE))),n.testBit(bits)?1:0);}
+        else if(a.kind<=1&&b.kind<=1){int sum=a.kind+b.kind;Node n;if(sum==0)n=carry==0?fill(a.length,false):point(a.length,ZERO);else if(sum==1)n=fill(a.length,carry==0);else n=carry==1?fill(a.length,true):complement(point(a.length,ZERO));result=new Add(n,sum==2||sum==1&&carry==1?1:0);}
+        else {Add lo=addNodes(low(a),low(b),carry,cache),hi=addNodes(high(a),high(b),lo.carry,cache);result=new Add(branch(lo.value,hi.value),hi.carry);}cache.put(key,result);return result;}
+    private record SmallDivision(Node value,int remainder){}
+    private record SmallKey(Node node,int remainder){}
+    private static SmallDivision divideSmall(Node n,int remainder,int divisor,Map<SmallKey,SmallDivision> cache){SmallKey key=new SmallKey(n,remainder);SmallDivision known=cache.get(key);if(known!=null)return known;SmallDivision result;
+        if(n.kind==0&&remainder==0)result=new SmallDivision(n,0);
+        else if(n.length.compareTo(of(PAGE_BITS))<=0){BigInteger value=BigInteger.valueOf(remainder).shiftLeft(n.length.intValueExact()).add(collect(n));BigInteger[] qr=value.divideAndRemainder(BigInteger.valueOf(divisor));result=new SmallDivision(leaf(n.length,qr[0]),qr[1].intValueExact());}
+        else {SmallDivision hi=divideSmall(high(n),remainder,divisor,cache),lo=divideSmall(low(n),hi.remainder,divisor,cache);result=new SmallDivision(branch(lo.value,hi.value),lo.remainder);}cache.put(key,result);return result;}
+    private record Division(Node value,ExactInteger remainder){}
+    private record DivisionKey(Node node,ExactInteger remainder){}
+    private static Division divideNode(Node n,ExactInteger remainder,ExactInteger divisor,Map<DivisionKey,Division> cache){DivisionKey key=new DivisionKey(n,remainder);Division known=cache.get(key);if(known!=null)return known;Division result;
+        if(n.kind==0&&remainder.sign==0)result=new Division(n,ZERO);
+        else if(n.length.compareTo(of(PAGE_BITS))<=0){BigInteger q=BigInteger.ZERO;ExactInteger r=remainder;for(int i=n.length.intValueExact()-1;i>=0;i--){r=r.shiftLeft(1);if(bit(n,of(i)))r=r.add(ONE);if(r.compareTo(divisor)>=0){r=r.subtract(divisor);q=q.setBit(i);}}result=new Division(leaf(n.length,q),r);}
+        else {Division hi=divideNode(high(n),remainder,divisor,cache),lo=divideNode(low(n),hi.remainder,divisor,cache);result=new Division(branch(lo.value,hi.value),lo.remainder);}cache.put(key,result);return result;}
+    private static final ReferenceQueue<Node> COLLECTED_NODES=new ReferenceQueue<>();
+    private static final Map<NodeKey,NodeReference> NODES=new HashMap<>();
+    private static synchronized Node intern(int kind,ExactInteger length,BigInteger leaf,Node low,Node high) {
+        NodeReference collected;
+        while((collected=(NodeReference)COLLECTED_NODES.poll())!=null)NODES.remove(collected.key,collected);
+        NodeKey key=new NodeKey(kind,length,leaf,low,high);
+        NodeReference reference=NODES.get(key);Node existing=reference==null?null:reference.get();
+        if(existing!=null)return existing;
+        Node created=new Node(kind,length,leaf,low,high);NODES.put(key,new NodeReference(created,key));return created;
+    }
+    private static final class NodeReference extends WeakReference<Node> {
+        final NodeKey key;
+        NodeReference(Node node,NodeKey key){super(node,COLLECTED_NODES);this.key=key;}
+    }
+    private static final class NodeKey {
+        final int kind;final ExactInteger length;final BigInteger leaf;final Node low,high;final int hash;
+        NodeKey(int kind,ExactInteger length,BigInteger leaf,Node low,Node high){this.kind=kind;this.length=length;this.leaf=leaf;this.low=low;this.high=high;hash=Objects.hash(kind,length,leaf,System.identityHashCode(low),System.identityHashCode(high));}
+        @Override public int hashCode(){return hash;}
+        @Override public boolean equals(Object other){return this==other||other instanceof NodeKey key&&kind==key.kind&&length.equals(key.length)&&Objects.equals(leaf,key.leaf)&&low==key.low&&high==key.high;}
+    }
+    private static final class Node {
+        final int kind;final ExactInteger length;final BigInteger leaf;final Node low,high;private final int hash;private ExactInteger bits;private volatile byte[] digest;
+        Node(int kind,ExactInteger length,BigInteger leaf,Node low,Node high){this.kind=kind;this.length=length;this.leaf=leaf;this.low=low;this.high=high;hash=Objects.hash(kind,length,leaf,low,high);}
+        ExactInteger bits(){if(bits==null)bits=kind==0?ZERO:kind==1?length:kind==2?of(leaf.bitLength()):high.bits().sign==0?low.bits():low.length.add(high.bits());return bits;}
+        byte[] canonicalDigest(){
+            byte[] value=digest;
+            if(value==null){MessageDigest hash=sha256();hash.update((byte)kind);hash.update(length.canonicalDigest());
+                if(kind==2)hash.update(leaf.toByteArray());
+                else if(kind==3){hash.update(low.canonicalDigest());hash.update(high.canonicalDigest());}
+                value=hash.digest();digest=value;
+            }
+            return value;
+        }
+        @Override public int hashCode(){return hash;}
+        // Every construction passes through intern. Equal live subtrees have one identity;
+        // operation memoization never walks a logically enormous repeated digit sequence.
+        @Override public boolean equals(Object other){return this==other;}
+    }
+}

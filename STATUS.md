@@ -42,13 +42,13 @@ Update this file with evidence pointers, not prose. Run `python3 scripts/gate.py
 - One unexplained `ConcurrentModificationException` in an IO worker seen in two gate runs (not failing; see `WALL_OF_SHAME.md`).
 - Phase 3 fixtures use ruined portals (not villages) and compare sentinel entities only (see `WALL_OF_SHAME.md`).
 - Void and safe-nonvoid live elision/restart tests passed (`run-0nyk5vul`); default aquifer terrain and uncertain chunks persist. Immutable baselines exclude pending work/entities/BEs/referenced starts. All eight default-terrain probe candidates were conservatively rejected. ARCHIVE tier not built; edge writes beyond +-30M dropped (D15).
-- Latest complete Java 17 build/unit verification: 294 cases, 0 failed, 0 skipped (`build/gates/phase4/run-jiaht1li/unit-xml/`); subsequent native ordering fixes pass 11 focused cases.
+- Latest complete Java 17 build/unit verification: 299 cases, 0 failed, 0 skipped (`build/gates/phase4/run-wdizzgix/unit-xml/`); outer biome-adjustment coverage subsequently added and red.
 - Gate report provenance fixed: unique invocation/lifetime archives, explicit checker routing, filtered completions excluded; 9 Python regressions pass. Main Phase 3 report is archived.
 - P3 chaos uses horizontal axes only; tick assertions are incomplete. These are coverage gaps, not new proof of all-axis/tick preservation.
 
 ## Next action
 
-Tree, vegetation and structure-reference order plus complete structure bounds are fixed (11 native ordering cases PASS). Native carver-settings reuse passes 15 source/snapshot/structure cases; run the full Phase 4 gate.
+Complete bounded outer-stronghold biome adjustment (2 native regressions red; inner 128 goldens pass), then rerun the full Phase 4 gate. Ordering/source fixes pass focused suites.
 
 ## Phase 4 evidence
 
@@ -62,11 +62,11 @@ Tree, vegetation and structure-reference order plus complete structure bounds ar
 | Check | Current evidence (full gate pending) |
 |---|---|
 | P4.1 | Latest full run: frame sample 4 FAIL (five oak-leaf distances); strict four-chunk temple PASS |
-| P4.2 | Latest full run: -10^6 run 1 FAIL (12 oak-leaf distances); native ordering fix in progress |
+| P4.2 | Live three-store comparisons now pass 0, signed 10^6 and 10^9; interrupted before finishing 10^12/10^30 for outer-ring contract correction |
 | P4.3 | Kernel PASS: 10,000 distinct boundaries, 628 corners, zero field/height disagreement; live overlap rerun pending |
 | P4.4 | Focused PASS: 50,000 samples/population, near p=0.41927265, far p=0.81900966 |
 | P4.5 | Focused PASS (5m10s): exact village optimization retains all fixed counts; `build/gates/phase4-structure-optimized-xml/` |
-| P4.6 | Exact/lazy rings and vanilla-inner adapter pass; native STARTS/cache/reference-through-FULL PASS in slabs 0/+1/-1 (8.713 s, `phase4-early-starts-live-fixed-junit.xml`); full gate pending |
+| P4.6 | Inner goldens/pure lazy rings/STARTS pass; new native tests expose missing outer preferred-biome adjustment (correction in progress) |
 | P4.7 | Void and safe-nonvoid two-JVM regeneration PASS; latest overlap trips structure-clone guard |
 | P4.8 | Full-run warmup trips structure-clone guard; no performance verdict |
 

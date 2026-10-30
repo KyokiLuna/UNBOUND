@@ -96,10 +96,13 @@ structures and the player preserved exactly (modulo translation); a crash at any
 never between; reopening at a nonzero frame restores the player's exact logical position. The rebase is visible, and that is acceptable.*
 
 ### Phase 4 — Worldgen over logical coordinates
-**Deliverables:** frame-independent generation; superregion seed derivation with seam blending (vanilla noise is periodic at 2^25);
-logical structure placement and stronghold rings; `Stratum` interface with default void outside the vanilla band (`D2`).
+**Deliverables:** frame-independent generation with captured logical contexts; superregion seed derivation with density/climate blending
+(vanilla noise is periodic at 2^25); isolated feature-owner inputs and deterministic contributions, complete native structure metadata
+available from STARTS, logical placement and stronghold rings; `Stratum` interface with default void outside the vanilla band (`D2`).
+Partial slabs project complete finite source columns, including light and population; the D19 overlap-edit storage limitation remains.
 **Completion statement:** *Generating a chunk gives the same result in any frame and at any magnitude, terrain and biomes match vanilla
-statistics near and far, no seam shows at superregion borders, and the vertical extent beyond the vanilla band is defined and safe.*
+statistics near and far, independent charts agree at identical logical positions across superregion borders (natural cliffs remain,
+`D21`), and the vertical extent beyond the vanilla band is defined and safe.*
 
 ### Phase 5 — Gameplay systems
 **Deliverables:** BigInteger `/unbound tp`; logical HUD/F3; spawn, respawn, bed, lodestone stored logically; map/compass behaviour documented;

@@ -107,8 +107,8 @@ step recovers to old or new, never between; reopening at a nonzero frame restore
 
 ## Phase 4 — Worldgen over logical coordinates
 
-**Done means:** same chunk in any frame and at any magnitude; vanilla-like statistics near and far; no visible seam; vertical beyond the
-vanilla band is defined and safe.
+**Done means:** same chunk in any frame and at any magnitude; vanilla-like statistics near and far; independent charts agree at the same
+logical positions across borders, preserving natural cliffs (`D21`); vertical beyond the vanilla band is defined and safe.
 
 | ID | Check | How / threshold |
 |---|---|---|

@@ -4,16 +4,23 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.Objects;
+import java.util.Set;
 import java.util.Spliterator;
 import java.util.TreeSet;
 import net.minecraft.util.math.BlockPos;
 
-/** Translation-invariant traversal for native tree propagation buckets and decorator position inputs. */
-public final class GenerationTreeOrder {
-    private GenerationTreeOrder() { }
+/** Translation-invariant traversal for source-reviewed native feature position sets. */
+public final class GenerationPositionOrder {
+    private GenerationPositionOrder() { }
 
     public static HashSet<BlockPos> positions() {
         return GenerationContext.current() == null ? new HashSet<>() : new Positions();
+    }
+
+    /** Both vegetation patch implementations pass their selected ground set through the inherited native loop. */
+    public static Set<BlockPos> canonical(Set<BlockPos> input) {
+        if (GenerationContext.current() == null || input instanceof Positions) return input;
+        Positions ordered = new Positions(); ordered.addAll(input); return ordered;
     }
 
     private enum Order implements Comparator<BlockPos> {

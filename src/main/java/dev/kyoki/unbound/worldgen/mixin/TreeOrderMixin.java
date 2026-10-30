@@ -1,6 +1,6 @@
 package dev.kyoki.unbound.worldgen.mixin;
 
-import dev.kyoki.unbound.worldgen.GenerationTreeOrder;
+import dev.kyoki.unbound.worldgen.GenerationPositionOrder;
 import java.util.HashSet;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.gen.feature.TreeFeature;
@@ -13,9 +13,9 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 public abstract class TreeOrderMixin {
     @Redirect(method = "generate(Lnet/minecraft/world/gen/feature/util/FeatureContext;)Z",
             at = @At(value = "INVOKE", target = "Lcom/google/common/collect/Sets;newHashSet()Ljava/util/HashSet;"))
-    private HashSet<BlockPos> unbound$orderedPositions() { return GenerationTreeOrder.positions(); }
+    private HashSet<BlockPos> unbound$orderedPositions() { return GenerationPositionOrder.positions(); }
 
     @Redirect(method = "placeLogsAndLeaves",
             at = @At(value = "INVOKE", target = "Lcom/google/common/collect/Sets;newHashSet()Ljava/util/HashSet;"))
-    private static HashSet<BlockPos> unbound$orderedDistanceBucket() { return GenerationTreeOrder.positions(); }
+    private static HashSet<BlockPos> unbound$orderedDistanceBucket() { return GenerationPositionOrder.positions(); }
 }

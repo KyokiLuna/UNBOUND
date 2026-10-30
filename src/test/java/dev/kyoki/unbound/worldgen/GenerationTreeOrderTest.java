@@ -42,7 +42,7 @@ class GenerationTreeOrderTest {
 
     @Test void orderedBucketsKeepHashMembershipIteratorRemovalAndIndependentClones() {
         var context = context();
-        HashSet<BlockPos> positions = context.call(GenerationTreeOrder::positions);
+        HashSet<BlockPos> positions = context.call(GenerationPositionOrder::positions);
         var a = new BlockPos(1, 65, 9); var b = new BlockPos(1, 64, 2); var c = new BlockPos(-1, 66, 4);
         assertTrue(positions.add(a)); assertTrue(positions.add(b)); assertTrue(positions.add(c)); assertFalse(positions.add(a));
         assertEquals(List.of(c, b, a), new ArrayList<>(positions));
@@ -59,7 +59,7 @@ class GenerationTreeOrderTest {
 
     @Test void actualDecoratorCollectionCopiesRetainTranslationInvariantEqualHeightOrder() {
         var context = context();
-        HashSet<BlockPos> a = context.call(GenerationTreeOrder::positions), b = context.call(GenerationTreeOrder::positions);
+        HashSet<BlockPos> a = context.call(GenerationPositionOrder::positions), b = context.call(GenerationPositionOrder::positions);
         List<BlockPos> points = List.of(new BlockPos(3, 66, 7), new BlockPos(-2, 65, 5), new BlockPos(1, 65, -8), new BlockPos(5, 65, 2));
         points.forEach(a::add);
         int dx = FrameConstants.SECTOR_BLOCKS, dy = FrameConstants.Y_SECTOR_BLOCKS;
@@ -74,7 +74,7 @@ class GenerationTreeOrderTest {
 
     @Test void ordinaryVanillaStillReceivesTheNativeHashSetType() {
         assertNull(GenerationContext.current());
-        assertEquals(HashSet.class, GenerationTreeOrder.positions().getClass());
+        assertEquals(HashSet.class, GenerationPositionOrder.positions().getClass());
     }
 
     private static GenerationContext context() {

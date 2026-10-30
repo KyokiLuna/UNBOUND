@@ -117,7 +117,7 @@ vanilla band is defined and safe.
 | P4.3 | Seam continuity (D21): across 10,000 sampled superregion boundaries, independent charts at the same logical positions agree in density/climate within 1e-9 and reconstructed surface height within 4 blocks (target zero); natural cliffs are allowed; real-server generated overlaps also agree | `junit-passed SeamContinuityTest` + `gametest-passed genBorderOverlap` |
 | P4.4 | Biome distribution near vs far: chi-square p > 0.01 against vanilla over 50,000 samples at 0 and 10^12 | `junit-passed BiomeDistributionTest` |
 | P4.5 | Structure density at 10^12 within ±15% of density at origin (villages, temples, mineshafts, strongholds excluded) | `junit-passed StructureDensityTest` |
-| P4.6 | Stronghold rings: ring k > 0 positions match the specified formula without integer overflow, lazily | `junit-passed StrongholdRingTest` |
+| P4.6 | Stronghold rings: ring k > 0 positions match the specified formula without integer overflow, lazily; native structure lookup sees fresh STARTS in tall and partial windows | `junit-passed StrongholdRingTest` + `gametest-passed genStructureStarts` |
 | P4.7 | `Stratum` interface; default void stratum; partial slabs preserve generated block/biome/light overlap; generating above/below the vanilla band at logical Y = ±10^6 yields no exceptions and no lighting artefacts; proven pristine void and safe nonvoid data elide while edits persist across JVMs | `gametest-passed genVerticalOverlap verticalStrataDefaultVoid pristineVoidElisionKeepsEdits pristineTerrainRegeneratesBesideEdits` |
 | P4.8 | Far generation cost ≤ 1.10× near generation cost (median of 200 chunks each) | `python3 scripts/gen_perf.py` |
 

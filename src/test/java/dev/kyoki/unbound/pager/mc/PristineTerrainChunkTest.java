@@ -157,6 +157,20 @@ class PristineTerrainChunkTest {
         assertFalse(PristineTerrainChunk.safeFreshSource(source, FRAME));
     }
 
+    @Test void aLocateReferenceAddedBeforeFullCannotBecomeARegenerableBaseline() {
+        var source = source(UpgradeData.NO_UPGRADE_DATA);
+        var structure = BuiltinRegistries.createWrapperLookup().getWrapperOrThrow(RegistryKeys.STRUCTURE)
+                .getOrThrow(net.minecraft.world.gen.structure.StructureKeys.DESERT_PYRAMID).value();
+        var piece = new net.minecraft.structure.DesertTempleGenerator(net.minecraft.util.math.random.Random.create(1), 32, 48);
+        var start = new net.minecraft.structure.StructureStart(structure, source.getPos(), 0,
+                new net.minecraft.structure.StructurePiecesList(List.of(piece)));
+        source.setStructureStart(structure, start);
+        assertTrue(PristineTerrainChunk.safeFreshSource(source, FRAME));
+        start.incrementReferences();
+        assertFalse(PristineTerrainChunk.safeFreshSource(source, FRAME),
+                "regeneration would reset a locate reference recorded before the fresh FULL constructor");
+    }
+
     @Test void completedUpgradeIndicesDoNotProveTheNeighborTickListsEmpty() {
         for (String key : List.of("neighbor_block_ticks", "neighbor_fluid_ticks")) {
             var nbt = new NbtCompound(); var ticks = new NbtList(); var tick = new NbtCompound();

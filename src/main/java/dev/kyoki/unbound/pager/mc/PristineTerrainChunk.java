@@ -81,6 +81,9 @@ public final class PristineTerrainChunk {
         if (frame.ySector().signum() != 0 || !source.getEntities().isEmpty() || !source.getBlockEntityPositions().isEmpty()
                 || source.getBlockTickScheduler().getTickCount() != 0 || source.getFluidTickScheduler().getTickCount() != 0
                 || source.getBlendingData() != null || source.getBelowZeroRetrogen() != null) return false;
+        // Native locate can increment this persistent gameplay counter at STARTS, before the fresh FULL constructor.
+        // Fresh regeneration would restore zero, so it must never become part of an elidable baseline.
+        for (var start : source.getStructureStarts().values()) if (start.getReferences() != 0) return false;
         for (var section : source.getPostProcessingLists()) if (section != null && !section.isEmpty()) return false;
         // UpgradeData.isDone:186-191 ignores its neighbor tick lists. Compare the full empty payload too.
         return source.getUpgradeData().isDone()

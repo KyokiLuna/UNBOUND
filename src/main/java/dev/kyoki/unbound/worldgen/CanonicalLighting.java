@@ -45,6 +45,7 @@ public final class CanonicalLighting {
         var window = dev.kyoki.unbound.spatial.VerticalTerrain.window(context.generator().verticalProfile(), context.frame().ySector(), target.getBottomY(), target.getTopY());
         var nativeBand = context.generator().nativeStratum().physicalBand(context.frame().ySector(), target.getBottomY(), target.getTopY());
         boolean all = nativeBand.isEmpty();
+        boolean hasSkyLight = context.generator().hasSkyLight();
         for (int section = lighting.getBottomY(); section < lighting.getTopY(); section++) {
             int y = section * 16;
             if (!all && (nativeBand.orElseThrow().minY() <= y && y < nativeBand.orElseThrow().maxYExclusive() || !window.terrain(y))) continue;
@@ -52,7 +53,7 @@ public final class CanonicalLighting {
             if (section >= target.getBottomSectionCoord() && section < target.getTopSectionCoord()) lighting.setSectionStatus(pos, false);
             // Native column enabling treats uniform/uninitialized zero SKY as missing data and
             // fills sections above the physical surface with 15. These zeros are authoritative.
-            lighting.enqueueSectionData(LightType.SKY, pos, new ChunkNibbleArray(new byte[ChunkNibbleArray.BYTES_LENGTH]));
+            if (hasSkyLight) lighting.enqueueSectionData(LightType.SKY, pos, new ChunkNibbleArray(new byte[ChunkNibbleArray.BYTES_LENGTH]));
             lighting.enqueueSectionData(LightType.BLOCK, pos, new ChunkNibbleArray());
         }
         lighting.setColumnEnabled(target.getPos(), true);
@@ -91,7 +92,7 @@ public final class CanonicalLighting {
         ProtoChunk middle = neighbors.get(center.toLong());
         Map<Integer, ChunkNibbleArray> sky = new HashMap<>(), block = new HashMap<>();
         for (int section = lighting.getBottomY(); section < lighting.getTopY(); section++) {
-            sky.put(section, section(lighting, LightType.SKY, center, section));
+            sky.put(section, hasSkyLight ? section(lighting, LightType.SKY, center, section) : new ChunkNibbleArray());
             block.put(section, section(lighting, LightType.BLOCK, center, section));
         }
         return new Snapshot(center, middle.getBottomY(), middle.getHeight(), Map.copyOf(sky), Map.copyOf(block));
@@ -142,11 +143,12 @@ public final class CanonicalLighting {
                     lighting.setSectionStatus(ChunkSectionPos.from(center, physical), false);
             }
             lighting.setColumnEnabled(center, true);
+            boolean hasSkyLight = context.generator().hasSkyLight();
             for (int source : sky.keySet()) {
                 int physical = source - sections;
                 if (physical < lighting.getBottomY() || physical >= lighting.getTopY()) continue;
                 var pos = ChunkSectionPos.from(center, physical);
-                lighting.enqueueSectionData(LightType.SKY, pos, sky.get(source).copy());
+                if (hasSkyLight) lighting.enqueueSectionData(LightType.SKY, pos, sky.get(source).copy());
                 lighting.enqueueSectionData(LightType.BLOCK, pos, block.get(source).copy());
             }
         }

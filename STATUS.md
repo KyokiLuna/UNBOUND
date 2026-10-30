@@ -21,7 +21,7 @@ Phase 3 human acceptance remains recorded in `acceptance/phase3.md` (Kyoki, 2026
 
 `GATE 5: FAIL (9 pass, 6 fail, 0 todo) | human gate: PENDING`
 
-- Command: `python3 scripts/gate.py 5`, Java17; frozen HEAD `3937048`. Invocation: `build/gates/phase5/run-p8l3511b/`; source,408unit XMLs/build report and empty drift list retained in `frozen-_ly8gqlp/`.
+- Command: `python3 scripts/gate.py 5`, Java17; frozen HEAD `3937048`. Invocation: `build/gates/phase5/run-p8l3511b/`; source,408unit cases/XML reports/build log and empty drift list retained in `frozen-_ly8gqlp/`.
 - M1:408unit cases,0failures/errors/skips; M2–M8 pass. Four executed writer cases pass. Native verify has no completed report: unchanged3GiB heap exhausts in native block-light map publication before the50-pair checkpoint; worker failure was retained then the JVM terminated.
 - Histogram retains2,071,150native chunk sections and4,142,300paletted containers. Investigate genuine sample retirement/native ticket expiration and unnecessary no-sky tasks before a focused retry; no claim that full baselines passed. Earlier template/HOME failures remain in `WALL_OF_SHAME.md`.
 
@@ -87,6 +87,8 @@ All rows refer to `build/gates/phase4/run-ceq_2hc6/` (frozen source `b668720`); 
 - Kyoki approved square outer stronghold rings (D22) for practical exact symbolic lookup; vanilla128 remain. Native `single-mkr63q8f/` exits0: five executed cases (four requested plus harness) pass, including actual symbolic survival placement/saved frame+player, logical HOME, six-preset decode and breakable fountain respawn. Large view10 shutdown cost is retained; future fixture distances match review2.
 
 - Current focused47-unit run passes (0 failed/skipped), including actual stronghold dispatch, >2GiB sparse log recovery, and preset codecs (`expanded-adapters-unit-xml/`). Native/review compilation passes. Exact-node weak keys remove cascading graph retention; seven core cases pass2.601s (`exact-weak-key-fixed/`). Three native lighting units pass (`expanded-interner-light-focused.log`); Amplified completes its unchanged FULL assertions; interrupted symbolic generation is retained. Captured borrow/grid regression passes1.331s after exact interval/base fixes (`exact-borrow-fixed/`); completed native symbolic FULL proof passes on f56df0c (`single-0nfwz86q/`,634.173s; two executed cases including harness). Captured position seeds pass9 direct-oracle cases and2 context/ore cases (`exact-position-seed-fixed/`, `expanded-position-context-unit-xml/`), preserving hash/Y semantics while reusing sparse offsets. Final14 placement/halo/context units and native/review compilation pass (`expanded-captured-placement-unit-xml/`);12 pure captured-grid/Anvil units pass.
+
+- No-sky lighting now omits discarded SKY tasks/backing arrays while retaining compact BLOCK zeros. Four lighting cases pass9.737s, including the unchanged real-SKY native PRE/column-enable regression (`no-sky-lighting-unit-xml/`); this alone does not prove the residency OOM fixed.
 
 ## Next action
 

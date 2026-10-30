@@ -32,6 +32,47 @@ import net.minecraft.world.chunk.light.LightingProvider;
 import org.junit.jupiter.api.Test;
 
 class CanonicalLightingTest {
+    @Test void netherProjectionQueuesNoSkyDataAndKeepsCanonicalSkyCompact() throws Exception {
+        var generator = DimensionGenerationProfileTest.generator("nether");
+        var biomes = new SimpleRegistry<Biome>(RegistryKeys.BIOME, Lifecycle.stable());
+        Registry.register(biomes, BiomeKeys.PLAINS, WorldgenSampling.registries().getWrapperOrThrow(RegistryKeys.BIOME).getOrThrow(BiomeKeys.PLAINS).value());
+        Map<Long, ProtoChunk> sources = new HashMap<>();
+        for (int z = -1; z <= 1; z++) for (int x = -1; x <= 1; x++) {
+            var source = chunk(biomes, x, z, 0, 256);
+            for (int dz = 0; dz < 16; dz++) for (int dx = 0; dx < 16; dx++)
+                source.setBlockState(new BlockPos(x * 16 + dx, 0, z * 16 + dz), Blocks.STONE.getDefaultState(), false);
+            sources.put(source.getPos().toLong(), source);
+        }
+        sources.get(0L).setBlockState(new BlockPos(8, 8, 8), Blocks.GLOWSTONE.getDefaultState(), false);
+        var snapshot = CanonicalLighting.solve(new ChunkPos(0, 0), sources, generator.hasSkyLight());
+        var skyField = CanonicalLighting.Snapshot.class.getDeclaredField("sky");
+        skyField.setAccessible(true);
+        @SuppressWarnings("unchecked") var sky = (Map<Integer, ChunkNibbleArray>) skyField.get(snapshot);
+        assertFalse(sky.isEmpty(), "the complete canonical band still has defined zero SKY values");
+        assertTrue(sky.values().stream().allMatch(ChunkNibbleArray::isArrayUninitialized), "absent native SKY never acquires backing byte arrays");
+        ProtoChunk target = chunk(biomes, 0, 0, -2032, 4064);
+        class CountingLighting extends LightingProvider {
+            int skyTasks, compactBlockTasks;
+            CountingLighting() { super(new View(target), true, false); }
+            @Override public void enqueueSectionData(LightType type, ChunkSectionPos section, ChunkNibbleArray data) {
+                if (type == LightType.SKY) skyTasks++;
+                else if (data != null && data.isArrayUninitialized()) compactBlockTasks++;
+                super.enqueueSectionData(type, section, data);
+            }
+        }
+        var lighting = new CountingLighting();
+        var context = generator.context(FrameState.zero(new dev.kyoki.unbound.spatial.SpaceId("unbound:the_nether")));
+        snapshot.projectTo(lighting, context, target);
+        drain(lighting);
+        assertEquals(0, lighting.skyTasks, "a dimension without native SKY queues no discarded SKY work");
+        assertTrue(lighting.compactBlockTasks > 0, "unlit extension BLOCK data remains compact");
+        assertEquals(14, lighting.get(LightType.BLOCK).getLightLevel(new BlockPos(9, 8, 8)), "real canonical emitted light is preserved");
+        for (int y : new int[]{-2031, 8, 2030}) {
+            assertEquals(0, lighting.get(LightType.SKY).getLightLevel(new BlockPos(8, y, 8)));
+            if (y != 8) assertEquals(0, lighting.get(LightType.BLOCK).getLightLevel(new BlockPos(8, y, 8)));
+        }
+    }
+
     @Test void extensionSkyRemainsDarkAcrossNativeLightTaskBatchBoundary() {
         var sampling = new WorldgenSampling(0x71ca1);
         var biomes = new SimpleRegistry<Biome>(RegistryKeys.BIOME, Lifecycle.stable());

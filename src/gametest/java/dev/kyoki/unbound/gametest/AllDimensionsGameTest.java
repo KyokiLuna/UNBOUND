@@ -1,0 +1,371 @@
+package dev.kyoki.unbound.gametest;
+
+import static dev.kyoki.unbound.gametest.RebaseHarness.*;
+
+import com.google.gson.Gson;
+import com.google.gson.JsonObject;
+import dev.kyoki.unbound.frame.FrameState;
+import dev.kyoki.unbound.frame.RebaseEngine;
+import dev.kyoki.unbound.spatial.FrameConstants;
+import dev.kyoki.unbound.spatial.SimulationOrigin;
+import java.math.BigInteger;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
+import net.minecraft.block.BedBlock;
+import net.minecraft.block.Block;
+import net.minecraft.block.Blocks;
+import net.minecraft.block.entity.ChestBlockEntity;
+import net.minecraft.block.enums.BedPart;
+import net.minecraft.entity.EntityType;
+import net.minecraft.fluid.Fluids;
+import net.minecraft.item.ItemStack;
+import net.minecraft.item.Items;
+import net.minecraft.nbt.NbtCompound;
+import net.minecraft.nbt.NbtList;
+import net.minecraft.registry.Registries;
+import net.minecraft.registry.RegistryKeys;
+import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.server.world.ServerWorld;
+import net.minecraft.test.GameTest;
+import net.minecraft.test.TestContext;
+import net.minecraft.util.Identifier;
+import net.minecraft.util.WorldSavePath;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Direction;
+import net.minecraft.world.chunk.WorldChunk;
+import net.minecraft.world.gen.feature.EndSpikeFeature;
+import net.minecraft.world.poi.PointOfInterestTypes;
+
+/** P5.6 keeps P4's full native snapshots and P3's independent live-state oracle in each new dimension. */
+public class AllDimensionsGameTest implements FabricGameTest {
+    private static final String[] DIMENSIONS = {"nether", "end"};
+    private static final int BASE = 1000, STAND_Y = 192;
+    private static final int[] EDIT_X = {0, 29_999_893, -29_999_900, 123_456};
+    private static final int[] EDIT_Z = {0, -29_999_899, 29_999_900, -654_321};
+    private static final Block[] EDIT_BLOCKS = {Blocks.DIAMOND_BLOCK, Blocks.GOLD_BLOCK, Blocks.EMERALD_BLOCK, Blocks.LAPIS_BLOCK};
+
+    private static ServerWorld dimension(TestContext c, String kind, String suffix) {
+        return GenerationGameTest.world(c, GenerationGameTest.key("test5" + kind + suffix));
+    }
+
+    @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, tickLimit = 2000000)
+    public void netherOccupiedRebaseProbe(TestContext c) {
+        if (skip(c, "netherOccupiedRebaseProbe", "single")) return;
+        ServerWorld world = dimension(c, "nether", "a");
+        ServerPlayerEntity[] player = new ServerPlayerEntity[1];
+        CompletableFuture<RebaseEngine.Result>[] move = new CompletableFuture[1];
+        int[] previous = new int[2];
+        List<Step> steps = new ArrayList<>();
+        steps.add(once(() -> {
+            calm(world.getServer());
+            var manager = world.getServer().getPlayerManager();
+            previous[0] = manager.getViewDistance(); previous[1] = manager.getSimulationDistance();
+            manager.setViewDistance(2); manager.setSimulationDistance(2);
+            GenerationGameTest.generated(world, 0, 0);
+            player[0] = player(world.getServer(), world, "p5-nether-probe", 0.5, STAND_Y, 0.5);
+            player[0].setNoGravity(true); player[0].setInvulnerable(true);
+        }));
+        steps.add(() -> DimensionTicketProbe.playerClusterReady(world, 0, 0)
+                && GenerationGameTest.entitiesReady(world, 0, 0));
+        steps.add(() -> {
+            DimensionTicketProbe.capture(world, "probe-before-request");
+            move[0] = engine(world).request(world, 1, 0, 0);
+            return true;
+        });
+        steps.add(waitRebase(world, move, "probe-nether"));
+        steps.add(once(() -> {
+            c.assertTrue(move[0].join().ok(), "one occupied native Nether chunk must drain: " + move[0].join().message());
+            c.assertTrue(player[0].getServerWorld() == world && player[0].getX() == 0.5 - FrameConstants.SECTOR_BLOCKS,
+                    "the native Nether player returns at the exact translated position");
+        }));
+        steps.add(once(() -> {
+            disconnect(world.getServer(), player[0]);
+            var manager = world.getServer().getPlayerManager();
+            manager.setViewDistance(previous[0]); manager.setSimulationDistance(previous[1]);
+        }));
+        run(c, steps.stream().<Step>map(step -> () -> {
+            try { return step.run(); }
+            catch (Exception | Error problem) {
+                var manager = world.getServer().getPlayerManager();
+                manager.setViewDistance(previous[0]); manager.setSimulationDistance(previous[1]);
+                throw problem;
+            }
+        }).toList());
+    }
+
+    @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, tickLimit = 2000000)
+    public void allDimensionsSmoke(TestContext c) {
+        if (skip(c, "allDimensionsSmoke", "single")) return;
+        List<Step> steps = new ArrayList<>();
+        steps.add(once(() -> calm(c.getWorld().getServer())));
+        for (String kind : DIMENSIONS) {
+            ServerWorld a = dimension(c, kind, "a"), b = dimension(c, kind, "b");
+            steps.add(selectFrame(c, a, BigInteger.ZERO, BigInteger.ZERO));
+            steps.add(selectFrame(c, b, BigInteger.ONE, BigInteger.ONE.negate()));
+            steps.add(compareFresh(c, a, b, kind, 4, true));
+            steps.addAll(checksum(c, a, kind, 2));
+        }
+        run(c, steps);
+    }
+
+    /** Small two-JVM edge/storage proof before the complete generation and checksum volume. */
+    @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, tickLimit = 2000000)
+    public void allDimensionsPersistence(TestContext c) {
+        if (skip(c, "allDimensionsPersistence", "write", "verify")) return;
+        List<Step> steps = new ArrayList<>();
+        steps.add(once(() -> calm(c.getWorld().getServer())));
+        for (String kind : DIMENSIONS) {
+            ServerWorld persisted = dimension(c, kind, "persist");
+            Path marker = c.getWorld().getServer().getSavePath(WorldSavePath.ROOT).normalize().resolve("unbound-phase5-" + kind + ".json");
+            if (phase().equals("write")) {
+                BigInteger far = BigInteger.TEN.pow(12).divide(BigInteger.valueOf(FrameConstants.SECTOR_BLOCKS));
+                steps.add(selectFrame(c, persisted, far, far.negate()));
+                steps.add(() -> { writePersistence(c, persisted, marker); return true; });
+            } else {
+                steps.add(() -> { verifyPersistence(c, persisted, marker); return true; });
+            }
+        }
+        run(c, steps);
+    }
+
+    @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, tickLimit = 5000000)
+    public void allDimensionsBaseline(TestContext c) {
+        if (skip(c, "allDimensionsBaseline", "write", "verify")) return;
+        List<Step> steps = new ArrayList<>();
+        steps.add(once(() -> calm(c.getWorld().getServer())));
+        for (String kind : DIMENSIONS) {
+            ServerWorld persisted = dimension(c, kind, "persist");
+            Path marker = c.getWorld().getServer().getSavePath(WorldSavePath.ROOT).normalize().resolve("unbound-phase5-" + kind + ".json");
+            if (phase().equals("write")) {
+                BigInteger far = BigInteger.TEN.pow(12).divide(BigInteger.valueOf(FrameConstants.SECTOR_BLOCKS));
+                steps.add(selectFrame(c, persisted, far, far.negate()));
+                steps.add(() -> { writePersistence(c, persisted, marker); return true; });
+            } else {
+                steps.add(() -> { verifyPersistence(c, persisted, marker); return true; });
+                ServerWorld a = dimension(c, kind, "a"), b = dimension(c, kind, "b");
+                steps.add(selectFrame(c, a, BigInteger.ZERO, BigInteger.ZERO));
+                steps.add(selectFrame(c, b, BigInteger.ONE, BigInteger.ONE.negate()));
+                // Retain a real native central-spike proof in the final gate, beyond the outer grid.
+                if (kind.equals("end")) steps.add(compareFresh(c, a, b, kind, 1, true));
+                steps.add(compareFresh(c, a, b, kind, 1000, false));
+                steps.addAll(checksum(c, a, kind, 32));
+            }
+        }
+        run(c, steps);
+    }
+
+    private static Step selectFrame(TestContext c, ServerWorld world, BigInteger x, BigInteger z) {
+        CompletableFuture<RebaseEngine.Result>[] move = new CompletableFuture[1];
+        return lazy(() -> List.of(
+                once(() -> move[0] = engine(world).requestUnoccupied(world, new FrameState(new SimulationOrigin(state(world).space(), x, z), BigInteger.ZERO))),
+                until(() -> move[0].isDone()),
+                once(() -> c.assertTrue(move[0].join().ok(), "dimension frame transaction failed: " + move[0].join().message()))));
+    }
+
+    private static Step compareFresh(TestContext c, ServerWorld a, ServerWorld b, String kind, int count, boolean smoke) {
+        int[] permutation = java.util.stream.IntStream.range(0, 1024).toArray();
+        var random = new java.util.Random(20261030);
+        for (int i = permutation.length - 1; i > 0; i--) {
+            int j = random.nextInt(i + 1), value = permutation[i]; permutation[i] = permutation[j]; permutation[j] = value;
+        }
+        int[] at = {0}, xz = new int[4];
+        boolean[] waiting = {false};
+        return () -> {
+            if (at[0] == count) return true;
+            if (!waiting[0]) {
+                int sample = permutation[at[0]];
+                int x = BASE + sample % 32, z = BASE + sample / 32;
+                if (smoke && at[0] == 0) {
+                    if (kind.equals("end")) {
+                        var spike = EndSpikeFeature.getSpikes(a).get(0);
+                        x = Math.floorDiv(spike.getCenterX(), 16); z = Math.floorDiv(spike.getCenterZ(), 16);
+                    } else { x = 13; z = 17; }
+                }
+                xz[0] = x; xz[1] = z; xz[2] = x - FrameConstants.SECTOR_CHUNKS; xz[3] = z + FrameConstants.SECTOR_CHUNKS;
+                GenerationGameTest.compare(c, GenerationGameTest.generated(a, x, z), GenerationGameTest.generated(b, xz[2], xz[3]), kind + " FULL frame pair " + at[0]);
+                if (smoke && at[0] == 0 && kind.equals("end")) {
+                    var spike = EndSpikeFeature.getSpikes(a).get(0);
+                    c.assertTrue(a.getBlockState(new BlockPos(spike.getCenterX(), 70, spike.getCenterZ())).isOf(Blocks.OBSIDIAN), "the central End spike must really generate");
+                    c.assertTrue(b.getBlockState(new BlockPos(spike.getCenterX() - FrameConstants.SECTOR_BLOCKS, 70, spike.getCenterZ() + FrameConstants.SECTOR_BLOCKS)).isOf(Blocks.OBSIDIAN), "its translated native spike must really generate");
+                }
+                waiting[0] = true;
+                return false;
+            }
+            if (!GenerationGameTest.entitiesReady(a, xz[0], xz[1]) || !GenerationGameTest.entitiesReady(b, xz[2], xz[3])) return false;
+            GenerationGameTest.compareEntities(c, GeneratedEntitySnapshot.capture(a, xz[0], xz[1]), GeneratedEntitySnapshot.capture(b, xz[2], xz[3]), kind + " frame entities " + at[0]);
+            waiting[0] = false;
+            if (++at[0] % 50 == 0) dev.kyoki.unbound.Unbound.LOGGER.info("P5.6 {} generated {} / {} fresh FULL pairs", kind, at[0], count);
+            return false;
+        };
+    }
+
+    /** Streaming the complete 32x32 area keeps D17's tall-world memory limit out of the proof. */
+    private static List<Step> checksum(TestContext c, ServerWorld world, String kind, int edge) {
+        Snapshot[] baseline = new Snapshot[edge * edge];
+        ServerPlayerEntity[] player = new ServerPlayerEntity[1];
+        NbtList[] inventory = new NbtList[1];
+        FrameState[] before = new FrameState[1];
+        CompletableFuture<RebaseEngine.Result>[] move = new CompletableFuture[1];
+        UUID sentinel = UUID.nameUUIDFromBytes(("unbound-phase5-" + kind).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        List<Step> steps = new ArrayList<>();
+        int[] originalDistances = {-1, -1};
+        Runnable restoreDistances = () -> {
+            if (originalDistances[0] < 0) return;
+            var manager = world.getServer().getPlayerManager();
+            manager.setViewDistance(originalDistances[0]); manager.setSimulationDistance(originalDistances[1]);
+            originalDistances[0] = -1;
+        };
+        steps.add(once(() -> {
+            before[0] = state(world);
+            var manager = world.getServer().getPlayerManager();
+            originalDistances[0] = manager.getViewDistance(); originalDistances[1] = manager.getSimulationDistance();
+            // D17: make the new tall-world fixture's residency explicit. PlayerManager:822-837
+            // applies these public native settings; restore them before any accepted fixture runs.
+            manager.setViewDistance(2); manager.setSimulationDistance(2);
+            // The player makes this an occupied rebase without ticking the photographed fixture itself.
+            player[0] = player(world.getServer(), world, "p5-" + kind, -100000.5, STAND_Y, -100000.5);
+            player[0].setNoGravity(true); player[0].setInvulnerable(true);
+            player[0].getInventory().setStack(0, new ItemStack(Items.DIAMOND, 19));
+            inventory[0] = player[0].getInventory().writeNbt(new NbtList());
+            plant(world, sentinel);
+        }));
+        steps.add(until(() -> world.getEntity(sentinel) != null));
+        // A player join starts substantial asynchronous terrain work even at native view 2.
+        // Establish the occupied fixture before asking the bounded rebase transaction to drain it.
+        steps.add(() -> DimensionTicketProbe.playerClusterReady(world,
+                player[0].getChunkPos().x, player[0].getChunkPos().z));
+        steps.add(photograph(c, world, kind, edge, baseline, 0));
+        steps.add(once(() -> move[0] = engine(world).request(world, 1, 0, 0)));
+        steps.add(waitRebase(world, move, kind + "-positive"));
+        steps.add(once(() -> {
+            c.assertTrue(move[0].join().ok(), "occupied dimension rebase failed: " + move[0].join().message());
+            c.assertTrue(player[0].getServerWorld() == world && player[0].getX() == -100000.5 - FrameConstants.SECTOR_BLOCKS, "the live dimension player followed the frame exactly");
+            c.assertTrue(player[0].getInventory().writeNbt(new NbtList()).equals(inventory[0]), "dimension player inventory survived");
+        }));
+        steps.add(photograph(c, world, kind, edge, baseline, 1));
+        steps.add(once(() -> move[0] = engine(world).request(world, -1, 0, 0)));
+        steps.add(waitRebase(world, move, kind + "-negative"));
+        steps.add(once(() -> c.assertTrue(move[0].join().ok() && state(world).equals(before[0]), "dimension frame returned exactly")));
+        steps.add(photograph(c, world, kind, edge, baseline, 2));
+        steps.add(once(() -> {
+            c.assertTrue(player[0].getX() == -100000.5 && player[0].getInventory().writeNbt(new NbtList()).equals(inventory[0]), "dimension player and inventory returned exactly");
+            disconnect(world.getServer(), player[0]);
+            restoreDistances.run();
+            dev.kyoki.unbound.Unbound.LOGGER.info("P5.6 {} {}x{} occupied rebase checksum and shifted views matched", kind, edge, edge);
+        }));
+        return steps.stream().<Step>map(step -> () -> {
+            try { return step.run(); }
+            catch (Exception | Error problem) {
+                try { restoreDistances.run(); } catch (RuntimeException restore) { problem.addSuppressed(restore); }
+                throw problem;
+            }
+        }).toList();
+    }
+
+    private static Step waitRebase(ServerWorld world, CompletableFuture<RebaseEngine.Result>[] move, String name) {
+        int[] ticks = {0};
+        return () -> {
+            DimensionTicketProbe.pumpNativeTick(world, () -> move[0].isDone());
+            if (move[0].isDone()) return true;
+            int tick = ++ticks[0];
+            if (tick == 100 || tick == 1100) DimensionTicketProbe.capture(world, name + "-tick" + tick);
+            return false;
+        };
+    }
+
+    private static void plant(ServerWorld world, UUID sentinel) {
+        int block = BASE * 16;
+        BlockPos chest = new BlockPos(block + 3, STAND_Y, block + 3), bed = new BlockPos(block + 8, STAND_Y, block + 8);
+        world.getChunk(BASE, BASE);
+        for (int x = 1; x < 12; x++) for (int z = 1; z < 12; z++) world.setBlockState(new BlockPos(block + x, STAND_Y - 1, block + z), Blocks.STONE.getDefaultState());
+        world.setBlockState(chest, Blocks.CHEST.getDefaultState());
+        ((ChestBlockEntity)world.getBlockEntity(chest)).setStack(0, new ItemStack(Items.NETHERITE_INGOT, 7));
+        world.setBlockState(bed.west(), Blocks.RED_BED.getDefaultState().with(BedBlock.FACING, Direction.EAST).with(BedBlock.PART, BedPart.FOOT));
+        world.setBlockState(bed, Blocks.RED_BED.getDefaultState().with(BedBlock.FACING, Direction.EAST).with(BedBlock.PART, BedPart.HEAD));
+        world.getPointOfInterestStorage().add(bed, world.getRegistryManager().getWrapperOrThrow(RegistryKeys.POINT_OF_INTEREST_TYPE).getOrThrow(PointOfInterestTypes.HOME));
+        var entity = EntityType.ARMOR_STAND.create(world);
+        if (entity == null) throw new IllegalStateException("native armor stand could not be created");
+        entity.setUuid(sentinel); entity.setNoGravity(true); entity.setInvulnerable(true);
+        entity.refreshPositionAndAngles(block + 6.5, STAND_Y, block + 6.5, 0, 0);
+        world.spawnEntity(entity);
+        world.scheduleBlockTick(chest, Blocks.CHEST, 1000000);
+        world.scheduleFluidTick(chest.up(), Fluids.WATER, 1000000);
+    }
+
+    private static Step photograph(TestContext c, ServerWorld world, String kind, int edge, Snapshot[] baseline, int pass) {
+        int[] at = {0};
+        return () -> {
+            if (at[0] == baseline.length) return true;
+            int x = BASE + at[0] % edge - (pass == 1 ? FrameConstants.SECTOR_CHUNKS : 0), z = BASE + at[0] / edge;
+            WorldChunk chunk = world.getChunk(x, z);
+            chunk.runPostProcessing();
+            world.disableTickSchedulers(chunk);
+            if (!GenerationGameTest.entitiesReady(world, x, z)) return false;
+            Snapshot snapshot = Snapshot.take(world, x, z, 1);
+            if (at[0] == 0) {
+                BlockPos chest = new BlockPos(x * 16 + 3, STAND_Y, z * 16 + 3);
+                c.assertTrue(chunk.getBlockTickScheduler().isQueued(chest, Blocks.CHEST), kind + " scheduled block work survived pass " + pass);
+                c.assertTrue(chunk.getFluidTickScheduler().isQueued(chest.up(), Fluids.WATER), kind + " scheduled fluid work survived pass " + pass);
+                c.assertTrue(snapshot.blockEntities.size() > 0 && snapshot.entities.size() > 0 && snapshot.pois.size() > 0,
+                        kind + " checksum includes real block entities, a stable UUID entity and POIs");
+            }
+            if (pass == 0) baseline[at[0]] = snapshot;
+            else {
+                List<String> differences = baseline[at[0]].diff(snapshot);
+                differences.addAll(baseline[at[0]].shiftDiff(snapshot, pass == 1 ? -FrameConstants.SECTOR_BLOCKS : 0, 0, 0));
+                if (!differences.isEmpty()) {
+                    Path evidence = Path.of("dimension-checksum-diffs", kind, "pass-" + pass + "-cell-" + at[0]);
+                    Files.createDirectories(evidence);
+                    baseline[at[0]].write(evidence.resolve("before.snapshot"));
+                    snapshot.write(evidence.resolve("after.snapshot"));
+                    Files.writeString(evidence.resolve("frame-current.json"), state(world).toJson());
+                    Files.write(evidence.resolve("differences.txt"), differences);
+                }
+                c.assertTrue(differences.isEmpty(), kind + " area cell " + at[0] + " pass " + pass + ": " + differences);
+            }
+            at[0]++;
+            if (at[0] % 256 == 0) dev.kyoki.unbound.Unbound.LOGGER.info("P5.6 {} checksum pass {}: {} / {} cells", kind, pass, at[0], baseline.length);
+            return false;
+        };
+    }
+
+    private static void writePersistence(TestContext c, ServerWorld world, Path marker) throws Exception {
+        JsonObject stored = new JsonObject();
+        stored.addProperty("writer", ProcessHandle.current().pid());
+        stored.addProperty("frame", state(world).toJson());
+        for (int i = 0; i < EDIT_X.length; i++) {
+            BlockPos position = new BlockPos(EDIT_X[i], STAND_Y, EDIT_Z[i]);
+            world.getChunk(position.getX() >> 4, position.getZ() >> 4);
+            world.setBlockState(position, EDIT_BLOCKS[i].getDefaultState());
+            c.assertTrue(world.getBlockState(position).isOf(EDIT_BLOCKS[i]), "far dimension edit is visible");
+        }
+        world.getServer().save(false, true, true);
+        Files.writeString(marker, new Gson().toJson(stored));
+        noVanillaRegions(c, world);
+    }
+
+    private static void verifyPersistence(TestContext c, ServerWorld world, Path marker) throws Exception {
+        c.assertTrue(Files.exists(marker), "the far-dimension write lifetime must run first");
+        JsonObject stored = new Gson().fromJson(Files.readString(marker), JsonObject.class);
+        c.assertTrue(stored.get("writer").getAsLong() != ProcessHandle.current().pid(), "far edits require an independent JVM");
+        c.assertTrue(state(world).equals(FrameState.fromJson(stored.get("frame").getAsString())), "logical far dimension frame survived restart");
+        c.assertTrue(state(world).origin().sectorX().abs().compareTo(BigInteger.valueOf(1000000)) > 0, "the saved window is actually far away logically");
+        for (int i = 0; i < EDIT_X.length; i++) {
+            BlockPos position = new BlockPos(EDIT_X[i], STAND_Y, EDIT_Z[i]);
+            world.getChunk(position.getX() >> 4, position.getZ() >> 4);
+            c.assertTrue(world.getBlockState(position).isOf(EDIT_BLOCKS[i]), "after independent restart, dimension edit " + i + " survived at " + position);
+        }
+        noVanillaRegions(c, world);
+    }
+
+    private static void noVanillaRegions(TestContext c, ServerWorld world) throws Exception {
+        Path region = RebaseEngine.dimensionDir(world.getServer(), world.getRegistryKey()).resolve("region");
+        if (!Files.isDirectory(region)) return;
+        try (var paths = Files.walk(region)) { c.assertTrue(paths.noneMatch(p -> p.toString().endsWith(".mca")), "logical dimension never writes vanilla .mca regions"); }
+    }
+}

@@ -1,0 +1,12 @@
+{
+  "type": "unbound:tall_nether",
+  "generator": {
+    "type": "unbound:logical",
+    "logical_dimension": "unbound:the_nether",
+    "settings": "minecraft:nether",
+    "biome_source": {
+      "type": "minecraft:multi_noise",
+      "preset": "minecraft:nether"
+    }
+  }
+}

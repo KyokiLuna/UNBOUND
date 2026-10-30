@@ -77,13 +77,13 @@ PHASES = {
         ("P4.8", "Far generation cost <= 1.10x near", "python3 scripts/gen_perf.py"),
     ],
     5: [
-        ("P5.1", "BigInteger /unbound tp exact", f"{C} gametest-passed bigTeleportExact"),
+        ("P5.1", "BigInteger /unbound tp exact", f"{C} gametest-passed bigTeleportExact logicalTravelRecoveryAtomic"),
         ("P5.2", "Logical HUD packet exact", f"{C} junit-passed LogicalHudPacketTest"),
-        ("P5.3", "Spawn/respawn/lodestone/map anchors at 10^12", f"{C} gametest-passed logicalAnchorsFarAway"),
-        ("P5.4", "Portal scaling exact", f"{C} junit-passed PortalScalingTest"),
+        ("P5.3", "Spawn/respawn/lodestone/map anchors at 10^12", f"{C} gametest-passed logicalAnchorsWrite logicalAnchorsFarAway"),
+        ("P5.4", "Portal scaling exact and native travel", f"{C} junit-passed PortalScalingTest && {C} gametest-passed logicalPortalTravel logicalEndFightLifecycle logicalEndGateways entityTransitWrite entityTransitVerify"),
         ("P5.5", "Void policy", f"{C} gametest-passed voidPolicy"),
         ("P5.6", "All three dimensions meet earlier baselines", f"{C} gametest-passed allDimensionsBaseline"),
-        ("P5.7", "Simulation catch-up after reload", f"{C} gametest-passed catchUpAfterReload"),
+        ("P5.7", "Simulation catch-up after reload", f"{C} gametest-passed furnaceCatchUpMatchesNative cropCatchUpMatchesNativeDistribution catchUpAfterReload"),
         ("P5.H", "Human gate", f"{C} human-gate 5"),
     ],
     6: [

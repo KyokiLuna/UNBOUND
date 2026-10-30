@@ -228,7 +228,7 @@ public class GenerationGameTest implements FabricGameTest {
         return GeneratedEntitySnapshot.ready(world, x, z);
     }
 
-    private static void compareEntities(TestContext c, List<String> a, List<String> b, String at) {
+    static void compareEntities(TestContext c, List<String> a, List<String> b, String at) {
         if (!a.equals(b)) {
             try {
                 var dir = java.nio.file.Path.of("generation-diffs", Integer.toUnsignedString(at.hashCode()));

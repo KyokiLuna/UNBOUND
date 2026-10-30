@@ -131,13 +131,13 @@ logical positions across borders, preserving natural cliffs (`D21`); vertical be
 
 | ID | Check | How / threshold |
 |---|---|---|
-| P5.1 | `/unbound tp <x> <y> <z>` accepts BigIntegers (to 10^100); player arrives at exactly that logical position | `gametest-passed bigTeleportExact` |
+| P5.1 | `/unbound tp <x> <y> <z>` accepts BigIntegers (to 10^100); player arrives at exactly that logical position; interrupted travel retains durable recovery | `gametest-passed bigTeleportExact logicalTravelRecoveryAtomic` |
 | P5.2 | Logical position reaches the client HUD/F3 exactly (packet round trip, no `double`) | `junit-passed LogicalHudPacketTest` |
-| P5.3 | Spawn, respawn, beds, lodestones, compasses and maps store/resolve logical positions at 10^12 | `gametest-passed logicalAnchorsFarAway` |
-| P5.4 | Portal scaling exact: Nether ↔ Overworld ×8/÷8 on BigIntegers round-trips for 100,000 random positions | `junit-passed PortalScalingTest` |
+| P5.3 | Spawn, respawn, beds, lodestones, compasses and maps store/resolve logical positions at 10^12 | `gametest-passed logicalAnchorsWrite logicalAnchorsFarAway` |
+| P5.4 | Portal scaling exact: Nether ↔ Overworld ×8/÷8 on BigIntegers round-trips for 100,000 random positions; native portals, dragon arena, gateways and generic entity transit work | `junit-passed PortalScalingTest` + `gametest-passed logicalPortalTravel logicalEndFightLifecycle logicalEndGateways entityTransitWrite entityTransitVerify` |
 | P5.5 | Void policy: vanilla void kill disabled in UNBOUND dimensions; unstick works mid-fall; recall prompt offered after the configured fall time | `gametest-passed voidPolicy` |
 | P5.6 | Nether and End each pass the equivalents of P3.2, P4.1 and P2.6 | `gametest-passed allDimensionsBaseline` |
-| P5.7 | Simulation catch-up on load: crops/furnaces/timers advance by elapsed time within tolerance after far-region unload and reload | `gametest-passed catchUpAfterReload` |
+| P5.7 | Simulation catch-up on load: crops/furnaces/timers advance by elapsed time within tolerance after far-region unload and reload; native furnace and crop oracles agree | `gametest-passed furnaceCatchUpMatchesNative cropCatchUpMatchesNativeDistribution catchUpAfterReload` |
 | P5.H | **Human gate:** Kyoki plays a survival session across dimensions at large coordinates | `checks.py human-gate 5` |
 
 ---

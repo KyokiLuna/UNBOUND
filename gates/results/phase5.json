@@ -7,105 +7,105 @@
   "TODO": 0
  },
  "human": "PENDING",
- "git_sha": "0f867d16644e26625c3cc06ec2b5c7772f803129",
+ "git_sha": "4eb135e707da15d62d028bbe3275833256e18a3c",
  "dirty": true,
- "time_utc": "2026-10-30T22:46:48+00:00",
+ "time_utc": "2026-10-30T23:42:11+00:00",
  "checks": [
   {
    "id": "M1",
    "desc": "Build green, all unit tests pass",
    "status": "PASS",
-   "log": "build/gates/phase5/run-1zp4pv6t/M1.log"
+   "log": "build/gates/phase5/run-d3m99_ke/M1.log"
   },
   {
    "id": "M2",
    "desc": "STATUS.md <= 150 lines",
    "status": "PASS",
-   "log": "build/gates/phase5/run-1zp4pv6t/M2.log"
+   "log": "build/gates/phase5/run-d3m99_ke/M2.log"
   },
   {
    "id": "M3",
    "desc": "Mixin count <= 60 (production)",
    "status": "PASS",
-   "log": "build/gates/phase5/run-1zp4pv6t/M3.log"
+   "log": "build/gates/phase5/run-d3m99_ke/M3.log"
   },
   {
    "id": "M4",
    "desc": "Production JAR has no test-mod classes",
    "status": "PASS",
-   "log": "build/gates/phase5/run-1zp4pv6t/M4.log"
+   "log": "build/gates/phase5/run-d3m99_ke/M4.log"
   },
   {
    "id": "M5",
    "desc": "No BigInteger narrowing in spatial/",
    "status": "PASS",
-   "log": "build/gates/phase5/run-1zp4pv6t/M5.log"
+   "log": "build/gates/phase5/run-d3m99_ke/M5.log"
   },
   {
    "id": "M6",
    "desc": "GATES.md and gate_defs.py agree",
    "status": "PASS",
-   "log": "build/gates/phase5/run-1zp4pv6t/M6.log"
+   "log": "build/gates/phase5/run-d3m99_ke/M6.log"
   },
   {
    "id": "M7",
    "desc": "Previous phase passed (and accepted if human-gated)",
    "status": "PASS",
-   "log": "build/gates/phase5/run-1zp4pv6t/M7.log"
+   "log": "build/gates/phase5/run-d3m99_ke/M7.log"
   },
   {
    "id": "M8",
    "desc": "No disabled/skipped tests",
    "status": "PASS",
-   "log": "build/gates/phase5/run-1zp4pv6t/M8.log"
+   "log": "build/gates/phase5/run-d3m99_ke/M8.log"
   },
   {
    "id": "P5.1",
    "desc": "Scalable exact /unbound tp",
    "status": "FAIL",
-   "log": "build/gates/phase5/run-1zp4pv6t/P5_1.log"
+   "log": "build/gates/phase5/run-d3m99_ke/P5_1.log"
   },
   {
    "id": "P5.2",
    "desc": "Logical HUD packet exact",
    "status": "PASS",
-   "log": "build/gates/phase5/run-1zp4pv6t/P5_2.log"
+   "log": "build/gates/phase5/run-d3m99_ke/P5_2.log"
   },
   {
    "id": "P5.3",
    "desc": "Spawn/respawn/lodestone/map anchors at 10^12",
    "status": "FAIL",
-   "log": "build/gates/phase5/run-1zp4pv6t/P5_3.log"
+   "log": "build/gates/phase5/run-d3m99_ke/P5_3.log"
   },
   {
    "id": "P5.4",
    "desc": "Portal scaling exact and native travel",
    "status": "FAIL",
-   "log": "build/gates/phase5/run-1zp4pv6t/P5_4.log"
+   "log": "build/gates/phase5/run-d3m99_ke/P5_4.log"
   },
   {
    "id": "P5.5",
    "desc": "Void policy",
    "status": "FAIL",
-   "log": "build/gates/phase5/run-1zp4pv6t/P5_5.log"
+   "log": "build/gates/phase5/run-d3m99_ke/P5_5.log"
   },
   {
    "id": "P5.6",
    "desc": "All three dimensions meet earlier baselines",
    "status": "FAIL",
-   "log": "build/gates/phase5/run-1zp4pv6t/P5_6.log"
+   "log": "build/gates/phase5/run-d3m99_ke/P5_6.log"
   },
   {
    "id": "P5.7",
    "desc": "Simulation catch-up after reload",
    "status": "FAIL",
-   "log": "build/gates/phase5/run-1zp4pv6t/P5_7.log"
+   "log": "build/gates/phase5/run-d3m99_ke/P5_7.log"
   },
   {
    "id": "P5.H",
    "desc": "Human gate",
    "status": "FAIL",
-   "log": "build/gates/phase5/run-1zp4pv6t/P5_H.log"
+   "log": "build/gates/phase5/run-d3m99_ke/P5_H.log"
   }
  ]
 }

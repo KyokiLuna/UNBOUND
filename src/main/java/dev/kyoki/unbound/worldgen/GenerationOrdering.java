@@ -13,7 +13,25 @@ import net.minecraft.world.tick.Tick;
 
 /** A canonical first activation order for freshly generated state, rather than physical task completion order. */
 public final class GenerationOrdering {
+    private static final ThreadLocal<Long> POST_PROCESSING_TIME = new ThreadLocal<>();
     private GenerationOrdering() { }
+
+    public static boolean inPostProcessing() { return POST_PROCESSING_TIME.get() != null; }
+
+    /** A generation callback's unactivated recipients retain native relative delays until their own activation. */
+    public static void postProcessing(long time, Runnable action) {
+        Long previous = POST_PROCESSING_TIME.get();
+        POST_PROCESSING_TIME.set(time);
+        try { action.run(); }
+        finally { if (previous == null) POST_PROCESSING_TIME.remove(); else POST_PROCESSING_TIME.set(previous); }
+    }
+
+    /** Conversion is checked before the scheduler changes its native first-wins membership set. */
+    public static <T> Tick<T> relativePostProcessingTick(OrderedTick<T> tick) {
+        Long time = POST_PROCESSING_TIME.get();
+        return time == null ? null : new Tick<>(tick.type(), tick.pos(),
+                Math.toIntExact(Math.subtractExact(tick.triggerTick(), time)), tick.priority());
+    }
 
     public static <T> List<Tick<T>> freshTicks(List<Tick<T>> pending, Function<T, String> names) {
         if (pending == null) return null;

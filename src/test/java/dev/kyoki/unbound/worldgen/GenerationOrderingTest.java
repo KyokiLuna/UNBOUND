@@ -58,6 +58,66 @@ class GenerationOrderingTest {
         assertArrayEquals(new short[]{1, 3, 9, 9}, positions.toShortArray());
     }
 
+    @Test void generationCallbackClockRestoresAcrossNestedFailures() {
+        var outer = new OrderedTick<>("water", new BlockPos(1, 60, 1), 105, TickPriority.NORMAL, 0);
+        assertNull(GenerationOrdering.relativePostProcessingTick(outer));
+        GenerationOrdering.postProcessing(100, () -> {
+            assertEquals(5, GenerationOrdering.relativePostProcessingTick(outer).delay());
+            assertThrows(IllegalStateException.class, () -> GenerationOrdering.postProcessing(500, () -> {
+                var inner = new OrderedTick<>("water", outer.pos(), 515, TickPriority.NORMAL, 0);
+                assertEquals(15, GenerationOrdering.relativePostProcessingTick(inner).delay());
+                throw new IllegalStateException("nested callback failed");
+            }));
+            assertEquals(5, GenerationOrdering.relativePostProcessingTick(outer).delay());
+        });
+        assertFalse(GenerationOrdering.inPostProcessing());
+        assertThrows(IllegalStateException.class, () -> GenerationOrdering.postProcessing(700,
+                () -> { throw new IllegalStateException("outer callback failed"); }));
+        assertNull(GenerationOrdering.relativePostProcessingTick(outer));
+    }
+
+    @Test void unactivatedNativeTicksRetainDelayThroughSaveReadAndFirstWinsDeduplication() {
+        var saved = new Tick<>("saved", new BlockPos(1, 60, 1), -7, TickPriority.NORMAL);
+        var scheduler = new ChunkTickScheduler<>(List.of(saved));
+        logical(scheduler);
+        var water = new BlockPos(2, 60, 1);
+        GenerationOrdering.postProcessing(100, () -> {
+            scheduler.scheduleTick(new OrderedTick<>("water", water, 105, TickPriority.NORMAL, 0));
+            scheduler.scheduleTick(new OrderedTick<>("water", water, 101, TickPriority.EXTREMELY_HIGH, 1));
+        });
+        NbtList nbt = scheduler.toNbt(800, value -> value);
+        assertEquals(2, scheduler.getTickCount());
+        assertTrue(scheduler.isQueued(water, "water"));
+        assertEquals(-7, nbt.getCompound(0).getInt("t"), "existing relative entries retain their exact delay");
+        assertEquals(5, nbt.getCompound(1).getInt("t"), "the native pending callback has not activated or aged");
+        assertEquals(TickPriority.NORMAL.getIndex(), nbt.getCompound(1).getInt("p"), "native first-wins membership still applies");
+
+        var restored = ChunkTickScheduler.create(nbt, name -> Optional.of(name.intern()), new ChunkPos(0, 0));
+        logical(restored);
+        GenerationOrdering.postProcessing(900, () -> restored.scheduleTick(
+                new OrderedTick<>("lava", new BlockPos(3, 60, 1), 907, TickPriority.NORMAL, 2)));
+        restored.disable(1000);
+        assertEquals(993, restored.pollNextTick().triggerTick());
+        assertEquals(1005, restored.pollNextTick().triggerTick());
+        assertEquals(1007, restored.pollNextTick().triggerTick(), "loaded immutable pending lists accept later native callbacks");
+        assertNull(restored.pollNextTick());
+    }
+
+    @Test void activatedAndOrdinaryCallbacksKeepTheirAbsoluteDeadlines() {
+        var activated = new ChunkTickScheduler<String>(List.of());
+        logical(activated); activated.disable(100);
+        var ordinary = new ChunkTickScheduler<String>(List.of());
+        logical(ordinary);
+        var tick = new OrderedTick<>("water", new BlockPos(1, 60, 1), 105, TickPriority.NORMAL, 0);
+        GenerationOrdering.postProcessing(100, () -> activated.scheduleTick(tick));
+        ordinary.scheduleTick(tick);
+        for (var scheduler : List.of(activated, ordinary)) {
+            assertEquals(-55, scheduler.toNbt(160, value -> value).getCompound(0).getInt("t"));
+            scheduler.disable(160);
+            assertEquals(105, scheduler.pollNextTick().triggerTick(), "established and out-of-scope queues must not be reset");
+        }
+    }
+
     @SuppressWarnings("unchecked")
     private static <T> LogicalTickScheduler<T> logical(ChunkTickScheduler<T> scheduler) {
         LogicalTickScheduler<T> logical = (LogicalTickScheduler<T>)(Object)scheduler;

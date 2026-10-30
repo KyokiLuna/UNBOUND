@@ -48,7 +48,7 @@ Update this file with evidence pointers, not prose. Run `python3 scripts/gate.py
 
 ## Next action
 
-Direct scale passes former51/154/252/260/269, then sample434 differs in one aged fluid deadline (t−45 vs−8), not order. Reproduce real neighboring generation callbacks into unactivated FULL recipients across residence/reload; preserve activated/gameplay deadlines. Then resume direct1,000pairs.
+Generation-owned callbacks into unactivated FULL recipients now retain native relative delays. Stable FULL33 old/new counterfactual and existing saved-pending native regressions PASS; seven scheduler units PASS. Commit/freeze and resume direct1,000pairs, then complete formal gate/benchmark.
 
 ## Phase 4 evidence
 
@@ -61,7 +61,7 @@ Direct scale passes former51/154/252/260/269, then sample434 differs in one aged
 
 | Check | Current evidence (full gate pending) |
 |---|---|
-| P4.1 | Direct scale FAIL434: one older callback deadline only; former light/order failures PASS; generation-owned relative-callback regression in progress |
+| P4.1 | Direct scale FAIL434; callback-lifecycle native old/new + seven scheduler units now PASS; ordinary/activated deadlines preserved; direct1,000pairs next |
 | P4.2 | Latest live test PASS: 0 and signed 10^6/10^9/10^12/10^30 in three independent stores; invocation has other failures |
 | P4.3 | Latest kernel and live overlaps PASS: 10,000 boundaries/628 corners; zero field/height disagreement, four server charts |
 | P4.4 | Focused PASS: 50,000 samples/population, near p=0.41927265, far p=0.81900966 |
@@ -77,3 +77,5 @@ Direct scale passes former51/154/252/260/269, then sample434 differs in one aged
 - Sparse native light allocation now has deterministic production serialization; actual gradient/geometry/two-FULL-load red/green: `build/gates/phase4-sparse-light-{red,fixed}-executed.xml`. Native values are retained; comparison bytes are not normalized.
 
 - Actual SKY boundary/empty-column fixes: `build/gates/phase4-sky-native-{red,fixed}-executed.xml`, `phase4-empty-column-sky-red-executed.xml`, `phase4-sky-clipped-guard-fixed-xml/`; no private regeneration or test-output normalization.
+
+- Callback-delay fix and stable FULL33 old/new native proof: `build/gates/phase4-pending-neighbor-ticket-{red,fixed}-executed.xml`; seven native scheduler units in `phase4-pending-neighbor-tick-unit-fixed-xml/`.

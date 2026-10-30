@@ -61,8 +61,11 @@ public abstract class GenerationOrderMixin {
         // Keep the original fresh scope as well: block entities and upgrade work run after the lists.
         boolean initial = unbound$fresh || GenerationOrdering.hasPending(positions);
         GenerationContext active = GenerationContext.current();
-        if (initial && (active == null || active.generator() != unbound$generator)) {
-            unbound$generator.capture().run(() -> ((WorldChunk)(Object)this).runPostProcessing());
+        boolean captured = active != null && active.generator() == unbound$generator;
+        if (initial && (!captured || !GenerationOrdering.inPostProcessing())) {
+            WorldChunk chunk = (WorldChunk)(Object)this;
+            GenerationContext context = captured ? active : unbound$generator.capture();
+            context.run(() -> GenerationOrdering.postProcessing(chunk.getWorld().getTime(), chunk::runPostProcessing));
             ci.cancel();
             return;
         }

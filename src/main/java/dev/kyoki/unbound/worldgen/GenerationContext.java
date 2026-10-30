@@ -15,16 +15,17 @@ public final class GenerationContext {
     private static final ThreadLocal<Boolean> CANONICAL_Y = ThreadLocal.withInitial(() -> false);
     private final LogicalChunkGenerator generator;
     private final FrameState frame;
-    private final GenerationAtlas atlas;
     private final GenerationAtlas.Context address;
-    private final SimulationOrigin terrainOrigin;
+    private final GenerationAtlas.PositionSeeds physicalSeeds;
+    private final GenerationAtlas.PositionSeeds canonicalSeeds;
 
     GenerationContext(LogicalChunkGenerator generator, FrameState frame, GenerationAtlas atlas) {
         this.generator = generator;
         this.frame = frame;
-        this.atlas = atlas;
-        this.terrainOrigin = new SimulationOrigin(new SpaceId(generator.logicalDimension().toString()), frame.origin().sectorX(), frame.origin().sectorZ());
+        var terrainOrigin = new SimulationOrigin(new SpaceId(generator.logicalDimension().toString()), frame.origin().sectorX(), frame.origin().sectorZ());
         this.address = atlas.map(terrainOrigin, frame.ySector(), 0, 0);
+        this.physicalSeeds = atlas.positionSeeds(terrainOrigin, frame.ySector());
+        this.canonicalSeeds = frame.ySector().signum() == 0 ? physicalSeeds : atlas.positionSeeds(terrainOrigin, ExactInteger.ZERO);
     }
 
     public static GenerationContext current() { return CURRENT.get(); }
@@ -47,11 +48,11 @@ public final class GenerationContext {
     }
 
     public long seed(long sourceSeed, long salt, int physicalX, int physicalY, int physicalZ) {
-        return atlas.seed(terrainOrigin, canonicalY() ? ExactInteger.ZERO : frame.ySector(), sourceSeed, salt, physicalX, physicalY, physicalZ);
+        return (canonicalY() ? canonicalSeeds : physicalSeeds).seed(sourceSeed, salt, physicalX, physicalY, physicalZ);
     }
 
     public long columnSeed(long sourceSeed, long salt, int physicalX, int physicalZ) {
-        return atlas.seed(terrainOrigin, ExactInteger.ZERO, sourceSeed, salt, physicalX, 0, physicalZ);
+        return canonicalSeeds.seed(sourceSeed, salt, physicalX, 0, physicalZ);
     }
 
     public <T> T call(Supplier<T> action) {

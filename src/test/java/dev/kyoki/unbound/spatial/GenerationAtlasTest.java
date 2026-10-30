@@ -82,6 +82,73 @@ class GenerationAtlasTest {
         assertNotEquals(first, a.seed(f1, BigInteger.ZERO, 17, 92, 123, 10, -5));
     }
 
+    @Test void capturedPositionSeedsMatchTheDirectDensePathAcrossFramesAndAllIntOffsets() {
+        var atlas = new GenerationAtlas(731, SPACE, 2);
+        BigInteger far = BigInteger.TEN.pow(100);
+        var origin = new SimulationOrigin(SPACE, far, far.negate());
+        var moved = origin.shifted(FrameConstants.SECTOR_BLOCKS, -FrameConstants.SECTOR_BLOCKS);
+        for (int slab : new int[]{-1, 0, 1}) {
+            var ySector = ExactInteger.of(slab);
+            var captured = atlas.positionSeeds(origin, ySector);
+            var translated = atlas.positionSeeds(moved, ySector.add(ExactInteger.ONE));
+            for (int offset : new int[]{Integer.MIN_VALUE, -2048, -1, 0, 1, 2031, Integer.MAX_VALUE}) {
+                assertEquals(atlas.seed(origin, ySector, Long.MIN_VALUE, Long.MAX_VALUE, offset, offset, offset),
+                        captured.seed(Long.MIN_VALUE, Long.MAX_VALUE, offset, offset, offset));
+            }
+            long expected = atlas.seed(origin, ySector, 17, -91, 123, -37, -5);
+            assertEquals(expected, captured.seed(17, -91, 123, -37, -5));
+            assertEquals(expected, translated.seed(17, -91, 123 - FrameConstants.SECTOR_BLOCKS,
+                    -37 - FrameConstants.Y_SECTOR_BLOCKS, -5 + FrameConstants.SECTOR_BLOCKS));
+            assertEquals(atlas.seed(moved, ySector.add(ExactInteger.ONE), -17, 92, -3, 7, 11),
+                    translated.seed(-17, 92, -3, 7, 11));
+        }
+        assertThrows(IllegalArgumentException.class, () -> atlas.positionSeeds(
+                SimulationOrigin.zero(new SpaceId("unbound:other")), ExactInteger.ZERO));
+    }
+
+    @Test void sparsePositionSeedCachesEvictWithoutRestrictingOffsetsOrChangingTheirSeeds() {
+        var atlas = new GenerationAtlas(19, SPACE, 2);
+        ExactInteger huge = ExactInteger.pow2(ExactInteger.of(2147483648L));
+        var origin = new SimulationOrigin(SPACE, huge, huge.negate());
+        var moved = origin.shifted(FrameConstants.SECTOR_BLOCKS, -FrameConstants.SECTOR_BLOCKS);
+        var ySector = huge.negate();
+        var captured = atlas.positionSeeds(origin, ySector);
+        var translated = atlas.positionSeeds(moved, ySector.add(ExactInteger.ONE));
+        long first = atlas.seed(origin, ySector, Long.MIN_VALUE, -91, 0, 0, 17);
+        // Every axis receives 513 distinct offsets, one more than its bounded LRU holds.
+        for (int i = 0; i < 513; i++) {
+            long sourceSeed = (i & 1) == 0 ? Long.MIN_VALUE : Long.MAX_VALUE;
+            long salt = i - 91L;
+            long expected = atlas.seed(origin, ySector, sourceSeed, salt, i, -i, i + 17);
+            assertEquals(expected, captured.seed(sourceSeed, salt, i, -i, i + 17));
+            assertEquals(expected, translated.seed(sourceSeed, salt, i - FrameConstants.SECTOR_BLOCKS,
+                    -i - FrameConstants.Y_SECTOR_BLOCKS, i + 17 + FrameConstants.SECTOR_BLOCKS));
+        }
+        assertEquals(first, captured.seed(Long.MIN_VALUE, -91, 0, 0, 17));
+        assertEquals(first, translated.seed(Long.MIN_VALUE, -91, -FrameConstants.SECTOR_BLOCKS,
+                -FrameConstants.Y_SECTOR_BLOCKS, 17 + FrameConstants.SECTOR_BLOCKS));
+        assertEquals(atlas.seed(moved, ySector.add(ExactInteger.ONE), 7, 13, -1, 1, -17),
+                translated.seed(7, 13, -1, 1, -17));
+    }
+
+    @Test void capturedPositionSeedsRetainTheDirectSymbolicIdentityAtRecursiveExponents() {
+        var atlas = new GenerationAtlas(71, SPACE, 2);
+        ExactInteger huge = ExactInteger.pow2(ExactInteger.TEN.pow(100));
+        var origin = new SimulationOrigin(SPACE, huge.add(ExactInteger.of(37)), huge.negate().add(ExactInteger.of(11)));
+        var moved = origin.shifted(FrameConstants.SECTOR_BLOCKS, -FrameConstants.SECTOR_BLOCKS);
+        for (int sign : new int[]{-1, 1}) {
+            var ySector = huge.multiply(ExactInteger.of(sign));
+            var captured = atlas.positionSeeds(origin, ySector);
+            var translated = atlas.positionSeeds(moved, ySector.add(ExactInteger.ONE));
+            for (int offset : new int[]{-37, 0, 91}) {
+                long expected = atlas.seed(origin, ySector, 83, -101, offset, -offset, 17);
+                assertEquals(expected, captured.seed(83, -101, offset, -offset, 17));
+                assertEquals(expected, translated.seed(83, -101, offset - FrameConstants.SECTOR_BLOCKS,
+                        -offset - FrameConstants.Y_SECTOR_BLOCKS, 17 + FrameConstants.SECTOR_BLOCKS));
+            }
+        }
+    }
+
     @Test void blendHasVanishingFirstAndSecondDerivativesAtBothHaloEnds() {
         var a = new GenerationAtlas(33, SPACE, 1);
         var context = a.map(SimulationOrigin.zero(SPACE), BigInteger.ZERO, 0, 10000);

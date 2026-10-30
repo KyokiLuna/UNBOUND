@@ -2,6 +2,7 @@ package dev.kyoki.unbound.spatial;
 
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
@@ -15,6 +16,7 @@ public final class GenerationAtlas {
     public static final int TILE_BLOCKS = 1 << 20;
     public static final int BLEND_HALF_WIDTH = 2048;
     private static final ExactInteger SECTOR_BLOCKS = ExactInteger.of(FrameConstants.SECTOR_BLOCKS);
+    private static final ExactInteger Y_SECTOR_BLOCKS = ExactInteger.of(FrameConstants.Y_SECTOR_BLOCKS);
     private final long worldSeed;
     private final SpaceId dimension;
     private final int version;
@@ -54,6 +56,64 @@ public final class GenerationAtlas {
                 origin.sectorX().multiply(SECTOR_BLOCKS).add(ExactInteger.of(physicalX)),
                 ySector.multiply(ExactInteger.of(FrameConstants.Y_SECTOR_BLOCKS)).add(ExactInteger.of(physicalY)),
                 origin.sectorZ().multiply(SECTOR_BLOCKS).add(ExactInteger.of(physicalZ)));
+    }
+
+    /** Capture exact bases once; each worker may reuse bounded local addresses without repeating sparse arithmetic. */
+    public PositionSeeds positionSeeds(SimulationOrigin origin, ExactInteger ySector) {
+        requireSpace(origin);
+        Objects.requireNonNull(ySector, "ySector");
+        return new PositionSeeds(origin.sectorX().multiply(SECTOR_BLOCKS), ySector.multiply(Y_SECTOR_BLOCKS),
+                origin.sectorZ().multiply(SECTOR_BLOCKS));
+    }
+
+    public PositionSeeds positionSeeds(SimulationOrigin origin, java.math.BigInteger ySector) {
+        return positionSeeds(origin, ExactInteger.of(ySector));
+    }
+
+    /**
+     * The same position-derived stream as {@link #seed(SimulationOrigin, ExactInteger, long, long, int, int, int)}.
+     * Cache capacity bounds retained work only: every primitive offset remains a valid exact address.
+     */
+    public final class PositionSeeds {
+        private final OffsetAxis x;
+        private final OffsetAxis y;
+        private final OffsetAxis z;
+
+        private PositionSeeds(ExactInteger baseX, ExactInteger baseY, ExactInteger baseZ) {
+            x = new OffsetAxis(baseX);
+            y = new OffsetAxis(baseY);
+            z = new OffsetAxis(baseZ);
+        }
+
+        public long seed(long sourceSeed, long salt, int physicalX, int physicalY, int physicalZ) {
+            return GenerationSeed.hash("unbound-position-v1", worldSeed, dimension, version,
+                    ExactInteger.of(sourceSeed), ExactInteger.of(salt), x.at(physicalX), y.at(physicalY), z.at(physicalZ));
+        }
+    }
+
+    private static final class OffsetAxis {
+        private static final int RETAINED_OFFSETS = 512;
+        private final ExactInteger base;
+        private final LinkedHashMap<Integer, ExactInteger> offsets;
+
+        private OffsetAxis(ExactInteger base) {
+            this.base = base;
+            // Ordinary coordinates keep their existing fast add without a cache lookup or lock.
+            offsets = base.isDense() ? null : new LinkedHashMap<>(RETAINED_OFFSETS, .75f, true);
+        }
+
+        private ExactInteger at(int offset) {
+            if (offsets == null) return base.add(ExactInteger.of(offset));
+            synchronized (offsets) {
+                ExactInteger address = offsets.get(offset);
+                if (address == null) {
+                    address = base.add(ExactInteger.of(offset));
+                    offsets.put(offset, address);
+                    if (offsets.size() > RETAINED_OFFSETS) offsets.remove(offsets.keySet().iterator().next());
+                }
+                return address;
+            }
+        }
     }
 
     public long tileSeed(java.math.BigInteger x,java.math.BigInteger z) { return tileSeed(ExactInteger.of(x),ExactInteger.of(z)); }

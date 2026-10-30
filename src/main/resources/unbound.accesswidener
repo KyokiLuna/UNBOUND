@@ -1,0 +1,5 @@
+accessWidener v2 named
+# Native boss-bar removal without ticking an arena after its logical chart has moved.
+accessible field net/minecraft/entity/boss/dragon/EnderDragonFight bossBar Lnet/minecraft/entity/boss/ServerBossBar;
+# Native absence cache uses physical chunk keys and must be cleared after a completed rebase.
+accessible field net/minecraft/world/storage/EntityChunkDataAccess emptyChunks Lit/unimi/dsi/fastutil/longs/LongSet;

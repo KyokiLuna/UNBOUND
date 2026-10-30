@@ -1,0 +1,225 @@
+package dev.kyoki.unbound.gameplay;
+
+import com.google.gson.Gson;
+import com.google.gson.JsonObject;
+import dev.kyoki.unbound.Unbound;
+import dev.kyoki.unbound.frame.AtomicFiles;
+import dev.kyoki.unbound.frame.FrameState;
+import dev.kyoki.unbound.frame.FaultInjector;
+import dev.kyoki.unbound.frame.RebaseEngine;
+import dev.kyoki.unbound.spatial.GameplayPosition;
+import dev.kyoki.unbound.spatial.PhysicalPosition;
+import dev.kyoki.unbound.spatial.SimulationOrigin;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.channels.FileChannel;
+import java.nio.file.StandardOpenOption;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import net.minecraft.registry.RegistryKey;
+import net.minecraft.registry.RegistryKeys;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.server.world.ServerWorld;
+import net.minecraft.nbt.NbtCompound;
+import net.minecraft.nbt.NbtIo;
+import net.minecraft.util.Identifier;
+import net.minecraft.util.WorldSavePath;
+import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.World;
+
+/** Single-player remote travel. The old working set must drain before selecting a distant window. */
+public final class TeleportService {
+    public record Result(boolean ok, String message) { }
+    private static final Set<UUID> TRAVELLING = new HashSet<>();
+    private TeleportService() { }
+
+    public static GameplayPosition position(ServerPlayerEntity player) {
+        var frame = RebaseEngine.of(player.getServer()).frameOf(player.getServerWorld());
+        if (frame == null) throw new IllegalArgumentException("This dimension is not an UNBOUND dimension.");
+        FrameState f = frame.state();
+        return GameplayPosition.capture(f.space(),f.origin().sectorX(),f.ySector(),f.origin().sectorZ(),player.getX(),player.getY(),player.getZ());
+    }
+
+    public static FrameState centeredFrame(GameplayPosition target) {
+        return new FrameState(new SimulationOrigin(target.space(),target.centeredSectorX(),target.centeredSectorZ()),target.centeredSectorY());
+    }
+
+    /** Non-player portal preparation uses the same empty-world transaction, without creating a player. */
+    public static CompletableFuture<Result> prepareWindow(ServerWorld world, GameplayPosition target) {
+        RebaseEngine engine = RebaseEngine.of(world.getServer());
+        if (engine.frameOf(world) == null || !engine.frameOf(world).space().equals(target.space())) return refused("Unavailable destination frame.");
+        FrameState current = engine.frameOf(world).state();
+        try {
+            PhysicalPosition at = target.project(current.origin().sectorX(),current.ySector(),current.origin().sectorZ());
+            if (Math.abs(at.x()) < dev.kyoki.unbound.spatial.FrameConstants.REBASE_THRESHOLD_BLOCKS
+                    && Math.abs(at.z()) < dev.kyoki.unbound.spatial.FrameConstants.REBASE_THRESHOLD_BLOCKS
+                    && Math.abs(at.y()) < dev.kyoki.unbound.spatial.FrameConstants.Y_REBASE_THRESHOLD_BLOCKS)
+                return CompletableFuture.completedFuture(new Result(true,"window ready"));
+        } catch (IllegalArgumentException outside) { }
+        return engine.requestUnoccupied(world,centeredFrame(target)).thenApply(result -> new Result(result.ok(),result.message()));
+    }
+
+    public static CompletableFuture<Result> teleport(ServerPlayerEntity player, GameplayPosition target) {
+        MinecraftServer server = player.getServer();
+        RebaseEngine engine = RebaseEngine.of(server);
+        ServerWorld world = server.getWorld(RegistryKey.of(RegistryKeys.WORLD,new Identifier(target.space().value())));
+        if (world == null || !RebaseEngine.isUnbound(world.getRegistryKey()) || engine.frameOf(world) == null)
+            return refused("The destination is not an available UNBOUND dimension.");
+        if (engine.anyBusy() || TRAVELLING.contains(player.getUuid())) return refused("A frame transition is already running.");
+        FrameState destination = centeredFrame(target);
+        PhysicalPosition at = target.project(destination.origin().sectorX(),destination.ySector(),destination.origin().sectorZ());
+        if (at.y() < world.getBottomY() + 4 || at.y() >= world.getTopY() - 4)
+            return refused("The destination dimension does not support this vertical window.");
+        FrameState old = engine.frameOf(world).state();
+        // A nearby address keeps the current working set and requires no frame transition.
+        try {
+            PhysicalPosition local = target.project(old.origin().sectorX(),old.ySector(),old.origin().sectorZ());
+            if (Math.abs(local.x()) < dev.kyoki.unbound.spatial.FrameConstants.REBASE_THRESHOLD_BLOCKS
+                    && Math.abs(local.z()) < dev.kyoki.unbound.spatial.FrameConstants.REBASE_THRESHOLD_BLOCKS
+                    && Math.abs(local.y()) < dev.kyoki.unbound.spatial.FrameConstants.Y_REBASE_THRESHOLD_BLOCKS
+                    && local.y() >= world.getBottomY()+4 && local.y() < world.getTopY()-4) {
+                try { writePending(server,player.getUuid(),target); }
+                catch (IOException e) { return refused("Could not save the travel recovery record: " + e.getMessage()); }
+                return CompletableFuture.completedFuture(arrive(player,world,local));
+            }
+        } catch (IllegalArgumentException outside) { /* A remote address needs the journal transaction below. */ }
+        if (world.getPlayers().stream().anyMatch(p -> p != player) || !world.getForcedChunks().isEmpty())
+            return refused("A remote window cannot move while another player or forced chunk occupies it.");
+        ServerWorld limbo = server.getWorld(RebaseEngine.LIMBO);
+        if (limbo == null) return refused("The transition dimension is unavailable.");
+        ServerWorld source = player.getServerWorld();
+        Vec3d before = player.getPos();
+        GameplayPosition sourceLogical = RebaseEngine.isUnbound(source.getRegistryKey()) ? position(player) : null;
+        try { writePending(server,player.getUuid(),target); }
+        catch (IOException e) { return refused("Could not save the travel recovery record: " + e.getMessage()); }
+        TRAVELLING.add(player.getUuid());
+        player.closeHandledScreen();
+        player.teleport(limbo,0.5,-63,0.5,player.getYaw(),player.getPitch());
+        player.setVelocity(Vec3d.ZERO); player.fallDistance = 0;
+        CompletableFuture<Result> done = new CompletableFuture<>();
+        engine.requestUnoccupied(world,destination).whenComplete((result,error) -> server.execute(() -> {
+            TRAVELLING.remove(player.getUuid());
+            if (error == null && result.ok()) {
+                if (server.getPlayerManager().getPlayer(player.getUuid()) == player) {
+                    done.complete(arrive(player,world,at));
+                } else {
+                    done.complete(new Result(true,"The window is ready; durable travel recovery will place the player on their next login."));
+                }
+            } else {
+                String message = error != null ? error.toString() : result.message();
+                // A post-commit recovery failure cannot reuse source physical coordinates in the newly selected chart.
+                if (!engine.frameOf(world).state().equals(old)) {
+                    done.complete(new Result(false,message + "; the destination frame is committed and durable travel recovery remains pending."));
+                } else if (server.getPlayerManager().getPlayer(player.getUuid()) == player) {
+                    try {
+                        PhysicalPosition rollback;
+                        if (sourceLogical == null) rollback = new PhysicalPosition(before.x,before.y,before.z);
+                        else {
+                            var currentSource = engine.frameOf(source).state();
+                            rollback = sourceLogical.project(currentSource.origin().sectorX(),currentSource.ySector(),currentSource.origin().sectorZ());
+                        }
+                        Result restored = arrive(player,source,rollback);
+                        done.complete(new Result(false,message + (restored.ok() ? "; returned to the exact source." : "; " + restored.message())));
+                    } catch (RuntimeException unavailable) {
+                        done.complete(new Result(false,message + "; source frame is unavailable; durable travel recovery remains pending."));
+                    }
+                } else done.complete(new Result(false,message + "; durable travel recovery remains pending for the next login."));
+            }
+        }));
+        return done;
+    }
+
+    private static void place(ServerPlayerEntity player,ServerWorld world,PhysicalPosition at) {
+        player.teleport(world,at.x(),at.y(),at.z(),player.getYaw(),player.getPitch());
+        player.setVelocity(Vec3d.ZERO); player.fallDistance = 0;
+    }
+    private static Result arrive(ServerPlayerEntity player,ServerWorld world,PhysicalPosition at) {
+        try {
+            place(player,world,at);
+            FaultInjector.boundary("travel-placed");
+            persistPlayer(player);
+            FaultInjector.boundary("travel-player-saved");
+            clearPending(player.getServer(),player.getUuid());
+            return new Result(true,"arrived");
+        } catch (IOException | RuntimeException failure) {
+            Unbound.LOGGER.error("UNBOUND: player placement/save did not complete; travel recovery remains pending for {}",player.getUuid(),failure);
+            return new Result(false,"Travel recovery remains pending: " + failure);
+        }
+    }
+
+    private static void writePending(MinecraftServer server,UUID player,GameplayPosition target) throws IOException {
+        AtomicFiles.write(pendingFile(server,player),new Gson().toJson(GameplayAddresses.encode(target)));
+    }
+
+    /** Native player save also updates the integrated host snapshot; native world save publishes that snapshot to level.dat. */
+    private static void persistPlayer(ServerPlayerEntity player) throws IOException {
+        MinecraftServer server = player.getServer();
+        server.getPlayerManager().saveAllPlayerData();
+        server.save(true,false,false);
+        Path playerFile = server.getSavePath(WorldSavePath.PLAYERDATA).resolve(player.getUuidAsString()+".dat");
+        verifySavedPosition(playerFile,positionIfLogical(player));
+        forceFile(playerFile);
+        if (server.isHost(player.getGameProfile())) {
+            Path level = server.getSavePath(WorldSavePath.ROOT).resolve("level.dat");
+            NbtCompound saved = NbtIo.readCompressed(level.toFile());
+            requirePosition(saved.getCompound("Data").getCompound("Player"),positionIfLogical(player));
+            forceFile(level);
+        }
+    }
+
+    private static GameplayPosition positionIfLogical(ServerPlayerEntity player) {
+        return RebaseEngine.isUnbound(player.getWorld().getRegistryKey()) ? position(player) : null;
+    }
+    private static void verifySavedPosition(Path path,GameplayPosition expected) throws IOException {
+        requirePosition(NbtIo.readCompressed(path.toFile()),expected);
+    }
+    private static void requirePosition(NbtCompound saved,GameplayPosition expected) throws IOException {
+        NbtCompound gameplay = saved.getCompound(GameplayAnchors.KEY);
+        if (expected != null && (!gameplay.contains("position") || !expected.equals(GameplayAnchors.decode(gameplay.getByteArray("position")))))
+            throw new IOException("Native player save does not contain the arrived logical position");
+        if (expected == null && gameplay.contains("position")) throw new IOException("Native vanilla player save retained an obsolete logical position");
+    }
+    private static void forceFile(Path path) throws IOException {
+        try (FileChannel file = FileChannel.open(path,StandardOpenOption.WRITE)) { file.force(true); }
+        try (FileChannel directory = FileChannel.open(path.toAbsolutePath().getParent(),StandardOpenOption.READ)) { directory.force(true); }
+        catch (UnsupportedOperationException unsupportedDirectoryFsync) { /* The native atomic replacement remains available on this platform. */ }
+    }
+    private static CompletableFuture<Result> refused(String message) { return CompletableFuture.completedFuture(new Result(false,message)); }
+    private static Path pendingFile(MinecraftServer server,UUID player) {
+        return server.getSavePath(WorldSavePath.ROOT).resolve("unbound-travel").resolve(player+".json");
+    }
+    public static boolean hasPending(ServerPlayerEntity player) { return Files.exists(pendingFile(player.getServer(),player.getUuid())); }
+    public static void reset() { TRAVELLING.clear(); }
+    /** Retry a parked recovery when another transition prevented its first login attempt. */
+    public static void tick(MinecraftServer server) {
+        if (server.getTicks() % 20 != 0 || RebaseEngine.of(server).anyBusy()) return;
+        for (ServerPlayerEntity player : server.getPlayerManager().getPlayerList()) {
+            if (player.getWorld().getRegistryKey().equals(RebaseEngine.LIMBO) && !TRAVELLING.contains(player.getUuid()) && hasPending(player)) recover(player);
+        }
+    }
+    private static void clearPending(MinecraftServer server,UUID player) {
+        Path file = pendingFile(server,player);
+        if (!Files.exists(file)) return;
+        try { AtomicFiles.delete(file); }
+        catch (IOException e) { Unbound.LOGGER.error("UNBOUND: could not clear completed travel for {}",player,e); }
+    }
+    /** Invoked before the generic limbo fallback, also covering integrated-host saves. */
+    public static boolean recover(ServerPlayerEntity player) {
+        Path file = pendingFile(player.getServer(),player.getUuid());
+        if (!Files.exists(file)) return false;
+        try {
+            GameplayPosition target = GameplayAddresses.decode(new Gson().fromJson(AtomicFiles.read(file),JsonObject.class));
+            teleport(player,target).thenAccept(result -> {
+                if (!result.ok()) Unbound.LOGGER.error("UNBOUND: travel recovery for {} deferred: {}",player.getName().getString(),result.message());
+            });
+            return true;
+        } catch (IOException | RuntimeException e) {
+            Unbound.LOGGER.error("UNBOUND: invalid travel recovery record for {}",player.getUuid(),e);
+            return false;
+        }
+    }
+}

@@ -1,0 +1,226 @@
+package dev.kyoki.unbound.gameplay;
+
+import dev.kyoki.unbound.Unbound;
+import dev.kyoki.unbound.frame.RebaseEngine;
+import dev.kyoki.unbound.network.LogicalHudPacket;
+import dev.kyoki.unbound.spatial.GameplayPosition;
+import java.util.HashMap;
+import java.util.ArrayList;
+import java.util.ArrayDeque;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerWorldEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.nbt.NbtCompound;
+import net.minecraft.nbt.NbtElement;
+import net.minecraft.registry.RegistryKey;
+import net.minecraft.registry.RegistryKeys;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.server.world.ServerWorld;
+import net.minecraft.text.Text;
+import net.minecraft.util.Identifier;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.Heightmap;
+import net.minecraft.world.GameMode;
+import net.minecraft.world.GameRules;
+import net.minecraft.world.PersistentState;
+import net.minecraft.world.World;
+
+/** Logical identity for player homes and world spawns; native bed/anchor validation runs after the destination frame is ready. */
+public final class GameplayAnchors {
+    public static final String KEY = "unbound_gameplay";
+    private static final Map<UUID, Data> PLAYERS = new HashMap<>();
+    private static final Map<UUID, CompletableFuture<ServerPlayerEntity>> RESPAWNS = new HashMap<>();
+    private static final ArrayDeque<Runnable> RESPAWN_STARTS = new ArrayDeque<>();
+    private static final ThreadLocal<Boolean> NATIVE_RESPAWN = ThreadLocal.withInitial(() -> false);
+    private static final ThreadLocal<Boolean> PROJECTING = ThreadLocal.withInitial(() -> false);
+    private static final RegistryKey<World> OVERWORLD = RegistryKey.of(RegistryKeys.WORLD, new Identifier("unbound", "overworld"));
+
+    public record Anchor(GameplayPosition position, float angle, boolean forced) { }
+    private static final class Data {
+        GameplayPosition login;
+        Anchor home;
+    }
+    private GameplayAnchors() { }
+
+    public static void register() {
+        ServerWorldEvents.LOAD.register((server, world) -> { if (RebaseEngine.isUnbound(world.getRegistryKey())) worldSpawn(world); });
+        ServerTickEvents.END_SERVER_TICK.register(server -> {
+            var ready = new ArrayList<>(RESPAWN_STARTS);
+            RESPAWN_STARTS.clear();
+            ready.forEach(Runnable::run);
+        });
+        ServerLifecycleEvents.SERVER_STOPPED.register(server -> { PLAYERS.clear(); RESPAWNS.clear(); RESPAWN_STARTS.clear(); });
+    }
+
+    public static GameplayPosition position(ServerWorld world, BlockPos physical) {
+        var frame = RebaseEngine.of(world.getServer()).frameOf(world).state();
+        return GameplayPosition.capture(frame.space(), frame.origin().sectorX(), frame.ySector(), frame.origin().sectorZ(), physical.getX(), physical.getY(), physical.getZ());
+    }
+
+    public static void spawnChanged(ServerPlayerEntity player, RegistryKey<World> dimension, BlockPos pos, float angle, boolean forced) {
+        if (PROJECTING.get()) return;
+        Data data = PLAYERS.computeIfAbsent(player.getUuid(), ignored -> new Data());
+        ServerWorld world = player.getServer().getWorld(dimension);
+        data.home = pos != null && world != null && RebaseEngine.isUnbound(dimension) ? new Anchor(position(world, pos), angle, forced) : null;
+    }
+
+    public static Anchor home(ServerPlayerEntity player) {
+        Data data = PLAYERS.get(player.getUuid());
+        return data == null ? null : data.home;
+    }
+
+    public static void writePlayer(ServerPlayerEntity player, NbtCompound nbt) {
+        Data data = PLAYERS.computeIfAbsent(player.getUuid(), ignored -> new Data());
+        NbtCompound stored = new NbtCompound();
+        stored.putInt("format", 1);
+        if (RebaseEngine.isUnbound(player.getWorld().getRegistryKey())) data.login = TeleportService.position(player);
+        else if (!player.getWorld().getRegistryKey().equals(RebaseEngine.LIMBO)) data.login = null;
+        if (data.login != null) stored.putByteArray("position", encode(data.login));
+        if (data.home != null) {
+            stored.putByteArray("home", encode(data.home.position()));
+            stored.putFloat("angle", data.home.angle());
+            stored.putBoolean("forced", data.home.forced());
+        }
+        nbt.put(KEY, stored);
+    }
+
+    public static void readPlayer(ServerPlayerEntity player, NbtCompound nbt) {
+        if (!nbt.contains(KEY, NbtElement.COMPOUND_TYPE)) return;
+        NbtCompound stored = nbt.getCompound(KEY);
+        if (stored.getInt("format") != 1) throw new IllegalArgumentException("Unknown UNBOUND gameplay save format");
+        Data data = new Data();
+        if (stored.contains("position", NbtElement.BYTE_ARRAY_TYPE)) data.login = decode(stored.getByteArray("position"));
+        if (stored.contains("home", NbtElement.BYTE_ARRAY_TYPE)) data.home = new Anchor(decode(stored.getByteArray("home")), stored.getFloat("angle"), stored.getBoolean("forced"));
+        PLAYERS.put(player.getUuid(), data);
+    }
+
+    /** Called after travel-journal recovery; callers give durable in-flight travel priority over the older player save. */
+    public static CompletableFuture<TeleportService.Result> restoreLogin(ServerPlayerEntity player) {
+        Data data = PLAYERS.get(player.getUuid());
+        if (data == null || data.login == null) return CompletableFuture.completedFuture(new TeleportService.Result(true, "no logical login address"));
+        GameplayPosition destination = data.login;
+        data.login = null;
+        return TeleportService.teleport(player, destination);
+    }
+
+    public static Anchor worldSpawn(ServerWorld world) {
+        if (!RebaseEngine.isUnbound(world.getRegistryKey())) return null;
+        var state = world.getPersistentStateManager().getOrCreate(SpawnState::read, () -> new SpawnState(new Anchor(position(world, world.getSpawnPos()), world.getSpawnAngle(), true)), "unbound_spawn");
+        return state.anchor;
+    }
+
+    /** End return uses native observational bed/anchor validation and a safe native offset, without consuming a charge. */
+    public static CompletableFuture<TeleportService.Result> returnFromEnd(ServerPlayerEntity player, Anchor anchor) {
+        return returnFromEnd(player, anchor, false);
+    }
+
+    private static CompletableFuture<TeleportService.Result> returnFromEnd(ServerPlayerEntity player, Anchor anchor, boolean global) {
+        return TeleportService.teleport(player, anchor.position()).thenCompose(result -> {
+            if (!result.ok()) return CompletableFuture.completedFuture(result);
+            ServerWorld world = player.getServerWorld();
+            var nativePosition = PlayerEntity.findRespawnPosition(world, player.getBlockPos(), anchor.angle(), global || anchor.forced(), true);
+            if (nativePosition.isEmpty() && !global) {
+                ServerWorld fallback = player.getServer().getWorld(OVERWORLD);
+                if (fallback == null) fallback = world;
+                return returnFromEnd(player, worldSpawn(fallback), true);
+            }
+            Vec3d position = nativePosition.orElseGet(() -> {
+                BlockPos top = world.getTopPosition(Heightmap.Type.MOTION_BLOCKING_NO_LEAVES, player.getBlockPos());
+                return top.getY() > world.getBottomY() ? Vec3d.ofBottomCenter(top) : player.getPos();
+            });
+            var frame = RebaseEngine.of(world.getServer()).frameOf(world).state();
+            var exact = GameplayPosition.capture(frame.space(), frame.origin().sectorX(), frame.ySector(), frame.origin().sectorZ(), position.x, position.y, position.z);
+            return TeleportService.teleport(player, exact);
+        });
+    }
+
+    public static void worldSpawnChanged(ServerWorld world, BlockPos pos, float angle) {
+        if (!RebaseEngine.isUnbound(world.getRegistryKey()) || RebaseEngine.of(world.getServer()).frameOf(world) == null) return;
+        var state = world.getPersistentStateManager().getOrCreate(SpawnState::read, () -> new SpawnState(new Anchor(position(world, pos), angle, true)), "unbound_spawn");
+        state.anchor = new Anchor(position(world, pos), angle, true);
+        state.markDirty();
+    }
+
+    public static boolean deferRespawn(ServerPlayerEntity player, boolean alive) {
+        if (NATIVE_RESPAWN.get() || alive) return false;
+        if (home(player) == null && !RebaseEngine.isUnbound(player.getWorld().getRegistryKey())) return false;
+        respawn(player, alive);
+        return true;
+    }
+
+    public static CompletableFuture<ServerPlayerEntity> respawn(ServerPlayerEntity player, boolean alive) {
+        CompletableFuture<ServerPlayerEntity> pending = RESPAWNS.get(player.getUuid());
+        if (pending != null) return pending;
+        var done = new CompletableFuture<ServerPlayerEntity>();
+        RESPAWNS.put(player.getUuid(), done);
+        Anchor home = home(player);
+        ServerWorld defaultWorld = player.getServer().getWorld(OVERWORLD);
+        if (defaultWorld == null) defaultWorld = player.getServerWorld();
+        Anchor fallback = worldSpawn(defaultWorld);
+        Anchor chosen = home == null ? fallback : home;
+        if (chosen == null) { RESPAWNS.remove(player.getUuid()); done.completeExceptionally(new IllegalStateException("No logical respawn destination")); return done; }
+        // Even a nearby preflight must finish after the caller assigns the native return value to its handler.
+        RESPAWN_STARTS.add(() -> prepareRespawn(player, alive, chosen, home == null, fallback, done));
+        return done;
+    }
+
+    private static void prepareRespawn(ServerPlayerEntity player, boolean alive, Anchor chosen, boolean global, Anchor fallback,
+                                       CompletableFuture<ServerPlayerEntity> done) {
+        TeleportService.teleport(player, chosen.position()).whenComplete((result, failure) -> player.getServer().execute(() -> {
+            if (failure != null || !result.ok()) {
+                RESPAWNS.remove(player.getUuid());
+                String message = failure != null ? failure.toString() : result.message();
+                player.sendMessage(Text.literal("Respawn could not prepare its logical destination: " + message));
+                done.completeExceptionally(failure != null ? failure : new IllegalStateException(message));
+                return;
+            }
+            ServerWorld world = player.getServerWorld();
+            BlockPos pos = player.getBlockPos();
+            // The preflight is observational: native respawn alone consumes an anchor charge.
+            if (!global && PlayerEntity.findRespawnPosition(world, pos, chosen.angle(), chosen.forced(), true).isEmpty() && fallback != null) {
+                player.sendMessage(Text.translatable("block.minecraft.spawn.not_valid"));
+                player.setSpawnPoint(World.OVERWORLD, null, 0, false, false);
+                prepareRespawn(player, alive, fallback, true, null, done);
+                return;
+            }
+            try {
+                PROJECTING.set(true);
+                player.setSpawnPoint(world.getRegistryKey(), pos, chosen.angle(), global || chosen.forced(), false);
+                NATIVE_RESPAWN.set(true);
+                ServerPlayerEntity replacement = player.getServer().getPlayerManager().respawnPlayer(player, alive);
+                replacement.networkHandler.player = replacement;
+                if (global) replacement.setSpawnPoint(World.OVERWORLD, null, 0, false, false);
+                if (player.getServer().isHardcore()) {
+                    replacement.changeGameMode(GameMode.SPECTATOR);
+                    replacement.getWorld().getGameRules().get(GameRules.SPECTATORS_GENERATE_CHUNKS).set(false, player.getServer());
+                }
+                RESPAWNS.remove(player.getUuid());
+                done.complete(replacement);
+            } catch (Throwable error) {
+                RESPAWNS.remove(player.getUuid());
+                done.completeExceptionally(error);
+                Unbound.LOGGER.error("UNBOUND logical respawn failed", error);
+            } finally { NATIVE_RESPAWN.remove(); PROJECTING.remove(); }
+        }));
+    }
+
+    public static byte[] encode(GameplayPosition position) { return new LogicalHudPacket(position).encode(); }
+    public static GameplayPosition decode(byte[] bytes) { return LogicalHudPacket.decode(bytes).position(); }
+
+    private static final class SpawnState extends PersistentState {
+        Anchor anchor;
+        SpawnState(Anchor anchor) { this.anchor = anchor; markDirty(); }
+        static SpawnState read(NbtCompound nbt) { return new SpawnState(new Anchor(decode(nbt.getByteArray("position")), nbt.getFloat("angle"), true)); }
+        @Override public NbtCompound writeNbt(NbtCompound nbt) {
+            nbt.putByteArray("position", encode(anchor.position()));
+            nbt.putFloat("angle", anchor.angle());
+            return nbt;
+        }
+    }
+}

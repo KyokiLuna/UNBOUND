@@ -1,0 +1,32 @@
+package dev.kyoki.unbound.gameplay;
+
+import dev.kyoki.unbound.frame.RebaseEngine;
+import net.minecraft.item.map.MapState;
+import net.minecraft.server.world.ServerWorld;
+import net.minecraft.util.math.BlockPos;
+
+/** Native maps retain their fixed logical chart; vanilla samples only the currently addressable local slice. */
+public final class LogicalMaps {
+    private LogicalMaps() { }
+
+    public static void created(ServerWorld owner, MapState map) {
+        ServerWorld world = owner.getServer().getWorld(map.dimension);
+        if (world == null || !RebaseEngine.isUnbound(world.getRegistryKey())) return;
+        LogicalMap logical = (LogicalMap)map;
+        if (logical.unbound$center() == null) logical.unbound$center(GameplayAnchors.position(world, new BlockPos(map.centerX, 0, map.centerZ)));
+    }
+
+    public static MapState project(ServerWorld world, MapState map) {
+        if (map == null || !RebaseEngine.isUnbound(map.dimension)) return map;
+        LogicalMap logical = (LogicalMap)map;
+        if (logical.unbound$center() == null) created(world, map);
+        ServerWorld chartWorld = world.getServer().getWorld(map.dimension);
+        if (chartWorld == null || logical.unbound$center() == null) return map;
+        var frame = RebaseEngine.of(world.getServer()).frameOf(chartWorld).state();
+        try {
+            var center = logical.unbound$center().project(frame.origin().sectorX(), frame.ySector(), frame.origin().sectorZ());
+            logical.unbound$project((int)center.x(), (int)center.z(), true);
+        } catch (IllegalArgumentException outOfFrame) { logical.unbound$project(map.centerX, map.centerZ, false); }
+        return map;
+    }
+}

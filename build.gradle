@@ -7,10 +7,15 @@ group = project.maven_group
 base { archivesName = project.archives_base_name }
 
 repositories { mavenCentral() }
+def reviewRunDir = project.findProperty('unboundReviewDir') ?: "build/review-client-${new Date().format('yyyyMMdd-HHmmss')}"
 
 sourceSets {
     // Test-only mod. It must never appear in the production JAR (checked by scripts/checks.py jar-clean).
     gametest {
+        compileClasspath += sourceSets.main.compileClasspath + sourceSets.main.output
+        runtimeClasspath += sourceSets.main.runtimeClasspath + sourceSets.main.output
+    }
+    review {
         compileClasspath += sourceSets.main.compileClasspath + sourceSets.main.output
         runtimeClasspath += sourceSets.main.runtimeClasspath + sourceSets.main.output
     }
@@ -28,9 +33,11 @@ dependencies {
 }
 
 loom {
+    accessWidenerPath = file('src/main/resources/unbound.accesswidener')
     mods {
         unbound { sourceSet sourceSets.main }
         unbound_test { sourceSet sourceSets.gametest }
+        unbound_review { sourceSet sourceSets.review }
     }
     runs {
         gametest {
@@ -44,6 +51,13 @@ loom {
             vmArg "-Dunbound.test.only=${project.findProperty('unboundOnly') ?: ''}"
             vmArg "-Dfabric-api.gametest.report-file=${layout.buildDirectory.get().asFile}/gametest/junit.xml"
             runDir 'build/gametest'
+        }
+        reviewClient {
+            inherit client
+            name 'UNBOUND Phase 5 review'
+            source sourceSets.review
+            vmArg '-Xmx6g'
+            runDir reviewRunDir
         }
     }
 }
@@ -88,5 +102,14 @@ tasks.matching { it.name == 'runGametest' }.configureEach {
         def dir = file('build/gametest')
         dir.mkdirs()
         new File(dir, 'eula.txt').text = 'eula=true\n'
+    }
+}
+
+tasks.matching { it.name == 'runReviewClient' }.configureEach {
+    doFirst {
+        def dir = file(reviewRunDir)
+        dir.mkdirs()
+        def options = new File(dir, 'options.txt')
+        if (!options.exists()) options.text = 'renderDistance:2\nsimulationDistance:2\nguiScale:2\nfullscreen:false\npauseOnLostFocus:true\nonboardAccessibility:false\n'
     }
 }

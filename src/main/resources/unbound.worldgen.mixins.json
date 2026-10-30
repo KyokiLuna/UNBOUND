@@ -32,6 +32,7 @@
     "DualNoiseStateProviderMixin",
     "TreeOrderMixin",
     "VegetationOrderMixin",
+    "DecoratorRandomMixin",
     "GenerationTickSchedulerMixin",
     "GenerationOrderMixin",
     "EntityGenerationMixin",

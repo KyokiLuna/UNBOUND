@@ -56,8 +56,15 @@ public final class FeatureIsolation {
         var registries = net.minecraft.structure.StructureContext.from(world);
         Map<net.minecraft.world.gen.structure.Structure, net.minecraft.structure.StructureStart> projected = new HashMap<>();
         int dy = Math.negateExact(context.yOffset());
-        header.getStructureStarts().forEach((structure, start) -> projected.put(structure,
-                GenerationStructureClone.copy(start, registries, source.context(), 0, dy, 0)));
+        header.getStructureStarts().forEach((structure, start) -> {
+            var copy = GenerationStructureClone.copy(start, registries, source.context(), 0, dy, 0);
+            var existing = target.getStructureStart(structure);
+            if (copy.hasChildren() && existing != null && existing.hasChildren()
+                    && existing.getStructure() == structure && existing.getPos().equals(copy.getPos()))
+                copy = new net.minecraft.structure.StructureStart(structure, copy.getPos(), existing.getReferences(),
+                        new net.minecraft.structure.StructurePiecesList(copy.getChildren()));
+            projected.put(structure, copy);
+        });
         target.setStructureStarts(projected);
     }
 

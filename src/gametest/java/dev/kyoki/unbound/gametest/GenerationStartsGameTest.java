@@ -71,6 +71,24 @@ public final class GenerationStartsGameTest implements FabricGameTest {
                         "STARTS lookup must not populate target entity or scheduled state");
             }));
         }
+        // Only after every slab has proved a pure STARTS lookup, let native locate's reference mutation precede FULL.
+        steps.add(once(() -> {
+            ChunkPos pos = new ChunkPos(selected[0].x(), selected[0].z());
+            var structure = zero.getRegistryManager().get(RegistryKeys.STRUCTURE).get(STRUCTURE);
+            var chunk = zero.getChunk(pos.x, pos.z, ChunkStatus.STRUCTURE_STARTS);
+            var start = zero.getStructureAccessor().getStructureStart(ChunkSectionPos.from(chunk), structure, chunk);
+            int references = start.getReferences();
+            zero.getStructureAccessor().incrementReferences(start);
+            c.assertTrue(start.getReferences() == references + 1, "native locate must increment the real STARTS reference counter");
+            var generator = (LogicalChunkGenerator)zero.getChunkManager().getChunkGenerator();
+            generator.setStructureStarts(zero.getRegistryManager(), zero.getChunkManager().getStructurePlacementCalculator(),
+                    zero.getStructureAccessor(), chunk, zero.getStructureTemplateManager());
+            c.assertTrue(chunk.getStructureStart(structure).getReferences() == references + 1,
+                    "re-entering projected header publication must retain native locate's reference increment");
+            var full = zero.getChunk(pos.x, pos.z);
+            c.assertTrue(full.getStatus() == ChunkStatus.FULL && full.getStructureStart(structure).getReferences() == references + 1,
+                    "canonical FEATURES projection must preserve the STARTS-stage reference counter through FULL");
+        }));
         run(c, steps);
     }
 }

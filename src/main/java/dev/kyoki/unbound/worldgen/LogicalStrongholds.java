@@ -4,9 +4,11 @@ import com.mojang.datafixers.util.Pair;
 import dev.kyoki.unbound.frame.FrameState;
 import dev.kyoki.unbound.spatial.ExactInteger;
 import dev.kyoki.unbound.spatial.GenerationChunkGeometry;
+import dev.kyoki.unbound.spatial.GenerationChunkPosition;
 import dev.kyoki.unbound.spatial.LogicalChunkKey;
 import dev.kyoki.unbound.spatial.LogicalStrongholdRings;
 import dev.kyoki.unbound.spatial.PhysicalChunkPosition;
+import dev.kyoki.unbound.spatial.SimulationOrigin;
 import dev.kyoki.unbound.spatial.SpaceId;
 import dev.kyoki.unbound.spatial.Stratum;
 import java.math.BigInteger;
@@ -48,6 +50,11 @@ public final class LogicalStrongholds {
     private final ConcurrentHashMap<VanillaCandidate, LogicalChunkKey> adjusted = new ConcurrentHashMap<>();
     private static final int OUTER_ADJUSTMENT_CACHE_SIZE = 256;
     private final LinkedHashMap<LogicalChunkKey, LogicalChunkKey> adjustedOuter = new LinkedHashMap<>(16, .75f, true);
+    private static final int START_WINDOW_CHUNKS = 64;
+    private static final int START_WINDOW_CACHE_SIZE = 256;
+    private final LinkedHashMap<StartWindow, Set<GenerationChunkPosition>> startWindows = new LinkedHashMap<>(16, .75f, true);
+
+    private record StartWindow(SimulationOrigin origin, int x, int z) { }
 
     private LogicalStrongholds(GenerationContext context, ConcentricRingsStructurePlacement placement) {
         this.space = new SpaceId(context.generator().logicalDimension().toString());
@@ -94,9 +101,28 @@ public final class LogicalStrongholds {
     public record VanillaCandidate(ChunkPos chunk, long biomeSeed) { }
 
     public static boolean isStartChunk(GenerationContext context, ConcentricRingsStructurePlacement placement, int physicalChunkX, int physicalChunkZ) {
+        var position = GenerationChunkPosition.query(physicalChunkX, physicalChunkZ);
         var adapter = of(context, placement);
-        LogicalChunkKey center = adapter.logical(context, physicalChunkX, physicalChunkZ);
-        return adapter.query(context, placement, center, 0).contains(center);
+        var window = new StartWindow(context.frame().origin(), Math.floorDiv(physicalChunkX, START_WINDOW_CHUNKS), Math.floorDiv(physicalChunkZ, START_WINDOW_CHUNKS));
+        synchronized (adapter.startWindows) {
+            Set<GenerationChunkPosition> starts = adapter.startWindows.get(window);
+            if (starts == null) {
+                int x = Math.addExact(Math.multiplyExact(window.x(), START_WINDOW_CHUNKS), START_WINDOW_CHUNKS / 2);
+                int z = Math.addExact(Math.multiplyExact(window.z(), START_WINDOW_CHUNKS), START_WINDOW_CHUNKS / 2);
+                // Storage aliases share canonical generation geometry. The candidate envelope admits
+                // a tile center just beyond a valid edge query without relaxing the original point.
+                var origin = new SimulationOrigin(adapter.space, window.origin().sectorX(), window.origin().sectorZ());
+                var center = new GenerationChunkPosition(x, z).logical(origin);
+                var selected = new LinkedHashSet<GenerationChunkPosition>();
+                for (var candidate : adapter.query(context, placement, center, START_WINDOW_CHUNKS / 2))
+                    selected.add(GenerationChunkPosition.project(origin, candidate));
+                starts = Set.copyOf(selected);
+                adapter.startWindows.put(window, starts);
+                if (adapter.startWindows.size() > START_WINDOW_CACHE_SIZE)
+                    adapter.startWindows.remove(adapter.startWindows.keySet().iterator().next());
+            }
+            return starts.contains(position);
+        }
     }
 
     /** A bounded logical query, projected only after candidates have been selected; no entire logical ring is materialized. */

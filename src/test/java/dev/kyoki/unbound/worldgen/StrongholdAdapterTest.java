@@ -11,9 +11,11 @@ import dev.kyoki.unbound.frame.FrameState;
 import dev.kyoki.unbound.spatial.FrameConstants;
 import dev.kyoki.unbound.spatial.ExactInteger;
 import dev.kyoki.unbound.spatial.GenerationChunkGeometry;
+import dev.kyoki.unbound.spatial.GenerationChunkPosition;
 import dev.kyoki.unbound.spatial.GridMath;
 import dev.kyoki.unbound.spatial.LogicalChunkKey;
 import dev.kyoki.unbound.spatial.LogicalStrongholdRings;
+import dev.kyoki.unbound.spatial.PhysicalChunkPosition;
 import dev.kyoki.unbound.spatial.SimulationOrigin;
 import dev.kyoki.unbound.spatial.SpaceId;
 import net.minecraft.registry.RegistryKeys;
@@ -86,6 +88,27 @@ class StrongholdAdapterTest {
         assertEquals(samples, f.biomes().samples.get(), "repeated local placement must reuse the bounded adjustment cache");
     }
 
+    @Test void cachedStartWindowsMatchPointQueriesAcrossSignedBoundariesAndFrames() {
+        Fixture f = fixture(BigInteger.valueOf(37));
+        var target = GenerationChunkGeometry.physical(f.context().frame().origin(), SPACE, f.preferred());
+        var raw = GenerationChunkGeometry.physical(f.context().frame().origin(), SPACE, f.raw());
+        var moved = f.context().generator().context(f.context().frame().moved(BigInteger.ONE, BigInteger.ONE.negate(), BigInteger.ONE));
+        for (int[] point : new int[][]{{target.x(), target.z()}, {raw.x(), raw.z()}, {-65, -65}, {-64, -64}, {-63, -63},
+                {-1, -1}, {0, 0}, {1, 1}, {63, 63}, {64, 64}, {65, 65}}) {
+            boolean expected = LogicalStrongholds.candidates(f.context(), f.placement(), point[0], point[1], 0).contains(new ChunkPos(point[0], point[1]));
+            assertEquals(expected, LogicalStrongholds.isStartChunk(f.context(), f.placement(), point[0], point[1]));
+            int x = point[0] - FrameConstants.SECTOR_CHUNKS, z = point[1] + FrameConstants.SECTOR_CHUNKS;
+            assertEquals(expected, LogicalStrongholds.candidates(moved, f.placement(), x, z, 0).contains(new ChunkPos(x, z)));
+            assertEquals(expected, LogicalStrongholds.isStartChunk(moved, f.placement(), x, z));
+        }
+        var origin = f.context().frame().origin();
+        var alias = f.context().generator().context(new FrameState(new SimulationOrigin(new SpaceId("unbound:teststorage"), origin.sectorX(), origin.sectorZ()), BigInteger.ZERO));
+        assertTrue(LogicalStrongholds.isStartChunk(alias, f.placement(), target.x(), target.z()), "storage aliases retain canonical generation geometry");
+        int limit = PhysicalChunkPosition.LIMIT + GenerationChunkPosition.QUERY_HALO_CHUNKS;
+        assertThrows(IllegalArgumentException.class, () -> LogicalStrongholds.isStartChunk(f.context(), f.placement(), limit, 0));
+        assertThrows(IllegalArgumentException.class, () -> LogicalStrongholds.isStartChunk(f.context(), f.placement(), -limit - 1, 0));
+    }
+
     @Test void nativeShouldGenerateDispatchesLogicalRingsAtAnEnormousFrame() {
         Fixture f = fixture(BigInteger.TEN.pow(100));
         var preferred = GenerationChunkGeometry.physical(f.context().frame().origin(), SPACE, f.preferred());
@@ -141,6 +164,10 @@ class StrongholdAdapterTest {
         assertEquals(List.of(new ChunkPos(a.x(),a.z())),LogicalStrongholds.candidates(first.context(),first.placement(),a.x(),a.z(),0));
         assertEquals(List.of(new ChunkPos(b.x(),b.z())),LogicalStrongholds.candidates(translated,independent.placement(),b.x(),b.z(),0));
         assertTrue(translated.call(()->independent.placement().shouldGenerate(null,b.x(),b.z())));
+        var raw=GenerationChunkGeometry.physical(first.context().frame().origin(),SPACE,first.raw());
+        assertEquals(LogicalStrongholds.candidates(first.context(),first.placement(),raw.x(),raw.z(),0).contains(new ChunkPos(raw.x(),raw.z())),
+                LogicalStrongholds.isStartChunk(first.context(),first.placement(),raw.x(),raw.z()));
+        assertFalse(LogicalStrongholds.isStartChunk(first.context(),first.placement(),raw.x(),raw.z()),"the moved symbolic candidate does not leave a second start");
         assertEquals(57*57,first.biomes().samples.get());assertEquals(57*57,independent.biomes().samples.get());
     }
 

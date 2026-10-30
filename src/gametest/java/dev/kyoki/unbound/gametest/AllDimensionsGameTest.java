@@ -13,6 +13,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
@@ -31,11 +33,13 @@ import net.minecraft.registry.Registries;
 import net.minecraft.registry.RegistryKeys;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
+import net.minecraft.server.world.ChunkTicketType;
 import net.minecraft.test.GameTest;
 import net.minecraft.test.TestContext;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.WorldSavePath;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.ChunkPos;
 import net.minecraft.util.math.Direction;
 import net.minecraft.world.chunk.WorldChunk;
 import net.minecraft.world.gen.feature.EndSpikeFeature;
@@ -45,6 +49,9 @@ import net.minecraft.world.poi.PointOfInterestTypes;
 public class AllDimensionsGameTest implements FabricGameTest {
     private static final String[] DIMENSIONS = {"nether", "end"};
     private static final int BASE = 1000, STAND_Y = 192;
+    // Native radius 0 means FULL33, not BLOCK_TICKING: retain only the cell being observed.
+    private static final ChunkTicketType<ChunkPos> RESIDENCY=ChunkTicketType.create(
+            "unbound_dimension_fixture",java.util.Comparator.comparingLong(ChunkPos::toLong));
     private static final int[] EDIT_X = {0, 29_999_893, -29_999_900, 123_456};
     private static final int[] EDIT_Z = {0, -29_999_899, 29_999_900, -654_321};
     private static final Block[] EDIT_BLOCKS = {Blocks.DIAMOND_BLOCK, Blocks.GOLD_BLOCK, Blocks.EMERALD_BLOCK, Blocks.LAPIS_BLOCK};
@@ -101,9 +108,19 @@ public class AllDimensionsGameTest implements FabricGameTest {
     @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, tickLimit = 2000000)
     public void allDimensionsSmoke(TestContext c) {
         if (skip(c, "allDimensionsSmoke", "single")) return;
+        dimensionSmoke(c,DIMENSIONS);
+    }
+
+    @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, tickLimit = 2000000)
+    public void endDimensionSmoke(TestContext c) {
+        if (skip(c, "endDimensionSmoke", "single")) return;
+        dimensionSmoke(c,new String[]{"end"});
+    }
+
+    private static void dimensionSmoke(TestContext c,String[] dimensions) {
         List<Step> steps = new ArrayList<>();
         steps.add(once(() -> calm(c.getWorld().getServer())));
-        for (String kind : DIMENSIONS) {
+        for (String kind : dimensions) {
             ServerWorld a = dimension(c, kind, "a"), b = dimension(c, kind, "b");
             steps.add(selectFrame(c, a, BigInteger.ZERO, BigInteger.ZERO));
             steps.add(selectFrame(c, b, BigInteger.ONE, BigInteger.ONE.negate()));
@@ -175,6 +192,7 @@ public class AllDimensionsGameTest implements FabricGameTest {
         }
         int[] at = {0}, xz = new int[4];
         boolean[] waiting = {false};
+        long[] entitiesSince={0},nextReport={0};
         return () -> {
             if (at[0] == count) return true;
             if (!waiting[0]) {
@@ -186,18 +204,37 @@ public class AllDimensionsGameTest implements FabricGameTest {
                         x = Math.floorDiv(spike.getCenterX(), 16); z = Math.floorDiv(spike.getCenterZ(), 16);
                     } else { x = 13; z = 17; }
                 }
+                if(at[0]==0)dev.kyoki.unbound.Unbound.LOGGER.info("P5.6 {} first FULL pair begins at {},{}",kind,x,z);
                 xz[0] = x; xz[1] = z; xz[2] = x - FrameConstants.SECTOR_CHUNKS; xz[3] = z + FrameConstants.SECTOR_CHUNKS;
                 GenerationGameTest.compare(c, GenerationGameTest.generated(a, x, z), GenerationGameTest.generated(b, xz[2], xz[3]), kind + " FULL frame pair " + at[0]);
+                if(at[0]==0)dev.kyoki.unbound.Unbound.LOGGER.info("P5.6 {} first FULL snapshots matched; await native entity loading",kind);
                 if (smoke && at[0] == 0 && kind.equals("end")) {
                     var spike = EndSpikeFeature.getSpikes(a).get(0);
                     c.assertTrue(a.getBlockState(new BlockPos(spike.getCenterX(), 70, spike.getCenterZ())).isOf(Blocks.OBSIDIAN), "the central End spike must really generate");
                     c.assertTrue(b.getBlockState(new BlockPos(spike.getCenterX() - FrameConstants.SECTOR_BLOCKS, 70, spike.getCenterZ() + FrameConstants.SECTOR_BLOCKS)).isOf(Blocks.OBSIDIAN), "its translated native spike must really generate");
                 }
+                entitiesSince[0]=System.nanoTime();nextReport[0]=entitiesSince[0]+java.util.concurrent.TimeUnit.SECONDS.toNanos(30);
                 waiting[0] = true;
                 return false;
             }
-            if (!GenerationGameTest.entitiesReady(a, xz[0], xz[1]) || !GenerationGameTest.entitiesReady(b, xz[2], xz[3])) return false;
+            boolean readyA=GenerationGameTest.entitiesReady(a,xz[0],xz[1]);
+            boolean readyB=readyA&&GenerationGameTest.entitiesReady(b,xz[2],xz[3]);
+            if(!readyA||!readyB) {
+                long now=System.nanoTime(),elapsed=now-entitiesSince[0];
+                if(at[0]==0&&now>=nextReport[0]) {
+                    dev.kyoki.unbound.Unbound.LOGGER.warn("P5.6 {} pair {} still awaits native entities after {} s",kind,at[0],java.util.concurrent.TimeUnit.NANOSECONDS.toSeconds(elapsed));
+                    nextReport[0]=now+java.util.concurrent.TimeUnit.SECONDS.toNanos(30);
+                }
+                if(elapsed>=java.util.concurrent.TimeUnit.SECONDS.toNanos(120)) {
+                    String stage=kind+"-pair-"+at[0]+"-entities-"+java.util.concurrent.TimeUnit.NANOSECONDS.toSeconds(elapsed);
+                    DimensionTicketProbe.captureTarget(a,stage,new ChunkPos(xz[0],xz[1]),null);
+                    DimensionTicketProbe.captureTarget(b,stage,new ChunkPos(xz[2],xz[3]),null);
+                    throw new IllegalStateException("Native dimension pair entity readiness timed out: "+kind+" sample "+at[0]);
+                }
+                return false;
+            }
             GenerationGameTest.compareEntities(c, GeneratedEntitySnapshot.capture(a, xz[0], xz[1]), GeneratedEntitySnapshot.capture(b, xz[2], xz[3]), kind + " frame entities " + at[0]);
+            if(at[0]==0)dev.kyoki.unbound.Unbound.LOGGER.info("P5.6 {} first native entity snapshots matched",kind);
             waiting[0] = false;
             if (++at[0] % 50 == 0) dev.kyoki.unbound.Unbound.LOGGER.info("P5.6 {} generated {} / {} fresh FULL pairs", kind, at[0], count);
             return false;
@@ -213,6 +250,7 @@ public class AllDimensionsGameTest implements FabricGameTest {
         CompletableFuture<RebaseEngine.Result>[] move = new CompletableFuture[1];
         UUID sentinel = UUID.nameUUIDFromBytes(("unbound-phase5-" + kind).getBytes(java.nio.charset.StandardCharsets.UTF_8));
         List<Step> steps = new ArrayList<>();
+        Set<ChunkPos> retained=new HashSet<>();
         int[] originalDistances = {-1, -1};
         Runnable restoreDistances = () -> {
             if (originalDistances[0] < 0) return;
@@ -232,35 +270,40 @@ public class AllDimensionsGameTest implements FabricGameTest {
             player[0].setNoGravity(true); player[0].setInvulnerable(true);
             player[0].getInventory().setStack(0, new ItemStack(Items.DIAMOND, 19));
             inventory[0] = player[0].getInventory().writeNbt(new NbtList());
+            retain(world,retained,new ChunkPos(BASE,BASE));
             plant(world, sentinel);
         }));
-        steps.add(until(() -> world.getEntity(sentinel) != null));
+        steps.add(awaitStage(world,kind+"-sentinel-visible",()->world.getEntity(sentinel)!=null,
+                ()->new ChunkPos(BASE,BASE),sentinel));
+        steps.add(once(()->releaseRetained(world,retained)));
         // A player join starts substantial asynchronous terrain work even at native view 2.
         // Establish the occupied fixture before asking the bounded rebase transaction to drain it.
-        steps.add(() -> DimensionTicketProbe.playerClusterReady(world,
-                player[0].getChunkPos().x, player[0].getChunkPos().z));
-        steps.add(photograph(c, world, kind, edge, baseline, 0));
-        steps.add(once(() -> move[0] = engine(world).request(world, 1, 0, 0)));
+        steps.add(awaitStage(world,kind+"-player-cluster-ready",()->DimensionTicketProbe.playerClusterReady(world,
+                player[0].getChunkPos().x,player[0].getChunkPos().z),()->player[0].getChunkPos(),null));
+        steps.add(photograph(c, world, kind, edge, baseline, 0,retained));
+        steps.add(once(() -> {releaseRetained(world,retained);move[0] = engine(world).request(world, 1, 0, 0);}));
         steps.add(waitRebase(world, move, kind + "-positive"));
         steps.add(once(() -> {
             c.assertTrue(move[0].join().ok(), "occupied dimension rebase failed: " + move[0].join().message());
             c.assertTrue(player[0].getServerWorld() == world && player[0].getX() == -100000.5 - FrameConstants.SECTOR_BLOCKS, "the live dimension player followed the frame exactly");
             c.assertTrue(player[0].getInventory().writeNbt(new NbtList()).equals(inventory[0]), "dimension player inventory survived");
         }));
-        steps.add(photograph(c, world, kind, edge, baseline, 1));
-        steps.add(once(() -> move[0] = engine(world).request(world, -1, 0, 0)));
+        steps.add(photograph(c, world, kind, edge, baseline, 1,retained));
+        steps.add(once(() -> {releaseRetained(world,retained);move[0] = engine(world).request(world, -1, 0, 0);}));
         steps.add(waitRebase(world, move, kind + "-negative"));
         steps.add(once(() -> c.assertTrue(move[0].join().ok() && state(world).equals(before[0]), "dimension frame returned exactly")));
-        steps.add(photograph(c, world, kind, edge, baseline, 2));
+        steps.add(photograph(c, world, kind, edge, baseline, 2,retained));
         steps.add(once(() -> {
             c.assertTrue(player[0].getX() == -100000.5 && player[0].getInventory().writeNbt(new NbtList()).equals(inventory[0]), "dimension player and inventory returned exactly");
             disconnect(world.getServer(), player[0]);
+            releaseRetained(world,retained);
             restoreDistances.run();
             dev.kyoki.unbound.Unbound.LOGGER.info("P5.6 {} {}x{} occupied rebase checksum and shifted views matched", kind, edge, edge);
         }));
         return steps.stream().<Step>map(step -> () -> {
             try { return step.run(); }
             catch (Exception | Error problem) {
+                try { releaseRetained(world,retained); } catch (RuntimeException cleanup) { problem.addSuppressed(cleanup); }
                 try { restoreDistances.run(); } catch (RuntimeException restore) { problem.addSuppressed(restore); }
                 throw problem;
             }
@@ -274,6 +317,25 @@ public class AllDimensionsGameTest implements FabricGameTest {
             if (move[0].isDone()) return true;
             int tick = ++ticks[0];
             if (tick == 100 || tick == 1100) DimensionTicketProbe.capture(world, name + "-tick" + tick);
+            return false;
+        };
+    }
+
+    private static Step awaitStage(ServerWorld world,String name,Step ready,java.util.function.Supplier<ChunkPos> target,UUID sentinel) {
+        long[] started={0},nextReport={0};
+        return ()->{
+            long now=System.nanoTime();
+            if(started[0]==0){started[0]=now;nextReport[0]=now+java.util.concurrent.TimeUnit.SECONDS.toNanos(30);dev.kyoki.unbound.Unbound.LOGGER.info("P5.6 stage begins {}",name);}
+            if(ready.run()){dev.kyoki.unbound.Unbound.LOGGER.info("P5.6 stage ready {} after {} ms",name,java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-started[0]));return true;}
+            long elapsed=now-started[0];
+            if(now>=nextReport[0]) {
+                dev.kyoki.unbound.Unbound.LOGGER.warn("P5.6 stage {} still pending after {} s",name,java.util.concurrent.TimeUnit.NANOSECONDS.toSeconds(elapsed));
+                nextReport[0]=now+java.util.concurrent.TimeUnit.SECONDS.toNanos(30);
+            }
+            if(elapsed>=java.util.concurrent.TimeUnit.SECONDS.toNanos(120)) {
+                DimensionTicketProbe.captureTarget(world,name+"-timeout",target.get(),sentinel);
+                throw new IllegalStateException("Native dimension stage timed out: "+name+"; actual holder/entity evidence retained");
+            }
             return false;
         };
     }
@@ -292,16 +354,19 @@ public class AllDimensionsGameTest implements FabricGameTest {
         if (entity == null) throw new IllegalStateException("native armor stand could not be created");
         entity.setUuid(sentinel); entity.setNoGravity(true); entity.setInvulnerable(true);
         entity.refreshPositionAndAngles(block + 6.5, STAND_Y, block + 6.5, 0, 0);
-        world.spawnEntity(entity);
+        boolean spawned=world.spawnEntity(entity);
+        dev.kyoki.unbound.Unbound.LOGGER.info("P5.6 sentinel spawn {} uuid={} admitted={}",world.getRegistryKey().getValue(),sentinel,spawned);
         world.scheduleBlockTick(chest, Blocks.CHEST, 1000000);
         world.scheduleFluidTick(chest.up(), Fluids.WATER, 1000000);
     }
 
-    private static Step photograph(TestContext c, ServerWorld world, String kind, int edge, Snapshot[] baseline, int pass) {
+    private static Step photograph(TestContext c, ServerWorld world, String kind, int edge, Snapshot[] baseline, int pass,Set<ChunkPos> retained) {
         int[] at = {0};
         return () -> {
             if (at[0] == baseline.length) return true;
             int x = BASE + at[0] % edge - (pass == 1 ? FrameConstants.SECTOR_CHUNKS : 0), z = BASE + at[0] / edge;
+            ChunkPos cell=new ChunkPos(x,z);
+            retain(world,retained,cell);
             WorldChunk chunk = world.getChunk(x, z);
             chunk.runPostProcessing();
             world.disableTickSchedulers(chunk);
@@ -328,10 +393,21 @@ public class AllDimensionsGameTest implements FabricGameTest {
                 }
                 c.assertTrue(differences.isEmpty(), kind + " area cell " + at[0] + " pass " + pass + ": " + differences);
             }
+            world.getChunkManager().removeTicket(RESIDENCY,cell,0,cell);
+            retained.remove(cell);
             at[0]++;
             if (at[0] % 256 == 0) dev.kyoki.unbound.Unbound.LOGGER.info("P5.6 {} checksum pass {}: {} / {} cells", kind, pass, at[0], baseline.length);
             return false;
         };
+    }
+
+    private static void retain(ServerWorld world,Set<ChunkPos> retained,ChunkPos cell) {
+        if(retained.add(cell))world.getChunkManager().addTicket(RESIDENCY,cell,0,cell);
+    }
+
+    private static void releaseRetained(ServerWorld world,Set<ChunkPos> retained) {
+        for(ChunkPos cell:retained)world.getChunkManager().removeTicket(RESIDENCY,cell,0,cell);
+        retained.clear();
     }
 
     private static void writePersistence(TestContext c, ServerWorld world, Path marker) throws Exception {

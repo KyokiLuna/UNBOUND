@@ -6,6 +6,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.concurrent.CompletableFuture;
 import net.minecraft.server.world.ChunkTicket;
 import net.minecraft.server.world.ChunkTicketManager;
 import net.minecraft.server.world.ChunkHolder;
@@ -60,6 +61,8 @@ final class DimensionTicketProbe {
         Method dump = ThreadedAnvilChunkStorage.class.getDeclaredMethod("dump", java.io.Writer.class);
         dump.setAccessible(true);
         try (var writer = Files.newBufferedWriter(directory.resolve("native-holders.csv"))) { dump.invoke(storage, writer); }
+        var entities=((dev.kyoki.unbound.pager.mc.ServerEntityAccess)world).unbound$entityManager();
+        try (var writer=Files.newBufferedWriter(directory.resolve("native-entities.csv"))) { entities.dump(writer); }
         var manager = storage.getTicketManager();
         Field ticketsField = ChunkTicketManager.class.getDeclaredField("ticketsByPosition"); ticketsField.setAccessible(true);
         Map<?, ?> tickets = (Map<?, ?>)ticketsField.get(manager);
@@ -78,5 +81,33 @@ final class DimensionTicketProbe {
                 + " tickets=" + counts;
         Files.writeString(directory.resolve("summary.txt"), summary);
         dev.kyoki.unbound.Unbound.LOGGER.info("P5.6 ticket diagnostic {} {}", name, summary);
+    }
+
+    static void captureTarget(ServerWorld world,String name,ChunkPos target,java.util.UUID sentinel)throws Exception {
+        capture(world,name);
+        Method lookup=ServerChunkManager.class.getDeclaredMethod("getChunkHolder",long.class);lookup.setAccessible(true);
+        ChunkHolder holder=(ChunkHolder)lookup.invoke(world.getChunkManager(),target.toLong());
+        var entities=((dev.kyoki.unbound.pager.mc.ServerEntityAccess)world).unbound$entityManager();
+        Field managed=net.minecraft.server.world.ServerEntityManager.class.getDeclaredField("managedStatuses");managed.setAccessible(true);
+        Field tracking=net.minecraft.server.world.ServerEntityManager.class.getDeclaredField("trackingStatuses");tracking.setAccessible(true);
+        String summary="target="+target+" holder="+(holder==null?"absent":holder.getLevel())
+                +" current="+(holder==null||holder.getCurrentChunk()==null?"absent":holder.getCurrentChunk().getStatus())
+                +" accessible="+(holder==null?"absent":futureState(holder.getAccessibleFuture()))
+                +" ticking="+(holder==null?"absent":futureState(holder.getTickingFuture()))
+                +" entityTicking="+(holder==null?"absent":futureState(holder.getEntityTickingFuture()))
+                +" residentFull="+(world.getChunkManager().getWorldChunk(target.x,target.z)!=null)
+                +" entityLoad="+((Map<?,?>)managed.get(entities)).get(target.toLong())
+                +" entityTracking="+((Map<?,?>)tracking.get(entities)).get(target.toLong())
+                +" sentinel="+sentinel+" visible="+(sentinel!=null&&world.getEntity(sentinel)!=null)
+                +" entityManager="+entities.getDebugString();
+        Path directory=Path.of("dimension-ticket-diagnostics",world.getRegistryKey().getValue().getPath(),name);
+        Files.writeString(directory.resolve("target.txt"),summary);
+        dev.kyoki.unbound.Unbound.LOGGER.info("P5.6 stage diagnostic {} {}",name,summary);
+    }
+
+    private static String futureState(CompletableFuture<? extends com.mojang.datafixers.util.Either<?,?>> future) {
+        if(!future.isDone())return "pending";
+        if(future.isCompletedExceptionally())return "exceptional";
+        var result=future.getNow(null);return result!=null&&result.left().isPresent()?"loaded":"unloaded";
     }
 }

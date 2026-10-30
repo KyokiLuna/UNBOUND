@@ -1,6 +1,6 @@
 # STATUS (cap: 150 lines — `M2`)
 
-**Phase:** 4 — Worldgen over logical coordinates · **State:** COMPLETE. Phase 5 is next and has not started.
+**Phase:** 5 — Gameplay systems · **State:** IN PROGRESS. Phase 4 is complete; stop at Phase 5 human review with a fresh client ready.
 Phase 3 human acceptance remains recorded in `acceptance/phase3.md` (Kyoki, 2026-10-29).
 
 ## Phase table
@@ -12,7 +12,7 @@ Phase 3 human acceptance remains recorded in `acceptance/phase3.md` (Kyoki, 2026
 | 2 Pager | **PASS** (15 pass, 0 fail, 0 todo) | n/a | `gates/results/phase2.json`, `crash_fuzz.json` |
 | 3 Frame & rebase engine | recorded **PASS** (16 pass, 0 fail, 0 todo) | **ACCEPTED** (Kyoki) | `acceptance/phase3.md`; coverage/provenance limits below |
 | 4 Worldgen over logical coords | **PASS** (16 pass, 0 fail, 0 todo) | n/a | `gates/results/phase4.json`, `build/gates/phase4/run-ceq_2hc6/` |
-| 5 Gameplay systems | not started | pending | — |
+| 5 Gameplay systems | in progress | **PENDING** (Kyoki review required) | `build/gates/phase5/` |
 | 6 Seamless client | not started | pending | — |
 | 7 Multiplayer | not started | pending | — |
 | 8 Soak & release | not started | pending | — |
@@ -26,6 +26,25 @@ Phase 3 human acceptance remains recorded in `acceptance/phase3.md` (Kyoki, 2026
 - Build: 310 unit cases, 0 failures, 0 errors, 0 skipped; `unit-xml/` and `unit-summary.json` in that invocation. Production mixins: **60/60**. Production JAR excludes test code; spatial narrowing check passes.
 - Main server reports: `gametest-vkecsd2y/GAMETEST_JUNIT_WRITE.xml` (4 executed cases), `GAMETEST_JUNIT.xml` (17), all PASS. Filtered immediate completions are excluded.
 - Benchmark: `build/gates/genperf-e_p7j1_7/`; 200 measured FULL pairs after 16 warm pairs, alternating 100 near-first / 100 far-first. Median near **2799.041 ms**, far **2755.986 ms**, ratio **0.984618 <= 1.10**. Raw samples, summary and executed-only XML retained.
+
+## Phase 5 progress (targeted evidence; full gate pending)
+
+| Check | Current evidence / remaining work |
+|---|---|
+| P5.1 | Actual command/player passes signed logical travel through 10^100; injected post-commit travel recovery passes |
+| P5.2 | Exact PacketByteBuf round trips pass; real HUD consumer and hold-U client entrypoint implemented |
+| P5.3 | Both JVM lifetimes pass: exact login, native bed respawn, home/spawn, held lodestone compass and map persistence; native player membership checked throughout parking |
+| P5.4 | 100,000 exact portal round trips pass; actual far Nether/End block collisions and dragon-fight pause/resume pass |
+| P5.5 | Native void controls, real 15-second recall and mid-fall unstick pass; native gateway and two-JVM passenger transit pass, including two rollback boundaries |
+| P5.6 | Nether/End four-pair and occupied2x2 smokes pass; both two-JVM far-edge persistence checks pass. Full1,000 pairs/dimension and32x32 baselines pending |
+| P5.7 | Native furnace boundary oracle, unchanged reload/two-tick tolerance and 768-crop native distribution oracle pass |
+| P5.H | PENDING. Isolated fresh survival review client compiles; launch only after machine checks, then stop for Kyoki |
+
+- Proofs: `build/gates/phase5/{activation-green-nether-probe-executed.xml,native-gateway-crop-settled-probe-executed.xml}`; restart archives `build/gates/gametest-{v4gudsay,3w0pbg3t}/`; earlier failures retained.
+- Nether/End feature windows preserve native height 256 above their 128-block noise shapes; focused projection/profile and private 42-chunk halo tests pass. Live frame bounds are unchanged.
+- Final End smoke: `build/gates/phase5/single-cjd3a75x/executed.xml` (76.251s); FULL33 fixture residency and bounded native readiness diagnostics retain the original comparisons.
+- Production mixins remain 60/60 after consolidating shared native targets. The review helper is a separate source set, excluded from the shipped JAR.
+- Fresh Phase 5 worlds are the supported review path; prior saves are untouched. Existing P3 and D19 limitations below remain explicit.
 
 ## Phase 4 evidence
 
@@ -61,4 +80,4 @@ All rows refer to the successful frozen invocation above; failures and targeted 
 
 ## Next action
 
-Phase 4 is complete. Begin Phase 5 only as the next work item: logical gameplay anchors/teleport/HUD, Nether/End baselines, portals and void policy. Seamless client transitions remain Phase 6; multiplayer remains Phase 7.
+Run the complete Phase 5 gate on frozen source, retaining source manifest, fresh unit XML and both native lifetimes. Kyoki requested a stop with the fresh client ready for human review; do not start Phase 6. Seamless transitions remain Phase 6; multiplayer remains Phase 7.

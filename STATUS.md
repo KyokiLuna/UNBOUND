@@ -48,7 +48,7 @@ Update this file with evidence pointers, not prose. Run `python3 scripts/gate.py
 
 ## Next action
 
-Generation-owned callbacks into unactivated FULL recipients now retain native relative delays. Stable FULL33 old/new counterfactual and existing saved-pending native regressions PASS; seven scheduler units PASS. Commit/freeze and resume direct1,000pairs, then complete formal gate/benchmark.
+Direct1,000framepairs PASS on cbad4b7 (1209.777s), zero source drift333files; all former failures covered. Freeze production and run python3 scripts/gate.py4, including final-source statistics/restarts/benchmark. Phase4 is not complete until that full gate passes.
 
 ## Phase 4 evidence
 
@@ -61,7 +61,7 @@ Generation-owned callbacks into unactivated FULL recipients now retain native re
 
 | Check | Current evidence (full gate pending) |
 |---|---|
-| P4.1 | Direct scale FAIL434; callback-lifecycle native old/new + seven scheduler units now PASS; ordinary/activated deadlines preserved; direct1,000pairs next |
+| P4.1 | Direct1,000pairs PASS (1209.777s), cbad4b7, zero drift; native lifecycle/light regressions PASS; formal whole gate pending |
 | P4.2 | Latest live test PASS: 0 and signed 10^6/10^9/10^12/10^30 in three independent stores; invocation has other failures |
 | P4.3 | Latest kernel and live overlaps PASS: 10,000 boundaries/628 corners; zero field/height disagreement, four server charts |
 | P4.4 | Focused PASS: 50,000 samples/population, near p=0.41927265, far p=0.81900966 |
@@ -79,3 +79,5 @@ Generation-owned callbacks into unactivated FULL recipients now retain native re
 - Actual SKY boundary/empty-column fixes: `build/gates/phase4-sky-native-{red,fixed}-executed.xml`, `phase4-empty-column-sky-red-executed.xml`, `phase4-sky-clipped-guard-fixed-xml/`; no private regeneration or test-output normalization.
 
 - Callback-delay fix and stable FULL33 old/new native proof: `build/gates/phase4-pending-neighbor-ticket-{red,fixed}-executed.xml`; seven native scheduler units in `phase4-pending-neighbor-tick-unit-fixed-xml/`.
+
+- Complete direct frame proof: `build/gates/phase4-frame-callback-fixed-{log,executed.xml,source-manifest.json,source-drift.json}` (1,000pairs, executed report only, zero source drift); formal full gate still required.

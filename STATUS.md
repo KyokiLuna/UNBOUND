@@ -48,7 +48,7 @@ Update this file with evidence pointers, not prose. Run `python3 scripts/gate.py
 
 ## Next action
 
-Validate the logical archaeology seed correction, then scale frame/magnitude/border, finish two-JVM elision/void proofs and benchmark. Run the full Phase 4 gate after focused checks pass.
+Fix STARTS-stage projected structure lookup and monument room reconstruction found by the completion audit; then finish the scale/restart/benchmark checks and full Phase 4 gate.
 
 ## Phase 4 evidence
 
@@ -56,7 +56,8 @@ Validate the logical archaeology seed correction, then scale frame/magnitude/bor
 - First live probes found repeated stronghold discovery, lifecycle mismatch and unstable vanilla tick serialization; diagnosed and fixed in production. Failed logs and raw snapshots retained (`WALL_OF_SHAME.md`). No Phase 4 gate is claimed complete yet.
 - Isolated feature-owner probe PASS (22.556 s); complete source-column projection now passes strict adjacent-slab block/biome/SKY/BLOCK/entity overlap (67.671 s, `build/gates/phase4-canonical-vertical-live-junit.xml`). Source review exposed missing mutated structure-piece metadata; generic geometry/metadata correction in progress.
 - Focused canonical source/ownership/baseline suite: 41 tests, zero failures/skips; includes 640 village API equivalence cases (28 nonempty / 612 rejected), `build/gates/phase4-canonical-source-focused-xml/`.
-- Structure metadata/environment/geometry suite: 14 tests, zero failures/skips (`build/gates/phase4-structure-state-focused-xml/`). Safe nonvoid elision/regeneration beside saved edits PASS (17.631 s); second-JVM proof pending. Real temple piece/chest state agrees; one physical archaeology loot seed mismatch is corrected, runtime retest pending.
+- Structure metadata/environment/geometry suite: 14 tests, zero failures/skips; archaeology seed tests: 2 PASS. Safe nonvoid elision/regeneration beside saved edits PASS (17.631 s); second-JVM proof pending. Strict real four-chunk temple comparison PASS (33.639 s, `build/gates/phase4-logical-temple-live-junit.xml`).
+- First completion gate stopped intentionally (143) during M1 after source audit found missing early projected STARTS and omitted monument room reconstruction; fixes in progress. Partial log: `build/gates/phase4/run-xmbxrkoz/`.
 
 | Check | Current evidence (full gate pending) |
 |---|---|

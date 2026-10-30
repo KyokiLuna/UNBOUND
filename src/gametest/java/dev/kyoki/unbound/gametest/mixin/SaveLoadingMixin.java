@@ -35,8 +35,18 @@ public abstract class SaveLoadingMixin {
             Registry<DimensionOptions> base = loaded.dimensionsRegistryManager().get(RegistryKeys.DIMENSION);
             SimpleRegistry<DimensionOptions> merged = new SimpleRegistry<>(RegistryKeys.DIMENSION, Lifecycle.experimental());
             for (var key : base.getKeys()) {
+                if (ours(key.getValue()) && datapack.contains(key)) continue;
                 DimensionOptions value = base.get(key);
-                merged.add(key, value, base.getEntryLifecycle(value));
+                if (key.equals(DimensionOptions.OVERWORLD)) {
+                    // Production replaces the selectable Flat preset. The accepted GameTest primary
+                    // remains vanilla's fixed native flat generator; individual test worlds stay datapack-defined.
+                    var registries = context.worldGenRegistryManager();
+                    var flat = net.minecraft.world.gen.chunk.FlatChunkGeneratorConfig.getDefaultConfig(
+                            registries.getWrapperOrThrow(RegistryKeys.BIOME), registries.getWrapperOrThrow(RegistryKeys.STRUCTURE_SET),
+                            registries.getWrapperOrThrow(RegistryKeys.PLACED_FEATURE));
+                    value = new DimensionOptions(value.dimensionTypeEntry(), new net.minecraft.world.gen.chunk.FlatChunkGenerator(flat));
+                }
+                merged.add(key, value, base.getEntryLifecycle(base.get(key)));
             }
             for (var key : datapack.getKeys()) {
                 if (ours(key.getValue()) && !merged.contains(key)) merged.add(key, datapack.get(key), Lifecycle.stable());

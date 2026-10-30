@@ -1,0 +1,83 @@
+{
+  "dimensions": {
+    "minecraft:overworld": {
+      "type": "minecraft:overworld",
+      "generator": {
+        "type": "minecraft:flat",
+        "settings": {
+          "biome": "unbound:preset_bootstrap",
+          "features": false,
+          "lakes": false,
+          "structure_overrides": [],
+          "layers": [
+            {
+              "height": 3,
+              "block": "minecraft:dirt"
+            },
+            {
+              "height": 1,
+              "block": "minecraft:grass_block"
+            }
+          ]
+        }
+      }
+    },
+    "unbound:overworld": {
+      "type": "unbound:tall_overworld",
+      "generator": {
+        "type": "unbound:logical",
+        "logical_dimension": "unbound:overworld",
+        "settings": "unbound:flat",
+        "biome_source": {
+          "type": "minecraft:fixed",
+          "biome": "minecraft:plains"
+        },
+        "preset": "flat"
+      }
+    },
+    "unbound:the_nether": {
+      "type": "unbound:tall_nether",
+      "generator": {
+        "type": "unbound:logical",
+        "logical_dimension": "unbound:the_nether",
+        "settings": "minecraft:nether",
+        "biome_source": {
+          "type": "minecraft:multi_noise",
+          "preset": "minecraft:nether"
+        }
+      }
+    },
+    "unbound:the_end": {
+      "type": "unbound:tall_end",
+      "generator": {
+        "type": "unbound:logical",
+        "logical_dimension": "unbound:the_end",
+        "settings": "minecraft:end",
+        "biome_source": {
+          "type": "minecraft:the_end"
+        }
+      }
+    },
+    "minecraft:the_nether": {
+      "type": "minecraft:the_nether",
+      "generator": {
+        "type": "minecraft:noise",
+        "settings": "minecraft:nether",
+        "biome_source": {
+          "type": "minecraft:multi_noise",
+          "preset": "minecraft:nether"
+        }
+      }
+    },
+    "minecraft:the_end": {
+      "type": "minecraft:the_end",
+      "generator": {
+        "type": "minecraft:noise",
+        "settings": "minecraft:end",
+        "biome_source": {
+          "type": "minecraft:the_end"
+        }
+      }
+    }
+  }
+}

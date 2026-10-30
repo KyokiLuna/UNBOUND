@@ -32,6 +32,7 @@ public final class FrameEvents {
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> JOINED.addLast(handler.getPlayer()));
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
             JOINED.clear();
+            dev.kyoki.unbound.gameplay.UnboundPresets.reset();
             FrameRegistry.reset();
             dev.kyoki.unbound.gameplay.TeleportService.reset();
             dev.kyoki.unbound.gameplay.PortalTravel.reset();
@@ -52,6 +53,9 @@ public final class FrameEvents {
                 }
             }
         }
-        if (!returned) dev.kyoki.unbound.gameplay.GameplayAnchors.restoreLogin(player);
+        if (!returned) {
+            dev.kyoki.unbound.gameplay.GameplayAnchors.restoreLogin(player);
+            dev.kyoki.unbound.gameplay.UnboundPresets.enter(player);
+        }
     }
 }

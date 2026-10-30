@@ -98,6 +98,8 @@ All rows refer to `build/gates/phase4/run-ceq_2hc6/` (frozen source `b668720`); 
 
 - Baseline batches preserve exactly the original first1000seeded targets and ordinals, retaining only FULL33 neighborhoods in one4x4tile until comparison, then native retirement. No block/entity ticking is enabled. Occupied photographs receive native unload windows without removing player tickets. Final focused native run `single-bz2skmi8/` exits0: harness, idle-chart regression23.404s and four adjacent strict pairs/dimension plus central End spike/occupied2x2 both-direction proof325.394s. Full1000/32x32 remains required.
 
+- Harness lease red/green: `activeFixtureLeaseDoesNotExpire` fails0.348s on clock expiry (`single-3at9y0nv/`) and passes0.354s unchanged on native completion ownership (`single-u1nvqzq6/`); each archive has exactly2actual cases including server boot. The real GameTestState now owns admission until completion/failure; old heartbeat age is diagnostic only. Production code and the413-case unit inputs are unchanged.
+
 ## Next action
 
-Correct the harness lease using native test completion, prove the aged-active-owner regression, then freeze/build and rerun the full Phase5 machine gate. Keep the existing sample volume and all snapshot fields. Kyoki requested a stop with the fresh client ready for human review; do not start Phase 6. Seamless transitions remain Phase 6; multiplayer remains Phase 7.
+Freeze/build the completion-owned harness and rerun the full Phase5 machine gate. The focused aged-owner regression passes; keep the original sample volume and snapshot fields. Kyoki requested a stop with the fresh client ready for human review; do not start Phase 6. Seamless transitions remain Phase 6; multiplayer remains Phase 7.

@@ -16,6 +16,7 @@ import net.minecraft.registry.RegistryKeys;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
+import net.minecraft.test.GameTestState;
 import net.minecraft.test.TestContext;
 import net.minecraft.util.Identifier;
 import net.minecraft.world.World;
@@ -125,21 +126,22 @@ final class RebaseHarness {
 
     static Step await(CompletableFuture<?> f) { return f::isDone; }
 
-    // The GameTest runner starts every test at once, but they all rebase the same worlds. One at a time: a test holds LOCK from its first step
-    // until it completes or throws; a holder that stops ticking for 5 minutes (timed out by the runner) is evicted.
+    // The GameTest runner starts every test at once, but they all rebase the same worlds.
+    // Native completion releases admission; a slow generation step must retain exclusive ownership.
     private static final Object LOCK_GUARD = new Object();
-    private static Object lockOwner;
+    private static GameTestState lockOwner;
     private static long lockTouched;
 
-    private static boolean acquire(Object me) {
+    private static boolean acquire(GameTestState me) {
         synchronized (LOCK_GUARD) {
-            long now = System.nanoTime();
-            if (lockOwner == null || lockOwner == me || now - lockTouched > 300_000_000_000L) { lockOwner = me; lockTouched = now; return true; }
+            if (lockOwner == null || lockOwner == me || lockOwner.isCompleted()) {
+                lockOwner = me; lockTouched = System.nanoTime(); return true;
+            }
             return false;
         }
     }
 
-    private static void touch(Object me) { synchronized (LOCK_GUARD) { if (lockOwner == me) lockTouched = System.nanoTime(); } }
+    private static void touch(GameTestState me) { synchronized (LOCK_GUARD) { if (lockOwner == me) lockTouched = System.nanoTime(); } }
 
     /** After a failed test: nothing may stay forced or connected, or every later test waits for a world that never empties. */
     private static void cleanup(net.minecraft.server.MinecraftServer server) {
@@ -153,7 +155,18 @@ final class RebaseHarness {
         }
     }
 
-    private static void release(Object me) { synchronized (LOCK_GUARD) { if (lockOwner == me) lockOwner = null; } }
+    private static void release(GameTestState me) { synchronized (LOCK_GUARD) { if (lockOwner == me) lockOwner = null; } }
+
+    private static GameTestState nativeState(TestContext context) {
+        try {
+            // TestContext:60 owns the state whose isCompleted():174 includes native failures/timeouts.
+            var field = TestContext.class.getDeclaredField("test");
+            field.setAccessible(true);
+            return (GameTestState) field.get(context);
+        } catch (ReflectiveOperationException failure) {
+            throw new IllegalStateException("Cannot identify the native GameTest fixture owner", failure);
+        }
+    }
 
     /** Runs the steps in order, one tick at a time per waiting step; a thrown exception fails the test, finishing completes it. */
     static void run(TestContext context, List<Step> steps) { run(context, steps, true); }
@@ -164,7 +177,7 @@ final class RebaseHarness {
         List<Step> queue = new ArrayList<>(steps);
         int[] index = {0};
         Runnable[] tick = new Runnable[1];
-        Object me = new Object();
+        GameTestState me = nativeState(context);
         tick[0] = () -> {
             try {
                 if (!acquire(me)) { context.runAtTick(context.getTick() + 1, () -> tick[0].run()); return; }

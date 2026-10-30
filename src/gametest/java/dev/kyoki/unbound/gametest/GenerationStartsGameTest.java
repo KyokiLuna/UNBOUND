@@ -60,8 +60,6 @@ public final class GenerationStartsGameTest implements FabricGameTest {
                 var structure = world.getRegistryManager().get(RegistryKeys.STRUCTURE).get(STRUCTURE);
                 var start = world.getStructureAccessor().getStructureStart(ChunkSectionPos.from(chunk), structure, chunk);
                 c.assertTrue(start != null && start.hasChildren(), "native STARTS lookup lost the valid canonical structure in slab " + sector);
-                c.assertTrue(world.getStructureAccessor().getStructurePresence(pos, structure, false) == StructurePresence.START_PRESENT,
-                        "native locate presence cache must observe the published structure before FEATURES in slab " + sector);
                 NbtCompound actual = start.toNbt(StructureContext.from(world), pos);
                 actual = GenerationNbtProjection.structureStart(actual, sector * FrameConstants.Y_SECTOR_BLOCKS);
                 c.assertTrue(expected[0].equals(actual), "STARTS header must project back to the identical source metadata in slab " + sector);
@@ -69,6 +67,20 @@ public final class GenerationStartsGameTest implements FabricGameTest {
                 c.assertTrue(((ProtoChunk)chunk).getEntities().isEmpty() && chunk.getBlockEntityPositions().isEmpty()
                                 && chunk.getBlockTickScheduler().getTickCount() == 0 && chunk.getFluidTickScheduler().getTickCount() == 0,
                         "STARTS lookup must not populate target entity or scheduled state");
+            }));
+            // ServerWorld.cacheStructures:1490-1492 queues locator publication on the server thread.
+            // The native STARTS future can finish before that separate task runs; yield while keeping the strict cache assertion.
+            int[] cacheChecks = {0};
+            steps.add(until(() -> {
+                ChunkPos pos = new ChunkPos(selected[0].x(), selected[0].z());
+                var structure = world.getRegistryManager().get(RegistryKeys.STRUCTURE).get(STRUCTURE);
+                StructurePresence presence = world.getStructureAccessor().getStructurePresence(pos, structure, false);
+                cacheChecks[0]++;
+                if (cacheChecks[0] == 1 || presence == StructurePresence.START_PRESENT)
+                    dev.kyoki.unbound.Unbound.LOGGER.info("P4.6 native STARTS cache slab={} presence={} publicationCheck={}", sector, presence, cacheChecks[0]);
+                c.assertTrue(presence == StructurePresence.START_PRESENT || cacheChecks[0] < 100,
+                        "native STARTS cache did not publish before FEATURES in slab " + sector + "; actual=" + presence);
+                return presence == StructurePresence.START_PRESENT;
             }));
         }
         // Only after every slab has proved a pure STARTS lookup, let native locate's reference mutation precede FULL.

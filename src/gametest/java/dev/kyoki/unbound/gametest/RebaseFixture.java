@@ -58,8 +58,8 @@ final class RebaseFixture {
     static BigInteger chunksPerSector() { return BigInteger.valueOf(FrameConstants.SECTOR_CHUNKS); }
 
     /** Physical base chunk of the fixture square under {@code frame}. Fails if the square would not fit the physical window. */
-    static int baseChunkX(FrameState f) { return logicalX.subtract(f.origin().sectorX().multiply(chunksPerSector())).intValueExact(); }
-    static int baseChunkZ(FrameState f) { return logicalZ.subtract(f.origin().sectorZ().multiply(chunksPerSector())).intValueExact(); }
+    static int baseChunkX(FrameState f) { return logicalX.subtract(f.origin().sectorX().toBigIntegerExact().multiply(chunksPerSector())).intValueExact(); }
+    static int baseChunkZ(FrameState f) { return logicalZ.subtract(f.origin().sectorZ().toBigIntegerExact().multiply(chunksPerSector())).intValueExact(); }
 
     // ------------------------------------------------------------------ loading a square (forced chunks, so entities tick and load)
 
@@ -102,8 +102,8 @@ final class RebaseFixture {
         }
         size = edge;
         FrameState f = state(w);
-        logicalX = f.origin().sectorX().multiply(chunksPerSector()).add(BigInteger.valueOf(-size / 2));
-        logicalZ = f.origin().sectorZ().multiply(chunksPerSector()).add(BigInteger.valueOf(-size / 2));
+        logicalX = f.origin().sectorX().toBigIntegerExact().multiply(chunksPerSector()).add(BigInteger.valueOf(-size / 2));
+        logicalZ = f.origin().sectorZ().toBigIntegerExact().multiply(chunksPerSector()).add(BigInteger.valueOf(-size / 2));
         int[] base = {baseChunkX(f), baseChunkZ(f)};
         List<Step> steps = new ArrayList<>(load(w, base, size));
         steps.add(once(() -> { purgeNatural(w, base); plant(w, base); freeze(w, base); expectEntities = planted; }));

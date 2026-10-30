@@ -1,6 +1,7 @@
 package dev.kyoki.unbound.gameplay.mixin;
 
 import dev.kyoki.unbound.gameplay.LogicalEndGateways;
+import dev.kyoki.unbound.gameplay.DeferredGameplayAddress;
 import dev.kyoki.unbound.spatial.GameplayPosition;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.entity.EndGatewayBlockEntity;
@@ -23,14 +24,17 @@ public abstract class EndGatewayGameplayMixin implements LogicalEndGateways.Trac
     @Shadow private BlockPos exitPortalPos;
     @Shadow private boolean exactTeleport;
     @Shadow private int teleportCooldown;
-    @Unique private GameplayPosition unbound$logicalExit;
+    @Unique private final DeferredGameplayAddress unbound$logicalExit=new DeferredGameplayAddress();
     @Unique private boolean unbound$selfRelative;
     @Shadow private static BlockPos setupExitPortalLocation(ServerWorld world,BlockPos pos){throw new AssertionError();}
     @Shadow private static BlockPos findBestPortalExitPos(World world,BlockPos pos){throw new AssertionError();}
     @Shadow private static void createPortal(ServerWorld world,BlockPos pos,EndGatewayFeatureConfig config){throw new AssertionError();}
-    @Override public GameplayPosition unbound$exit(){return unbound$logicalExit;}
+    @Unique private void unbound$bindOwner(){if(((EndGatewayBlockEntity)(Object)this).getWorld() instanceof ServerWorld world)unbound$logicalExit.owner(world.getServer());}
+    @Override public GameplayPosition unbound$exit(){unbound$bindOwner();return unbound$logicalExit.value();}
     @Override public boolean unbound$exact(){return exactTeleport;}
-    @Override public void unbound$exit(GameplayPosition position,boolean exact){unbound$logicalExit=position;unbound$selfRelative=false;exactTeleport=exact;exitPortalPos=null;}
+    @Override public void unbound$exit(GameplayPosition position,boolean exact){unbound$logicalExit.value(position);unbound$selfRelative=false;exactTeleport=exact;exitPortalPos=null;}
+    @Override public byte[] unbound$exitDescriptor(){unbound$bindOwner();return unbound$logicalExit.save();}
+    @Override public void unbound$exitDescriptor(byte[] stored){unbound$logicalExit.load(stored);exitPortalPos=null;}
     @Override public boolean unbound$selfRelative(){return unbound$selfRelative;}
     @Override public void unbound$selfRelative(boolean selfRelative){unbound$selfRelative=selfRelative;}
     @Override public void unbound$cooldown(int ticks){teleportCooldown=ticks;}

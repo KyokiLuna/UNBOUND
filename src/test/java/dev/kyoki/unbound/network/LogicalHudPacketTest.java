@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import dev.kyoki.unbound.spatial.GameplayPosition;
 import dev.kyoki.unbound.spatial.SpaceId;
+import dev.kyoki.unbound.spatial.ExactDecimal;
 import io.netty.buffer.Unpooled;
 import java.math.BigDecimal;
 import java.math.BigInteger;
@@ -23,15 +24,25 @@ class LogicalHudPacketTest {
                 sent.write(wire);
                 var received = LogicalHudPacket.read(wire);
                 assertEquals(exact, received.position());
-                assertEquals(new BigDecimal("0.875"), received.position().x().fraction());
-                assertEquals(new BigDecimal("0.75"), received.position().y().fraction());
-                assertEquals(new BigDecimal("0.5"), received.position().z().fraction());
+                assertEquals(ExactDecimal.parse("0.875"), received.position().x().fraction());
+                assertEquals(ExactDecimal.parse("0.75"), received.position().y().fraction());
+                assertEquals(ExactDecimal.parse("0.5"), received.position().z().fraction());
                 assertFalse(wire.isReadable());
                 assertArrayEquals(sent.encode(), received.encode());
-                assertEquals("X " + exact.displayX(), received.displayLines().get(1));
-                assertEquals("Y " + exact.displayY(), received.displayLines().get(2));
+                assertEquals(4,received.displayLines(72).size());
+                assertTrue(received.displayLines(72).stream().allMatch(line->line.length()<=72));
             } finally { wire.release(); }
         }
+    }
+
+    @Test void existingFiniteVersionOneSavedAddressesRemainReadable()throws Exception {
+        var bytes=new java.io.ByteArrayOutputStream();
+        try(var output=new java.io.DataOutputStream(bytes)){
+            output.writeByte(1);byte[] dimension="unbound:the_end".getBytes(java.nio.charset.StandardCharsets.UTF_8);output.writeInt(dimension.length);output.write(dimension);
+            for(byte[] axis:new byte[][]{{1,1,0},{1,10,0},{0,0}}){output.writeInt(axis.length);output.write(axis);}
+        }
+        var expected=GameplayPosition.blocks(new SpaceId("unbound:the_end"),BigInteger.ONE,BigInteger.TEN,BigInteger.ZERO);
+        assertEquals(expected,LogicalHudPacket.decode(bytes.toByteArray()).position());
     }
 
     @Test void decoderRejectsTruncationTrailingDataUnknownVersionAndOversizedFields() {

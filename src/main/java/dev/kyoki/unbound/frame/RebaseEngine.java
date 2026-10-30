@@ -9,7 +9,7 @@ import dev.kyoki.unbound.spatial.RebasePolicy;
 import dev.kyoki.unbound.spatial.SimulationOrigin;
 import it.unimi.dsi.fastutil.longs.LongSet;
 import java.io.IOException;
-import java.math.BigInteger;
+import dev.kyoki.unbound.spatial.ExactInteger;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -114,7 +114,7 @@ public final class RebaseEngine {
             LiveFrame frame = FrameRegistry.existing(dir);
             if (frame == null) return fail(none, "no frame is open for " + dir);
             FrameState from = frame.state();
-            FrameState to = from.moved(BigInteger.valueOf(sectorsX), BigInteger.valueOf(sectorsZ), BigInteger.valueOf(slabs));
+            FrameState to = from.moved(ExactInteger.of(sectorsX), ExactInteger.of(sectorsZ), ExactInteger.of(slabs));
             int dx = Math.multiplyExact(sectorsX, LogicalAxis.SECTOR_BLOCKS), dz = Math.multiplyExact(sectorsZ, LogicalAxis.SECTOR_BLOCKS);
             int dy = Math.multiplyExact(-slabs, FrameConstants.Y_SECTOR_BLOCKS);
 

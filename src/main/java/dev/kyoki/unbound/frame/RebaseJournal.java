@@ -24,16 +24,16 @@ public record RebaseJournal(String id, FrameState from, FrameState to, List<Play
         JsonObject o = new Gson().fromJson(AtomicFiles.read(f), JsonObject.class);
         List<PlayerReturn> players = new ArrayList<>();
         for (var e : o.getAsJsonArray("players")) players.add(PlayerReturn.fromJson(e.getAsJsonObject()));
-        return Optional.of(new RebaseJournal(o.get("id").getAsString(), FrameState.fromJson(o.get("from").getAsString()),
-                FrameState.fromJson(o.get("to").getAsString()), players, longs(o.getAsJsonArray("forcedFrom")), longs(o.getAsJsonArray("forcedTo"))));
+        return Optional.of(new RebaseJournal(o.get("id").getAsString(), FrameState.fromJson(o.get("from").getAsString(), dimensionDir),
+                FrameState.fromJson(o.get("to").getAsString(), dimensionDir), players, longs(o.getAsJsonArray("forcedFrom")), longs(o.getAsJsonArray("forcedTo"))));
     }
 
     public void write(Path dimensionDir) throws IOException {
         JsonObject o = new JsonObject();
         o.addProperty("format", 1);
         o.addProperty("id", id);
-        o.addProperty("from", from.toJson());
-        o.addProperty("to", to.toJson());
+        o.addProperty("from", from.toJson(dimensionDir));
+        o.addProperty("to", to.toJson(dimensionDir));
         JsonArray p = new JsonArray();
         for (PlayerReturn r : players) p.add(r.toJson());
         o.add("players", p);

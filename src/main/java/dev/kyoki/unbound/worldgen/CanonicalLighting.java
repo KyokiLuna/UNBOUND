@@ -26,7 +26,7 @@ public final class CanonicalLighting {
     private CanonicalLighting() { }
 
     public static boolean needsProjection(GenerationContext context, HeightLimitView physicalWindow) {
-        return !context.frame().ySector().equals(BigInteger.ZERO)
+        return context.frame().ySector().signum() != 0
                 && context.generator().stratum().physicalBand(context.frame().ySector(), physicalWindow.getBottomY(), physicalWindow.getTopY()).isPresent();
     }
 

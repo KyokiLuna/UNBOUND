@@ -1,8 +1,7 @@
 package dev.kyoki.unbound.spatial;
 
-import java.math.BigDecimal;
-import java.math.BigInteger;
-import java.math.RoundingMode;
+
+
 import java.util.Objects;
 
 /**
@@ -65,7 +64,7 @@ public final class LogicalPositionAuthority {
             NativePositionProjection.Limit limit) {
         // requireNativeBlockProjection already proves the common integral component.
         // Compare fractions without expanding an arbitrarily tiny exact decimal scale.
-        BigDecimal nativeFraction = new BigDecimal(physical).subtract(BigDecimal.valueOf((long)Math.floor(physical)));
+        ExactDecimal nativeFraction = new ExactDecimal(physical).subtract(ExactDecimal.of((long)Math.floor(physical)));
         int side = nativeFraction.compareTo(axis.fraction());
         if (limit == NativePositionProjection.Limit.AT_MOST_EXACT && side > 0
                 || limit == NativePositionProjection.Limit.AT_LEAST_EXACT && side < 0)
@@ -83,9 +82,9 @@ public final class LogicalPositionAuthority {
      * Engine admission must prove this separately from retaining exact coordinate authority.
      */
     public void requireNativeBlockProjection() {
-        BigInteger size = BigInteger.valueOf(LogicalAxis.SECTOR_BLOCKS);
-        BigInteger x = frame.sectorX().multiply(size).add(BigInteger.valueOf((long)Math.floor(physical.x())));
-        BigInteger z = frame.sectorZ().multiply(size).add(BigInteger.valueOf((long)Math.floor(physical.z())));
+        ExactInteger size = ExactInteger.of(LogicalAxis.SECTOR_BLOCKS);
+        ExactInteger x = frame.sectorX().multiply(size).add(ExactInteger.of((long)Math.floor(physical.x())));
+        ExactInteger z = frame.sectorZ().multiply(size).add(ExactInteger.of((long)Math.floor(physical.z())));
         if (!logical.x().absoluteBlock().equals(x) || !logical.z().absoluteBlock().equals(z)) {
             throw new IllegalStateException("Position authority and native block projection disagree");
         }
@@ -130,7 +129,7 @@ public final class LogicalPositionAuthority {
         if (!Double.isFinite(deltaX) || !Double.isFinite(deltaZ) || !Double.isFinite(nextPhysicalY)) {
             throw new IllegalArgumentException("Nonfinite native movement intent");
         }
-        return projectedMovement(new BigDecimal(deltaX), nextPhysicalY, new BigDecimal(deltaZ));
+        return projectedMovement(new ExactDecimal(deltaX), nextPhysicalY, new ExactDecimal(deltaZ));
     }
 
     /** Validated native packet movement endpoints provide an exact endpoint difference. */
@@ -138,8 +137,8 @@ public final class LogicalPositionAuthority {
             PhysicalPosition validatedEndpoint) {
         requireCurrent(observedFrame, observedPhysical);
         Objects.requireNonNull(validatedEndpoint, "validatedEndpoint");
-        return projectedMovement(new BigDecimal(validatedEndpoint.x()).subtract(new BigDecimal(physical.x())),
-                validatedEndpoint.y(), new BigDecimal(validatedEndpoint.z()).subtract(new BigDecimal(physical.z())));
+        return projectedMovement(new ExactDecimal(validatedEndpoint.x()).subtract(new ExactDecimal(physical.x())),
+                validatedEndpoint.y(), new ExactDecimal(validatedEndpoint.z()).subtract(new ExactDecimal(physical.z())));
     }
 
     /** Native placement adopts changed coordinates while preserving untouched axis authority. */
@@ -164,7 +163,7 @@ public final class LogicalPositionAuthority {
         return project(frame, destination);
     }
 
-    private LogicalPositionAuthority projectedMovement(BigDecimal deltaX, double nextY, BigDecimal deltaZ) {
+    private LogicalPositionAuthority projectedMovement(ExactDecimal deltaX, double nextY, ExactDecimal deltaZ) {
         LogicalPosition next = new LogicalPosition(logical.space(), movedAxis(logical.x(), deltaX), nextY,
                 movedAxis(logical.z(), deltaZ));
         return new LogicalPositionAuthority(frame, next, NativePositionProjection.project(frame, next,
@@ -219,14 +218,14 @@ public final class LogicalPositionAuthority {
 
     private static LogicalAxis movedAxis(LogicalAxis axis, double before, double after) {
         if (before == after) return axis;
-        BigDecimal delta = new BigDecimal(after).subtract(new BigDecimal(before));
+        ExactDecimal delta = new ExactDecimal(after).subtract(new ExactDecimal(before));
         return movedAxis(axis, delta);
     }
 
-    private static LogicalAxis movedAxis(LogicalAxis axis, BigDecimal delta) {
+    private static LogicalAxis movedAxis(LogicalAxis axis, ExactDecimal delta) {
         if (delta.signum() == 0) return axis;
-        BigDecimal local = axis.fraction().add(delta);
-        BigInteger whole = local.setScale(0, RoundingMode.FLOOR).toBigIntegerExact();
-        return LogicalAxis.ofBlock(axis.absoluteBlock().add(whole), local.subtract(new BigDecimal(whole)));
+        ExactDecimal local = axis.fraction().add(delta);
+        ExactInteger whole = local.floor();
+        return LogicalAxis.ofBlock(axis.absoluteBlock().add(whole), local.subtract(new ExactDecimal(whole)));
     }
 }

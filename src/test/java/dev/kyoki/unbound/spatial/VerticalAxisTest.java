@@ -16,9 +16,9 @@ class VerticalAxisTest {
         long[] blocks = {-Y - 1, -Y, -Y + 1, -1, 0, 1, Y - 1, Y, Y + 1, -64, 319};
         for (long block : blocks) {
             var axis = LogicalVerticalAxis.ofBlock(BigInteger.valueOf(block), 0);
-            assertEquals(Math.floorDiv(block, (long) Y), axis.sector().longValueExact());
+            assertEquals(Math.floorDiv(block, (long) Y), axis.sector().toBigIntegerExact().longValueExact());
             assertEquals(Math.floorMod(block, Y), axis.block());
-            assertEquals(BigInteger.valueOf(block), axis.absoluteBlock());
+            assertEquals(BigInteger.valueOf(block), axis.absoluteBlock().toBigIntegerExact());
         }
     }
 
@@ -28,16 +28,16 @@ class VerticalAxisTest {
         assertThrows(IllegalArgumentException.class, () -> new LogicalVerticalAxis(BigInteger.ZERO, 0, BigDecimal.ONE));
         assertThrows(IllegalArgumentException.class, () -> new LogicalVerticalAxis(BigInteger.ZERO, 0, BigDecimal.valueOf(-1, 3)));
         assertThrows(IllegalArgumentException.class, () -> LogicalVerticalAxis.ofBlock(BigInteger.ZERO, Double.NaN));
-        assertThrows(NullPointerException.class, () -> LogicalVerticalAxis.ofBlock(null, 0));
+        assertThrows(NullPointerException.class, () -> LogicalVerticalAxis.ofBlock((BigInteger)null, 0));
     }
 
     @Test void hugeCoordinatesAreExactAndSeparateFromHorizontalSectorSize() {
         BigInteger huge = BigInteger.TEN.pow(100).negate().add(BigInteger.valueOf(7));
         var axis = LogicalVerticalAxis.ofBlock(huge, new BigDecimal(".125"));
-        assertEquals(huge, axis.absoluteBlock());
-        assertEquals(huge.shiftRight(Integer.numberOfTrailingZeros(Y)), axis.sector());
+        assertEquals(huge, axis.absoluteBlock().toBigIntegerExact());
+        assertEquals(huge.shiftRight(Integer.numberOfTrailingZeros(Y)), axis.sector().toBigIntegerExact());
         assertNotEquals(FrameConstants.SECTOR_BLOCKS, LogicalVerticalAxis.SECTOR_BLOCKS);
-        assertEquals(huge.add(BigInteger.TWO), axis.addBlocks(BigInteger.TWO).absoluteBlock());
+        assertEquals(huge.add(BigInteger.TWO), axis.addBlocks(BigInteger.TWO).absoluteBlock().toBigIntegerExact());
     }
 
     @Test void windowProjectionIsExactAndRejectsOutsideValuesBeforeNarrowing() {
@@ -45,8 +45,8 @@ class VerticalAxisTest {
         for (double y : new double[]{-Y, -Y + .5, -64.0, -Double.MIN_VALUE, 0, Double.MIN_VALUE, 63.999, 319.5, Math.nextDown((double) Y)}) {
             var logical = origin.toLogical(y);
             assertEquals(y, origin.toPhysical(logical), "y=" + y);
-            assertEquals(0, new BigDecimal(y).add(new BigDecimal(origin.sector().multiply(BigInteger.valueOf(Y))))
-                    .compareTo(new BigDecimal(logical.absoluteBlock()).add(logical.fraction())));
+            assertEquals(0, new BigDecimal(y).add(new BigDecimal(origin.sector().toBigIntegerExact().multiply(BigInteger.valueOf(Y))))
+                    .compareTo(new BigDecimal(logical.absoluteBlock().toBigIntegerExact()).add(logical.fraction().toBigDecimalExact())));
         }
         assertThrows(IllegalArgumentException.class, () -> origin.toLogical(Y));
         assertThrows(IllegalArgumentException.class, () -> origin.toLogical(-Y - 1e-9));

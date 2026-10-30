@@ -1,6 +1,6 @@
 package dev.kyoki.unbound.spatial;
 
-import java.math.BigInteger;
+
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -17,10 +17,10 @@ public final class LogicalAnvilAddress {
             LogicalAxis.SECTOR_BLOCKS / PhysicalChunkPosition.CHUNK_BLOCKS;
     // Entire regions must fit the native signed chunk coordinates, so every
     // slot chooses the same naming family, including its external payload.
-    private static final BigInteger MIN_NATIVE_REGION = BigInteger.valueOf(Integer.MIN_VALUE)
-            .divide(BigInteger.valueOf(LogicalRegionKey.REGION_CHUNKS));
-    private static final BigInteger MAX_NATIVE_REGION = BigInteger.valueOf(Integer.MAX_VALUE)
-            .divide(BigInteger.valueOf(LogicalRegionKey.REGION_CHUNKS));
+    private static final ExactInteger MIN_NATIVE_REGION = ExactInteger.of(Integer.MIN_VALUE)
+            .divide(ExactInteger.of(LogicalRegionKey.REGION_CHUNKS));
+    private static final ExactInteger MAX_NATIVE_REGION = ExactInteger.of(Integer.MAX_VALUE)
+            .divide(ExactInteger.of(LogicalRegionKey.REGION_CHUNKS));
 
     private final LogicalChunkKey key;
     private final LogicalRegionKey region;
@@ -85,17 +85,26 @@ public final class LogicalAnvilAddress {
         return "unbound." + digest + ".c." + slot.localX() + "." + slot.localZ() + ".mcc";
     }
 
-    private static boolean fitsNativeRegion(BigInteger coordinate) {
+    private static boolean fitsNativeRegion(ExactInteger coordinate) {
         return coordinate.compareTo(MIN_NATIVE_REGION) >= 0 && coordinate.compareTo(MAX_NATIVE_REGION) <= 0;
     }
 
     private static String regionDigest(LogicalRegionKey region) {
-        String identity = region.space().value() + "\n" + region.x() + "\n" + region.z();
         try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
-                    .digest(identity.getBytes(StandardCharsets.UTF_8)));
+            MessageDigest digest=MessageDigest.getInstance("SHA-256");
+            if(region.x().isDense() && region.z().isDense()) {
+                // Existing worlds keep their original bounded routing spelling.
+                String identity=region.space().value()+"\n"+region.x().toBigIntegerExact()+"\n"+region.z().toBigIntegerExact();
+                digest.update(identity.getBytes(StandardCharsets.UTF_8));
+            } else {
+                // The digest routes a region; the pager separately checks its complete exact key.
+                digest.update("UNBOUND radix region 1\0".getBytes(StandardCharsets.UTF_8));
+                byte[] space=region.space().value().getBytes(StandardCharsets.UTF_8);
+                digest.update(java.nio.ByteBuffer.allocate(Integer.BYTES).putInt(space.length).array());
+                digest.update(space);digest.update(region.x().canonicalDigest());digest.update(region.z().canonicalDigest());
+            }
+            return HexFormat.of().formatHex(digest.digest());
         } catch (NoSuchAlgorithmException failure) {
-            // SHA-256 is mandatory in Java 17; never substitute a different naming scheme.
             throw new IllegalStateException("Required SHA-256 digest is unavailable", failure);
         }
     }

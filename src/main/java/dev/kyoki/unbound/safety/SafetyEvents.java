@@ -73,10 +73,10 @@ public final class SafetyEvents {
     public static void remember(ServerPlayerEntity player,GameplayPosition position) {
         RecallLocationIndex index=index(player);
         if(!index.add(position))return;
-        JsonArray entries=new JsonArray();
-        for(GameplayPosition place:index.locations())entries.add(GameplayAddresses.encode(place));
-        try{AtomicFiles.write(file(player),new Gson().toJson(entries));}
-        catch(IOException e){Unbound.LOGGER.error("UNBOUND: could not save safe locations for {}",player.getUuid(),e);}
+        try{
+            JsonArray entries=new JsonArray();for(GameplayPosition place:index.locations())entries.add(GameplayAddresses.encode(player.getServer(),place));
+            AtomicFiles.write(file(player),new Gson().toJson(entries));
+        }catch(IOException|RuntimeException e){Unbound.LOGGER.error("UNBOUND: could not save safe locations for {}",player.getUuid(),e);}
     }
     public static CompletableFuture<TeleportService.Result> recall(ServerPlayerEntity player) {
         if(!unboundedVoid(player))return CompletableFuture.completedFuture(new TeleportService.Result(false,"Recall is available in UNBOUND dimensions."));
@@ -96,7 +96,7 @@ public final class SafetyEvents {
             if(Files.exists(file))try{
                 var array=JsonParser.parseString(AtomicFiles.read(file)).getAsJsonArray();
                 if(array.size()>RecallLocationIndex.CAPACITY)throw new IOException("too many recall locations");
-                for(var entry:array)index.add(GameplayAddresses.decode(entry.getAsJsonObject()));
+                for(var entry:array)index.add(GameplayAddresses.decode(player.getServer(),entry.getAsJsonObject()));
             }catch(IOException|RuntimeException e){Unbound.LOGGER.error("UNBOUND: could not read safe locations for {}",id,e);}
             return index;
         });

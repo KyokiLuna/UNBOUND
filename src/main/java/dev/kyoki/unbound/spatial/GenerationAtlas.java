@@ -1,6 +1,6 @@
 package dev.kyoki.unbound.spatial;
 
-import java.math.BigInteger;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -14,7 +14,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class GenerationAtlas {
     public static final int TILE_BLOCKS = 1 << 20;
     public static final int BLEND_HALF_WIDTH = 2048;
-    private static final BigInteger SECTOR_BLOCKS = BigInteger.valueOf(FrameConstants.SECTOR_BLOCKS);
+    private static final ExactInteger SECTOR_BLOCKS = ExactInteger.of(FrameConstants.SECTOR_BLOCKS);
     private final long worldSeed;
     private final SpaceId dimension;
     private final int version;
@@ -26,34 +26,38 @@ public final class GenerationAtlas {
         this.version = generatorVersion;
     }
 
-    public GenerationAddress address(BigInteger logicalX, BigInteger logicalZ, BigInteger ySector) {
+    public GenerationAddress address(java.math.BigInteger x,java.math.BigInteger z,java.math.BigInteger y) { return address(ExactInteger.of(x),ExactInteger.of(z),ExactInteger.of(y)); }
+    public GenerationAddress address(ExactInteger logicalX, ExactInteger logicalZ, ExactInteger ySector) {
         var x = GridMath.split(logicalX, TILE_BLOCKS);
         var z = GridMath.split(logicalZ, TILE_BLOCKS);
         return new GenerationAddress(x.index(), z.index(), x.offset(), z.offset(), ySector);
     }
 
     /** Capture once on the server thread; the resulting context never consults mutable live-frame state. */
-    public Context map(SimulationOrigin origin, BigInteger ySector, int physicalX, int physicalZ) {
+    public Context map(SimulationOrigin origin,java.math.BigInteger y,int x,int z) { return map(origin,ExactInteger.of(y),x,z); }
+    public Context map(SimulationOrigin origin, ExactInteger ySector, int physicalX, int physicalZ) {
         requireSpace(origin);
-        return new Context(address(origin.sectorX().multiply(SECTOR_BLOCKS).add(BigInteger.valueOf(physicalX)),
-                origin.sectorZ().multiply(SECTOR_BLOCKS).add(BigInteger.valueOf(physicalZ)), ySector));
+        return new Context(address(origin.sectorX().multiply(SECTOR_BLOCKS).add(ExactInteger.of(physicalX)),
+                origin.sectorZ().multiply(SECTOR_BLOCKS).add(ExactInteger.of(physicalZ)), ySector));
     }
 
     public Context map(SimulationOrigin origin, int physicalX, int physicalZ) {
-        return map(origin, BigInteger.ZERO, physicalX, physicalZ);
+        return map(origin, ExactInteger.ZERO, physicalX, physicalZ);
     }
 
     /** Feature/cell reseeding. Logical coordinates are hashed canonically and are never truncated into primitive coordinate values. */
-    public long seed(SimulationOrigin origin, BigInteger ySector, long seed, long salt, int physicalX, int physicalY, int physicalZ) {
+    public long seed(SimulationOrigin origin,java.math.BigInteger y,long seed,long salt,int x,int physicalY,int z) { return seed(origin,ExactInteger.of(y),seed,salt,x,physicalY,z); }
+    public long seed(SimulationOrigin origin, ExactInteger ySector, long seed, long salt, int physicalX, int physicalY, int physicalZ) {
         requireSpace(origin);
         return GenerationSeed.hash("unbound-position-v1", worldSeed, dimension, version,
-                BigInteger.valueOf(seed), BigInteger.valueOf(salt),
-                origin.sectorX().multiply(SECTOR_BLOCKS).add(BigInteger.valueOf(physicalX)),
-                ySector.multiply(BigInteger.valueOf(FrameConstants.Y_SECTOR_BLOCKS)).add(BigInteger.valueOf(physicalY)),
-                origin.sectorZ().multiply(SECTOR_BLOCKS).add(BigInteger.valueOf(physicalZ)));
+                ExactInteger.of(seed), ExactInteger.of(salt),
+                origin.sectorX().multiply(SECTOR_BLOCKS).add(ExactInteger.of(physicalX)),
+                ySector.multiply(ExactInteger.of(FrameConstants.Y_SECTOR_BLOCKS)).add(ExactInteger.of(physicalY)),
+                origin.sectorZ().multiply(SECTOR_BLOCKS).add(ExactInteger.of(physicalZ)));
     }
 
-    public long tileSeed(BigInteger tileX, BigInteger tileZ) {
+    public long tileSeed(java.math.BigInteger x,java.math.BigInteger z) { return tileSeed(ExactInteger.of(x),ExactInteger.of(z)); }
+    public long tileSeed(ExactInteger tileX, ExactInteger tileZ) {
         return GenerationSeed.hash("unbound-atlas-v1", worldSeed, dimension, version, tileX, tileZ);
     }
 
@@ -88,14 +92,14 @@ public final class GenerationAtlas {
         private Context(GenerationAddress address) { this.address = address; }
         public GenerationAddress address() { return address; }
 
-        /** Offsets are relative to this context's captured block address. After a tile is cached this path performs no BigInteger work. */
+        /** Offsets are relative to this context's captured block address. After a tile is cached this path performs no ExactInteger work. */
         public List<Sample> samples(int deltaX, int deltaZ) {
             Axis[] xs = axes(Math.addExact(address.localX(), deltaX));
             Axis[] zs = axes(Math.addExact(address.localZ(), deltaZ));
             var result = new ArrayList<Sample>(xs.length * zs.length);
             for (Axis x : xs) for (Axis z : zs) {
                 long seed = seeds.computeIfAbsent(new TileOffset(x.tile(), z.tile()), p -> tileSeed(
-                        address.tileX().add(BigInteger.valueOf(p.x())), address.tileZ().add(BigInteger.valueOf(p.z()))));
+                        address.tileX().add(ExactInteger.of(p.x())), address.tileZ().add(ExactInteger.of(p.z()))));
                 result.add(new Sample(seed, x.sample(), z.sample(), x.weight() * z.weight()));
             }
             return List.copyOf(result);

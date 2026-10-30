@@ -121,6 +121,6 @@ class NativePositionProjectionTest {
     }
 
     private static void assertExact(BigDecimal expected, LogicalAxis actual) {
-        assertEquals(0, expected.compareTo(new BigDecimal(actual.absoluteBlock()).add(actual.fraction())));
+        assertEquals(0, expected.compareTo(new BigDecimal(actual.absoluteBlock().toBigIntegerExact()).add(actual.fraction().toBigDecimalExact())));
     }
 }

@@ -14,13 +14,13 @@ class GenerationAtlasTest {
     @Test void negativeCoordinatesUseFloorTilesAndExactRemainders() {
         var a = new GenerationAtlas(7, SPACE, 2);
         var p = a.address(BigInteger.valueOf(-1), TILE.negate(), BigInteger.TEN);
-        assertEquals(BigInteger.ONE.negate(), p.tileX());
-        assertEquals(BigInteger.ONE.negate(), p.tileZ());
+        assertEquals(BigInteger.ONE.negate(), p.tileX().toBigIntegerExact());
+        assertEquals(BigInteger.ONE.negate(), p.tileZ().toBigIntegerExact());
         assertEquals((1 << 20) - 1, p.localX());
         assertEquals(0, p.localZ());
-        assertEquals(BigInteger.valueOf(-1), p.logicalX());
-        assertEquals(TILE.negate(), p.logicalZ());
-        assertEquals(BigInteger.TEN, p.ySector());
+        assertEquals(BigInteger.valueOf(-1), p.logicalX().toBigIntegerExact());
+        assertEquals(TILE.negate(), p.logicalZ().toBigIntegerExact());
+        assertEquals(BigInteger.TEN, p.ySector().toBigIntegerExact());
     }
 
     @Test void hugeAddressAndSamplesAreIndependentOfFrame() {
@@ -31,7 +31,7 @@ class GenerationAtlasTest {
         var c1 = a.map(f1, BigInteger.TEN, 2047, -2048);
         var c2 = a.map(f2, BigInteger.TEN, 2047 - FrameConstants.SECTOR_BLOCKS, -2048 + 2 * FrameConstants.SECTOR_BLOCKS);
         assertEquals(c1.address(), c2.address());
-        assertEquals(huge.multiply(SECTOR).add(BigInteger.valueOf(2047)), c1.address().logicalX());
+        assertEquals(huge.multiply(SECTOR).add(BigInteger.valueOf(2047)), c1.address().logicalX().toBigIntegerExact());
         for (int delta : new int[]{-4097, -16, 0, 1, 4097})
             assertEquals(c1.samples(delta, -delta), c2.samples(delta, -delta));
     }

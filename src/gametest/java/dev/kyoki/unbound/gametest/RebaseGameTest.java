@@ -324,8 +324,8 @@ public class RebaseGameTest implements FabricGameTest {
             context.assertTrue(maxAbs[0] <= LIMIT, "max |physical| over the walk was " + maxAbs[0] + ", bound is " + LIMIT);
             long done = engine(w).completedRebases() - rebases0[0];
             context.assertTrue(done >= 60, "the engine rebased along the way: " + done + " rebases for " + TARGET + " blocks");
-            java.math.BigInteger logical = state(w).origin().sectorX().multiply(java.math.BigInteger.valueOf(FrameConstants.SECTOR_BLOCKS)).add(java.math.BigInteger.valueOf((long) Math.floor(player[0].getX())));
-            java.math.BigInteger expected = f0[0].origin().sectorX().multiply(java.math.BigInteger.valueOf(FrameConstants.SECTOR_BLOCKS)).add(java.math.BigInteger.valueOf((long) (0.5 + walked[0])).subtract(java.math.BigInteger.ZERO));
+            java.math.BigInteger logical = state(w).origin().sectorX().toBigIntegerExact().multiply(java.math.BigInteger.valueOf(FrameConstants.SECTOR_BLOCKS)).add(java.math.BigInteger.valueOf((long) Math.floor(player[0].getX())));
+            java.math.BigInteger expected = f0[0].origin().sectorX().toBigIntegerExact().multiply(java.math.BigInteger.valueOf(FrameConstants.SECTOR_BLOCKS)).add(java.math.BigInteger.valueOf((long) (0.5 + walked[0])).subtract(java.math.BigInteger.ZERO));
             context.assertTrue(logical.equals(expected.subtract(java.math.BigInteger.valueOf(0))) || logical.subtract(expected).abs().compareTo(java.math.BigInteger.ONE) <= 0,
                     "logical X is exact after the walk: " + logical + " vs " + expected);
             w.getServer().getPlayerManager().setViewDistance(viewDistance[0]);

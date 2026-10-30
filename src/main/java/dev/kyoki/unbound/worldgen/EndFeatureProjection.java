@@ -3,7 +3,7 @@ package dev.kyoki.unbound.worldgen;
 import dev.kyoki.unbound.spatial.GameplayPosition;
 import dev.kyoki.unbound.spatial.SpaceId;
 import dev.kyoki.unbound.gameplay.LogicalEndGateways;
-import java.math.BigInteger;
+import dev.kyoki.unbound.spatial.ExactInteger;
 import java.util.ArrayList;
 import java.util.Optional;
 import net.minecraft.util.math.BlockPos;
@@ -44,9 +44,9 @@ public final class EndFeatureProjection {
         if (projected.isEmpty()) return true;
         BlockPos target = spikes.getPos();
         if (target != null) {
-            var point = GameplayPosition.blocks(context.frame().space(), BigInteger.valueOf(target.getX()), BigInteger.valueOf(target.getY()), BigInteger.valueOf(target.getZ()));
+            var point = GameplayPosition.blocks(context.frame().space(), ExactInteger.valueOf(target.getX()), ExactInteger.valueOf(target.getY()), ExactInteger.valueOf(target.getZ()));
             try {
-                var local = point.project(context.frame().origin().sectorX(), context.canonicalY() ? BigInteger.ZERO : context.frame().ySector(), context.frame().origin().sectorZ());
+                var local = point.project(context.frame().origin().sectorX(), context.canonicalY() ? ExactInteger.ZERO : context.frame().ySector(), context.frame().origin().sectorZ());
                 target = BlockPos.ofFloored(local.x(), local.y(), local.z());
             } catch (IllegalArgumentException distant) { throw new IllegalStateException("End crystal beam target is outside its generation chart", distant); }
         }
@@ -59,13 +59,13 @@ public final class EndFeatureProjection {
         // This nominal generation identity makes the immutable description independent of its
         // storage chart. Persisted self-relative metadata resolves to the actual gateway world.
         return GameplayPosition.blocks(new SpaceId(context.generator().logicalDimension().toString()),
-                BigInteger.valueOf(configuredExit.getX()), BigInteger.valueOf(configuredExit.getY()), BigInteger.valueOf(configuredExit.getZ()));
+                ExactInteger.valueOf(configuredExit.getX()), ExactInteger.valueOf(configuredExit.getY()), ExactInteger.valueOf(configuredExit.getZ()));
     }
 
     public static Optional<EndSpikeFeature.Spike> projectSpike(GenerationContext context, EndSpikeFeature.Spike source) {
         try {
-            var point = GameplayPosition.blocks(context.frame().space(), BigInteger.valueOf(source.getCenterX()), BigInteger.valueOf(source.getHeight()), BigInteger.valueOf(source.getCenterZ()));
-            var local = point.project(context.frame().origin().sectorX(), context.canonicalY() ? BigInteger.ZERO : context.frame().ySector(), context.frame().origin().sectorZ());
+            var point = GameplayPosition.blocks(context.frame().space(), ExactInteger.valueOf(source.getCenterX()), ExactInteger.valueOf(source.getHeight()), ExactInteger.valueOf(source.getCenterZ()));
+            var local = point.project(context.frame().origin().sectorX(), context.canonicalY() ? ExactInteger.ZERO : context.frame().ySector(), context.frame().origin().sectorZ());
             return Optional.of(new EndSpikeFeature.Spike((int)local.x(), (int)local.z(), source.getRadius(), (int)local.y(), source.isGuarded()));
         } catch (IllegalArgumentException distant) { return Optional.empty(); }
     }

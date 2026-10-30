@@ -1,32 +1,24 @@
 package dev.kyoki.unbound.spatial;
 
-import java.math.BigDecimal;
-import java.math.BigInteger;
-import java.math.RoundingMode;
 import java.util.Objects;
 
-/** Nether coordinate scaling keeps the exact fractional remainder, including for negative blocks. */
+/** Exact Nether scaling operates on local remainders, never a flattened absolute decimal. */
 public final class PortalScaling {
-    private static final BigDecimal EIGHT = BigDecimal.valueOf(8);
     private PortalScaling() { }
-
-    public static GameplayPosition toNether(GameplayPosition source, SpaceId destination) {
-        return scale(source, destination, true);
+    public static GameplayPosition toNether(GameplayPosition source,SpaceId destination) { return scale(source,destination,true); }
+    public static GameplayPosition toOverworld(GameplayPosition source,SpaceId destination) { return scale(source,destination,false); }
+    private static GameplayPosition scale(GameplayPosition source,SpaceId destination,boolean divide) {
+        Objects.requireNonNull(source);Objects.requireNonNull(destination);
+        return new GameplayPosition(destination,axis(source.x(),divide),source.y(),axis(source.z(),divide));
     }
-
-    public static GameplayPosition toOverworld(GameplayPosition source, SpaceId destination) {
-        return scale(source, destination, false);
-    }
-
-    private static GameplayPosition scale(GameplayPosition source, SpaceId destination, boolean divide) {
-        Objects.requireNonNull(source, "source");
-        return new GameplayPosition(Objects.requireNonNull(destination, "destination"), axis(source.x(), divide), source.y(), axis(source.z(), divide));
-    }
-
-    private static LogicalAxis axis(LogicalAxis source, boolean divide) {
-        BigDecimal exact = new BigDecimal(source.absoluteBlock()).add(source.fraction());
-        BigDecimal scaled = divide ? exact.divide(EIGHT) : exact.multiply(EIGHT);
-        BigInteger block = scaled.setScale(0, RoundingMode.FLOOR).toBigIntegerExact();
-        return LogicalAxis.ofBlock(block, scaled.subtract(new BigDecimal(block)));
+    private static LogicalAxis axis(LogicalAxis source,boolean divide) {
+        if(divide) {
+            ExactInteger[] qr=source.absoluteBlock().floorDivRem(8);
+            ExactDecimal fraction=ExactDecimal.of(qr[1]).add(source.fraction()).divideSmall(8);
+            return LogicalAxis.ofBlock(qr[0],fraction);
+        }
+        ExactDecimal fraction=source.fraction().multiplySmall(8);
+        ExactInteger carry=fraction.floor();
+        return LogicalAxis.ofBlock(source.absoluteBlock().multiply(ExactInteger.of(8)).add(carry),fraction.subtract(ExactDecimal.of(carry)));
     }
 }

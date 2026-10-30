@@ -152,7 +152,8 @@ public final class TeleportService {
     }
 
     private static void writePending(MinecraftServer server,UUID player,GameplayPosition target) throws IOException {
-        AtomicFiles.write(pendingFile(server,player),new Gson().toJson(GameplayAddresses.encode(target)));
+        try{AtomicFiles.write(pendingFile(server,player),new Gson().toJson(GameplayAddresses.encode(server,target)));}
+        catch(RuntimeException failure){throw new IOException("Could not persist exact travel coordinates",failure);}
     }
 
     /** Native player save also updates the integrated host snapshot; native world save publishes that snapshot to level.dat. */
@@ -161,12 +162,12 @@ public final class TeleportService {
         server.getPlayerManager().saveAllPlayerData();
         server.save(true,false,false);
         Path playerFile = server.getSavePath(WorldSavePath.PLAYERDATA).resolve(player.getUuidAsString()+".dat");
-        verifySavedPosition(playerFile,positionIfLogical(player));
+        verifySavedPosition(server,playerFile,positionIfLogical(player));
         forceFile(playerFile);
         if (server.isHost(player.getGameProfile())) {
             Path level = server.getSavePath(WorldSavePath.ROOT).resolve("level.dat");
             NbtCompound saved = NbtIo.readCompressed(level.toFile());
-            requirePosition(saved.getCompound("Data").getCompound("Player"),positionIfLogical(player));
+            requirePosition(server,saved.getCompound("Data").getCompound("Player"),positionIfLogical(player));
             forceFile(level);
         }
     }
@@ -174,12 +175,12 @@ public final class TeleportService {
     private static GameplayPosition positionIfLogical(ServerPlayerEntity player) {
         return RebaseEngine.isUnbound(player.getWorld().getRegistryKey()) ? position(player) : null;
     }
-    private static void verifySavedPosition(Path path,GameplayPosition expected) throws IOException {
-        requirePosition(NbtIo.readCompressed(path.toFile()),expected);
+    private static void verifySavedPosition(MinecraftServer server,Path path,GameplayPosition expected) throws IOException {
+        requirePosition(server,NbtIo.readCompressed(path.toFile()),expected);
     }
-    private static void requirePosition(NbtCompound saved,GameplayPosition expected) throws IOException {
+    private static void requirePosition(MinecraftServer server,NbtCompound saved,GameplayPosition expected) throws IOException {
         NbtCompound gameplay = saved.getCompound(GameplayAnchors.KEY);
-        if (expected != null && (!gameplay.contains("position") || !expected.equals(GameplayAnchors.decode(gameplay.getByteArray("position")))))
+        if (expected != null && (!gameplay.contains("position") || !expected.equals(GameplayAnchors.decode(server,gameplay.getByteArray("position")))))
             throw new IOException("Native player save does not contain the arrived logical position");
         if (expected == null && gameplay.contains("position")) throw new IOException("Native vanilla player save retained an obsolete logical position");
     }
@@ -212,7 +213,7 @@ public final class TeleportService {
         Path file = pendingFile(player.getServer(),player.getUuid());
         if (!Files.exists(file)) return false;
         try {
-            GameplayPosition target = GameplayAddresses.decode(new Gson().fromJson(AtomicFiles.read(file),JsonObject.class));
+            GameplayPosition target = GameplayAddresses.decode(player.getServer(),new Gson().fromJson(AtomicFiles.read(file),JsonObject.class));
             teleport(player,target).thenAccept(result -> {
                 if (!result.ok()) Unbound.LOGGER.error("UNBOUND: travel recovery for {} deferred: {}",player.getName().getString(),result.message());
             });

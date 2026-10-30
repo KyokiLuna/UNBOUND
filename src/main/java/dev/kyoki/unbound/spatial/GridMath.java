@@ -17,5 +17,12 @@ public final class GridMath {
         }
         return new Cell(parts[0], parts[1].intValueExact());
     }
+    public static ExactCell split(ExactInteger coordinate, int size) {
+        Objects.requireNonNull(coordinate, "coordinate");
+        if (size <= 0) throw new IllegalArgumentException("Nonpositive grid size");
+        ExactInteger[] parts = coordinate.floorDivRem(size);
+        return new ExactCell(parts[0], parts[1].intValueExact());
+    }
+    public record ExactCell(ExactInteger index, int offset) { }
     public record Cell(BigInteger index, int offset) { }
 }

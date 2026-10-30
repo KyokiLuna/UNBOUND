@@ -18,7 +18,7 @@ class GenerationProjectionTest {
     @Test void logicalStructureCellsProjectTheSameCandidateAcrossFramesAtHugeMagnitudes() {
         SpaceId space = new SpaceId("unbound:overworld");
         var first = new SimulationOrigin(space, BigInteger.TEN.pow(100), BigInteger.TEN.pow(100).negate());
-        var second = new SimulationOrigin(space, first.sectorX().add(BigInteger.ONE), first.sectorZ().subtract(BigInteger.ONE));
+        var second = new SimulationOrigin(space, first.sectorX().toBigIntegerExact().add(BigInteger.ONE), first.sectorZ().toBigIntegerExact().subtract(BigInteger.ONE));
         var a = GenerationStructureCell.containing(first, -15, 17, 34).candidate(3, 8);
         var b = GenerationStructureCell.containing(second, -15 - FrameConstants.SECTOR_CHUNKS, 17 + FrameConstants.SECTOR_CHUNKS, 34).candidate(3, 8);
         assertEquals(first.chunkKey(a), second.chunkKey(b));

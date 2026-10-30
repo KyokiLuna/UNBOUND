@@ -43,7 +43,7 @@ public final class FeatureIsolation {
 
     synchronized void remember(ProtoChunk chunk) {
         var band = generator.generationBand();
-        if (!context.frame().ySector().equals(java.math.BigInteger.ZERO)
+        if (context.frame().ySector().signum() != 0
                 || chunk.getBottomY() != band.getBottomY() || chunk.getHeight() != band.getHeight()) return;
         chunk.setStatus(ChunkStatus.CARVERS);
         source.remember(chunk.getPos().x, chunk.getPos().z, GenerationChunkSnapshot.capture(chunk,

@@ -4,7 +4,7 @@ import dev.kyoki.unbound.Unbound;
 import dev.kyoki.unbound.spatial.FrameConstants;
 import dev.kyoki.unbound.spatial.LogicalAxis;
 import dev.kyoki.unbound.state.PositionShifter;
-import java.math.BigInteger;
+import dev.kyoki.unbound.spatial.ExactInteger;
 import java.nio.file.Path;
 import java.util.Optional;
 import java.util.function.Function;
@@ -35,6 +35,12 @@ public final class PlayerFrames {
     }
 
     public static void stamp(NbtCompound player, Function<String, Optional<FrameState>> now) {
+        // Exact Phase5 anchors own the player location and resolve their frame on join.
+        // Do not duplicate them in the legacy finite comma-separated stamp.
+        if (player.contains(dev.kyoki.unbound.gameplay.GameplayAnchors.KEY, NbtElement.COMPOUND_TYPE)) {
+            player.remove(KEY);
+            return;
+        }
         NbtCompound stamps = new NbtCompound();
         for (String dim : dimensionsOf(player)) now.apply(dim).ifPresent(f -> stamps.putString(dim, encode(f)));
         if (stamps.getKeys().isEmpty()) player.remove(KEY); else player.put(KEY, stamps);
@@ -78,7 +84,7 @@ public final class PlayerFrames {
     }
 
     /** Physical block shift for a change of {@code sectors} whole sectors: the window moved +, so coordinates shrink. */
-    private static int blocks(BigInteger sectors, int sectorBlocks) {
+    private static int blocks(ExactInteger sectors, int sectorBlocks) {
         return Math.multiplyExact(-sectors.intValueExact(), sectorBlocks);
     }
 
@@ -91,12 +97,12 @@ public final class PlayerFrames {
         return out;
     }
 
-    private static String encode(FrameState f) { return f.origin().sectorX() + "," + f.origin().sectorZ() + "," + f.ySector(); }
+    private static String encode(FrameState f) { return f.origin().sectorX().toBigIntegerExact() + "," + f.origin().sectorZ().toBigIntegerExact() + "," + f.ySector().toBigIntegerExact(); }
 
     private static FrameState decode(FrameState like, String s) {
         String[] p = s.split(",");
         if (p.length != 3) throw new IllegalArgumentException("Bad frame stamp: " + s);
-        return new FrameState(new dev.kyoki.unbound.spatial.SimulationOrigin(like.space(), new BigInteger(p[0]), new BigInteger(p[1])), new BigInteger(p[2]));
+        return new FrameState(new dev.kyoki.unbound.spatial.SimulationOrigin(like.space(), ExactInteger.parse(p[0]), ExactInteger.parse(p[1])), ExactInteger.parse(p[2]));
     }
 
     private static void shiftPosY(NbtCompound player, int dy) {

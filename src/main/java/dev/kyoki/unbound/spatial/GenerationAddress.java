@@ -1,10 +1,13 @@
 package dev.kyoki.unbound.spatial;
 
-import java.math.BigInteger;
+
 import java.util.Objects;
 
 /** Exact generation tile identity and its bounded local sample address, captured before asynchronous work starts. */
-public record GenerationAddress(BigInteger tileX, BigInteger tileZ, int localX, int localZ, BigInteger ySector) {
+public record GenerationAddress(ExactInteger tileX, ExactInteger tileZ, int localX, int localZ, ExactInteger ySector) {
+    public GenerationAddress(java.math.BigInteger tileX,java.math.BigInteger tileZ,int localX,int localZ,java.math.BigInteger ySector) {
+        this(ExactInteger.of(tileX),ExactInteger.of(tileZ),localX,localZ,ExactInteger.of(ySector));
+    }
     public GenerationAddress {
         Objects.requireNonNull(tileX, "tileX");
         Objects.requireNonNull(tileZ, "tileZ");
@@ -13,7 +16,7 @@ public record GenerationAddress(BigInteger tileX, BigInteger tileZ, int localX, 
             throw new IllegalArgumentException("Generation offsets must be canonical tile-local coordinates");
     }
 
-    public BigInteger logicalX() { return tileX.multiply(BigInteger.valueOf(GenerationAtlas.TILE_BLOCKS)).add(BigInteger.valueOf(localX)); }
-    public BigInteger logicalZ() { return tileZ.multiply(BigInteger.valueOf(GenerationAtlas.TILE_BLOCKS)).add(BigInteger.valueOf(localZ)); }
-    public BigInteger logicalY(int physicalY) { return ySector.multiply(BigInteger.valueOf(FrameConstants.Y_SECTOR_BLOCKS)).add(BigInteger.valueOf(physicalY)); }
+    public ExactInteger logicalX() { return tileX.multiply(ExactInteger.of(GenerationAtlas.TILE_BLOCKS)).add(ExactInteger.of(localX)); }
+    public ExactInteger logicalZ() { return tileZ.multiply(ExactInteger.of(GenerationAtlas.TILE_BLOCKS)).add(ExactInteger.of(localZ)); }
+    public ExactInteger logicalY(int physicalY) { return ySector.multiply(ExactInteger.of(FrameConstants.Y_SECTOR_BLOCKS)).add(ExactInteger.of(physicalY)); }
 }

@@ -12,12 +12,12 @@ class ChunkCoordinatesTest {
     @Test void negativeChunkAndRegionEdgesUseFloorDivision() {
         for (long block : new long[]{-FrameConstants.SECTOR_BLOCKS - 1, -FrameConstants.SECTOR_BLOCKS, -8193, -8192, -513, -512, -17, -16, -1, 0, 15, 16, 511, 512, 8191, 8192, FrameConstants.SECTOR_BLOCKS - 1, FrameConstants.SECTOR_BLOCKS}) {
             var key = LogicalChunkKey.containing(new LogicalBlockKey(SPACE, BigInteger.valueOf(block), 64, BigInteger.valueOf(block)));
-            assertEquals(BigInteger.valueOf(Math.floorDiv(block, 16)), key.x());
+            assertEquals(BigInteger.valueOf(Math.floorDiv(block, 16)), key.x().toBigIntegerExact());
             var region = key.regionAddress();
-            assertEquals(BigInteger.valueOf(Math.floorDiv(block, 512)), region.region().x());
+            assertEquals(BigInteger.valueOf(Math.floorDiv(block, 512)), region.region().x().toBigIntegerExact());
             assertEquals(Math.floorMod(Math.floorDiv(block, 16), 32), region.localX());
             assertEquals(key, region.region().chunk(region.localX(), region.localZ()));
-            assertEquals(BigInteger.valueOf(block), key.block(Math.floorMod(block, 16), 64, Math.floorMod(block, 16)).x());
+            assertEquals(BigInteger.valueOf(block), key.block(Math.floorMod(block, 16), 64, Math.floorMod(block, 16)).x().toBigIntegerExact());
         }
     }
     @Test void overlappingFramesRetainTheSameChunkAndRegionIdentity() {

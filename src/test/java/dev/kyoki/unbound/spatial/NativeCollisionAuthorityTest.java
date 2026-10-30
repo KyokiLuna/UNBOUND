@@ -11,8 +11,8 @@ class NativeCollisionAuthorityTest {
         var clamped=before.collisionMoved(before.frame(),before.physical(),-before.physical().x(),64,0,
                 LogicalAxis.ofBlock(BigInteger.valueOf(FrameConstants.SECTOR_BLOCKS),0),NativePositionProjection.Limit.AT_MOST_EXACT,null,NativePositionProjection.Limit.NONE);
         assertEquals(0,clamped.physical().x());
-        assertEquals(BigInteger.valueOf(FrameConstants.SECTOR_BLOCKS),clamped.logical().x().absoluteBlock());
-        assertEquals(0,clamped.logical().x().fraction().signum());
+        assertEquals(BigInteger.valueOf(FrameConstants.SECTOR_BLOCKS),clamped.logical().x().absoluteBlock().toBigIntegerExact());
+        assertEquals(0,clamped.logical().x().fraction().toBigDecimalExact().signum());
     }
     @Test void exactPlaneClampReplacesOnlyClippedAxisAndRetainsUnclippedSubnormalDisplacement() {
         var before=LogicalPositionAuthority.bind(ZERO,new PhysicalPosition(.2,64,Double.MIN_VALUE)).projectedTo(ZERO.shifted(FrameConstants.SECTOR_BLOCKS,0));
@@ -20,7 +20,7 @@ class NativeCollisionAuthorityTest {
         var moved=before.collisionMoved(before.frame(),before.physical(),FrameConstants.SECTOR_BLOCKS - 1 + .675,64,Double.MIN_VALUE,
                 plane,NativePositionProjection.Limit.AT_MOST_EXACT,null,NativePositionProjection.Limit.NONE);
         assertSame(plane,moved.logical().x());assertEquals(-.125,moved.physical().x());
-        assertEquals(0,new BigDecimal(Double.MIN_VALUE).multiply(BigDecimal.valueOf(2)).compareTo(moved.logical().z().fraction()));
+        assertEquals(0,new BigDecimal(Double.MIN_VALUE).multiply(BigDecimal.valueOf(2)).compareTo(moved.logical().z().fraction().toBigDecimalExact()));
         assertDoesNotThrow(moved::requireNativeBlockProjection);
     }
     @Test void positiveCollisionLimitRoundsInwardWhenClosestDoubleWouldBeBeyondPlane() {
@@ -59,6 +59,6 @@ class NativeCollisionAuthorityTest {
         var accepted=before.moveBy(before.frame(),before.physical(),FrameConstants.SECTOR_BLOCKS,64,0);
         var reconciled=before.moveToEndpoint(before.frame(),before.physical(),new PhysicalPosition(0,64,0));
         assertEquals(accepted,reconciled);
-        assertEquals(new BigDecimal(FrameConstants.SECTOR_BLOCKS).add(new BigDecimal(Double.MIN_VALUE)),new BigDecimal(reconciled.logical().x().absoluteBlock()).add(reconciled.logical().x().fraction()));
+        assertEquals(new BigDecimal(FrameConstants.SECTOR_BLOCKS).add(new BigDecimal(Double.MIN_VALUE)),new BigDecimal(reconciled.logical().x().absoluteBlock().toBigIntegerExact()).add(reconciled.logical().x().fraction().toBigDecimalExact()));
     }
 }

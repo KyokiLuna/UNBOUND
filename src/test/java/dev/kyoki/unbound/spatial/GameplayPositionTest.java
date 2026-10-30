@@ -22,8 +22,8 @@ class GameplayPositionTest {
     @Test void negativeFractionSurvivesFrameCapture() {
         BigInteger n = BigInteger.TEN.pow(100).negate();
         var p = GameplayPosition.capture(SPACE,n,n,n,-1.25,-17.5,0.125);
-        assertEquals(new BigDecimal("0.75"),p.x().fraction());
-        assertEquals(new BigDecimal("0.5"),p.y().fraction());
+        assertEquals(new BigDecimal("0.75"),p.x().fraction().toBigDecimalExact());
+        assertEquals(new BigDecimal("0.5"),p.y().fraction().toBigDecimalExact());
         assertEquals(new PhysicalPosition(-1.25,-17.5,0.125),p.project(n,n,n));
         assertThrows(IllegalArgumentException.class,()->p.project(BigInteger.ZERO,BigInteger.ZERO,BigInteger.ZERO));
     }

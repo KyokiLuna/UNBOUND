@@ -30,10 +30,10 @@ class PortalScalingTest {
     @Test void negativeDivisionUsesCanonicalFloorAndRetainsOneEighth() {
         var position = GameplayPosition.blocks(OVERWORLD, BigInteger.ONE.negate(), BigInteger.TEN.pow(100), BigInteger.valueOf(-9));
         var actual = PortalScaling.toNether(position, NETHER);
-        assertEquals(BigInteger.ONE.negate(), actual.x().absoluteBlock());
-        assertEquals(new BigDecimal("0.875"), actual.x().fraction());
-        assertEquals(BigInteger.valueOf(-2), actual.z().absoluteBlock());
-        assertEquals(new BigDecimal("0.875"), actual.z().fraction());
+        assertEquals(BigInteger.ONE.negate(), actual.x().absoluteBlock().toBigIntegerExact());
+        assertEquals(new BigDecimal("0.875"), actual.x().fraction().toBigDecimalExact());
+        assertEquals(BigInteger.valueOf(-2), actual.z().absoluteBlock().toBigIntegerExact());
+        assertEquals(new BigDecimal("0.875"), actual.z().fraction().toBigDecimalExact());
         assertEquals(position, PortalScaling.toOverworld(actual, OVERWORLD));
     }
 }

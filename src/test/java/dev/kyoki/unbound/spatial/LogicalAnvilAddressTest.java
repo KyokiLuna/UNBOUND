@@ -44,8 +44,8 @@ class LogicalAnvilAddressTest {
                 assertEquals(new SimulationOrigin(SPACE, sectorX, sectorZ), address.storageFrame());
                 assertEquals(new LogicalRegionKey(SPACE, regionX, regionZ), address.region());
                 assertEquals(new PhysicalChunkPosition(physicalX.intValueExact(), physicalZ.intValueExact()), address.physical());
-                assertTrue(address.storageFrame().sectorX().abs().bitLength() > Long.SIZE);
-                assertTrue(address.storageFrame().sectorZ().abs().bitLength() > Long.SIZE);
+                assertTrue(address.storageFrame().sectorX().toBigIntegerExact().abs().bitLength() > Long.SIZE);
+                assertTrue(address.storageFrame().sectorZ().toBigIntegerExact().abs().bitLength() > Long.SIZE);
                 assertEquals(key, address.storageFrame().chunkKey(address.physical()));
                 assertTrue(address.digest().matches("[0-9a-f]{64}"));
             }
@@ -119,6 +119,21 @@ class LogicalAnvilAddressTest {
         assertNotEquals(a, LogicalAnvilAddress.of(key(SPACE, -1, 512)));
         assertNotEquals(a, LogicalAnvilAddress.of(key(new SpaceId("example:moon"), -513, 512)));
         assertThrows(NullPointerException.class, () -> LogicalAnvilAddress.of(null));
+    }
+
+    @Test void symbolicNativeAnvilKeyKeepsLowRemaindersWithoutExpandingZeroSpans() {
+        ExactInteger n=ExactInteger.TEN.pow(100),power=ExactInteger.pow2(n.subtract(ExactInteger.of(4)));
+        var key=new LogicalChunkKey(SPACE,power.negate().subtract(ExactInteger.of(3)),power.add(ExactInteger.ONE));
+        var address=LogicalAnvilAddress.of(key);
+        ExactInteger regionPower=ExactInteger.pow2(n.subtract(ExactInteger.of(9)));
+        assertEquals(new LogicalRegionKey(SPACE,regionPower.negate().subtract(ExactInteger.ONE),regionPower),address.region());
+        int shift=Integer.numberOfTrailingZeros(FrameConstants.SECTOR_CHUNKS);
+        ExactInteger sectorPower=ExactInteger.pow2(n.subtract(ExactInteger.of(4L+shift)));
+        assertEquals(new SimulationOrigin(SPACE,sectorPower.negate().subtract(ExactInteger.ONE),sectorPower),address.storageFrame());
+        assertEquals(new PhysicalChunkPosition(FrameConstants.SECTOR_CHUNKS-3,1),address.physical());
+        assertEquals(29,key.regionAddress().localX());assertEquals(1,key.regionAddress().localZ());
+        assertEquals(key,address.storageFrame().chunkKey(address.physical()));
+        assertEquals(64,address.digest().length());
     }
 
     private static LogicalChunkKey key(SpaceId space, long x, long z) {

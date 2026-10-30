@@ -1,0 +1,77 @@
+package dev.kyoki.unbound.network;
+
+import dev.kyoki.unbound.gameplay.PagedValueStore;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
+import java.io.PipedInputStream;
+import java.io.PipedOutputStream;
+import java.io.UncheckedIOException;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import net.minecraft.network.PacketByteBuf;
+
+/** Bounded wire frames with continuation tokens; no aggregate byte length or page counter exists. */
+public final class HudPageTransport {
+    private HudPageTransport() { }
+    public record Page(UUID transfer,UUID cursor,UUID next,byte[] bytes) {
+        public Page {
+            java.util.Objects.requireNonNull(transfer);java.util.Objects.requireNonNull(cursor);java.util.Objects.requireNonNull(bytes);
+            if(bytes.length>PagedValueStore.PAGE_BYTES||bytes.length==0&&next!=null||cursor.equals(next))throw new IllegalArgumentException("Invalid HUD continuation page");
+            bytes=bytes.clone();
+        }
+        public void write(PacketByteBuf output){uuid(output,transfer);uuid(output,cursor);output.writeBoolean(next!=null);if(next!=null)uuid(output,next);output.writeByteArray(bytes);}
+        public static Page read(PacketByteBuf input){
+            UUID transfer=uuid(input),cursor=uuid(input),next=input.readBoolean()?uuid(input):null;
+            Page page=new Page(transfer,cursor,next,input.readByteArray(PagedValueStore.PAGE_BYTES));
+            if(input.isReadable())throw new IllegalArgumentException("Trailing HUD continuation frame");return page;
+        }
+    }
+    public record Local(UUID origin,double x,double y,double z) {
+        public Local {
+            java.util.Objects.requireNonNull(origin);
+            if(!Double.isFinite(x)||!Double.isFinite(y)||!Double.isFinite(z)||Math.abs(x)>=30_000_000||Math.abs(z)>=30_000_000||Math.abs(y)>4096)throw new IllegalArgumentException("Invalid native HUD displacement");
+        }
+        public void write(PacketByteBuf output){uuid(output,origin);output.writeDouble(x);output.writeDouble(y);output.writeDouble(z);}
+        public static Local read(PacketByteBuf input){Local value=new Local(uuid(input),input.readDouble(),input.readDouble(),input.readDouble());if(input.isReadable())throw new IllegalArgumentException("Trailing native HUD displacement");return value;}
+    }
+    private static void uuid(PacketByteBuf output,UUID value){output.writeLong(value.getMostSignificantBits());output.writeLong(value.getLeastSignificantBits());}
+    private static UUID uuid(PacketByteBuf input){return new UUID(input.readLong(),input.readLong());}
+
+    public static final class Sender implements AutoCloseable {
+        private final UUID id=UUID.randomUUID();
+        private UUID cursor=id;
+        private final PipedInputStream input;
+        private final CompletableFuture<Void> producer;
+        private volatile boolean closed;
+        public Sender(LogicalHudPacket value)throws IOException {
+            input=new PipedInputStream(PagedValueStore.PAGE_BYTES);var output=new PipedOutputStream(input);
+            producer=CompletableFuture.runAsync(()->{try(var data=new DataOutputStream(output)){value.writeTo(data);}catch(IOException failure){if(!closed)throw new UncheckedIOException(failure);}});
+        }
+        public UUID id(){return id;}
+        /** Call on a worker, never the native tick thread: the bounded pipe provides backpressure. */
+        public Page next()throws IOException {
+            if(closed||cursor==null)throw new IOException("HUD continuation stream is closed");
+            byte[] bytes=input.readNBytes(PagedValueStore.PAGE_BYTES);
+            UUID next=bytes.length==PagedValueStore.PAGE_BYTES?UUID.randomUUID():null;
+            if(next==null)producer.join();Page page=new Page(id,cursor,next,bytes);cursor=next;return page;
+        }
+        @Override public void close()throws IOException{closed=true;input.close();producer.cancel(true);}
+    }
+
+    public static final class Receiver {
+        private final PagedValueStore store;
+        private UUID transfer,expected;
+        public Receiver(PagedValueStore store){this.store=store;}
+        public Optional<LogicalHudPacket> accept(Page page)throws IOException {
+            if(page.cursor().equals(page.transfer())){reset();transfer=page.transfer();expected=page.cursor();}
+            if(!page.transfer().equals(transfer)||!page.cursor().equals(expected))throw new IOException("Out-of-order HUD continuation");
+            store.putPage(page.cursor(),page.next(),page.bytes());expected=page.next();
+            if(expected!=null)return Optional.empty();
+            try(var input=new DataInputStream(store.open(transfer))){var packet=LogicalHudPacket.readFrom(input);if(input.read()!=-1)throw new IOException("Trailing HUD coordinate stream");return Optional.of(packet);}
+            finally{reset();}
+        }
+        public void reset()throws IOException{if(transfer!=null)store.discard(transfer);transfer=null;expected=null;}
+    }
+}

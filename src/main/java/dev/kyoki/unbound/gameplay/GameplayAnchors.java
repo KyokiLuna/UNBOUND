@@ -2,7 +2,6 @@ package dev.kyoki.unbound.gameplay;
 
 import dev.kyoki.unbound.Unbound;
 import dev.kyoki.unbound.frame.RebaseEngine;
-import dev.kyoki.unbound.network.LogicalHudPacket;
 import dev.kyoki.unbound.spatial.GameplayPosition;
 import java.util.HashMap;
 import java.util.ArrayList;
@@ -81,9 +80,9 @@ public final class GameplayAnchors {
         stored.putInt("format", 1);
         if (RebaseEngine.isUnbound(player.getWorld().getRegistryKey())) data.login = TeleportService.position(player);
         else if (!player.getWorld().getRegistryKey().equals(RebaseEngine.LIMBO)) data.login = null;
-        if (data.login != null) stored.putByteArray("position", encode(data.login));
+        if (data.login != null) stored.putByteArray("position", encode(player.getServer(),data.login));
         if (data.home != null) {
-            stored.putByteArray("home", encode(data.home.position()));
+            stored.putByteArray("home", encode(player.getServer(),data.home.position()));
             stored.putFloat("angle", data.home.angle());
             stored.putBoolean("forced", data.home.forced());
         }
@@ -95,8 +94,8 @@ public final class GameplayAnchors {
         NbtCompound stored = nbt.getCompound(KEY);
         if (stored.getInt("format") != 1) throw new IllegalArgumentException("Unknown UNBOUND gameplay save format");
         Data data = new Data();
-        if (stored.contains("position", NbtElement.BYTE_ARRAY_TYPE)) data.login = decode(stored.getByteArray("position"));
-        if (stored.contains("home", NbtElement.BYTE_ARRAY_TYPE)) data.home = new Anchor(decode(stored.getByteArray("home")), stored.getFloat("angle"), stored.getBoolean("forced"));
+        if (stored.contains("position", NbtElement.BYTE_ARRAY_TYPE)) data.login = decode(player.getServer(),stored.getByteArray("position"));
+        if (stored.contains("home", NbtElement.BYTE_ARRAY_TYPE)) data.home = new Anchor(decode(player.getServer(),stored.getByteArray("home")), stored.getFloat("angle"), stored.getBoolean("forced"));
         PLAYERS.put(player.getUuid(), data);
     }
 
@@ -111,7 +110,7 @@ public final class GameplayAnchors {
 
     public static Anchor worldSpawn(ServerWorld world) {
         if (!RebaseEngine.isUnbound(world.getRegistryKey())) return null;
-        var state = world.getPersistentStateManager().getOrCreate(SpawnState::read, () -> new SpawnState(new Anchor(position(world, world.getSpawnPos()), world.getSpawnAngle(), true)), "unbound_spawn");
+        var state = world.getPersistentStateManager().getOrCreate(nbt->SpawnState.read(world.getServer(),nbt), () -> new SpawnState(world.getServer(),new Anchor(position(world, world.getSpawnPos()), world.getSpawnAngle(), true)), "unbound_spawn");
         return state.anchor;
     }
 
@@ -142,7 +141,7 @@ public final class GameplayAnchors {
 
     public static void worldSpawnChanged(ServerWorld world, BlockPos pos, float angle) {
         if (!RebaseEngine.isUnbound(world.getRegistryKey()) || RebaseEngine.of(world.getServer()).frameOf(world) == null) return;
-        var state = world.getPersistentStateManager().getOrCreate(SpawnState::read, () -> new SpawnState(new Anchor(position(world, pos), angle, true)), "unbound_spawn");
+        var state = world.getPersistentStateManager().getOrCreate(nbt->SpawnState.read(world.getServer(),nbt), () -> new SpawnState(world.getServer(),new Anchor(position(world, pos), angle, true)), "unbound_spawn");
         state.anchor = new Anchor(position(world, pos), angle, true);
         state.markDirty();
     }
@@ -210,15 +209,18 @@ public final class GameplayAnchors {
         }));
     }
 
-    public static byte[] encode(GameplayPosition position) { return new LogicalHudPacket(position).encode(); }
-    public static GameplayPosition decode(byte[] bytes) { return LogicalHudPacket.decode(bytes).position(); }
+    public static byte[] encode(GameplayPosition position) { return GameplayAddressPersistence.encode(position); }
+    public static byte[] encode(MinecraftServer server,GameplayPosition position) { return GameplayAddressPersistence.encode(server,position); }
+    public static GameplayPosition decode(byte[] bytes) { return GameplayAddressPersistence.decode(bytes); }
+    public static GameplayPosition decode(MinecraftServer server,byte[] bytes) { return GameplayAddressPersistence.decode(server,bytes); }
 
     private static final class SpawnState extends PersistentState {
+        final MinecraftServer server;
         Anchor anchor;
-        SpawnState(Anchor anchor) { this.anchor = anchor; markDirty(); }
-        static SpawnState read(NbtCompound nbt) { return new SpawnState(new Anchor(decode(nbt.getByteArray("position")), nbt.getFloat("angle"), true)); }
+        SpawnState(MinecraftServer server,Anchor anchor) { this.server=server;this.anchor = anchor; markDirty(); }
+        static SpawnState read(MinecraftServer server,NbtCompound nbt) { return new SpawnState(server,new Anchor(decode(server,nbt.getByteArray("position")), nbt.getFloat("angle"), true)); }
         @Override public NbtCompound writeNbt(NbtCompound nbt) {
-            nbt.putByteArray("position", encode(anchor.position()));
+            nbt.putByteArray("position", encode(server,anchor.position()));
             nbt.putFloat("angle", anchor.angle());
             return nbt;
         }

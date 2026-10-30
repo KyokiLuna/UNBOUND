@@ -45,7 +45,7 @@ public class VerticalGameTest implements FabricGameTest {
         steps.add(() -> {
             if (p[0].getWorld() != w) return false;                     // parked: wait for the engine to put the player back
             FrameState f = state(w);
-            BigDecimal logical = new BigDecimal(f.ySector().multiply(java.math.BigInteger.valueOf(SLAB))).add(new BigDecimal(p[0].getY()));
+            BigDecimal logical = new BigDecimal(f.ySector().toBigIntegerExact().multiply(java.math.BigInteger.valueOf(SLAB))).add(new BigDecimal(p[0].getY()));
             if (before[0] != null) {
                 // The engine has just handed the player back after a vertical rebase.
                 context.assertTrue(before[0].compareTo(logical) == 0, "logical Y is exact across the rebase: " + before[0] + " vs " + logical);
@@ -68,7 +68,7 @@ public class VerticalGameTest implements FabricGameTest {
                 p[0].setVelocity(0, vy[0], 0);
                 p[0].fallDistance = (float) fall[0];
                 // The engine may decide to rebase on its next tick; remember where we are in exact terms for the comparison after the hand-back.
-                before[0] = new BigDecimal(f.ySector().multiply(java.math.BigInteger.valueOf(SLAB))).add(new BigDecimal(p[0].getY()));
+                before[0] = new BigDecimal(f.ySector().toBigIntegerExact().multiply(java.math.BigInteger.valueOf(SLAB))).add(new BigDecimal(p[0].getY()));
                 if (Math.abs(p[0].getY()) < FrameConstants.Y_REBASE_THRESHOLD_BLOCKS) before[0] = null;
             }
             return false;

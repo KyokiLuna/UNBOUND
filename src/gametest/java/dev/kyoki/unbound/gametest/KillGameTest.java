@@ -36,8 +36,8 @@ public class KillGameTest implements FabricGameTest {
     private static final BigInteger SECTOR = BigInteger.valueOf(FrameConstants.SECTOR_BLOCKS);
     private static final int EDGE = 16;
 
-    private static BigDecimal logical(BigInteger sector, double physical) {
-        return new BigDecimal(sector.multiply(SECTOR)).add(new BigDecimal(physical));
+    private static BigDecimal logical(dev.kyoki.unbound.spatial.ExactInteger sector, double physical) {
+        return new BigDecimal(sector.toBigIntegerExact().multiply(SECTOR)).add(new BigDecimal(physical));
     }
 
     @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, tickLimit = 2000000)

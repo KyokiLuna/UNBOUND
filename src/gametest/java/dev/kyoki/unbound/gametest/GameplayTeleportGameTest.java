@@ -7,6 +7,12 @@ import dev.kyoki.unbound.frame.RebaseEngine;
 import dev.kyoki.unbound.spatial.FrameConstants;
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import dev.kyoki.unbound.spatial.ExactInteger;
+import dev.kyoki.unbound.spatial.GameplayPosition;
+import dev.kyoki.unbound.gameplay.TeleportService;
+import dev.kyoki.unbound.gameplay.GameplayAnchors;
+import net.minecraft.nbt.NbtCompound;
+import net.minecraft.block.Blocks;
 import java.util.ArrayList;
 import java.util.List;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
@@ -24,9 +30,22 @@ public class GameplayTeleportGameTest implements FabricGameTest {
         if (skip(c, "bigTeleportExact", "single", "verify")) return;
         ServerWorld w = tall(c);
         ServerPlayerEntity[] player = new ServerPlayerEntity[1];
+        int[] distances = new int[2];
+        boolean[] configured = {false};
+        Runnable restoreDistances = () -> {
+            if (!configured[0]) return;
+            var manager = w.getServer().getPlayerManager();
+            manager.setViewDistance(distances[0]); manager.setSimulationDistance(distances[1]);
+            configured[0] = false;
+        };
         List<Step> steps = new ArrayList<>();
         steps.add(once(() -> {
             calm(w.getServer());
+            // Match the established tall-world and real review-client working set (D17).
+            var manager = w.getServer().getPlayerManager();
+            distances[0] = manager.getViewDistance(); distances[1] = manager.getSimulationDistance();
+            configured[0] = true;
+            manager.setViewDistance(2); manager.setSimulationDistance(2);
             player[0] = player(w.getServer(), w, "big-teleport", 4, 80, 4);
             player[0].setNoGravity(true);
             player[0].getInventory().setStack(0, new ItemStack(Items.DIAMOND, 7));
@@ -51,11 +70,46 @@ public class GameplayTeleportGameTest implements FabricGameTest {
                 c.assertTrue(Math.abs(player[0].getX()) <= FrameConstants.SECTOR_BLOCKS / 2 && Math.abs(player[0].getY()) <= FrameConstants.Y_SECTOR_BLOCKS / 2, "vanilla sees only bounded physical coordinates");
             }));
         }
-        steps.add(once(() -> disconnect(w.getServer(), player[0])));
-        run(c, steps);
+        // Exercise the actual command, frame commit, native block placement and player save
+        // past BigInteger's bit-index ceiling, without expanding the symbolic address.
+        ExactInteger huge = ExactInteger.pow2(ExactInteger.TEN.pow(100));
+        GameplayPosition expected = GameplayPosition.blocks(state(w).space(), huge.negate().subtract(ExactInteger.of(37)),
+                huge.add(ExactInteger.of(83)), huge.add(ExactInteger.of(19)));
+        steps.add(once(() -> {
+            int result = w.getServer().getCommandManager().executeWithPrefix(player[0].getCommandSource().withLevel(4),
+                    "unbound tp \"-2^(10^100)-37\" \"2^(10^100)+83\" \"2^(10^100)+19\"");
+            c.assertTrue(result == 1, "symbolic command accepted beyond Java's maximum bit index");
+        }));
+        steps.add(until(() -> player[0].getWorld() == w && !engine(w).busy(w)));
+        steps.add(once(() -> {
+            c.assertTrue(expected.equals(TeleportService.position(player[0])), "exact symbolic native arrival");
+            var block = player[0].getBlockPos().east(2);
+            w.setBlockState(block.down(), Blocks.STONE.getDefaultState());
+            w.setBlockState(block, Blocks.AIR.getDefaultState());
+            player[0].changeGameMode(net.minecraft.world.GameMode.SURVIVAL);
+            player[0].setStackInHand(net.minecraft.util.Hand.MAIN_HAND, new ItemStack(Items.DIAMOND_BLOCK, 2));
+            var hit = new net.minecraft.util.hit.BlockHitResult(net.minecraft.util.math.Vec3d.ofCenter(block.down()).add(0, .5, 0),
+                    net.minecraft.util.math.Direction.UP, block.down(), false);
+            var placed = player[0].interactionManager.interactBlock(player[0], w, player[0].getMainHandStack(), net.minecraft.util.Hand.MAIN_HAND, hit);
+            c.assertTrue(placed.isAccepted() && w.getBlockState(block).isOf(Blocks.DIAMOND_BLOCK), "actual survival placement at enormous logical Y");
+            c.assertTrue(player[0].getMainHandStack().getCount() == 1, "native survival placement consumes one item");
+            NbtCompound saved = new NbtCompound(); player[0].writeNbt(saved);
+            c.assertTrue(expected.equals(GameplayAnchors.decode(w.getServer(), saved.getCompound(GameplayAnchors.KEY).getByteArray("position"))),
+                    "authoritative symbolic player save round trip");
+            try {
+                var live = engine(w).frameOf(w);
+                c.assertTrue(live.state().equals(FrameState.fromJson(java.nio.file.Files.readString(live.dir().resolve("unbound-frame.json")), live.dir())),
+                        "durable symbolic frame commit reload");
+            } catch (java.io.IOException error) { throw new RuntimeException(error); }
+        }));
+        steps.add(once(() -> { disconnect(w.getServer(), player[0]); restoreDistances.run(); }));
+        run(c, steps.stream().<Step>map(step -> () -> {
+            try { return step.run(); }
+            catch (Exception | Error failure) { restoreDistances.run(); throw failure; }
+        }).toList());
     }
 
-    private static BigDecimal exact(BigInteger sector, int size, double physical) {
-        return new BigDecimal(sector.multiply(BigInteger.valueOf(size))).add(new BigDecimal(physical));
+    private static BigDecimal exact(ExactInteger sector, int size, double physical) {
+        return new BigDecimal(sector.toBigIntegerExact().multiply(BigInteger.valueOf(size))).add(new BigDecimal(physical));
     }
 }

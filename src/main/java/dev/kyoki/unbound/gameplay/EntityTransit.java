@@ -110,7 +110,7 @@ public final class EntityTransit {
         catch(IOException malformed){return refused("Native passenger save is invalid: "+malformed.getMessage());}
         Mail mail=new Mail(root.getUuid(),source,target,frame,new ArrayList<>(chunks),nbt,ids,Phase.PREPARED);
         mail.gateway=gateway;
-        try{save(world.getServer(),mail);}catch(IOException failure){return refused("Could not write the entity travel journal: "+failure.getMessage());}
+        try{save(world.getServer(),mail);}catch(IOException|RuntimeException failure){return refused("Could not write the entity travel journal: "+failure.getMessage());}
         records.put(mail.root,mail); // From this durable boundary onward stale native copies are suppressed.
         for(Entity member:members)member.remove(Entity.RemovalReason.CHANGED_DIMENSION);
         CompletableFuture<TeleportService.Result> result=new CompletableFuture<>();
@@ -155,7 +155,7 @@ public final class EntityTransit {
                     for(var read:reads)if(read.join().stream().anyMatch(e->mail.members.contains(e.getUuid())))
                         throw new IOException("A stale source UUID is still present in native saved entity data");
                     mail.phase=Phase.SOURCE_CLEAN;
-                    try{save(world.getServer(),mail);}catch(IOException failure){mail.phase=Phase.PREPARED;throw failure;}
+                    try{save(world.getServer(),mail);}catch(IOException|RuntimeException failure){mail.phase=Phase.PREPARED;throw failure;}
                     if(result!=null)result.complete(new TeleportService.Result(true,"Entity queued at its exact logical destination."));
                 }catch(IOException|RuntimeException failure){fail(mail,"source verification",failure,result);}
                 finally{mail.busy=false;}
@@ -203,7 +203,7 @@ public final class EntityTransit {
             for(UUID member:mail.members)if(counts.getOrDefault(member,0)!=1)throw new IOException("Destination UUID count is not exactly1: "+member+" count="+counts.getOrDefault(member,0));
             dev.kyoki.unbound.frame.FaultInjector.boundary("entity-transit-destination-verified");
             mail.phase=Phase.COMMITTED;
-            try{save(world.getServer(),mail);}catch(IOException failure){mail.phase=Phase.SOURCE_CLEAN;throw failure;}
+            try{save(world.getServer(),mail);}catch(IOException|RuntimeException failure){mail.phase=Phase.SOURCE_CLEAN;throw failure;}
             forget(world.getServer(),mail);
         }catch(IOException|RuntimeException failure){rollback(world,mail);fail(mail,"destination restoration or verification",failure,null);}
         finally{mail.busy=false;}
@@ -249,7 +249,7 @@ public final class EntityTransit {
         Path directory=directory(server);
         if(Files.exists(directory))try(var files=Files.list(directory)){
             for(Path file:files.filter(p->p.getFileName().toString().endsWith(".json")).sorted().toList()){
-                Mail mail=read(file);
+                Mail mail=read(server,file);
                 if(!file.getFileName().toString().equals(mail.root+".json")||found.put(mail.root,mail)!=null)throw new IOException("Invalid entity transit journal identity"+file);
             }
         }catch(IOException|RuntimeException failure){throw new IllegalStateException("Cannot recover entity transit journals",failure);}
@@ -257,22 +257,22 @@ public final class EntityTransit {
     }
     private static void save(MinecraftServer server,Mail mail)throws IOException {
         var out=new JsonObject();out.addProperty("version",1);out.addProperty("root",mail.root.toString());out.addProperty("phase",mail.phase.name());
-        out.add("source",GameplayAddresses.encode(mail.source));out.add("target",GameplayAddresses.encode(mail.target));out.add("frame",JsonParser.parseString(mail.from.toJson()));
-        if(mail.gateway!=null){var gateway=new JsonObject();gateway.add("source",GameplayAddresses.encode(mail.gateway.source()));gateway.addProperty("discover",mail.gateway.discover());gateway.addProperty("exact",mail.gateway.exact());out.add("gateway",gateway);}
+        out.add("source",GameplayAddresses.encode(server,mail.source));out.add("target",GameplayAddresses.encode(server,mail.target));out.add("frame",JsonParser.parseString(mail.from.toJson(server.getSavePath(WorldSavePath.ROOT))));
+        if(mail.gateway!=null){var gateway=new JsonObject();gateway.add("source",GameplayAddresses.encode(server,mail.gateway.source()));gateway.addProperty("discover",mail.gateway.discover());gateway.addProperty("exact",mail.gateway.exact());out.add("gateway",gateway);}
         JsonArray chunks=new JsonArray();for(ChunkPos pos:mail.sourceChunks){JsonArray pair=new JsonArray();pair.add(pos.x);pair.add(pos.z);chunks.add(pair);}out.add("source_chunks",chunks);
         JsonArray ids=new JsonArray();mail.members.stream().map(UUID::toString).sorted().forEach(ids::add);out.add("members",ids);
         var bytes=new ByteArrayOutputStream();try(var data=new DataOutputStream(bytes)){NbtIo.write(mail.entity,data);}out.addProperty("entity",Base64.getEncoder().encodeToString(bytes.toByteArray()));
         AtomicFiles.write(file(server,mail.root),new Gson().toJson(out));
     }
-    private static Mail read(Path file)throws IOException {
+    private static Mail read(MinecraftServer server,Path file)throws IOException {
         JsonObject data=JsonParser.parseString(AtomicFiles.read(file)).getAsJsonObject();
         if(data.get("version").getAsInt()!=1)throw new IOException("Unknown entity transit version");
         UUID root=UUID.fromString(data.get("root").getAsString());var ids=new HashSet<UUID>();for(var id:data.getAsJsonArray("members"))if(!ids.add(UUID.fromString(id.getAsString())))throw new IOException("Duplicate entity transit UUID");
         var chunks=new ArrayList<ChunkPos>();for(var pair:data.getAsJsonArray("source_chunks")){var p=pair.getAsJsonArray();chunks.add(new ChunkPos(p.get(0).getAsInt(),p.get(1).getAsInt()));}
         NbtCompound entity;try(var in=new DataInputStream(new ByteArrayInputStream(Base64.getDecoder().decode(data.get("entity").getAsString())))){entity=NbtIo.read(in);}
         if(entity==null||!entity.containsUuid("UUID")||!entity.getUuid("UUID").equals(root)||!ids.contains(root)||chunks.isEmpty()||!savedIds(entity).equals(ids))throw new IOException("Invalid native entity transit payload");
-        Mail mail=new Mail(root,GameplayAddresses.decode(data.getAsJsonObject("source")),GameplayAddresses.decode(data.getAsJsonObject("target")),FrameState.fromJson(data.getAsJsonObject("frame").toString()),chunks,entity,ids,Phase.valueOf(data.get("phase").getAsString()));
-        if(data.has("gateway")){var gateway=data.getAsJsonObject("gateway");mail.gateway=new LogicalEndGateways.Transfer(GameplayAddresses.decode(gateway.getAsJsonObject("source")),mail.target,gateway.get("discover").getAsBoolean(),gateway.get("exact").getAsBoolean());}
+        Mail mail=new Mail(root,GameplayAddresses.decode(server,data.getAsJsonObject("source")),GameplayAddresses.decode(server,data.getAsJsonObject("target")),FrameState.fromJson(data.getAsJsonObject("frame").toString(),server.getSavePath(WorldSavePath.ROOT)),chunks,entity,ids,Phase.valueOf(data.get("phase").getAsString()));
+        if(data.has("gateway")){var gateway=data.getAsJsonObject("gateway");mail.gateway=new LogicalEndGateways.Transfer(GameplayAddresses.decode(server,gateway.getAsJsonObject("source")),mail.target,gateway.get("discover").getAsBoolean(),gateway.get("exact").getAsBoolean());}
         return mail;
     }
 }

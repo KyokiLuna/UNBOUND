@@ -35,7 +35,7 @@ public class ReopenGameTest implements FabricGameTest {
     private static final BigInteger SECTOR = BigInteger.valueOf(FrameConstants.SECTOR_BLOCKS);
 
     private static BigDecimal logical(FrameState f, boolean x, double physical) {
-        BigInteger sector = x ? f.origin().sectorX() : f.origin().sectorZ();
+        BigInteger sector = (x ? f.origin().sectorX() : f.origin().sectorZ()).toBigIntegerExact();
         return new BigDecimal(sector.multiply(SECTOR)).add(new BigDecimal(physical));
     }
 
@@ -134,8 +134,8 @@ public class ReopenGameTest implements FabricGameTest {
 
         for (String key : new String[]{"diamond", "chest"}) {
             String[] t = m.get(key).split(" ");
-            BlockPos pos = new BlockPos(new BigDecimal(t[0]).subtract(new BigDecimal(now.origin().sectorX().multiply(SECTOR))).intValueExact(), Integer.parseInt(t[1]),
-                    new BigDecimal(t[2]).subtract(new BigDecimal(now.origin().sectorZ().multiply(SECTOR))).intValueExact());
+            BlockPos pos = new BlockPos(new BigDecimal(t[0]).subtract(new BigDecimal(now.origin().sectorX().multiply(SECTOR).toBigIntegerExact())).intValueExact(), Integer.parseInt(t[1]),
+                    new BigDecimal(t[2]).subtract(new BigDecimal(now.origin().sectorZ().multiply(SECTOR).toBigIntegerExact())).intValueExact());
             w.getChunk(pos.getX() >> 4, pos.getZ() >> 4);
             if (key.equals("diamond")) context.assertTrue(w.getBlockState(pos).isOf(Blocks.DIAMOND_BLOCK), "the diamond block is where it was left, logically (" + pos + "); found " + w.getBlockState(pos) + ", column above/below: "
                         + w.getBlockState(pos.up()).getBlock() + "/" + w.getBlockState(pos.down()).getBlock() + ", chunk " + w.getChunk(pos.getX() >> 4, pos.getZ() >> 4).getStatus());

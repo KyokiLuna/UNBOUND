@@ -76,7 +76,7 @@ public final class LogicalGatewayGameTest implements FabricGameTest {
                 }),
                 ()->EntityTransit.ready(world.getServer(),mob[0]),
                 once(()->{
-                    c.assertTrue(state(world).ySector().equals(BigInteger.TEN.pow(100)),"remote mob uses a durable mailbox while the player keeps the source window");
+                    c.assertTrue(state(world).ySector().toBigIntegerExact().equals(BigInteger.TEN.pow(100)),"remote mob uses a durable mailbox while the player keeps the source window");
                     c.assertTrue(pig[0].isRemoved(),"source mob is parked only after a durable native journal");
                 }),
                 ()->!gateway[0].needsCooldownBeforeTeleporting(),
@@ -98,13 +98,13 @@ public final class LogicalGatewayGameTest implements FabricGameTest {
                     LogicalEndGateways.setExit(back,source[0],true);
                     EndGatewayBlockEntity.tryTeleportingEntity(world,BACK,world.getBlockState(BACK),player[0],back);
                 }),
-                ()->player[0].getWorld()==world&&!engine(world).busy(world)&&state(world).ySector().equals(BigInteger.TEN.pow(100))
+                ()->player[0].getWorld()==world&&!engine(world).busy(world)&&state(world).ySector().toBigIntegerExact().equals(BigInteger.TEN.pow(100))
                         &&Math.abs(player[0].getX()-(GATE.getX()+0.5))<1e-9,
                 once(()->{
                     var restored=world.getBlockEntity(GATE);
                     c.assertTrue(restored instanceof EndGatewayBlockEntity&&restored!=gateway[0],"real cold source gateway is reloaded as a new native block entity");
                     var exact=((LogicalEndGateways.TrackedGateway)restored).unbound$exit();
-                    c.assertTrue(exact.x().absoluteBlock().equals(BigInteger.valueOf(100))&&exact.y().absoluteBlock().equals(BigInteger.valueOf(50)),"saved remote gateway link survives actual frame travel");
+                    c.assertTrue(exact.x().absoluteBlock().toBigIntegerExact().equals(BigInteger.valueOf(100))&&exact.y().absoluteBlock().toBigIntegerExact().equals(BigInteger.valueOf(50)),"saved remote gateway link survives actual frame travel");
                     travel[0]=TeleportService.teleport(player[0],GameplayPosition.blocks(state(world).space(),BigInteger.ZERO,BigInteger.valueOf(80),BigInteger.ZERO));
                 }),
                 ()->travel[0].isDone(),
@@ -124,7 +124,7 @@ public final class LogicalGatewayGameTest implements FabricGameTest {
                     var returnGateway=world.getBlockEntity(BlockPos.ofFloored(local.x(),local.y(),local.z()));
                     c.assertTrue(returnGateway instanceof EndGatewayBlockEntity,"actual native forward search builds a return gateway");
                     var back=((LogicalEndGateways.TrackedGateway)returnGateway).unbound$exit();
-                    c.assertTrue(back!=null&&back.x().absoluteBlock().equals(BigInteger.valueOf(96))&&back.y().absoluteBlock().equals(BigInteger.valueOf(75)),"native return gateway stores its exact logical source");
+                    c.assertTrue(back!=null&&back.x().absoluteBlock().toBigIntegerExact().equals(BigInteger.valueOf(96))&&back.y().absoluteBlock().toBigIntegerExact().equals(BigInteger.valueOf(75)),"native return gateway stores its exact logical source");
                     c.assertTrue(forwardPig[0].getX()>500&&forwardPig[0].getY()<local.y(),"native forward mob lands on the generated island, outside the gateway's bedrock cap");
                     forwardPig[0].remove(Entity.RemovalReason.CHANGED_DIMENSION);disconnect(world.getServer(),player[0]);
                 })

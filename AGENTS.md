@@ -8,7 +8,7 @@ directions, simulated by vanilla inside a bounded physical frame. Read `PLAN.md`
 ## The contract (non-negotiable)
 
 1. **Logical and physical are different things.** Vanilla only ever sees small physical coordinates.
-   Everything unbounded lives in `dev.kyoki.unbound.spatial` (pure Java, BigInteger-backed).
+   Everything unbounded lives in `dev.kyoki.unbound.spatial` (pure Java, exact paged/symbolic integers and fractions).
    Never widen vanilla's `BlockPos`/`ChunkPos`. Never convert a logical axis to `double`/`long`
    (checked by `scripts/checks.py bigint-narrowing`).
 2. **Arithmetic is not a rebase.** A projection, planner, or serializer passing tests does not mean the

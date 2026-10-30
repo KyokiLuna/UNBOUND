@@ -2,9 +2,12 @@ package dev.kyoki.unbound.client;
 
 import dev.kyoki.unbound.network.LogicalHudNetworking;
 import dev.kyoki.unbound.network.LogicalHudPacket;
-import dev.kyoki.unbound.gameplay.GameplayAnchors;
 import dev.kyoki.unbound.gameplay.LogicalCompasses;
-import dev.kyoki.unbound.spatial.LogicalDirection;
+import dev.kyoki.unbound.gameplay.PagedValueStore;
+import dev.kyoki.unbound.network.HudPageTransport;
+import dev.kyoki.unbound.spatial.GameplayPosition;
+import java.io.IOException;
+import java.util.UUID;
 import java.util.ArrayList;
 import java.util.List;
 import net.fabricmc.api.ClientModInitializer;
@@ -12,6 +15,7 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
@@ -31,40 +35,67 @@ import org.lwjgl.glfw.GLFW;
 public final class UnboundClient implements ClientModInitializer {
     private static final int UNSTICK_HOLD_TICKS = 40;
     private static LogicalHudPacket logicalPosition;
+    private static LogicalHudPacket originPosition;
+    private static UUID originId;
+    private static HudPageTransport.Local localPosition;
+    private static HudPageTransport.Receiver pages;
     private static KeyBinding unstick;
+    private static KeyBinding inspect;
     private static int heldTicks;
     private static boolean sentUnstick;
 
     public static LogicalHudPacket logicalPosition() { return logicalPosition; }
 
     @Override public void onInitializeClient() {
+        pages=new HudPageTransport.Receiver(new PagedValueStore(MinecraftClient.getInstance().runDirectory.toPath().resolve("unbound-hud-pages")));
         ClientPlayNetworking.registerGlobalReceiver(LogicalHudNetworking.CHANNEL, (client, handler, buffer, response) -> {
-            var received = LogicalHudPacket.read(buffer);
-            client.execute(() -> logicalPosition = received);
+            var received=HudPageTransport.Local.read(buffer);
+            client.execute(()->{localPosition=received;if(!received.origin().equals(originId))logicalPosition=null;updatePosition();});
+        });
+        ClientPlayNetworking.registerGlobalReceiver(LogicalHudNetworking.PAGE,(client,handler,buffer,response)->{
+            var received=HudPageTransport.Page.read(buffer);
+            client.execute(()->{
+                if(localPosition==null||!received.transfer().equals(localPosition.origin()))return;
+                try{
+                    var value=pages.accept(received);
+                    if(value.isPresent()){originPosition=value.get();originId=received.transfer();updatePosition();}
+                    var credit=PacketByteBufs.create();credit.writeLong(received.transfer().getMostSignificantBits());credit.writeLong(received.transfer().getLeastSignificantBits());credit.writeLong(received.cursor().getMostSignificantBits());credit.writeLong(received.cursor().getLeastSignificantBits());ClientPlayNetworking.send(LogicalHudNetworking.ACK,credit);
+                }catch(IOException|RuntimeException failure){dev.kyoki.unbound.Unbound.LOGGER.error("Logical HUD continuation failed",failure);}
+            });
         });
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
             logicalPosition = null;
+            originPosition=null;originId=null;localPosition=null;
+            try{pages.reset();}catch(IOException failure){dev.kyoki.unbound.Unbound.LOGGER.warn("Could not remove temporary logical HUD pages",failure);}
             resetHold();
         });
         unstick = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.unbound.unstick", InputUtil.Type.KEYSYM,
                 GLFW.GLFW_KEY_U, "category.unbound"));
+        inspect=KeyBindingHelper.registerKeyBinding(new KeyBinding("key.unbound.coordinates",InputUtil.Type.KEYSYM,GLFW.GLFW_KEY_I,"category.unbound"));
         ClientTickEvents.END_CLIENT_TICK.register(UnboundClient::tick);
         HudRenderCallback.EVENT.register(UnboundClient::render);
         ModelPredicateProviderRegistry.register(Items.COMPASS, new Identifier("angle"), new CompassAnglePredicateProvider((world, stack, entity) -> {
-            if (logicalPosition != null && stack.hasNbt() && stack.getNbt().contains(LogicalCompasses.TARGET, NbtElement.BYTE_ARRAY_TYPE)
-                    && logicalPosition.position().space().value().equals(world.getRegistryKey().getValue().toString())) {
-                var target = GameplayAnchors.decode(stack.getNbt().getByteArray(LogicalCompasses.TARGET));
-                if (!target.space().equals(logicalPosition.position().space())) return null;
-                var direction = LogicalDirection.toBlockCenter(logicalPosition.position(), target);
+            if (stack.hasNbt() && stack.getNbt().contains(LogicalCompasses.DIRECTION_SPACE,NbtElement.STRING_TYPE)) {
+                if(!stack.getNbt().getString(LogicalCompasses.DIRECTION_SPACE).equals(world.getRegistryKey().getValue().toString())
+                        ||!stack.getNbt().contains(LogicalCompasses.DIRECTION_X,NbtElement.DOUBLE_TYPE)||!stack.getNbt().contains(LogicalCompasses.DIRECTION_Z,NbtElement.DOUBLE_TYPE))return null;
+                double dx=stack.getNbt().getDouble(LogicalCompasses.DIRECTION_X),dz=stack.getNbt().getDouble(LogicalCompasses.DIRECTION_Z);
+                if(!Double.isFinite(dx)||!Double.isFinite(dz)||Math.abs(dx)>1||Math.abs(dz)>1)return null;
                 // Native compass interpolation consumes this bounded directional surrogate, never a logical radius.
-                return GlobalPos.create(world.getRegistryKey(), BlockPos.ofFloored(entity.getX() + direction.x() * 4096,
-                        entity.getY(), entity.getZ() + direction.z() * 4096));
+                return GlobalPos.create(world.getRegistryKey(), BlockPos.ofFloored(entity.getX()+dx*4096,
+                        entity.getY(),entity.getZ()+dz*4096));
             }
             return CompassItem.hasLodestone(stack) ? CompassItem.createLodestonePos(stack.getOrCreateNbt()) : CompassItem.createSpawnPos(world);
         }));
     }
 
+    private static void updatePosition(){
+        if(localPosition==null||originPosition==null||!localPosition.origin().equals(originId))return;
+        var origin=originPosition.position();
+        logicalPosition=new LogicalHudPacket(GameplayPosition.capture(origin.space(),origin.x().sector(),origin.y().sector(),origin.z().sector(),localPosition.x(),localPosition.y(),localPosition.z()));
+    }
+
     private static void tick(MinecraftClient client) {
+        while(inspect.wasPressed())if(client.player!=null&&client.currentScreen==null&&logicalPosition!=null)client.setScreen(new CoordinateInspectorScreen(logicalPosition.position()));
         if (client.player == null || client.currentScreen != null || !unstick.isPressed()) { resetHold(); return; }
         if (!sentUnstick && ++heldTicks >= UNSTICK_HOLD_TICKS) {
             client.player.networkHandler.sendChatCommand("unbound unstick");
@@ -79,15 +110,8 @@ public final class UnboundClient implements ClientModInitializer {
         if (client.player == null || client.world == null || client.options.hudHidden) return;
         List<String> lines = new ArrayList<>();
         if (logicalPosition != null && logicalPosition.position().space().value().equals(client.world.getRegistryKey().getValue().toString())) {
-            for (String line : logicalPosition.displayLines()) {
-                String remainder = line;
-                while (!remainder.isEmpty()) {
-                    String visible = client.textRenderer.trimToWidth(remainder, context.getScaledWindowWidth() - 12);
-                    if (visible.isEmpty()) break;
-                    lines.add(visible);
-                    remainder = remainder.substring(visible.length());
-                }
-            }
+            int characters=Math.max(12,(context.getScaledWindowWidth()-12)/Math.max(1,client.textRenderer.getWidth("0")));
+            for(String line:logicalPosition.displayLines(characters))lines.add(client.textRenderer.trimToWidth(line,context.getScaledWindowWidth()-12));
         }
         if (heldTicks > 0 && !sentUnstick) lines.add("Hold " + unstick.getBoundKeyLocalizedText().getString() + " to unstick: " + heldTicks * 100 / UNSTICK_HOLD_TICKS + "%");
         int y = Math.max(4, context.getScaledWindowHeight() - 68 - lines.size() * 10);

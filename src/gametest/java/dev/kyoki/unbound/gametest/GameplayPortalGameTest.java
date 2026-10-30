@@ -75,7 +75,7 @@ public class GameplayPortalGameTest implements FabricGameTest {
         steps.add(until(() -> p[0].getWorld()==end && !engine(end).anyBusy()));
         steps.add(once(() -> {
             GameplayPosition arrived = TeleportService.position(p[0]);
-            c.assertTrue(arrived.x().absoluteBlock().equals(BigInteger.valueOf(100)) && arrived.y().absoluteBlock().equals(BigInteger.valueOf(49)),"End portal arrives at logical central platform");
+            c.assertTrue(arrived.x().absoluteBlock().toBigIntegerExact().equals(BigInteger.valueOf(100)) && arrived.y().absoluteBlock().toBigIntegerExact().equals(BigInteger.valueOf(49)),"End portal arrives at logical central platform");
             c.assertTrue(end.getBlockState(p[0].getBlockPos().down()).isOf(Blocks.OBSIDIAN),"native-style End entry platform exists");
             c.assertTrue(end.getEnderDragonFight()!=null,"custom End has a native dragon fight");
             enterEndPortal(p[0]);

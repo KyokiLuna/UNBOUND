@@ -5,28 +5,41 @@ import dev.kyoki.unbound.spatial.GameplayPosition;
 import dev.kyoki.unbound.spatial.LogicalAxis;
 import dev.kyoki.unbound.spatial.LogicalVerticalAxis;
 import dev.kyoki.unbound.spatial.SpaceId;
-import java.math.BigDecimal;
-import java.math.BigInteger;
-import java.math.RoundingMode;
+import dev.kyoki.unbound.spatial.ExactDecimal;
+import java.util.Base64;
+import net.minecraft.server.MinecraftServer;
 
 /** Lossless textual persistence shared by travel and gameplay anchors. */
 public final class GameplayAddresses {
     private GameplayAddresses() { }
     public static JsonObject encode(GameplayPosition p) {
+        return envelope(GameplayAddressPersistence.encode(p));
+    }
+    public static JsonObject encode(MinecraftServer server,GameplayPosition p) {
+        return envelope(GameplayAddressPersistence.encode(server,p));
+    }
+    private static JsonObject envelope(byte[] descriptor) {
         JsonObject out = new JsonObject();
-        out.addProperty("dimension", p.space().value());
-        out.addProperty("x",p.displayX()); out.addProperty("y",p.displayY()); out.addProperty("z",p.displayZ());
+        out.addProperty("format",2);
+        out.addProperty("value",Base64.getEncoder().encodeToString(descriptor));
         return out;
     }
     public static GameplayPosition decode(JsonObject o) {
-        BigDecimal x = new BigDecimal(o.get("x").getAsString());
-        BigDecimal y = new BigDecimal(o.get("y").getAsString());
-        BigDecimal z = new BigDecimal(o.get("z").getAsString());
-        BigInteger bx = floor(x), by = floor(y), bz = floor(z);
-        return new GameplayPosition(new SpaceId(o.get("dimension").getAsString()),
-                LogicalAxis.ofBlock(bx,x.subtract(new BigDecimal(bx))),
-                LogicalVerticalAxis.ofBlock(by,y.subtract(new BigDecimal(by))),
-                LogicalAxis.ofBlock(bz,z.subtract(new BigDecimal(bz))));
+        return decode(null,o);
     }
-    private static BigInteger floor(BigDecimal n) { return n.setScale(0, RoundingMode.FLOOR).toBigIntegerExact(); }
+    public static GameplayPosition decode(MinecraftServer server,JsonObject o) {
+        if(o.has("format")) {
+            if(o.get("format").getAsInt()!=2)throw new IllegalArgumentException("Unknown logical address envelope");
+            String encoded=o.get("value").getAsString();
+            if(encoded.length()>4*((GameplayAddressPersistence.INLINE_BYTES+2)/3))throw new IllegalArgumentException("Invalid inline coordinate envelope; use durable page references");
+            return GameplayAddressPersistence.decode(server,Base64.getDecoder().decode(encoded));
+        }
+        // Legacy decimal saves remain readable without BigDecimal's primitive scale ceiling.
+        ExactDecimal x=ExactDecimal.parse(o.get("x").getAsString()),y=ExactDecimal.parse(o.get("y").getAsString()),z=ExactDecimal.parse(o.get("z").getAsString());
+        var bx=x.floor();var by=y.floor();var bz=z.floor();
+        return new GameplayPosition(new SpaceId(o.get("dimension").getAsString()),
+                LogicalAxis.ofBlock(bx,x.subtract(ExactDecimal.of(bx))),
+                LogicalVerticalAxis.ofBlock(by,y.subtract(ExactDecimal.of(by))),
+                LogicalAxis.ofBlock(bz,z.subtract(ExactDecimal.of(bz))));
+    }
 }

@@ -22,7 +22,7 @@ public final class CanonicalPopulation {
 
     public static List<NbtCompound> generate(LogicalChunkGenerator generator, ServerWorld world, GenerationContext source,
             Map<Long, ProtoChunk> merged, ChunkPos center) {
-        if (source.generator() != generator || !source.frame().ySector().equals(BigInteger.ZERO))
+        if (source.generator() != generator || source.frame().ySector().signum() != 0)
             throw new IllegalArgumentException("Canonical population requires the generator's source-Y-zero context");
         return source.call(() -> source.withPhysicalY(() -> {
             ProtoChunk middle = merged.get(center.toLong());

@@ -13,9 +13,9 @@ class SpatialModelTest {
         long[] blocks = {-FrameConstants.SECTOR_BLOCKS - 1, -FrameConstants.SECTOR_BLOCKS, -FrameConstants.SECTOR_BLOCKS + 1, -1, 0, 1, FrameConstants.SECTOR_BLOCKS - 1, FrameConstants.SECTOR_BLOCKS, FrameConstants.SECTOR_BLOCKS + 1};
         for (long block : blocks) {
             LogicalAxis axis = LogicalAxis.ofBlock(BigInteger.valueOf(block), .25);
-            assertEquals(Math.floorDiv(block, FrameConstants.SECTOR_BLOCKS), axis.sector().longValueExact());
+            assertEquals(Math.floorDiv(block, FrameConstants.SECTOR_BLOCKS), axis.sector().toBigIntegerExact().longValueExact());
             assertEquals(Math.floorMod(block, FrameConstants.SECTOR_BLOCKS), axis.block());
-            assertEquals(BigInteger.valueOf(block), axis.absoluteBlock());
+            assertEquals(BigInteger.valueOf(block), axis.absoluteBlock().toBigIntegerExact());
         }
     }
     @Test void arbitraryPrecisionBlocksDoNotCollapseToLongOrDouble() {
@@ -23,8 +23,8 @@ class SpatialModelTest {
         for (BigInteger sign : new BigInteger[]{BigInteger.ONE, BigInteger.ONE.negate()}) {
             BigInteger block = base.multiply(sign).add(BigInteger.valueOf(8191));
             LogicalAxis axis = LogicalAxis.ofBlock(block, .75);
-            assertEquals(block, axis.absoluteBlock());
-            assertEquals(block.add(BigInteger.ONE), axis.addBlocks(BigInteger.ONE).absoluteBlock());
+            assertEquals(block, axis.absoluteBlock().toBigIntegerExact());
+            assertEquals(block.add(BigInteger.ONE), axis.addBlocks(BigInteger.ONE).absoluteBlock().toBigIntegerExact());
         }
     }
     @Test void randomizedLocalRoundTripsAtEnormousOrigins() {
@@ -80,7 +80,7 @@ class SpatialModelTest {
         var plan = new RebasePlan(ZERO, ZERO.shifted(FrameConstants.SECTOR_BLOCKS, FrameConstants.SECTOR_BLOCKS), FrameConstants.SECTOR_BLOCKS, FrameConstants.SECTOR_BLOCKS);
         var projection = plan.project(physical);
         assertEquals(ZERO.toLogical(physical), projection.logical());
-        assertNotEquals(projection.logical().x().fraction(), plan.after().toLogical(projection.physical()).x().fraction());
+        assertNotEquals(projection.logical().x().fraction().toBigDecimalExact(), plan.after().toLogical(projection.physical()).x().fraction().toBigDecimalExact());
     }
     @Test void physicalWindowRejectsDistantLogicalPositionsBeforeNarrowing() {
         var far = new LogicalPosition(SPACE, LogicalAxis.ofBlock(BigInteger.TEN.pow(30), 0), 64,

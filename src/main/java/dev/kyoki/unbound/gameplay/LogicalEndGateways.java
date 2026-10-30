@@ -10,11 +10,14 @@ import dev.kyoki.unbound.spatial.GameplayPosition;
 import dev.kyoki.unbound.spatial.GatewayDirection;
 import dev.kyoki.unbound.spatial.SpaceId;
 import java.io.IOException;
+import java.io.DataOutputStream;
+import java.io.OutputStream;
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
+import java.security.DigestOutputStream;
 import java.security.NoSuchAlgorithmException;
 import java.util.concurrent.CompletableFuture;
 import net.minecraft.advancement.criterion.Criteria;
@@ -25,6 +28,7 @@ import net.minecraft.entity.projectile.thrown.EnderPearlEntity;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtElement;
 import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.text.Text;
 import net.minecraft.util.math.BlockPos;
@@ -38,6 +42,8 @@ public final class LogicalEndGateways {
     public interface TrackedGateway {
         GameplayPosition unbound$exit();
         void unbound$exit(GameplayPosition position,boolean exact);
+        byte[] unbound$exitDescriptor();
+        void unbound$exitDescriptor(byte[] descriptor);
         boolean unbound$selfRelative();
         void unbound$selfRelative(boolean selfRelative);
         boolean unbound$exact();
@@ -59,20 +65,22 @@ public final class LogicalEndGateways {
     }
     /** Native generated return gateways point into their own world, including independent cloned worlds. */
     public static void setSelfExit(EndGatewayBlockEntity gateway,GameplayPosition target,boolean exact) {
-        setExit(gateway,target,exact);
+        setExit(gateway,new GameplayPosition(SELF_SPACE,target.x(),target.y(),target.z()),exact);
         ((TrackedGateway)(Object)gateway).unbound$selfRelative(true);
     }
     public static void write(EndGatewayBlockEntity gateway,NbtCompound nbt) {
         TrackedGateway access=(TrackedGateway)(Object)gateway;
-        GameplayPosition exit=access.unbound$exit();
-        if(exit==null)return;
-        nbt.put(EXIT_TAG,encode(exit,access.unbound$selfRelative()));
+        byte[] descriptor=access.unbound$exitDescriptor();if(descriptor==null)return;
+        NbtCompound stored=new NbtCompound();stored.putInt("format",2);stored.putByteArray("position",descriptor);
+        if(access.unbound$selfRelative())stored.putBoolean("self",true);
+        nbt.put(EXIT_TAG,stored);
         nbt.remove("ExitPortal"); // A remote exact address has no meaningful native physical BlockPos.
     }
     public static void read(EndGatewayBlockEntity gateway,NbtCompound nbt) {
         if(nbt.contains(EXIT_TAG,NbtElement.COMPOUND_TYPE)) {
             NbtCompound stored=nbt.getCompound(EXIT_TAG);
-            setExit(gateway,decode(stored),nbt.getBoolean("ExactTeleport"));
+            if(stored.getInt("format")==2)((TrackedGateway)(Object)gateway).unbound$exitDescriptor(stored.getByteArray("position"));
+            else setExit(gateway,decode(stored),nbt.getBoolean("ExactTeleport"));
             ((TrackedGateway)(Object)gateway).unbound$selfRelative(stored.getBoolean("self"));
         }
     }
@@ -173,11 +181,12 @@ public final class LogicalEndGateways {
     }
     public static NbtCompound encode(GameplayPosition p,boolean selfRelative) {
         NbtCompound out=new NbtCompound();
-        if(selfRelative)out.putBoolean("self",true);
+        if(selfRelative){out.putBoolean("self",true);p=new GameplayPosition(SELF_SPACE,p.x(),p.y(),p.z());}
         else out.putString("dimension",p.space().value());
-        out.putString("x",p.displayX());out.putString("y",p.displayY());out.putString("z",p.displayZ());return out;
+        out.putInt("format",2);out.putByteArray("position",GameplayAddressPersistence.encode(p));return out;
     }
     public static GameplayPosition decode(NbtCompound nbt) {
+        if(nbt.getInt("format")==2)return GameplayAddressPersistence.decode(nbt.getByteArray("position"));
         JsonObject value=new JsonObject();
         for(String key:new String[]{"dimension","x","y","z"}){
             // A block entity is commonly deserialized before it is assigned a World. This sentinel
@@ -194,24 +203,27 @@ public final class LogicalEndGateways {
     }
     private static Path linkFile(ServerWorld world,GameplayPosition source) {
         try {
-            byte[] hash=MessageDigest.getInstance("SHA-256").digest(GameplayAddresses.encode(source).toString().getBytes(StandardCharsets.UTF_8));
+            MessageDigest digest=MessageDigest.getInstance("SHA-256");
+            try(var output=new DataOutputStream(new DigestOutputStream(OutputStream.nullOutputStream(),digest))){GameplayAddressCodec.writeTo(source,output);}
+            byte[] hash=digest.digest();
             return RebaseEngine.dimensionDir(world.getServer(),world.getRegistryKey()).resolve("unbound-gateway-links").resolve(java.util.HexFormat.of().formatHex(hash)+".json");
         }catch(NoSuchAlgorithmException impossible){throw new AssertionError(impossible);}
+        catch(IOException failure){throw new IllegalStateException("Could not encode exact gateway source identity",failure);}
     }
     private static void persistLink(ServerWorld world,GameplayPosition source,GameplayPosition target)throws IOException {
         Path file=linkFile(world,source);
-        if(Files.exists(file))readLink(file,source); // A hash collision is an explicit failure, never an overwritten link.
-        JsonObject link=new JsonObject();link.add("source",GameplayAddresses.encode(source));link.add("target",GameplayAddresses.encode(target));
+        if(Files.exists(file))readLink(world.getServer(),file,source); // A hash collision is an explicit failure, never an overwritten link.
+        JsonObject link=new JsonObject();link.add("source",GameplayAddresses.encode(world.getServer(),source));link.add("target",GameplayAddresses.encode(world.getServer(),target));
         AtomicFiles.write(file,new Gson().toJson(link));
     }
-    private static GameplayPosition readLink(Path file,GameplayPosition source)throws IOException {
+    private static GameplayPosition readLink(MinecraftServer server,Path file,GameplayPosition source)throws IOException {
         JsonObject data=new Gson().fromJson(AtomicFiles.read(file),JsonObject.class);
-        if(!source.equals(GameplayAddresses.decode(data.getAsJsonObject("source"))))throw new IOException("Gateway-link address collision at"+file);
-        return GameplayAddresses.decode(data.getAsJsonObject("target"));
+        if(!source.equals(GameplayAddresses.decode(server,data.getAsJsonObject("source"))))throw new IOException("Gateway-link address collision at"+file);
+        return GameplayAddresses.decode(server,data.getAsJsonObject("target"));
     }
     private static GameplayPosition linked(ServerWorld world,GameplayPosition source,GameplayPosition fallback) {
         Path file=linkFile(world,source);
         if(!Files.exists(file))return fallback;
-        try{return readLink(file,source);}catch(IOException|RuntimeException failure){throw new IllegalStateException("Cannot read exact gateway link",failure);}
+        try{return readLink(world.getServer(),file,source);}catch(IOException|RuntimeException failure){throw new IllegalStateException("Cannot read exact gateway link",failure);}
     }
 }

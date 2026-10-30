@@ -1,6 +1,6 @@
 package dev.kyoki.unbound.spatial;
 
-import java.math.BigInteger;
+
 
 /** A bounded private generation query, including native source neighbors; never a live chunk address. */
 public record GenerationChunkPosition(int x, int z) {
@@ -13,7 +13,7 @@ public record GenerationChunkPosition(int x, int z) {
     public static final int MAX_SPACING_CHUNKS = 4096;
     private static final int QUERY_LIMIT = PhysicalChunkPosition.LIMIT + QUERY_HALO_CHUNKS;
     private static final int CANDIDATE_LIMIT = QUERY_LIMIT + MAX_SPACING_CHUNKS;
-    private static final BigInteger SECTOR_CHUNKS = BigInteger.valueOf(FrameConstants.SECTOR_CHUNKS);
+    private static final ExactInteger SECTOR_CHUNKS = ExactInteger.of(FrameConstants.SECTOR_CHUNKS);
 
     public GenerationChunkPosition {
         check(x, z, CANDIDATE_LIMIT);
@@ -25,15 +25,15 @@ public record GenerationChunkPosition(int x, int z) {
     }
 
     public LogicalChunkKey logical(SimulationOrigin origin) {
-        return new LogicalChunkKey(origin.space(), origin.sectorX().multiply(SECTOR_CHUNKS).add(BigInteger.valueOf(x)),
-                origin.sectorZ().multiply(SECTOR_CHUNKS).add(BigInteger.valueOf(z)));
+        return new LogicalChunkKey(origin.space(), origin.sectorX().multiply(SECTOR_CHUNKS).add(ExactInteger.of(x)),
+                origin.sectorZ().multiply(SECTOR_CHUNKS).add(ExactInteger.of(z)));
     }
 
     public static GenerationChunkPosition project(SimulationOrigin origin, LogicalChunkKey position) {
         if (!origin.space().equals(position.space())) throw new IllegalArgumentException("Cross-space private generation sample");
-        BigInteger x = position.x().subtract(origin.sectorX().multiply(SECTOR_CHUNKS));
-        BigInteger z = position.z().subtract(origin.sectorZ().multiply(SECTOR_CHUNKS));
-        BigInteger minimum = BigInteger.valueOf(-CANDIDATE_LIMIT), maximum = BigInteger.valueOf(CANDIDATE_LIMIT);
+        ExactInteger x = position.x().subtract(origin.sectorX().multiply(SECTOR_CHUNKS));
+        ExactInteger z = position.z().subtract(origin.sectorZ().multiply(SECTOR_CHUNKS));
+        ExactInteger minimum = ExactInteger.of(-CANDIDATE_LIMIT), maximum = ExactInteger.of(CANDIDATE_LIMIT);
         if (x.compareTo(minimum) < 0 || x.compareTo(maximum) >= 0 || z.compareTo(minimum) < 0 || z.compareTo(maximum) >= 0)
             throw new IllegalArgumentException("Candidate is outside its bounded private generation neighborhood");
         // Only the checked finite local displacement is converted; the logical axes remain exact.

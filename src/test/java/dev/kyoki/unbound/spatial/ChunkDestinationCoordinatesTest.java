@@ -41,9 +41,8 @@ class ChunkDestinationCoordinatesTest {
     }
     @Test void callbackBearingIntegerSubclassRefusesBeforeProjection() {
         var foreign = new BigInteger("1") { private static final long serialVersionUID = 1L; };
-        var after = new SimulationOrigin(ZERO.space(), foreign, BigInteger.ZERO);
-        var plan = new RebasePlan(ZERO,after,FrameConstants.SECTOR_BLOCKS,0);
-        assertThrows(IllegalArgumentException.class,()->ChunkDestinationCoordinates.project(plan,0));
+        // Admission now rejects a callback-bearing adapter before it can enter any frame.
+        assertThrows(IllegalArgumentException.class,()->new SimulationOrigin(ZERO.space(),foreign,BigInteger.ZERO));
     }
     @Test void invalidEmptyMisalignedAndCrossSpacePlansRefuse() {
         assertThrows(IllegalArgumentException.class,()->new RebasePlan(ZERO,ZERO,0,0));

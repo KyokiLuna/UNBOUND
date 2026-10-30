@@ -11,33 +11,43 @@ public record GameplayPosition(SpaceId space, LogicalAxis x, LogicalVerticalAxis
     }
 
     public static GameplayPosition blocks(SpaceId space, BigInteger x, BigInteger y, BigInteger z) {
-        return new GameplayPosition(space, LogicalAxis.ofBlock(x, BigDecimal.ZERO),
-                LogicalVerticalAxis.ofBlock(y, BigDecimal.ZERO), LogicalAxis.ofBlock(z, BigDecimal.ZERO));
+        return blocks(space,ExactInteger.of(x),ExactInteger.of(y),ExactInteger.of(z));
+    }
+    public static GameplayPosition blocks(SpaceId space, ExactInteger x, ExactInteger y, ExactInteger z) {
+        return new GameplayPosition(space, LogicalAxis.ofBlock(x, ExactDecimal.ZERO),
+                LogicalVerticalAxis.ofBlock(y, ExactDecimal.ZERO), LogicalAxis.ofBlock(z, ExactDecimal.ZERO));
     }
 
     public static GameplayPosition capture(SpaceId space, BigInteger sectorX, BigInteger sectorY, BigInteger sectorZ,
+                                           double physicalX,double physicalY,double physicalZ) {
+        return capture(space,ExactInteger.of(sectorX),ExactInteger.of(sectorY),ExactInteger.of(sectorZ),physicalX,physicalY,physicalZ);
+    }
+    public static GameplayPosition capture(SpaceId space, ExactInteger sectorX, ExactInteger sectorY, ExactInteger sectorZ,
                                            double physicalX, double physicalY, double physicalZ) {
         LogicalPosition horizontal = new SimulationOrigin(space, sectorX, sectorZ)
                 .toLogical(new PhysicalPosition(physicalX, physicalY, physicalZ));
         return new GameplayPosition(space, horizontal.x(), new VerticalOrigin(sectorY).toLogical(physicalY), horizontal.z());
     }
 
-    public PhysicalPosition project(BigInteger sectorX, BigInteger sectorY, BigInteger sectorZ) {
+    public PhysicalPosition project(BigInteger sectorX,BigInteger sectorY,BigInteger sectorZ) {
+        return project(ExactInteger.of(sectorX),ExactInteger.of(sectorY),ExactInteger.of(sectorZ));
+    }
+    public PhysicalPosition project(ExactInteger sectorX, ExactInteger sectorY, ExactInteger sectorZ) {
         double localY = new VerticalOrigin(sectorY).toPhysical(y);
         return new SimulationOrigin(space, sectorX, sectorZ).toPhysical(new LogicalPosition(space, x, localY, z));
     }
 
     /** Centered sector choice keeps an arriving player below automatic-rebase thresholds. */
-    public BigInteger centeredSectorX() { return centered(x.absoluteBlock(), LogicalAxis.SECTOR_BLOCKS); }
-    public BigInteger centeredSectorY() { return centered(y.absoluteBlock(), LogicalVerticalAxis.SECTOR_BLOCKS); }
-    public BigInteger centeredSectorZ() { return centered(z.absoluteBlock(), LogicalAxis.SECTOR_BLOCKS); }
+    public ExactInteger centeredSectorX() { return centered(x.absoluteBlock(), LogicalAxis.SECTOR_BLOCKS); }
+    public ExactInteger centeredSectorY() { return centered(y.absoluteBlock(), LogicalVerticalAxis.SECTOR_BLOCKS); }
+    public ExactInteger centeredSectorZ() { return centered(z.absoluteBlock(), LogicalAxis.SECTOR_BLOCKS); }
 
-    private static BigInteger centered(BigInteger block, int size) {
-        return GridMath.split(block.add(BigInteger.valueOf(size / 2)), size).index();
+    private static ExactInteger centered(ExactInteger block, int size) {
+        return GridMath.split(block.add(ExactInteger.of(size / 2)), size).index();
     }
 
-    public String displayX() { return decimal(x.absoluteBlock(), x.fraction()).toPlainString(); }
-    public String displayY() { return decimal(y.absoluteBlock(), y.fraction()).toPlainString(); }
-    public String displayZ() { return decimal(z.absoluteBlock(), z.fraction()).toPlainString(); }
-    private static BigDecimal decimal(BigInteger block, BigDecimal fraction) { return new BigDecimal(block).add(fraction).stripTrailingZeros(); }
+    public String displayX() { return decimal(x.absoluteBlock(), x.fraction()).summary(256); }
+    public String displayY() { return decimal(y.absoluteBlock(), y.fraction()).summary(256); }
+    public String displayZ() { return decimal(z.absoluteBlock(), z.fraction()).summary(256); }
+    private static ExactDecimal decimal(ExactInteger block, ExactDecimal fraction) { return ExactDecimal.of(block).add(fraction).stripTrailingZeros(); }
 }

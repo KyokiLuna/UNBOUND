@@ -39,12 +39,12 @@ class LogicalMagnitudeFuzzTest {
                     BigInteger absolute = sample(random, exponent, sign);
                     BigDecimal fraction = fraction(random);
                     var axis = LogicalAxis.ofBlock(absolute, fraction);
-                    assertEquals(absolute, axis.absoluteBlock());
-                    assertEquals(absolute.shiftRight(sizeBits), axis.sector());
+                    assertEquals(absolute, axis.absoluteBlock().toBigIntegerExact());
+                    assertEquals(absolute.shiftRight(sizeBits), axis.sector().toBigIntegerExact());
                     assertEquals(absolute.and(mask).intValueExact(), axis.block());
-                    assertEquals(0, fraction.compareTo(axis.fraction()));
-                    assertEquals(axis, LogicalAxis.ofBlock(axis.absoluteBlock(), axis.fraction()));
-                    assertEquals(axis, new LogicalAxis(axis.sector(), axis.block(), axis.fraction()));
+                    assertEquals(0, fraction.compareTo(axis.fraction().toBigDecimalExact()));
+                    assertEquals(axis, LogicalAxis.ofBlock(axis.absoluteBlock().toBigIntegerExact(), axis.fraction().toBigDecimalExact()));
+                    assertEquals(axis, new LogicalAxis(axis.sector().toBigIntegerExact(), axis.block(), axis.fraction().toBigDecimalExact()));
                     // Adding and removing the same delta is an identity at any magnitude.
                     BigInteger delta = sample(random, exponent, -sign);
                     assertEquals(axis, axis.addBlocks(delta).addBlocks(delta.negate()));
@@ -62,10 +62,10 @@ class LogicalMagnitudeFuzzTest {
                 BigInteger absolute = sample(random, exponent, sign);
                 BigDecimal fraction = fraction(random);
                 var axis = LogicalVerticalAxis.ofBlock(absolute, fraction);
-                assertEquals(absolute, axis.absoluteBlock());
-                assertEquals(absolute.shiftRight(sizeBits), axis.sector());
+                assertEquals(absolute, axis.absoluteBlock().toBigIntegerExact());
+                assertEquals(absolute.shiftRight(sizeBits), axis.sector().toBigIntegerExact());
                 assertEquals(absolute.and(mask).intValueExact(), axis.block());
-                assertEquals(0, fraction.compareTo(axis.fraction()));
+                assertEquals(0, fraction.compareTo(axis.fraction().toBigDecimalExact()));
                 BigInteger delta = sample(random, exponent, -sign);
                 assertEquals(axis, axis.addBlocks(delta).addBlocks(delta.negate()));
             }
@@ -84,16 +84,16 @@ class LogicalMagnitudeFuzzTest {
                 var ax = LogicalAxis.ofBlock(x, fx);
                 var az = LogicalAxis.ofBlock(z, fz);
                 var ay = LogicalVerticalAxis.ofBlock(y, fy);
-                var frame = new SimulationOrigin(SPACE, ax.sector(), az.sector());
-                var vertical = new VerticalOrigin(ay.sector());
+                var frame = new SimulationOrigin(SPACE, ax.sector().toBigIntegerExact(), az.sector().toBigIntegerExact());
+                var vertical = new VerticalOrigin(ay.sector().toBigIntegerExact());
                 var logical = new LogicalPosition(SPACE, ax, 0, az);
                 var physical = frame.toPhysical(logical);
                 assertEquals(ax.block() + fx.doubleValue(), physical.x());
                 assertEquals(az.block() + fz.doubleValue(), physical.z());
                 assertEquals(logical, frame.toLogical(physical));
                 // blockKey carries the exact BigInteger identity back out.
-                assertEquals(x, frame.blockKey(ax.block(), 0, az.block()).x());
-                assertEquals(z, frame.blockKey(ax.block(), 0, az.block()).z());
+                assertEquals(x, frame.blockKey(ax.block(), 0, az.block()).x().toBigIntegerExact());
+                assertEquals(z, frame.blockKey(ax.block(), 0, az.block()).z().toBigIntegerExact());
                 double physicalY = vertical.toPhysical(ay);
                 assertEquals(ay.block() + fy.doubleValue(), physicalY);
                 assertEquals(ay, vertical.toLogical(physicalY));

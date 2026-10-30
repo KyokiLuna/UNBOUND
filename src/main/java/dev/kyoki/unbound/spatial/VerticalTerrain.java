@@ -1,0 +1,158 @@
+package dev.kyoki.unbound.spatial;
+
+
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Objects;
+
+/** Exact three-dimensional addresses feeding bounded, smoothly joined extension terrain charts. */
+public final class VerticalTerrain {
+    public static final int TILE_BLOCKS = 1 << 20;
+    private static final int BORDER = 2048;
+    private final long seed;
+    private final SpaceId dimension;
+    private final int version;
+
+    public enum Profile {
+        OVERWORLD(-64, 320, false, true), AMPLIFIED(-64, 320, true, true),
+        NETHER(0, 128, true, true), END(0, 256, false, false);
+        private final int bottom, top;
+        private final boolean above, below;
+        Profile(int bottom, int top, boolean above, boolean below) {
+            this.bottom = bottom; this.top = top; this.above = above; this.below = below;
+        }
+        public int nativeBottom() { return bottom; }
+        public int nativeTop() { return top; }
+        public boolean extendsAt(java.math.BigInteger y) { return extendsAt(ExactInteger.of(y)); }
+        public boolean extendsAt(ExactInteger y) {
+            return below && y.compareTo(ExactInteger.of(bottom)) < 0 || above && y.compareTo(ExactInteger.of(top)) >= 0;
+        }
+        public Stratum stratum() {
+            if (above && below) return Stratum.ALL;
+            if (below) return new Stratum.Below(ExactInteger.of(top));
+            return new Stratum.Band(ExactInteger.of(bottom), ExactInteger.of(top));
+        }
+    }
+
+    public VerticalTerrain(long worldSeed, SpaceId dimension, int version) {
+        this.seed = worldSeed;
+        this.dimension = Objects.requireNonNull(dimension);
+        this.version = version;
+    }
+
+    /** Capture once for a chunk/column; all subsequent coordinates are checked local offsets. */
+    public Context at(java.math.BigInteger x,java.math.BigInteger y,java.math.BigInteger z) { return at(ExactInteger.of(x),ExactInteger.of(y),ExactInteger.of(z)); }
+    public Context at(ExactInteger x, ExactInteger y, ExactInteger z) {
+        return new Context(GridMath.split(x, TILE_BLOCKS), GridMath.split(y, TILE_BLOCKS), GridMath.split(z, TILE_BLOCKS));
+    }
+
+    public Context map(SimulationOrigin origin,java.math.BigInteger y,int x,int physicalY,int z) { return map(origin,ExactInteger.of(y),x,physicalY,z); }
+    public Context map(SimulationOrigin origin, ExactInteger ySector, int physicalX, int physicalY, int physicalZ) {
+        return at(origin.sectorX().multiply(ExactInteger.of(FrameConstants.SECTOR_BLOCKS)).add(ExactInteger.of(physicalX)),
+                ySector.multiply(ExactInteger.of(FrameConstants.Y_SECTOR_BLOCKS)).add(ExactInteger.of(physicalY)),
+                origin.sectorZ().multiply(ExactInteger.of(FrameConstants.SECTOR_BLOCKS)).add(ExactInteger.of(physicalZ)));
+    }
+
+    public static Window window(Profile profile,java.math.BigInteger y,int bottom,int top) { return window(profile,ExactInteger.of(y),bottom,top); }
+    public static Window window(Profile profile, ExactInteger ySector, int bottom, int top) {
+        if (bottom >= top) throw new IllegalArgumentException("Empty terrain window");
+        ExactInteger origin = ySector.multiply(ExactInteger.of(FrameConstants.Y_SECTOR_BLOCKS));
+        int nativeBottom = clipped(ExactInteger.of(profile.bottom).subtract(origin), bottom - 64, top + 64);
+        int nativeTop = clipped(ExactInteger.of(profile.top).subtract(origin), bottom - 64, top + 64);
+        return new Window(profile, nativeBottom, nativeTop);
+    }
+
+    private static int clipped(ExactInteger value, int bottom, int top) {
+        return value.max(ExactInteger.of(bottom)).min(ExactInteger.of(top)).intValueExact();
+    }
+
+    public record Window(Profile profile, int nativeBottom, int nativeTop) {
+        public boolean terrain(int y) { return profile.below && y < nativeBottom || profile.above && y >= nativeTop; }
+        public boolean below(int y) { return y < nativeBottom; }
+        /** Connect the former bedrock face to solid rock before opening into varied terrain. */
+        public double join(int y) {
+            int distance = below(y) ? nativeBottom - y : y - nativeTop;
+            return smooth(Math.max(0, Math.min(1, distance / 48.0)));
+        }
+    }
+
+    public record Sample(double undergroundDensity, double landmassDensity, double material, double mineral) { }
+    private record Offset(int x, int y, int z) { }
+    private record Axis(int tile, int local, double weight) { }
+
+    public final class Context {
+        private final GridMath.ExactCell x, y, z;
+        private final Map<Offset, Long> seeds = new HashMap<>();
+        private Context(GridMath.ExactCell x, GridMath.ExactCell y, GridMath.ExactCell z) { this.x = x; this.y = y; this.z = z; }
+
+        public Sample sample(int dx, int dy, int dz) {
+            Axis[] xs = axes(Math.addExact(x.offset(), dx));
+            Axis[] ys = axes(Math.addExact(y.offset(), dy));
+            Axis[] zs = axes(Math.addExact(z.offset(), dz));
+            double coarseSum = 0, detailSum = 0, tunnelASum = 0, tunnelBSum = 0, material = 0, mineral = 0, weightSquares = 0;
+            for (Axis ax : xs) for (Axis ay : ys) for (Axis az : zs) {
+                long tileSeed = seeds.computeIfAbsent(new Offset(ax.tile, ay.tile, az.tile), o -> GenerationSeed.hash(
+                        "unbound-vertical-terrain-v1", seed, dimension, version,
+                        x.index().add(ExactInteger.of(o.x)), y.index().add(ExactInteger.of(o.y)), z.index().add(ExactInteger.of(o.z))));
+                int sx = ax.local, sy = ay.local, sz = az.local;
+                double weight = ax.weight * ay.weight * az.weight;
+                double coarse = noise(tileSeed, sx, sy, sz, 256);
+                double detail = noise(tileSeed ^ 0x643681d75a6e59a1L, sx, sy, sz, 64);
+                double tunnelA = noise(tileSeed ^ 0x139dbaa3476b2c31L, sx, sy, sz, 32);
+                double tunnelB = noise(tileSeed ^ 0x71aba7f3b45b213dL, sx, sy, sz, 64);
+                coarseSum += weight * coarse;
+                detailSum += weight * detail;
+                tunnelASum += weight * tunnelA;
+                tunnelBSum += weight * tunnelB;
+                weightSquares += weight * weight;
+                material += weight * noise(tileSeed ^ 0x781a826fdc41c4efL, sx, sy, sz, 128);
+                mineral += weight * noise(tileSeed ^ 0x22ab71d95fa24c77L, sx, sy, sz, 16);
+            }
+            // Blend coherent fields before applying a cave mask. Averaging already-masked densities
+            // closes caves at corners; variance compensation also avoids artificial solid seam pillars.
+            double normalizer = 1 / Math.sqrt(weightSquares);
+            double coarse = coarseSum * normalizer, detail = detailSum * normalizer;
+            double tunnel = Math.max(Math.abs(tunnelASum * normalizer) - 0.075, Math.abs(tunnelBSum * normalizer) - 0.10);
+            double underground = Math.min(0.30 + 0.72 * detail + 0.42 * coarse, tunnel * 4);
+            double landmass = -0.12 + 0.95 * coarse + 0.50 * detail;
+            return new Sample(underground, landmass, material * normalizer, mineral * normalizer);
+        }
+    }
+
+    private static Axis[] axes(int total) {
+        int tile = Math.floorDiv(total, TILE_BLOCKS), local = Math.floorMod(total, TILE_BLOCKS);
+        if (local < BORDER) {
+            double weight = smooth((local + BORDER) / (2.0 * BORDER));
+            return new Axis[]{new Axis(tile - 1, local + TILE_BLOCKS, 1 - weight), new Axis(tile, local, weight)};
+        }
+        if (local > TILE_BLOCKS - BORDER) {
+            double weight = smooth((local - TILE_BLOCKS + BORDER) / (2.0 * BORDER));
+            return new Axis[]{new Axis(tile, local, 1 - weight), new Axis(tile + 1, local - TILE_BLOCKS, weight)};
+        }
+        return new Axis[]{new Axis(tile, local, 1)};
+    }
+
+    /** Each lattice and its interpolation use only bounded chart coordinates. */
+    private static double noise(long seed, int x, int y, int z, int scale) {
+        int ix = Math.floorDiv(x, scale), iy = Math.floorDiv(y, scale), iz = Math.floorDiv(z, scale);
+        double fx = smooth(Math.floorMod(x, scale) / (double) scale);
+        double fy = smooth(Math.floorMod(y, scale) / (double) scale);
+        double fz = smooth(Math.floorMod(z, scale) / (double) scale);
+        double a = lerp(fx, value(seed, ix, iy, iz), value(seed, ix + 1, iy, iz));
+        double b = lerp(fx, value(seed, ix, iy + 1, iz), value(seed, ix + 1, iy + 1, iz));
+        double c = lerp(fx, value(seed, ix, iy, iz + 1), value(seed, ix + 1, iy, iz + 1));
+        double d = lerp(fx, value(seed, ix, iy + 1, iz + 1), value(seed, ix + 1, iy + 1, iz + 1));
+        return lerp(fz, lerp(fy, a, b), lerp(fy, c, d));
+    }
+
+    private static double value(long seed, int x, int y, int z) {
+        long bits = seed ^ (x * 0x632be59bd9b4e019L) ^ (y * 0x9e3779b97f4a7c15L) ^ (z * 0x85157af5d66d2797L);
+        bits = (bits ^ bits >>> 30) * 0xbf58476d1ce4e5b9L;
+        bits = (bits ^ bits >>> 27) * 0x94d049bb133111ebL;
+        bits ^= bits >>> 31;
+        return (bits >>> 11) * 0x1.0p-52 - 1;
+    }
+
+    private static double lerp(double t, double a, double b) { return a + t * (b - a); }
+    private static double smooth(double t) { return t * t * t * (10 + t * (-15 + 6 * t)); }
+}

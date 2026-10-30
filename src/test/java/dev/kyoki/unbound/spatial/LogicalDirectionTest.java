@@ -6,6 +6,14 @@ import java.math.BigDecimal;
 import org.junit.jupiter.api.Test;
 
 class LogicalDirectionTest {
+    @Test void sparseDirectionsWorkBeyondJavaBigIntegerBitAddressing() {
+        SpaceId space=new SpaceId("unbound:overworld");
+        ExactInteger enormous=ExactInteger.parse("2^(10^100)");
+        var from=new GameplayPosition(space,new LogicalAxis(ExactInteger.ZERO,0,ExactDecimal.ZERO),new LogicalVerticalAxis(ExactInteger.ZERO,0,ExactDecimal.ZERO),new LogicalAxis(ExactInteger.ZERO,0,ExactDecimal.ZERO));
+        var to=new GameplayPosition(space,new LogicalAxis(enormous,0,ExactDecimal.ZERO),from.y(),new LogicalAxis(enormous.multiply(ExactInteger.TWO),0,ExactDecimal.ZERO));
+        assertEquals(new LogicalDirection(.5,1),LogicalDirection.between(from,to));
+        assertEquals(new LogicalDirection(-.5,-1),LogicalDirection.between(to,from));
+    }
     @Test void enormousTargetsYieldBoundedSignedDirectionsWithoutNarrowingTheRadius() {
         SpaceId space = new SpaceId("unbound:overworld");
         BigInteger n = BigInteger.TEN.pow(100);

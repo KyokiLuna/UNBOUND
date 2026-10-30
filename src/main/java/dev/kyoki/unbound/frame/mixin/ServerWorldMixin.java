@@ -41,6 +41,10 @@ public abstract class ServerWorldMixin implements PhysicalCache, ServerEntityAcc
     private void unbound$mapIdentity(String id, MapState state, CallbackInfo ci) {
         LogicalMaps.created((ServerWorld)(Object)this, state);
     }
+    @Inject(method="getMapState",at=@At("RETURN"))
+    private void unbound$loadedMapIdentity(String id,org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<MapState> ci){
+        LogicalMaps.loaded((ServerWorld)(Object)this,ci.getReturnValue());
+    }
 
     @Override public void unbound$flushPhysical() {
         ((PhysicalCache) (Object) this.getChunkManager().getPointOfInterestStorage()).unbound$flushPhysical();

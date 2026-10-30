@@ -1,85 +1,48 @@
 package dev.kyoki.unbound.network;
 
+import dev.kyoki.unbound.gameplay.GameplayAddressCodec;
+import dev.kyoki.unbound.gameplay.GameplayAddressPersistence;
+import dev.kyoki.unbound.spatial.ExactDecimal;
+import dev.kyoki.unbound.spatial.ExactInteger;
 import dev.kyoki.unbound.spatial.GameplayPosition;
-import dev.kyoki.unbound.spatial.LogicalCodec;
-import dev.kyoki.unbound.spatial.SpaceId;
-import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
-import java.io.DataInputStream;
-import java.io.DataOutputStream;
+import java.io.DataInput;
+import java.io.DataOutput;
 import java.io.IOException;
-import java.nio.ByteBuffer;
-import java.nio.charset.CharacterCodingException;
-import java.nio.charset.StandardCharsets;
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Objects;
 import net.minecraft.network.PacketByteBuf;
 
-/** Versioned logical position payload. Every axis uses the canonical exact codec, including Y and fractions. */
+/** Immutable exact HUD value. Production transport streams descriptors through continuation pages. */
 public record LogicalHudPacket(GameplayPosition position) {
-    public static final int MAX_PACKET_BYTES = 16_384;
-    private static final int MAX_AXIS_BYTES = 4_096;
-    private static final int MAX_SPACE_BYTES = 1_024;
-    private static final int VERSION = 1;
-
-    public LogicalHudPacket { Objects.requireNonNull(position, "position"); }
-
-    public byte[] encode() {
-        try {
-            var bytes = new ByteArrayOutputStream();
-            var output = new DataOutputStream(bytes);
-            output.writeByte(VERSION);
-            writeField(output, position.space().value().getBytes(StandardCharsets.UTF_8), MAX_SPACE_BYTES);
-            writeField(output, LogicalCodec.encodeAxis(position.x()), MAX_AXIS_BYTES);
-            writeField(output, LogicalCodec.encodeVerticalAxis(position.y()), MAX_AXIS_BYTES);
-            writeField(output, LogicalCodec.encodeAxis(position.z()), MAX_AXIS_BYTES);
-            return bytes.toByteArray();
-        } catch (IOException impossible) { throw new IllegalStateException(impossible); }
+    /** A single compact envelope budget, never the size of a complete paged coordinate. */
+    public static final int MAX_PACKET_BYTES=GameplayAddressPersistence.INLINE_BYTES;
+    public LogicalHudPacket {Objects.requireNonNull(position,"position");}
+    public byte[] encode(){return GameplayAddressPersistence.encode(position);}
+    public static LogicalHudPacket decode(byte[] bytes){return new LogicalHudPacket(GameplayAddressPersistence.decode(bytes));}
+    public void writeTo(DataOutput output)throws IOException{GameplayAddressCodec.writeTo(position,output);}
+    public static LogicalHudPacket readFrom(DataInput input)throws IOException{return new LogicalHudPacket(GameplayAddressCodec.readFrom(input));}
+    public void write(PacketByteBuf output){output.writeByteArray(encode());}
+    public static LogicalHudPacket read(PacketByteBuf input){
+        var packet=decode(input.readByteArray(MAX_PACKET_BYTES));if(input.isReadable())throw new IllegalArgumentException("Trailing HUD packet envelope");return packet;
     }
-
-    public static LogicalHudPacket decode(byte[] bytes) {
-        Objects.requireNonNull(bytes, "bytes");
-        if (bytes.length > MAX_PACKET_BYTES) throw new IllegalArgumentException("HUD payload is too large");
-        try {
-            var input = new DataInputStream(new ByteArrayInputStream(bytes));
-            if (input.readUnsignedByte() != VERSION) throw new IllegalArgumentException("Unknown logical HUD format");
-            SpaceId space = new SpaceId(utf8(readField(input, MAX_SPACE_BYTES)));
-            var x = LogicalCodec.decodeAxis(readField(input, MAX_AXIS_BYTES));
-            var y = LogicalCodec.decodeVerticalAxis(readField(input, MAX_AXIS_BYTES));
-            var z = LogicalCodec.decodeAxis(readField(input, MAX_AXIS_BYTES));
-            if (input.available() != 0) throw new IllegalArgumentException("Trailing HUD payload");
-            return new LogicalHudPacket(new GameplayPosition(space, x, y, z));
-        } catch (IOException malformed) { throw new IllegalArgumentException("Truncated logical HUD payload", malformed); }
+    public List<String> displayLines(){return displayLines(96);}
+    public List<String> displayLines(int budget){
+        int width=Math.max(12,budget);
+        String space=position.space().value();if(space.length()>width-8)space=space.substring(0,width-9)+"…";
+        return List.of("UNBOUND "+space,"X "+axis(position.x().absoluteBlock(),position.x().fraction(),width-2),
+                "Y "+axis(position.y().absoluteBlock(),position.y().fraction(),width-2),"Z "+axis(position.z().absoluteBlock(),position.z().fraction(),width-2));
     }
-
-    public void write(PacketByteBuf output) { output.writeByteArray(encode()); }
-
-    public static LogicalHudPacket read(PacketByteBuf input) {
-        LogicalHudPacket result = decode(input.readByteArray(MAX_PACKET_BYTES));
-        if (input.isReadable()) throw new IllegalArgumentException("Trailing HUD packet envelope");
-        return result;
-    }
-
-    /** These exact strings are also rendered while the vanilla F3 screen is open. */
-    public List<String> displayLines() {
-        return List.of("UNBOUND " + position.space().value(), "X " + position.displayX(),
-                "Y " + position.displayY(), "Z " + position.displayZ());
-    }
-
-    private static void writeField(DataOutputStream output, byte[] field, int limit) throws IOException {
-        if (field.length > limit) throw new IllegalArgumentException("HUD field is too large");
-        output.writeInt(field.length);
-        output.write(field);
-    }
-
-    private static byte[] readField(DataInputStream input, int limit) throws IOException {
-        int length = input.readInt();
-        if (length < 0 || length > limit || length > input.available()) throw new IllegalArgumentException("Invalid HUD field length");
-        return input.readNBytes(length);
-    }
-
-    private static String utf8(byte[] bytes) {
-        try { return StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString(); }
-        catch (CharacterCodingException malformed) { throw new IllegalArgumentException("Invalid HUD dimension UTF-8", malformed); }
+    private static String axis(ExactInteger block,ExactDecimal fraction,int budget){
+        String whole=block.summary(Math.max(8,budget-8));
+        if(fraction.signum()==0)return whole;
+        String part=fraction.summary(Math.max(8,budget/3));
+        // Only viewport-sized literal strings enter this convenience decimal formatting.
+        // Symbolic exponents/runs retain their exact expression and are never expanded.
+        if(whole.matches("-?[0-9]+")&&part.matches("0\\.[0-9]+")){
+            String literal=new BigDecimal(whole).add(new BigDecimal(part)).stripTrailingZeros().toPlainString();
+            if(literal.length()<=budget)return literal;
+        }
+        String result=whole+" + "+part;return result.length()<=budget?result:result.substring(0,Math.max(1,budget-1))+"…";
     }
 }

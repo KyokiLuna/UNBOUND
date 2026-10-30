@@ -17,8 +17,8 @@ class LogicalPositionAuthorityTest {
             assertEquals(physical, authority.physical());
             assertExact(new BigDecimal(coordinate), authority.logical().x());
             assertExact(new BigDecimal(-coordinate), authority.logical().z());
-            assertTrue(authority.logical().x().fraction().signum() >= 0);
-            assertTrue(authority.logical().x().fraction().compareTo(BigDecimal.ONE) < 0);
+            assertTrue(authority.logical().x().fraction().toBigDecimalExact().signum() >= 0);
+            assertTrue(authority.logical().x().fraction().toBigDecimalExact().compareTo(BigDecimal.ONE) < 0);
         }
     }
 
@@ -83,7 +83,7 @@ class LogicalPositionAuthorityTest {
         assertSame(initial.logical(), rounded.logical());
         assertEquals(-(double) FrameConstants.SECTOR_BLOCKS, rounded.frame().toPhysical(rounded.logical()).x());
         assertEquals(Math.nextDown(-(double) FrameConstants.SECTOR_BLOCKS), rounded.physical().x());
-        assertEquals(BigInteger.valueOf(-1), rounded.logical().x().absoluteBlock());
+        assertEquals(BigInteger.valueOf(-1), rounded.logical().x().absoluteBlock().toBigIntegerExact());
         assertDoesNotThrow(rounded::requireNativeBlockProjection);
     }
 
@@ -266,7 +266,7 @@ class LogicalPositionAuthorityTest {
     }
 
     private static BigDecimal exact(LogicalAxis axis) {
-        return new BigDecimal(axis.absoluteBlock()).add(axis.fraction());
+        return new BigDecimal(axis.absoluteBlock().toBigIntegerExact()).add(axis.fraction().toBigDecimalExact());
     }
 
     private static void assertExact(BigDecimal expected, LogicalAxis actual) {

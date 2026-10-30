@@ -1,4 +1,5 @@
 {
   "category.unbound": "UNBOUND",
-  "key.unbound.unstick": "Hold to unstick (2 seconds)"
+  "key.unbound.unstick": "Hold to unstick (2 seconds)",
+  "key.unbound.coordinates": "Inspect exact logical coordinates"
 }

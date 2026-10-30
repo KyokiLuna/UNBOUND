@@ -9,16 +9,21 @@ import net.minecraft.util.math.BlockPos;
 public final class LogicalMaps {
     private LogicalMaps() { }
 
+    /** Native MapState.fromNbt runs without a World; the owning ServerWorld supplies it on return. */
+    public static void loaded(ServerWorld owner,MapState map){if(map!=null)((LogicalMap)map).unbound$owner(owner.getServer());}
+
     public static void created(ServerWorld owner, MapState map) {
         ServerWorld world = owner.getServer().getWorld(map.dimension);
         if (world == null || !RebaseEngine.isUnbound(world.getRegistryKey())) return;
         LogicalMap logical = (LogicalMap)map;
+        logical.unbound$owner(owner.getServer());
         if (logical.unbound$center() == null) logical.unbound$center(GameplayAnchors.position(world, new BlockPos(map.centerX, 0, map.centerZ)));
     }
 
     public static MapState project(ServerWorld world, MapState map) {
         if (map == null || !RebaseEngine.isUnbound(map.dimension)) return map;
         LogicalMap logical = (LogicalMap)map;
+        logical.unbound$owner(world.getServer());
         if (logical.unbound$center() == null) created(world, map);
         ServerWorld chartWorld = world.getServer().getWorld(map.dimension);
         if (chartWorld == null || logical.unbound$center() == null) return map;

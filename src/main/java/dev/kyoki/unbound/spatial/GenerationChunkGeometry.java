@@ -1,6 +1,6 @@
 package dev.kyoki.unbound.spatial;
 
-import java.math.BigInteger;
+
 import java.util.Objects;
 
 /** Exact horizontal generation queries. Storage-slab aliases never change the canonical terrain dimension's identity. */
@@ -9,7 +9,7 @@ public final class GenerationChunkGeometry {
 
     /** Lifts vanilla's finite origin-chart candidate; this is not a narrowing of an unbounded coordinate. */
     public static LogicalChunkKey atOrigin(SpaceId generationSpace, int chunkX, int chunkZ) {
-        return new LogicalChunkKey(generationSpace, BigInteger.valueOf(chunkX), BigInteger.valueOf(chunkZ));
+        return new LogicalChunkKey(generationSpace, ExactInteger.of(chunkX), ExactInteger.of(chunkZ));
     }
 
     public static LogicalChunkKey logical(SimulationOrigin frame, SpaceId generationSpace, int physicalX, int physicalZ) {
@@ -37,7 +37,7 @@ public final class GenerationChunkGeometry {
         Objects.requireNonNull(candidate, "candidate"); Objects.requireNonNull(center, "center");
         if (!candidate.space().equals(center.space())) throw new IllegalArgumentException("Cross-dimension generation query");
         if (radius < 0 || margin < 0) throw new IllegalArgumentException("Negative generation query radius");
-        BigInteger reach = BigInteger.valueOf((long) radius + margin);
+        ExactInteger reach = ExactInteger.of((long) radius + margin);
         return candidate.x().subtract(center.x()).abs().compareTo(reach) <= 0 && candidate.z().subtract(center.z()).abs().compareTo(reach) <= 0;
     }
 }

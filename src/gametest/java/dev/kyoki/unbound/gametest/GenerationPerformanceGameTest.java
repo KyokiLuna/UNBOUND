@@ -107,9 +107,9 @@ public class GenerationPerformanceGameTest implements FabricGameTest {
 
     private static JsonObject frame(FrameState frame) {
         JsonObject result = new JsonObject();
-        result.addProperty("sector_x", frame.origin().sectorX().toString());
-        result.addProperty("sector_z", frame.origin().sectorZ().toString());
-        result.addProperty("y_sector", frame.ySector().toString());
+        result.addProperty("sector_x", frame.origin().sectorX().toBigIntegerExact().toString());
+        result.addProperty("sector_z", frame.origin().sectorZ().toBigIntegerExact().toString());
+        result.addProperty("y_sector", frame.ySector().toBigIntegerExact().toString());
         return result;
     }
 }

@@ -76,7 +76,7 @@ public final class GenerationRawSource {
         this.biomes = world.getRegistryManager().get(RegistryKeys.BIOME);
         this.structures = StructureContext.from(world);
         this.height = generator.generationBand();
-        this.rememberNative = context.frame().ySector().equals(BigInteger.ZERO)
+        this.rememberNative = context.frame().ySector().signum() == 0
                 && world.getBottomY() == height.getBottomY() && world.getHeight() == height.getHeight();
         this.generateStructures = world.getServer().getSaveProperties().getGeneratorOptions().shouldGenerateStructures();
     }

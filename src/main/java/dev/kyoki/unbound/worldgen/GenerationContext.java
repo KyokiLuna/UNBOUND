@@ -7,7 +7,7 @@ import dev.kyoki.unbound.spatial.SpaceId;
 import dev.kyoki.unbound.spatial.GenerationProjection;
 import java.util.concurrent.Executor;
 import java.util.function.Supplier;
-import java.math.BigInteger;
+import dev.kyoki.unbound.spatial.ExactInteger;
 
 /** Immutable frame captured before a generation task is queued, including all its worker continuations. */
 public final class GenerationContext {
@@ -47,11 +47,11 @@ public final class GenerationContext {
     }
 
     public long seed(long sourceSeed, long salt, int physicalX, int physicalY, int physicalZ) {
-        return atlas.seed(terrainOrigin, canonicalY() ? BigInteger.ZERO : frame.ySector(), sourceSeed, salt, physicalX, physicalY, physicalZ);
+        return atlas.seed(terrainOrigin, canonicalY() ? ExactInteger.ZERO : frame.ySector(), sourceSeed, salt, physicalX, physicalY, physicalZ);
     }
 
     public long columnSeed(long sourceSeed, long salt, int physicalX, int physicalZ) {
-        return atlas.seed(terrainOrigin, BigInteger.ZERO, sourceSeed, salt, physicalX, 0, physicalZ);
+        return atlas.seed(terrainOrigin, ExactInteger.ZERO, sourceSeed, salt, physicalX, 0, physicalZ);
     }
 
     public <T> T call(Supplier<T> action) {

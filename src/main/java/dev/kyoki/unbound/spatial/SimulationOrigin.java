@@ -5,12 +5,13 @@ import java.math.BigDecimal;
 import java.util.Objects;
 
 /** Immutable frame. Origins are sector-aligned (therefore chunk- and region-aligned). */
-public record SimulationOrigin(SpaceId space, BigInteger sectorX, BigInteger sectorZ) {
-    private static final BigInteger SIZE = BigInteger.valueOf(LogicalAxis.SECTOR_BLOCKS);
+public record SimulationOrigin(SpaceId space, ExactInteger sectorX, ExactInteger sectorZ) {
+    private static final ExactInteger SIZE = ExactInteger.of(LogicalAxis.SECTOR_BLOCKS);
+    public SimulationOrigin(SpaceId space,BigInteger sectorX,BigInteger sectorZ) { this(space,ExactInteger.of(sectorX),ExactInteger.of(sectorZ)); }
     public SimulationOrigin {
         Objects.requireNonNull(space, "space"); Objects.requireNonNull(sectorX, "sectorX"); Objects.requireNonNull(sectorZ, "sectorZ");
     }
-    public static SimulationOrigin zero(SpaceId space) { return new SimulationOrigin(space, BigInteger.ZERO, BigInteger.ZERO); }
+    public static SimulationOrigin zero(SpaceId space) { return new SimulationOrigin(space, ExactInteger.ZERO, ExactInteger.ZERO); }
     public boolean isZero() { return sectorX.signum() == 0 && sectorZ.signum() == 0; }
 
     public LogicalPosition toLogical(PhysicalPosition physical) {
@@ -23,14 +24,14 @@ public record SimulationOrigin(SpaceId space, BigInteger sectorX, BigInteger sec
     }
 
     public LogicalBlockKey blockKey(int physicalX, int y, int physicalZ) {
-        return new LogicalBlockKey(space, sectorX.multiply(SIZE).add(BigInteger.valueOf(physicalX)), y,
-                sectorZ.multiply(SIZE).add(BigInteger.valueOf(physicalZ)));
+        return new LogicalBlockKey(space, sectorX.multiply(SIZE).add(ExactInteger.of(physicalX)), y,
+                sectorZ.multiply(SIZE).add(ExactInteger.of(physicalZ)));
     }
 
     public LogicalChunkKey chunkKey(PhysicalChunkPosition physical) {
-        BigInteger chunksPerSector = BigInteger.valueOf(LogicalAxis.SECTOR_BLOCKS / PhysicalChunkPosition.CHUNK_BLOCKS);
-        return new LogicalChunkKey(space, sectorX.multiply(chunksPerSector).add(BigInteger.valueOf(physical.x())),
-                sectorZ.multiply(chunksPerSector).add(BigInteger.valueOf(physical.z())));
+        ExactInteger chunksPerSector = ExactInteger.of(LogicalAxis.SECTOR_BLOCKS / PhysicalChunkPosition.CHUNK_BLOCKS);
+        return new LogicalChunkKey(space, sectorX.multiply(chunksPerSector).add(ExactInteger.of(physical.x())),
+                sectorZ.multiply(chunksPerSector).add(ExactInteger.of(physical.z())));
     }
 
     /**
@@ -42,9 +43,9 @@ public record SimulationOrigin(SpaceId space, BigInteger sectorX, BigInteger sec
     public static SimulationOrigin fromChunkAddress(LogicalChunkKey logical, PhysicalChunkPosition physical) {
         Objects.requireNonNull(logical, "logical");
         Objects.requireNonNull(physical, "physical");
-        BigInteger chunksPerSector = BigInteger.valueOf(LogicalAxis.SECTOR_BLOCKS / PhysicalChunkPosition.CHUNK_BLOCKS);
-        BigInteger[] x = logical.x().subtract(BigInteger.valueOf(physical.x())).divideAndRemainder(chunksPerSector);
-        BigInteger[] z = logical.z().subtract(BigInteger.valueOf(physical.z())).divideAndRemainder(chunksPerSector);
+        ExactInteger chunksPerSector = ExactInteger.of(LogicalAxis.SECTOR_BLOCKS / PhysicalChunkPosition.CHUNK_BLOCKS);
+        ExactInteger[] x = logical.x().subtract(ExactInteger.of(physical.x())).divideAndRemainder(chunksPerSector);
+        ExactInteger[] z = logical.z().subtract(ExactInteger.of(physical.z())).divideAndRemainder(chunksPerSector);
         if (x[1].signum() != 0 || z[1].signum() != 0) {
             throw new IllegalArgumentException("Saved chunk identity and address do not define a sector-aligned frame");
         }
@@ -53,11 +54,11 @@ public record SimulationOrigin(SpaceId space, BigInteger sectorX, BigInteger sec
 
     public PhysicalChunkPosition physicalChunk(LogicalChunkKey logical) {
         requireSpace(logical.space());
-        BigInteger chunksPerSector = BigInteger.valueOf(LogicalAxis.SECTOR_BLOCKS / PhysicalChunkPosition.CHUNK_BLOCKS);
-        BigInteger x = logical.x().subtract(sectorX.multiply(chunksPerSector));
-        BigInteger z = logical.z().subtract(sectorZ.multiply(chunksPerSector));
-        BigInteger minimum = BigInteger.valueOf(-PhysicalChunkPosition.LIMIT);
-        BigInteger maximum = BigInteger.valueOf(PhysicalChunkPosition.LIMIT);
+        ExactInteger chunksPerSector = ExactInteger.of(LogicalAxis.SECTOR_BLOCKS / PhysicalChunkPosition.CHUNK_BLOCKS);
+        ExactInteger x = logical.x().subtract(sectorX.multiply(chunksPerSector));
+        ExactInteger z = logical.z().subtract(sectorZ.multiply(chunksPerSector));
+        ExactInteger minimum = ExactInteger.of(-PhysicalChunkPosition.LIMIT);
+        ExactInteger maximum = ExactInteger.of(PhysicalChunkPosition.LIMIT);
         if (x.compareTo(minimum) < 0 || x.compareTo(maximum) >= 0 || z.compareTo(minimum) < 0 || z.compareTo(maximum) >= 0) {
             throw new IllegalArgumentException("Logical chunk is outside this simulation window");
         }
@@ -68,23 +69,23 @@ public record SimulationOrigin(SpaceId space, BigInteger sectorX, BigInteger sec
         if (blockDeltaX % LogicalAxis.SECTOR_BLOCKS != 0 || blockDeltaZ % LogicalAxis.SECTOR_BLOCKS != 0) {
             throw new IllegalArgumentException("Origin shift must be sector-aligned");
         }
-        return new SimulationOrigin(space, sectorX.add(BigInteger.valueOf(blockDeltaX / LogicalAxis.SECTOR_BLOCKS)),
-                sectorZ.add(BigInteger.valueOf(blockDeltaZ / LogicalAxis.SECTOR_BLOCKS)));
+        return new SimulationOrigin(space, sectorX.add(ExactInteger.of(blockDeltaX / LogicalAxis.SECTOR_BLOCKS)),
+                sectorZ.add(ExactInteger.of(blockDeltaZ / LogicalAxis.SECTOR_BLOCKS)));
     }
 
-    private static LogicalAxis axis(BigInteger originSector, double physical) {
+    private static LogicalAxis axis(ExactInteger originSector, double physical) {
         long floor = (long) Math.floor(physical);
-        return LogicalAxis.ofBlock(originSector.multiply(SIZE).add(BigInteger.valueOf(floor)), new BigDecimal(physical).subtract(BigDecimal.valueOf(floor)));
+        return LogicalAxis.ofBlock(originSector.multiply(SIZE).add(ExactInteger.of(floor)), ExactDecimal.of(physical).subtract(ExactDecimal.of(ExactInteger.of(floor))));
     }
 
-    private static double local(BigInteger originSector, LogicalAxis logical) {
-        BigInteger delta = logical.absoluteBlock().subtract(originSector.multiply(SIZE));
+    private static double local(ExactInteger originSector, LogicalAxis logical) {
+        ExactInteger delta = logical.absoluteBlock().subtract(originSector.multiply(SIZE));
         // Check before conversion: a distant logical coordinate must not round or wrap into this frame.
-        if (delta.compareTo(BigInteger.valueOf(-PhysicalPosition.HORIZONTAL_LIMIT)) < 0
-                || delta.compareTo(BigInteger.valueOf(PhysicalPosition.HORIZONTAL_LIMIT)) >= 0) {
+        if (delta.compareTo(ExactInteger.of(-PhysicalPosition.HORIZONTAL_LIMIT)) < 0
+                || delta.compareTo(ExactInteger.of(PhysicalPosition.HORIZONTAL_LIMIT)) >= 0) {
             throw new IllegalArgumentException("Logical position is outside this simulation window");
         }
-        return BigDecimal.valueOf(delta.intValueExact()).add(logical.fraction()).doubleValue(); // UNBOUND-ALLOW: logical->physical boundary; delta range-checked to the +-30M window above
+        return ExactDecimal.of(delta).add(logical.fraction()).doubleValue(); // UNBOUND-ALLOW: logical->physical boundary; delta range-checked to the +-30M window above
     }
 
     private void requireSpace(SpaceId other) {

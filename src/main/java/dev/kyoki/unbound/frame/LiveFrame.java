@@ -22,7 +22,7 @@ public final class LiveFrame {
     static FrameState load(Path dimensionDir, SpaceId space) throws IOException {
         Path file = dimensionDir.resolve(FILE);
         if (!Files.exists(file)) return FrameState.zero(space);
-        FrameState s = FrameState.fromJson(AtomicFiles.read(file));
+        FrameState s = FrameState.fromJson(AtomicFiles.read(file), dimensionDir);
         if (!s.space().equals(space)) throw new IOException("Frame file belongs to " + s.space() + ", not " + space);
         return s;
     }
@@ -33,7 +33,7 @@ public final class LiveFrame {
 
     /** Durably replace the frame. After this returns, a crash recovers to {@code next}; before it returns, to the old frame. */
     public synchronized void commit(FrameState next) throws IOException {
-        AtomicFiles.write(dir.resolve(FILE), next.toJson());
+        AtomicFiles.write(dir.resolve(FILE), next.toJson(dir));
         this.state = next;
     }
 

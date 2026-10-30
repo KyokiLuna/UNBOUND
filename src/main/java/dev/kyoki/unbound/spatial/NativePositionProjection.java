@@ -1,13 +1,13 @@
 package dev.kyoki.unbound.spatial;
 
-import java.math.BigDecimal;
-import java.math.BigInteger;
+
+
 import java.util.Objects;
 
 /** Closest native double within the exact logical voxel and strict vanilla envelope. */
 public final class NativePositionProjection {
-    private static final BigInteger SIZE = BigInteger.valueOf(LogicalAxis.SECTOR_BLOCKS);
-    private static final BigInteger LIMIT = BigInteger.valueOf(PhysicalPosition.HORIZONTAL_LIMIT);
+    private static final ExactInteger SIZE = ExactInteger.of(LogicalAxis.SECTOR_BLOCKS);
+    private static final ExactInteger LIMIT = ExactInteger.of(PhysicalPosition.HORIZONTAL_LIMIT);
     public enum Limit { NONE, AT_MOST_EXACT, AT_LEAST_EXACT }
     private NativePositionProjection() { }
 
@@ -25,24 +25,24 @@ public final class NativePositionProjection {
         return new PhysicalPosition(axis(frame.sectorX(), logical.x(), xLimit), logical.y(), axis(frame.sectorZ(), logical.z(), zLimit));
     }
 
-    private static double axis(BigInteger sector, LogicalAxis logical, Limit limit) {
-        BigInteger block = logical.absoluteBlock().subtract(sector.multiply(SIZE));
+    private static double axis(ExactInteger sector, LogicalAxis logical, Limit limit) {
+        ExactInteger block = logical.absoluteBlock().subtract(sector.multiply(SIZE));
         if (block.compareTo(LIMIT.negate()) < 0 || block.compareTo(LIMIT) >= 0) {
             throw new IllegalArgumentException("Logical position is outside this simulation window");
         }
         int localBlock = block.intValueExact();
-        BigDecimal exact = BigDecimal.valueOf(localBlock).add(logical.fraction());
+        ExactDecimal exact = ExactDecimal.of(localBlock).add(logical.fraction());
         double result = exact.doubleValue(); // UNBOUND-ALLOW: logical->physical boundary; range-checked to the +-30M window above, rounding corrected below
-        if (limit == Limit.AT_MOST_EXACT && new BigDecimal(result).compareTo(exact) > 0) result = Math.nextDown(result);
-        if (limit == Limit.AT_LEAST_EXACT && new BigDecimal(result).compareTo(exact) < 0) result = Math.nextUp(result);
+        if (limit == Limit.AT_MOST_EXACT && new ExactDecimal(result).compareTo(exact) > 0) result = Math.nextDown(result);
+        if (limit == Limit.AT_LEAST_EXACT && new ExactDecimal(result).compareTo(exact) < 0) result = Math.nextUp(result);
         // At the upper face, nearest rounding can change block/chunk/section identity.
         // All local integer faces are exactly representable within this envelope.
         if (Math.floor(result) > localBlock) result = Math.nextDown(result);
         if (result == -PhysicalPosition.HORIZONTAL_LIMIT && logical.fraction().signum() > 0) {
             result = Math.nextUp(result);
         }
-        if (limit == Limit.AT_MOST_EXACT && new BigDecimal(result).compareTo(exact) > 0
-                || limit == Limit.AT_LEAST_EXACT && new BigDecimal(result).compareTo(exact) < 0)
+        if (limit == Limit.AT_MOST_EXACT && new ExactDecimal(result).compareTo(exact) > 0
+                || limit == Limit.AT_LEAST_EXACT && new ExactDecimal(result).compareTo(exact) < 0)
             throw new IllegalArgumentException("Native voxel has no projection inside the witnessed collision limit");
         if (Math.floor(result) != localBlock) throw new IllegalArgumentException("Native projection lost logical voxel identity");
         return result;

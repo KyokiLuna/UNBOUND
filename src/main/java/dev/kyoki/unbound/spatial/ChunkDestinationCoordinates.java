@@ -8,8 +8,8 @@ public final class ChunkDestinationCoordinates {
     public static Projection project(RebasePlan plan, long sourcePacked) {
         Objects.requireNonNull(plan, "plan");
         for (var frame : new SimulationOrigin[]{plan.before(), plan.after()})
-            if (frame.sectorX().getClass() != java.math.BigInteger.class
-                    || frame.sectorZ().getClass() != java.math.BigInteger.class)
+            if (frame.sectorX().getClass() != ExactInteger.class
+                    || frame.sectorZ().getClass() != ExactInteger.class)
                 throw new IllegalArgumentException("Chunk destination requires exact immutable integer coordinates");
         var before = new PhysicalChunkPosition((int) sourcePacked, (int) (sourcePacked >>> 32));
         var logical = plan.before().chunkKey(before);

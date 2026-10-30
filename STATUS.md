@@ -21,9 +21,9 @@ Phase 3 human acceptance remains recorded in `acceptance/phase3.md` (Kyoki, 2026
 
 `GATE 5: FAIL (9 pass, 6 fail, 0 todo) | human gate: PENDING`
 
-- Command: `python3 scripts/gate.py 5`, Java17; frozen HEAD `3937048`. Invocation: `build/gates/phase5/run-p8l3511b/`; source,408unit cases/XML reports/build log and empty drift list retained in `frozen-_ly8gqlp/`.
-- M1:408unit cases,0failures/errors/skips; M2–M8 pass. Four executed writer cases pass. Native verify has no completed report: unchanged3GiB heap exhausts in native block-light map publication before the50-pair checkpoint; worker failure was retained then the JVM terminated.
-- Histogram retains2,071,150native chunk sections and4,142,300paletted containers. Investigate genuine sample retirement/native ticket expiration and unnecessary no-sky tasks before a focused retry; no claim that full baselines passed. Earlier template/HOME failures remain in `WALL_OF_SHAME.md`.
+- Command: `python3 scripts/gate.py 5`, Java17; frozen HEAD `0f867d1`. Invocation: `build/gates/phase5/run-1zp4pv6t/`; source,409unit cases/XML/build log and empty before/after drift lists retained in `frozen-un67eb_v/`.
+- M1:409unit cases,0failures/errors/skips; M2–M8 pass. Four executed writer cases pass. Native verify has no completed report: unchanged3GiB heap exhausts in native light-map publication after200matched Nether pairs (including the former pair77 HOME regression).
+- Default-live heap dump/histogram/threads retained. It contains1,398,946native sections and10,033holders despite successful per-sample retirement; trace actual retaining paths before another full retry. Recipe cache separately retains9.34million changes and needs a byte budget. Neither issue is yet claimed resolved.
 
 ## Phase 5 progress (targeted evidence; full gate failed as recorded above)
 
@@ -34,7 +34,7 @@ Phase 3 human acceptance remains recorded in `acceptance/phase3.md` (Kyoki, 2026
 | P5.3 | Both JVM lifetimes pass: exact login, native bed respawn, home/spawn, held lodestone compass and map persistence; native player membership checked throughout parking |
 | P5.4 | 100,000 exact portal round trips pass; actual far Nether/End block collisions and dragon-fight pause/resume pass |
 | P5.5 | Native void controls, real 15-second recall and mid-fall unstick pass; native gateway and two-JVM passenger transit pass, including two rollback boundaries |
-| P5.6 | Earlier Nether/End four-pair and occupied2x2 smokes and restart persistence pass. Generic HOME and symbolic FULL targeted proofs pass; current full baseline is blocked by native residency/heap exhaustion before50Netherpairs |
+| P5.6 | Earlier Nether/End four-pair and occupied2x2 smokes and restart persistence pass. Generic HOME and symbolic FULL targeted proofs pass; current full baseline is blocked by heap exhaustion after200matched Netherpairs |
 | P5.7 | Native furnace boundary oracle, unchanged reload/two-tick tolerance and 768-crop native distribution oracle pass |
 | P5.H | PENDING. Isolated fresh survival review client compiles; launch only after machine checks, then stop for Kyoki |
 
@@ -94,4 +94,4 @@ All rows refer to `build/gates/phase4/run-ceq_2hc6/` (frozen source `b668720`); 
 
 ## Next action
 
-Freeze the retirement/no-sky source, complete the full build, then retry the full Phase5 machine gate. Kyoki requested a stop with the fresh client ready for human review; do not start Phase 6. Seamless transitions remain Phase 6; multiplayer remains Phase 7.
+Trace the live-heap retaining paths, fix the retention and byte-bound feature recipes, then prove bounded behavior with focused native work before another full Phase5 machine gate. Kyoki requested a stop with the fresh client ready for human review; do not start Phase 6. Seamless transitions remain Phase 6; multiplayer remains Phase 7.

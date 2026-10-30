@@ -48,7 +48,7 @@ Update this file with evidence pointers, not prose. Run `python3 scripts/gate.py
 
 ## Next action
 
-STARTS-stage projected lookup and monument reconstruction are fixed; verify the native cache lifecycle, then run the scale/restart/benchmark checks in the full Phase 4 gate.
+STARTS-stage projected lookup and monument reconstruction are fixed and verified; run the scale/restart/benchmark checks in the full Phase 4 gate.
 
 ## Phase 4 evidence
 
@@ -66,7 +66,7 @@ STARTS-stage projected lookup and monument reconstruction are fixed; verify the 
 | P4.3 | Kernel PASS: 10,000 distinct boundaries, 628 corners, zero field/height disagreement; live overlap rerun pending |
 | P4.4 | Focused PASS: 50,000 samples/population, near p=0.41927265, far p=0.81900966 |
 | P4.5 | Focused PASS (5m10s): exact village optimization retains all fixed counts; `build/gates/phase4-structure-optimized-xml/` |
-| P4.6 | Exact/lazy rings and vanilla-inner adapter tests pass; full gate pending |
+| P4.6 | Exact/lazy rings and vanilla-inner adapter pass; native STARTS/cache/reference-through-FULL PASS in slabs 0/+1/-1 (8.713 s, `phase4-early-starts-live-fixed-junit.xml`); full gate pending |
 | P4.7 | Strict live adjacent-slab overlap and safe nonvoid regeneration PASS; far-void/two-JVM checks pending |
 | P4.8 | Alternating 200-pair benchmark implemented; runtime pending |
 

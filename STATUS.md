@@ -34,7 +34,7 @@ Phase 3 human acceptance remains recorded in `acceptance/phase3.md` (Kyoki, 2026
 | P5.3 | Both JVM lifetimes pass: exact login, native bed respawn, home/spawn, held lodestone compass and map persistence; native player membership checked throughout parking |
 | P5.4 | 100,000 exact portal round trips pass; actual far Nether/End block collisions and dragon-fight pause/resume pass |
 | P5.5 | Native void controls, real 15-second recall and mid-fall unstick pass; native gateway and two-JVM passenger transit pass, including two rollback boundaries |
-| P5.6 | Nether/End four-pair and occupied2x2 smokes pass; both two-JVM far-edge persistence checks pass. Full1,000 pairs/dimension and32x32 baselines blocked by the retained template-position precision failure |
+| P5.6 | Nether/End four-pair and occupied2x2 smokes pass; both two-JVM far-edge persistence checks pass. Focused native template precision regression now passes; full1,000 pairs/dimension and32x32 baselines remain pending |
 | P5.7 | Native furnace boundary oracle, unchanged reload/two-tick tolerance and 768-crop native distribution oracle pass |
 | P5.H | PENDING. Isolated fresh survival review client compiles; launch only after machine checks, then stop for Kyoki |
 
@@ -42,6 +42,7 @@ Phase 3 human acceptance remains recorded in `acceptance/phase3.md` (Kyoki, 2026
 - Nether/End feature windows preserve native height 256 above their 128-block noise shapes; focused projection/profile and private 42-chunk halo tests pass. Live frame bounds are unchanged.
 - Final End smoke: `build/gates/phase5/single-cjd3a75x/executed.xml` (76.251s); FULL33 fixture residency and bounded native readiness diagnostics retain the original comparisons.
 - Production mixins remain 60/60 after consolidating shared native targets. The review helper is a separate source set, excluded from the shipped JAR.
+- D27: template-local geometry correction uses content/pager stamp 3 while retaining atlas seed version 2; accepted terrain and position-derived random identities remain stable. Unchanged focused native fixture: red `single-1xk4a9c6/`, green `single-00stlz8i/`; 12 focused units and review compilation pass. Full-scale proof pending.
 - Fresh Phase 5 worlds are the supported review path; prior saves are untouched. Existing P3 and D19 limitations below remain explicit.
 
 ## Phase 4 evidence
@@ -78,4 +79,4 @@ All rows refer to `build/gates/phase4/run-ceq_2hc6/` (frozen source `b668720`); 
 
 ## Next action
 
-Prove the native template precision regression red/green, then rerun the complete Phase 5 gate on frozen source, retaining source manifest, fresh unit XML and both native lifetimes. Kyoki requested a stop with the fresh client ready for human review; do not start Phase 6. Seamless transitions remain Phase 6; multiplayer remains Phase 7.
+Native template precision regression is red/green; rerun the complete Phase 5 gate on frozen source, retaining source manifest, fresh unit XML and both native lifetimes. Kyoki requested a stop with the fresh client ready for human review; do not start Phase 6. Seamless transitions remain Phase 6; multiplayer remains Phase 7.

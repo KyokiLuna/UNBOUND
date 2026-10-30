@@ -53,7 +53,10 @@ import net.minecraft.world.gen.noise.NoiseRouter;
 
 /** Vanilla generation stages, with exact logical identity captured before each stage starts. */
 public final class LogicalChunkGenerator extends ChunkGenerator {
-    public static final int WORLDGEN_VERSION = 2;
+    /** Content/pager revision, including the template entity geometry policy. */
+    public static final int WORLDGEN_VERSION = 3;
+    /** Preserve Phase 4's accepted terrain and position-derived random streams across content-only fixes. */
+    public static final int ATLAS_SEED_VERSION = 2;
     public static final Codec<LogicalChunkGenerator> CODEC = RecordCodecBuilder.create(instance -> instance.group(
             BiomeSource.CODEC.fieldOf("biome_source").forGetter(LogicalChunkGenerator::serializedBiomeSource),
             ChunkGeneratorSettings.REGISTRY_CODEC.fieldOf("settings").forGetter(LogicalChunkGenerator::settings),
@@ -120,7 +123,7 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
     public synchronized void initializeSampling(RegistryEntryLookup<DoublePerlinNoiseSampler.NoiseParameters> parameters, long seed) {
         this.noiseParameters = parameters;
         this.generationSeed = seed;
-        this.atlas = new GenerationAtlas(seed, new SpaceId(logicalDimension.toString()), WORLDGEN_VERSION);
+        this.atlas = new GenerationAtlas(seed, new SpaceId(logicalDimension.toString()), ATLAS_SEED_VERSION);
     }
 
     public RegistryEntry<ChunkGeneratorSettings> settings() { return settings; }
@@ -358,7 +361,7 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
         return captured.call(() -> delegate(captured).getColumnSample(x, z, view, noise(captured)));
     }
 
-    @Override public void getDebugHudText(List<String> text, NoiseConfig config, BlockPos pos) { text.add("UNBOUND logical atlas v" + WORLDGEN_VERSION); }
+    @Override public void getDebugHudText(List<String> text, NoiseConfig config, BlockPos pos) { text.add("UNBOUND logical atlas v" + ATLAS_SEED_VERSION + " / content v" + WORLDGEN_VERSION); }
     @Override public int getWorldHeight() { return vanilla.getWorldHeight(); }
     @Override public int getSeaLevel() {
         return generationHeight(settings.value().seaLevel(), vanilla.getSeaLevel());

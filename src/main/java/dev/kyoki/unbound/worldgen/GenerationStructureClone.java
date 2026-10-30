@@ -2,7 +2,6 @@ package dev.kyoki.unbound.worldgen;
 
 import dev.kyoki.unbound.state.PositionShifter;
 import dev.kyoki.unbound.worldgen.mixin.MonumentChildrenAccessor;
-import dev.kyoki.unbound.worldgen.mixin.GenerationPieceBoundsAccessor;
 import java.util.List;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtList;
@@ -100,7 +99,7 @@ public final class GenerationStructureClone {
             BlockBox saved = BlockBox.CODEC.parse(NbtOps.INSTANCE, serialized.getCompound(i).get("BB"))
                     .result().orElseThrow(() -> new IllegalStateException("Structure piece has no complete serialized bounds"));
             StructurePiece piece = decoded.pieces().get(i);
-            if (!saved.equals(piece.getBoundingBox())) ((GenerationPieceBoundsAccessor) piece).unbound$setBoundingBox(saved);
+            if (!saved.equals(piece.getBoundingBox())) piece.boundingBox=saved;
         }
     }
 

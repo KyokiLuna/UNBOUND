@@ -14,7 +14,7 @@
     "StructureFrequencyMixin",
     "StructureRegionQueryMixin",
     "MonumentChildrenAccessor",
-    "GenerationPieceBoundsAccessor",
+    "TemplateEntityGeometryMixin",
     "ChunkRegionRandomMixin",
     "AquiferSeedMixin",
     "BiomeAccessMixin",

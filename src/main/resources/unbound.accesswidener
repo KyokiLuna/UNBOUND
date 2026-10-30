@@ -3,3 +3,5 @@ accessWidener v2 named
 accessible field net/minecraft/entity/boss/dragon/EnderDragonFight bossBar Lnet/minecraft/entity/boss/ServerBossBar;
 # Native absence cache uses physical chunk keys and must be cleared after a completed rebase.
 accessible field net/minecraft/world/storage/EntityChunkDataAccess emptyChunks Lit/unimi/dsi/fastutil/longs/LongSet;
+# Restore the full serialized structure reservation box after native piece reconstruction.
+accessible field net/minecraft/structure/StructurePiece boundingBox Lnet/minecraft/util/math/BlockBox;

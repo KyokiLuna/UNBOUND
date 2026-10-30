@@ -60,6 +60,73 @@ public class AllDimensionsGameTest implements FabricGameTest {
         return GenerationGameTest.world(c, GenerationGameTest.key("test5" + kind + suffix));
     }
 
+    /** Native authored template fractions must survive physical chart translation before publication. */
+    @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, tickLimit = 2000000)
+    public void genTemplateEntityFrameIndependent(TestContext c) {
+        if(skip(c,"genTemplateEntityFrameIndependent","single","verify"))return;
+        ServerWorld a=GenerationGameTest.world(c,GenerationGameTest.key("test5entitygeometrya"));
+        ServerWorld b=GenerationGameTest.world(c,GenerationGameTest.key("test5entitygeometryb"));
+        Set<ChunkPos> keptA=new HashSet<>(),keptB=new HashSet<>();
+        int ax=1026,az=1030,bx=ax-FrameConstants.SECTOR_CHUNKS,bz=az+FrameConstants.SECTOR_CHUNKS;
+        var originA=new BlockPos(ax*16,42,az*16);
+        var originB=new BlockPos(bx*16,42,bz*16);
+        List<Step> steps=new ArrayList<>();
+        steps.add(once(()->calm(a.getServer())));
+        steps.add(selectFrame(c,a,BigInteger.ZERO,BigInteger.ZERO));
+        steps.add(selectFrame(c,b,BigInteger.ONE,BigInteger.ONE.negate()));
+        steps.add(()->{
+            retain(a,keptA,new ChunkPos(ax,az));retain(b,keptB,new ChunkPos(bx,bz));
+            a.getChunk(ax,az);b.getChunk(bx,bz);
+            var authored=net.minecraft.nbt.StringNbtReader.parse("""
+                    {size:[4,4,4],palette:[{Name:"minecraft:stone"}],blocks:[{pos:[0,0,0],state:0}],
+                    entities:[{pos:[1.5734280153046711d,0.0d,3.6564686467754655d],blockPos:[1,0,3],
+                    nbt:{id:"minecraft:piglin",CustomName:'{"text":"UNBOUNDTemplateFraction"}',PersistenceRequired:1b,
+                    CanPickUpLoot:1b,Motion:[0.0d,-0.0784000015258789d,0.0d],Rotation:[180.0f,0.0f],OnGround:1b}}]}
+                    """);
+            net.minecraft.nbt.NbtHelper.putDataVersion(authored);
+            var template=a.getStructureTemplateManager().createTemplate(authored);
+            for(int chart=0;chart<2;chart++) {
+                ServerWorld world=chart==0?a:b;BlockPos origin=chart==0?originA:originB;
+                var generator=(dev.kyoki.unbound.worldgen.LogicalChunkGenerator)world.getChunkManager().getChunkGenerator();
+                boolean placed=dev.kyoki.unbound.worldgen.EntityGeneration.call(generator.context(),
+                        dev.kyoki.unbound.worldgen.EntityGeneration.Stage.FEATURES,origin.getX()>>4,origin.getZ()>>4,
+                        ()->template.place(world,origin,origin,new net.minecraft.structure.StructurePlacementData()
+                                .setIgnoreEntities(false).setInitializeMobs(false),net.minecraft.util.math.random.Random.create(77),2));
+                c.assertTrue(placed,"actual native template placement must succeed in both charts");
+            }
+            // Ordinary runtime template placement retains vanilla's exact double arithmetic.
+            var control=authored.copy();
+            control.getList("entities",net.minecraft.nbt.NbtElement.COMPOUND_TYPE).getCompound(0).getCompound("nbt")
+                    .putString("CustomName","{\"text\":\"UNBOUNDTemplateControl\"}");
+            var ordinary=a.getStructureTemplateManager().createTemplate(control);
+            c.assertTrue(ordinary.place(a,originA.add(8,0,8),originA,new net.minecraft.structure.StructurePlacementData()
+                    .setIgnoreEntities(false).setInitializeMobs(false),net.minecraft.util.math.random.Random.create(77),2),"ordinary native template control placement");
+            return true;
+        });
+        steps.add(awaitStage(a,"template-entity-a",()->GenerationGameTest.entitiesReady(a,ax,az),()->new ChunkPos(ax,az),null));
+        steps.add(awaitStage(b,"template-entity-b",()->GenerationGameTest.entitiesReady(b,bx,bz),()->new ChunkPos(bx,bz),null));
+        steps.add(once(()->{
+            var first=GeneratedEntitySnapshot.capture(a,ax,az).stream().filter(nbt->nbt.contains("UNBOUNDTemplateFraction")).toList();
+            var second=GeneratedEntitySnapshot.capture(b,bx,bz).stream().filter(nbt->nbt.contains("UNBOUNDTemplateFraction")).toList();
+            c.assertTrue(first.size()==1&&second.size()==1,"both actual native template entities are present");
+            GenerationGameTest.compareEntities(c,first,second,"native template entity geometry");
+            var control=a.iterateEntities().iterator();int controls=0;
+            while(control.hasNext()) {
+                var entity=control.next();
+                if(entity.getCustomName()!=null&&entity.getCustomName().getString().equals("UNBOUNDTemplateControl")) {
+                    controls++;
+                    c.assertTrue(entity.getX()==1.5734280153046711+originA.getX()+8,"ordinary template placement must retain its original fractional precision");
+                }
+            }
+            c.assertTrue(controls==1,"ordinary native template control is actually present");
+            releaseRetained(a,keptA);releaseRetained(b,keptB);
+        }));
+        run(c,steps.stream().<Step>map(step->()->{
+            try{return step.run();}
+            catch(Exception|Error failure){releaseRetained(a,keptA);releaseRetained(b,keptB);throw failure;}
+        }).toList());
+    }
+
     @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, tickLimit = 2000000)
     public void netherOccupiedRebaseProbe(TestContext c) {
         if (skip(c, "netherOccupiedRebaseProbe", "single")) return;

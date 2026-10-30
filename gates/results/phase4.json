@@ -1,111 +1,111 @@
 {
  "phase": 4,
- "machine_complete": false,
+ "machine_complete": true,
  "counts": {
-  "PASS": 11,
-  "FAIL": 5,
+  "PASS": 16,
+  "FAIL": 0,
   "TODO": 0
  },
  "human": "n/a",
- "git_sha": "e5fc3a7ccbb5e592fd658459f753c697b71d2e59",
+ "git_sha": "b6687201736b864d6a71cdea32384136318040cd",
  "dirty": true,
- "time_utc": "2026-10-30T07:04:42+00:00",
+ "time_utc": "2026-10-30T13:08:56+00:00",
  "checks": [
   {
    "id": "M1",
    "desc": "Build green, all unit tests pass",
    "status": "PASS",
-   "log": "build/gates/phase4/run-j32lb7df/M1.log"
+   "log": "build/gates/phase4/run-ceq_2hc6/M1.log"
   },
   {
    "id": "M2",
    "desc": "STATUS.md <= 150 lines",
    "status": "PASS",
-   "log": "build/gates/phase4/run-j32lb7df/M2.log"
+   "log": "build/gates/phase4/run-ceq_2hc6/M2.log"
   },
   {
    "id": "M3",
    "desc": "Mixin count <= 60 (production)",
    "status": "PASS",
-   "log": "build/gates/phase4/run-j32lb7df/M3.log"
+   "log": "build/gates/phase4/run-ceq_2hc6/M3.log"
   },
   {
    "id": "M4",
    "desc": "Production JAR has no test-mod classes",
    "status": "PASS",
-   "log": "build/gates/phase4/run-j32lb7df/M4.log"
+   "log": "build/gates/phase4/run-ceq_2hc6/M4.log"
   },
   {
    "id": "M5",
    "desc": "No BigInteger narrowing in spatial/",
    "status": "PASS",
-   "log": "build/gates/phase4/run-j32lb7df/M5.log"
+   "log": "build/gates/phase4/run-ceq_2hc6/M5.log"
   },
   {
    "id": "M6",
    "desc": "GATES.md and gate_defs.py agree",
    "status": "PASS",
-   "log": "build/gates/phase4/run-j32lb7df/M6.log"
+   "log": "build/gates/phase4/run-ceq_2hc6/M6.log"
   },
   {
    "id": "M7",
    "desc": "Previous phase passed (and accepted if human-gated)",
    "status": "PASS",
-   "log": "build/gates/phase4/run-j32lb7df/M7.log"
+   "log": "build/gates/phase4/run-ceq_2hc6/M7.log"
   },
   {
    "id": "M8",
    "desc": "No disabled/skipped tests",
    "status": "PASS",
-   "log": "build/gates/phase4/run-j32lb7df/M8.log"
+   "log": "build/gates/phase4/run-ceq_2hc6/M8.log"
   },
   {
    "id": "P4.1",
    "desc": "Generation frame-independent",
-   "status": "FAIL",
-   "log": "build/gates/phase4/run-j32lb7df/P4_1.log"
+   "status": "PASS",
+   "log": "build/gates/phase4/run-ceq_2hc6/P4_1.log"
   },
   {
    "id": "P4.2",
    "desc": "Generation deterministic at 10^0..10^30",
-   "status": "FAIL",
-   "log": "build/gates/phase4/run-j32lb7df/P4_2.log"
+   "status": "PASS",
+   "log": "build/gates/phase4/run-ceq_2hc6/P4_2.log"
   },
   {
    "id": "P4.3",
    "desc": "Superregion seam continuity",
-   "status": "FAIL",
-   "log": "build/gates/phase4/run-j32lb7df/P4_3.log"
+   "status": "PASS",
+   "log": "build/gates/phase4/run-ceq_2hc6/P4_3.log"
   },
   {
    "id": "P4.4",
    "desc": "Biome distribution near vs far",
    "status": "PASS",
-   "log": "build/gates/phase4/run-j32lb7df/P4_4.log"
+   "log": "build/gates/phase4/run-ceq_2hc6/P4_4.log"
   },
   {
    "id": "P4.5",
    "desc": "Structure density near vs far",
    "status": "PASS",
-   "log": "build/gates/phase4/run-j32lb7df/P4_5.log"
+   "log": "build/gates/phase4/run-ceq_2hc6/P4_5.log"
   },
   {
    "id": "P4.6",
    "desc": "Stronghold rings and native structure-start lookup",
-   "status": "FAIL",
-   "log": "build/gates/phase4/run-j32lb7df/P4_6.log"
+   "status": "PASS",
+   "log": "build/gates/phase4/run-ceq_2hc6/P4_6.log"
   },
   {
    "id": "P4.7",
    "desc": "Vertical strata default void",
-   "status": "FAIL",
-   "log": "build/gates/phase4/run-j32lb7df/P4_7.log"
+   "status": "PASS",
+   "log": "build/gates/phase4/run-ceq_2hc6/P4_7.log"
   },
   {
    "id": "P4.8",
    "desc": "Far generation cost <= 1.10x near",
    "status": "PASS",
-   "log": "build/gates/phase4/run-j32lb7df/P4_8.log"
+   "log": "build/gates/phase4/run-ceq_2hc6/P4_8.log"
   }
  ]
 }

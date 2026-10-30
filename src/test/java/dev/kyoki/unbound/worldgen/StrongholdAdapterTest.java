@@ -3,10 +3,33 @@ package dev.kyoki.unbound.worldgen;
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.List;
+import java.math.BigInteger;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Stream;
+import com.mojang.serialization.Codec;
+import dev.kyoki.unbound.frame.FrameState;
+import dev.kyoki.unbound.spatial.FrameConstants;
+import dev.kyoki.unbound.spatial.GenerationChunkGeometry;
+import dev.kyoki.unbound.spatial.GridMath;
+import dev.kyoki.unbound.spatial.LogicalChunkKey;
+import dev.kyoki.unbound.spatial.LogicalStrongholdRings;
+import dev.kyoki.unbound.spatial.SimulationOrigin;
+import dev.kyoki.unbound.spatial.SpaceId;
+import net.minecraft.registry.RegistryKeys;
+import net.minecraft.registry.entry.RegistryEntry;
+import net.minecraft.registry.entry.RegistryEntryList;
+import net.minecraft.util.Identifier;
 import net.minecraft.util.math.ChunkPos;
+import net.minecraft.util.math.random.Random;
+import net.minecraft.world.biome.Biome;
+import net.minecraft.world.biome.BiomeKeys;
+import net.minecraft.world.biome.source.BiomeSource;
+import net.minecraft.world.biome.source.util.MultiNoiseUtil;
+import net.minecraft.world.gen.chunk.placement.ConcentricRingsStructurePlacement;
 import org.junit.jupiter.api.Test;
 
 class StrongholdAdapterTest {
+    private static final SpaceId SPACE = new SpaceId("unbound:overworld");
     @Test void finiteVanillaCandidatesMatchIndependentRandomAndRingGolden() {
         // Independent Python implementation of the 48-bit LCG and source ring progression, seed 12345, distance32/spread3/count128.
         var candidates = LogicalStrongholds.vanillaCandidates(12345, 32, 3, 128);
@@ -26,5 +49,112 @@ class StrongholdAdapterTest {
         assertEquals(List.of(), LogicalStrongholds.vanillaCandidates(123, 32, 3, 0));
         assertEquals(LogicalStrongholds.vanillaCandidates(-1, 32, 3, 128), LogicalStrongholds.vanillaCandidates(-1, 32, 3, 128));
         assertNotEquals(LogicalStrongholds.vanillaCandidates(1, 32, 3, 128), LogicalStrongholds.vanillaCandidates(2, 32, 3, 128));
+    }
+
+    @Test void outerPreferredBiomeAdjustmentMovesCandidateIntoZeroRadiusPlacementQuery() {
+        Fixture f = fixture(BigInteger.valueOf(37));
+        var physical = GenerationChunkGeometry.physical(f.context().frame().origin(), SPACE, f.preferred());
+        assertTrue(LogicalStrongholds.candidates(f.context(), f.placement(), physical.x(), physical.z(), 0)
+                .contains(new ChunkPos(physical.x(), physical.z())), "outer candidate must move into its native preferred-biome chunk");
+        assertTrue(LogicalStrongholds.isStartChunk(f.context(), f.placement(), physical.x(), physical.z()));
+        var raw = GenerationChunkGeometry.physical(f.context().frame().origin(), SPACE, f.raw());
+        assertFalse(LogicalStrongholds.isStartChunk(f.context(), f.placement(), raw.x(), raw.z()), "unadjusted candidate must not remain a second start");
+        assertTrue(f.biomes().samples.get() > 0 && f.biomes().samples.get() <= 57 * 57,
+                "one lazy local candidate must perform at most the native112-block biome search");
+        int samples = f.biomes().samples.get();
+        for (int i = 0; i < 20; i++) assertTrue(LogicalStrongholds.isStartChunk(f.context(), f.placement(), physical.x(), physical.z()));
+        assertEquals(samples, f.biomes().samples.get(), "repeated local placement must reuse the bounded adjustment cache");
+    }
+
+    @Test void enormousOuterAdjustmentAndLocateCandidatesAreFrameIndependentAndLocal() {
+        Fixture f = fixture(BigInteger.TEN.pow(100));
+        Fixture independent = fixture(BigInteger.TEN.pow(100));
+        var first = GenerationChunkGeometry.physical(f.context().frame().origin(), SPACE, f.preferred());
+        GenerationContext translated = independent.context().generator().context(independent.context().frame().moved(BigInteger.ONE, BigInteger.ONE.negate(), BigInteger.ONE));
+        var second = GenerationChunkGeometry.physical(translated.frame().origin(), SPACE, f.preferred());
+        assertEquals(List.of(new ChunkPos(first.x(), first.z())), LogicalStrongholds.candidates(f.context(), f.placement(), first.x(), first.z(), 0));
+        assertEquals(List.of(new ChunkPos(second.x(), second.z())), LogicalStrongholds.candidates(translated, independent.placement(), second.x(), second.z(), 0));
+        assertTrue(LogicalStrongholds.isStartChunk(translated, independent.placement(), second.x(), second.z()));
+        assertEquals(57 * 57, f.biomes().samples.get(), "huge ring query must adjust one local candidate once, not enumerate a ring");
+        assertEquals(57 * 57, independent.biomes().samples.get(), "independent translated adapter must execute its own bounded native search");
+    }
+
+    @Test void missingPreferredBiomeRetainsRawOuterStartAfterBoundedNativeSearch() {
+        Fixture f = fixture(BigInteger.valueOf(51));
+        var placement = new ConcentricRingsStructurePlacement(32, 3, 128, RegistryEntryList.of(List.<RegistryEntry<Biome>>of()));
+        var raw = GenerationChunkGeometry.physical(f.context().frame().origin(), SPACE, f.raw());
+        assertEquals(List.of(new ChunkPos(raw.x(), raw.z())), LogicalStrongholds.candidates(f.context(), placement, raw.x(), raw.z(), 0));
+        assertTrue(LogicalStrongholds.isStartChunk(f.context(), placement, raw.x(), raw.z()));
+        assertEquals(57 * 57, f.biomes().samples.get(), "no-match fallback must still run the bounded native search once");
+    }
+
+    @Test void outerNativeReservoirSelectionIsStableAcrossIndependentFarFrames() {
+        Fixture first = fixture(BigInteger.TEN.pow(30), true), second = fixture(BigInteger.TEN.pow(30), true);
+        var translated = second.context().generator().context(second.context().frame().moved(BigInteger.ONE.negate(), BigInteger.ONE, BigInteger.ONE.negate()));
+        var a = GenerationChunkGeometry.physical(first.context().frame().origin(), SPACE, first.raw());
+        var b = GenerationChunkGeometry.physical(translated.frame().origin(), SPACE, second.raw());
+        var resultA = LogicalStrongholds.candidates(first.context(), first.placement(), a.x(), a.z(), 8);
+        var resultB = LogicalStrongholds.candidates(translated, second.placement(), b.x(), b.z(), 8);
+        assertEquals(1, resultA.size()); assertEquals(1, resultB.size());
+        assertEquals(GenerationChunkGeometry.logical(first.context().frame().origin(), SPACE, resultA.get(0).x, resultA.get(0).z),
+                GenerationChunkGeometry.logical(translated.frame().origin(), SPACE, resultB.get(0).x, resultB.get(0).z));
+        assertEquals(57 * 57, first.biomes().samples.get()); assertEquals(57 * 57, second.biomes().samples.get());
+    }
+
+    private record Fixture(GenerationContext context, ConcentricRingsStructurePlacement placement,
+                           LogicalChunkKey raw, LogicalChunkKey preferred, PreferredBiomeSource biomes) { }
+
+    private static Fixture fixture(BigInteger ring) {
+        return fixture(ring, false);
+    }
+
+    private static Fixture fixture(BigInteger ring, boolean allPreferred) {
+        var sampling = new WorldgenSampling(0x5710_8a11L);
+        var raw = new LogicalStrongholdRings(sampling.seed, SPACE, List.of()).candidate(ring, BigInteger.ZERO);
+        var preferred = new LogicalChunkKey(SPACE, raw.x().add(BigInteger.valueOf(6)), raw.z().subtract(BigInteger.valueOf(3)));
+        var x = GridMath.split(preferred.x(), FrameConstants.SECTOR_CHUNKS);
+        var z = GridMath.split(preferred.z(), FrameConstants.SECTOR_CHUNKS);
+        var frame = new FrameState(new SimulationOrigin(SPACE, x.index(), z.index()), BigInteger.ZERO);
+        var biomes = new PreferredBiomeSource(sampling, preferred, allPreferred);
+        var generator = new LogicalChunkGenerator(biomes, sampling.settings, new Identifier(SPACE.value()));
+        generator.initializeSampling(sampling.lookup.getWrapperOrThrow(RegistryKeys.NOISE_PARAMETERS), sampling.seed);
+        var context = generator.context(frame);
+        var placement = new ConcentricRingsStructurePlacement(32, 3, 128, RegistryEntryList.of(biomes.preferred));
+        // Establish the fixture through actual native locateBiome before testing the production adapter.
+        var local = GenerationChunkGeometry.physical(frame.origin(), SPACE, raw);
+        var found = context.call(() -> biomes.locateBiome(local.x() * 16 + 8, 0, local.z() * 16 + 8,
+                112, placement.getPreferredBiomes()::contains, Random.create(1), generator.noise(context).getMultiNoiseSampler()));
+        assertNotNull(found, "native112-block preferred-biome search must actually find the moved fixture");
+        var foundKey = GenerationChunkGeometry.logical(frame.origin(), SPACE, new ChunkPos(found.getFirst()).x, new ChunkPos(found.getFirst()).z);
+        if (allPreferred) assertTrue(GenerationChunkGeometry.withinSquare(foundKey, raw, 7, 0));
+        else assertEquals(preferred, foundKey);
+        assertEquals(57 * 57, biomes.samples.get());
+        biomes.samples.set(0);
+        return new Fixture(context, placement, raw, preferred, biomes);
+    }
+
+    /** Overrides only biome lookup; locateBiome is vanilla's unmodified bounded reservoir search. */
+    private static final class PreferredBiomeSource extends BiomeSource {
+        final RegistryEntry<Biome> preferred, other;
+        final LogicalChunkKey target;
+        final boolean allPreferred;
+        final AtomicInteger samples = new AtomicInteger();
+        PreferredBiomeSource(WorldgenSampling sampling, LogicalChunkKey target, boolean allPreferred) {
+            preferred = sampling.lookup.getWrapperOrThrow(RegistryKeys.BIOME).getOrThrow(BiomeKeys.PLAINS);
+            other = sampling.lookup.getWrapperOrThrow(RegistryKeys.BIOME).getOrThrow(BiomeKeys.DESERT);
+            this.target = target;
+            this.allPreferred = allPreferred;
+        }
+        @Override protected Codec<? extends BiomeSource> getCodec() { return Codec.unit(this); }
+        @Override protected Stream<RegistryEntry<Biome>> biomeStream() { return Stream.of(preferred, other); }
+        @Override public RegistryEntry<Biome> getBiome(int x, int y, int z, MultiNoiseUtil.MultiNoiseSampler sampler) {
+            samples.incrementAndGet();
+            assertEquals(0, y, "stronghold adjustment must use canonical sourceY0, independent of the live slab");
+            assertTrue(Math.abs(x) <= FrameConstants.SECTOR_BLOCKS / 4 + 32 && Math.abs(z) <= FrameConstants.SECTOR_BLOCKS / 4 + 32,
+                    "native biome sampler must only receive bounded chart coordinates");
+            var generation = GenerationContext.current(); assertNotNull(generation);
+            var logical = GenerationChunkGeometry.logical(generation.frame().origin(), SPACE, Math.floorDiv(x, 4), Math.floorDiv(z, 4));
+            return allPreferred || target.equals(logical) ? preferred : other;
+        }
     }
 }

@@ -8,10 +8,12 @@ import dev.kyoki.unbound.spatial.LogicalStrongholdRings;
 import dev.kyoki.unbound.spatial.PhysicalChunkPosition;
 import dev.kyoki.unbound.spatial.SpaceId;
 import dev.kyoki.unbound.spatial.Stratum;
+import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -42,6 +44,8 @@ public final class LogicalStrongholds {
     private final List<VanillaCandidate> vanilla;
     private final LogicalStrongholdRings outer;
     private final ConcurrentHashMap<VanillaCandidate, LogicalChunkKey> adjusted = new ConcurrentHashMap<>();
+    private static final int OUTER_ADJUSTMENT_CACHE_SIZE = 256;
+    private final LinkedHashMap<LogicalChunkKey, LogicalChunkKey> adjustedOuter = new LinkedHashMap<>(16, .75f, true);
 
     private LogicalStrongholds(GenerationContext context, ConcentricRingsStructurePlacement placement) {
         this.space = new SpaceId(context.generator().logicalDimension().toString());
@@ -113,8 +117,29 @@ public final class LogicalStrongholds {
             if (GenerationChunkGeometry.withinSquare(actual, center, radius, 0))
                 result.add(actual);
         }
-        if (placement.getCount() == 128) result.addAll(outer.query(center, radius));
+        if (placement.getCount() == 128) for (var raw : outer.query(center, radius, 8)) {
+            LogicalChunkKey actual = adjustOuter(context, placement, raw);
+            if (GenerationChunkGeometry.withinSquare(actual, center, radius, 0)) result.add(actual);
+        }
         return List.copyOf(result);
+    }
+
+    private LogicalChunkKey adjustOuter(GenerationContext context, ConcentricRingsStructurePlacement placement, LogicalChunkKey raw) {
+        synchronized (adjustedOuter) {
+            var cached = adjustedOuter.get(raw);
+            if (cached != null) return cached;
+            var chart = GenerationChunkGeometry.chart(context.frame().origin(), space, raw);
+            var source = context.generator().context(new FrameState(chart.origin(), BigInteger.ZERO));
+            var noise = context.generator().noise(source);
+            var found = source.call(() -> context.generator().getBiomeSource().locateBiome(
+                    ChunkSectionPos.getOffsetPos(chart.candidate().x(), 8), 0, ChunkSectionPos.getOffsetPos(chart.candidate().z(), 8),
+                    112, placement.getPreferredBiomes()::contains, Random.create(outer.biomeSeed(raw)), noise.getMultiNoiseSampler()));
+            ChunkPos actual = found == null ? null : new ChunkPos(found.getFirst());
+            var result = actual == null ? raw : GenerationChunkGeometry.logical(chart.origin(), space, actual.x, actual.z);
+            adjustedOuter.put(raw, result);
+            if (adjustedOuter.size() > OUTER_ADJUSTMENT_CACHE_SIZE) adjustedOuter.remove(adjustedOuter.keySet().iterator().next());
+            return result;
+        }
     }
 
     private LogicalChunkKey adjust(GenerationContext context, ConcentricRingsStructurePlacement placement, VanillaCandidate candidate) {

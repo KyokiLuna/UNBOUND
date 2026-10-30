@@ -22,6 +22,16 @@ public final class GenerationChunkGeometry {
         return frame.physicalChunk(new LogicalChunkKey(frame.space(), candidate.x(), candidate.z()));
     }
 
+    /** A candidate-anchored finite sampling chart; no absolute logical axis enters vanilla's biome search. */
+    public static Chart chart(SimulationOrigin frame, SpaceId generationSpace, LogicalChunkKey candidate) {
+        if (!generationSpace.equals(candidate.space())) throw new IllegalArgumentException("Cross-dimension generation candidate");
+        var x = GridMath.split(candidate.x(), FrameConstants.SECTOR_CHUNKS);
+        var z = GridMath.split(candidate.z(), FrameConstants.SECTOR_CHUNKS);
+        return new Chart(new SimulationOrigin(frame.space(), x.index(), z.index()), new PhysicalChunkPosition(x.offset(), z.offset()));
+    }
+
+    public record Chart(SimulationOrigin origin, PhysicalChunkPosition candidate) { }
+
     /** Inclusive Chebyshev neighborhood, with a separately bounded adjustment margin and no radius-sum overflow. */
     public static boolean withinSquare(LogicalChunkKey candidate, LogicalChunkKey center, int radius, int margin) {
         Objects.requireNonNull(candidate, "candidate"); Objects.requireNonNull(center, "center");

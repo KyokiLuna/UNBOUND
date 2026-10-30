@@ -48,12 +48,24 @@ public final class LogicalStrongholdRings {
         return candidate(ring, index, rotation(ring));
     }
 
+    /** Reservoir-search identity is the canonical raw candidate, independent of its temporary physical chart. */
+    public long biomeSeed(LogicalChunkKey candidate) {
+        if (!dimension.equals(candidate.space())) throw new IllegalArgumentException("Cross-dimension stronghold candidate");
+        return GenerationSeed.hash("unbound-stronghold-biome-v1", worldSeed, dimension, 1, candidate.x(), candidate.z());
+    }
+
     /** All candidates in an inclusive square around a logical chunk, with work bounded by query size and log(coordinate magnitude). */
     public List<LogicalChunkKey> query(LogicalChunkKey center, int radiusChunks) {
+        return query(center, radiusChunks, 0);
+    }
+
+    /** The separate finite margin includes candidates whose bounded biome adjustment can enter the requested square. */
+    public List<LogicalChunkKey> query(LogicalChunkKey center, int radiusChunks, int adjustmentMargin) {
         Objects.requireNonNull(center, "center");
         if (!dimension.equals(center.space())) throw new IllegalArgumentException("Cross-dimension stronghold query");
-        if (radiusChunks < 0) throw new IllegalArgumentException("Negative query radius");
-        BigInteger reach = BigInteger.valueOf(radiusChunks);
+        if (radiusChunks < 0 || adjustmentMargin < 0) throw new IllegalArgumentException("Negative query radius");
+        long boundedReach = (long) radiusChunks + adjustmentMargin;
+        BigInteger reach = BigInteger.valueOf(boundedReach);
         var found = new LinkedHashSet<LogicalChunkKey>();
         for (var p : vanilla) if (inside(p, center, reach)) found.add(p);
 
@@ -70,7 +82,7 @@ public final class LogicalStrongholdRings {
 
         // In the smallest outer ring, distance along the rational arc per index is >= 147 chunks; the chord bound is >= 93.
         // radius/32 + 16 neighbours on each side safely covers a square's diagonal, radius jitter, and index rounding.
-        int neighbours = radiusChunks / 32 + 16;
+        int neighbours = Math.toIntExact(boundedReach / 32 + 16);
         BigInteger span = BigInteger.valueOf(2L * neighbours + 1);
         for (BigInteger ring = first; ring.compareTo(last) <= 0; ring = ring.add(BigInteger.ONE)) {
             BigInteger count = count(ring);

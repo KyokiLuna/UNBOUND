@@ -36,4 +36,17 @@ class GenerationChunkGeometryTest {
         assertThrows(IllegalArgumentException.class, () -> GenerationChunkGeometry.physical(frame, TERRAIN, new LogicalChunkKey(TERRAIN, BigInteger.TEN.pow(100), BigInteger.ZERO)));
         assertThrows(IllegalArgumentException.class, () -> GenerationChunkGeometry.withinSquare(GenerationChunkGeometry.atOrigin(TERRAIN, 0, 0), GenerationChunkGeometry.atOrigin(TERRAIN, 0, 0), -1, 8));
     }
+
+    @Test void candidateChartUsesExactFloorCellsAndPreservesTheStorageAlias() {
+        var alias = new SpaceId("unbound:test/yslab1");
+        var frame = SimulationOrigin.zero(alias);
+        var candidate = new LogicalChunkKey(TERRAIN, BigInteger.TEN.pow(100).negate().subtract(BigInteger.ONE), BigInteger.TEN.pow(100));
+        var chart = GenerationChunkGeometry.chart(frame, TERRAIN, candidate);
+        assertEquals(alias, chart.origin().space());
+        assertTrue(chart.candidate().x() >= 0 && chart.candidate().x() < FrameConstants.SECTOR_CHUNKS);
+        assertTrue(chart.candidate().z() >= 0 && chart.candidate().z() < FrameConstants.SECTOR_CHUNKS);
+        assertEquals(candidate, GenerationChunkGeometry.logical(chart.origin(), TERRAIN, chart.candidate().x(), chart.candidate().z()));
+        assertEquals(chart, GenerationChunkGeometry.chart(frame.shifted(FrameConstants.SECTOR_BLOCKS, -FrameConstants.SECTOR_BLOCKS), TERRAIN, candidate));
+        assertThrows(IllegalArgumentException.class, () -> GenerationChunkGeometry.chart(frame, alias, candidate));
+    }
 }

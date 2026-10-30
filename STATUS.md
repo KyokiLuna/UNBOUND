@@ -42,13 +42,13 @@ Update this file with evidence pointers, not prose. Run `python3 scripts/gate.py
 - One unexplained `ConcurrentModificationException` in an IO worker seen in two gate runs (not failing; see `WALL_OF_SHAME.md`).
 - Phase 3 fixtures use ruined portals (not villages) and compare sentinel entities only (see `WALL_OF_SHAME.md`).
 - Void and safe-nonvoid live elision/restart tests passed (`run-0nyk5vul`); default aquifer terrain and uncertain chunks persist. Immutable baselines exclude pending work/entities/BEs/referenced starts. All eight default-terrain probe candidates were conservatively rejected. ARCHIVE tier not built; edge writes beyond +-30M dropped (D15).
-- Latest Java 17 build/unit verification: 307 cases, 0 failed, 0 skipped (`build/gates/phase4/run-xmbkugsf/unit-xml/`).
+- Latest Java 17 build/unit verification: 307 cases, 0 failed, 0 skipped (`build/gates/phase4/run-6wa01occ/unit-xml/`).
 - Gate report provenance fixed: unique invocation/lifetime archives, explicit checker routing, filtered completions excluded; 9 Python regressions pass. Main Phase 3 report is archived.
 - P3 chaos uses horizontal axes only; tick assertions are incomplete. These are coverage gaps, not new proof of all-axis/tick preservation.
 
 ## Next action
 
-Native cached-FULL restore regression now red/green (expected4/actual1 before; actual4 after), with all-voxel partial-slab light guard PASS. Freeze source and run the complete Phase 4 gate; no 1,000-pair completion is claimed yet.
+Latest frozen run passes former252 and every other live check; frame260 differs only by full15 versus omitted native sparse SKY array. Reproduce actual sparse/dense serialization and load equivalence before production canonical encoding; no obsolete benchmark rerun.
 
 ## Phase 4 evidence
 
@@ -61,7 +61,7 @@ Native cached-FULL restore regression now red/green (expected4/actual1 before; a
 
 | Check | Current evidence (full gate pending) |
 |---|---|
-| P4.1 | Latest scale FAIL at 252, 250 pairs PASS; cached-FULL edge repair now passes actual native regression (36.717 s) and projected-light guard; scale rerun pending |
+| P4.1 | Latest scale FAIL at260 (sparse SKY encoding only), former252 PASS; native cached-FULL regression PASS (`run-6wa01occ`); canonical encoding proof pending |
 | P4.2 | Latest live test PASS: 0 and signed 10^6/10^9/10^12/10^30 in three independent stores; invocation has other failures |
 | P4.3 | Latest kernel and live overlaps PASS: 10,000 boundaries/628 corners; zero field/height disagreement, four server charts |
 | P4.4 | Focused PASS: 50,000 samples/population, near p=0.41927265, far p=0.81900966 |

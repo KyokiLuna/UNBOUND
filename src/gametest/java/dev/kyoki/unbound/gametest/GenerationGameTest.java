@@ -41,6 +41,7 @@ public class GenerationGameTest implements FabricGameTest {
         for (int z = cz - 1; z <= cz + 1; z++) for (int x = cx - 1; x <= cx + 1; x++) world.getChunk(x, z);
         WorldChunk chunk = world.getChunk(cx, cz);
         chunk.runPostProcessing();
+        GenerationLightBarrier.awaitNeighborhood(world, cx, cz);
         world.disableTickSchedulers(chunk);
         NbtCompound nbt = ChunkSerializer.serialize(world, chunk);
         PositionShifter.shiftChunk(nbt, Math.multiplyExact(-cx, 16), Math.multiplyExact(-cz, 16));

@@ -25,7 +25,8 @@
       "dev.kyoki.unbound.gametest.GenerationOverlapGameTest",
       "dev.kyoki.unbound.gametest.GenerationStructureGameTest",
       "dev.kyoki.unbound.gametest.GenerationStartsGameTest",
-      "dev.kyoki.unbound.gametest.GenerationPendingUpdatesGameTest"
+      "dev.kyoki.unbound.gametest.GenerationPendingUpdatesGameTest",
+      "dev.kyoki.unbound.gametest.GenerationLightBarrierGameTest"
     ]
   },
   "depends": {

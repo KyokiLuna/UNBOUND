@@ -48,7 +48,7 @@ Update this file with evidence pointers, not prose. Run `python3 scripts/gate.py
 
 ## Next action
 
-Diagnose retained sample 154 skylight mismatch with native publication/held-task regressions. The prior tick and bee defects are fixed; current source passed 150 pairs and all other live tests. Do not repeat the obsolete benchmark before the lighting result is resolved.
+Native held-light regression reproduced immediate stale capture and now passes after awaiting real queue completion. Production light is unchanged. Commit the test lifecycle fix and freeze sources for the full Phase 4 gate; the 1,000-pair result remains pending.
 
 ## Phase 4 evidence
 
@@ -61,7 +61,7 @@ Diagnose retained sample 154 skylight mismatch with native publication/held-task
 
 | Check | Current evidence (full gate pending) |
 |---|---|
-| P4.1 | Latest scale run FAIL at 154 (skylight only); 150 pairs PASS; native saved-pending regression and strict temple PASS |
+| P4.1 | Latest scale FAIL at 154 (skylight only); held-worker snapshot regression now red/green PASS; full 1,000-pair rerun pending |
 | P4.2 | Latest live test PASS: 0 and signed 10^6/10^9/10^12/10^30 in three independent stores; invocation has other failures |
 | P4.3 | Latest kernel and live overlaps PASS: 10,000 boundaries/628 corners; zero field/height disagreement, four server charts |
 | P4.4 | Focused PASS: 50,000 samples/population, near p=0.41927265, far p=0.81900966 |

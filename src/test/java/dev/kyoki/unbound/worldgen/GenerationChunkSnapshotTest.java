@@ -150,6 +150,31 @@ class GenerationChunkSnapshotTest {
         assertTrue(snapshot.instantiate().getBlockState(pos).isOf(Blocks.GLOWSTONE));
     }
 
+    @Test void lightingShellsShareImmutableSectionsWhileMutableRecipientsOwnTheirPalettes() {
+        var biomes = biomes(); var source = empty(biomes); var pos = new BlockPos(2, 70, 3);
+        source.setBlockState(pos, Blocks.STONE.getDefaultState(), false);
+        var snapshot = GenerationChunkSnapshot.capture(source, biomes, new StructureContext(null, DynamicRegistryManager.EMPTY, null));
+        var firstLight = snapshot.lightingView(); var secondLight = snapshot.lightingView();
+        var owner = snapshot.instantiate();
+        int section = firstLight.getSectionIndex(pos.getY());
+        assertNotSame(firstLight.getSectionArray(), secondLight.getSectionArray(), "each native shell owns its array and surface cache");
+        assertNotSame(firstLight.getChunkSkyLight(), secondLight.getChunkSkyLight());
+        assertSame(firstLight.getSection(section), secondLight.getSection(section), "read-only native lighting does not repeat the palette copy");
+        assertNotSame(firstLight.getSection(section), owner.getSection(section), "mutable recipients always deep-copy sections");
+        assertThrows(UnsupportedOperationException.class, () -> firstLight.setBlockState(pos, Blocks.GOLD_BLOCK.getDefaultState(), false));
+        source.setBlockState(pos, Blocks.GOLD_BLOCK.getDefaultState(), false);
+        owner.setBlockState(pos, Blocks.DIAMOND_BLOCK.getDefaultState(), false);
+        var states = Registries.BLOCK.stream().map(block -> block.getDefaultState()).distinct().limit(40).toList();
+        for (int i = 0; i < states.size(); i++)
+            owner.setBlockState(new BlockPos(i % 16, 72 + i / 16, 6), states.get(i), false);
+        mutableBiomes(owner).swapUnsafe(1, 1, 1, biomes.entryOf(BiomeKeys.DESERT));
+        firstLight.refreshSurfaceY(); secondLight.refreshSurfaceY();
+        assertTrue(firstLight.getBlockState(pos).isOf(Blocks.STONE));
+        assertTrue(secondLight.getBlockState(new BlockPos(0, 73, 6)).isAir());
+        assertEquals(biomes.entryOf(BiomeKeys.PLAINS), mutableBiomes(secondLight).get(1, 1, 1));
+        assertTrue(snapshot.instantiate().getBlockState(pos).isOf(Blocks.STONE));
+    }
+
     @Test void aNonuniformBlockPaletteCanGrowPastArrayCapacityWithoutMutatingItsSource() {
         var biomes = biomes(); var source = empty(biomes); var pos = new BlockPos(2, 70, 3);
         source.setBlockState(pos, Blocks.STONE.getDefaultState(), false);

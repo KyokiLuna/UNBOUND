@@ -6,6 +6,7 @@ import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import net.minecraft.block.BlockState;
 import net.minecraft.block.entity.BlockEntity;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtList;
@@ -123,12 +124,28 @@ public final class GenerationChunkSnapshot {
     }
 
     /** Every caller gets independent sections, palettes, BEs, queues, masks, references and structure pieces. */
-    public ProtoChunk instantiate() {
+    public ProtoChunk instantiate() { return instantiate(true); }
+
+    /**
+     * Confined to the native lighting pass, which reads section blocks and writes only
+     * its shell's ChunkSkyLight cache (Chunk:449-450, ChunkSkyLight:38-77).
+     * Mutable feature and population recipients must always use instantiate().
+     */
+    ProtoChunk lightingView() { return instantiate(false); }
+
+    private ProtoChunk instantiate(boolean privateMutable) {
         var blocks = SimpleTickScheduler.tick(blockTicks.copy(), id -> Registries.BLOCK.getOrEmpty(new Identifier(id)), pos);
         var fluids = SimpleTickScheduler.tick(fluidTicks.copy(), id -> Registries.FLUID.getOrEmpty(new Identifier(id)), pos);
         if (blocks.getTickCount() != blockTicks.size() || fluids.getTickCount() != fluidTicks.size())
             throw new IllegalStateException("A configured tick could not be cloned without loss");
-        var chunk = new ProtoChunk(pos, new UpgradeData(upgrade.copy(), height), copySections(sections), blocks, fluids, height, biomes, null);
+        var copiedUpgrade = new UpgradeData(upgrade.copy(), height);
+        ProtoChunk chunk = privateMutable
+                ? new ProtoChunk(pos, copiedUpgrade, copySections(sections), blocks, fluids, height, biomes, null)
+                : new ProtoChunk(pos, copiedUpgrade, sections, blocks, fluids, height, biomes, null) {
+                    @Override public BlockState setBlockState(BlockPos at, BlockState state, boolean moved) {
+                        throw new UnsupportedOperationException("Immutable lighting geometry cannot receive terrain writes");
+                    }
+                };
         chunk.setStatus(status);
         chunk.setInhabitedTime(inhabitedTime);
         heightmaps.forEach((type, data) -> chunk.setHeightmap(type, data.clone()));

@@ -96,7 +96,7 @@ public final class CanonicalLighting {
 
     /** One completed private solve supplies both LIGHT projection and later creature population. */
     static Completed complete(ChunkPos center, Map<Long, GenerationChunkSnapshot> terrain, boolean hasSkyLight) {
-        Map<Long, ProtoChunk> geometry = instantiate(center, terrain);
+        Map<Long, ProtoChunk> geometry = instantiate(center, terrain, false);
         LightingProvider solved = solveProvider(center, geometry, hasSkyLight);
         ProtoChunk middle = geometry.get(center.toLong());
         // Do not retain the working engine's possibly large propagation queues or its
@@ -121,7 +121,7 @@ public final class CanonicalLighting {
         return new Completed(center, Map.copyOf(terrain), retained, projection, hasSkyLight);
     }
 
-    private static Map<Long, ProtoChunk> instantiate(ChunkPos center, Map<Long, GenerationChunkSnapshot> terrain) {
+    private static Map<Long, ProtoChunk> instantiate(ChunkPos center, Map<Long, GenerationChunkSnapshot> terrain, boolean privateMutable) {
         if (terrain.size() != 9) throw new IllegalArgumentException("Completed source lighting requires nine immutable columns");
         Map<Long, ProtoChunk> result = new LinkedHashMap<>();
         for (int z = center.z - 1; z <= center.z + 1; z++) for (int x = center.x - 1; x <= center.x + 1; x++) {
@@ -129,7 +129,7 @@ public final class CanonicalLighting {
             var snapshot = terrain.get(key);
             if (snapshot == null || !snapshot.pos().equals(new ChunkPos(x, z)))
                 throw new IllegalArgumentException("Completed source lighting has another neighborhood");
-            result.put(key, snapshot.instantiate());
+            result.put(key, privateMutable ? snapshot.instantiate() : snapshot.lightingView());
         }
         return result;
     }
@@ -185,7 +185,7 @@ public final class CanonicalLighting {
 
         ChunkPos center() { return center; }
         Snapshot projection() { return projection; }
-        Map<Long, ProtoChunk> populationTerrain() { return instantiate(center, terrain); }
+        Map<Long, ProtoChunk> populationTerrain() { return instantiate(center, terrain, true); }
         /** Kept private to the completed stage and the read-only native population region. */
         LightingProvider populationLighting() { return lighting; }
         long retainedBytes() { return retainedBytes; }

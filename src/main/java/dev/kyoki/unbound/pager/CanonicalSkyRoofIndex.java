@@ -20,6 +20,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -81,6 +82,7 @@ public final class CanonicalSkyRoofIndex {
         byte[] maxDescriptor() { return leaf() ? entries.get(entries.size() - 1).descriptor() : children.get(children.size() - 1).descriptor(); }
     }
     private record Step(Node node, int child) { }
+    private record Candidate(Child child, ExactInteger lowerExclusive) { }
 
     public CanonicalSkyRoofIndex(SectionStore store, PagedValueStore coordinates) {
         this(store, coordinates, ExactInteger.ZERO);
@@ -96,7 +98,7 @@ public final class CanonicalSkyRoofIndex {
 
     /** Replaces one summary while preserving its body; all-zero removes only the old roof candidates. */
     public synchronized void replace(LogicalSectionKey section, byte[] interfaceOffsets) throws IOException {
-        mutate(section, interfaceOffsets, null, null, false);
+        mutate(section, interfaceOffsets, null, null, false, false);
     }
 
     public synchronized void replaceBody(LogicalSectionKey section, byte[] body, byte[] geometryIdentity, byte[] interfaceOffsets) throws IOException {
@@ -106,12 +108,25 @@ public final class CanonicalSkyRoofIndex {
     /** One native column write stages all its sections and metadata as one observable replacement. */
     public synchronized void replaceColumn(SpaceId space, ExactInteger chunkX, ExactInteger chunkZ,
             List<BodyUpdate> updates, ColumnMetadata metadata) throws IOException {
+        replaceColumn(space, chunkX, chunkZ, updates, metadata, Set.of());
+    }
+
+    /**
+     * Publishes independently proven generator baselines without invalidating their existing semantic witnesses.
+     * The caller must compare the complete incoming geometry and native SKY summary with the captured producer
+     * baseline. Proofs name exact logical section Ys and apply only while that section has no owned body.
+     * An already authoritative roof-only summary still changes the SKY revision when its offsets change.
+     */
+    public synchronized void replaceColumn(SpaceId space, ExactInteger chunkX, ExactInteger chunkZ,
+            List<BodyUpdate> updates, ColumnMetadata metadata, Set<ExactInteger> provenBaselineNewSections) throws IOException {
+        var baselines = Set.copyOf(provenBaselineNewSections);
         var column = new Column(space, chunkX, chunkZ);
         for (BodyUpdate update : updates) if (!column.equals(column(update.section()))) throw new IllegalArgumentException("Batch body belongs to another column");
         boolean wasPending = pending.containsKey(column); Root previous = root(column);
         var previousRetired = new HashSet<>(retired); var previousCreated = new HashSet<>(created);
         try {
-            for (BodyUpdate update : updates) mutate(update.section(), update.summary(), update.body(), update.geometryIdentity(), true);
+            for (BodyUpdate update : updates) mutate(update.section(), update.summary(), update.body(), update.geometryIdentity(), true,
+                    baselines.contains(update.section().y()));
             if (metadata != null) replaceColumnMetadata(space, chunkX, chunkZ, metadata.header(), metadata.structures());
         } catch (IOException | RuntimeException failure) {
             if (wasPending) pending.put(column, previous); else pending.remove(column);
@@ -127,6 +142,48 @@ public final class CanonicalSkyRoofIndex {
     public synchronized Optional<StoredChunk> readBody(LogicalSectionKey section) throws IOException {
         Entry entry = entry(section);
         return entry == null || entry.body() == null ? Optional.empty() : Optional.of(body(section, entry.body()).stored());
+    }
+
+    /**
+     * Authoritative bodies in one exact half-open section interval, selected from one column root.
+     * Visits stored tree pages only; zero-summary AIR bodies remain present and roof-only entries do not.
+     * The owner monitor keeps the selected immutable records alive until the complete batch is read.
+     */
+    public synchronized Map<ExactInteger, StoredChunk> readBodies(SpaceId space, ExactInteger chunkX, ExactInteger chunkZ,
+            ExactInteger minSectionInclusive, ExactInteger maxSectionExclusive) throws IOException {
+        int order = minSectionInclusive.compareTo(maxSectionExclusive);
+        if (order > 0) throw new IllegalArgumentException("Reversed body section interval");
+        if (order == 0) return Map.of();
+        var column = new Column(space, chunkX, chunkZ);
+        RecordId selected = root(column).tree();
+        if (selected == null) return Map.of();
+        var visited = new HashSet<RecordId>();
+        Node first = read(selected, column, visited);
+        if (first.max().compareTo(minSectionInclusive) < 0) return Map.of();
+        var search = new ArrayDeque<Node>(); search.push(first);
+        var result = new LinkedHashMap<ExactInteger, StoredChunk>();
+        while (!search.isEmpty()) {
+            Node node = search.pop();
+            if (node.leaf()) {
+                for (Entry entry : node.entries()) {
+                    if (entry.y().compareTo(minSectionInclusive) < 0) continue;
+                    if (entry.y().compareTo(maxSectionExclusive) >= 0) break;
+                    if (entry.body() != null) {
+                        var section = new LogicalSectionKey(space, chunkX, entry.y(), chunkZ);
+                        result.put(entry.y(), body(section, entry.body()).stored());
+                    }
+                }
+            } else {
+                // Reverse pushes preserve ascending Y iteration without enumerating any missing owners.
+                for (int i = node.children().size() - 1; i >= 0; i--) {
+                    Child child = node.children().get(i);
+                    if (child.max().compareTo(minSectionInclusive) < 0
+                            || i > 0 && node.children().get(i - 1).max().add(ExactInteger.ONE).compareTo(maxSectionExclusive) >= 0) continue;
+                    search.push(read(child, column, visited));
+                }
+            }
+        }
+        return java.util.Collections.unmodifiableMap(result);
     }
 
     /** Missing owners remain unknown; a known all-AIR body has a present all-zero summary. */
@@ -159,7 +216,8 @@ public final class CanonicalSkyRoofIndex {
         return root(new Column(space, chunkX, chunkZ)).revisions();
     }
 
-    private void mutate(LogicalSectionKey section, byte[] interfaceOffsets, byte[] payload, byte[] geometry, boolean replaceBody) throws IOException {
+    private void mutate(LogicalSectionKey section, byte[] interfaceOffsets, byte[] payload, byte[] geometry,
+            boolean replaceBody, boolean provenBaselineNewBody) throws IOException {
         if (interfaceOffsets.length != 256) throw new IllegalArgumentException("A section summary has 256 block columns");
         for (byte offset : interfaceOffsets) if (offset < 0 || offset > 16) throw new IllegalArgumentException("Invalid bounded section interface");
         var column = column(section);
@@ -190,6 +248,10 @@ public final class CanonicalSkyRoofIndex {
             Body saved = body == null ? null : body(section, body);
             geometryChanged = saved == null || !Arrays.equals(saved.geometry(), geometry);
             bodyChanged = saved == null || geometryChanged || !Arrays.equals(saved.stored().payload(), payload);
+            if (saved == null && provenBaselineNewBody) {
+                geometryChanged = false;
+                if (old == null) skyChanged = false;
+            }
             if (bodyChanged) {
                 RecordId id = unused(BODIES); var bytes = new ByteArrayOutputStream();
                 try (var out = new DataOutputStream(bytes)) {
@@ -257,6 +319,53 @@ public final class CanonicalSkyRoofIndex {
                 if (offset != 0) { result[cell] = entry.y().shiftLeft(4).add(ExactInteger.of(offset)); break; }
             }
             if (result[cell] == null) throw new IOException("SKY leaf mask has no contributing interface");
+        }
+        return result;
+    }
+
+    /**
+     * Highest interfaces owned by the exact half-open section interval. Internal masks and ordered
+     * child fences skip excluded subtrees; neither the Y distance nor intervening section count is
+     * enumerated. An interface at a section's upper boundary still belongs to its lower voxel.
+     */
+    public synchronized ExactInteger[] highestAll(SpaceId space, ExactInteger chunkX, ExactInteger chunkZ,
+            ExactInteger minSectionInclusive, ExactInteger maxSectionExclusive) throws IOException {
+        int order = minSectionInclusive.compareTo(maxSectionExclusive);
+        if (order > 0) throw new IllegalArgumentException("Reversed SKY section interval");
+        var result = new ExactInteger[256];
+        if (order == 0) return result;
+        var column = new Column(space, chunkX, chunkZ); RecordId root = root(column).tree();
+        if (root == null) return result;
+        Node first = read(root, column, new HashSet<>());
+        if (first.max().compareTo(minSectionInclusive) < 0) return result;
+        var cache = new HashMap<RecordId, Node>(); cache.put(root, first);
+        var firstChild = new Child(first.max(), first.maxDescriptor(), root, first.mask());
+        for (int cell = 0; cell < 256; cell++) {
+            if (!set(first.mask(), cell)) continue;
+            var search = new ArrayDeque<Candidate>(); search.push(new Candidate(firstChild, null));
+            var visited = new HashSet<RecordId>();
+            find: while (!search.isEmpty()) {
+                Candidate candidate = search.pop(); Child child = candidate.child();
+                if (!set(child.mask(), cell) || child.max().compareTo(minSectionInclusive) < 0
+                        || candidate.lowerExclusive() != null && candidate.lowerExclusive().add(ExactInteger.ONE).compareTo(maxSectionExclusive) >= 0) continue;
+                if (!visited.add(child.id())) throw new IOException("SKY range tree contains a cycle or repeated child");
+                Node node = cache.get(child.id());
+                if (node == null) { node = read(child.id(), column, new HashSet<>()); cache.put(child.id(), node); }
+                verifyChild(child, node);
+                if (node.leaf()) {
+                    for (int i = node.entries().size() - 1; i >= 0; i--) {
+                        Entry entry = node.entries().get(i);
+                        if (entry.y().compareTo(maxSectionExclusive) >= 0) continue;
+                        if (entry.y().compareTo(minSectionInclusive) < 0) break;
+                        int offset = entry.offsets()[cell];
+                        if (offset != 0) { result[cell] = entry.y().shiftLeft(4).add(ExactInteger.of(offset)); break find; }
+                    }
+                } else {
+                    // Ascending push order makes the greatest eligible section run first.
+                    for (int i = 0; i < node.children().size(); i++) search.push(new Candidate(node.children().get(i),
+                            i == 0 ? candidate.lowerExclusive() : node.children().get(i - 1).max()));
+                }
+            }
         }
         return result;
     }

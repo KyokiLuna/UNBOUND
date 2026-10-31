@@ -12,6 +12,8 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -228,6 +230,191 @@ class CanonicalSkyRoofIndexTest {
             roofs.replaceBody(section, new byte[]{5}, new byte[]{9}, summary); roofs.flush();
         }
         try (var store = open()) { assertArrayEquals(new byte[]{5}, index(store).readBody(section).orElseThrow().payload()); }
+    }
+
+    @Test void boundedRoofQueriesUseSignedHalfOpenSectionOwnersAndPreserveGlobalLookup() throws Exception {
+        try (var store = open()) {
+            var roofs = index(store);
+            for (int y = -40; y <= 40; y++) {
+                byte[] summary = new byte[256]; summary[0] = 16;
+                if ((y & 1) == 0) summary[1] = 3;
+                roofs.replace(key(ExactInteger.of(y)), summary);
+            }
+            var bounded = roofs.highestAll(SPACE, ExactInteger.of(2), ExactInteger.of(-3), ExactInteger.of(-11), ExactInteger.of(-4));
+            assertEquals(ExactInteger.of(-5 * 16 + 16), bounded[0], "upper boundary interface is owned by section-5");
+            assertEquals(ExactInteger.of(-6 * 16 + 3), bounded[1]); assertNull(bounded[2]);
+            assertEquals(ExactInteger.of(40 * 16 + 16), roofs.highestAll(SPACE, ExactInteger.of(2), ExactInteger.of(-3))[0]);
+            assertTrue(Arrays.stream(roofs.highestAll(SPACE, ExactInteger.of(2), ExactInteger.of(-3), ExactInteger.of(41), ExactInteger.of(100))).allMatch(java.util.Objects::isNull));
+            assertTrue(Arrays.stream(roofs.highestAll(SPACE, ExactInteger.of(2), ExactInteger.of(-3), ExactInteger.of(-100), ExactInteger.of(-40))).allMatch(java.util.Objects::isNull));
+            assertTrue(Arrays.stream(roofs.highestAll(SPACE, ExactInteger.of(2), ExactInteger.of(-3), ExactInteger.of(5), ExactInteger.of(5))).allMatch(java.util.Objects::isNull));
+            assertThrows(IllegalArgumentException.class, () -> roofs.highestAll(SPACE, ExactInteger.of(2), ExactInteger.of(-3), ExactInteger.ONE, ExactInteger.ZERO));
+            roofs.flush();
+        }
+    }
+
+    @Test void symbolicBoundedRoofQueriesSkipDistantOutOfRangeSubtreesAndExactGaps() throws Exception {
+        var huge = ExactInteger.pow2(ExactInteger.TEN.pow(100));
+        try (var store = open()) {
+            var roofs = index(store);
+            for (int offset = -20; offset < 20; offset++) {
+                byte[] summary = new byte[256]; summary[7] = 9;
+                roofs.replace(key(huge.add(ExactInteger.of(offset))), summary);
+                byte[] negative = new byte[256]; negative[7] = 2;
+                roofs.replace(key(huge.negate().add(ExactInteger.of(offset))), negative);
+            }
+            roofs.flush();
+        }
+        try (var store = open()) {
+            var roofs = index(store);
+            ExactInteger min = huge.add(ExactInteger.of(-7)), max = huge.add(ExactInteger.of(3));
+            assertEquals(huge.add(ExactInteger.of(2)).shiftLeft(4).add(ExactInteger.of(9)),
+                    roofs.highestAll(SPACE, ExactInteger.of(2), ExactInteger.of(-3), min, max)[7]);
+            assertEquals(huge.negate().add(ExactInteger.of(-1)).shiftLeft(4).add(ExactInteger.of(2)),
+                    roofs.highestAll(SPACE, ExactInteger.of(2), ExactInteger.of(-3), huge.negate().add(ExactInteger.of(-3)), huge.negate())[7]);
+            assertTrue(Arrays.stream(roofs.highestAll(SPACE, ExactInteger.of(2), ExactInteger.of(-3), ExactInteger.of(-100), ExactInteger.of(100))).allMatch(java.util.Objects::isNull),
+                    "enormous empty range between negative and positive owners is never enumerated");
+            assertTrue(Arrays.stream(roofs.highestAll(SPACE, ExactInteger.of(2), ExactInteger.of(-3), huge.shiftLeft(1), huge.shiftLeft(2))).allMatch(java.util.Objects::isNull),
+                    "entire root below the lower bound has no eligible section");
+        }
+    }
+
+    @Test void bodyBatchUsesSignedHalfOpenOwnersAndIncludesKnownAirWithoutRoofOnlyEntries() throws Exception {
+        try (var store = open()) {
+            var roofs = index(store);
+            for (int y = -32; y <= 32; y++) {
+                byte[] summary = new byte[256];
+                if (y % 5 == 0) {
+                    summary[0] = 3;
+                    roofs.replace(key(ExactInteger.of(y)), summary);
+                } else roofs.replaceBody(key(ExactInteger.of(y)), new byte[]{(byte)y}, new byte[]{1}, summary);
+            }
+            var result = roofs.readBodies(SPACE, ExactInteger.of(2), ExactInteger.of(-3), ExactInteger.of(-11), ExactInteger.of(-4));
+            assertEquals(List.of(ExactInteger.of(-11), ExactInteger.of(-9), ExactInteger.of(-8), ExactInteger.of(-7), ExactInteger.of(-6)),
+                    new java.util.ArrayList<>(result.keySet()));
+            for (int y : new int[]{-11, -9, -8, -7, -6}) {
+                var body = result.get(ExactInteger.of(y));
+                assertArrayEquals(new byte[]{(byte)y}, body.payload());
+                assertEquals(4, body.worldgenVersion());
+            }
+            assertTrue(roofs.highest(SPACE, ExactInteger.of(2), ExactInteger.of(-3), 0, 0).isPresent(), "fixture has separate roof-only owners");
+            assertThrows(UnsupportedOperationException.class, result::clear);
+            assertTrue(roofs.readBodies(SPACE, ExactInteger.of(2), ExactInteger.of(-3), ExactInteger.of(-100), ExactInteger.of(-32)).isEmpty());
+            assertTrue(roofs.readBodies(SPACE, ExactInteger.of(2), ExactInteger.of(-3), ExactInteger.of(33), ExactInteger.of(100)).isEmpty());
+            assertTrue(roofs.readBodies(SPACE, ExactInteger.of(2), ExactInteger.of(-3), ExactInteger.ONE, ExactInteger.ONE).isEmpty());
+            assertThrows(IllegalArgumentException.class, () -> roofs.readBodies(SPACE, ExactInteger.of(2), ExactInteger.of(-3), ExactInteger.ONE, ExactInteger.ZERO));
+            roofs.flush();
+        }
+        try (var store = open()) {
+            var result = index(store).readBodies(SPACE, ExactInteger.of(2), ExactInteger.of(-3), ExactInteger.of(30), ExactInteger.of(33));
+            assertEquals(List.of(ExactInteger.of(31), ExactInteger.of(32)), new java.util.ArrayList<>(result.keySet()));
+        }
+    }
+
+    @Test void symbolicBodyBatchesReopenAndNeverEnumerateTheGapOrCrossColumnAndDimensionOwners() throws Exception {
+        var huge = ExactInteger.pow2(ExactInteger.TEN.pow(100));
+        var x = huge.negate(); var z = huge.add(ExactInteger.ONE);
+        var nether = new SpaceId("unbound:the_nether");
+        try (var store = open()) {
+            var roofs = index(store);
+            for (int offset = -12; offset <= 12; offset++) {
+                for (var base : List.of(huge.negate(), huge)) {
+                    var section = new LogicalSectionKey(SPACE, x, base.add(ExactInteger.of(offset)), z);
+                    roofs.replaceBody(section, new byte[]{(byte)offset}, new byte[]{1}, new byte[256]);
+                }
+            }
+            byte[] roof = new byte[256]; roof[0] = 4;
+            roofs.replace(new LogicalSectionKey(SPACE, x, ExactInteger.ZERO, z), roof);
+            roofs.replaceBody(new LogicalSectionKey(SPACE, x.add(ExactInteger.ONE), huge, z), new byte[]{101}, new byte[]{2}, roof);
+            roofs.replaceBody(new LogicalSectionKey(nether, x, huge, z), new byte[]{102}, new byte[]{3}, roof);
+            roofs.flush();
+        }
+        try (var store = open()) {
+            var roofs = index(store);
+            var min = huge.add(ExactInteger.of(-3)); var max = huge.add(ExactInteger.of(3));
+            var result = roofs.readBodies(SPACE, x, z, min, max);
+            assertEquals(6, result.size());
+            for (int offset = -3; offset < 3; offset++) assertArrayEquals(new byte[]{(byte)offset}, result.get(huge.add(ExactInteger.of(offset))).payload());
+            assertArrayEquals(new byte[]{102}, roofs.readBodies(nether, x, z, huge, huge.add(ExactInteger.ONE)).get(huge).payload());
+            assertArrayEquals(new byte[]{101}, roofs.readBodies(SPACE, x.add(ExactInteger.ONE), z, huge, huge.add(ExactInteger.ONE)).get(huge).payload());
+            assertTrue(roofs.readBodies(SPACE, x, z, ExactInteger.of(-100), ExactInteger.of(100)).isEmpty(), "roof-only owner does not become an AIR body");
+            assertEquals(50, roofs.readBodies(SPACE, x, z, huge.negate().add(ExactInteger.of(-12)), huge.add(ExactInteger.of(13))).size(),
+                    "a batch walks the two populated clusters, never the enormous intervening Y distance");
+        }
+    }
+
+    @Test void firstNineProvenBaselinePublicationsKeepTheCompleteSemanticWitnessStable() throws Exception {
+        var initial = new UUID(0, 0);
+        var lowY = ExactInteger.of(-3); var highY = ExactInteger.of(8);
+        try (var store = open()) {
+            var roofs = index(store);
+            for (int z = -1; z <= 1; z++) for (int x = -1; x <= 1; x++) {
+                var cx = ExactInteger.of(x); var cz = ExactInteger.of(z);
+                byte[] low = new byte[256]; low[0] = 2;
+                byte[] high = new byte[256]; high[0] = 9;
+                roofs.replaceColumn(SPACE, cx, cz, List.of(
+                        new CanonicalSkyRoofIndex.BodyUpdate(new LogicalSectionKey(SPACE, cx, lowY, cz), new byte[]{1}, new byte[]{2}, low),
+                        new CanonicalSkyRoofIndex.BodyUpdate(new LogicalSectionKey(SPACE, cx, highY, cz), new byte[]{3}, new byte[]{4}, high)),
+                        new CanonicalSkyRoofIndex.ColumnMetadata(new byte[]{5}, new byte[]{6}), Set.of(lowY, highY));
+                assertNotEquals(initial, roofs.revisions(SPACE, cx, cz).body(), "baseline data still receives a durable body revision");
+                for (int witnessZ = -1; witnessZ <= 1; witnessZ++) for (int witnessX = -1; witnessX <= 1; witnessX++) {
+                    var witness = roofs.revisions(SPACE, ExactInteger.of(witnessX), ExactInteger.of(witnessZ));
+                    assertEquals(initial, witness.sky(), "publishing any of the nine baselines cannot invalidate the captured SKY witness");
+                    assertEquals(initial, witness.geometry(), "publishing any baseline cannot invalidate captured geometry");
+                }
+            }
+            roofs.flush();
+        }
+        try (var store = open()) {
+            var roofs = index(store);
+            for (int z = -1; z <= 1; z++) for (int x = -1; x <= 1; x++) {
+                var cx = ExactInteger.of(x); var cz = ExactInteger.of(z);
+                var revision = roofs.revisions(SPACE, cx, cz);
+                assertNotEquals(initial, revision.body()); assertEquals(initial, revision.sky()); assertEquals(initial, revision.geometry());
+                assertArrayEquals(new byte[]{3}, roofs.readBody(new LogicalSectionKey(SPACE, cx, highY, cz)).orElseThrow().payload());
+                assertEquals(ExactInteger.of(8 * 16 + 9), roofs.highest(SPACE, cx, cz, 0, 0).orElseThrow());
+            }
+        }
+    }
+
+    @Test void baselineClaimsNeverHideUnprovenNewBodiesOwnedEditsOrChangedAuthoritativeRoofSummaries() throws Exception {
+        var y = ExactInteger.pow2(ExactInteger.TEN.pow(100)).add(ExactInteger.of(7));
+        var initial = new UUID(0, 0);
+        byte[] oldSummary = new byte[256]; oldSummary[0] = 4;
+        byte[] newSummary = new byte[256]; newSummary[0] = 9;
+        try (var store = open()) {
+            var roofs = index(store);
+            var section = key(y);
+            // A physical zero is not proof for this symbolic logical section Y.
+            roofs.replaceColumn(SPACE, section.x(), section.z(), List.of(
+                    new CanonicalSkyRoofIndex.BodyUpdate(section, new byte[]{1}, new byte[]{2}, oldSummary)), null, Set.of(ExactInteger.ZERO));
+            var unproven = roofs.revisions(SPACE, section.x(), section.z());
+            assertNotEquals(initial, unproven.sky()); assertNotEquals(initial, unproven.geometry());
+            roofs.replaceColumn(SPACE, section.x(), section.z(), List.of(
+                    new CanonicalSkyRoofIndex.BodyUpdate(section, new byte[]{3}, new byte[]{4}, newSummary)), null, Set.of(y));
+            var edited = roofs.revisions(SPACE, section.x(), section.z());
+            assertNotEquals(unproven.body(), edited.body()); assertNotEquals(unproven.sky(), edited.sky()); assertNotEquals(unproven.geometry(), edited.geometry());
+
+            var baseline = new LogicalSectionKey(SPACE, ExactInteger.of(3), y, section.z());
+            roofs.replaceColumn(SPACE, baseline.x(), baseline.z(), List.of(
+                    new CanonicalSkyRoofIndex.BodyUpdate(baseline, new byte[]{5}, new byte[]{6}, oldSummary)), null, Set.of(y));
+            var first = roofs.revisions(SPACE, baseline.x(), baseline.z());
+            assertEquals(initial, first.sky()); assertEquals(initial, first.geometry());
+            roofs.replaceColumn(SPACE, baseline.x(), baseline.z(), List.of(
+                    new CanonicalSkyRoofIndex.BodyUpdate(baseline, new byte[]{7}, new byte[]{6}, oldSummary)), null);
+            var metadataOnly = roofs.revisions(SPACE, baseline.x(), baseline.z());
+            assertNotEquals(first.body(), metadataOnly.body()); assertEquals(first.sky(), metadataOnly.sky()); assertEquals(first.geometry(), metadataOnly.geometry());
+
+            var roofOnly = new LogicalSectionKey(SPACE, ExactInteger.of(4), y, section.z());
+            roofs.replace(roofOnly, oldSummary);
+            var authoritativeRoof = roofs.revisions(SPACE, roofOnly.x(), roofOnly.z());
+            roofs.replaceColumn(SPACE, roofOnly.x(), roofOnly.z(), List.of(
+                    new CanonicalSkyRoofIndex.BodyUpdate(roofOnly, new byte[]{8}, new byte[]{9}, newSummary)), null, Set.of(y));
+            var changedRoof = roofs.revisions(SPACE, roofOnly.x(), roofOnly.z());
+            assertNotEquals(authoritativeRoof.sky(), changedRoof.sky(), "existing roof-only offsets remain authoritative even before a body exists");
+            assertEquals(authoritativeRoof.geometry(), changedRoof.geometry());
+            assertEquals(y.shiftLeft(4).add(ExactInteger.of(9)), roofs.highest(SPACE, roofOnly.x(), roofOnly.z(), 0, 0).orElseThrow());
+            roofs.flush();
+        }
     }
 
     private static void assertColumns(Map<Integer, byte[]> expected, ExactInteger[] actual) {

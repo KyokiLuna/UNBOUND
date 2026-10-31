@@ -15,14 +15,15 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
 import net.minecraft.block.Blocks;
-import net.minecraft.block.NetherPortalBlock;
 import net.minecraft.entity.boss.dragon.EnderDragonFight;
+import net.minecraft.item.Items;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.test.GameTest;
 import net.minecraft.test.TestContext;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Direction;
+import net.minecraft.world.GameMode;
 
 /** Actual block collisions and native portal creation, rather than only a coordinate transform. */
 public class GameplayPortalGameTest implements FabricGameTest {
@@ -51,7 +52,8 @@ public class GameplayPortalGameTest implements FabricGameTest {
             distances[0] = manager.getViewDistance(); distances[1] = manager.getSimulationDistance();
             configured[0] = true;
             manager.setViewDistance(2); manager.setSimulationDistance(2);
-            p[0] = player(server,overworld,"LogicalPortal",4,160,4); p[0].setNoGravity(true);
+            p[0] = player(server,overworld,"LogicalPortal",4,160,4);
+            p[0].changeGameMode(GameMode.SURVIVAL); p[0].setNoGravity(true);
             BigInteger far = BigInteger.TEN.pow(12);
             move[0] = TeleportService.teleport(p[0],GameplayPosition.blocks(new SpaceId(PortalTravel.OVERWORLD.getValue().toString()),far.add(BigInteger.valueOf(32)),BigInteger.valueOf(80),far.negate().add(BigInteger.valueOf(16))));
         }));
@@ -59,9 +61,10 @@ public class GameplayPortalGameTest implements FabricGameTest {
         steps.add(once(() -> {
             c.assertTrue(move[0].join().ok(),"prepare far source");
             BlockPos base = p[0].getBlockPos();
+            BlockPos corner = base.add(-1,-1,0);
+            PortalIgnitionGameTest.buildFrame(overworld,corner,Direction.Axis.X);
             for(int x=-2;x<=12;x++) for(int z=-3;z<=3;z++) overworld.setBlockState(base.add(x,-1,z),Blocks.OBSIDIAN.getDefaultState());
-            for(int x=-1;x<=2;x++) for(int y=-1;y<=3;y++) overworld.setBlockState(base.add(x,y,0),
-                    (x==-1 || x==2 || y==-1 || y==3) ? Blocks.OBSIDIAN.getDefaultState() : Blocks.NETHER_PORTAL.getDefaultState().with(NetherPortalBlock.AXIS,Direction.Axis.X));
+            PortalIgnitionGameTest.ignite(c,p[0],overworld,corner,Direction.Axis.X,Items.FLINT_AND_STEEL,false,true);
             p[0].teleport(overworld,base.getX()+0.5,base.getY(),base.getZ()+0.5,0,0);
             entered[0] = TeleportService.position(p[0]);
             BlockPos safeHome = base.add(8,0,0);

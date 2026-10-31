@@ -41,11 +41,23 @@ public final class TeleportService {
         var frame = RebaseEngine.of(player.getServer()).frameOf(player.getServerWorld());
         if (frame == null) throw new IllegalArgumentException("This dimension is not an UNBOUND dimension.");
         FrameState f = frame.state();
-        return GameplayPosition.capture(f.space(),f.origin().sectorX(),f.ySector(),f.origin().sectorZ(),player.getX(),player.getY(),player.getZ());
+        return f.capture(player.getX(),player.getY(),player.getZ());
     }
 
     public static FrameState centeredFrame(GameplayPosition target) {
         return new FrameState(new SimulationOrigin(target.space(),target.centeredSectorX(),target.centeredSectorZ()),target.centeredSectorY());
+    }
+
+    private static FrameState centeredFrame(ServerWorld world, GameplayPosition target) {
+        if (!dev.kyoki.unbound.pager.mc.UnboundStorage.canonicalSections(RebaseEngine.dimensionDir(world.getServer(), world.getRegistryKey())))
+            return centeredFrame(target);
+        var vertical = target.centeredVerticalPage();
+        return new FrameState(new SimulationOrigin(target.space(), target.centeredSectorX(), target.centeredSectorZ()), vertical.sector(), vertical.pageOffset());
+    }
+
+    private static int verticalThreshold(ServerWorld world) {
+        return dev.kyoki.unbound.pager.mc.UnboundStorage.canonicalSections(RebaseEngine.dimensionDir(world.getServer(), world.getRegistryKey()))
+                ? dev.kyoki.unbound.spatial.VerticalOrigin.PAGE_BLOCKS / 2 : dev.kyoki.unbound.spatial.FrameConstants.Y_REBASE_THRESHOLD_BLOCKS;
     }
 
     /** Non-player portal preparation uses the same empty-world transaction, without creating a player. */
@@ -54,13 +66,13 @@ public final class TeleportService {
         if (engine.frameOf(world) == null || !engine.frameOf(world).space().equals(target.space())) return refused("Unavailable destination frame.");
         FrameState current = engine.frameOf(world).state();
         try {
-            PhysicalPosition at = target.project(current.origin().sectorX(),current.ySector(),current.origin().sectorZ());
+            PhysicalPosition at = current.project(target);
             if (Math.abs(at.x()) < dev.kyoki.unbound.spatial.FrameConstants.REBASE_THRESHOLD_BLOCKS
                     && Math.abs(at.z()) < dev.kyoki.unbound.spatial.FrameConstants.REBASE_THRESHOLD_BLOCKS
-                    && Math.abs(at.y()) < dev.kyoki.unbound.spatial.FrameConstants.Y_REBASE_THRESHOLD_BLOCKS)
+                    && Math.abs(at.y()) < verticalThreshold(world))
                 return CompletableFuture.completedFuture(new Result(true,"window ready"));
         } catch (IllegalArgumentException outside) { }
-        return engine.requestUnoccupied(world,centeredFrame(target)).thenApply(result -> new Result(result.ok(),result.message()));
+        return engine.requestUnoccupied(world,centeredFrame(world,target)).thenApply(result -> new Result(result.ok(),result.message()));
     }
 
     public static CompletableFuture<Result> teleport(ServerPlayerEntity player, GameplayPosition target) {
@@ -70,17 +82,17 @@ public final class TeleportService {
         if (world == null || !RebaseEngine.isUnbound(world.getRegistryKey()) || engine.frameOf(world) == null)
             return refused("The destination is not an available UNBOUND dimension.");
         if (engine.anyBusy() || TRAVELLING.contains(player.getUuid())) return refused("A frame transition is already running.");
-        FrameState destination = centeredFrame(target);
-        PhysicalPosition at = target.project(destination.origin().sectorX(),destination.ySector(),destination.origin().sectorZ());
+        FrameState destination = centeredFrame(world,target);
+        PhysicalPosition at = destination.project(target);
         if (at.y() < world.getBottomY() + 4 || at.y() >= world.getTopY() - 4)
             return refused("The destination dimension does not support this vertical window.");
         FrameState old = engine.frameOf(world).state();
         // A nearby address keeps the current working set and requires no frame transition.
         try {
-            PhysicalPosition local = target.project(old.origin().sectorX(),old.ySector(),old.origin().sectorZ());
+            PhysicalPosition local = old.project(target);
             if (Math.abs(local.x()) < dev.kyoki.unbound.spatial.FrameConstants.REBASE_THRESHOLD_BLOCKS
                     && Math.abs(local.z()) < dev.kyoki.unbound.spatial.FrameConstants.REBASE_THRESHOLD_BLOCKS
-                    && Math.abs(local.y()) < dev.kyoki.unbound.spatial.FrameConstants.Y_REBASE_THRESHOLD_BLOCKS
+                    && Math.abs(local.y()) < verticalThreshold(world)
                     && local.y() >= world.getBottomY()+4 && local.y() < world.getTopY()-4) {
                 try { writePending(server,player.getUuid(),target); }
                 catch (IOException e) { return refused("Could not save the travel recovery record: " + e.getMessage()); }
@@ -120,7 +132,7 @@ public final class TeleportService {
                         if (sourceLogical == null) rollback = new PhysicalPosition(before.x,before.y,before.z);
                         else {
                             var currentSource = engine.frameOf(source).state();
-                            rollback = sourceLogical.project(currentSource.origin().sectorX(),currentSource.ySector(),currentSource.origin().sectorZ());
+                            rollback = currentSource.project(sourceLogical);
                         }
                         Result restored = arrive(player,source,rollback);
                         done.complete(new Result(false,message + (restored.ok() ? "; returned to the exact source." : "; " + restored.message())));

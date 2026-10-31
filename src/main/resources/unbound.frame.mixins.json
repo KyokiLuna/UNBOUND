@@ -8,7 +8,8 @@
     "ServerChunkManagerMixin",
     "SerializingRegionBasedStorageMixin",
     "ServerWorldMixin",
-    "StructureLocatorMixin"
+    "StructureLocatorMixin",
+    "WorldSaveHandlerMixin"
   ],
   "injectors": {
     "defaultRequire": 1

@@ -43,7 +43,8 @@
       "dev.kyoki.unbound.gametest.GameplayTravelRecoveryGameTest",
       "dev.kyoki.unbound.gametest.VerticalTerrainGameTest",
       "dev.kyoki.unbound.gametest.PresetGameTest",
-      "dev.kyoki.unbound.gametest.PortalIgnitionGameTest"
+      "dev.kyoki.unbound.gametest.PortalIgnitionGameTest",
+      "dev.kyoki.unbound.gametest.LegacyPlayerDataGameTest"
     ]
   },
   "depends": {

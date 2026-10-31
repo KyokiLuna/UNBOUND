@@ -9,3 +9,5 @@ accessible field net/minecraft/structure/StructurePiece boundingBox Lnet/minecra
 accessible field net/minecraft/structure/OceanMonumentGenerator$Base children Ljava/util/List;
 # Native queued light brightening entry point; replaces the one-method invoker mixin.
 accessible method net/minecraft/world/chunk/light/ChunkLightProvider method_51566 (JJ)V
+# Read the native light-thread geometry, unwrapping read-only FULL views for source enumeration.
+accessible method net/minecraft/world/chunk/light/ChunkLightProvider getChunk (II)Lnet/minecraft/world/chunk/light/LightSourceView;

@@ -159,6 +159,96 @@ class CanonicalLightingTest {
         assertFalse(unallocated.isLightingEnabled(absent), "a halo-only column is not activated without its own initialized data");
     }
 
+    @Test void obsoleteOpenCageNeighborLightCannotEscapeAnEnclosedSource() {
+        var generator = DimensionGenerationProfileTest.generator("nether");
+        var biomes = new SimpleRegistry<Biome>(RegistryKeys.BIOME, Lifecycle.stable());
+        Registry.register(biomes, BiomeKeys.PLAINS, WorldgenSampling.registries().getWrapperOrThrow(RegistryKeys.BIOME).getOrThrow(BiomeKeys.PLAINS).value());
+        Map<Long, ProtoChunk> geometry = new HashMap<>();
+        for (int z = -1; z <= 1; z++) for (int x = -1; x <= 1; x++) {
+            // Keep the full open-source reach inside real sections. Excluded-Y halos
+            // represent genuine unseen geometry and must not be revalidated as AIR.
+            var source = chunk(biomes, x, z, 80, 48);
+            geometry.put(source.getPos().toLong(), source);
+        }
+        ProtoChunk target = geometry.get(ChunkPos.toLong(0, 0)), donor = geometry.get(ChunkPos.toLong(1, 1));
+        var emitter = new BlockPos(20, 103, 17);
+        var witness = new BlockPos(15, 101, 15);
+        BlockPos[] cage = {emitter.west(), emitter.east(), emitter.down(), emitter.up(), emitter.north(), emitter.south()};
+        donor.setBlockState(emitter, Blocks.LAVA.getDefaultState(), false);
+
+        // Independent native solves use the same actual geometry, before and after closing the cage.
+        java.util.function.Supplier<LightingProvider> solveNative = () -> {
+            var provider = new LightingProvider(new View(geometry), true, false);
+            for (var source : geometry.values()) for (int section = 5; section <= 7; section++)
+                provider.setSectionStatus(ChunkSectionPos.from(source.getPos(), section), false);
+            drain(provider);
+            for (var source : geometry.values()) provider.propagateLight(source.getPos());
+            drain(provider);
+            return provider;
+        };
+        var open = solveNative.get();
+        assertEquals(15, open.get(LightType.BLOCK).getLightLevel(emitter));
+        assertEquals(6, open.get(LightType.BLOCK).getLightLevel(witness), "the open native source really produces the retained pair146 Manhattan halo");
+        Map<Long, Map<Integer, ChunkNibbleArray>> obsolete = new HashMap<>();
+        for (var source : geometry.values()) {
+            Map<Integer, ChunkNibbleArray> sections = new HashMap<>();
+            for (int section = open.getBottomY(); section < open.getTopY(); section++) {
+                var saved = open.get(LightType.BLOCK).getLightSection(ChunkSectionPos.from(source.getPos(), section));
+                sections.put(section, saved == null ? new ChunkNibbleArray() : saved.copy());
+            }
+            obsolete.put(source.getPos().toLong(), sections);
+        }
+
+        for (BlockPos wall : cage) donor.setBlockState(wall, Blocks.NETHERRACK.getDefaultState(), false);
+        Map<Long, BlockState[]> unchanged = new HashMap<>();
+        geometry.forEach((key, source) -> unchanged.put(key, blockStates(source)));
+        var closed = solveNative.get();
+        int[] expected = blockLightValues(closed, target);
+        assertArrayEquals(new int[12288], expected, "a fully enclosed native source cannot illuminate any target voxel");
+        assertEquals(15, closed.get(LightType.BLOCK).getLightLevel(emitter));
+        for (BlockPos wall : cage) assertEquals(0, closed.get(LightType.BLOCK).getLightLevel(wall));
+        var snapshot = CanonicalLighting.solve(target.getPos(), geometry, false);
+        assertEquals(0, snapshot.light(LightType.BLOCK, witness.getX(), witness.getY(), witness.getZ()), "the private canonical solve also sees the completed cage");
+        var context = generator.context(FrameState.zero(new dev.kyoki.unbound.spatial.SpaceId("unbound:the_nether")));
+
+        java.util.function.Supplier<LightingProvider> restoreQueuedNeighbors = () -> {
+            var provider = new LightingProvider(new View(geometry), true, false);
+            for (var source : geometry.values()) {
+                for (int section = 5; section <= 7; section++) provider.setSectionStatus(ChunkSectionPos.from(source.getPos(), section), false);
+                provider.setColumnEnabled(source.getPos(), source == target);
+            }
+            drain(provider);
+            for (var source : geometry.values()) {
+                assertEquals(net.minecraft.world.chunk.light.LightStorage.Status.LIGHT_AND_DATA,
+                        ((ChunkLightProvider<?, ?>)provider.get(LightType.BLOCK)).getStatus(ChunkSectionPos.from(source.getPos(), 6).asLong()));
+                for (int section = provider.getBottomY(); section < provider.getTopY(); section++) {
+                    var pos = ChunkSectionPos.from(source.getPos(), section);
+                    var saved = source == target ? closed.get(LightType.BLOCK).getLightSection(pos)
+                            : obsolete.get(source.getPos().toLong()).get(section);
+                    provider.enqueueSectionData(LightType.BLOCK, pos, saved == null ? new ChunkNibbleArray() : saved.copy());
+                }
+            }
+            assertFalse(provider.isLightingEnabled(ChunkSectionPos.from(emitter)), "the initialized donor has not activated its real enclosed source");
+            assertEquals(14, provider.get(LightType.BLOCK).getLightSection(ChunkSectionPos.from(cage[0])).get(3, 7, 1),
+                    "the queued donor still contains the obsolete open-cage field inside a now-solid wall");
+            assertEquals(0, provider.get(LightType.BLOCK).getLightLevel(cage[0]), "the obsolete donor array has not been installed yet");
+            return provider;
+        };
+        java.util.function.Consumer<Boolean> exercise = freshProjection -> {
+            var restored = restoreQueuedNeighbors.get();
+            if (freshProjection) snapshot.projectTo(restored, context, target);
+            else GenerationLightRestore.reconcileEdgesOnLightThread(restored, target);
+            drain(restored);
+            assertAll(freshProjection ? "fresh projection beside obsolete neighbor light" : "saved restoration beside obsolete neighbor light",
+                    () -> assertArrayEquals(expected, blockLightValues(restored, target), "obsolete incoming light must not reseed the complete correct dark target"),
+                    () -> assertEquals(15, restored.get(LightType.BLOCK).getLightLevel(emitter), "the real enclosed source remains active"),
+                    () -> { for (BlockPos wall : cage) assertEquals(0, restored.get(LightType.BLOCK).getLightLevel(wall), "the closed source wall must lose obsolete light at " + wall); },
+                    () -> geometry.forEach((key, source) -> assertArrayEquals(unchanged.get(key), blockStates(source), "reconciliation changed geometry in " + source.getPos())));
+        };
+        assertAll("both native entry paths reconcile the same queued obsolete neighbor fields",
+                () -> exercise.accept(false), () -> exercise.accept(true));
+    }
+
     @Test void newlyProjectedBlockEmissionReachesAnAlreadyLitNeighbor() {
         var generator = DimensionGenerationProfileTest.generator("nether");
         var biomes = new SimpleRegistry<Biome>(RegistryKeys.BIOME, Lifecycle.stable());
@@ -256,6 +346,11 @@ class CanonicalLightingTest {
         assertFalse(sky.isEmpty(), "the complete canonical band still has defined zero SKY values");
         assertTrue(sky.values().stream().allMatch(ChunkNibbleArray::isArrayUninitialized), "absent native SKY never acquires backing byte arrays");
         ProtoChunk target = chunk(biomes, 0, 0, -2032, 4064);
+        // Production projects actual geometry before light. A blank target would
+        // deliberately ask reconciliation to preserve a source that does not exist.
+        for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++)
+            target.setBlockState(new BlockPos(x, 0, z), Blocks.STONE.getDefaultState(), false);
+        target.setBlockState(new BlockPos(8, 8, 8), Blocks.GLOWSTONE.getDefaultState(), false);
         class CountingLighting extends LightingProvider {
             int skyTasks, compactBlockTasks;
             CountingLighting() { super(new View(target), true, false); }

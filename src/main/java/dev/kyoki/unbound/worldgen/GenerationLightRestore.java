@@ -7,12 +7,12 @@ import net.minecraft.util.math.ChunkSectionPos;
 import net.minecraft.util.math.Direction;
 import net.minecraft.world.LightType;
 import net.minecraft.world.chunk.Chunk;
-import net.minecraft.world.chunk.ChunkNibbleArray;
+import net.minecraft.world.chunk.WrapperProtoChunk;
 import net.minecraft.world.chunk.light.LightingProvider;
 import net.minecraft.world.chunk.light.ChunkLightProvider;
 import net.minecraft.world.chunk.light.LightStorage;
 
-/** Reconcile restored boundaries using actual native neighbor light and the currently installed geometry. */
+/** Revalidate imported light through the native solver and the currently installed geometry. */
 public final class GenerationLightRestore {
     private static final ThreadLocal<Boolean> LOADING = ThreadLocal.withInitial(() -> false);
     private static final ThreadLocal<Runnable> EDGE_TASK = new ThreadLocal<>();
@@ -43,7 +43,7 @@ public final class GenerationLightRestore {
         enqueuePreUpdate(lighting, bounds.chunk(), bounds.bottom() * 16, work);
     }
 
-    /** A correct fresh interior can stop source propagation before a stale neighbor's boundary. */
+    /** Fresh imports also revalidate adjoining light against real initialized geometry. */
     public static void reconcileProjectedBlockLight(LightingProvider lighting, Chunk target) {
         var bounds = new Bounds(target.getPos(), target.getBottomSectionCoord(), target.getTopSectionCoord());
         enqueuePreUpdate(lighting, bounds.chunk(), target.getBottomY(),
@@ -79,40 +79,55 @@ public final class GenerationLightRestore {
         var sky = restoreSky && lighting.get(LightType.SKY) instanceof ChunkLightProvider<?, ?> provider ? provider : null;
         var chunk = bounds.chunk();
         if (blockEngine != null) {
-            // LIGHT, including cached LIGHT, waits for the 3x3 INITIALIZE_LIGHT
-            // neighborhood. Enable its real sources before any boundary decreases;
-            // fresh initialized columns otherwise still report zero emission.
-            // Halo-only storage has no owner to retire an enabled column, so skip it.
-            for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++)
-                for (int section = bounds.bottom(); section < bounds.top(); section++)
-                    if (blockEngine.getStatus(ChunkSectionPos.asLong(chunk.x + dx, section, chunk.z + dz)) == LightStorage.Status.LIGHT_AND_DATA) {
-                        blockEngine.propagateLight(new net.minecraft.util.math.ChunkPos(chunk.x + dx, chunk.z + dz));
-                        break;
-                    }
+            // Checking only an imported boundary can reseed obsolete neighboring
+            // gradients. Queue all positive real data before native decreases and
+            // increases run together. A 16-block halo covers BLOCK's 14-block reach.
+            // Excluded-Y light halos remain authoritative; never check them as AIR.
+            var at = new BlockPos.Mutable();
+            for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) {
+                var column = new net.minecraft.util.math.ChunkPos(chunk.x + dx, chunk.z + dz);
+                boolean ready = false;
+                for (int section = bounds.bottom(); section < bounds.top(); section++) {
+                    var sectionPos = ChunkSectionPos.from(column, section);
+                    if (blockEngine.getStatus(sectionPos.asLong()) != LightStorage.Status.LIGHT_AND_DATA) continue;
+                    ready = true;
+                    var data = block.getLightSection(sectionPos);
+                    if (data == null || data.isUninitialized()) continue;
+                    for (int y = 0; y < 16; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++)
+                        if (data.get(x, y, z) > 0)
+                            block.checkBlock(at.set(column.getStartX() + x, section * 16 + y, column.getStartZ() + z));
+                }
+                if (ready) {
+                    // Halo-only storage has no owner to retire an enabled column.
+                    blockEngine.setColumnEnabled(column, true);
+                    var geometry = blockEngine.getChunk(column.x, column.z);
+                    // Read-only wrappers expose wrapped blocks but enumerate empty
+                    // wrapper sections. Enumerate the real FULL chunk instead.
+                    if (geometry instanceof WrapperProtoChunk wrapper) geometry = wrapper.getWrappedChunk();
+                    if (geometry != null) geometry.forEachLightSource((position, state) -> {
+                        int section = ChunkSectionPos.getSectionCoord(position.getY());
+                        if (section >= bounds.bottom() && section < bounds.top()
+                                && blockEngine.getStatus(ChunkSectionPos.fromBlockPos(position.asLong())) == LightStorage.Status.LIGHT_AND_DATA)
+                            block.checkBlock(position);
+                    });
+                }
+            }
         }
+        if (sky == null) return 0;
         var position = new BlockPos.Mutable();
         var source = new BlockPos.Mutable();
         int skyEdges = 0;
         for (int section = bounds.bottom(); section < bounds.top(); section++) {
-            ChunkNibbleArray current = block.getLightSection(ChunkSectionPos.from(chunk, section));
             boolean skyReady = sky != null && sky.getStatus(ChunkSectionPos.from(chunk, section).asLong()) != LightStorage.Status.EMPTY;
             for (Direction face : FACES) {
-                var neighborSection = ChunkSectionPos.from(chunk.x + face.getOffsetX(), section, chunk.z + face.getOffsetZ());
-                ChunkNibbleArray neighbor = block.getLightSection(neighborSection);
                 boolean skyNeighbor = skyReady && sky.getStatus(ChunkSectionPos.asLong(chunk.x + face.getOffsetX(), section, chunk.z + face.getOffsetZ())) != LightStorage.Status.EMPTY;
-                if (current == null && neighbor == null && !skyNeighbor) continue;
+                if (!skyNeighbor) continue;
                 for (int y = 0; y < 16; y++) for (int along = 0; along < 16; along++) {
                     int x = face == Direction.WEST ? 0 : face == Direction.EAST ? 15 : along;
                     int z = face == Direction.NORTH ? 0 : face == Direction.SOUTH ? 15 : along;
-                    int nx = face == Direction.WEST ? 15 : face == Direction.EAST ? 0 : along;
-                    int nz = face == Direction.NORTH ? 15 : face == Direction.SOUTH ? 0 : along;
-                    int own = current == null ? 0 : current.get(x, y, z);
-                    int incoming = neighbor == null ? 0 : neighbor.get(nx, y, nz);
                     position.set(chunk.getStartX() + x, section * 16 + y, chunk.getStartZ() + z);
-                    if (own > 0 || incoming > 1) block.checkBlock(position);
-                    if (!skyNeighbor) continue;
                     source.set(position.getX() + face.getOffsetX(), position.getY(), position.getZ() + face.getOffsetZ());
-                    incoming = sky.getLightLevel(source);
+                    int incoming = sky.getLightLevel(source);
                     if (incoming <= sky.getLightLevel(position) + 1) continue;
                     // Native SKY.checkBlock also rebuilds the column's direct-sky sources from its heightmap,
                     // which cannot see an excluded slab roof. Queue only the native directional increase instead.

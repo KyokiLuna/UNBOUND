@@ -88,7 +88,8 @@ public final class ReviewClient implements ClientModInitializer {
             // preventing the integrated server from completing its fresh setup.
             client.options.pauseOnLostFocus = false;
             client.options.getViewDistance().setValue(2);
-            client.options.getSimulationDistance().setValue(2);
+            // GameOptions validates simulation distance in [5, 32]; 2 resets to 12.
+            client.options.getSimulationDistance().setValue(5);
             client.createIntegratedServerLoader().createAndStart(FOLDER,
                     new LevelInfo(NAME, GameMode.SURVIVAL, false, Difficulty.NORMAL, true, new GameRules(), DataConfiguration.SAFE_MODE),
                     new GeneratorOptions(0x554E424F554E44L, true, false), WorldPresets::createDemoOptions);

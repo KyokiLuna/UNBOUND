@@ -110,6 +110,6 @@ tasks.matching { it.name == 'runReviewClient' }.configureEach {
         def dir = file(reviewRunDir)
         dir.mkdirs()
         def options = new File(dir, 'options.txt')
-        if (!options.exists()) options.text = 'renderDistance:2\nsimulationDistance:2\nguiScale:2\nfullscreen:false\npauseOnLostFocus:true\nonboardAccessibility:false\n'
+        if (!options.exists()) options.text = 'renderDistance:2\nsimulationDistance:5\nguiScale:2\nfullscreen:false\npauseOnLostFocus:true\nonboardAccessibility:false\n'
     }
 }

@@ -37,7 +37,7 @@ Phase 3 human acceptance remains recorded in `acceptance/phase3.md` (Kyoki, 2026
 | P5.5 | Native void controls, real 15-second recall and mid-fall unstick pass; native gateway and two-JVM passenger transit pass, including two rollback boundaries |
 | P5.6 | Full Nether/End 1,000-pair and occupied 32x32 baselines, two-JVM persistence, native template geometry, all six preset defaults, full-height D2 terrain/bedrock/End-void cases, and exact symbolic FULL chunk/entity comparison at 2^(10^100) pass |
 | P5.7 | Native furnace boundary oracle, unchanged reload/two-tick tolerance and 768-crop native distribution oracle pass |
-| P5.H | PENDING. Fresh survival client is alive; its initial flush-save is pending. Actual game directory is `home/kyoki/Downloads/unbound/build/review-client-phase5-ed2b94b-20261031T193311Z/`; wait for rendered/paused READY |
+| P5.H | PENDING. Fresh isolated survival client is preparing in `build/review-client-phase5-20261031T194037Z/` at render2/simulation5; wait for rendered/paused READY |
 
 - Proofs: `build/gates/phase5/{activation-green-nether-probe-executed.xml,native-gateway-crop-settled-probe-executed.xml}`; restart archives `build/gates/gametest-{v4gudsay,3w0pbg3t}/`; earlier failures retained.
 - Nether/End feature windows preserve native height 256 above their 128-block noise shapes; focused projection/profile and private 42-chunk halo tests pass. Live frame bounds are unchanged.

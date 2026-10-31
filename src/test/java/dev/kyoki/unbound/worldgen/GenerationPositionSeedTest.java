@@ -9,6 +9,37 @@ import dev.kyoki.unbound.spatial.SimulationOrigin;
 import org.junit.jupiter.api.Test;
 
 class GenerationPositionSeedTest {
+    @Test void nestedRawAndExceptionalScopesRestoreOnlyTheirCapturedOwner() throws Exception {
+        var sampling = new WorldgenSampling(71);
+        var outer = sampling.logical.context(new FrameState(SimulationOrigin.zero(WorldgenSampling.SPACE), ExactInteger.ZERO));
+        var inner = sampling.logical.context(outer.frame().movedPages(1));
+        assertNull(GenerationContext.current());
+        outer.call(() -> {
+            assertSame(outer, GenerationContext.current());
+            assertThrows(IllegalStateException.class, () -> GenerationContext.raw(() -> {
+                assertNull(GenerationContext.current());
+                inner.run(() -> assertSame(inner, GenerationContext.current()));
+                assertNull(GenerationContext.current());
+                throw new IllegalStateException("raw scope failure");
+            }));
+            assertSame(outer, GenerationContext.current());
+            return null;
+        });
+        assertNull(GenerationContext.current(), "idle worker retains no generation owner");
+        var worker = java.util.concurrent.Executors.newSingleThreadExecutor();
+        try {
+            worker.submit(() -> {
+                assertNull(GenerationContext.current());
+                assertThrows(IllegalStateException.class, () -> inner.call(() -> {
+                    assertSame(inner, GenerationContext.current());
+                    throw new IllegalStateException("worker scope failure");
+                }));
+                assertNull(GenerationContext.current());
+            }).get();
+            worker.submit(() -> assertNull(GenerationContext.current(), "reused worker has no previous owner")).get();
+        } finally { worker.shutdownNow(); }
+    }
+
     @Test void pageOffsetUsesTheSameLogicalPositionSeedsAndCanonicalFeatureStreams() {
         var sampling = new WorldgenSampling(71);
         var huge = ExactInteger.parse("2^(10^100)");

@@ -33,7 +33,7 @@ public final class GenerationWrites {
         GenerationWrites previous = CURRENT.get();
         CURRENT.set(this);
         try { return action.get(); }
-        finally { if (previous == null) CURRENT.remove(); else CURRENT.set(previous); }
+        finally { CURRENT.set(previous); }
     }
 
     /** Called by the thin five-argument ChunkSection.setBlockState hook used by native ores and ordinary placement. */

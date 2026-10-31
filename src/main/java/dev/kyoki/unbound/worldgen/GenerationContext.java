@@ -79,7 +79,7 @@ public final class GenerationContext {
         GenerationContext previous = CURRENT.get();
         CURRENT.set(this);
         try { return action.get(); }
-        finally { if (previous == null) CURRENT.remove(); else CURRENT.set(previous); }
+        finally { CURRENT.set(previous); }
     }
 
     public void run(Runnable action) { call(() -> { action.run(); return null; }); }
@@ -88,8 +88,10 @@ public final class GenerationContext {
     /** Tile samplers are ordinary vanilla samplers: their bounded chart positions must not be remapped twice. */
     public static <T> T raw(Supplier<T> action) {
         GenerationContext previous = CURRENT.get();
-        CURRENT.remove();
+        // Native sampler hooks query this on every noise call. Keep the worker's
+        // empty slot instead of removing/reinserting it for every density leaf.
+        CURRENT.set(null);
         try { return action.get(); }
-        finally { if (previous != null) CURRENT.set(previous); }
+        finally { CURRENT.set(previous); }
     }
 }

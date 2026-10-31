@@ -347,6 +347,8 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
     }
 
     private FeatureIsolation isolation(GenerationContext context) {
+        if (context.samplingIdentity() != samplingIdentity)
+            throw new IllegalArgumentException("Feature context belongs to an earlier sampling lifetime");
         Features result = features;
         if (result != null && result.frame().equals(context.frame())) return result.isolation();
         synchronized (this) {

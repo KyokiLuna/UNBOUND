@@ -79,7 +79,7 @@ class GenerationSourceRepositoryTest {
         assertTrue(repository.matches(zero), "a previous in-flight consumer keeps its captured source owner");
     }
 
-    @Test void sameSeedSamplingResetDropsNativeSamplerAndCompletedScopes() {
+    @Test void sameSeedSamplingResetDropsNativeSamplerAndCompletedScopes() throws Exception {
         var generator = DimensionGenerationProfileTest.generator("overworld");
         var frame = FrameState.zero(new SpaceId("unbound:overworld"));
         var oldContext = generator.context(frame);
@@ -95,6 +95,17 @@ class GenerationSourceRepositoryTest {
         assertFalse(original.matches(fresh));
         assertNotSame(noise, generator.noise(fresh));
         assertNotSame(tile, generator.tile(generator.worldSeed()));
+        // Exercise the real frame-only fast path without binding a server world: the
+        // cached payload is deliberately irrelevant because a stale scope must reject
+        // before it can return any payload, including an unavailable one.
+        var features = Class.forName(LogicalChunkGenerator.class.getName() + "$Features");
+        var constructor = features.getDeclaredConstructor(FrameState.class, FeatureIsolation.class);
+        constructor.setAccessible(true);
+        var cached = LogicalChunkGenerator.class.getDeclaredField("features"); cached.setAccessible(true);
+        cached.set(generator, constructor.newInstance(frame, null));
+        var isolation = LogicalChunkGenerator.class.getDeclaredMethod("isolation", GenerationContext.class); isolation.setAccessible(true);
+        var failure = assertThrows(java.lang.reflect.InvocationTargetException.class, () -> isolation.invoke(generator, oldContext));
+        assertInstanceOf(IllegalArgumentException.class, failure.getCause());
     }
 
     private static Map<Long, GenerationChunkSnapshot> terrain() {

@@ -92,7 +92,8 @@ public final class FeatureIsolation {
         Map<Long, Contribution> results = new HashMap<>();
         for (var entry : region.chunks.entrySet()) {
             ProtoChunk after = entry.getValue();
-            ProtoChunk before = source.snapshot(after.getPos().x, after.getPos().z).instantiate();
+            Contribution.Before before = region.before.get(entry.getKey());
+            if (before == null) throw new IllegalStateException("A feature chunk has no initial metadata");
             Contribution changes = Contribution.between(before, after, region.writes.intents(entry.getKey()));
             if (!changes.empty()) results.put(entry.getKey(), changes);
         }
@@ -374,39 +375,57 @@ public final class FeatureIsolation {
         }
 
         static Contribution between(ProtoChunk before, ProtoChunk after, Map<BlockPos, BlockState> intent) {
+            return between(Before.capture(before), after, intent);
+        }
+
+        /** Native writes already carry the final ordered intent, including explicit same-state clears. */
+        static Contribution between(Before before, ProtoChunk after, Map<BlockPos, BlockState> intent) {
             List<Change> blocks = new ArrayList<>();
-            BlockPos.Mutable p = new BlockPos.Mutable();
-            for (int section = 0; section < before.getSectionArray().length; section++) {
-                var a = before.getSectionArray()[section]; var b = after.getSectionArray()[section];
-                if (a.isEmpty() && b.isEmpty()) continue;
-                int bottom = before.getBottomY() + section * 16;
-                for (int y = 0; y < 16; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
-                    BlockState old = a.getBlockState(x, y, z), value = b.getBlockState(x, y, z);
-                    if (old != value) {
-                        p.set(before.getPos().getStartX() + x, bottom + y, before.getPos().getStartZ() + z);
-                        if (intent.get(p) != value) throw new IllegalStateException("Unrecorded configured-feature mutation at " + p);
-                    }
-                }
-            }
             intent.forEach((pos, state) -> blocks.add(new Change(pos, state)));
             Map<BlockPos, NbtCompound> changed = new HashMap<>(); List<BlockPos> removed = new ArrayList<>();
             for (BlockPos pos : after.getBlockEntityPositions()) {
-                NbtCompound value = after.getPackedBlockEntityNbt(pos), old = before.getPackedBlockEntityNbt(pos);
+                NbtCompound value = after.getPackedBlockEntityNbt(pos), old = before.blockEntities.get(pos);
                 if (value == null) throw new IllegalStateException("Generated block entity is not serializable at " + pos);
                 if (!value.equals(old)) changed.put(pos.toImmutable(), value.copy());
             }
-            for (BlockPos pos : before.getBlockEntityPositions()) if (!after.getBlockEntityPositions().contains(pos)) removed.add(pos.toImmutable());
-            List<NbtCompound> entities = additions(before.getEntities(), after.getEntities());
-            List<Tick<Block>> blockTicks = additions(ticks(before, true), ticks(after, true));
-            List<Tick<Fluid>> fluidTicks = additions(ticks(before, false), ticks(after, false));
+            for (BlockPos pos : before.blockEntities.keySet()) if (!after.getBlockEntityPositions().contains(pos)) removed.add(pos.toImmutable());
+            List<NbtCompound> entities = additions(before.entities, after.getEntities()).stream().map(NbtCompound::copy).toList();
+            List<Tick<Block>> blockTicks = additions(before.blockTicks, ticks(after, true));
+            List<Tick<Fluid>> fluidTicks = additions(before.fluidTicks, ticks(after, false));
             List<Post> post = new ArrayList<>();
             for (int i = 0; i < after.getPostProcessingLists().length; i++) {
-                var a = before.getPostProcessingLists()[i]; var b = after.getPostProcessingLists()[i];
+                var a = before.post[i]; var b = after.getPostProcessingLists()[i];
                 List<Short> old = new ArrayList<>(); if (a != null) for (short v : a) old.add(v);
                 if (b != null) for (short v : b) if (!old.remove(Short.valueOf(v))) post.add(new Post(i, v));
                 if (!old.isEmpty()) throw new IllegalStateException("Feature removed a pre-existing post-processing update");
             }
             return new Contribution(List.copyOf(blocks), Map.copyOf(changed), List.copyOf(removed), entities, blockTicks, fluidTicks, List.copyOf(post));
+        }
+
+        /** Metadata only: owner comparisons never clone or scan source terrain a second time. */
+        static final class Before {
+            private final Map<BlockPos, NbtCompound> blockEntities = new LinkedHashMap<>();
+            private final List<NbtCompound> entities;
+            private final List<Tick<Block>> blockTicks;
+            private final List<Tick<Fluid>> fluidTicks;
+            private final short[][] post;
+
+            private Before(ProtoChunk chunk) {
+                for (BlockPos pos : chunk.getBlockEntityPositions()) {
+                    var nbt = chunk.getPackedBlockEntityNbt(pos);
+                    if (nbt == null) throw new IllegalStateException("Source block entity is not serializable at " + pos);
+                    blockEntities.put(pos.toImmutable(), nbt.copy());
+                }
+                entities = chunk.getEntities().stream().map(NbtCompound::copy).toList();
+                blockTicks = ticks(chunk, true); fluidTicks = ticks(chunk, false);
+                post = new short[chunk.getPostProcessingLists().length][];
+                for (int i = 0; i < post.length; i++) {
+                    var list = chunk.getPostProcessingLists()[i];
+                    if (list != null) post[i] = list.toShortArray();
+                }
+            }
+
+            static Before capture(ProtoChunk chunk) { return new Before(chunk); }
         }
 
         @SuppressWarnings("unchecked")
@@ -447,6 +466,7 @@ public final class FeatureIsolation {
     private final class IsolatedRegion extends ChunkRegion {
         private final int centerX, centerZ;
         private final Map<Long, ProtoChunk> chunks = new HashMap<>();
+        private final Map<Long, Contribution.Before> before = new HashMap<>();
         private final Map<Long, ProtoChunk> structures = new HashMap<>();
         private final GenerationWrites writes = new GenerationWrites();
         IsolatedRegion(int x, int z) {
@@ -462,6 +482,7 @@ public final class FeatureIsolation {
                 ProtoChunk chunk = source.snapshot(x, z).instantiate();
                 ProtoChunk header = structures.get(ChunkPos.toLong(x, z));
                 if (header != null) chunk.setStructureStarts(header.getStructureStarts());
+                before.put(ChunkPos.toLong(x, z), Contribution.Before.capture(chunk));
                 writes.register(chunk);
                 return chunk;
             });

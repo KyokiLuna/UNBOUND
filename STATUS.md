@@ -21,10 +21,10 @@ Phase 3 human acceptance remains recorded in `acceptance/phase3.md` (Kyoki, 2026
 
 `GATE 5: FAIL (9 pass, 6 fail, 0 todo) | human gate: PENDING`
 
-- Command: `python3 scripts/gate.py 5`, Java17; frozen HEAD `5ff9454`. Invocation `build/gates/phase5/run-xlf1x69y/`; source/build/unit artifacts and empty source drift retained in `frozen-d2zh7bb7/`.
-- All8meta checks and415actual units pass (92XML,0failed/skipped); exactly4writer cases pass. Verification JVM exits137 without XML, so no completed verify lifetime is claimed.
-- Saved native failure book proves a new `nether FULL frame pair 474: generated NBT differs in [sections]`. Ordinal474 is executionindex70 (71stentry), A(1028,1019)/B(-7164,9211); exactly94BLOCK nibbles differ, allB>A,maxdelta6. Blocks/biomes/SKY/otherNBT match; `frozen-d2zh7bb7/pair474-analysis/`.
-- Originalpair200 now passes its exact68entry replay (`single-sw13nn0x/`,653.585s). The later474failure requires another repair; neither the focused pass nor a missing finalXML establishes full-volume success.
+- Command: `python3 scripts/gate.py 5`, Java17; frozen HEAD `c7a6b14`. Invocation `build/gates/phase5/run-n5mblb5i/`; source/build/unit artifacts and empty source drift retained in `frozen-rjumcx87/`.
+- All8meta checks and416actual units pass (92XML,0failed/skipped); exactly4writer cases pass. After the saved native baseline failure was confirmed, its JVM was deliberately stopped withSIGTERM; no final verifyXML or completed verify lifetime is claimed.
+- Saved native failure book proves a new `nether FULL frame pair 474: generated NBT differs in [sections]`. Ordinal474 is executionindex70 (71stentry), A(1028,1019)/B(-7164,9211); exactly94BLOCK nibbles differ, allB>A,maxdelta6. Blocks/biomes/SKY/otherNBT match; `frozen-rjumcx87/pair474-analysis/`; all94coordinates/values exactly match the earlier failure.
+- Originalpair200 now passes its exact68entry replay (`single-sw13nn0x/`,653.585s). The71entry replay also passes but the complete gate still reproduces474; narrow replay success does not establish full-volume success.
 - Earlier lease-handoff diagnosis was corrected from native failure books. Completion-owned leases retain independent red/green evidence; later fixture admission alone never proves a lease defect.
 
 ## Phase 5 progress (targeted evidence; full gate failed as recorded above)
@@ -110,4 +110,4 @@ All rows refer to `build/gates/phase4/run-ceq_2hc6/` (frozen source `b668720`); 
 
 ## Next action
 
-The new queued-target regression and original71entry integration replay are green. Run the complete Phase5 gate on the BLOCK-import ordering repair with original1000sample/32x32 counts. Bulk A/B uses512blocks under D17 (32sections, not254); production/full-height and persistence worlds retain4064blocks. Then launch the fresh review client and stop for Kyoki; do not start Phase6. Seamless transitions remain Phase6; multiplayer remains Phase7.
+Repair real initialized-neighbor source authority and fresh-column outward propagation using focused native regressions. The import-ordering/71prefix pass was insufficient in the complete gate. Keep original1000sample/32x32 counts for final verification. Bulk A/B uses512blocks under D17 (32sections, not254); production/full-height and persistence worlds retain4064blocks. Then launch the fresh review client and stop for Kyoki; do not start Phase6. Seamless transitions remain Phase6; multiplayer remains Phase7.

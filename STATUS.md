@@ -13,7 +13,7 @@ Phase 3 human acceptance remains recorded in `acceptance/phase3.md` (Kyoki, 2026
 | 3 Frame & rebase engine | recorded **PASS** (16 pass, 0 fail, 0 todo) | **ACCEPTED** (Kyoki) | `acceptance/phase3.md`; coverage/provenance limits below |
 | 4 Worldgen over logical coords | **PASS** (16 pass, 0 fail, 0 todo) | n/a | `gates/results/phase4.json`, `build/gates/phase4/run-ceq_2hc6/` |
 | 5 Gameplay systems | historical **PASS**; new repairs/P5.8 pending | **ACCEPTED** (Kyoki, 2026-10-31) | `gates/results/phase5.json`, `build/gates/phase5/run-823qk5qw/` |
-| 6 Seamless client | not started | pending | — |
+| 6 Seamless client | paging prerequisites in progress | pending | focused evidence below; no live/no-unload claim |
 | 7 Multiplayer | not started | pending | — |
 | 8 Soak & release | not started | pending | — |
 
@@ -33,7 +33,7 @@ Phase 3 human acceptance remains recorded in `acceptance/phase3.md` (Kyoki, 2026
 | P5.1 | Actual command/player passes signed logical travel through 10^100; injected post-commit travel recovery passes |
 | P5.2 | Exact PacketByteBuf round trips pass; real HUD consumer and hold-U client entrypoint implemented |
 | P5.3 | Both JVM lifetimes pass: exact login, native bed respawn, home/spawn, held lodestone compass and map persistence; native player membership checked throughout parking |
-| P5.4 | Prior travel tests bypass ignition. Kyoki reports portals cannot be lit; actual survival ignition regression/fix in progress |
+| P5.4 | Actual survival flint-and-steel/fire-charge matrix passes: both axes, unsupported/invalid frames, far XZ/deep Y and native/End controls; normally lit outbound/return travel passes |
 | P5.5 | Native void controls, real 15-second recall and mid-fall unstick pass; native gateway and two-JVM passenger transit pass, including two rollback boundaries |
 | P5.6 | Full Nether/End 1,000-pair and occupied 32x32 baselines, two-JVM persistence, native template geometry, all six preset defaults, full-height D2 terrain/bedrock/End-void cases, and exact symbolic FULL chunk/entity comparison at 2^(10^100) pass |
 | P5.7 | Native furnace boundary oracle, unchanged reload/two-tick tolerance and 768-crop native distribution oracle pass |
@@ -92,4 +92,13 @@ All rows refer to `build/gates/phase4/run-ceq_2hc6/` (frozen source `b668720`); 
 
 ## Current implementation goal
 
-Fix Phase 5 portal ignition and achieve actual vanilla generation parity, then complete Phase 6 and stop at its human review with a fresh client ready. Approved paging: 1536-block native window [-768,768), 256-block pages/shifts, trigger128, prefetch64/velocity lookahead; preserve logical2048-sector address units. Canonical section ownership replaces D19 for new worlds; existing saves remain untouched. Working slices: real ignition, shared generation results, exact frame page offsets. No active review client is claimed. Preserve four original dirty files (fingerprints in `build/gates/phase6/user-changes-before.json`).
+Fix Phase 5 ignition and actual vanilla generation parity, then finish Phase 6 machine checks with a fresh paused review client. Stop before Phase 7; Phase 6 human acceptance stays pending.
+
+- Approved paging:1536 blocks[-768,768), pages/shifts256, trigger128, prefetch64/velocity lookahead. Logical2048-sector units remain. Canonical ownership replaces D19 only when native integration passes; existing saves remain untouched.
+- `canonical-native-green/executed.xml`:10 actual native cases pass, including complete ignition, normally lit travel, original three-entry Nether cached-light replay/all9neighbors, copied-datafix login, POI lifecycle, pending piston events and canonical overlap/page clocks. Filtered completions excluded; logs and compiled inputs retained.
+- Reuse/parallel stages, compact independent palettes, recorded feature writes, completed light/population reuse and exact seed-header reuse are implemented. JFR identified repeated seed hashing and thread-local churn; focused identities pass, actual vanilla parity remains unmeasured.
+- Cap audit: native player-file/POI/event/map hooks repaired. Map landmark ownership has5focused passing cases; historical landmark maps lacking trusted logical metadata stay viewable but frozen. Live raids, client prediction and runtime AI/container state remain Phase6 work.
+- Canonical1536 native overlap and per-page simulation pass in the opt-in first format. Format2 now integrates immutable section bodies, roof summaries, column headers and structure catalogs under one published root; no production activation or general D19 closure claim yet.
+- `cow-boundary-biome-focused/unit-xml/`:42tests,0failures/errors/skips; includes format2 COW/body/catalog recovery, native SKY summaries, cached proofs, scope cleanup and container contexts. Native version2 overlap/page clocks pass in `cow-native-and-parity-diagnostic/native-executed.xml`; its read-only container smoke timed out behind the fixture lock, now removed. Distant-roof/restart light proofs still pending.
+- `pages-biomes-focused/`:64tests pass; main/GameTest/review compile. Vanilla parity runner:18Python tests pass; actual JVM/client parity pending. Current fresh production defaults remain legacy4064 until canonical ownership/light boundaries pass.
+- Four original user-dirty files remain byte-for-byte intact (fingerprints `phase6/user-changes-before.json`). No active review client is claimed. No expensive completed gate rerun until relevant changes settle.

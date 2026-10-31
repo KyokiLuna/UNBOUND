@@ -161,12 +161,76 @@ public final class GenerationAtlas {
     private record TileOffset(int x, int z) { }
     private record Axis(int tile, int sample, double weight) { }
 
+    @FunctionalInterface
+    public interface Noise3D {
+        double sample(int x, int y, int z);
+    }
+
     public final class Context {
         private final GenerationAddress address;
+        private final long centerSeed;
         private final ConcurrentHashMap<TileOffset, Long> seeds = new ConcurrentHashMap<>();
 
-        private Context(GenerationAddress address) { this.address = address; }
+        private Context(GenerationAddress address) {
+            this.address = address;
+            this.centerSeed = tileSeed(address.tileX(), address.tileZ());
+        }
         public GenerationAddress address() { return address; }
+
+        /** Same ordered weighted sum as samples(), with primitive contributors and no per-sample containers. */
+        public double blend(int deltaX, int y, int deltaZ, Noise3D sampler) {
+            int totalX = Math.addExact(address.localX(), deltaX), totalZ = Math.addExact(address.localZ(), deltaZ);
+            int tx = Math.floorDiv(totalX, TILE_BLOCKS), tz = Math.floorDiv(totalZ, TILE_BLOCKS);
+            int lx = Math.floorMod(totalX, TILE_BLOCKS), lz = Math.floorMod(totalZ, TILE_BLOCKS);
+            if (lx >= BLEND_HALF_WIDTH && lx <= TILE_BLOCKS - BLEND_HALF_WIDTH
+                    && lz >= BLEND_HALF_WIDTH && lz <= TILE_BLOCKS - BLEND_HALF_WIDTH) {
+                long seed = seed(tx, tz);
+                return 0.0 + 1.0 * sampler.sample(Math.addExact(lx, Sample.translation(seed)), y,
+                        Math.addExact(lz, Sample.translation(seed >>> Sample.TRANSLATION_BITS)));
+            }
+            int xCount = 1, xTile0 = tx, xSample0 = lx, xTile1 = tx, xSample1 = lx;
+            double xWeight0 = 1, xWeight1 = 0;
+            if (lx < BLEND_HALF_WIDTH) {
+                double weight = smooth((lx + BLEND_HALF_WIDTH) / (2.0 * BLEND_HALF_WIDTH));
+                xCount = 2; xTile0 = tx - 1; xSample0 = lx + TILE_BLOCKS;
+                xWeight0 = 1 - weight; xWeight1 = weight;
+            } else if (lx > TILE_BLOCKS - BLEND_HALF_WIDTH) {
+                double weight = smooth((lx - TILE_BLOCKS + BLEND_HALF_WIDTH) / (2.0 * BLEND_HALF_WIDTH));
+                xCount = 2; xTile1 = tx + 1; xSample1 = lx - TILE_BLOCKS;
+                xWeight0 = 1 - weight; xWeight1 = weight;
+            }
+            int zCount = 1, zTile0 = tz, zSample0 = lz, zTile1 = tz, zSample1 = lz;
+            double zWeight0 = 1, zWeight1 = 0;
+            if (lz < BLEND_HALF_WIDTH) {
+                double weight = smooth((lz + BLEND_HALF_WIDTH) / (2.0 * BLEND_HALF_WIDTH));
+                zCount = 2; zTile0 = tz - 1; zSample0 = lz + TILE_BLOCKS;
+                zWeight0 = 1 - weight; zWeight1 = weight;
+            } else if (lz > TILE_BLOCKS - BLEND_HALF_WIDTH) {
+                double weight = smooth((lz - TILE_BLOCKS + BLEND_HALF_WIDTH) / (2.0 * BLEND_HALF_WIDTH));
+                zCount = 2; zTile1 = tz + 1; zSample1 = lz - TILE_BLOCKS;
+                zWeight0 = 1 - weight; zWeight1 = weight;
+            }
+            double result = 0;
+            for (int xi = 0; xi < xCount; xi++) {
+                int tileX = xi == 0 ? xTile0 : xTile1, sampleX = xi == 0 ? xSample0 : xSample1;
+                double weightX = xi == 0 ? xWeight0 : xWeight1;
+                for (int zi = 0; zi < zCount; zi++) {
+                    int tileZ = zi == 0 ? zTile0 : zTile1, sampleZ = zi == 0 ? zSample0 : zSample1;
+                    double weightZ = zi == 0 ? zWeight0 : zWeight1;
+                    long seed = seed(tileX, tileZ);
+                    double value = sampler.sample(Math.addExact(sampleX, Sample.translation(seed)), y,
+                            Math.addExact(sampleZ, Sample.translation(seed >>> Sample.TRANSLATION_BITS)));
+                    result += weightX * weightZ * value;
+                }
+            }
+            return result;
+        }
+
+        private long seed(int tileX, int tileZ) {
+            if (tileX == 0 && tileZ == 0) return centerSeed;
+            return seeds.computeIfAbsent(new TileOffset(tileX, tileZ), p -> tileSeed(
+                    address.tileX().add(ExactInteger.of(p.x())), address.tileZ().add(ExactInteger.of(p.z()))));
+        }
 
         /** Offsets are relative to this context's captured block address. After a tile is cached this path performs no ExactInteger work. */
         public List<Sample> samples(int deltaX, int deltaZ) {

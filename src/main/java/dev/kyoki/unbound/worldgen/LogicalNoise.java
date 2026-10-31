@@ -63,18 +63,18 @@ final class LogicalNoise {
         return active != null && active.generator() == fallback.generator() && active.frame().equals(fallback.frame()) ? active : fallback;
     }
 
-    private record Leaf(GenerationContext fallback, DensityFunction source, double minValue, double maxValue, int xzUnit, int yUnit) implements DensityFunction.Base {
+    private record Leaf(GenerationContext fallback, DensityFunction source, double minValue, double maxValue, int xzUnit, int yUnit)
+            implements DensityFunction.Base, GenerationAtlas.Noise3D {
         @Override public double sample(NoisePos pos) {
             GenerationContext context = context(fallback);
             int logicalY = Math.floorDiv(context.sourceY(Math.multiplyExact(pos.blockY(), yUnit)), yUnit);
-            double result = 0;
-            for (GenerationAtlas.Sample sample : context.address().samples(Math.multiplyExact(pos.blockX(), xzUnit), Math.multiplyExact(pos.blockZ(), xzUnit))) {
-                // Reseeding each tile mixes different vertical Perlin phases, changing a fixed world's climate statistics.
-                // Translate the same complete world-seed graph so density/climate correlations stay vanilla's.
-                double value = GenerationContext.raw(() -> source.sample(new UnblendedNoisePos(Math.floorDiv(sample.noiseX(), xzUnit), logicalY, Math.floorDiv(sample.noiseZ(), xzUnit))));
-                result += sample.weight() * value;
-            }
-            return result;
+            int x = Math.multiplyExact(pos.blockX(), xzUnit), z = Math.multiplyExact(pos.blockZ(), xzUnit);
+            // Each chart still translates the same native world-seed graph. This leaf is the callback;
+            // only the existing raw scope and native immutable NoisePos need per-call state.
+            return GenerationContext.raw(() -> context.address().blend(x, logicalY, z, this));
+        }
+        @Override public double sample(int x, int y, int z) {
+            return source.sample(new UnblendedNoisePos(Math.floorDiv(x, xzUnit), y, Math.floorDiv(z, xzUnit)));
         }
         @Override public CodecHolder<? extends DensityFunction> getCodecHolder() { throw new UnsupportedOperationException("Runtime frame leaf is not serialized"); }
     }

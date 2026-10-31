@@ -1,0 +1,249 @@
+package dev.kyoki.unbound.pager;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import dev.kyoki.unbound.gameplay.PagedValueStore;
+import dev.kyoki.unbound.spatial.ExactInteger;
+import dev.kyoki.unbound.spatial.LogicalSectionKey;
+import dev.kyoki.unbound.spatial.SpaceId;
+import java.nio.file.Path;
+import java.nio.file.Files;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+class CanonicalSkyRoofIndexTest {
+    private static final SpaceId SPACE = new SpaceId("unbound:overworld");
+    @TempDir Path directory;
+
+    @Test void signedSectionsSplitPagesAndDeletingHighestRoofRevealsNextIndependentColumn() throws Exception {
+        var expected = new HashMap<Integer, byte[]>();
+        try (var store = open()) {
+            var roofs = index(store);
+            // Force multiple leaf/internal splits in an insertion order unrelated to Y.
+            for (int ordinal = 0; ordinal < 300; ordinal++) {
+                int y = (ordinal * 137) % 300 - 150;
+                byte[] summary = new byte[256];
+                for (int cell = 0; cell < 256; cell++) if ((cell + y) % 7 == 0) summary[cell] = (byte)(Math.floorMod(y + cell, 16) + 1);
+                expected.put(y, summary); roofs.replace(key(ExactInteger.of(y)), summary);
+            }
+            assertColumns(expected, roofs.highestAll(SPACE, ExactInteger.of(2), ExactInteger.of(-3)));
+            // Removing many highest entries crosses page boundaries and collapses roots.
+            for (int y = 149; y >= -149; y--) {
+                roofs.replace(key(ExactInteger.of(y)), new byte[256]); expected.remove(y);
+                if (y % 37 == 0) assertColumns(expected, roofs.highestAll(SPACE, ExactInteger.of(2), ExactInteger.of(-3)));
+            }
+            assertColumns(expected, roofs.highestAll(SPACE, ExactInteger.of(2), ExactInteger.of(-3)));
+            roofs.flush();
+        }
+        try (var store = open()) {
+            var roofs = index(store);
+            assertColumns(expected, roofs.highestAll(SPACE, ExactInteger.of(2), ExactInteger.of(-3)));
+            roofs.replace(key(ExactInteger.of(-150)), new byte[256]); roofs.flush();
+            assertTrue(roofs.highest(SPACE, ExactInteger.of(2), ExactInteger.of(-3), 0, 0).isEmpty());
+        }
+        try (var store = open()) { assertTrue(Arrays.stream(index(store).highestAll(SPACE, ExactInteger.of(2), ExactInteger.of(-3))).allMatch(java.util.Objects::isNull)); }
+    }
+
+    @Test void symbolicRoofKeysReopenAndDeletingTopNeverScansTheInterveningYRange() throws Exception {
+        var huge = ExactInteger.pow2(ExactInteger.TEN.pow(100));
+        var lower = new LogicalSectionKey(SPACE, huge, huge.negate(), huge.add(ExactInteger.ONE));
+        var upper = new LogicalSectionKey(SPACE, lower.x(), huge, lower.z());
+        byte[] low = new byte[256]; low[37] = 16;
+        byte[] high = new byte[256]; high[37] = 2; high[38] = 4;
+        try (var store = open()) {
+            var roofs = index(store); roofs.replaceBody(lower, new byte[]{9}, new byte[]{3}, low); roofs.replace(upper, high);
+            roofs.replaceColumnMetadata(SPACE, lower.x(), lower.z(), new byte[]{4}, new byte[]{5}); roofs.flush();
+        }
+        try (var store = open()) {
+            var roofs = index(store);
+            assertEquals(huge.shiftLeft(4).add(ExactInteger.of(2)), roofs.highest(SPACE, lower.x(), lower.z(), 5, 2).orElseThrow());
+            assertTrue(roofs.highest(new SpaceId("unbound:the_nether"), lower.x(), lower.z(), 5, 2).isEmpty());
+            roofs.replace(upper, new byte[256]); roofs.flush();
+        }
+        try (var store = open()) {
+            var actual = index(store).highestAll(SPACE, lower.x(), lower.z());
+            assertEquals(huge.negate().shiftLeft(4).add(ExactInteger.of(16)), actual[37]);
+            assertNull(actual[38]);
+            assertArrayEquals(new byte[]{9}, index(store).readBody(lower).orElseThrow().payload());
+            assertArrayEquals(new byte[]{5}, index(store).readColumnMetadata(SPACE, lower.x(), lower.z()).orElseThrow().structures());
+        }
+    }
+
+    @Test void replacementOwnsInputAndRejectsOutOfSectionOffsets() throws Exception {
+        try (var store = open()) {
+            var roofs = index(store); byte[] summary = new byte[256]; summary[0] = 7;
+            roofs.replace(key(ExactInteger.ZERO), summary); summary[0] = 15;
+            assertEquals(ExactInteger.of(7), roofs.highest(SPACE, ExactInteger.of(2), ExactInteger.of(-3), 0, 0).orElseThrow());
+            summary[1] = 17; assertThrows(IllegalArgumentException.class, () -> roofs.replace(key(ExactInteger.ONE), summary));
+            assertThrows(IllegalArgumentException.class, () -> roofs.highest(SPACE, ExactInteger.of(2), ExactInteger.of(-3), 16, 0));
+            roofs.flush();
+        }
+    }
+
+    @Test void summaryReadsCloneOwnedOffsetsAndKeepMissingDifferentFromKnownEmpty() throws Exception {
+        var section = key(ExactInteger.of(5));
+        try (var store = open()) {
+            var roofs = index(store);
+            assertTrue(roofs.readSummary(section).isEmpty());
+            byte[] summary = new byte[256]; summary[17] = 8;
+            roofs.replaceBody(section, new byte[]{1}, new byte[]{2}, summary);
+            byte[] read = roofs.readSummary(section).orElseThrow(); read[17] = 16;
+            assertEquals(8, roofs.readSummary(section).orElseThrow()[17], "a halo consumer cannot mutate the owned native summary");
+            roofs.replace(section, new byte[256]);
+            assertArrayEquals(new byte[256], roofs.readSummary(section).orElseThrow(), "known empty geometry retains an authoritative zero summary");
+            assertTrue(roofs.readSummary(key(ExactInteger.of(6))).isEmpty()); roofs.flush();
+        }
+        try (var store = open()) { assertArrayEquals(new byte[256], index(store).readSummary(section).orElseThrow()); }
+    }
+
+    @Test void authoritativeBodiesAndColumnMetadataReopenWithIndependentStableLightRevisions() throws Exception {
+        var section = key(ExactInteger.of(-7)); byte[] zero = new byte[256];
+        CanonicalSkyRoofIndex.Revisions saved;
+        try (var store = open()) {
+            var roofs = index(store);
+            roofs.replaceColumn(SPACE, section.x(), section.z(), List.of(
+                    new CanonicalSkyRoofIndex.BodyUpdate(section, new byte[]{1, 2}, new byte[]{7, 8}, zero)),
+                    new CanonicalSkyRoofIndex.ColumnMetadata(new byte[]{3}, new byte[]{4}));
+            var first = roofs.revisions(SPACE, section.x(), section.z());
+            assertTrue(roofs.highest(SPACE, section.x(), section.z(), 0, 0).isEmpty(), "all-AIR body remains owned without creating a roof");
+            assertArrayEquals(new byte[]{1, 2}, roofs.readBody(section).orElseThrow().payload());
+            roofs.replaceBody(section, new byte[]{1, 9}, new byte[]{7, 8}, zero); // Tick/light metadata changed, geometry did not.
+            var resaved = roofs.revisions(SPACE, section.x(), section.z());
+            assertNotEquals(first.body(), resaved.body()); assertEquals(first.sky(), resaved.sky()); assertEquals(first.geometry(), resaved.geometry());
+            roofs.replaceBody(section, new byte[]{1, 9}, new byte[]{7, 8}, zero);
+            assertEquals(resaved, roofs.revisions(SPACE, section.x(), section.z()), "identical save is a complete no-op");
+            roofs.replaceBody(section, new byte[]{2, 9}, new byte[]{7, 6}, zero); // Interior edit below the same source cutoff.
+            var edited = roofs.revisions(SPACE, section.x(), section.z());
+            assertNotEquals(resaved.geometry(), edited.geometry()); assertEquals(resaved.sky(), edited.sky());
+            byte[] roof = new byte[256]; roof[17] = 5;
+            roofs.replaceBody(section, new byte[]{2, 9}, new byte[]{7, 6}, roof);
+            saved = roofs.revisions(SPACE, section.x(), section.z());
+            assertNotEquals(edited.sky(), saved.sky()); assertEquals(edited.geometry(), saved.geometry());
+            roofs.flush();
+        }
+        try (var store = open()) {
+            var roofs = index(store);
+            assertEquals(saved, roofs.revisions(SPACE, section.x(), section.z()));
+            var body = roofs.readBody(section).orElseThrow(); assertEquals(4, body.worldgenVersion()); assertArrayEquals(new byte[]{2, 9}, body.payload());
+            var metadata = roofs.readColumnMetadata(SPACE, section.x(), section.z()).orElseThrow();
+            assertArrayEquals(new byte[]{3}, metadata.header()); assertArrayEquals(new byte[]{4}, metadata.structures());
+            assertEquals(ExactInteger.of(-7 * 16 + 5), roofs.highest(SPACE, section.x(), section.z(), 1, 1).orElseThrow());
+            roofs.replace(section, new byte[256]);
+            assertArrayEquals(new byte[]{2, 9}, roofs.readBody(section).orElseThrow().payload(), "removing a roof never deletes its authoritative AIR body");
+            roofs.flush();
+        }
+    }
+
+    @Test void durableNodesWithoutPublishedRootLeaveOldBodiesAndCatalogTogether() throws Exception {
+        var section = key(ExactInteger.of(3)); byte[] summary = new byte[256]; summary[0] = 1;
+        try (var store = open()) {
+            var roofs = index(store);
+            roofs.replaceColumn(SPACE, section.x(), section.z(), List.of(new CanonicalSkyRoofIndex.BodyUpdate(section, new byte[]{1}, new byte[]{2}, summary)),
+                    new CanonicalSkyRoofIndex.ColumnMetadata(new byte[]{3}, new byte[]{4}));
+            roofs.flush();
+        }
+        try (var store = open()) {
+            var roofs = index(store); byte[] changed = summary.clone(); changed[0] = 9;
+            roofs.replaceColumn(SPACE, section.x(), section.z(), List.of(new CanonicalSkyRoofIndex.BodyUpdate(section, new byte[]{11}, new byte[]{12}, changed)),
+                    new CanonicalSkyRoofIndex.ColumnMetadata(new byte[]{13}, new byte[]{14}));
+            store.flush(); // All new records are durable, but a crash before index.flush leaves the old root selected.
+        }
+        try (var store = open()) {
+            var roofs = index(store);
+            assertArrayEquals(new byte[]{1}, roofs.readBody(section).orElseThrow().payload());
+            var metadata = roofs.readColumnMetadata(SPACE, section.x(), section.z()).orElseThrow();
+            assertArrayEquals(new byte[]{3}, metadata.header()); assertArrayEquals(new byte[]{4}, metadata.structures());
+            assertEquals(ExactInteger.of(49), roofs.highest(SPACE, section.x(), section.z(), 0, 0).orElseThrow());
+            roofs.replaceColumn(SPACE, section.x(), section.z(), List.of(new CanonicalSkyRoofIndex.BodyUpdate(section, new byte[]{21}, new byte[]{22}, summary)),
+                    new CanonicalSkyRoofIndex.ColumnMetadata(new byte[]{23}, new byte[]{24})); roofs.flush();
+        }
+        try (var store = open()) {
+            var roofs = index(store);
+            assertArrayEquals(new byte[]{21}, roofs.readBody(section).orElseThrow().payload());
+            assertArrayEquals(new byte[]{24}, roofs.readColumnMetadata(SPACE, section.x(), section.z()).orElseThrow().structures());
+        }
+    }
+
+    @Test void failedMultiSectionBatchRestoresItsCompletePriorRoot() throws Exception {
+        var section = key(ExactInteger.ZERO); byte[] zero = new byte[256];
+        try (var store = open()) {
+            var roofs = index(store); roofs.replaceBody(section, new byte[]{1}, new byte[]{2}, zero);
+            var before = roofs.revisions(SPACE, section.x(), section.z());
+            byte[] invalid = new byte[256]; invalid[0] = 17;
+            assertThrows(IllegalArgumentException.class, () -> roofs.replaceColumn(SPACE, section.x(), section.z(), List.of(
+                    new CanonicalSkyRoofIndex.BodyUpdate(section, new byte[]{9}, new byte[]{8}, zero),
+                    new CanonicalSkyRoofIndex.BodyUpdate(key(ExactInteger.ONE), new byte[]{7}, new byte[]{6}, invalid)),
+                    new CanonicalSkyRoofIndex.ColumnMetadata(new byte[]{3}, new byte[]{4})));
+            assertEquals(before, roofs.revisions(SPACE, section.x(), section.z()));
+            assertArrayEquals(new byte[]{1}, roofs.readBody(section).orElseThrow().payload());
+            assertTrue(roofs.readBody(key(ExactInteger.ONE)).isEmpty());
+            assertTrue(roofs.readColumnMetadata(SPACE, section.x(), section.z()).isEmpty()); roofs.flush();
+        }
+        try (var store = open()) { assertArrayEquals(new byte[]{1}, index(store).readBody(section).orElseThrow().payload()); }
+    }
+
+    @Test void hundredsOfImmutableRecordsUseCompactRegionsAndReopenWithoutReusingOldEpochCells() throws Exception {
+        try (var store = open()) {
+            var roofs = index(store);
+            for (int y = 0; y < 100; y++) {
+                byte[] summary = new byte[256]; summary[y] = 3;
+                roofs.replaceBody(key(ExactInteger.of(y)), new byte[]{(byte)y}, new byte[]{1}, summary);
+            }
+            roofs.replaceColumnMetadata(SPACE, ExactInteger.of(2), ExactInteger.of(-3), new byte[]{2}, new byte[]{3}); roofs.flush();
+        }
+        try (var paths = Files.walk(directory.resolve("pager"))) {
+            long regions = paths.filter(path -> path.toString().endsWith(".ubr")).count();
+            assertTrue(regions <= 16, "hundreds of typed COW records must share region cells; actual region files=" + regions);
+        }
+        try (var store = open()) {
+            var roofs = index(store); byte[] summary = new byte[256]; summary[99] = 9;
+            roofs.replaceBody(key(ExactInteger.of(99)), new byte[]{101}, new byte[]{4}, summary); roofs.flush();
+            assertArrayEquals(new byte[]{0}, roofs.readBody(key(ExactInteger.ZERO)).orElseThrow().payload());
+            assertArrayEquals(new byte[]{101}, roofs.readBody(key(ExactInteger.of(99))).orElseThrow().payload());
+        }
+        try (var store = open()) {
+            var roofs = index(store);
+            assertEquals(ExactInteger.of(99 * 16 + 9), roofs.highest(SPACE, ExactInteger.of(2), ExactInteger.of(-3), 3, 6).orElseThrow());
+            assertArrayEquals(new byte[]{3}, roofs.readColumnMetadata(SPACE, ExactInteger.of(2), ExactInteger.of(-3)).orElseThrow().structures());
+        }
+    }
+
+    @Test void immutableRecordOrdinalsUseExactContinuationLocatorsAndReopen() throws Exception {
+        var ordinal = ExactInteger.pow2(ExactInteger.TEN.pow(100));
+        var section = key(ExactInteger.of(-2)); byte[] summary = new byte[256]; summary[0] = 11;
+        try (var store = open()) {
+            var roofs = new CanonicalSkyRoofIndex(store, new PagedValueStore(directory.resolve("coordinates")), ordinal);
+            roofs.replaceBody(section, new byte[]{8}, new byte[]{9}, summary);
+            roofs.replaceColumnMetadata(SPACE, section.x(), section.z(), new byte[]{6}, new byte[]{7}); roofs.flush();
+        }
+        try (var store = open()) {
+            var roofs = index(store);
+            assertArrayEquals(new byte[]{8}, roofs.readBody(section).orElseThrow().payload());
+            assertEquals(ExactInteger.of(-21), roofs.highest(SPACE, section.x(), section.z(), 0, 0).orElseThrow());
+            assertArrayEquals(new byte[]{7}, roofs.readColumnMetadata(SPACE, section.x(), section.z()).orElseThrow().structures());
+            roofs.replaceBody(section, new byte[]{5}, new byte[]{9}, summary); roofs.flush();
+        }
+        try (var store = open()) { assertArrayEquals(new byte[]{5}, index(store).readBody(section).orElseThrow().payload()); }
+    }
+
+    private static void assertColumns(Map<Integer, byte[]> expected, ExactInteger[] actual) {
+        for (int cell = 0; cell < 256; cell++) {
+            ExactInteger highest = null;
+            for (var entry : expected.entrySet()) if (entry.getValue()[cell] != 0) {
+                var candidate = ExactInteger.of(entry.getKey()).shiftLeft(4).add(ExactInteger.of(entry.getValue()[cell]));
+                highest = highest == null ? candidate : highest.max(candidate);
+            }
+            assertEquals(highest, actual[cell], "block column " + cell);
+        }
+    }
+    private CanonicalSkyRoofIndex index(SectionStore store) { return new CanonicalSkyRoofIndex(store, new PagedValueStore(directory.resolve("coordinates"))); }
+    private SectionStore open() throws Exception {
+        var config = new PagerConfig(1L << 20, 16, PagerConfig.Durability.BATCH, 4);
+        return new SectionStore(new Pager(new RegionColdStore(directory.resolve("pager"), config), config), new PagedValueStore(directory.resolve("coordinates")));
+    }
+    private static LogicalSectionKey key(ExactInteger y) { return new LogicalSectionKey(SPACE, ExactInteger.of(2), y, ExactInteger.of(-3)); }
+}

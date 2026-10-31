@@ -25,3 +25,6 @@ accessible class net/minecraft/world/chunk/PalettedContainer$DataProvider
 # Reset complete native POI distance propagation after frame replacement.
 accessible class net/minecraft/world/poi/PointOfInterestStorage$PointOfInterestDistanceTracker
 accessible method net/minecraft/world/poi/PointOfInterestStorage$PointOfInterestDistanceTracker <init> (Lnet/minecraft/world/poi/PointOfInterestStorage;)V
+
+# Canonical roof summaries use vanilla's full face/opacity skylight predicate.
+accessible method net/minecraft/world/chunk/light/ChunkSkyLight faceBlocksLight (Lnet/minecraft/world/BlockView;Lnet/minecraft/util/math/BlockPos;Lnet/minecraft/block/BlockState;Lnet/minecraft/util/math/BlockPos;Lnet/minecraft/block/BlockState;)Z

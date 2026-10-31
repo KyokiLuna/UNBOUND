@@ -479,7 +479,7 @@ public final class FeatureIsolation {
         @Override public float getMoonSize() { return GenerationEnvironment.moonSize(); }
         ProtoChunk raw(int x, int z) {
             return chunks.computeIfAbsent(ChunkPos.toLong(x, z), ignored -> {
-                ProtoChunk chunk = source.snapshot(x, z).instantiate();
+                ProtoChunk chunk = source.snapshot(x, z).featureView();
                 ProtoChunk header = structures.get(ChunkPos.toLong(x, z));
                 if (header != null) chunk.setStructureStarts(header.getStructureStarts());
                 before.put(ChunkPos.toLong(x, z), Contribution.Before.capture(chunk));
@@ -508,7 +508,8 @@ public final class FeatureIsolation {
             // ProtoChunk can return early for AIR in an empty section. That is still an owner's explicit clear.
             if (pos.getY() >= chunk.getBottomY() && pos.getY() < chunk.getTopY()) {
                 var section = chunk.getSectionArray()[(pos.getY() - chunk.getBottomY()) / 16];
-                GenerationWrites.record(section, pos.getX() & 15, pos.getY() & 15, pos.getZ() & 15, state);
+                if (section.isEmpty() && state.isOf(net.minecraft.block.Blocks.AIR))
+                    GenerationWrites.record(section, pos.getX() & 15, pos.getY() & 15, pos.getZ() & 15, state);
             }
             BlockState old = chunk.setBlockState(pos, state, false);
             if (state.hasBlockEntity()) {

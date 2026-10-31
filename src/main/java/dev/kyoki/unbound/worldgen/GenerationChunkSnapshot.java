@@ -124,23 +124,33 @@ public final class GenerationChunkSnapshot {
     }
 
     /** Every caller gets independent sections, palettes, BEs, queues, masks, references and structure pieces. */
-    public ProtoChunk instantiate() { return instantiate(true); }
+    public ProtoChunk instantiate() { return instantiate(true, false); }
+
+    /** Private feature metadata with section terrain copied only when that owner actually writes it. */
+    ProtoChunk featureView() { return instantiate(true, true); }
 
     /**
      * Confined to the native lighting pass, which reads section blocks and writes only
      * its shell's ChunkSkyLight cache (Chunk:449-450, ChunkSkyLight:38-77).
      * Mutable feature and population recipients must always use instantiate().
      */
-    ProtoChunk lightingView() { return instantiate(false); }
+    ProtoChunk lightingView() { return instantiate(false, false); }
 
-    private ProtoChunk instantiate(boolean privateMutable) {
+    private ProtoChunk instantiate(boolean privateMutable, boolean featureCopyOnWrite) {
         var blocks = SimpleTickScheduler.tick(blockTicks.copy(), id -> Registries.BLOCK.getOrEmpty(new Identifier(id)), pos);
         var fluids = SimpleTickScheduler.tick(fluidTicks.copy(), id -> Registries.FLUID.getOrEmpty(new Identifier(id)), pos);
         if (blocks.getTickCount() != blockTicks.size() || fluids.getTickCount() != fluidTicks.size())
             throw new IllegalStateException("A configured tick could not be cloned without loss");
         var copiedUpgrade = new UpgradeData(upgrade.copy(), height);
+        ChunkSection[] mutableSections = null;
+        if (privateMutable) {
+            if (featureCopyOnWrite) {
+                mutableSections = new ChunkSection[sections.length];
+                for (int i = 0; i < sections.length; i++) mutableSections[i] = new GenerationFeatureSection(sections[i], biomes);
+            } else mutableSections = copySections(sections);
+        }
         ProtoChunk chunk = privateMutable
-                ? new ProtoChunk(pos, copiedUpgrade, copySections(sections), blocks, fluids, height, biomes, null)
+                ? new ProtoChunk(pos, copiedUpgrade, mutableSections, blocks, fluids, height, biomes, null)
                 : new ProtoChunk(pos, copiedUpgrade, sections, blocks, fluids, height, biomes, null) {
                     @Override public BlockState setBlockState(BlockPos at, BlockState state, boolean moved) {
                         throw new UnsupportedOperationException("Immutable lighting geometry cannot receive terrain writes");

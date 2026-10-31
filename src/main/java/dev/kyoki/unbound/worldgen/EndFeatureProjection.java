@@ -46,7 +46,7 @@ public final class EndFeatureProjection {
         if (target != null) {
             var point = GameplayPosition.blocks(context.frame().space(), ExactInteger.valueOf(target.getX()), ExactInteger.valueOf(target.getY()), ExactInteger.valueOf(target.getZ()));
             try {
-                var local = point.project(context.frame().origin().sectorX(), context.canonicalY() ? ExactInteger.ZERO : context.frame().ySector(), context.frame().origin().sectorZ());
+                var local = point.project(context.frame().origin().sectorX(), context.canonicalY() ? dev.kyoki.unbound.spatial.VerticalOrigin.zero() : context.frame().verticalOrigin(), context.frame().origin().sectorZ());
                 target = BlockPos.ofFloored(local.x(), local.y(), local.z());
             } catch (IllegalArgumentException distant) { throw new IllegalStateException("End crystal beam target is outside its generation chart", distant); }
         }
@@ -65,7 +65,7 @@ public final class EndFeatureProjection {
     public static Optional<EndSpikeFeature.Spike> projectSpike(GenerationContext context, EndSpikeFeature.Spike source) {
         try {
             var point = GameplayPosition.blocks(context.frame().space(), ExactInteger.valueOf(source.getCenterX()), ExactInteger.valueOf(source.getHeight()), ExactInteger.valueOf(source.getCenterZ()));
-            var local = point.project(context.frame().origin().sectorX(), context.canonicalY() ? ExactInteger.ZERO : context.frame().ySector(), context.frame().origin().sectorZ());
+            var local = point.project(context.frame().origin().sectorX(), context.canonicalY() ? dev.kyoki.unbound.spatial.VerticalOrigin.zero() : context.frame().verticalOrigin(), context.frame().origin().sectorZ());
             return Optional.of(new EndSpikeFeature.Spike((int)local.x(), (int)local.z(), source.getRadius(), (int)local.y(), source.isGuarded()));
         } catch (IllegalArgumentException distant) { return Optional.empty(); }
     }

@@ -15,30 +15,43 @@ public final class GenerationContext {
     private static final ThreadLocal<GenerationContext> CURRENT = new ThreadLocal<>();
     private static final ThreadLocal<Boolean> CANONICAL_Y = ThreadLocal.withInitial(() -> false);
     private final LogicalChunkGenerator generator;
+    private final long worldSeed;
     private final FrameState frame;
     private final GenerationAtlas.Context address;
     private final GenerationAtlas.PositionSeeds physicalSeeds;
     private final GenerationAtlas.PositionSeeds canonicalSeeds;
     private final GenerationStructureCell.Grid structureGrid;
+    private final Integer finiteYOffset;
 
     GenerationContext(LogicalChunkGenerator generator, FrameState frame, GenerationAtlas atlas) {
         this.generator = generator;
+        this.worldSeed = generator.worldSeed();
         this.frame = frame;
         var terrainOrigin = new SimulationOrigin(new SpaceId(generator.logicalDimension().toString()), frame.origin().sectorX(), frame.origin().sectorZ());
-        this.address = atlas.map(terrainOrigin, frame.ySector(), 0, 0);
-        this.physicalSeeds = atlas.positionSeeds(terrainOrigin, frame.ySector());
-        this.canonicalSeeds = frame.ySector().signum() == 0 ? physicalSeeds : atlas.positionSeeds(terrainOrigin, ExactInteger.ZERO);
+        this.address = atlas.map(terrainOrigin, frame.verticalOrigin(), 0, 0);
+        this.physicalSeeds = atlas.positionSeeds(terrainOrigin, frame.verticalOrigin());
+        this.canonicalSeeds = frame.originYBlocks().signum() == 0 ? physicalSeeds : atlas.positionSeeds(terrainOrigin, ExactInteger.ZERO);
         this.structureGrid = new GenerationStructureCell.Grid(frame.origin());
+        Integer offset;
+        try { offset = GenerationProjection.verticalOffset(frame.verticalOrigin()); }
+        catch (IllegalArgumentException outsideNativeChart) { offset = null; }
+        this.finiteYOffset = offset;
     }
 
     public static GenerationContext current() { return CURRENT.get(); }
     public FrameState frame() { return frame; }
-    public long worldSeed() { return generator.worldSeed(); }
+    public long worldSeed() { return worldSeed; }
     public LogicalChunkGenerator generator() { return generator; }
     public GenerationAtlas.Context address() { return address; }
     public GenerationStructureCell.Grid structureGrid() { return structureGrid; }
-    public int yOffset() { return GenerationProjection.verticalOffset(frame.ySector()); }
-    public int logicalFromPhysicalY(int physicalY) { return GenerationProjection.sampleY(frame.ySector(), physicalY); }
+    public int yOffset() {
+        if (finiteYOffset == null) throw new IllegalArgumentException("Position is outside the finite vanilla-stratum sampling chart");
+        return finiteYOffset;
+    }
+    public int logicalFromPhysicalY(int physicalY) {
+        if (finiteYOffset == null) return GenerationProjection.sampleY(frame.verticalOrigin(), physicalY);
+        return GenerationProjection.sampleYFromCheckedOffset(finiteYOffset, physicalY);
+    }
     public int sourceY(int physicalY) { return canonicalY() ? physicalY : logicalFromPhysicalY(physicalY); }
     public boolean canonicalY() { return CANONICAL_Y.get(); }
 

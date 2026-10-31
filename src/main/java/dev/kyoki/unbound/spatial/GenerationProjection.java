@@ -4,7 +4,8 @@ package dev.kyoki.unbound.spatial;
 
 /** Checked projection into the finite vanilla-band sampling chart, never a narrowing of an arbitrary logical axis. */
 public final class GenerationProjection {
-    private static final ExactInteger SAMPLE_LIMIT = ExactInteger.of(4096);
+    private static final int SAMPLE_HALF_BLOCKS = 4096;
+    private static final ExactInteger SAMPLE_LIMIT = ExactInteger.of(SAMPLE_HALF_BLOCKS);
     private GenerationProjection() { }
 
     public static int sampleY(java.math.BigInteger y,int p) { return sampleY(ExactInteger.of(y),p); }
@@ -17,6 +18,14 @@ public final class GenerationProjection {
 
     public static int sampleY(VerticalOrigin origin, int physicalY) {
         return bounded(origin.originBlock().add(ExactInteger.of(physicalY)));
+    }
+
+    /** The origin was checked once while capturing the immutable finite native sampling chart. */
+    public static int sampleYFromCheckedOffset(int offset, int physicalY) {
+        int value = Math.addExact(offset, physicalY);
+        if (offset < -SAMPLE_HALF_BLOCKS || offset > SAMPLE_HALF_BLOCKS || value < -SAMPLE_HALF_BLOCKS || value > SAMPLE_HALF_BLOCKS)
+            throw new IllegalArgumentException("Position is outside the finite vanilla-stratum sampling chart");
+        return value;
     }
 
     public static int verticalOffset(ExactInteger ySector) { return verticalOffset(new VerticalOrigin(ySector)); }

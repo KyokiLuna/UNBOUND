@@ -9,6 +9,24 @@ import dev.kyoki.unbound.spatial.SimulationOrigin;
 import org.junit.jupiter.api.Test;
 
 class GenerationPositionSeedTest {
+    @Test void pageOffsetUsesTheSameLogicalPositionSeedsAndCanonicalFeatureStreams() {
+        var sampling = new WorldgenSampling(71);
+        var huge = ExactInteger.parse("2^(10^100)");
+        var horizontal = new SimulationOrigin(WorldgenSampling.SPACE, huge, huge.negate());
+        var zero = sampling.logical.context(new FrameState(horizontal, ExactInteger.ZERO));
+        for (int page : new int[]{-9, -1, 1, 7, 9}) {
+            var frame = new FrameState(horizontal, ExactInteger.ZERO).movedPages(page);
+            var shifted = sampling.logical.context(frame);
+            int y = -37 - page * 256;
+            assertEquals(zero.seed(8, 9, 11, -37, 13), shifted.seed(8, 9, 11, y, 13));
+            shifted.withCanonicalY(() -> {
+                assertEquals(zero.seed(8, 9, 11, -37, 13), shifted.seed(8, 9, 11, -37, 13));
+                assertEquals(zero.columnSeed(8, 9, 11, 13), shifted.columnSeed(8, 9, 11, 13));
+                return null;
+            });
+        }
+    }
+
     @Test void capturedKernelsFollowCanonicalYScopesAndColumnSeedsAtSignedSlabs() {
         var sampling = new WorldgenSampling(71);
         var atlas = new GenerationAtlas(71, WorldgenSampling.SPACE, LogicalChunkGenerator.ATLAS_SEED_VERSION);

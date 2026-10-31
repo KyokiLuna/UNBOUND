@@ -27,24 +27,24 @@ public final class CanonicalLighting {
     private CanonicalLighting() { }
 
     public static boolean needsProjection(GenerationContext context, HeightLimitView physicalWindow) {
-        return context.frame().ySector().signum() != 0
-                && context.generator().nativeStratum().physicalBand(context.frame().ySector(), physicalWindow.getBottomY(), physicalWindow.getTopY()).isPresent();
+        return context.frame().originYBlocks().signum() != 0
+                && context.generator().nativeStratum().physicalBand(context.frame().verticalOrigin(), physicalWindow.getBottomY(), physicalWindow.getTopY()).isPresent();
     }
 
     public static boolean extensionTerrain(GenerationContext context, HeightLimitView window) {
-        var profile = dev.kyoki.unbound.spatial.VerticalTerrain.window(context.generator().verticalProfile(), context.frame().ySector(), window.getBottomY(), window.getTopY());
+        var profile = dev.kyoki.unbound.spatial.VerticalTerrain.window(context.generator().verticalProfile(), context.frame().verticalOrigin(), window.getBottomY(), window.getTopY());
         return profile.terrain(window.getBottomY()) || profile.terrain(window.getTopY() - 1);
     }
 
     public static boolean extensionOnly(GenerationContext context, HeightLimitView window) {
-        return context.generator().nativeStratum().physicalBand(context.frame().ySector(), window.getBottomY(), window.getTopY()).isEmpty()
-                && context.generator().stratum().physicalBand(context.frame().ySector(), window.getBottomY(), window.getTopY()).isPresent();
+        return context.generator().nativeStratum().physicalBand(context.frame().verticalOrigin(), window.getBottomY(), window.getTopY()).isEmpty()
+                && context.generator().stratum().physicalBand(context.frame().verticalOrigin(), window.getBottomY(), window.getTopY()).isPresent();
     }
 
     /** Extension caves have no sky above their infinite rock/landmass columns and no generated emitters. */
     public static void prepareExtensions(LightingProvider lighting, GenerationContext context, Chunk target) {
-        var window = dev.kyoki.unbound.spatial.VerticalTerrain.window(context.generator().verticalProfile(), context.frame().ySector(), target.getBottomY(), target.getTopY());
-        var nativeBand = context.generator().nativeStratum().physicalBand(context.frame().ySector(), target.getBottomY(), target.getTopY());
+        var window = dev.kyoki.unbound.spatial.VerticalTerrain.window(context.generator().verticalProfile(), context.frame().verticalOrigin(), target.getBottomY(), target.getTopY());
+        var nativeBand = context.generator().nativeStratum().physicalBand(context.frame().verticalOrigin(), target.getBottomY(), target.getTopY());
         boolean all = nativeBand.isEmpty();
         boolean hasSkyLight = context.generator().hasSkyLight();
         for (int section = lighting.getBottomY(); section < lighting.getTopY(); section++) {

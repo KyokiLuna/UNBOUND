@@ -18,8 +18,8 @@ public final class LogicalDebugTerrain {
 
     public static void apply(GenerationContext context, Chunk chunk) {
         if (!context.generator().preset().equals("debug_all_block_states")) return;
-        var floor = DebugGalleryAddress.row(context.frame().ySector(), 60, chunk.getBottomY(), chunk.getTopY());
-        var gallery = DebugGalleryAddress.row(context.frame().ySector(), 70, chunk.getBottomY(), chunk.getTopY());
+        var floor = DebugGalleryAddress.row(context.frame().verticalOrigin(), 60, chunk.getBottomY(), chunk.getTopY());
+        var gallery = DebugGalleryAddress.row(context.frame().verticalOrigin(), 70, chunk.getBottomY(), chunk.getTopY());
         if (floor.isEmpty() && gallery.isEmpty()) return;
         int startX = chunk.getPos().getStartX(), startZ = chunk.getPos().getStartZ();
         for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {

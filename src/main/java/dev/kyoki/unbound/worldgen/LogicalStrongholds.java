@@ -205,7 +205,7 @@ public final class LogicalStrongholds {
     /** Vanilla's locate checks, applied to progressively larger finite local windows until the nearest hit is proved. */
     public static Pair<BlockPos, RegistryEntry<Structure>> locate(GenerationContext context, Set<RegistryEntry<Structure>> structures,
             ServerWorld world, StructureAccessor accessor, BlockPos center, boolean skipReferenced, ConcentricRingsStructurePlacement placement) {
-        if (context.generator().stratum().physicalBand(context.frame().ySector(), world.getBottomY(), world.getTopY()).isEmpty()) return null;
+        if (context.generator().stratum().physicalBand(context.frame().verticalOrigin(), world.getBottomY(), world.getTopY()).isEmpty()) return null;
         int cx = ChunkSectionPos.getSectionCoord(center.getX()), cz = ChunkSectionPos.getSectionCoord(center.getZ());
         int maximum = PhysicalChunkPosition.LIMIT + Math.max(Math.abs(cx), Math.abs(cz));
         var inspected = new LinkedHashSet<ChunkPos>();

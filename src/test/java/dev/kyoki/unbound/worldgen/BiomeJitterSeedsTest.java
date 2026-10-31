@@ -5,7 +5,12 @@ import static org.junit.jupiter.api.Assertions.*;
 import dev.kyoki.unbound.frame.FrameState;
 import dev.kyoki.unbound.spatial.ExactInteger;
 import dev.kyoki.unbound.spatial.SimulationOrigin;
+import java.util.Arrays;
 import java.util.concurrent.atomic.AtomicInteger;
+import net.minecraft.registry.RegistryKeys;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.world.biome.BiomeKeys;
+import net.minecraft.world.biome.source.BiomeAccess;
 import net.minecraft.world.biome.source.SeedMixer;
 import org.junit.jupiter.api.Test;
 
@@ -87,6 +92,81 @@ class BiomeJitterSeedsTest {
         }
         assertEquals(retained, cache.retainedBytes());
         assertThrows(IllegalArgumentException.class, () -> new BiomeJitterSeeds.WorkerCache(540, BiomeJitterSeedsTest::exact));
+    }
+
+    @Test void installedBiomeAccessRedirectSelectsExactLogicalCornersAndRetainsNativeFallback() {
+        var sampling = new WorldgenSampling(71);
+        var huge = ExactInteger.parse("2^(10^100)");
+        var near = FrameState.zero(WorldgenSampling.SPACE);
+        var symbolic = new FrameState(new SimulationOrigin(WorldgenSampling.SPACE, huge.negate(), huge), huge.negate()).movedPages(5);
+        var plains = sampling.lookup.getWrapperOrThrow(RegistryKeys.BIOME).getOrThrow(BiomeKeys.PLAINS);
+        var changedSelections = new AtomicInteger();
+        var positions = new BlockPos[]{new BlockPos(-61, -33, -1), new BlockPos(-17, -67, -35), new BlockPos(-3, -2, -1),
+                BlockPos.ORIGIN, new BlockPos(13, 77, 29), new BlockPos(255, -127, -257)};
+        for (var frame : new FrameState[]{near, near.movedPages(-3), symbolic}) {
+            var context = sampling.logical.context(frame);
+            for (long sourceSeed : new long[]{BiomeAccess.hashSeed(sampling.seed), Long.MIN_VALUE}) {
+                int[] selected = new int[3];
+                var sourceReads = new AtomicInteger();
+                var access = new BiomeAccess((x, y, z) -> {
+                    selected[0] = x; selected[1] = y; selected[2] = z; sourceReads.incrementAndGet();
+                    return plains;
+                }, sourceSeed);
+                for (var pos : positions) {
+                    int[] nativeCorner = referenceCorner(null, sourceSeed, pos);
+                    sourceReads.set(0);
+                    access.getBiome(pos);
+                    assertEquals(1, sourceReads.get(), "native Voronoi selection reads exactly its selected source cell");
+                    assertArrayEquals(nativeCorner, selected, "ordinary vanilla biome access must keep the native corner");
+                    context.call(() -> {
+                        int[] logical = referenceCorner(context, sourceSeed, pos);
+                        access.getBiome(pos);
+                        assertArrayEquals(logical, selected, "installed redirect must select the exact captured logical corner at " + pos);
+                        if (!Arrays.equals(nativeCorner, logical)) changedSelections.incrementAndGet();
+                        context.withCanonicalY(() -> {
+                            int[] canonical = referenceCorner(context, sourceSeed, pos);
+                            access.getBiome(pos);
+                            assertArrayEquals(canonical, selected, "installed redirect must honor canonical source Y");
+                            return null;
+                        });
+                        access.getBiome(pos);
+                        assertArrayEquals(logical, selected, "canonical source scope must restore the physical chart");
+                        return null;
+                    });
+                    assertNull(GenerationContext.current());
+                    access.getBiome(pos);
+                    assertArrayEquals(nativeCorner, selected, "leaving logical generation must restore native fallback");
+                }
+            }
+        }
+        assertTrue(changedSelections.get() > 0, "fixture must distinguish the logical hook from an unmodified vanilla corner selector");
+    }
+
+    /** Native getBiome's eight-corner choice with the accepted logical seed substitution and sum order. */
+    private static int[] referenceCorner(GenerationContext context, long sourceSeed, BlockPos pos) {
+        int x = pos.getX() - 2, y = pos.getY() - 2, z = pos.getZ() - 2;
+        int bx = x >> 2, by = y >> 2, bz = z >> 2;
+        double dx = (x & 3) / 4.0, dy = (y & 3) / 4.0, dz = (z & 3) / 4.0;
+        double closest = Double.POSITIVE_INFINITY;
+        int[] winner = null;
+        for (int corner = 0; corner < 8; corner++) {
+            int ox = (corner & 4) == 0 ? 0 : 1, oy = (corner & 2) == 0 ? 0 : 1, oz = (corner & 1) == 0 ? 0 : 1;
+            int cx = bx + ox, cy = by + oy, cz = bz + oz;
+            long mixed;
+            if (context == null) {
+                mixed = sourceSeed;
+                for (int coordinate : new int[]{cx, cy, cz, cx, cy, cz}) mixed = SeedMixer.mixSeed(mixed, coordinate);
+            } else mixed = exact(context, sourceSeed, cx, cy, cz);
+            double a = fuzz(mixed);
+            mixed = SeedMixer.mixSeed(mixed, sourceSeed);
+            double b = fuzz(mixed);
+            mixed = SeedMixer.mixSeed(mixed, sourceSeed);
+            double c = fuzz(mixed);
+            double px = dx - ox + a, py = dy - oy + b, pz = dz - oz + c;
+            double distance = context == null ? pz * pz + py * py + px * px : px * px + py * py + pz * pz;
+            if (closest > distance) { closest = distance; winner = new int[]{cx, cy, cz}; }
+        }
+        return winner;
     }
 
     private static void assertExact(GenerationContext context, long sourceSeed, int[] cell) {

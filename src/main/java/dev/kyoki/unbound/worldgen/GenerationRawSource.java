@@ -64,6 +64,7 @@ public final class GenerationRawSource {
     private final Registry<Biome> biomes;
     private final StructureContext structures;
     private final HeightLimitView height;
+    private final GenerationHeaderSections headerSections;
     private final boolean generateStructures;
     private final boolean rememberNative;
     private final GenerationStageWork stages;
@@ -87,6 +88,7 @@ public final class GenerationRawSource {
         this.biomes = world.getRegistryManager().get(RegistryKeys.BIOME);
         this.structures = StructureContext.from(world);
         this.height = generator.generationBand();
+        this.headerSections = new GenerationHeaderSections(height, biomes);
         this.rememberNative = context.frame().originYBlocks().signum() == 0
                 && world.getBottomY() == height.getBottomY() && world.getHeight() == height.getHeight();
         this.generateStructures = world.getServer().getSaveProperties().getGeneratorOptions().shouldGenerateStructures();
@@ -211,7 +213,7 @@ public final class GenerationRawSource {
         for (int z = pos.z - 8; z <= pos.z + 8; z++) for (int x = pos.x - 8; x <= pos.x + 8; x++) {
             if (x == pos.x && z == pos.z) chunks.add(center);
             else if (withBiomes && Math.abs(x - pos.x) <= 1 && Math.abs(z - pos.z) <= 1) chunks.add(biomes(x, z).instantiate());
-            else chunks.add(starts(x, z).instantiate());
+            else chunks.add(starts(x, z).instantiateHeader(headerSections));
         }
         return new RawRegion(chunks, status, placementRadius);
     }
@@ -248,6 +250,14 @@ public final class GenerationRawSource {
 
         ProtoChunk instantiate() {
             ProtoChunk result = new ProtoChunk(pos, UpgradeData.NO_UPGRADE_DATA, height, biomes, null);
+            copyInto(result);
+            result.setStatus(ChunkStatus.STRUCTURE_STARTS);
+            return result;
+        }
+
+        /** Metadata remains privately cloned; immutable empty geometry is confined to read-only region neighbors. */
+        ProtoChunk instantiateHeader(GenerationHeaderSections sections) {
+            ProtoChunk result = sections.instantiate(pos, height, biomes);
             copyInto(result);
             result.setStatus(ChunkStatus.STRUCTURE_STARTS);
             return result;

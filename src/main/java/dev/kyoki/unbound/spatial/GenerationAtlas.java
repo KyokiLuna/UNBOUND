@@ -19,12 +19,14 @@ public final class GenerationAtlas {
     private final long worldSeed;
     private final SpaceId dimension;
     private final int version;
+    private final GenerationSeed.Positions positionStream;
 
     public GenerationAtlas(long worldSeed, SpaceId baseDimension, int generatorVersion) {
         this.worldSeed = worldSeed;
         this.dimension = Objects.requireNonNull(baseDimension, "baseDimension");
         if (generatorVersion < 0) throw new IllegalArgumentException("Negative generator version");
         this.version = generatorVersion;
+        this.positionStream = new GenerationSeed.Positions(worldSeed, dimension, generatorVersion);
     }
 
     public GenerationAddress address(java.math.BigInteger x,java.math.BigInteger z,java.math.BigInteger y) { return address(ExactInteger.of(x),ExactInteger.of(z),ExactInteger.of(y)); }
@@ -101,8 +103,7 @@ public final class GenerationAtlas {
         }
 
         public long seed(long sourceSeed, long salt, int physicalX, int physicalY, int physicalZ) {
-            return GenerationSeed.hash("unbound-position-v1", worldSeed, dimension, version,
-                    ExactInteger.of(sourceSeed), ExactInteger.of(salt), x.at(physicalX), y.at(physicalY), z.at(physicalZ));
+            return positionStream.hash(sourceSeed, salt, x.at(physicalX), y.at(physicalY), z.at(physicalZ));
         }
     }
 

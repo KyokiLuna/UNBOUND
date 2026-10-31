@@ -21,9 +21,9 @@ Phase 3 human acceptance remains recorded in `acceptance/phase3.md` (Kyoki, 2026
 
 `GATE 5: FAIL (9 pass, 6 fail, 0 todo) | human gate: PENDING`
 
-- Command: `python3 scripts/gate.py 5`, Java17; frozen HEAD `4eb135e`. Invocation: `build/gates/phase5/run-d3m99_ke/`; source,413unit cases/92XML/build log and empty before/after drift lists retained in `frozen-r6e0thu_/`.
-- M1:413unit cases,0failures/errors/skips; M2–M8 pass. Four executed writer cases pass. Verify matched50Nether pairs, then the portal test began while the large baseline remained active. The run was intentionally stopped because shared-world serialization was invalid, not because of a heap failure or an observed comparison failure; no completed verifyXML/pass.
-- Harness ownership expires after300wall-clock seconds even when a long native step is still active. Replace elapsed-time stealing with native GameTest completion state and a focused age regression before retry. Heap/profile evidence is retained; earlier OOM diagnosis/fixes remain below.
+- Command: `python3 scripts/gate.py 5`, Java17; frozen HEAD `796982a`. Invocation: `build/gates/phase5/run-b7sdod6m/`; source,413unit cases/92XML (Gradle reuse with unchanged main/unit inputs), build log and empty before/after drift lists retained in `frozen-fr89xuco/`.
+- M1:413unit cases,0failures/errors/skips; M2–M8 pass. Four executed writer cases pass. The first Nether pair matched; this run was intentionally stopped for the documented D17 fixture-window choice, with no observed assertion/heap failure and no completed verifyXML/pass.
+- Native completion now owns fixture admission; its aged-active-owner red/green regression passes. Bulk A/B charts move to a512block fixture window under D17; production/full-height and persistence charts retain4064blocks. This bulk baseline covers32sections rather than254; all1000pairs/32x32/strict fields remain.
 
 ## Phase 5 progress (targeted evidence; full gate failed as recorded above)
 
@@ -102,4 +102,4 @@ All rows refer to `build/gates/phase4/run-ceq_2hc6/` (frozen source `b668720`); 
 
 ## Next action
 
-Freeze/build the completion-owned harness and rerun the full Phase5 machine gate. The focused aged-owner regression passes; keep the original sample volume and snapshot fields. Kyoki requested a stop with the fresh client ready for human review; do not start Phase 6. Seamless transitions remain Phase 6; multiplayer remains Phase 7.
+The512block A/B fixture configuration and scoped portal distances pass native smoke/portal/fight checks (`single-2y_9flbb/`,4actual cases,exit0). Freeze/build and run the full Phase5 machine gate with original sample counts/snapshot fields. Kyoki requested a stop with the fresh client ready for human review; do not start Phase 6. Seamless transitions remain Phase 6; multiplayer remains Phase 7.

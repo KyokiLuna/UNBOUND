@@ -1,5 +1,5 @@
 {
-  "type": "unbound:tall_nether",
+  "type": "unbound:test5_nether_baseline",
   "generator": {
     "type": "unbound:logical",
     "logical_dimension": "unbound:the_nether",

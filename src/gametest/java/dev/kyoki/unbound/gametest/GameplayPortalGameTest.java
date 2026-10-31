@@ -34,10 +34,23 @@ public class GameplayPortalGameTest implements FabricGameTest {
         ServerPlayerEntity[] p = new ServerPlayerEntity[1];
         CompletableFuture<TeleportService.Result>[] move = new CompletableFuture[1];
         GameplayPosition[] entered = new GameplayPosition[1], home = new GameplayPosition[1];
+        int[] distances = new int[2];
+        boolean[] configured = {false};
+        Runnable restoreDistances = () -> {
+            if (!configured[0]) return;
+            var manager = server.getPlayerManager();
+            manager.setViewDistance(distances[0]); manager.setSimulationDistance(distances[1]);
+            configured[0] = false;
+        };
         List<Step> steps = new ArrayList<>();
         steps.add(once(() -> {
             calm(server);
             c.assertTrue(overworld != null && nether != null && end != null,"all production dimensions exist");
+            // Keep the production tall-world working set consistent with D17 and the review client.
+            var manager = server.getPlayerManager();
+            distances[0] = manager.getViewDistance(); distances[1] = manager.getSimulationDistance();
+            configured[0] = true;
+            manager.setViewDistance(2); manager.setSimulationDistance(2);
             p[0] = player(server,overworld,"LogicalPortal",4,160,4); p[0].setNoGravity(true);
             BigInteger far = BigInteger.TEN.pow(12);
             move[0] = TeleportService.teleport(p[0],GameplayPosition.blocks(new SpaceId(PortalTravel.OVERWORLD.getValue().toString()),far.add(BigInteger.valueOf(32)),BigInteger.valueOf(80),far.negate().add(BigInteger.valueOf(16))));
@@ -86,8 +99,12 @@ public class GameplayPortalGameTest implements FabricGameTest {
             c.assertTrue(actual.x().absoluteBlock().subtract(home[0].x().absoluteBlock()).abs().compareTo(BigInteger.valueOf(2))<=0,"End exit resolves the far logical home");
             c.assertTrue(overworld.isSpaceEmpty(p[0]),"End exit is a safe native respawn position");
             disconnect(server,p[0]);
+            restoreDistances.run();
         }));
-        run(c,steps);
+        run(c,steps.stream().<Step>map(step -> () -> {
+            try { return step.run(); }
+            catch (Exception | Error failure) { restoreDistances.run(); throw failure; }
+        }).toList());
     }
 
     @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, tickLimit = 2000000)
@@ -99,12 +116,24 @@ public class GameplayPortalGameTest implements FabricGameTest {
         EnderDragonFight[] fight = new EnderDragonFight[1];
         EnderDragonFight.Data[] data = new EnderDragonFight.Data[1];
         CompletableFuture<RebaseEngine.Result>[] shift = new CompletableFuture[1];
+        int[] distances = new int[2];
+        boolean[] configured = {false};
+        Runnable restoreDistances = () -> {
+            if (!configured[0]) return;
+            var manager = server.getPlayerManager();
+            manager.setViewDistance(distances[0]); manager.setSimulationDistance(distances[1]);
+            configured[0] = false;
+        };
         List<Step> steps = new ArrayList<>();
         steps.add(once(() -> {
             calm(server);
             c.assertTrue(state(end).isZero(),"fight fixture starts at logical origin chart");
             fight[0] = end.getEnderDragonFight();
             c.assertTrue(fight[0]!=null,"native custom-End fight installed");
+            var manager = server.getPlayerManager();
+            distances[0] = manager.getViewDistance(); distances[1] = manager.getSimulationDistance();
+            configured[0] = true;
+            manager.setViewDistance(2); manager.setSimulationDistance(2);
             p[0] = player(server,overworld,"FightLifecycle",0.5,100,0.5); p[0].setNoGravity(true);
             fight[0].bossBar.addPlayer(p[0]);
             c.assertTrue(fight[0].bossBar.getPlayers().contains(p[0]),"actual native cached boss bar has a departed player");
@@ -124,8 +153,12 @@ public class GameplayPortalGameTest implements FabricGameTest {
         steps.add(once(() -> {
             c.assertTrue(shift[0].join().ok() && data[0].equals(end.getEnderDragonFight().toData()),"logical origin resumes the same durable fight state");
             disconnect(server,p[0]);
+            restoreDistances.run();
         }));
-        run(c,steps);
+        run(c,steps.stream().<Step>map(step -> () -> {
+            try { return step.run(); }
+            catch (Exception | Error failure) { restoreDistances.run(); throw failure; }
+        }).toList());
     }
 
     private static void enterNetherPortal(ServerPlayerEntity player) {

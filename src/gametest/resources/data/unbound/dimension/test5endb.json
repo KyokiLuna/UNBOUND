@@ -1,5 +1,5 @@
 {
-  "type": "unbound:tall_end",
+  "type": "unbound:test5_end_baseline",
   "generator": {
     "type": "unbound:logical",
     "logical_dimension": "unbound:the_end",

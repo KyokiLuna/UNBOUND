@@ -3,6 +3,6 @@
   "minVersion": "0.8",
   "package": "dev.kyoki.unbound.gameplay.mixin",
   "compatibilityLevel": "JAVA_17",
-  "mixins": ["ServerPlayerGameplayMixin", "PlayerManagerGameplayMixin", "CompassGameplayMixin", "MapGameplayMixin", "MapStateGameplayMixin", "EndGatewayGameplayMixin", "AbstractFireBlockGameplayMixin", "MapMarkerGameplayMixin"],
+  "mixins": ["ServerPlayerGameplayMixin", "PlayerManagerGameplayMixin", "CompassGameplayMixin", "MapGameplayMixin", "MapStateGameplayMixin", "EndGatewayGameplayMixin", "AbstractFireBlockGameplayMixin", "MapMarkerGameplayMixin", "ScreenHandlerContextGameplayMixin"],
   "injectors": { "defaultRequire": 1 }
 }

@@ -16,7 +16,6 @@ public final class GenerationAtlas {
     public static final int TILE_BLOCKS = 1 << 20;
     public static final int BLEND_HALF_WIDTH = 2048;
     private static final ExactInteger SECTOR_BLOCKS = ExactInteger.of(FrameConstants.SECTOR_BLOCKS);
-    private static final ExactInteger Y_SECTOR_BLOCKS = ExactInteger.of(FrameConstants.Y_SECTOR_BLOCKS);
     private final long worldSeed;
     private final SpaceId dimension;
     private final int version;
@@ -30,17 +29,25 @@ public final class GenerationAtlas {
 
     public GenerationAddress address(java.math.BigInteger x,java.math.BigInteger z,java.math.BigInteger y) { return address(ExactInteger.of(x),ExactInteger.of(z),ExactInteger.of(y)); }
     public GenerationAddress address(ExactInteger logicalX, ExactInteger logicalZ, ExactInteger ySector) {
+        return address(logicalX, logicalZ, new VerticalOrigin(ySector));
+    }
+
+    public GenerationAddress address(ExactInteger logicalX, ExactInteger logicalZ, VerticalOrigin vertical) {
         var x = GridMath.split(logicalX, TILE_BLOCKS);
         var z = GridMath.split(logicalZ, TILE_BLOCKS);
-        return new GenerationAddress(x.index(), z.index(), x.offset(), z.offset(), ySector);
+        return new GenerationAddress(x.index(), z.index(), x.offset(), z.offset(), vertical.sector(), vertical.pageOffset());
     }
 
     /** Capture once on the server thread; the resulting context never consults mutable live-frame state. */
     public Context map(SimulationOrigin origin,java.math.BigInteger y,int x,int z) { return map(origin,ExactInteger.of(y),x,z); }
     public Context map(SimulationOrigin origin, ExactInteger ySector, int physicalX, int physicalZ) {
+        return map(origin, new VerticalOrigin(ySector), physicalX, physicalZ);
+    }
+
+    public Context map(SimulationOrigin origin, VerticalOrigin vertical, int physicalX, int physicalZ) {
         requireSpace(origin);
         return new Context(address(origin.sectorX().multiply(SECTOR_BLOCKS).add(ExactInteger.of(physicalX)),
-                origin.sectorZ().multiply(SECTOR_BLOCKS).add(ExactInteger.of(physicalZ)), ySector));
+                origin.sectorZ().multiply(SECTOR_BLOCKS).add(ExactInteger.of(physicalZ)), vertical));
     }
 
     public Context map(SimulationOrigin origin, int physicalX, int physicalZ) {
@@ -50,19 +57,27 @@ public final class GenerationAtlas {
     /** Feature/cell reseeding. Logical coordinates are hashed canonically and are never truncated into primitive coordinate values. */
     public long seed(SimulationOrigin origin,java.math.BigInteger y,long seed,long salt,int x,int physicalY,int z) { return seed(origin,ExactInteger.of(y),seed,salt,x,physicalY,z); }
     public long seed(SimulationOrigin origin, ExactInteger ySector, long seed, long salt, int physicalX, int physicalY, int physicalZ) {
+        return seed(origin, new VerticalOrigin(ySector), seed, salt, physicalX, physicalY, physicalZ);
+    }
+
+    public long seed(SimulationOrigin origin, VerticalOrigin vertical, long seed, long salt, int physicalX, int physicalY, int physicalZ) {
         requireSpace(origin);
         return GenerationSeed.hash("unbound-position-v1", worldSeed, dimension, version,
                 ExactInteger.of(seed), ExactInteger.of(salt),
                 origin.sectorX().multiply(SECTOR_BLOCKS).add(ExactInteger.of(physicalX)),
-                ySector.multiply(ExactInteger.of(FrameConstants.Y_SECTOR_BLOCKS)).add(ExactInteger.of(physicalY)),
+                vertical.originBlock().add(ExactInteger.of(physicalY)),
                 origin.sectorZ().multiply(SECTOR_BLOCKS).add(ExactInteger.of(physicalZ)));
     }
 
     /** Capture exact bases once; each worker may reuse bounded local addresses without repeating sparse arithmetic. */
     public PositionSeeds positionSeeds(SimulationOrigin origin, ExactInteger ySector) {
+        return positionSeeds(origin, new VerticalOrigin(ySector));
+    }
+
+    public PositionSeeds positionSeeds(SimulationOrigin origin, VerticalOrigin vertical) {
         requireSpace(origin);
-        Objects.requireNonNull(ySector, "ySector");
-        return new PositionSeeds(origin.sectorX().multiply(SECTOR_BLOCKS), ySector.multiply(Y_SECTOR_BLOCKS),
+        Objects.requireNonNull(vertical, "vertical");
+        return new PositionSeeds(origin.sectorX().multiply(SECTOR_BLOCKS), vertical.originBlock(),
                 origin.sectorZ().multiply(SECTOR_BLOCKS));
     }
 

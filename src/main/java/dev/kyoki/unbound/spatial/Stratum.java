@@ -16,6 +16,13 @@ public interface Stratum {
     Optional<PhysicalBand> physicalBand(ExactInteger ySector, int bottom, int top);
     default Optional<PhysicalBand> physicalBand(java.math.BigInteger ySector,int bottom,int top) { return physicalBand(ExactInteger.of(ySector),bottom,top); }
 
+    /** The page offset changes only the checked local chart; existing logical sector units stay unchanged. */
+    default Optional<PhysicalBand> physicalBand(VerticalOrigin origin, int bottom, int top) {
+        int offset = origin.pageOffset() * VerticalOrigin.PAGE_BLOCKS;
+        return physicalBand(origin.sector(), Math.addExact(bottom, offset), Math.addExact(top, offset))
+                .map(band -> new PhysicalBand(Math.subtractExact(band.minY(), offset), Math.subtractExact(band.maxYExclusive(), offset)));
+    }
+
     record PhysicalBand(int minY, int maxYExclusive) {
         public PhysicalBand { checkWindow(minY, maxYExclusive); }
     }

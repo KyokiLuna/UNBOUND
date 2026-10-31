@@ -48,15 +48,23 @@ public final class VerticalTerrain {
 
     public Context map(SimulationOrigin origin,java.math.BigInteger y,int x,int physicalY,int z) { return map(origin,ExactInteger.of(y),x,physicalY,z); }
     public Context map(SimulationOrigin origin, ExactInteger ySector, int physicalX, int physicalY, int physicalZ) {
+        return map(origin, new VerticalOrigin(ySector), physicalX, physicalY, physicalZ);
+    }
+
+    public Context map(SimulationOrigin origin, VerticalOrigin vertical, int physicalX, int physicalY, int physicalZ) {
         return at(origin.sectorX().multiply(ExactInteger.of(FrameConstants.SECTOR_BLOCKS)).add(ExactInteger.of(physicalX)),
-                ySector.multiply(ExactInteger.of(FrameConstants.Y_SECTOR_BLOCKS)).add(ExactInteger.of(physicalY)),
+                vertical.originBlock().add(ExactInteger.of(physicalY)),
                 origin.sectorZ().multiply(ExactInteger.of(FrameConstants.SECTOR_BLOCKS)).add(ExactInteger.of(physicalZ)));
     }
 
     public static Window window(Profile profile,java.math.BigInteger y,int bottom,int top) { return window(profile,ExactInteger.of(y),bottom,top); }
     public static Window window(Profile profile, ExactInteger ySector, int bottom, int top) {
+        return window(profile, new VerticalOrigin(ySector), bottom, top);
+    }
+
+    public static Window window(Profile profile, VerticalOrigin vertical, int bottom, int top) {
         if (bottom >= top) throw new IllegalArgumentException("Empty terrain window");
-        ExactInteger origin = ySector.multiply(ExactInteger.of(FrameConstants.Y_SECTOR_BLOCKS));
+        ExactInteger origin = vertical.originBlock();
         int nativeBottom = clipped(ExactInteger.of(profile.bottom).subtract(origin), bottom - 64, top + 64);
         int nativeTop = clipped(ExactInteger.of(profile.top).subtract(origin), bottom - 64, top + 64);
         return new Window(profile, nativeBottom, nativeTop);

@@ -19,8 +19,12 @@ public final class DebugGalleryAddress {
 
     /** Paired endpoints distinguish a row at the bottom boundary from a distant clamped row. */
     public static OptionalInt row(ExactInteger ySector, int logicalY, int bottom, int top) {
-        int first = GenerationProjection.physicalYClamped(ySector, logicalY, bottom, top);
-        int end = GenerationProjection.physicalYClamped(ySector, Math.addExact(logicalY, 1), bottom, top);
+        return row(new VerticalOrigin(ySector), logicalY, bottom, top);
+    }
+
+    public static OptionalInt row(VerticalOrigin origin, int logicalY, int bottom, int top) {
+        int first = GenerationProjection.physicalYClamped(origin, logicalY, bottom, top);
+        int end = GenerationProjection.physicalYClamped(origin, Math.addExact(logicalY, 1), bottom, top);
         return end > first ? OptionalInt.of(first) : OptionalInt.empty();
     }
 }

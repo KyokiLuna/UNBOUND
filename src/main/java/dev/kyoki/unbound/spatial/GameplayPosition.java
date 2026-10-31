@@ -24,16 +24,26 @@ public record GameplayPosition(SpaceId space, LogicalAxis x, LogicalVerticalAxis
     }
     public static GameplayPosition capture(SpaceId space, ExactInteger sectorX, ExactInteger sectorY, ExactInteger sectorZ,
                                            double physicalX, double physicalY, double physicalZ) {
+        return capture(space, sectorX, new VerticalOrigin(sectorY), sectorZ, physicalX, physicalY, physicalZ);
+    }
+
+    /** Page-aware frame capture; the serialized logical axes still use their original sector units. */
+    public static GameplayPosition capture(SpaceId space, ExactInteger sectorX, VerticalOrigin vertical, ExactInteger sectorZ,
+                                           double physicalX, double physicalY, double physicalZ) {
         LogicalPosition horizontal = new SimulationOrigin(space, sectorX, sectorZ)
                 .toLogical(new PhysicalPosition(physicalX, physicalY, physicalZ));
-        return new GameplayPosition(space, horizontal.x(), new VerticalOrigin(sectorY).toLogical(physicalY), horizontal.z());
+        return new GameplayPosition(space, horizontal.x(), vertical.toLogical(physicalY), horizontal.z());
     }
 
     public PhysicalPosition project(BigInteger sectorX,BigInteger sectorY,BigInteger sectorZ) {
         return project(ExactInteger.of(sectorX),ExactInteger.of(sectorY),ExactInteger.of(sectorZ));
     }
     public PhysicalPosition project(ExactInteger sectorX, ExactInteger sectorY, ExactInteger sectorZ) {
-        double localY = new VerticalOrigin(sectorY).toPhysical(y);
+        return project(sectorX, new VerticalOrigin(sectorY), sectorZ);
+    }
+
+    public PhysicalPosition project(ExactInteger sectorX, VerticalOrigin vertical, ExactInteger sectorZ) {
+        double localY = vertical.toPhysical(y);
         return new SimulationOrigin(space, sectorX, sectorZ).toPhysical(new LogicalPosition(space, x, localY, z));
     }
 

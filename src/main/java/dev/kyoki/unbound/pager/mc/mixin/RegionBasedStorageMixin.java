@@ -2,6 +2,7 @@ package dev.kyoki.unbound.pager.mc.mixin;
 
 import dev.kyoki.unbound.Unbound;
 import dev.kyoki.unbound.pager.mc.UnboundStorage;
+import dev.kyoki.unbound.pager.mc.RegionStorageAccess;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Optional;
@@ -21,8 +22,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * pager and vanilla's {@code RegionFile}s are never opened. Everything else is untouched. No logic lives here.
  */
 @Mixin(RegionBasedStorage.class)
-public abstract class RegionBasedStorageMixin {
+public abstract class RegionBasedStorageMixin implements RegionStorageAccess {
     @Unique private UnboundStorage unbound$storage;
+    @Override public UnboundStorage unbound$storage() { return unbound$storage; }
 
     @Inject(method = "<init>", at = @At("TAIL"))
     private void unbound$route(Path directory, boolean dsync, CallbackInfo ci) {

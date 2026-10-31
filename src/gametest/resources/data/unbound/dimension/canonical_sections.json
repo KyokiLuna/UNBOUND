@@ -1,0 +1,10 @@
+{
+  "type": "unbound:paged_overworld",
+  "generator": {
+    "type": "unbound:logical",
+    "logical_dimension": "unbound:canonical_sections",
+    "paged_sections": true,
+    "settings": "minecraft:overworld",
+    "biome_source": { "type": "minecraft:multi_noise", "preset": "minecraft:overworld" }
+  }
+}

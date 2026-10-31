@@ -91,7 +91,7 @@ public final class CanonicalLighting {
     public static Snapshot solve(ChunkPos center, Map<Long, ProtoChunk> neighbors, boolean hasSkyLight) {
         LightingProvider lighting = solveProvider(center, neighbors, hasSkyLight);
         ProtoChunk middle = neighbors.get(center.toLong());
-        return snapshot(center, middle.getBottomY(), middle.getHeight(), lighting, hasSkyLight);
+        return snapshot(center, middle.getBottomY(), middle.getHeight(), lighting, hasSkyLight, cutoffs(middle));
     }
 
     /** One completed private solve supplies both LIGHT projection and later creature population. */
@@ -117,7 +117,7 @@ public final class CanonicalLighting {
                 }
             }
         drain(retained);
-        Snapshot projection = snapshot(center, middle.getBottomY(), middle.getHeight(), retained, hasSkyLight);
+        Snapshot projection = snapshot(center, middle.getBottomY(), middle.getHeight(), retained, hasSkyLight, cutoffs(middle));
         return new Completed(center, Map.copyOf(terrain), retained, projection, hasSkyLight);
     }
 
@@ -134,13 +134,19 @@ public final class CanonicalLighting {
         return result;
     }
 
-    private static Snapshot snapshot(ChunkPos center, int bottom, int height, LightingProvider lighting, boolean hasSkyLight) {
+    private static int[] cutoffs(Chunk chunk) {
+        int[] cutoffs = new int[256];
+        for (int cell = 0; cell < 256; cell++) cutoffs[cell] = chunk.getChunkSkyLight().get(cell & 15, cell >> 4);
+        return cutoffs;
+    }
+
+    private static Snapshot snapshot(ChunkPos center, int bottom, int height, LightingProvider lighting, boolean hasSkyLight, int[] cutoffs) {
         Map<Integer, ChunkNibbleArray> sky = new HashMap<>(), block = new HashMap<>();
         for (int section = lighting.getBottomY(); section < lighting.getTopY(); section++) {
             sky.put(section, hasSkyLight ? section(lighting, LightType.SKY, center, section) : new ChunkNibbleArray());
             block.put(section, section(lighting, LightType.BLOCK, center, section));
         }
-        return new Snapshot(center, bottom, height, Map.copyOf(sky), Map.copyOf(block));
+        return new Snapshot(center, bottom, height, Map.copyOf(sky), Map.copyOf(block), cutoffs);
     }
 
     private static void drain(LightingProvider provider) { while (provider.hasUpdates()) provider.doLightUpdates(); }
@@ -197,8 +203,9 @@ public final class CanonicalLighting {
         private final ChunkPos center;
         private final int bottom, height;
         private final Map<Integer, ChunkNibbleArray> sky, block;
-        private Snapshot(ChunkPos center, int bottom, int height, Map<Integer, ChunkNibbleArray> sky, Map<Integer, ChunkNibbleArray> block) {
-            this.center = center; this.bottom = bottom; this.height = height; this.sky = sky; this.block = block;
+        private final int[] cutoffs;
+        private Snapshot(ChunkPos center, int bottom, int height, Map<Integer, ChunkNibbleArray> sky, Map<Integer, ChunkNibbleArray> block, int[] cutoffs) {
+            this.center = center; this.bottom = bottom; this.height = height; this.sky = sky; this.block = block; this.cutoffs = cutoffs.clone();
         }
 
         public int light(LightType type, int x, int sourceY, int z) {
@@ -207,8 +214,35 @@ public final class CanonicalLighting {
             return data.get(Math.floorMod(x, 16), Math.floorMod(sourceY, 16), Math.floorMod(z, 16));
         }
 
+        /** Reuses the source solve's actual cached cutoff; no native height scan or second solve. */
+        public int[] externalFloors(GenerationContext context, Chunk target) {
+            int[] result = new int[256]; java.util.Arrays.fill(result, Integer.MIN_VALUE);
+            if (!context.generator().hasSkyLight()) return result;
+            int offset = context.yOffset();
+            for (int cell = 0; cell < 256; cell++) if (cutoffs[cell] != Integer.MIN_VALUE) {
+                int physical = Math.subtractExact(cutoffs[cell], offset);
+                if (physical > target.getTopY()) result[cell] = Math.min(physical, target.getTopY() + 33);
+            }
+            return result;
+        }
+
+        /** Projects only cached source SKY; D26 extension/void policy supplies the excluded remainder. */
+        public ChunkNibbleArray upperGuard(GenerationContext context, Chunk target) {
+            var guard = new ChunkNibbleArray(new byte[ChunkNibbleArray.BYTES_LENGTH]);
+            if (!context.generator().hasSkyLight()) return guard;
+            var window = dev.kyoki.unbound.spatial.VerticalTerrain.window(context.generator().verticalProfile(), context.frame().verticalOrigin(), target.getTopY() + 16, target.getTopY() + 32);
+            int offset = context.yOffset();
+            for (int y = 0; y < 16; y++) {
+                int physical = target.getTopY() + 16 + y, sourceY = Math.addExact(physical, offset);
+                var data = sky.get(Math.floorDiv(sourceY, 16));
+                for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++)
+                    guard.set(x, y, z, data != null ? data.get(x, Math.floorMod(sourceY, 16), z) : window.terrain(physical) || window.below(physical) ? 0 : 15);
+            }
+            return guard;
+        }
+
         long retainedBytes() {
-            long bytes = 128L + 64L * (sky.size() + block.size());
+            long bytes = 128L + 4L * cutoffs.length + 64L * (sky.size() + block.size());
             for (var data : sky.values()) bytes = StructureMetadata.retainedSum(bytes, nibbleBytes(data));
             for (var data : block.values()) bytes = StructureMetadata.retainedSum(bytes, nibbleBytes(data));
             return bytes;

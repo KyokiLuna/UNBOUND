@@ -1,0 +1,164 @@
+package dev.kyoki.unbound.pager.mc;
+
+import dev.kyoki.unbound.Unbound;
+import dev.kyoki.unbound.frame.FrameState;
+import dev.kyoki.unbound.spatial.LogicalChunkKey;
+import dev.kyoki.unbound.spatial.PhysicalChunkPosition;
+import java.io.IOException;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Set;
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.HashMap;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.Function;
+import net.minecraft.nbt.NbtCompound;
+import net.minecraft.nbt.scanner.NbtScanner;
+import net.minecraft.util.math.ChunkPos;
+
+/** Storage runs on one native IO lane; enqueue coalescing is protected separately at the caller boundary. */
+public final class CanonicalIo {
+    private record Write(FrameState frame, ChunkPos pos) { }
+    private record Enqueue(FrameState frame, ChunkPos pos, String stamp, Object segment) { }
+    private static final class Pending {
+        NbtCompound nbt;
+        final CompletableFuture<Void> done = new CompletableFuture<>();
+        Pending(NbtCompound nbt) { this.nbt = nbt; }
+    }
+    private static final class Revision {
+        Object token = new Object();
+        final Set<Snapshot> readers = Collections.newSetFromMap(new IdentityHashMap<>());
+    }
+    public static final class Snapshot {
+        private final UnboundStorage.WindowRead read;
+        private final Map<LogicalChunkKey, Object> revisions;
+        private boolean finished;
+        Snapshot(UnboundStorage.WindowRead read, Map<LogicalChunkKey, Object> revisions) { this.read = read; this.revisions = revisions; }
+        public UnboundStorage.WindowRead read() { return read; }
+    }
+    private final UnboundStorage storage;
+    private final Map<Write, Exception> failedWrites = new LinkedHashMap<>();
+    // Only outstanding native tasks retain NBT; a read/barrier prevents coalescing across its observable order.
+    private final Map<Enqueue, Pending> pending = new HashMap<>();
+    private Object segment = new Object();
+    // Only active private preparations retain revisions, rather than every column ever visited.
+    private final Map<LogicalChunkKey, Revision> revisions = new HashMap<>();
+    public CanonicalIo(UnboundStorage storage) {
+        if (!storage.canonicalSections()) throw new IllegalArgumentException("Captured IO requires explicit canonical storage");
+        this.storage = storage;
+    }
+    public FrameState capture() { return storage.captureFrame(); }
+
+    public CompletableFuture<Void> enqueueWrite(FrameState frame, ChunkPos pos, NbtCompound nbt,
+            Function<Callable<Void>, CompletableFuture<Void>> nativeRun) {
+        Pending entry;
+        Enqueue key;
+        synchronized (pending) {
+            key = new Enqueue(frame, pos, nbt != null && nbt.contains(CanonicalTickMetadata.STORAGE_FRAME)
+                    ? nbt.getString(CanonicalTickMetadata.STORAGE_FRAME) : "", segment);
+            entry = pending.get(key);
+            NbtCompound snapshot = nbt == null ? null : nbt.copy();
+            if (entry != null) { entry.nbt = snapshot; return entry.done; }
+            entry = new Pending(snapshot); pending.put(key, entry);
+        }
+        Pending captured = entry;
+        try {
+            nativeRun.apply(() -> {
+                NbtCompound snapshot;
+                synchronized (pending) { pending.remove(key); snapshot = captured.nbt; }
+                write(frame, pos, snapshot); return null;
+            }).whenComplete((unused, failure) -> {
+                if (failure == null) captured.done.complete(null); else captured.done.completeExceptionally(failure);
+            });
+        } catch (RuntimeException failure) {
+            synchronized (pending) { pending.remove(key, captured); }
+            captured.done.completeExceptionally(failure);
+        }
+        return captured.done;
+    }
+    public void fence() { synchronized (pending) { segment = new Object(); } }
+
+    public void write(FrameState captured, ChunkPos pos, NbtCompound snapshot) throws IOException {
+        FrameState source = captured;
+        try {
+            source = storage.sourceFrame(captured, snapshot);
+            storage.writeCaptured(source, pos, snapshot);
+            failedWrites.remove(new Write(source, pos));
+        } catch (Exception failure) {
+            failedWrites.put(new Write(source, pos), failure);
+            Unbound.LOGGER.error("Canonical write remains unsaved at {} in {}", pos, source, failure);
+            throw asIo(failure);
+        } finally { changed(source, pos); }
+    }
+    public NbtCompound read(FrameState captured, ChunkPos pos) throws IOException {
+        requireWrites(); return storage.readCaptured(captured, pos);
+    }
+    public void scan(FrameState captured, ChunkPos pos, NbtScanner scanner) throws IOException {
+        requireWrites(); storage.scanCaptured(captured, pos, scanner);
+    }
+    public UnboundStorage.WindowRead inspect(FrameState captured, ChunkPos pos) throws IOException {
+        requireWrites(); return storage.inspect(captured, pos);
+    }
+    public NbtCompound captureSkyWitnesses(FrameState captured, ChunkPos pos) throws IOException {
+        requireWrites(); return storage.captureSkyWitnesses(captured, pos);
+    }
+    public boolean validateSkyWitnesses(FrameState captured, ChunkPos pos, NbtCompound witnesses) throws IOException {
+        requireWrites(); return storage.validateSkyWitnesses(captured, pos, witnesses);
+    }
+    public Snapshot snapshot(FrameState captured, ChunkPos pos) throws IOException {
+        requireWrites();
+        var read = storage.inspect(captured, pos);
+        var marks = new LinkedHashMap<LogicalChunkKey, Object>();
+        for (int z = pos.z - 1; z <= pos.z + 1; z++) for (int x = pos.x - 1; x <= pos.x + 1; x++) {
+            var key = column(captured, new ChunkPos(x, z));
+            marks.put(key, null);
+        }
+        marks.replaceAll((key, unused) -> revisions.computeIfAbsent(key, ignored -> new Revision()).token);
+        Snapshot result = new Snapshot(read, Map.copyOf(marks));
+        for (var key : marks.keySet()) revisions.get(key).readers.add(result);
+        return result;
+    }
+    public boolean publish(Snapshot snapshot, FrameState frame, ChunkPos pos, NbtCompound completed) throws IOException {
+        if (snapshot.finished) throw new IllegalStateException("Preparation snapshot has already finished");
+        boolean writing = false;
+        try {
+            requireWrites();
+            for (var mark : snapshot.revisions.entrySet()) if (revisions.get(mark.getKey()).token != mark.getValue()) return false;
+            writing = true;
+            storage.publishPrepared(frame, pos, completed);
+            changed(frame, pos);
+            storage.sync();
+            return true;
+        } catch (Exception failure) {
+            if (writing) { changed(frame, pos); failedWrites.put(new Write(frame, pos), failure); }
+            throw asIo(failure);
+        } finally { release(snapshot); }
+    }
+    public void release(Snapshot snapshot) {
+        if (snapshot.finished) return;
+        snapshot.finished = true;
+        for (var key : snapshot.revisions.keySet()) {
+            Revision revision = revisions.get(key);
+            revision.readers.remove(snapshot);
+            if (revision.readers.isEmpty()) revisions.remove(key);
+        }
+    }
+    private void changed(FrameState frame, ChunkPos pos) {
+        if (pos.x < -PhysicalChunkPosition.LIMIT || pos.x >= PhysicalChunkPosition.LIMIT
+                || pos.z < -PhysicalChunkPosition.LIMIT || pos.z >= PhysicalChunkPosition.LIMIT) return;
+        var revision = revisions.get(column(frame, pos));
+        if (revision != null) revision.token = new Object();
+    }
+    private static LogicalChunkKey column(FrameState frame, ChunkPos pos) { return frame.origin().chunkKey(new PhysicalChunkPosition(pos.x, pos.z)); }
+    public void complete(boolean sync) throws IOException {
+        requireWrites();
+        if (sync) try { storage.sync(); }
+        catch (java.io.UncheckedIOException failure) { throw failure.getCause(); }
+    }
+    private void requireWrites() throws IOException {
+        if (!failedWrites.isEmpty()) throw new IOException("An earlier canonical write is still unsaved", failedWrites.values().iterator().next());
+    }
+    private static IOException asIo(Exception failure) { return failure instanceof IOException io ? io : new IOException("Canonical IO failed", failure); }
+}

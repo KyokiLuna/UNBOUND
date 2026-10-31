@@ -67,6 +67,7 @@ public final class PristineTerrainChunk {
         if (live == null) return null;
         var generator = PristineVoidChunk.generator(live);
         FrameState frame = live.state();
+        if (frame.yPageOffset() != 0 || UnboundStorage.canonicalSections(live.dir())) return null;
         if (generator == null || generator.version() != UnboundStorage.WORLDGEN_VERSION
                 || !safeFreshSource(source, frame)) return null;
         NbtCompound nbt = snapshot(world, chunk);
@@ -78,7 +79,7 @@ public final class PristineTerrainChunk {
 
     /** WorldChunk:451-472 has no local world mutation when all of these pre-access inputs are empty. */
     static boolean safeFreshSource(ProtoChunk source, FrameState frame) {
-        if (frame.ySector().signum() != 0 || !source.getEntities().isEmpty() || !source.getBlockEntityPositions().isEmpty()
+        if (frame.yPageOffset() != 0 || frame.coarseYSector().signum() != 0 || !source.getEntities().isEmpty() || !source.getBlockEntityPositions().isEmpty()
                 || source.getBlockTickScheduler().getTickCount() != 0 || source.getFluidTickScheduler().getTickCount() != 0
                 || source.getBlendingData() != null || source.getBelowZeroRetrogen() != null) return false;
         // Native locate can increment this persistent gameplay counter at STARTS, before the fresh FULL constructor.

@@ -50,7 +50,7 @@ public final class PristineVoidChunk {
     static synchronized GeneratorInfo generator(LiveFrame frame) { return GENERATORS.get(frame); }
 
     public static boolean canElide(StorageTranslation.Kind kind, NbtCompound nbt, FrameState frame, int payloadVersion, GeneratorInfo generator) {
-        if (generator == null || generator.version() != UnboundStorage.WORLDGEN_VERSION || payloadVersion != generator.version()
+        if (frame.yPageOffset() != 0 || generator == null || generator.version() != UnboundStorage.WORLDGEN_VERSION || payloadVersion != generator.version()
                 || generator.stratum().physicalBand(frame.ySector(), generator.bottomY(), generator.topY()).isPresent()
                 || !nbt.contains("DataVersion", NbtElement.INT_TYPE)
                 || nbt.getInt("DataVersion") != SharedConstants.getGameVersion().getSaveVersion().getId()

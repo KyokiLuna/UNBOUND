@@ -381,15 +381,30 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
                 () -> super.generateFeatures(region, chunk, requireWorld().getStructureAccessor().forRegion(region))));
     }
 
-    /** Private immutable owner recipes complete before the recipient native light initializer. */
+    /** The native light initializer first completes this recipient from its private immutable recipes. */
     public void finalizeFeatures(Chunk center) {
         GenerationContext context = capture();
         if (!voidStratum(context)) context.run(() -> isolation(context).finish(center));
         finishVerticalTerrain(context, center);
+        dev.kyoki.unbound.pager.mc.CanonicalSkyBoundary.prepare(requireWorld(), context, center);
     }
 
     /** A fresh, private destination; no live chunk future, POI publication, or entity admission occurs here. */
     public net.minecraft.world.chunk.ProtoChunk unpublishedWindow(FrameState frame, net.minecraft.util.math.ChunkPos pos, HeightLimitView height) {
+        GenerationContext captured = context(frame);
+        return captured.call(() -> {
+            var result = unpublishedGeometry(frame, pos, height);
+            if (!voidStratum(captured, height)) for (var entity : isolation(captured).population(pos.x, pos.z)) {
+                var shifted = GenerationNbtProjection.entity(entity, Math.negateExact(captured.yOffset()));
+                double y = shifted.getList("Pos", net.minecraft.nbt.NbtElement.DOUBLE_TYPE).getDouble(1);
+                if (y >= result.getBottomY() && y < result.getTopY()) result.addEntity(shifted);
+            }
+            return result;
+        });
+    }
+
+    /** Private geometry only: boundary preparation never starts creature population or a light solve. */
+    public net.minecraft.world.chunk.ProtoChunk unpublishedGeometry(FrameState frame, net.minecraft.util.math.ChunkPos pos, HeightLimitView height) {
         GenerationContext captured = context(frame);
         return captured.call(() -> {
             var w = requireWorld();
@@ -399,11 +414,6 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
                     w.getChunkManager().getNoiseConfig().getMultiNoiseSampler());
             if (!voidStratum(captured, height)) isolation(captured).finishUnpublished(result);
             finishVerticalTerrain(captured, result);
-            if (!voidStratum(captured, height)) for (var entity : isolation(captured).population(pos.x, pos.z)) {
-                var shifted = GenerationNbtProjection.entity(entity, Math.negateExact(captured.yOffset()));
-                double y = shifted.getList("Pos", net.minecraft.nbt.NbtElement.DOUBLE_TYPE).getDouble(1);
-                if (y >= result.getBottomY() && y < result.getTopY()) result.addEntity(shifted);
-            }
             result.setStatus(net.minecraft.world.chunk.ChunkStatus.FEATURES);
             result.setLightOn(false);
             return result;

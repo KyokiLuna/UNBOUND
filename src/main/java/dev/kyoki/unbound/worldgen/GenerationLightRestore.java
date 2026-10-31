@@ -51,7 +51,7 @@ public final class GenerationLightRestore {
                 () -> reconcileEdgesOnLightThread(lighting, bounds, false));
     }
 
-    private static void enqueuePreUpdate(LightingProvider lighting, net.minecraft.util.math.ChunkPos chunk, int y, Runnable work) {
+    public static void enqueuePreUpdate(LightingProvider lighting, net.minecraft.util.math.ChunkPos chunk, int y, Runnable work) {
         if (!(lighting instanceof ServerLightingProvider)) { work.run(); return; }
         Runnable previous = EDGE_TASK.get();
         EDGE_TASK.set(work);

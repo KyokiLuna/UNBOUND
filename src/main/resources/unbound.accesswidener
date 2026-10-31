@@ -1,4 +1,14 @@
 accessWidener v2 named
+accessible method net/minecraft/world/chunk/light/ChunkSkyLight set (II)V
+# D26 routing bounds the existing native SKY engine without changing BLOCK or its queues.
+accessible method net/minecraft/world/chunk/light/LightStorage hasSection (J)Z
+accessible method net/minecraft/world/chunk/light/LightStorage method_51547 (J)Lnet/minecraft/world/chunk/ChunkNibbleArray;
+accessible method net/minecraft/world/chunk/light/SkyLightStorage isAboveMinHeight (I)Z
+accessible method net/minecraft/world/chunk/light/SkyLightStorage isAtOrAboveTopmostSection (J)Z
+
+# Packed palette constructors bind independent resize listeners without per-voxel rebuilding.
+accessible class net/minecraft/world/chunk/PalettedContainer$Data
+accessible class net/minecraft/world/chunk/PalettedContainer$DataProvider
 # Native boss-bar removal without ticking an arena after its logical chart has moved.
 accessible field net/minecraft/entity/boss/dragon/EnderDragonFight bossBar Lnet/minecraft/entity/boss/ServerBossBar;
 # Native absence cache uses physical chunk keys and must be cleared after a completed rebase.
@@ -17,14 +27,11 @@ accessible field net/minecraft/world/chunk/light/LightStorage uncachedStorage Ln
 accessible class net/minecraft/world/chunk/light/SkyLightStorage$Data
 accessible field net/minecraft/world/chunk/light/SkyLightStorage$Data columnToTopSection Lit/unimi/dsi/fastutil/longs/Long2IntOpenHashMap;
 accessible field net/minecraft/world/chunk/light/SkyLightStorage$Data minSectionY I
-
-# Independent native packed palette copies.
-accessible class net/minecraft/world/chunk/PalettedContainer$Data
-accessible class net/minecraft/world/chunk/PalettedContainer$DataProvider
-
-# Reset complete native POI distance propagation after frame replacement.
+# Replace the complete native POI distance propagator when its physical records are purged.
 accessible class net/minecraft/world/poi/PointOfInterestStorage$PointOfInterestDistanceTracker
 accessible method net/minecraft/world/poi/PointOfInterestStorage$PointOfInterestDistanceTracker <init> (Lnet/minecraft/world/poi/PointOfInterestStorage;)V
-
+# Reach the existing canonical region owner before native incomplete-load fallback.
+accessible field net/minecraft/world/storage/VersionedChunkStorage worker Lnet/minecraft/world/storage/StorageIoWorker;
+accessible field net/minecraft/world/storage/StorageIoWorker storage Lnet/minecraft/world/storage/RegionBasedStorage;
 # Canonical roof summaries use vanilla's full face/opacity skylight predicate.
 accessible method net/minecraft/world/chunk/light/ChunkSkyLight faceBlocksLight (Lnet/minecraft/world/BlockView;Lnet/minecraft/util/math/BlockPos;Lnet/minecraft/block/BlockState;Lnet/minecraft/util/math/BlockPos;Lnet/minecraft/block/BlockState;)Z

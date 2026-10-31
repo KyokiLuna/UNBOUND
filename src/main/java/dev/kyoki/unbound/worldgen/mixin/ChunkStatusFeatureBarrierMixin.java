@@ -58,6 +58,13 @@ public abstract class ChunkStatusFeatureBarrierMixin {
     private static CompletableFuture<Chunk> unbound$completeSourceLight(ServerLightingProvider lighting, Chunk chunk, boolean excludeBlocks) {
         GenerationContext context = GenerationContext.current();
         if (context == null) return lighting.light(chunk, excludeBlocks);
+        return dev.kyoki.unbound.pager.mc.CanonicalSkyLight.fresh(lighting, chunk, context,
+                source -> unbound$sourceLight(lighting, chunk, excludeBlocks, context, source));
+    }
+
+    private static CompletableFuture<Chunk> unbound$sourceLight(ServerLightingProvider lighting, Chunk chunk, boolean excludeBlocks,
+            GenerationContext context, CanonicalLighting.Snapshot supplied) {
+        dev.kyoki.unbound.pager.mc.CanonicalSkyLight.enqueue(lighting, chunk, context.frame());
         if (GenerationLightRestore.loading()) {
             if (excludeBlocks) GenerationLightRestore.reconcileEdges(lighting, chunk);
             return lighting.light(chunk, excludeBlocks);
@@ -67,7 +74,8 @@ public abstract class ChunkStatusFeatureBarrierMixin {
             return lighting.light(chunk, true);
         }
         if (!CanonicalLighting.needsProjection(context, chunk) && !CanonicalLighting.extensionTerrain(context, chunk)) return lighting.light(chunk, excludeBlocks);
-        context.generator().canonicalLighting(chunk.getPos().x, chunk.getPos().z).projectTo(lighting, context, chunk);
+        CanonicalLighting.Snapshot source = supplied != null ? supplied : context.generator().canonicalLighting(chunk.getPos().x, chunk.getPos().z);
+        source.projectTo(lighting, context, chunk);
         return lighting.light(chunk, true);
     }
 }

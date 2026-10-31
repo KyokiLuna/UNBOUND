@@ -101,6 +101,8 @@ All rows refer to `build/gates/phase4/run-ceq_2hc6/` (frozen source `b668720`); 
 
 - Harness lease red/green: `activeFixtureLeaseDoesNotExpire` fails0.348s on clock expiry (`single-3at9y0nv/`) and passes0.354s unchanged on native completion ownership (`single-u1nvqzq6/`); each archive has exactly2actual cases including server boot. The real GameTestState now owns admission until completion/failure; old heartbeat age is diagnostic only. Production code and the413-case unit inputs are unchanged.
 
+- Focused lighting repair: fresh standalonepair200 passes39.112s and minimal cachedhistory passes58.131s (not originalfailure reproductions). A real native emission oracle fails9.142s before repair: newly projected east light never reaches an already-lit west column. BLOCK-only native propagation now passes all5lighting cases10.050s, including unchanged SKY/clipping guards. Original68execution prefix remains to verify.
+
 ## Next action
 
 Reproduce and fix pair200's actual east-edge BLOCK-light mismatch with a focused native case; retain all snapshot fields and original1000sample/32x32 counts. Rerun the full gate after the focused repair. Bulk A/B uses512blocks under D17 (32sections, not254); production/full-height and persistence worlds retain4064blocks. Then launch the fresh review client and stop for Kyoki; do not start Phase6. Seamless transitions remain Phase6; multiplayer remains Phase7.

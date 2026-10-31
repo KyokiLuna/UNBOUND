@@ -40,10 +40,23 @@ public final class GenerationLightRestore {
     public static void reconcileEdges(LightingProvider lighting, Chunk target) {
         var bounds = new Bounds(target.getPos(), target.getBottomSectionCoord(), target.getTopSectionCoord());
         Runnable work = () -> reconcileEdgesOnLightThread(lighting, bounds);
+        enqueuePreUpdate(lighting, bounds.chunk(), bounds.bottom() * 16, work);
+    }
+
+    /** Fresh canonical arrays must also illuminate an already-restored neighboring column. */
+    public static void propagateBlockEmission(LightingProvider lighting, Chunk target) {
+        var chunk = target.getPos();
+        enqueuePreUpdate(lighting, chunk, target.getBottomY(), () -> {
+            if (lighting.get(LightType.BLOCK) instanceof ChunkLightProvider<?, ?> block)
+                block.propagateLight(chunk);
+        });
+    }
+
+    private static void enqueuePreUpdate(LightingProvider lighting, net.minecraft.util.math.ChunkPos chunk, int y, Runnable work) {
         if (!(lighting instanceof ServerLightingProvider)) { work.run(); return; }
         Runnable previous = EDGE_TASK.get();
         EDGE_TASK.set(work);
-        try { lighting.checkBlock(new BlockPos(bounds.chunk().getStartX(), bounds.bottom() * 16, bounds.chunk().getStartZ())); }
+        try { lighting.checkBlock(new BlockPos(chunk.getStartX(), y, chunk.getStartZ())); }
         finally { if (previous == null) EDGE_TASK.remove(); else EDGE_TASK.set(previous); }
     }
 

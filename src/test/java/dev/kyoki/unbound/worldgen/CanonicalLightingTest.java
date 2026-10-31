@@ -32,6 +32,75 @@ import net.minecraft.world.chunk.light.LightingProvider;
 import org.junit.jupiter.api.Test;
 
 class CanonicalLightingTest {
+    @Test void newlyProjectedBlockEmissionReachesAnAlreadyLitNeighbor() {
+        var generator = DimensionGenerationProfileTest.generator("nether");
+        var biomes = new SimpleRegistry<Biome>(RegistryKeys.BIOME, Lifecycle.stable());
+        Registry.register(biomes, BiomeKeys.PLAINS, WorldgenSampling.registries().getWrapperOrThrow(RegistryKeys.BIOME).getOrThrow(BiomeKeys.PLAINS).value());
+        var eastPos = new ChunkPos(1, 0);
+        Map<Long, ProtoChunk> geometry = new HashMap<>();
+        for (int z = -1; z <= 1; z++) for (int x = 0; x <= 2; x++) {
+            var source = chunk(biomes, x, z, 0, 256);
+            for (int dz = 0; dz < 16; dz++) for (int dx = 0; dx < 16; dx++)
+                source.setBlockState(new BlockPos(x * 16 + dx, 0, z * 16 + dz), Blocks.STONE.getDefaultState(), false);
+            geometry.put(source.getPos().toLong(), source);
+        }
+        ProtoChunk west = geometry.get(ChunkPos.toLong(0, 0)), east = geometry.get(eastPos.toLong());
+        var emitter = new BlockPos(17, 50, 8);
+        east.setBlockState(emitter, Blocks.GLOWSTONE.getDefaultState(), false);
+        Map<Long, BlockState[]> unchanged = new HashMap<>();
+        geometry.forEach((key, source) -> unchanged.put(key, blockStates(source)));
+
+        // The independent oracle performs an ordinary complete native solve over the same real geometry.
+        var oracle = new LightingProvider(new View(geometry), true, false);
+        for (var source : geometry.values()) for (int section = 0; section < source.countVerticalSections(); section++)
+            if (!source.getSectionArray()[section].isEmpty())
+                oracle.setSectionStatus(ChunkSectionPos.from(source.getPos(), source.sectionIndexToCoord(section)), false);
+        drain(oracle);
+        for (var source : geometry.values()) oracle.propagateLight(source.getPos());
+        drain(oracle);
+        assertEquals(15, oracle.get(LightType.BLOCK).getLightLevel(emitter));
+        assertEquals(13, oracle.get(LightType.BLOCK).getLightLevel(emitter.west(2)), "the real east emitter illuminates the west boundary");
+
+        var projected = new LightingProvider(new View(geometry), true, false);
+        // A restored west column can legitimately be dark until the newly generated east neighbor lights.
+        // Native INITIALIZE_LIGHT marks geometry ready, enabling saved FULL columns but not fresh columns.
+        for (int section = 0; section < west.countVerticalSections(); section++)
+            projected.setSectionStatus(ChunkSectionPos.from(west.getPos(), west.sectionIndexToCoord(section)), false);
+        for (int section = 0; section < east.countVerticalSections(); section++)
+            if (!east.getSectionArray()[section].isEmpty())
+                projected.setSectionStatus(ChunkSectionPos.from(eastPos, east.sectionIndexToCoord(section)), false);
+        projected.setColumnEnabled(west.getPos(), true);
+        projected.setColumnEnabled(eastPos, false);
+        drain(projected);
+        assertTrue(projected.isLightingEnabled(ChunkSectionPos.from(west.getPos(), 3)), "the already-lit west column is enabled");
+        assertFalse(projected.isLightingEnabled(ChunkSectionPos.from(eastPos, 3)), "fresh east emission is not enabled at INITIALIZE_LIGHT");
+        assertEquals(15, east.getBlockState(emitter).getLuminance(), "the fresh emitter geometry is already installed");
+        assertEquals(0, projected.get(LightType.BLOCK).getLightLevel(emitter));
+        assertEquals(0, projected.get(LightType.BLOCK).getLightLevel(emitter.west(2)));
+
+        var snapshot = CanonicalLighting.solve(eastPos, geometry, false);
+        var context = generator.context(FrameState.zero(new dev.kyoki.unbound.spatial.SpaceId("unbound:the_nether")));
+        snapshot.projectTo(projected, context, east);
+        drain(projected);
+        assertTrue(projected.isLightingEnabled(ChunkSectionPos.from(eastPos, 3)), "production projection enables its fresh native column");
+        assertEquals(15, projected.get(LightType.BLOCK).getLightLevel(emitter), "the projected emitter's own native light is correct");
+        assertFalse(projected.hasUpdates(), "all native propagation and publication work has completed");
+        geometry.forEach((key, source) -> assertArrayEquals(unchanged.get(key), blockStates(source), "lighting changed geometry in " + source.getPos()));
+
+        int[] expected = new int[west.getHeight() * 256], actual = new int[expected.length];
+        var at = new BlockPos.Mutable();
+        int index = 0, illuminated = 0;
+        for (int y = west.getBottomY(); y < west.getTopY(); y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
+            at.set(west.getPos().getStartX() + x, y, west.getPos().getStartZ() + z);
+            expected[index] = oracle.get(LightType.BLOCK).getLightLevel(at);
+            actual[index] = projected.get(LightType.BLOCK).getLightLevel(at);
+            if (expected[index] > 0) illuminated++;
+            index++;
+        }
+        assertTrue(illuminated > 1000, "the native oracle must illuminate a complete incoming west field, actual=" + illuminated);
+        assertArrayEquals(expected, actual, "a newly projected east emitter must propagate its complete native BLOCK field into the already-lit west column");
+    }
+
     @Test void netherProjectionQueuesNoSkyDataAndKeepsCanonicalSkyCompact() throws Exception {
         var generator = DimensionGenerationProfileTest.generator("nether");
         var biomes = new SimpleRegistry<Biome>(RegistryKeys.BIOME, Lifecycle.stable());
@@ -232,6 +301,15 @@ class CanonicalLightingTest {
     private static ProtoChunk chunk(Registry<Biome> biomes, int x, int z, int bottom, int height) {
         var chunk = new ProtoChunk(new ChunkPos(x, z), UpgradeData.NO_UPGRADE_DATA, HeightLimitView.create(bottom, height), biomes, null);
         chunk.setStatus(ChunkStatus.FEATURES); return chunk;
+    }
+    private static BlockState[] blockStates(ProtoChunk chunk) {
+        var result = new BlockState[chunk.getHeight() * 256];
+        var at = new BlockPos.Mutable(); int index = 0;
+        for (int y = chunk.getBottomY(); y < chunk.getTopY(); y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
+            at.set(chunk.getPos().getStartX() + x, y, chunk.getPos().getStartZ() + z);
+            result[index++] = chunk.getBlockState(at);
+        }
+        return result;
     }
     private static void drain(LightingProvider provider) { while (provider.hasUpdates()) provider.doLightUpdates(); }
 

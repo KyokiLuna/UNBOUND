@@ -22,7 +22,7 @@ public final class PlantCatchUp {
     }
     public static boolean hasCrops(WorldChunk chunk) {
         for(ChunkSection section:chunk.getSectionArray()) {
-            if(!section.hasRandomTicks())continue;
+            if(!section.hasRandomTicks() || !section.hasAny(PlantCatchUp::crop))continue;
             for(int y=0;y<16;y++)for(int z=0;z<16;z++)for(int x=0;x<16;x++)if(crop(section.getBlockState(x,y,z)))return true;
         }
         return false;
@@ -30,11 +30,17 @@ public final class PlantCatchUp {
     public static void advance(ServerWorld world,WorldChunk chunk,long elapsed,int speed) {
         long trials=CatchUpTiming.trials(elapsed,speed);
         if(trials==0)return;
-        Random random=world.random;
-        var sections=chunk.getSectionArray();
-        for(int sectionIndex=0;sectionIndex<sections.length;sectionIndex++) {
-            ChunkSection section=sections[sectionIndex];
-            if(!section.hasRandomTicks())continue;
+        for(int sectionIndex=0;sectionIndex<chunk.getSectionArray().length;sectionIndex++)
+            advanceSectionTrials(world,chunk,sectionIndex,trials);
+    }
+    public static void advanceSection(ServerWorld world,WorldChunk chunk,int sectionIndex,long elapsed,int speed) {
+        long trials=CatchUpTiming.trials(elapsed,speed);
+        if(trials>0)advanceSectionTrials(world,chunk,sectionIndex,trials);
+    }
+    private static void advanceSectionTrials(ServerWorld world,WorldChunk chunk,int sectionIndex,long trials) {
+            Random random=world.random;
+            ChunkSection section=chunk.getSectionArray()[sectionIndex];
+            if(!section.hasRandomTicks() || !section.hasAny(PlantCatchUp::crop))return;
             var crops=new ArrayList<BlockPos>();
             int baseY=chunk.sectionIndexToCoord(sectionIndex)*16;
             for(int y=0;y<16;y++)for(int z=0;z<16;z++)for(int x=0;x<16;x++) {
@@ -58,6 +64,5 @@ public final class PlantCatchUp {
                 BlockState after=world.getBlockState(pos);
                 if(!crop(after)||!after.hasRandomTicks())crops.remove(chosen);
             }
-        }
     }
 }

@@ -26,17 +26,19 @@ public final class SimulationCatchUp {
     private SimulationCatchUp() { }
     public static void register() {
         ServerChunkEvents.CHUNK_UNLOAD.register((world,chunk)->{
-            if(logical(world) && tracked(chunk).unbound$lastSimulation()>=0 && hasWork(chunk))chunk.setNeedsSaving(true);
+            if(logical(world) && (tracked(chunk).unbound$lastSimulation()>=0 || CanonicalPageSimulation.hasClock(chunk)) && hasWork(chunk))chunk.setNeedsSaving(true);
         });
     }
     private static boolean logical(ServerWorld world){return RebaseEngine.isUnbound(world.getRegistryKey());}
     private static TrackedChunk tracked(WorldChunk chunk){return (TrackedChunk)(Object)chunk;}
     public static void simulated(ServerWorld world,WorldChunk chunk,int randomTickSpeed) {
         if(!logical(world))return;
+        if(CanonicalPageSimulation.simulated(chunk,world.getTime(),randomTickSpeed))return;
         tracked(chunk).unbound$simulation(world.getTime(),Math.max(0,randomTickSpeed),false);
     }
     public static void serialized(ServerWorld world,WorldChunk chunk,NbtCompound nbt) {
         if(!logical(world))return;
+        if(CanonicalPageSimulation.serialized(chunk,nbt))return;
         TrackedChunk tracked=tracked(chunk);
         if(tracked.unbound$lastSimulation()>=0 && hasWork(chunk)) {
             nbt.putLong(TIME_TAG,tracked.unbound$lastSimulation());
@@ -44,7 +46,9 @@ public final class SimulationCatchUp {
         }
     }
     public static void restored(ServerWorld world,WorldChunk chunk,NbtCompound nbt) {
-        if(!logical(world)||!nbt.contains(TIME_TAG,NbtElement.LONG_TYPE))return;
+        if(!logical(world))return;
+        if(CanonicalPageSimulation.restored(chunk,nbt))return;
+        if(!nbt.contains(TIME_TAG,NbtElement.LONG_TYPE))return;
         TrackedChunk tracked=tracked(chunk);
         if(tracked.unbound$simulationRead())return; // Captured deserialize scopes may invoke native deserialize recursively.
         tracked.unbound$simulationRead(true);
@@ -62,6 +66,7 @@ public final class SimulationCatchUp {
     /** Called once immediately before native pending relative queues activate into absolute world time. */
     public static void activate(ServerWorld world,WorldChunk chunk,long now) {
         if(!logical(world))return;
+        if(CanonicalPageSimulation.activate(world,chunk,now))return;
         TrackedChunk tracked=tracked(chunk);
         if(!tracked.unbound$catchUpPending())return;
         long elapsed=CatchUpTiming.elapsed(tracked.unbound$lastSimulation(),now);

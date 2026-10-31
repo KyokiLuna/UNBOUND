@@ -108,7 +108,7 @@ public abstract class GenerationOrderMixin implements PristineTerrainChunk.Track
     @Inject(method = "canTickBlockEntity", at = @At("HEAD"), cancellable = true)
     private void unbound$waitForCatchUp(net.minecraft.util.math.BlockPos pos,
             org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<Boolean> callback) {
-        if (unbound$catchUpPending) callback.setReturnValue(false);
+        if (unbound$catchUpPending || dev.kyoki.unbound.simulation.CanonicalPageSimulation.pending((WorldChunk)(Object)this)) callback.setReturnValue(false);
     }
 
 }

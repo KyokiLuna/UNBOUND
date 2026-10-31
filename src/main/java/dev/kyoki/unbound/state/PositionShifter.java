@@ -22,7 +22,7 @@ public final class PositionShifter {
     /** Three-axis native projection using the same registered fields, preserving anchors in other dimensions. */
     public static NbtCompound projectDeep(NbtCompound source, int dx, int dy, int dz, String dimension) {
         NbtCompound projected = dev.kyoki.unbound.worldgen.GenerationNbtProjection.entity(source, dy);
-        shiftDeep(projected, dx, dz);
+        shiftDeep(projected, dx, dz, dimension);
         restoreForeign(source, projected, dimension);
         return projected;
     }
@@ -43,20 +43,25 @@ public final class PositionShifter {
 
     /** Entities, block entities, item stacks, player data: anything nested. Visits every compound and list. */
     public static void shiftDeep(NbtElement element, int dx, int dz) {
+        shiftDeep(element, dx, dz, null);
+    }
+
+    /** A dimension owns only its own GlobalPos and lodestone anchors. */
+    public static void shiftDeep(NbtElement element, int dx, int dz, String dimension) {
         if (dx == 0 && dz == 0) return;
         if (element instanceof NbtCompound c) {
-            applyKeyedRules(c, dx, dz);
-            for (String key : c.getKeys().toArray(new String[0])) walkChild(c.get(key), dx, dz);
+            applyKeyedRules(c, dx, dz, dimension);
+            for (String key : c.getKeys().toArray(new String[0])) walkChild(c.get(key), dx, dz, dimension);
         } else if (element instanceof NbtList l) {
-            for (int i = 0; i < l.size(); i++) walkChild(l.get(i), dx, dz);
+            for (int i = 0; i < l.size(); i++) walkChild(l.get(i), dx, dz, dimension);
         }
     }
 
-    private static void walkChild(NbtElement child, int dx, int dz) {
-        if (child instanceof NbtCompound || child instanceof NbtList) shiftDeep(child, dx, dz);
+    private static void walkChild(NbtElement child, int dx, int dz, String dimension) {
+        if (child instanceof NbtCompound || child instanceof NbtList) shiftDeep(child, dx, dz, dimension);
     }
 
-    private static void applyKeyedRules(NbtCompound c, int dx, int dz) {
+    private static void applyKeyedRules(NbtCompound c, int dx, int dz, String dimension) {
         for (String key : R.doubleListKeys) {
             if (c.contains(key, NbtElement.LIST_TYPE)) {
                 NbtList l = c.getList(key, NbtElement.DOUBLE_TYPE);
@@ -70,12 +75,13 @@ public final class PositionShifter {
             }
         }
         for (String key : R.blockPosCompoundKeys) {
+            if (key.equals("LodestonePos") && !sameDimension(c, "LodestoneDimension", dimension)) continue;
             if (c.contains(key, NbtElement.COMPOUND_TYPE)) shiftXyzCompound(c.getCompound(key), dx, dz);
         }
         for (String key : R.globalPosKeys) {
-            if (c.contains(key, NbtElement.COMPOUND_TYPE)) shiftGlobalPos(c.getCompound(key), dx, dz);
+            if (c.contains(key, NbtElement.COMPOUND_TYPE)) shiftGlobalPos(c.getCompound(key), dx, dz, dimension);
         }
-        if (c.contains(R.brainKey, NbtElement.COMPOUND_TYPE)) shiftBrain(c.getCompound(R.brainKey), dx, dz);
+        if (c.contains(R.brainKey, NbtElement.COMPOUND_TYPE)) shiftBrain(c.getCompound(R.brainKey), dx, dz, dimension);
         if (c.contains(R.listenerKey, NbtElement.COMPOUND_TYPE)) shiftListener(c.getCompound(R.listenerKey), dx, dz);
         if (c.contains(R.cursorsKey, NbtElement.LIST_TYPE)) {
             NbtList cursors = c.getList(R.cursorsKey, NbtElement.COMPOUND_TYPE);
@@ -113,7 +119,15 @@ public final class PositionShifter {
         shiftIntArray3(c, "pos", dx, dz);
     }
 
-    private static void shiftBrain(NbtCompound brain, int dx, int dz) {
+    private static void shiftGlobalPos(NbtCompound c, int dx, int dz, String dimension) {
+        if (sameDimension(c, "dimension", dimension)) shiftIntArray3(c, "pos", dx, dz);
+    }
+
+    private static boolean sameDimension(NbtCompound holder, String key, String dimension) {
+        return dimension == null || !holder.contains(key, NbtElement.STRING_TYPE) || dimension.equals(holder.getString(key));
+    }
+
+    private static void shiftBrain(NbtCompound brain, int dx, int dz, String dimension) {
         if (!brain.contains("memories", NbtElement.COMPOUND_TYPE)) return;
         NbtCompound memories = brain.getCompound("memories");
         for (String id : memories.getKeys().toArray(new String[0])) {
@@ -121,8 +135,8 @@ public final class PositionShifter {
             if (!R.brainGlobalPosMemories.contains(bare) || !memories.contains(id, NbtElement.COMPOUND_TYPE)) continue;
             NbtCompound mem = memories.getCompound(id);
             NbtElement value = mem.get("value");
-            if (value instanceof NbtCompound vc) shiftGlobalPos(vc, dx, dz);
-            else if (value instanceof NbtList vl) for (int i = 0; i < vl.size(); i++) if (vl.get(i) instanceof NbtCompound e) shiftGlobalPos(e, dx, dz);
+            if (value instanceof NbtCompound vc) shiftGlobalPos(vc, dx, dz, dimension);
+            else if (value instanceof NbtList vl) for (int i = 0; i < vl.size(); i++) if (vl.get(i) instanceof NbtCompound e) shiftGlobalPos(e, dx, dz, dimension);
         }
     }
 
@@ -146,15 +160,17 @@ public final class PositionShifter {
     }
 
     /** The chunk ("region") storage compound: xPos/zPos, block entities, tick lists, structures. */
-    public static void shiftChunk(NbtCompound chunk, int dx, int dz) {
+    public static void shiftChunk(NbtCompound chunk, int dx, int dz) { shiftChunk(chunk, dx, dz, null); }
+
+    public static void shiftChunk(NbtCompound chunk, int dx, int dz, String dimension) {
         if (dx == 0 && dz == 0) return;
         requireChunkAligned(dx, dz);
         int cdx = dx / 16, cdz = dz / 16;
         if (hasInt(chunk, "xPos")) chunk.putInt("xPos", add(chunk.getInt("xPos"), cdx));
         if (hasInt(chunk, "zPos")) chunk.putInt("zPos", add(chunk.getInt("zPos"), cdz));
-        if (chunk.contains("block_entities", NbtElement.LIST_TYPE)) shiftDeep(chunk.getList("block_entities", NbtElement.COMPOUND_TYPE), dx, dz);
+        if (chunk.contains("block_entities", NbtElement.LIST_TYPE)) shiftDeep(chunk.getList("block_entities", NbtElement.COMPOUND_TYPE), dx, dz, dimension);
         // Proto-chunks carry their not-yet-spawned entities inside the chunk compound.
-        if (chunk.contains("entities", NbtElement.LIST_TYPE)) shiftDeep(chunk.getList("entities", NbtElement.COMPOUND_TYPE), dx, dz);
+        if (chunk.contains("entities", NbtElement.LIST_TYPE)) shiftDeep(chunk.getList("entities", NbtElement.COMPOUND_TYPE), dx, dz, dimension);
         for (String key : R.tickKeys) {
             if (!chunk.contains(key, NbtElement.LIST_TYPE)) continue;
             NbtList l = chunk.getList(key, NbtElement.COMPOUND_TYPE);
@@ -229,14 +245,16 @@ public final class PositionShifter {
     }
 
     /** Entity-storage compound: {@code Position:[I;chunkX,chunkZ]} plus the entity list. */
-    public static void shiftEntityStorage(NbtCompound storage, int dx, int dz) {
+    public static void shiftEntityStorage(NbtCompound storage, int dx, int dz) { shiftEntityStorage(storage, dx, dz, null); }
+
+    public static void shiftEntityStorage(NbtCompound storage, int dx, int dz, String dimension) {
         if (dx == 0 && dz == 0) return;
         requireChunkAligned(dx, dz);
         if (storage.contains("Position", NbtElement.INT_ARRAY_TYPE)) {
             int[] p = storage.getIntArray("Position");
             if (p.length == 2) storage.putIntArray("Position", new int[]{add(p[0], dx / 16), add(p[1], dz / 16)});
         }
-        if (storage.contains("Entities", NbtElement.LIST_TYPE)) shiftDeep(storage.getList("Entities", NbtElement.COMPOUND_TYPE), dx, dz);
+        if (storage.contains("Entities", NbtElement.LIST_TYPE)) shiftDeep(storage.getList("Entities", NbtElement.COMPOUND_TYPE), dx, dz, dimension);
     }
 
     /** Point-of-interest storage: {@code Sections.<y>.Records[].pos}. */
@@ -254,7 +272,7 @@ public final class PositionShifter {
 
     /** Player data. Pos and every deep rule move; the spawn point only moves when it is in the rebased dimension. */
     public static void shiftPlayer(NbtCompound player, int dx, int dz, String rebasedDimension) {
-        shiftDeep(player, dx, dz);
+        shiftDeep(player, dx, dz, rebasedDimension);
         if (hasInt(player, "SpawnX") && hasInt(player, "SpawnZ") && rebasedDimension.equals(player.getString("SpawnDimension"))) {
             player.putInt("SpawnX", add(player.getInt("SpawnX"), dx));
             player.putInt("SpawnZ", add(player.getInt("SpawnZ"), dz));

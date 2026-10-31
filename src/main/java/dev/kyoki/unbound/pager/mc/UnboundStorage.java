@@ -71,7 +71,7 @@ public final class UnboundStorage implements AutoCloseable {
         var stored = pager.peek(k);
         if (stored.isEmpty()) return null;
         NbtCompound nbt = NbtPayload.decode(stored.get().payload());
-        StorageTranslation.toCurrent(kind, nbt, k, pos.x, pos.z);
+        StorageTranslation.toCurrent(kind, nbt, k, pos.x, pos.z, frame.space().value());
         return nbt;
     }
 
@@ -82,7 +82,7 @@ public final class UnboundStorage implements AutoCloseable {
         if (stored.isEmpty()) return;
         NbtCompound nbt = NbtPayload.decode(stored.get().payload());
         if (StorageTranslation.isCurrent(nbt, k, pos.x, pos.z)) { NbtPayload.scan(stored.get().payload(), scanner); return; }
-        StorageTranslation.toCurrent(kind, nbt, k, pos.x, pos.z);
+        StorageTranslation.toCurrent(kind, nbt, k, pos.x, pos.z, frame.space().value());
         nbt.accept(scanner);
     }
 

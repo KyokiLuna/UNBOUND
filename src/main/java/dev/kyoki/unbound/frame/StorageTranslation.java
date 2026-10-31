@@ -63,12 +63,17 @@ public final class StorageTranslation {
 
     /** Translate {@code nbt} (as read from the store) into the current frame, in place, and remove the stamp. */
     public static void toCurrent(Kind kind, NbtCompound nbt, LogicalChunkKey key, int readX, int readZ) {
+        toCurrent(kind, nbt, key, readX, readZ, key.space().value());
+    }
+
+    /** Slab storage keys are not dimension ids; their owner supplies the actual captured dimension. */
+    public static void toCurrent(Kind kind, NbtCompound nbt, LogicalChunkKey key, int readX, int readZ, String dimension) {
         int[] shift = shiftFor(stampOf(nbt, key, readX, readZ), readX, readZ);
         nbt.remove(STAMP);
         if (shift[0] == 0 && shift[1] == 0) return;
         switch (kind) {
-            case REGION -> PositionShifter.shiftChunk(nbt, shift[0], shift[1]);
-            case ENTITIES -> PositionShifter.shiftEntityStorage(nbt, shift[0], shift[1]);
+            case REGION -> PositionShifter.shiftChunk(nbt, shift[0], shift[1], dimension);
+            case ENTITIES -> PositionShifter.shiftEntityStorage(nbt, shift[0], shift[1], dimension);
             case POI -> PositionShifter.shiftPoi(nbt, shift[0], shift[1]);
         }
     }

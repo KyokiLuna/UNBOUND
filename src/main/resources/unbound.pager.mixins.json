@@ -6,7 +6,8 @@
   "mixins": [
     "RegionBasedStorageMixin",
     "PristineChunkSerializerMixin",
-    "PristineEntityManagerMixin"
+    "PristineEntityManagerMixin",
+    "CanonicalTickSchedulerMixin"
   ],
   "client": [],
   "server": [],

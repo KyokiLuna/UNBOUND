@@ -31,20 +31,21 @@ import net.minecraft.world.tick.Tick;
  * neighbors can become an input to regeneration. The native feature implementations remain unchanged.
  */
 public final class FeatureIsolation {
-    private static final int RECIPE_CACHE_SIZE = 4096;
-    private static final long RECIPE_CACHE_BYTES = 32L << 20;
     private final LogicalChunkGenerator generator;
     private final ServerWorld world;
     private final GenerationContext context;
     private final GenerationRawSource source;
-    private final GenerationStageWork stages = new GenerationStageWork();
-    private final RecipeCache recipes = new RecipeCache(RECIPE_CACHE_SIZE, RECIPE_CACHE_BYTES, stages);
-    private final CompletedCache completed = new CompletedCache(RECIPE_CACHE_SIZE, RECIPE_CACHE_BYTES, stages);
+    private final GenerationStageWork stages;
+    private final RecipeCache recipes;
+    private final CompletedCache completed;
     private final Map<Chunk, CompletableFuture<Void>> finalized = new java.util.WeakHashMap<>();
 
     FeatureIsolation(LogicalChunkGenerator generator, ServerWorld world, GenerationContext context) {
         this.generator = generator; this.world = world; this.context = context;
-        source = new GenerationRawSource(generator, world, context, stages);
+        var repository = generator.sourceRepository(context);
+        repository.requireCompatible(context);
+        stages = repository.stages(); recipes = repository.recipes(); completed = repository.completed();
+        source = repository.source(world);
     }
 
     void remember(ProtoChunk chunk) {
@@ -134,8 +135,13 @@ public final class FeatureIsolation {
         }
     }
 
+    /** A private incoming window reuses completed immutable recipes without publishing POI or recipient state. */
+    void finishUnpublished(ProtoChunk target) {
+        GenerationChunkProjection.applyUnpublished(world, context, canonical(target.getPos().x, target.getPos().z), target);
+    }
+
     private void finishRecipient(Chunk target) {
-        if (CanonicalLighting.needsProjection(context, target)
+        if (generator.projectedBiomes(context, target) || CanonicalLighting.needsProjection(context, target)
                 || target.getBottomY() != generator.generationBand().getBottomY()
                 || target.getHeight() != generator.generationBand().getHeight()) {
             if (!(target instanceof ProtoChunk proto)) throw new IllegalStateException("Source projection must precede FULL");
@@ -166,6 +172,11 @@ public final class FeatureIsolation {
     }
 
     CanonicalLighting.Snapshot lighting(int cx, int cz) { return completedLight(cx, cz).projection(); }
+
+    void populateBiomes(Chunk target, net.minecraft.world.biome.source.util.MultiNoiseUtil.MultiNoiseSampler sampler) {
+        source.populateBiomes(context, target);
+        VerticalTerrainGeneration.populateBiomes(context, target, world.getRegistryManager().get(net.minecraft.registry.RegistryKeys.BIOME), sampler);
+    }
 
     private CanonicalLighting.Completed completedLight(int cx, int cz) {
         return completed.light(ChunkPos.toLong(cx, cz), () -> {
@@ -279,7 +290,7 @@ public final class FeatureIsolation {
     private static long mapBytes(int count) { return 64L + 96L * count; }
 
     /**
-     * Completed stages belong to this isolation's immutable generator/frame identity.
+     * Completed stages belong to one immutable native-Y source/horizontal-frame identity.
      * Physical keys therefore name one exact logical column within this cache only.
      * Only map access holds this cache's monitor; stage work and dependencies run outside it.
      */

@@ -45,6 +45,13 @@ public final class GenerationChunkProjection {
                 StructureContext.from(world), source, target, world::onBlockChanged);
     }
 
+    /** Preparation charts own no live POI state until the completed destination is admitted. */
+    public static void applyUnpublished(ServerWorld world, GenerationContext actual, ProtoChunk source, ProtoChunk target) {
+        var band = actual.generator().generationBand();
+        apply(Math.negateExact(actual.yOffset()), band.getBottomY(), band.getTopY(), world.getRegistryManager().get(RegistryKeys.BIOME),
+                StructureContext.from(world), source, target, null);
+    }
+
     @FunctionalInterface
     interface BlockChange { void accept(BlockPos pos, BlockState before, BlockState after); }
 

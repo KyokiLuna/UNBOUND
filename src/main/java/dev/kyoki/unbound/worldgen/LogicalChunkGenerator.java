@@ -62,12 +62,14 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
             BiomeSource.CODEC.fieldOf("biome_source").forGetter(LogicalChunkGenerator::serializedBiomeSource),
             ChunkGeneratorSettings.REGISTRY_CODEC.fieldOf("settings").forGetter(LogicalChunkGenerator::settings),
             Identifier.CODEC.optionalFieldOf("logical_dimension", new Identifier("unbound", "overworld")).forGetter(LogicalChunkGenerator::logicalDimension),
-            Codec.STRING.optionalFieldOf("preset", "").forGetter(LogicalChunkGenerator::preset)
+            Codec.STRING.optionalFieldOf("preset", "").forGetter(LogicalChunkGenerator::preset),
+            Codec.BOOL.optionalFieldOf("paged_sections", false).forGetter(LogicalChunkGenerator::pagedSections)
     ).apply(instance, LogicalChunkGenerator::new));
 
     private final RegistryEntry<ChunkGeneratorSettings> settings;
     private final Identifier logicalDimension;
     private final String preset;
+    private final boolean pagedSections;
     private final Stratum stratum;
     private final Stratum nativeStratum;
     private final VerticalTerrain.Profile verticalProfile;
@@ -79,10 +81,13 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
     private volatile Bound bound;
     private volatile Placements placements;
     private volatile Features features;
+    private volatile GenerationSourceRepository sourceRepository;
+    private volatile GenerationContext capturedFrameContext;
     private GenerationAtlas atlas;
     private RegistryWrapper<StructureSet> structureSets;
     private RegistryEntryLookup<DoublePerlinNoiseSampler.NoiseParameters> noiseParameters;
     private long generationSeed;
+    private volatile Object samplingIdentity = new Object();
 
     private record Bound(FrameState frame, NoiseConfig noise, NoiseChunkGenerator delegate) { }
     private record Placements(FrameState frame, StructurePlacementCalculator calculator) { }
@@ -93,9 +98,14 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
     }
 
     public LogicalChunkGenerator(BiomeSource source, RegistryEntry<ChunkGeneratorSettings> settings, Identifier logicalDimension, String preset) {
+        this(source, settings, logicalDimension, preset, false);
+    }
+
+    public LogicalChunkGenerator(BiomeSource source, RegistryEntry<ChunkGeneratorSettings> settings, Identifier logicalDimension, String preset, boolean pagedSections) {
         super(logicalBiomes(source), biome -> preset.equals("flat") || preset.equals("debug_all_block_states")
                 ? new net.minecraft.world.biome.GenerationSettings.Builder().build() : biome.value().getGenerationSettings());
         this.preset = preset;
+        this.pagedSections = pagedSections;
         this.settings = settings;
         this.logicalDimension = logicalDimension;
         var shape = settings.value().generationShapeConfig();
@@ -141,11 +151,19 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
         this.generationSeed = seed;
         this.atlas = new GenerationAtlas(seed, new SpaceId(logicalDimension.toString()), ATLAS_SEED_VERSION);
         this.verticalTerrain = new VerticalTerrain(seed, new SpaceId(logicalDimension.toString()), 1);
+        this.samplingIdentity = new Object();
+        this.capturedFrameContext = null;
+        this.features = null;
+        this.sourceRepository = null;
+        this.bound = null;
+        this.placements = null;
+        this.tiles.clear();
     }
 
     public RegistryEntry<ChunkGeneratorSettings> settings() { return settings; }
     public Identifier logicalDimension() { return logicalDimension; }
     public String preset() { return preset; }
+    public boolean pagedSections() { return pagedSections; }
     public Stratum stratum() { return stratum; }
     public Stratum nativeStratum() { return nativeStratum; }
     public VerticalTerrain.Profile verticalProfile() { return verticalProfile; }
@@ -159,6 +177,7 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
                 : !settings.matchesKey(ChunkGeneratorSettings.NETHER) && !settings.matchesKey(ChunkGeneratorSettings.END);
     }
     public long worldSeed() { return generationSeed; }
+    Object samplingIdentity() { return samplingIdentity; }
     public boolean owns(net.minecraft.world.World candidate) { return candidate != null && world == candidate; }
     @Override protected Codec<? extends ChunkGenerator> getCodec() { return CODEC; }
 
@@ -174,11 +193,22 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
         ServerWorld w = requireWorld();
         var frame = FrameRegistry.existing(RebaseEngine.dimensionDir(w.getServer(), w.getRegistryKey()));
         if (frame == null) throw new IllegalStateException("Logical generation started before frame recovery");
-        return new GenerationContext(this, frame.state(), atlas);
+        return context(frame.state());
     }
 
     public GenerationContext context() { return capture(); }
-    public GenerationContext context(FrameState frame) { return new GenerationContext(this, frame, atlas); }
+    public GenerationContext context(FrameState frame) {
+        var captured = capturedFrameContext;
+        if (captured != null && captured.frame().equals(frame)) return captured;
+        synchronized (this) {
+            captured = capturedFrameContext;
+            if (captured == null || !captured.frame().equals(frame)) {
+                captured = new GenerationContext(this, frame, atlas);
+                capturedFrameContext = captured;
+            }
+            return captured;
+        }
+    }
 
     @Override public StructurePlacementCalculator createStructurePlacementCalculator(RegistryWrapper<StructureSet> structures, NoiseConfig noise, long seed) {
         this.structureSets = structures;
@@ -205,7 +235,7 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
     }
 
     public int logicalY(FrameState frame, int physicalY) {
-        return GenerationProjection.sampleY(frame.ySector(), physicalY);
+        return GenerationProjection.sampleY(frame.verticalOrigin(), physicalY);
     }
 
     private boolean voidStratum(GenerationContext context) {
@@ -213,12 +243,17 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
     }
 
     private boolean voidStratum(GenerationContext context, HeightLimitView view) {
-        return nativeStratum.physicalBand(context.frame().ySector(), view.getBottomY(), view.getTopY()).isEmpty();
+        return nativeStratum.physicalBand(context.frame().verticalOrigin(), view.getBottomY(), view.getTopY()).isEmpty();
     }
 
     private boolean sourceProjection(GenerationContext context, HeightLimitView view) {
         return CanonicalLighting.needsProjection(context, view)
                 || view.getBottomY() != generationBand.getBottomY() || view.getHeight() != generationBand.getHeight();
+    }
+
+    boolean projectedBiomes(GenerationContext context, Chunk chunk) {
+        return !GenerationRawSource.active() && chunk.getBlendingData() == null && !chunk.hasBelowZeroRetrogen()
+                && (sourceProjection(context, chunk) || CanonicalLighting.extensionTerrain(context, chunk));
     }
 
     private NoiseConfig createNoise(long seed) {
@@ -233,7 +268,7 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
     private ChunkGeneratorSettings shiftedSettings(NoiseRouter router, FrameState frame) {
         ChunkGeneratorSettings s = settings.value();
         GenerationShapeConfig shape = s.generationShapeConfig();
-        int offset = GenerationProjection.verticalOffset(frame.ySector());
+        int offset = GenerationProjection.verticalOffset(frame.verticalOrigin());
         // Runtime records are deliberately constructed directly: the full finite source band can extend
         // beyond the physical window and is clipped only when vanilla writes an actual chunk.
         GenerationShapeConfig shifted = new GenerationShapeConfig(shape.minimumY() - offset, shape.height(), shape.horizontalSize(), shape.verticalSize());
@@ -274,6 +309,12 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
 
     @Override public CompletableFuture<Chunk> populateBiomes(Executor executor, NoiseConfig ignored, Blender blender, StructureAccessor structures, Chunk chunk) {
         GenerationContext context = capture();
+        if (projectedBiomes(context, chunk)) {
+            return CompletableFuture.supplyAsync(() -> context.call(() -> {
+                isolation(context).populateBiomes(chunk, ignored.getMultiNoiseSampler());
+                return chunk;
+            }), context.executor(executor));
+        }
         if (voidStratum(context)) {
             chunk.populateBiomes((x, y, z, sampler) -> requireWorld().getRegistryManager().get(RegistryKeys.BIOME).entryOf(net.minecraft.world.biome.BiomeKeys.THE_VOID), ignored.getMultiNoiseSampler());
             return CompletableFuture.completedFuture(chunk);
@@ -283,18 +324,18 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
 
     @Override public CompletableFuture<Chunk> populateNoise(Executor executor, Blender blender, NoiseConfig ignored, StructureAccessor structures, Chunk chunk) {
         GenerationContext context = capture();
-        if (voidStratum(context) || sourceProjection(context, chunk)) return CompletableFuture.completedFuture(chunk);
+        if (voidStratum(context) || sourceProjection(context, chunk) || projectedBiomes(context, chunk)) return CompletableFuture.completedFuture(chunk);
         return context.call(() -> delegate(context).populateNoise(context.executor(executor), blender, noise(context), structures, chunk));
     }
 
     @Override public void buildSurface(ChunkRegion region, StructureAccessor structures, NoiseConfig ignored, Chunk chunk) {
         GenerationContext context = capture();
-        if (!voidStratum(context) && !sourceProjection(context, chunk)) context.run(() -> delegate(context).buildSurface(region, structures, noise(context), chunk));
+        if (!voidStratum(context) && !sourceProjection(context, chunk) && !projectedBiomes(context, chunk)) context.run(() -> delegate(context).buildSurface(region, structures, noise(context), chunk));
     }
 
     @Override public void carve(ChunkRegion region, long seed, NoiseConfig ignored, BiomeAccess biomes, StructureAccessor structures, Chunk chunk, GenerationStep.Carver step) {
         GenerationContext context = capture();
-        if (!voidStratum(context) && !sourceProjection(context, chunk)) {
+        if (!voidStratum(context) && !sourceProjection(context, chunk) && !projectedBiomes(context, chunk)) {
             context.run(() -> delegate(context).carve(region, seed, noise(context), biomes, structures, chunk, step));
             if (!GenerationRawSource.active() && chunk instanceof net.minecraft.world.chunk.ProtoChunk proto) isolation(context).remember(proto);
         }
@@ -318,6 +359,21 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
         return result.isolation();
     }
 
+    GenerationSourceRepository sourceRepository(GenerationContext context) {
+        if (context.samplingIdentity() != samplingIdentity)
+            throw new IllegalArgumentException("Source context belongs to an earlier sampling lifetime");
+        GenerationSourceRepository result = sourceRepository;
+        if (result != null && result.matches(context)) return result;
+        synchronized (this) {
+            result = sourceRepository;
+            if (result == null || !result.matches(context)) {
+                result = new GenerationSourceRepository(this, context);
+                sourceRepository = result;
+            }
+        }
+        return result;
+    }
+
     void runNativeFeatures(GenerationContext context, ChunkRegion region, Chunk chunk) {
         GenerationRegion.run(region, () -> EntityGeneration.run(context, EntityGeneration.Stage.FEATURES, chunk.getPos().x, chunk.getPos().z,
                 () -> super.generateFeatures(region, chunk, requireWorld().getStructureAccessor().forRegion(region))));
@@ -328,6 +384,28 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
         GenerationContext context = capture();
         if (!voidStratum(context)) context.run(() -> isolation(context).finish(center));
         finishVerticalTerrain(context, center);
+    }
+
+    /** A fresh, private destination; no live chunk future, POI publication, or entity admission occurs here. */
+    public net.minecraft.world.chunk.ProtoChunk unpublishedWindow(FrameState frame, net.minecraft.util.math.ChunkPos pos, HeightLimitView height) {
+        GenerationContext captured = context(frame);
+        return captured.call(() -> {
+            var w = requireWorld();
+            var biomes = w.getRegistryManager().get(RegistryKeys.BIOME);
+            var result = new net.minecraft.world.chunk.ProtoChunk(pos, net.minecraft.world.chunk.UpgradeData.NO_UPGRADE_DATA, height, biomes, null);
+            result.populateBiomes((x, y, z, sampler) -> biomes.entryOf(net.minecraft.world.biome.BiomeKeys.THE_VOID),
+                    w.getChunkManager().getNoiseConfig().getMultiNoiseSampler());
+            if (!voidStratum(captured, height)) isolation(captured).finishUnpublished(result);
+            finishVerticalTerrain(captured, result);
+            if (!voidStratum(captured, height)) for (var entity : isolation(captured).population(pos.x, pos.z)) {
+                var shifted = GenerationNbtProjection.entity(entity, Math.negateExact(captured.yOffset()));
+                double y = shifted.getList("Pos", net.minecraft.nbt.NbtElement.DOUBLE_TYPE).getDouble(1);
+                if (y >= result.getBottomY() && y < result.getTopY()) result.addEntity(shifted);
+            }
+            result.setStatus(net.minecraft.world.chunk.ChunkStatus.FEATURES);
+            result.setLightOn(false);
+            return result;
+        });
     }
 
     void finishVerticalTerrain(GenerationContext context, Chunk target) {
@@ -391,7 +469,7 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
         GenerationContext captured = context;
         return captured.call(() -> {
             GenerationShapeConfig shape = settings.value().generationShapeConfig();
-            int bottom = GenerationProjection.physicalY(captured.frame().ySector(), shape.minimumY());
+            int bottom = GenerationProjection.physicalY(captured.frame().verticalOrigin(), shape.minimumY());
             HeightLimitView fullSourceBand = HeightLimitView.create(bottom, shape.height());
             return delegate(captured).getHeight(x, z, type, fullSourceBand, noise(captured));
         });
@@ -426,8 +504,8 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
         ServerWorld w = world;
         int bottom = w == null ? -FrameConstants.Y_WINDOW_HALF_BLOCKS : w.getBottomY();
         int top = w == null ? FrameConstants.Y_WINDOW_HALF_BLOCKS : w.getTopY();
-        if (nativeStratum.physicalBand(context.frame().ySector(), bottom, top).isEmpty())
-            return GenerationProjection.physicalYClamped(context.frame().ySector(), sourceY, bottom, top);
-        return GenerationProjection.physicalY(context.frame().ySector(), sourceY);
+        if (nativeStratum.physicalBand(context.frame().verticalOrigin(), bottom, top).isEmpty())
+            return GenerationProjection.physicalYClamped(context.frame().verticalOrigin(), sourceY, bottom, top);
+        return GenerationProjection.physicalY(context.frame().verticalOrigin(), sourceY);
     }
 }

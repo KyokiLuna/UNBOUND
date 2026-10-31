@@ -30,12 +30,15 @@ import net.minecraft.util.math.ChunkPos;
 import net.minecraft.world.ChunkRegion;
 import net.minecraft.world.HeightLimitView;
 import net.minecraft.world.biome.Biome;
+import net.minecraft.world.biome.BiomeKeys;
 import net.minecraft.world.biome.GenerationSettings;
 import net.minecraft.world.biome.source.BiomeCoords;
 import net.minecraft.world.chunk.Chunk;
 import net.minecraft.world.chunk.ChunkSection;
 import net.minecraft.world.chunk.ChunkStatus;
 import net.minecraft.world.chunk.ProtoChunk;
+import net.minecraft.world.chunk.PalettedContainer;
+import net.minecraft.world.chunk.ReadableContainer;
 import net.minecraft.world.chunk.UpgradeData;
 import net.minecraft.world.gen.GenerationStep;
 import net.minecraft.world.gen.chunk.Blender;
@@ -78,7 +81,8 @@ public final class GenerationRawSource {
         this.world = Objects.requireNonNull(world);
         this.stages = Objects.requireNonNull(stages);
         Objects.requireNonNull(context);
-        this.context = generator.context(new FrameState(context.frame().origin(), BigInteger.ZERO));
+        this.context = context.frame().originYBlocks().signum() == 0 ? context
+                : generator.context(new FrameState(context.frame().origin(), BigInteger.ZERO));
         if (context.generator() != generator) throw new IllegalArgumentException("Raw source context belongs to another generator");
         this.biomes = world.getRegistryManager().get(RegistryKeys.BIOME);
         this.structures = StructureContext.from(world);
@@ -113,6 +117,20 @@ public final class GenerationRawSource {
     /** Every caller gets independently cloned structure pieces, never a mutable cached start. */
     public ProtoChunk structures(int cx, int cz) {
         return scoped(() -> starts(cx, cz).instantiate());
+    }
+
+    /** Complete public biome data without promoting the private source beyond BIOMES. */
+    void populateBiomes(GenerationContext actual, Chunk target) {
+        if (actual.generator() != generator || !actual.frame().origin().equals(context.frame().origin()))
+            throw new IllegalArgumentException("Biome projection belongs to another source scope");
+        if (generator.nativeStratum().physicalBand(actual.frame().verticalOrigin(), target.getBottomY(), target.getTopY()).isEmpty()) {
+            BiomeSnapshot.fillVoid(target, biomes);
+            return;
+        }
+        scoped(() -> {
+            biomes(target.getPos().x, target.getPos().z).data.projectTo(target, Math.negateExact(actual.yOffset()), biomes);
+            return null;
+        });
     }
 
     public GenerationChunkSnapshot snapshot(int cx, int cz) {
@@ -247,23 +265,74 @@ public final class GenerationRawSource {
 
     private final class Biomes {
         final Starts headers;
-        final ChunkSection[] sections;
+        final BiomeSnapshot data;
         final Map<Structure, long[]> references = new HashMap<>();
 
         Biomes(ProtoChunk source) {
             headers = new Starts(source, biomes, structures);
-            sections = copySections(source.getSectionArray());
+            data = new BiomeSnapshot(source);
             source.getStructureReferences().forEach((structure, refs) -> references.put(structure, refs.toLongArray()));
         }
 
         ProtoChunk instantiate() {
-            ProtoChunk result = new ProtoChunk(headers.pos, UpgradeData.NO_UPGRADE_DATA, copySections(sections),
+            ProtoChunk result = new ProtoChunk(headers.pos, UpgradeData.NO_UPGRADE_DATA, data.emptySections(),
                     new net.minecraft.world.tick.SimpleTickScheduler<>(), new net.minecraft.world.tick.SimpleTickScheduler<>(), height, biomes, null);
             headers.copyInto(result);
             Map<Structure, it.unimi.dsi.fastutil.longs.LongSet> copied = new HashMap<>();
             references.forEach((structure, refs) -> copied.put(structure, new LongOpenHashSet(refs)));
             result.setStructureReferences(copied);
             result.setStatus(ChunkStatus.BIOMES);
+            return result;
+        }
+    }
+
+    /** Immutable biome palettes only: no terrain, native sampler or live chunk is retained. */
+    static final class BiomeSnapshot {
+        private final ChunkPos pos;
+        private final int bottom, height;
+        private final List<ReadableContainer<RegistryEntry<Biome>>> sections;
+
+        BiomeSnapshot(ProtoChunk source) {
+            if (source.getStatus() != ChunkStatus.BIOMES) throw new IllegalArgumentException("Biome palettes require the completed BIOMES stage");
+            pos = source.getPos(); bottom = source.getBottomY(); height = source.getHeight();
+            var captured = new ArrayList<ReadableContainer<RegistryEntry<Biome>>>(source.getSectionArray().length);
+            for (var section : source.getSectionArray()) captured.add(copy(section.getBiomeContainer()));
+            sections = List.copyOf(captured);
+        }
+
+        void projectTo(Chunk target, int dy, Registry<Biome> biomes) {
+            if (!pos.equals(target.getPos()) || (dy & 15) != 0) throw new IllegalArgumentException("Biome projection requires the same aligned column");
+            var destination = target.getSectionArray();
+            for (int i = 0; i < destination.length; i++) {
+                int sourceY = Math.subtractExact(target.sectionIndexToCoord(i) * 16, dy);
+                var palette = sourceY >= bottom && sourceY < bottom + height
+                        ? copy(sections.get((sourceY - bottom) / 16)) : voidPalette(biomes);
+                destination[i] = new ChunkSection(destination[i].getBlockStateContainer(), palette);
+            }
+        }
+
+        private ChunkSection[] emptySections() {
+            var result = new ChunkSection[sections.size()];
+            for (int i = 0; i < result.length; i++) result[i] = new ChunkSection(
+                    new PalettedContainer<BlockState>(net.minecraft.block.Block.STATE_IDS, net.minecraft.block.Blocks.AIR.getDefaultState(), PalettedContainer.PaletteProvider.BLOCK_STATE),
+                    copy(sections.get(i)));
+            return result;
+        }
+
+        static void fillVoid(Chunk target, Registry<Biome> biomes) {
+            var destination = target.getSectionArray();
+            for (int i = 0; i < destination.length; i++)
+                destination[i] = new ChunkSection(destination[i].getBlockStateContainer(), voidPalette(biomes));
+        }
+
+        private static ReadableContainer<RegistryEntry<Biome>> voidPalette(Registry<Biome> biomes) {
+            return new PalettedContainer<RegistryEntry<Biome>>(biomes.getIndexedEntries(), biomes.entryOf(BiomeKeys.THE_VOID), PalettedContainer.PaletteProvider.BIOME);
+        }
+
+        private static ReadableContainer<RegistryEntry<Biome>> copy(ReadableContainer<RegistryEntry<Biome>> source) {
+            var result = source.slice();
+            for (int x = 0; x < 4; x++) for (int y = 0; y < 4; y++) for (int z = 0; z < 4; z++)
+                result.swapUnsafe(x, y, z, source.get(x, y, z));
             return result;
         }
     }
@@ -297,10 +366,6 @@ public final class GenerationRawSource {
         @Override public boolean breakBlock(BlockPos pos, boolean drop, Entity entity, int maxUpdateDepth) {
             throw new IllegalStateException("Raw generation cannot publish block drops into the live world");
         }
-    }
-
-    private static ChunkSection[] copySections(ChunkSection[] source) {
-        return GenerationChunkSnapshot.copySections(source);
     }
 
     private static <V> Map<Long, V> lru(int maximum) {

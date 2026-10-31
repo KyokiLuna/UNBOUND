@@ -16,6 +16,7 @@ public final class GenerationContext {
     private static final ThreadLocal<Boolean> CANONICAL_Y = ThreadLocal.withInitial(() -> false);
     private final LogicalChunkGenerator generator;
     private final long worldSeed;
+    private final Object samplingIdentity;
     private final FrameState frame;
     private final GenerationAtlas.Context address;
     private final GenerationAtlas.PositionSeeds physicalSeeds;
@@ -26,6 +27,7 @@ public final class GenerationContext {
     GenerationContext(LogicalChunkGenerator generator, FrameState frame, GenerationAtlas atlas) {
         this.generator = generator;
         this.worldSeed = generator.worldSeed();
+        this.samplingIdentity = generator.samplingIdentity();
         this.frame = frame;
         var terrainOrigin = new SimulationOrigin(new SpaceId(generator.logicalDimension().toString()), frame.origin().sectorX(), frame.origin().sectorZ());
         this.address = atlas.map(terrainOrigin, frame.verticalOrigin(), 0, 0);
@@ -41,6 +43,7 @@ public final class GenerationContext {
     public static GenerationContext current() { return CURRENT.get(); }
     public FrameState frame() { return frame; }
     public long worldSeed() { return worldSeed; }
+    Object samplingIdentity() { return samplingIdentity; }
     public LogicalChunkGenerator generator() { return generator; }
     public GenerationAtlas.Context address() { return address; }
     public GenerationStructureCell.Grid structureGrid() { return structureGrid; }

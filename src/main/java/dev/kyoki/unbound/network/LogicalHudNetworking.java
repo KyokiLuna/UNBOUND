@@ -49,7 +49,7 @@ public final class LogicalHudNetworking {
     private static void remove(UUID player){Session session=SESSIONS.remove(player);if(session!=null)session.close();}
     public static LogicalHudPacket capture(ServerPlayerEntity player) {
         var frame=RebaseEngine.of(player.getServer()).frameOf(player.getServerWorld()).state();
-        return new LogicalHudPacket(GameplayPosition.capture(frame.space(),frame.origin().sectorX(),frame.ySector(),frame.origin().sectorZ(),player.getX(),player.getY(),player.getZ()));
+        return new LogicalHudPacket(frame.capture(player.getX(),player.getY(),player.getZ()));
     }
     public static void send(ServerPlayerEntity player) {
         if(player.networkHandler==null||!ServerPlayNetworking.canSend(player,PAGE)||!ServerPlayNetworking.canSend(player,CHANNEL))return;
@@ -58,7 +58,7 @@ public final class LogicalHudNetworking {
         if(session==null||!session.frame.equals(frame)) {
             remove(player.getUuid());
             try{
-                var origin=new LogicalHudPacket(GameplayPosition.capture(frame.space(),frame.origin().sectorX(),frame.ySector(),frame.origin().sectorZ(),0,0,0));
+                var origin=new LogicalHudPacket(frame.capture(0,0,0));
                 session=new Session(frame,new HudPageTransport.Sender(origin));SESSIONS.put(player.getUuid(),session);
             }catch(IOException failure){Unbound.LOGGER.error("Could not start logical HUD stream",failure);return;}
         }

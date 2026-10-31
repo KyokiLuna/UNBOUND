@@ -5,6 +5,7 @@ import dev.kyoki.unbound.network.LogicalHudPacket;
 import dev.kyoki.unbound.gameplay.LogicalCompasses;
 import dev.kyoki.unbound.gameplay.PagedValueStore;
 import dev.kyoki.unbound.network.HudPageTransport;
+import dev.kyoki.unbound.network.HudPageReceiverWorker;
 import dev.kyoki.unbound.spatial.GameplayPosition;
 import java.io.IOException;
 import java.util.UUID;
@@ -38,7 +39,7 @@ public final class UnboundClient implements ClientModInitializer {
     private static LogicalHudPacket originPosition;
     private static UUID originId;
     private static HudPageTransport.Local localPosition;
-    private static HudPageTransport.Receiver pages;
+    private static HudPageReceiverWorker pages;
     private static KeyBinding unstick;
     private static KeyBinding inspect;
     private static int heldTicks;
@@ -47,26 +48,27 @@ public final class UnboundClient implements ClientModInitializer {
     public static LogicalHudPacket logicalPosition() { return logicalPosition; }
 
     @Override public void onInitializeClient() {
-        pages=new HudPageTransport.Receiver(new PagedValueStore(MinecraftClient.getInstance().runDirectory.toPath().resolve("unbound-hud-pages")));
+        pages=new HudPageReceiverWorker(new HudPageTransport.Receiver(new PagedValueStore(MinecraftClient.getInstance().runDirectory.toPath().resolve("unbound-hud-pages"))), net.minecraft.util.Util.getIoWorkerExecutor());
         ClientPlayNetworking.registerGlobalReceiver(LogicalHudNetworking.CHANNEL, (client, handler, buffer, response) -> {
             var received=HudPageTransport.Local.read(buffer);
-            client.execute(()->{localPosition=received;if(!received.origin().equals(originId))logicalPosition=null;updatePosition();});
+            client.execute(()->{if(client.getNetworkHandler()!=handler)return;localPosition=received;if(!received.origin().equals(originId))logicalPosition=null;updatePosition();});
         });
         ClientPlayNetworking.registerGlobalReceiver(LogicalHudNetworking.PAGE,(client,handler,buffer,response)->{
             var received=HudPageTransport.Page.read(buffer);
             client.execute(()->{
                 if(localPosition==null||!received.transfer().equals(localPosition.origin()))return;
-                try{
-                    var value=pages.accept(received);
+                pages.accept(received).whenComplete((value,failure)->client.execute(()->{
+                    if(client.getNetworkHandler()!=handler||localPosition==null||!received.transfer().equals(localPosition.origin()))return;
+                    if(failure!=null){dev.kyoki.unbound.Unbound.LOGGER.error("Logical HUD continuation failed",failure);return;}
                     if(value.isPresent()){originPosition=value.get();originId=received.transfer();updatePosition();}
                     var credit=PacketByteBufs.create();credit.writeLong(received.transfer().getMostSignificantBits());credit.writeLong(received.transfer().getLeastSignificantBits());credit.writeLong(received.cursor().getMostSignificantBits());credit.writeLong(received.cursor().getLeastSignificantBits());ClientPlayNetworking.send(LogicalHudNetworking.ACK,credit);
-                }catch(IOException|RuntimeException failure){dev.kyoki.unbound.Unbound.LOGGER.error("Logical HUD continuation failed",failure);}
+                }));
             });
         });
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
             logicalPosition = null;
             originPosition=null;originId=null;localPosition=null;
-            try{pages.reset();}catch(IOException failure){dev.kyoki.unbound.Unbound.LOGGER.warn("Could not remove temporary logical HUD pages",failure);}
+            pages.reset().exceptionally(failure->{dev.kyoki.unbound.Unbound.LOGGER.warn("Could not remove temporary logical HUD pages",failure);return null;});
             resetHold();
         });
         unstick = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.unbound.unstick", InputUtil.Type.KEYSYM,
@@ -91,7 +93,7 @@ public final class UnboundClient implements ClientModInitializer {
     private static void updatePosition(){
         if(localPosition==null||originPosition==null||!localPosition.origin().equals(originId))return;
         var origin=originPosition.position();
-        logicalPosition=new LogicalHudPacket(GameplayPosition.capture(origin.space(),origin.x().sector(),origin.y().sector(),origin.z().sector(),localPosition.x(),localPosition.y(),localPosition.z()));
+        logicalPosition=new LogicalHudPacket(origin.offset(new dev.kyoki.unbound.spatial.PhysicalPosition(localPosition.x(),localPosition.y(),localPosition.z())));
     }
 
     private static void tick(MinecraftClient client) {

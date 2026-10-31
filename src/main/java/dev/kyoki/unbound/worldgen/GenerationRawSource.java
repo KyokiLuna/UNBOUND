@@ -142,7 +142,10 @@ public final class GenerationRawSource {
         return stages.get(GenerationStageWork.Stage.CARVERS, key, () -> scoped(() -> {
             GenerationChunkSnapshot existing = raw.get(key);
             if (existing != null) return existing;
-            ProtoChunk chunk = biomes(cx, cz).instantiate();
+            var handoff = new BiomeHandoff();
+            Biomes completedBiomes = biomes(cx, cz, handoff);
+            ProtoChunk chunk = handoff.take();
+            if (chunk == null) chunk = completedBiomes.instantiate();
             RawRegion region = region(chunk, ChunkStatus.NOISE, 0, true);
             var access = world.getStructureAccessor().forRegion(region);
             var noise = generator.noise(context);
@@ -186,13 +189,17 @@ public final class GenerationRawSource {
     }
 
     private Biomes biomes(int cx, int cz) {
+        return biomes(cx, cz, null);
+    }
+
+    private Biomes biomes(int cx, int cz, BiomeHandoff handoff) {
         long key = ChunkPos.toLong(cx, cz);
         Biomes cached = biomeData.get(key);
         if (cached != null) return cached;
-        return stages.get(GenerationStageWork.Stage.BIOMES, key, () -> buildBiomes(cx, cz, key));
+        return stages.get(GenerationStageWork.Stage.BIOMES, key, () -> buildBiomes(cx, cz, key, handoff));
     }
 
-    private Biomes buildBiomes(int cx, int cz, long key) {
+    private Biomes buildBiomes(int cx, int cz, long key, BiomeHandoff handoff) {
         Biomes cached = biomeData.get(key);
         if (cached != null) return cached;
         ProtoChunk chunk = starts(cx, cz).instantiate();
@@ -204,6 +211,9 @@ public final class GenerationRawSource {
         chunk.setStatus(ChunkStatus.BIOMES);
         cached = new Biomes(chunk);
         biomeData.put(key, cached);
+        // Only the inline CARVERS owner may retain its just-built native sampler. The published BIOMES
+        // view is already independent; cache hits and another worker's stage always instantiate it privately.
+        if (handoff != null) handoff.offer(chunk);
         return cached;
     }
 
@@ -293,6 +303,34 @@ public final class GenerationRawSource {
             result.setStructureReferences(copied);
             result.setStatus(ChunkStatus.BIOMES);
             return result;
+        }
+    }
+
+    /** Single-use, same-worker transfer; never retained by a cache or a completed stage result. */
+    static final class BiomeHandoff {
+        private final Thread owner = Thread.currentThread();
+        private ProtoChunk chunk;
+        private boolean offered, taken;
+
+        void offer(ProtoChunk chunk) {
+            requireOwner();
+            Objects.requireNonNull(chunk);
+            if (offered || taken) throw new IllegalStateException("Biome handoff is single-use");
+            if (chunk.getStatus() != ChunkStatus.BIOMES) throw new IllegalArgumentException("Biome handoff requires completed BIOMES");
+            this.chunk = chunk;
+            offered = true;
+        }
+
+        ProtoChunk take() {
+            requireOwner();
+            ProtoChunk result = chunk;
+            chunk = null;
+            taken = true;
+            return result;
+        }
+
+        private void requireOwner() {
+            if (Thread.currentThread() != owner) throw new IllegalStateException("Biome handoff belongs to another worker");
         }
     }
 

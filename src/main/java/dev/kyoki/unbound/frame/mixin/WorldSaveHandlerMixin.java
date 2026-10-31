@@ -20,8 +20,8 @@ public abstract class WorldSaveHandlerMixin {
     @Redirect(method = "loadPlayerData", at = @At(value = "INVOKE", target = "Lnet/minecraft/nbt/NbtIo;readCompressed(Ljava/io/File;)Lnet/minecraft/nbt/NbtCompound;"))
     private NbtCompound unbound$translateOriginal(File file) throws IOException {
         NbtCompound nbt = NbtIo.readCompressed(file);
-        if (nbt != null) PlayerFrames.translate(nbt,
-                PlayerFrames.liveFrames(playerDataDir.getParentFile().toPath().toAbsolutePath().normalize()));
+        var worldRoot = playerDataDir.getParentFile().toPath().toAbsolutePath().normalize();
+        if (nbt != null) PlayerFrames.translate(nbt, PlayerFrames.liveFrames(worldRoot), worldRoot);
         return nbt;
     }
 }

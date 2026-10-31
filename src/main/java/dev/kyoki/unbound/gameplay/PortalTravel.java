@@ -56,7 +56,7 @@ public final class PortalTravel {
         ServerWorld world = source.getServer().getWorld(destination);
         if (world == null) { fail(entity,"The logical destination dimension is missing."); return true; }
         FrameState frame = RebaseEngine.of(source.getServer()).frameOf(source).state();
-        GameplayPosition at = GameplayPosition.capture(frame.space(),frame.origin().sectorX(),frame.ySector(),frame.origin().sectorZ(),entity.getX(),entity.getY(),entity.getZ());
+        GameplayPosition at = frame.capture(entity.getX(),entity.getY(),entity.getZ());
         boolean enteringEnd = destination.equals(END), leavingEnd = from.equals(END);
         GameplayPosition target;
         GameplayAnchors.Anchor endReturn = null;
@@ -94,7 +94,7 @@ public final class PortalTravel {
             if (entity.isRemoved()) { PENDING.remove(entity.getUuid()); return; }
             try {
                 FrameState selected = RebaseEngine.of(source.getServer()).frameOf(destinationWorld).state();
-                PhysicalPosition physical = logicalTarget.project(selected.origin().sectorX(),selected.ySector(),selected.origin().sectorZ());
+                PhysicalPosition physical = selected.project(logicalTarget);
                 Vec3d position = new Vec3d(physical.x(),physical.y(),physical.z());
                 TeleportTarget nativeTarget;
                 if (enteringEnd) {

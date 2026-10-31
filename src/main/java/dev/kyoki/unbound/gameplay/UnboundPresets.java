@@ -70,7 +70,7 @@ public final class UnboundPresets {
                     GameplayAnchors.worldSpawnChanged(target,feet,0);
                     prepared.ready=true;prepared.markDirty();
                     var frame=RebaseEngine.of(server).frameOf(target).state();
-                    at=GameplayPosition.capture(frame.space(),frame.origin().sectorX(),frame.ySector(),frame.origin().sectorZ(),feet.getX()+0.5,feet.getY(),feet.getZ()+0.5);
+                    at=frame.capture(feet.getX()+0.5,feet.getY(),feet.getZ()+0.5);
                 }
                 TeleportService.teleport(player,at).whenComplete((arrived,failure)->server.execute(()->{
                     STARTING.remove(player.getUuid());

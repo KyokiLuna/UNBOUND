@@ -31,7 +31,8 @@ public abstract class ServerPlayerGameplayMixin {
     private void unbound$writeAnchors(NbtCompound nbt, CallbackInfo ci) {
         ServerPlayerEntity player = (ServerPlayerEntity)(Object)this;
         GameplayAnchors.writePlayer(player, nbt);
-        PlayerFrames.stamp(nbt, PlayerFrames.liveFrames(player.getServer().getSavePath(WorldSavePath.ROOT).toAbsolutePath().normalize()));
+        var worldRoot = player.getServer().getSavePath(WorldSavePath.ROOT).toAbsolutePath().normalize();
+        PlayerFrames.stamp(nbt, PlayerFrames.liveFrames(worldRoot), worldRoot);
     }
     @Inject(method = "readCustomDataFromNbt", at = @At("TAIL"))
     private void unbound$readAnchors(NbtCompound nbt, CallbackInfo ci) { GameplayAnchors.readPlayer((ServerPlayerEntity)(Object)this, nbt); }

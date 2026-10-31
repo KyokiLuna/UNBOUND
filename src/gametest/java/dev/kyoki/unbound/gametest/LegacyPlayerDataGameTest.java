@@ -60,7 +60,10 @@ public class LegacyPlayerDataGameTest implements FabricGameTest {
                 root.put("Entity", vehicle);
                 root.putUuid("Attach", vehicle.getUuid("UUID"));
                 stored.put("RootVehicle", root);
-                PlayerFrames.stamp(stored, dimension -> dimension.equals(world.getRegistryKey().getValue().toString()) ? Optional.of(old) : Optional.empty());
+                // Literal historical three-field stamp; new writes use paged frame format3.
+                var legacyStamp = new NbtCompound();
+                legacyStamp.putString(world.getRegistryKey().getValue().toString(), old.origin().sectorX() + "," + old.origin().sectorZ() + "," + old.coarseYSector());
+                stored.put(PlayerFrames.KEY, legacyStamp);
                 c.assertTrue(stored.contains(PlayerFrames.KEY, NbtElement.COMPOUND_TYPE), "fixture is an actual legacy stamped player");
                 Files.createDirectories(file.getParent());
                 Files.createFile(file);

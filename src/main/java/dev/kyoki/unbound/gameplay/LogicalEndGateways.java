@@ -113,7 +113,7 @@ public final class LogicalEndGateways {
         else {
             FrameState frame=RebaseEngine.of(world.getServer()).frameOf(world).state();
             try {
-                var local=exit.project(frame.origin().sectorX(),frame.ySector(),frame.origin().sectorZ());
+                var local=frame.project(exit);
                 if(Math.abs(local.x())>=dev.kyoki.unbound.spatial.FrameConstants.REBASE_THRESHOLD_BLOCKS
                         ||Math.abs(local.z())>=dev.kyoki.unbound.spatial.FrameConstants.REBASE_THRESHOLD_BLOCKS
                         ||Math.abs(local.y())>=dev.kyoki.unbound.spatial.FrameConstants.Y_REBASE_THRESHOLD_BLOCKS
@@ -159,7 +159,7 @@ public final class LogicalEndGateways {
                 // Durable before destination construction, so retries cannot stack a new gateway above the old one.
                 persistLink(world,request.source(),exit);
             }else exit=known;
-            var local=exit.project(frame.origin().sectorX(),frame.ySector(),frame.origin().sectorZ());
+            var local=frame.project(exit);
             physical=BlockPos.ofFloored(local.x(),local.y(),local.z());
             if(!(world.getBlockEntity(physical) instanceof EndGatewayBlockEntity)) {
                 nativeAccess.unbound$createPortal(world,physical,EndGatewayFeatureConfig.createConfig(BlockPos.ORIGIN,false));
@@ -167,14 +167,14 @@ public final class LogicalEndGateways {
                 else throw new IllegalStateException("Native forward gateway did not create its return block entity");
             }
         }else {
-            var local=exit.project(frame.origin().sectorX(),frame.ySector(),frame.origin().sectorZ());
+            var local=frame.project(exit);
             physical=BlockPos.ofFloored(local.x(),local.y(),local.z());
         }
         return new Landing(exit,request.exact()?physical:nativeAccess.unbound$bestExit(world,physical));
     }
     private static GameplayPosition capture(ServerWorld world,BlockPos pos) {
         FrameState frame=RebaseEngine.of(world.getServer()).frameOf(world).state();
-        return GameplayPosition.capture(frame.space(),frame.origin().sectorX(),frame.ySector(),frame.origin().sectorZ(),pos.getX(),pos.getY(),pos.getZ());
+        return frame.capture(pos.getX(),pos.getY(),pos.getZ());
     }
     public static NbtCompound encode(GameplayPosition p) {
         return encode(p,false);

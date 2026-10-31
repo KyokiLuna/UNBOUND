@@ -36,7 +36,7 @@ public final class FrameCommand {
         if (frame == null) { source.sendError(Text.literal("This dimension is not an UNBOUND dimension.")); return 0; }
         FrameState s = frame.state();
         source.sendFeedback(() -> Text.literal("Frame of " + world.getRegistryKey().getValue() + ": sector (" + s.origin().sectorX() + ", " + s.origin().sectorZ()
-                + "), slab " + s.ySector() + (s.isZero() ? " (origin)" : "")), false);
+                + "), Y origin " + s.originYBlocks() + (s.isZero() ? " (origin)" : "")), false);
         return 1;
     }
 

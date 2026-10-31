@@ -35,19 +35,27 @@ public final class PlayerFrames {
     }
 
     public static void stamp(NbtCompound player, Function<String, Optional<FrameState>> now) {
+        stamp(player, now, null);
+    }
+
+    public static void stamp(NbtCompound player, Function<String, Optional<FrameState>> now, Path worldRoot) {
         // Exact Phase5 anchors own the player location and resolve their frame on join.
-        // Do not duplicate them in the legacy finite comma-separated stamp.
+        // Do not duplicate them in the compatibility frame stamp.
         if (player.contains(dev.kyoki.unbound.gameplay.GameplayAnchors.KEY, NbtElement.COMPOUND_TYPE)) {
             player.remove(KEY);
             return;
         }
         NbtCompound stamps = new NbtCompound();
-        for (String dim : dimensionsOf(player)) now.apply(dim).ifPresent(f -> stamps.putString(dim, encode(f)));
+        for (String dim : dimensionsOf(player)) now.apply(dim).ifPresent(f -> stamps.putString(dim, encode(f, worldRoot)));
         if (stamps.getKeys().isEmpty()) player.remove(KEY); else player.put(KEY, stamps);
     }
 
     /** Express a player file's coordinates in the current frames, in place. Removes the stamp. A failure leaves the file untouched. */
     public static void translate(NbtCompound player, Function<String, Optional<FrameState>> now) {
+        translate(player, now, null);
+    }
+
+    public static void translate(NbtCompound player, Function<String, Optional<FrameState>> now, Path worldRoot) {
         if (!player.contains(KEY, NbtElement.COMPOUND_TYPE)) return;
         // Phase 5 saves carry authoritative exact axes, including the integrated-host load path.
         // The join preflight selects their frame; an arbitrary logical jump must not become an int displacement.
@@ -63,14 +71,16 @@ public final class PlayerFrames {
             for (String dim : stamps.getKeys()) {
                 Optional<FrameState> cur = now.apply(dim);
                 if (cur.isEmpty()) continue;
-                FrameState was = decode(cur.get(), stamps.getString(dim));
+                FrameState was = decode(cur.get(), stamps.getString(dim), worldRoot);
                 int dx = blocks(cur.get().origin().sectorX().subtract(was.origin().sectorX()), LogicalAxis.SECTOR_BLOCKS);
                 int dz = blocks(cur.get().origin().sectorZ().subtract(was.origin().sectorZ()), LogicalAxis.SECTOR_BLOCKS);
-                int dy = blocks(cur.get().ySector().subtract(was.ySector()), FrameConstants.Y_SECTOR_BLOCKS);
+                ExactInteger yShift = was.originYBlocks().subtract(cur.get().originYBlocks());
+                if (yShift.abs().compareTo(ExactInteger.of(2L * FrameConstants.Y_WINDOW_HALF_BLOCKS)) > 0)
+                    throw new IllegalArgumentException("Legacy player Y lies outside the selected native window; select its logical frame first");
+                int dy = yShift.intValueExact();
                 if (dim.equals(dimension)) {
-                    if (dx != 0 || dz != 0) PositionShifter.shiftPlayer(work, dx, dz, dim);
-                    shiftPosY(work, dy);
-                    if (dim.equals(spawnDimension)) shiftSpawnY(work, dy);
+                    work = PositionShifter.projectDeep(work, dx, dy, dz, dim);
+                    if (dim.equals(spawnDimension)) { shiftSpawnXZ(work, dx, dz); shiftSpawnY(work, dy); }
                 } else if (dim.equals(spawnDimension)) {
                     if (dx != 0 || dz != 0) shiftSpawnXZ(work, dx, dz);
                     shiftSpawnY(work, dy);
@@ -85,7 +95,10 @@ public final class PlayerFrames {
 
     /** Physical block shift for a change of {@code sectors} whole sectors: the window moved +, so coordinates shrink. */
     private static int blocks(ExactInteger sectors, int sectorBlocks) {
-        return Math.multiplyExact(-sectors.intValueExact(), sectorBlocks);
+        ExactInteger delta = sectors.multiply(ExactInteger.of(sectorBlocks)).negate();
+        if (delta.abs().compareTo(ExactInteger.of(2L * dev.kyoki.unbound.spatial.PhysicalPosition.HORIZONTAL_LIMIT)) > 0)
+            throw new IllegalArgumentException("Legacy player lies outside the selected native window; select its logical frame first");
+        return delta.intValueExact();
     }
 
     private static java.util.List<String> dimensionsOf(NbtCompound player) {
@@ -97,18 +110,20 @@ public final class PlayerFrames {
         return out;
     }
 
-    private static String encode(FrameState f) { return f.origin().sectorX().toBigIntegerExact() + "," + f.origin().sectorZ().toBigIntegerExact() + "," + f.ySector().toBigIntegerExact(); }
+    private static String encode(FrameState f, Path worldRoot) {
+        try { return worldRoot == null ? f.toJson() : f.toJson(worldRoot); }
+        catch (java.io.IOException failure) { throw new java.io.UncheckedIOException("Could not persist player frame pages", failure); }
+    }
 
-    private static FrameState decode(FrameState like, String s) {
+    private static FrameState decode(FrameState like, String s, Path worldRoot) {
+        if (s.startsWith("{")) {
+            var frame = FrameState.fromJson(s, worldRoot);
+            if (!frame.space().equals(like.space())) throw new IllegalArgumentException("Player frame stamp dimension mismatch");
+            return frame;
+        }
         String[] p = s.split(",");
         if (p.length != 3) throw new IllegalArgumentException("Bad frame stamp: " + s);
         return new FrameState(new dev.kyoki.unbound.spatial.SimulationOrigin(like.space(), ExactInteger.parse(p[0]), ExactInteger.parse(p[1])), ExactInteger.parse(p[2]));
-    }
-
-    private static void shiftPosY(NbtCompound player, int dy) {
-        if (dy == 0 || !player.contains("Pos", NbtElement.LIST_TYPE)) return;
-        NbtList pos = player.getList("Pos", NbtElement.DOUBLE_TYPE);
-        if (pos.size() == 3) pos.set(1, NbtDouble.of(pos.getDouble(1) + dy));
     }
 
     private static void shiftSpawnY(NbtCompound player, int dy) {

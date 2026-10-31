@@ -104,7 +104,7 @@ public final class EntityTransit {
         NbtCompound nbt=new NbtCompound();
         if(!root.saveSelfNbt(nbt))return refused("The native entity cannot be saved for travel.");
         FrameState frame=RebaseEngine.of(world.getServer()).frameOf(world).state();
-        GameplayPosition source=GameplayPosition.capture(frame.space(),frame.origin().sectorX(),frame.ySector(),frame.origin().sectorZ(),root.getX(),root.getY(),root.getZ());
+        GameplayPosition source=frame.capture(root.getX(),root.getY(),root.getZ());
         Set<UUID> ids=new HashSet<>();members.forEach(e->ids.add(e.getUuid()));
         try { if(!savedIds(nbt).equals(ids))return refused("Native save omitted a passenger; the original tree remains untouched."); }
         catch(IOException malformed){return refused("Native passenger save is invalid: "+malformed.getMessage());}
@@ -130,7 +130,7 @@ public final class EntityTransit {
             if(destination==null||RebaseEngine.of(server).anyBusy())continue;
             FrameState frame=RebaseEngine.of(server).frameOf(destination).state();
             try {
-                var local=mail.target.project(frame.origin().sectorX(),frame.ySector(),frame.origin().sectorZ());
+                var local=frame.project(mail.target);
                 if(local.y()<destination.getBottomY()||local.y()>=destination.getTopY()
                         ||Math.abs(local.x())>=dev.kyoki.unbound.spatial.FrameConstants.REBASE_THRESHOLD_BLOCKS
                         ||Math.abs(local.z())>=dev.kyoki.unbound.spatial.FrameConstants.REBASE_THRESHOLD_BLOCKS

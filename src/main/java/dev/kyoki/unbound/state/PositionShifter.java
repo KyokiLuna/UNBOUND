@@ -19,6 +19,26 @@ public final class PositionShifter {
 
     private PositionShifter() {}
 
+    /** Three-axis native projection using the same registered fields, preserving anchors in other dimensions. */
+    public static NbtCompound projectDeep(NbtCompound source, int dx, int dy, int dz, String dimension) {
+        NbtCompound projected = dev.kyoki.unbound.worldgen.GenerationNbtProjection.entity(source, dy);
+        shiftDeep(projected, dx, dz);
+        restoreForeign(source, projected, dimension);
+        return projected;
+    }
+
+    private static void restoreForeign(NbtElement source, NbtElement projected, String dimension) {
+        if (source instanceof NbtCompound before && projected instanceof NbtCompound after) {
+            if (before.contains("dimension", NbtElement.STRING_TYPE) && !dimension.equals(before.getString("dimension"))
+                    && before.contains("pos", NbtElement.INT_ARRAY_TYPE)) after.put("pos", before.get("pos").copy());
+            if (before.contains("LodestoneDimension", NbtElement.STRING_TYPE) && !dimension.equals(before.getString("LodestoneDimension"))
+                    && before.contains("LodestonePos", NbtElement.COMPOUND_TYPE)) after.put("LodestonePos", before.get("LodestonePos").copy());
+            for (String key : before.getKeys()) if (after.contains(key)) restoreForeign(before.get(key), after.get(key), dimension);
+        } else if (source instanceof NbtList before && projected instanceof NbtList after) {
+            for (int i = 0; i < Math.min(before.size(), after.size()); i++) restoreForeign(before.get(i), after.get(i), dimension);
+        }
+    }
+
     // ---------------------------------------------------------------- generic entity-like deep walk
 
     /** Entities, block entities, item stacks, player data: anything nested. Visits every compound and list. */

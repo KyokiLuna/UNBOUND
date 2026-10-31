@@ -24,9 +24,10 @@ public abstract class EntityGenerationMixin {
 
     @Inject(method = "readNbt", at = @At("HEAD"))
     private void unbound$translatePlayerBeforePosition(NbtCompound nbt, CallbackInfo callback) {
-        if ((Object)this instanceof ServerPlayerEntity player && player.getServer() != null)
-            dev.kyoki.unbound.frame.PlayerFrames.translate(nbt,dev.kyoki.unbound.frame.PlayerFrames.liveFrames(
-                    player.getServer().getSavePath(net.minecraft.util.WorldSavePath.ROOT).toAbsolutePath().normalize()));
+        if ((Object)this instanceof ServerPlayerEntity player && player.getServer() != null) {
+            var worldRoot = player.getServer().getSavePath(net.minecraft.util.WorldSavePath.ROOT).toAbsolutePath().normalize();
+            dev.kyoki.unbound.frame.PlayerFrames.translate(nbt,dev.kyoki.unbound.frame.PlayerFrames.liveFrames(worldRoot),worldRoot);
+        }
     }
 
     @Inject(method = "moveToWorld", at = @At("HEAD"), cancellable = true)

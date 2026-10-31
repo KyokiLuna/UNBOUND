@@ -50,7 +50,7 @@ public final class LogicalCompasses {
         if (!target.space().value().equals(world.getRegistryKey().getValue().toString())) return true;
         var frame = RebaseEngine.of(server.getServer()).frameOf(server).state();
         try {
-            var local = target.project(frame.origin().sectorX(), frame.ySector(), frame.origin().sectorZ());
+            var local = frame.project(target);
             BlockPos pos = BlockPos.ofFloored(local.x(), local.y(), local.z());
             nbt.put("LodestonePos", NbtHelper.fromBlockPos(pos));
             if ((!nbt.contains("LodestoneTracked") || nbt.getBoolean("LodestoneTracked")) && server.isChunkLoaded(pos)
@@ -68,7 +68,7 @@ public final class LogicalCompasses {
         nbt.putString(DIRECTION_SPACE,target.space().value());
         if(!target.space().value().equals(world.getRegistryKey().getValue().toString())){nbt.remove(DIRECTION_X);nbt.remove(DIRECTION_Z);return;}
         var frame=RebaseEngine.of(world.getServer()).frameOf(world).state();
-        var from=GameplayPosition.capture(frame.space(),frame.origin().sectorX(),frame.ySector(),frame.origin().sectorZ(),entity.getX(),entity.getY(),entity.getZ());
+        var from=frame.capture(entity.getX(),entity.getY(),entity.getZ());
         var direction=LogicalDirection.toBlockCenter(from,target);
         nbt.putDouble(DIRECTION_X,direction.x());nbt.putDouble(DIRECTION_Z,direction.z());
     }

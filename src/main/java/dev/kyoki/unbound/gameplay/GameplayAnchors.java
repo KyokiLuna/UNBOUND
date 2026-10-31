@@ -59,7 +59,7 @@ public final class GameplayAnchors {
 
     public static GameplayPosition position(ServerWorld world, BlockPos physical) {
         var frame = RebaseEngine.of(world.getServer()).frameOf(world).state();
-        return GameplayPosition.capture(frame.space(), frame.origin().sectorX(), frame.ySector(), frame.origin().sectorZ(), physical.getX(), physical.getY(), physical.getZ());
+        return frame.capture(physical.getX(), physical.getY(), physical.getZ());
     }
 
     public static void spawnChanged(ServerPlayerEntity player, RegistryKey<World> dimension, BlockPos pos, float angle, boolean forced) {
@@ -134,7 +134,7 @@ public final class GameplayAnchors {
                 return top.getY() > world.getBottomY() ? Vec3d.ofBottomCenter(top) : player.getPos();
             });
             var frame = RebaseEngine.of(world.getServer()).frameOf(world).state();
-            var exact = GameplayPosition.capture(frame.space(), frame.origin().sectorX(), frame.ySector(), frame.origin().sectorZ(), position.x, position.y, position.z);
+            var exact = frame.capture(position.x, position.y, position.z);
             return TeleportService.teleport(player, exact);
         });
     }

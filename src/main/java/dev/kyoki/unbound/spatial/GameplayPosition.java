@@ -47,10 +47,24 @@ public record GameplayPosition(SpaceId space, LogicalAxis x, LogicalVerticalAxis
         return new SimulationOrigin(space, sectorX, sectorZ).toPhysical(new LogicalPosition(space, x, localY, z));
     }
 
+    /** Add a bounded native displacement to every part of an exact origin, including its page offset. */
+    public GameplayPosition offset(PhysicalPosition local) {
+        var dx = ExactDecimal.of(local.x()).add(x.fraction());
+        var dy = ExactDecimal.of(local.y()).add(y.fraction());
+        var dz = ExactDecimal.of(local.z()).add(z.fraction());
+        return new GameplayPosition(space,
+                LogicalAxis.ofBlock(x.absoluteBlock().add(dx.floor()), dx.subtract(ExactDecimal.of(dx.floor()))),
+                LogicalVerticalAxis.ofBlock(y.absoluteBlock().add(dy.floor()), dy.subtract(ExactDecimal.of(dy.floor()))),
+                LogicalAxis.ofBlock(z.absoluteBlock().add(dz.floor()), dz.subtract(ExactDecimal.of(dz.floor()))));
+    }
+
     /** Centered sector choice keeps an arriving player below automatic-rebase thresholds. */
     public ExactInteger centeredSectorX() { return centered(x.absoluteBlock(), LogicalAxis.SECTOR_BLOCKS); }
     public ExactInteger centeredSectorY() { return centered(y.absoluteBlock(), LogicalVerticalAxis.SECTOR_BLOCKS); }
     public ExactInteger centeredSectorZ() { return centered(z.absoluteBlock(), LogicalAxis.SECTOR_BLOCKS); }
+    public VerticalOrigin centeredVerticalPage() {
+        return VerticalOrigin.zero().shiftedPages(centered(y.absoluteBlock(), VerticalOrigin.PAGE_BLOCKS));
+    }
 
     private static ExactInteger centered(ExactInteger block, int size) {
         return GridMath.split(block.add(ExactInteger.of(size / 2)), size).index();

@@ -41,7 +41,15 @@ class CanonicalLightingTest {
         assertRestoredBlockEdges(true);
     }
 
+    @Test void initializedNeighborEmissionAnchorsRestoredBlockEdges() {
+        assertRestoredBlockEdges(false, false);
+    }
+
     private static void assertRestoredBlockEdges(boolean queuedDarkTarget) {
+        assertRestoredBlockEdges(queuedDarkTarget, true);
+    }
+
+    private static void assertRestoredBlockEdges(boolean queuedDarkTarget, boolean queuedDonor) {
         var lookup = WorldgenSampling.registries();
         var biomes = new SimpleRegistry<Biome>(RegistryKeys.BIOME, Lifecycle.stable());
         Registry.register(biomes, BiomeKeys.PLAINS, lookup.getWrapperOrThrow(RegistryKeys.BIOME).getOrThrow(BiomeKeys.PLAINS).value());
@@ -103,22 +111,24 @@ class CanonicalLightingTest {
 
         // Native queueData is visible through getLightSection before updateLight installs it.
         // Do not drain: production edge checks must handle this real queued-versus-installed state.
-        for (int section = restored.getBottomY(); section < restored.getTopY(); section++) {
-            var pos = ChunkSectionPos.from(donor.getPos(), section);
-            var saved = oracle.get(LightType.BLOCK).getLightSection(pos);
-            restored.enqueueSectionData(LightType.BLOCK, pos, saved == null ? new ChunkNibbleArray() : saved.copy());
+        if (queuedDonor) {
+            for (int section = restored.getBottomY(); section < restored.getTopY(); section++) {
+                var pos = ChunkSectionPos.from(donor.getPos(), section);
+                var saved = oracle.get(LightType.BLOCK).getLightSection(pos);
+                restored.enqueueSectionData(LightType.BLOCK, pos, saved == null ? new ChunkNibbleArray() : saved.copy());
+            }
+            var queued = restored.get(LightType.BLOCK).getLightSection(ChunkSectionPos.from(donorEdge));
+            assertNotNull(queued);
+            assertEquals(11, queued.get(0, 3, 11), "the public donor section exposes its correct queued incoming light");
         }
-        var queued = restored.get(LightType.BLOCK).getLightSection(ChunkSectionPos.from(donorEdge));
-        assertNotNull(queued);
-        assertEquals(11, queued.get(0, 3, 11), "the public donor section exposes its correct queued incoming light");
         assertEquals(0, restored.get(LightType.BLOCK).getLightLevel(donorEdge), "the same donor's published field is still weak until the native update");
 
         GenerationLightRestore.reconcileEdgesOnLightThread(restored, target);
         drain(restored);
         assertFalse(restored.hasUpdates(), "native checks, decreases, increases and queued installation all complete");
-        assertFalse(restored.isLightingEnabled(ChunkSectionPos.from(donorEdge)), "the test never substitutes fresh donor source propagation for cache restoration");
+        assertTrue(restored.isLightingEnabled(ChunkSectionPos.from(donorEdge)), "initialized real donor geometry anchors native sources before boundary decreases");
         geometry.forEach((key, source) -> assertArrayEquals(unchanged.get(key), blockStates(source), "restoration changed geometry in " + source.getPos()));
-        assertArrayEquals(expected, blockLightValues(restored, target), "restored BLOCK edges must retain the complete incoming field when correct donor arrays are still queued");
+        assertArrayEquals(expected, blockLightValues(restored, target), "restored BLOCK edges must retain the complete field with initialized donor geometry, including pending imports");
 
         // A live block edit notifies native lighting before the saved donor arrays are replaced.
         // Published halo values must not resurrect the removed emitter during reconciliation.
@@ -140,10 +150,13 @@ class CanonicalLightingTest {
         var absent = ChunkSectionPos.from(donorEdge);
         assertEquals(net.minecraft.world.chunk.light.LightStorage.Status.EMPTY,
                 ((ChunkLightProvider<?, ?>)unallocated.get(LightType.BLOCK)).getStatus(absent.asLong()));
+        assertEquals(net.minecraft.world.chunk.light.LightStorage.Status.LIGHT_ONLY,
+                ((ChunkLightProvider<?, ?>)unallocated.get(LightType.BLOCK)).getStatus(ChunkSectionPos.from(donor.getPos(), 0).asLong()));
         var pending = new ChunkNibbleArray(); pending.set(0, 3, 11, 11);
         unallocated.enqueueSectionData(LightType.BLOCK, absent, pending);
         GenerationLightRestore.reconcileEdgesOnLightThread(unallocated, target);
         assertDoesNotThrow(() -> drain(unallocated), "queued data without allocated native storage cannot become an increase source");
+        assertFalse(unallocated.isLightingEnabled(absent), "a halo-only column is not activated without its own initialized data");
     }
 
     @Test void newlyProjectedBlockEmissionReachesAnAlreadyLitNeighbor() {
@@ -190,6 +203,15 @@ class CanonicalLightingTest {
         assertFalse(projected.isLightingEnabled(ChunkSectionPos.from(eastPos, 3)), "fresh east emission is not enabled at INITIALIZE_LIGHT");
         assertEquals(15, east.getBlockState(emitter).getLuminance(), "the fresh emitter geometry is already installed");
         assertEquals(0, projected.get(LightType.BLOCK).getLightLevel(emitter));
+
+        for (int section = projected.getBottomY(); section < projected.getTopY(); section++) {
+            var pos = ChunkSectionPos.from(eastPos, section);
+            var saved = oracle.get(LightType.BLOCK).getLightSection(pos);
+            projected.enqueueSectionData(LightType.BLOCK, pos, saved == null ? new ChunkNibbleArray() : saved.copy());
+        }
+        drain(projected);
+        assertEquals(15, projected.get(LightType.BLOCK).getLightLevel(emitter), "the incoming fresh column already has its correct interior field");
+        assertEquals(0, projected.get(LightType.BLOCK).getLightLevel(emitter.west(2)), "its restored neighbor is still genuinely dark");
         assertEquals(0, projected.get(LightType.BLOCK).getLightLevel(emitter.west(2)));
 
         var snapshot = CanonicalLighting.solve(eastPos, geometry, false);

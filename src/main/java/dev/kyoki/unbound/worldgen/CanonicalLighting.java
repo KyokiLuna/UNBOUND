@@ -151,10 +151,9 @@ public final class CanonicalLighting {
                 if (hasSkyLight) lighting.enqueueSectionData(LightType.SKY, pos, sky.get(source).copy());
                 lighting.enqueueSectionData(LightType.BLOCK, pos, block.get(source).copy());
             }
-            // Native increases run before queued arrays install. Re-publish actual BLOCK emitters
-            // so a neighboring saved column can recover light before this column reaches FULL.
-            // Whole-provider propagation would rebuild SKY from a clipped physical heightmap.
-            GenerationLightRestore.propagateBlockEmission(lighting, target);
+            // Install BLOCK imports, anchor initialized sources and reconcile outward edges.
+            // SKY must retain its full-source projection rather than a clipped heightmap rebuild.
+            GenerationLightRestore.reconcileProjectedBlockLight(lighting, target);
         }
     }
 

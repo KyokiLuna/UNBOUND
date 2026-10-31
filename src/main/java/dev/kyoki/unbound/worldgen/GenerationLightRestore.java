@@ -43,13 +43,11 @@ public final class GenerationLightRestore {
         enqueuePreUpdate(lighting, bounds.chunk(), bounds.bottom() * 16, work);
     }
 
-    /** Fresh canonical arrays must also illuminate an already-restored neighboring column. */
-    public static void propagateBlockEmission(LightingProvider lighting, Chunk target) {
-        var chunk = target.getPos();
-        enqueuePreUpdate(lighting, chunk, target.getBottomY(), () -> {
-            if (lighting.get(LightType.BLOCK) instanceof ChunkLightProvider<?, ?> block)
-                block.propagateLight(chunk);
-        });
+    /** A correct fresh interior can stop source propagation before a stale neighbor's boundary. */
+    public static void reconcileProjectedBlockLight(LightingProvider lighting, Chunk target) {
+        var bounds = new Bounds(target.getPos(), target.getBottomSectionCoord(), target.getTopSectionCoord());
+        enqueuePreUpdate(lighting, bounds.chunk(), target.getBottomY(),
+                () -> reconcileEdgesOnLightThread(lighting, bounds, false));
     }
 
     private static void enqueuePreUpdate(LightingProvider lighting, net.minecraft.util.math.ChunkPos chunk, int y, Runnable work) {
@@ -67,6 +65,10 @@ public final class GenerationLightRestore {
     }
 
     private static int reconcileEdgesOnLightThread(LightingProvider lighting, Bounds bounds) {
+        return reconcileEdgesOnLightThread(lighting, bounds, true);
+    }
+
+    private static int reconcileEdgesOnLightThread(LightingProvider lighting, Bounds bounds, boolean restoreSky) {
         var block = lighting.get(LightType.BLOCK);
         var blockEngine = block instanceof ChunkLightProvider<?, ?> provider ? provider : null;
         // Native checks/increases precede queued-array installation. Finish that BLOCK
@@ -74,8 +76,20 @@ public final class GenerationLightRestore {
         // overwrites their repair. This PRE callback is outside the engine update loop.
         // One update leaves queued, unallocated sections parked for their native owner.
         if (blockEngine != null) blockEngine.doLightUpdates();
-        var sky = lighting.get(LightType.SKY) instanceof ChunkLightProvider<?, ?> provider ? provider : null;
+        var sky = restoreSky && lighting.get(LightType.SKY) instanceof ChunkLightProvider<?, ?> provider ? provider : null;
         var chunk = bounds.chunk();
+        if (blockEngine != null) {
+            // LIGHT, including cached LIGHT, waits for the 3x3 INITIALIZE_LIGHT
+            // neighborhood. Enable its real sources before any boundary decreases;
+            // fresh initialized columns otherwise still report zero emission.
+            // Halo-only storage has no owner to retire an enabled column, so skip it.
+            for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++)
+                for (int section = bounds.bottom(); section < bounds.top(); section++)
+                    if (blockEngine.getStatus(ChunkSectionPos.asLong(chunk.x + dx, section, chunk.z + dz)) == LightStorage.Status.LIGHT_AND_DATA) {
+                        blockEngine.propagateLight(new net.minecraft.util.math.ChunkPos(chunk.x + dx, chunk.z + dz));
+                        break;
+                    }
+        }
         var position = new BlockPos.Mutable();
         var source = new BlockPos.Mutable();
         int skyEdges = 0;

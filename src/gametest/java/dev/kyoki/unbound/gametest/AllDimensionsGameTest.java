@@ -411,8 +411,10 @@ public class AllDimensionsGameTest implements FabricGameTest {
         return () -> {
             try { return comparison.run(); }
             catch (Exception | Error failure) {
-                try { NetherCachedLightGameTest.capture(a, xz[0], xz[1]); NetherCachedLightGameTest.capture(b, xz[2], xz[3]); }
-                catch (Exception diagnostic) { failure.addSuppressed(diagnostic); }
+                if (String.valueOf(failure.getMessage()).contains("generated NBT")) {
+                    try { NetherCachedLightGameTest.capture(a, xz[0], xz[1]); NetherCachedLightGameTest.capture(b, xz[2], xz[3]); }
+                    catch (Exception diagnostic) { failure.addSuppressed(diagnostic); }
+                }
                 releaseRetained(a, keptA); releaseRetained(b, keptB); throw failure;
             }
         };

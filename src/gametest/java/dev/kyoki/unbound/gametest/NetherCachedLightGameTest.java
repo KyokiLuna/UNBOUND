@@ -91,13 +91,18 @@ public final class NetherCachedLightGameTest implements FabricGameTest {
     /** Read existing chunks only, after the failed strict snapshot; never generate or relight. */
     static void capture(ServerWorld world, int cx, int cz) throws Exception {
         var directory = java.nio.file.Path.of("generation-diffs", "neighbors-" + cx + "," + cz, world.getRegistryKey().getValue().getPath());
+        if (java.nio.file.Files.exists(directory.resolve("facts.txt"))) return;
         java.nio.file.Files.createDirectories(directory);
         var facts = new StringBuilder();
+        var present = new java.util.HashMap<Long, net.minecraft.world.chunk.WorldChunk>();
         for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) {
             var chunk = world.getChunkManager().getWorldChunk(cx + dx, cz + dz);
             facts.append(dx).append(',').append(dz).append(": ").append(chunk == null ? "absent" : chunk.getStatus() + " lightOn=" + chunk.isLightOn()).append('\n');
-            if (chunk != null) java.nio.file.Files.writeString(directory.resolve(dx + "," + dz + ".snbt"),
-                    net.minecraft.world.ChunkSerializer.serialize(world, chunk).toString());
+            if (chunk != null) {
+                present.put(chunk.getPos().toLong(), chunk);
+                java.nio.file.Files.writeString(directory.resolve(dx + "," + dz + ".snbt"),
+                        net.minecraft.world.ChunkSerializer.serialize(world, chunk).toString());
+            }
         }
         var finished = new CompletableFuture<Void>();
         GenerationLightBarrier.beforeUpdates(world, cx, cz, () -> {
@@ -109,8 +114,11 @@ public final class NetherCachedLightGameTest implements FabricGameTest {
                 var points = new java.util.ArrayList<net.minecraft.util.math.BlockPos>();
                 points.add(source);
                 for (var face : net.minecraft.util.math.Direction.values()) points.add(source.offset(face));
-                for (var point : points) facts.append(point).append(" world=").append(world.getBlockState(point))
-                        .append(" native=").append(read.invoke(block, point)).append(" BLOCK=").append(block.getLightLevel(point)).append('\n');
+                for (var point : points) {
+                    var actual = present.get(ChunkPos.toLong(point.getX() >> 4, point.getZ() >> 4));
+                    facts.append(point).append(" world=").append(actual == null ? "absent" : actual.getBlockState(point))
+                            .append(" native=").append(read.invoke(block, point)).append(" BLOCK=").append(block.getLightLevel(point)).append('\n');
+                }
                 finished.complete(null);
             } catch (Exception problem) { finished.completeExceptionally(problem); }
         });

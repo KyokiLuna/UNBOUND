@@ -7,6 +7,7 @@ import net.minecraft.util.math.ChunkSectionPos;
 import net.minecraft.util.math.Direction;
 import net.minecraft.world.LightType;
 import net.minecraft.world.chunk.Chunk;
+import net.minecraft.world.chunk.ChunkStatus;
 import net.minecraft.world.chunk.WrapperProtoChunk;
 import net.minecraft.world.chunk.light.LightingProvider;
 import net.minecraft.world.chunk.light.ChunkLightProvider;
@@ -86,31 +87,33 @@ public final class GenerationLightRestore {
             var at = new BlockPos.Mutable();
             for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) {
                 var column = new net.minecraft.util.math.ChunkPos(chunk.x + dx, chunk.z + dz);
-                boolean ready = false;
+                var geometry = blockEngine.getChunk(column.x, column.z);
+                if (geometry == null) continue;
+                // Read-only wrappers expose wrapped blocks but enumerate empty
+                // wrapper sections. Enumerate the real FULL chunk instead.
+                if (geometry instanceof WrapperProtoChunk wrapper) geometry = wrapper.getWrappedChunk();
+                boolean ready = geometry instanceof Chunk owner && owner.getStatus().isAtLeast(ChunkStatus.INITIALIZE_LIGHT);
+                // Standalone providers may initialize data directly. Halo-only
+                // FEATURES views still lack an initialized owner and stay inactive.
+                for (int section = bounds.bottom(); !ready && section < bounds.top(); section++)
+                    ready = blockEngine.getStatus(ChunkSectionPos.asLong(column.x, section, column.z)) == LightStorage.Status.LIGHT_AND_DATA;
+                if (!ready) continue;
+                blockEngine.setColumnEnabled(column, true);
                 for (int section = bounds.bottom(); section < bounds.top(); section++) {
                     var sectionPos = ChunkSectionPos.from(column, section);
-                    if (blockEngine.getStatus(sectionPos.asLong()) != LightStorage.Status.LIGHT_AND_DATA) continue;
-                    ready = true;
+                    if (blockEngine.getStatus(sectionPos.asLong()) == LightStorage.Status.EMPTY) continue;
                     var data = block.getLightSection(sectionPos);
                     if (data == null || data.isUninitialized()) continue;
                     for (int y = 0; y < 16; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++)
                         if (data.get(x, y, z) > 0)
                             block.checkBlock(at.set(column.getStartX() + x, section * 16 + y, column.getStartZ() + z));
                 }
-                if (ready) {
-                    // Halo-only storage has no owner to retire an enabled column.
-                    blockEngine.setColumnEnabled(column, true);
-                    var geometry = blockEngine.getChunk(column.x, column.z);
-                    // Read-only wrappers expose wrapped blocks but enumerate empty
-                    // wrapper sections. Enumerate the real FULL chunk instead.
-                    if (geometry instanceof WrapperProtoChunk wrapper) geometry = wrapper.getWrappedChunk();
-                    if (geometry != null) geometry.forEachLightSource((position, state) -> {
-                        int section = ChunkSectionPos.getSectionCoord(position.getY());
-                        if (section >= bounds.bottom() && section < bounds.top()
-                                && blockEngine.getStatus(ChunkSectionPos.fromBlockPos(position.asLong())) == LightStorage.Status.LIGHT_AND_DATA)
-                            block.checkBlock(position);
-                    });
-                }
+                geometry.forEachLightSource((position, state) -> {
+                    int section = ChunkSectionPos.getSectionCoord(position.getY());
+                    if (section >= bounds.bottom() && section < bounds.top()
+                            && blockEngine.getStatus(ChunkSectionPos.fromBlockPos(position.asLong())) == LightStorage.Status.LIGHT_AND_DATA)
+                        block.checkBlock(position);
+                });
             }
         }
         if (sky == null) return 0;

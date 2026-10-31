@@ -172,15 +172,18 @@ class CanonicalLightingTest {
         }
         ProtoChunk target = geometry.get(ChunkPos.toLong(0, 0)), donor = geometry.get(ChunkPos.toLong(1, 1));
         var emitter = new BlockPos(20, 103, 17);
+        var removedEmitter = new BlockPos(20, 94, 17);
         var witness = new BlockPos(15, 101, 15);
         BlockPos[] cage = {emitter.west(), emitter.east(), emitter.down(), emitter.up(), emitter.north(), emitter.south()};
         donor.setBlockState(emitter, Blocks.LAVA.getDefaultState(), false);
+        donor.setBlockState(removedEmitter, Blocks.GLOWSTONE.getDefaultState(), false);
 
         // Independent native solves use the same actual geometry, before and after closing the cage.
         java.util.function.Supplier<LightingProvider> solveNative = () -> {
             var provider = new LightingProvider(new View(geometry), true, false);
             for (var source : geometry.values()) for (int section = 5; section <= 7; section++)
-                provider.setSectionStatus(ChunkSectionPos.from(source.getPos(), section), false);
+                if (!source.getSection(source.getSectionIndex(section * 16)).isEmpty())
+                    provider.setSectionStatus(ChunkSectionPos.from(source.getPos(), section), false);
             drain(provider);
             for (var source : geometry.values()) provider.propagateLight(source.getPos());
             drain(provider);
@@ -200,6 +203,7 @@ class CanonicalLightingTest {
         }
 
         for (BlockPos wall : cage) donor.setBlockState(wall, Blocks.NETHERRACK.getDefaultState(), false);
+        donor.setBlockState(removedEmitter, Blocks.AIR.getDefaultState(), false);
         Map<Long, BlockState[]> unchanged = new HashMap<>();
         geometry.forEach((key, source) -> unchanged.put(key, blockStates(source)));
         var closed = solveNative.get();
@@ -214,13 +218,24 @@ class CanonicalLightingTest {
         java.util.function.Supplier<LightingProvider> restoreQueuedNeighbors = () -> {
             var provider = new LightingProvider(new View(geometry), true, false);
             for (var source : geometry.values()) {
-                for (int section = 5; section <= 7; section++) provider.setSectionStatus(ChunkSectionPos.from(source.getPos(), section), false);
+                // Native INITIALIZE_LIGHT marks only nonempty sections. An actual
+                // initialized empty column can own LIGHT_ONLY data without any DATA.
+                source.setLightingProvider(provider);
+                source.setStatus(ChunkStatus.INITIALIZE_LIGHT);
+                for (int section = 5; section <= 7; section++)
+                    if (!source.getSection(source.getSectionIndex(section * 16)).isEmpty())
+                        provider.setSectionStatus(ChunkSectionPos.from(source.getPos(), section), false);
                 provider.setColumnEnabled(source.getPos(), source == target);
             }
             drain(provider);
+            assertEquals(net.minecraft.world.chunk.light.LightStorage.Status.LIGHT_ONLY,
+                    ((ChunkLightProvider<?, ?>)provider.get(LightType.BLOCK)).getStatus(ChunkSectionPos.from(target.getPos(), 6).asLong()),
+                    "the real initialized empty target has no own DATA section");
+            assertEquals(net.minecraft.world.chunk.light.LightStorage.Status.LIGHT_ONLY,
+                    ((ChunkLightProvider<?, ?>)provider.get(LightType.BLOCK)).getStatus(ChunkSectionPos.from(donor.getPos(), 5).asLong()),
+                    "real empty air below the donor is LIGHT_ONLY, inside its physical bounds");
+            assertTrue(donor.getBlockState(removedEmitter).isAir(), "the removed source is now real empty air");
             for (var source : geometry.values()) {
-                assertEquals(net.minecraft.world.chunk.light.LightStorage.Status.LIGHT_AND_DATA,
-                        ((ChunkLightProvider<?, ?>)provider.get(LightType.BLOCK)).getStatus(ChunkSectionPos.from(source.getPos(), 6).asLong()));
                 for (int section = provider.getBottomY(); section < provider.getTopY(); section++) {
                     var pos = ChunkSectionPos.from(source.getPos(), section);
                     var saved = source == target ? closed.get(LightType.BLOCK).getLightSection(pos)
@@ -232,6 +247,8 @@ class CanonicalLightingTest {
             assertEquals(14, provider.get(LightType.BLOCK).getLightSection(ChunkSectionPos.from(cage[0])).get(3, 7, 1),
                     "the queued donor still contains the obsolete open-cage field inside a now-solid wall");
             assertEquals(0, provider.get(LightType.BLOCK).getLightLevel(cage[0]), "the obsolete donor array has not been installed yet");
+            assertEquals(15, provider.get(LightType.BLOCK).getLightSection(ChunkSectionPos.from(removedEmitter)).get(4, 14, 1),
+                    "an obsolete native field remains at the removed source inside LIGHT_ONLY air");
             return provider;
         };
         java.util.function.Consumer<Boolean> exercise = freshProjection -> {
@@ -243,6 +260,8 @@ class CanonicalLightingTest {
                     () -> assertArrayEquals(expected, blockLightValues(restored, target), "obsolete incoming light must not reseed the complete correct dark target"),
                     () -> assertEquals(15, restored.get(LightType.BLOCK).getLightLevel(emitter), "the real enclosed source remains active"),
                     () -> { for (BlockPos wall : cage) assertEquals(0, restored.get(LightType.BLOCK).getLightLevel(wall), "the closed source wall must lose obsolete light at " + wall); },
+                    () -> geometry.forEach((key, source) -> assertArrayEquals(blockLightValues(closed, source), blockLightValues(restored, source),
+                            "the entire existing neighbor field, including real LIGHT_ONLY air, matches the native oracle in " + source.getPos())),
                     () -> geometry.forEach((key, source) -> assertArrayEquals(unchanged.get(key), blockStates(source), "reconciliation changed geometry in " + source.getPos())));
         };
         assertAll("both native entry paths reconcile the same queued obsolete neighbor fields",

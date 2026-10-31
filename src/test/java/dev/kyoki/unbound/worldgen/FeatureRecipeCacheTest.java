@@ -6,6 +6,10 @@ import com.mojang.serialization.Lifecycle;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.ArrayList;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import net.minecraft.block.Blocks;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.registry.Registry;
@@ -24,6 +28,32 @@ import net.minecraft.world.tick.TickPriority;
 import org.junit.jupiter.api.Test;
 
 class FeatureRecipeCacheTest {
+    @Test void parallelOwnerRecipesRetainOrderedNativeChangesWithinTheSameByteBudget() throws Exception {
+        var expected = recipe(7);
+        long budget = 2 * FeatureIsolation.RecipeCache.entryBytes(expected);
+        var cache = new FeatureIsolation.RecipeCache(4096, budget);
+        var workers = Executors.newFixedThreadPool(4);
+        try {
+            var results = new ArrayList<CompletableFuture<FeatureIsolation.Recipe>>();
+            for (int column = 0; column < 24; column++) {
+                long key = column;
+                results.add(CompletableFuture.supplyAsync(() -> cache.compute(key, () -> recipe(7)), workers));
+            }
+            for (var result : results) {
+                var actual = result.get(5, TimeUnit.SECONDS).chunks().get(0L);
+                var canonical = expected.chunks().get(0L);
+                assertEquals(canonical.blocks(), actual.blocks());
+                assertEquals(canonical.entities(), actual.entities());
+                assertEquals(canonical.blockTicks(), actual.blockTicks());
+                assertEquals(canonical.post(), actual.post());
+            }
+            assertTrue(cache.size() <= 2);
+            assertTrue(cache.retainedBytes() <= budget);
+        } finally {
+            workers.shutdownNow(); assertTrue(workers.awaitTermination(5, TimeUnit.SECONDS));
+        }
+    }
+
     @Test void byteBudgetEvictsLeastRecentlyUsedRecipesBeforeTheUnchangedCountLimit() {
         var first = recipe(0); var second = recipe(0); var third = recipe(0);
         long capacity = FeatureIsolation.RecipeCache.entryBytes(first) + FeatureIsolation.RecipeCache.entryBytes(second);

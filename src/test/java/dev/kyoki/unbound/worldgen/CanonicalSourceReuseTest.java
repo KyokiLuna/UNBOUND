@@ -5,6 +5,10 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.mojang.serialization.Lifecycle;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.block.Blocks;
 import net.minecraft.nbt.NbtCompound;
@@ -25,6 +29,38 @@ import net.minecraft.world.chunk.UpgradeData;
 import org.junit.jupiter.api.Test;
 
 class CanonicalSourceReuseTest {
+    @Test void overlappingConsumersShareOneInFlightMergedColumn() throws Exception {
+        var terrain = fixture().terrain();
+        var column = terrain.get(0L); var unrelated = terrain.get(ChunkPos.toLong(1, 0));
+        var cache = new FeatureIsolation.CompletedCache(32, 32L << 20);
+        var started = new CountDownLatch(1); var release = new CountDownLatch(1);
+        var secondEntered = new CountDownLatch(1); var secondBuild = new CountDownLatch(1);
+        var builds = new AtomicInteger();
+        var workers = Executors.newFixedThreadPool(3);
+        try {
+            var first = CompletableFuture.supplyAsync(() -> cache.column(0L, () -> {
+                builds.incrementAndGet(); started.countDown(); await(release); return column;
+            }), workers);
+            assertTrue(started.await(5, TimeUnit.SECONDS));
+            var second = CompletableFuture.supplyAsync(() -> {
+                secondEntered.countDown();
+                return cache.column(0L, () -> { builds.incrementAndGet(); secondBuild.countDown(); return column; });
+            }, workers);
+            assertTrue(secondEntered.await(5, TimeUnit.SECONDS));
+            var other = CompletableFuture.supplyAsync(() -> cache.column(ChunkPos.toLong(1, 0), () -> unrelated), workers);
+            assertSame(unrelated, other.get(5, TimeUnit.SECONDS), "an unrelated merged column progresses while the first is incomplete");
+            boolean repeated = secondBuild.await(1, TimeUnit.SECONDS);
+            release.countDown();
+            assertSame(first.get(5, TimeUnit.SECONDS), second.get(5, TimeUnit.SECONDS));
+            assertFalse(repeated, "overlapping consumers must await the existing merged-column computation");
+            assertEquals(1, builds.get());
+            assertTrue(cache.retainedBytes() <= 32L << 20);
+        } finally {
+            release.countDown(); workers.shutdownNow();
+            assertTrue(workers.awaitTermination(5, TimeUnit.SECONDS));
+        }
+    }
+
     @Test void completedLightIsReusedWithPrivatePopulationRecipientsAndExactNativeHalos() {
         var fixture = fixture();
         var center = new ChunkPos(0, 0);
@@ -97,9 +133,15 @@ class CanonicalSourceReuseTest {
 
     private record Fixture(Map<Long, ProtoChunk> geometry, Map<Long, GenerationChunkSnapshot> terrain) { }
 
+    private static void await(CountDownLatch latch) {
+        try { if (!latch.await(5, TimeUnit.SECONDS)) throw new AssertionError("Timed out awaiting test worker"); }
+        catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); throw new AssertionError(interrupted); }
+    }
+
     private static Fixture fixture() {
+        var lookup = WorldgenSampling.registries();
         var biomes = new SimpleRegistry<Biome>(RegistryKeys.BIOME, Lifecycle.stable());
-        Registry.register(biomes, BiomeKeys.PLAINS, WorldgenSampling.registries().getWrapperOrThrow(RegistryKeys.BIOME).getOrThrow(BiomeKeys.PLAINS).value());
+        Registry.register(biomes, BiomeKeys.PLAINS, lookup.getWrapperOrThrow(RegistryKeys.BIOME).getOrThrow(BiomeKeys.PLAINS).value());
         Map<Long, ProtoChunk> geometry = new LinkedHashMap<>();
         for (int z = -1; z <= 1; z++) for (int x = -1; x <= 1; x++) {
             var chunk = new ProtoChunk(new ChunkPos(x, z), UpgradeData.NO_UPGRADE_DATA, HeightLimitView.create(0, 64), biomes, null);

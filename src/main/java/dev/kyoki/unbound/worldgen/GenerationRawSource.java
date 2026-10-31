@@ -4,6 +4,7 @@ import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import dev.kyoki.unbound.frame.FrameState;
 import java.math.BigInteger;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -62,21 +63,27 @@ public final class GenerationRawSource {
     private final HeightLimitView height;
     private final boolean generateStructures;
     private final boolean rememberNative;
+    private final GenerationStageWork stages;
     // Headers are compact NBT. Full palette data is bounded separately; eviction recomputes the same immutable input.
     private final Map<Long, Starts> starts = lru(4096);
     private final Map<Long, Biomes> biomeData = lru(64);
     private final Map<Long, GenerationChunkSnapshot> raw = lru(64);
 
     public GenerationRawSource(LogicalChunkGenerator generator, ServerWorld world, GenerationContext context) {
+        this(generator, world, context, new GenerationStageWork());
+    }
+
+    GenerationRawSource(LogicalChunkGenerator generator, ServerWorld world, GenerationContext context, GenerationStageWork stages) {
         this.generator = Objects.requireNonNull(generator);
         this.world = Objects.requireNonNull(world);
+        this.stages = Objects.requireNonNull(stages);
         Objects.requireNonNull(context);
         this.context = generator.context(new FrameState(context.frame().origin(), BigInteger.ZERO));
         if (context.generator() != generator) throw new IllegalArgumentException("Raw source context belongs to another generator");
         this.biomes = world.getRegistryManager().get(RegistryKeys.BIOME);
         this.structures = StructureContext.from(world);
         this.height = generator.generationBand();
-        this.rememberNative = context.frame().ySector().signum() == 0
+        this.rememberNative = context.frame().originYBlocks().signum() == 0
                 && world.getBottomY() == height.getBottomY() && world.getHeight() == height.getHeight();
         this.generateStructures = world.getServer().getSaveProperties().getGeneratorOptions().shouldGenerateStructures();
     }
@@ -98,19 +105,21 @@ public final class GenerationRawSource {
         return context.withPhysicalY(() -> context.call(() -> isolated(action)));
     }
 
-    public synchronized void remember(int cx, int cz, GenerationChunkSnapshot snapshot) {
+    public void remember(int cx, int cz, GenerationChunkSnapshot snapshot) {
         if (!snapshot.pos().equals(new ChunkPos(cx, cz))) throw new IllegalArgumentException("Raw snapshot has another chunk position");
         if (rememberNative) raw.put(ChunkPos.toLong(cx, cz), snapshot);
     }
 
     /** Every caller gets independently cloned structure pieces, never a mutable cached start. */
-    public synchronized ProtoChunk structures(int cx, int cz) {
+    public ProtoChunk structures(int cx, int cz) {
         return scoped(() -> starts(cx, cz).instantiate());
     }
 
-    public synchronized GenerationChunkSnapshot snapshot(int cx, int cz) {
-        return scoped(() -> {
-            long key = ChunkPos.toLong(cx, cz);
+    public GenerationChunkSnapshot snapshot(int cx, int cz) {
+        long key = ChunkPos.toLong(cx, cz);
+        GenerationChunkSnapshot cached = raw.get(key);
+        if (cached != null) return cached;
+        return stages.get(GenerationStageWork.Stage.CARVERS, key, () -> scoped(() -> {
             GenerationChunkSnapshot existing = raw.get(key);
             if (existing != null) return existing;
             ProtoChunk chunk = biomes(cx, cz).instantiate();
@@ -127,11 +136,17 @@ public final class GenerationRawSource {
             GenerationChunkSnapshot result = GenerationChunkSnapshot.capture(chunk, biomes, structures);
             raw.put(key, result);
             return result;
-        });
+        }));
     }
 
     private Starts starts(int cx, int cz) {
         long key = ChunkPos.toLong(cx, cz);
+        Starts cached = starts.get(key);
+        if (cached != null) return cached;
+        return stages.get(GenerationStageWork.Stage.STARTS, key, () -> buildStarts(cx, cz, key));
+    }
+
+    private Starts buildStarts(int cx, int cz, long key) {
         Starts cached = starts.get(key);
         if (cached != null) return cached;
         GenerationChunkSnapshot knownRaw = raw.get(key);
@@ -152,6 +167,12 @@ public final class GenerationRawSource {
 
     private Biomes biomes(int cx, int cz) {
         long key = ChunkPos.toLong(cx, cz);
+        Biomes cached = biomeData.get(key);
+        if (cached != null) return cached;
+        return stages.get(GenerationStageWork.Stage.BIOMES, key, () -> buildBiomes(cx, cz, key));
+    }
+
+    private Biomes buildBiomes(int cx, int cz, long key) {
         Biomes cached = biomeData.get(key);
         if (cached != null) return cached;
         ProtoChunk chunk = starts(cx, cz).instantiate();
@@ -283,8 +304,8 @@ public final class GenerationRawSource {
     }
 
     private static <V> Map<Long, V> lru(int maximum) {
-        return new LinkedHashMap<>(maximum, .75f, true) {
+        return Collections.synchronizedMap(new LinkedHashMap<>(maximum, .75f, true) {
             @Override protected boolean removeEldestEntry(Map.Entry<Long, V> entry) { return size() > maximum; }
-        };
+        });
     }
 }

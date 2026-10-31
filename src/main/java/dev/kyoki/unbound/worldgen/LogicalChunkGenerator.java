@@ -381,8 +381,8 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
                 () -> super.generateFeatures(region, chunk, requireWorld().getStructureAccessor().forRegion(region))));
     }
 
-    /** Called by the native INITIALIZE_LIGHT hook only after all nine immutable owner recipes exist. */
-    public void finalizeFeatures(Chunk center, List<Chunk> neighbors) {
+    /** Private immutable owner recipes complete before the recipient native light initializer. */
+    public void finalizeFeatures(Chunk center) {
         GenerationContext context = capture();
         if (!voidStratum(context)) context.run(() -> isolation(context).finish(center));
         finishVerticalTerrain(context, center);

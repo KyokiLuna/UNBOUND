@@ -3,6 +3,7 @@ package dev.kyoki.unbound.worldgen;
 import dev.kyoki.unbound.spatial.Stratum;
 import java.math.BigInteger;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
@@ -90,12 +91,56 @@ public final class CanonicalLighting {
     public static Snapshot solve(ChunkPos center, Map<Long, ProtoChunk> neighbors, boolean hasSkyLight) {
         LightingProvider lighting = solveProvider(center, neighbors, hasSkyLight);
         ProtoChunk middle = neighbors.get(center.toLong());
+        return snapshot(center, middle.getBottomY(), middle.getHeight(), lighting, hasSkyLight);
+    }
+
+    /** One completed private solve supplies both LIGHT projection and later creature population. */
+    static Completed complete(ChunkPos center, Map<Long, GenerationChunkSnapshot> terrain, boolean hasSkyLight) {
+        Map<Long, ProtoChunk> geometry = instantiate(center, terrain);
+        LightingProvider solved = solveProvider(center, geometry, hasSkyLight);
+        ProtoChunk middle = geometry.get(center.toLong());
+        // Do not retain the working engine's possibly large propagation queues or its
+        // mutable source chunks. Native storage rebuilt from the same ready sections
+        // and actual arrays preserves its sparse SKY metadata and fallback rules.
+        LightingProvider retained = new LightingProvider(new Source(Map.of(), middle.getBottomY(), middle.getHeight()), true, hasSkyLight);
+        for (ProtoChunk chunk : geometry.values()) for (int section = 0; section < chunk.getSectionArray().length; section++)
+            if (!chunk.getSectionArray()[section].isEmpty())
+                retained.setSectionStatus(ChunkSectionPos.from(chunk.getPos(), chunk.sectionIndexToCoord(section)), false);
+        for (ProtoChunk chunk : geometry.values()) retained.setColumnEnabled(chunk.getPos(), true);
+        for (int z = center.z - 2; z <= center.z + 2; z++) for (int x = center.x - 2; x <= center.x + 2; x++)
+            for (int section = solved.getBottomY(); section < solved.getTopY(); section++) {
+                var position = ChunkSectionPos.from(x, section, z);
+                for (LightType type : LightType.values()) {
+                    if (type == LightType.SKY && !hasSkyLight) continue;
+                    var data = solved.get(type).getLightSection(position);
+                    if (data != null) retained.enqueueSectionData(type, position, data.copy());
+                }
+            }
+        drain(retained);
+        Snapshot projection = snapshot(center, middle.getBottomY(), middle.getHeight(), retained, hasSkyLight);
+        return new Completed(center, Map.copyOf(terrain), retained, projection, hasSkyLight);
+    }
+
+    private static Map<Long, ProtoChunk> instantiate(ChunkPos center, Map<Long, GenerationChunkSnapshot> terrain) {
+        if (terrain.size() != 9) throw new IllegalArgumentException("Completed source lighting requires nine immutable columns");
+        Map<Long, ProtoChunk> result = new LinkedHashMap<>();
+        for (int z = center.z - 1; z <= center.z + 1; z++) for (int x = center.x - 1; x <= center.x + 1; x++) {
+            long key = ChunkPos.toLong(x, z);
+            var snapshot = terrain.get(key);
+            if (snapshot == null || !snapshot.pos().equals(new ChunkPos(x, z)))
+                throw new IllegalArgumentException("Completed source lighting has another neighborhood");
+            result.put(key, snapshot.instantiate());
+        }
+        return result;
+    }
+
+    private static Snapshot snapshot(ChunkPos center, int bottom, int height, LightingProvider lighting, boolean hasSkyLight) {
         Map<Integer, ChunkNibbleArray> sky = new HashMap<>(), block = new HashMap<>();
         for (int section = lighting.getBottomY(); section < lighting.getTopY(); section++) {
             sky.put(section, hasSkyLight ? section(lighting, LightType.SKY, center, section) : new ChunkNibbleArray());
             block.put(section, section(lighting, LightType.BLOCK, center, section));
         }
-        return new Snapshot(center, middle.getBottomY(), middle.getHeight(), Map.copyOf(sky), Map.copyOf(block));
+        return new Snapshot(center, bottom, height, Map.copyOf(sky), Map.copyOf(block));
     }
 
     private static void drain(LightingProvider provider) { while (provider.hasUpdates()) provider.doLightUpdates(); }
@@ -114,6 +159,40 @@ public final class CanonicalLighting {
         return result;
     }
 
+    static final class Completed {
+        private final ChunkPos center;
+        private final Map<Long, GenerationChunkSnapshot> terrain;
+        private final LightingProvider lighting;
+        private final Snapshot projection;
+        private final long retainedBytes;
+
+        private Completed(ChunkPos center, Map<Long, GenerationChunkSnapshot> terrain, LightingProvider lighting,
+                          Snapshot projection, boolean hasSkyLight) {
+            this.center = center; this.terrain = terrain; this.lighting = lighting; this.projection = projection;
+            // Terrain snapshots may also be present in the shared stage cache. Counting
+            // their full payload here safely accounts for eviction of those entries.
+            long bytes = 32L << 10;
+            for (var snapshot : terrain.values()) bytes = StructureMetadata.retainedSum(bytes, snapshot.retainedBytes());
+            for (int z = center.z - 2; z <= center.z + 2; z++) for (int x = center.x - 2; x <= center.x + 2; x++)
+                for (int section = lighting.getBottomY(); section < lighting.getTopY(); section++)
+                    for (LightType type : LightType.values()) {
+                        if (type == LightType.SKY && !hasSkyLight) continue;
+                        var data = lighting.get(type).getLightSection(ChunkSectionPos.from(x, section, z));
+                        if (data != null) bytes = StructureMetadata.retainedSum(bytes, 256L + nibbleBytes(data));
+                    }
+            this.retainedBytes = StructureMetadata.retainedSum(bytes, projection.retainedBytes());
+        }
+
+        ChunkPos center() { return center; }
+        Snapshot projection() { return projection; }
+        Map<Long, ProtoChunk> populationTerrain() { return instantiate(center, terrain); }
+        /** Kept private to the completed stage and the read-only native population region. */
+        LightingProvider populationLighting() { return lighting; }
+        long retainedBytes() { return retainedBytes; }
+    }
+
+    private static long nibbleBytes(ChunkNibbleArray data) { return data.isArrayUninitialized() ? 32L : 32L + ChunkNibbleArray.BYTES_LENGTH; }
+
     public static final class Snapshot {
         private final ChunkPos center;
         private final int bottom, height;
@@ -126,6 +205,13 @@ public final class CanonicalLighting {
             var data = (type == LightType.SKY ? sky : block).get(Math.floorDiv(sourceY, 16));
             if (data == null) throw new IllegalArgumentException("Outside captured source light sections");
             return data.get(Math.floorMod(x, 16), Math.floorMod(sourceY, 16), Math.floorMod(z, 16));
+        }
+
+        long retainedBytes() {
+            long bytes = 128L + 64L * (sky.size() + block.size());
+            for (var data : sky.values()) bytes = StructureMetadata.retainedSum(bytes, nibbleBytes(data));
+            for (var data : block.values()) bytes = StructureMetadata.retainedSum(bytes, nibbleBytes(data));
+            return bytes;
         }
 
         /** Called after native INITIALIZE_LIGHT; native LIGHT must then retain these results by excluding propagation. */

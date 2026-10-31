@@ -22,6 +22,18 @@ public final class CanonicalPopulation {
 
     public static List<NbtCompound> generate(LogicalChunkGenerator generator, ServerWorld world, GenerationContext source,
             Map<Long, ProtoChunk> merged, ChunkPos center) {
+        return source.call(() -> source.withPhysicalY(() -> generate(generator, world, source, merged, center,
+                CanonicalLighting.solveProvider(center, merged, world.getDimension().hasSkyLight()))));
+    }
+
+    static List<NbtCompound> generate(LogicalChunkGenerator generator, ServerWorld world, GenerationContext source,
+                                      CanonicalLighting.Completed completed) {
+        return source.call(() -> source.withPhysicalY(() -> generate(generator, world, source,
+                completed.populationTerrain(), completed.center(), completed.populationLighting())));
+    }
+
+    private static List<NbtCompound> generate(LogicalChunkGenerator generator, ServerWorld world, GenerationContext source,
+            Map<Long, ProtoChunk> merged, ChunkPos center, LightingProvider lighting) {
         if (source.generator() != generator || source.frame().ySector().signum() != 0)
             throw new IllegalArgumentException("Canonical population requires the generator's source-Y-zero context");
         return source.call(() -> source.withPhysicalY(() -> {
@@ -36,7 +48,6 @@ public final class CanonicalPopulation {
                 ordered.add(chunk);
                 before.add(chunk.getEntities().stream().map(NbtCompound::copy).toList());
             }
-            LightingProvider lighting = CanonicalLighting.solveProvider(center, merged, world.getDimension().hasSkyLight());
             ChunkRegion region = new ChunkRegion(world, ordered, ChunkStatus.SPAWN, -1) {
                 @Override public net.minecraft.world.LocalDifficulty getLocalDifficulty(BlockPos pos) {
                     return GenerationEnvironment.difficulty(getDifficulty());

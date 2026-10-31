@@ -32,12 +32,13 @@ import net.minecraft.world.gen.structure.Structure;
 import net.minecraft.world.tick.SimpleTickScheduler;
 
 /**
- * Immutable CARVERS input for an isolated configured-feature owner. Unlike ChunkSerializer.deserialize,
+ * Immutable CARVERS input or completed FEATURES output. Unlike ChunkSerializer.deserialize,
  * constructing a private ProtoChunk publishes no POI or lighting state into the real world.
  * Copies follow ProtoChunk:59-66, ChunkSection:32-35, SimpleTickScheduler:63-66 and StructurePiecesList:58-78.
  */
 public final class GenerationChunkSnapshot {
     private final ChunkPos pos;
+    private final ChunkStatus status;
     private final HeightLimitView height;
     private final Registry<Biome> biomes;
     private final StructureContext structures;
@@ -59,9 +60,11 @@ public final class GenerationChunkSnapshot {
     private record Start(ChunkPos pos, int references, NbtList children, boolean valid) { }
 
     private GenerationChunkSnapshot(ProtoChunk source, Registry<Biome> biomes, StructureContext structures) {
-        if (source.getStatus() != ChunkStatus.CARVERS || source.isLightOn() || source.getBlendingData() != null || source.hasBelowZeroRetrogen())
-            throw new IllegalArgumentException("Feature snapshots require an unlit, fresh CARVERS chunk");
+        if ((source.getStatus() != ChunkStatus.CARVERS && source.getStatus() != ChunkStatus.FEATURES)
+                || source.isLightOn() || source.getBlendingData() != null || source.hasBelowZeroRetrogen())
+            throw new IllegalArgumentException("Source snapshots require an unlit, fresh CARVERS or FEATURES chunk");
         this.pos = source.getPos();
+        this.status = source.getStatus();
         this.height = HeightLimitView.create(source.getBottomY(), source.getHeight());
         this.biomes = biomes;
         this.structures = structures;
@@ -96,12 +99,28 @@ public final class GenerationChunkSnapshot {
         this.fluidTicks = ((NbtList) ticks.fluids().toNbt(0, fluid -> Registries.FLUID.getId(fluid).toString())).copy();
     }
 
-    /** Capture must run at the CARVERS barrier, before any feature owner can write into source. */
+    /** Capture an immutable stage result; subsequent consumers always receive private mutable copies. */
     public static GenerationChunkSnapshot capture(ProtoChunk source, Registry<Biome> biomes, StructureContext structures) {
         return new GenerationChunkSnapshot(source, biomes, structures);
     }
 
     public ChunkPos pos() { return pos; }
+
+    /** Conservative retained payload, including native palettes and all privately owned persistent records. */
+    long retainedBytes() {
+        long bytes = 512L + 8L * sections.length + 96L * (heightmaps.size() + masks.size() + starts.size() + references.size());
+        for (var section : sections) bytes = StructureMetadata.retainedSum(bytes, 512L + 4L * section.getPacketSize());
+        for (long[] data : heightmaps.values()) bytes = StructureMetadata.retainedSum(bytes, 24L + 8L * data.length);
+        for (long[] data : masks.values()) bytes = StructureMetadata.retainedSum(bytes, 24L + 8L * data.length);
+        for (long[] data : references.values()) bytes = StructureMetadata.retainedSum(bytes, 24L + 8L * data.length);
+        for (var start : starts.values()) bytes = StructureMetadata.retainedSum(bytes, 96L + StructureMetadata.retainedNbtBytes(start.children()));
+        for (var entity : blockEntities) bytes = StructureMetadata.retainedSum(bytes, 80L + StructureMetadata.retainedNbtBytes(entity.nbt()));
+        for (var entity : entities) bytes = StructureMetadata.retainedSum(bytes, 24L + StructureMetadata.retainedNbtBytes(entity));
+        for (short[] data : postprocessing) if (data != null) bytes = StructureMetadata.retainedSum(bytes, 24L + 2L * data.length);
+        bytes = StructureMetadata.retainedSum(bytes, StructureMetadata.retainedNbtBytes(blockTicks));
+        bytes = StructureMetadata.retainedSum(bytes, StructureMetadata.retainedNbtBytes(fluidTicks));
+        return StructureMetadata.retainedSum(bytes, StructureMetadata.retainedNbtBytes(upgrade));
+    }
 
     /** Every caller gets independent sections, palettes, BEs, queues, masks, references and structure pieces. */
     public ProtoChunk instantiate() {
@@ -110,7 +129,7 @@ public final class GenerationChunkSnapshot {
         if (blocks.getTickCount() != blockTicks.size() || fluids.getTickCount() != fluidTicks.size())
             throw new IllegalStateException("A configured tick could not be cloned without loss");
         var chunk = new ProtoChunk(pos, new UpgradeData(upgrade.copy(), height), copySections(sections), blocks, fluids, height, biomes, null);
-        chunk.setStatus(ChunkStatus.CARVERS);
+        chunk.setStatus(status);
         chunk.setInhabitedTime(inhabitedTime);
         heightmaps.forEach((type, data) -> chunk.setHeightmap(type, data.clone()));
         masks.forEach((step, data) -> chunk.setCarvingMask(step, new CarvingMask(data.clone(), height.getBottomY())));

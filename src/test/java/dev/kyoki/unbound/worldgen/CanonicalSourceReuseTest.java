@@ -1,0 +1,121 @@
+package dev.kyoki.unbound.worldgen;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import com.mojang.serialization.Lifecycle;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
+import net.minecraft.block.Blocks;
+import net.minecraft.nbt.NbtCompound;
+import net.minecraft.registry.DynamicRegistryManager;
+import net.minecraft.registry.Registry;
+import net.minecraft.registry.RegistryKeys;
+import net.minecraft.registry.SimpleRegistry;
+import net.minecraft.structure.StructureContext;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.ChunkPos;
+import net.minecraft.world.HeightLimitView;
+import net.minecraft.world.LightType;
+import net.minecraft.world.biome.Biome;
+import net.minecraft.world.biome.BiomeKeys;
+import net.minecraft.world.chunk.ChunkStatus;
+import net.minecraft.world.chunk.ProtoChunk;
+import net.minecraft.world.chunk.UpgradeData;
+import org.junit.jupiter.api.Test;
+
+class CanonicalSourceReuseTest {
+    @Test void completedLightIsReusedWithPrivatePopulationRecipientsAndExactNativeHalos() {
+        var fixture = fixture();
+        var center = new ChunkPos(0, 0);
+        var oracle = CanonicalLighting.solveProvider(center, fixture.geometry(), true);
+        var builds = new AtomicInteger();
+        var cache = new FeatureIsolation.CompletedCache(32, 32L << 20);
+        var completed = cache.light(center.toLong(), () -> {
+            builds.incrementAndGet();
+            return CanonicalLighting.complete(center, fixture.terrain(), true);
+        });
+        assertSame(completed, cache.light(center.toLong(), () -> { throw new AssertionError("SPAWN repeated the source LIGHT solve"); }));
+        assertEquals(1, builds.get());
+        assertTrue(cache.retainedBytes() <= 32L << 20);
+        assertFalse(completed.populationLighting().hasUpdates(), "retained native storage contains completed imports only");
+        assertTrue(oracle.get(LightType.BLOCK).getLightLevel(new BlockPos(15, 28, 8)) > 0);
+        assertTrue(oracle.get(LightType.SKY).getLightLevel(new BlockPos(0, 47, 8)) < 15, "the roof creates nonuniform native SKY");
+
+        var at = new BlockPos.Mutable();
+        for (int z = -32; z < 48; z++) for (int x = -32; x < 48; x++) for (int y = -17; y < 81; y++) {
+            at.set(x, y, z);
+            for (LightType type : LightType.values())
+                assertEquals(oracle.get(type).getLightLevel(at), completed.populationLighting().get(type).getLightLevel(at),
+                        () -> type + " retained native light at " + at);
+        }
+        for (int y = -16; y < 80; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++)
+            for (LightType type : LightType.values()) {
+                at.set(x, y, z);
+                assertEquals(oracle.get(type).getLightLevel(at), completed.projection().light(type, x, y, z));
+            }
+
+        var first = completed.populationTerrain(); var second = completed.populationTerrain();
+        var emitter = new BlockPos(18, 28, 8);
+        first.get(ChunkPos.toLong(1, 0)).setBlockState(emitter, Blocks.AIR.getDefaultState(), false);
+        first.get(center.toLong()).getEntities().get(0).putString("fixture", "changed population recipient");
+        fixture.geometry().get(ChunkPos.toLong(1, 0)).setBlockState(emitter, Blocks.STONE.getDefaultState(), false);
+        assertTrue(second.get(ChunkPos.toLong(1, 0)).getBlockState(emitter).isOf(Blocks.GLOWSTONE));
+        assertEquals("completed feature entity", second.get(center.toLong()).getEntities().get(0).getString("fixture"));
+        assertEquals(15, completed.populationLighting().get(LightType.BLOCK).getLightLevel(emitter));
+        assertTrue(completed.populationTerrain().get(ChunkPos.toLong(1, 0)).getBlockState(emitter).isOf(Blocks.GLOWSTONE));
+    }
+
+    @Test void oneByteBudgetCoversBothCompletedStageKindsAndOversizedResultsDoNotEvictHotColumns() {
+        var fixture = fixture(); var center = new ChunkPos(0, 0);
+        var completed = CanonicalLighting.complete(center, fixture.terrain(), true);
+        var column = fixture.terrain().get(center.toLong());
+        long budget = 128 + column.retainedBytes();
+        assertTrue(completed.retainedBytes() > budget);
+        var tiny = new FeatureIsolation.CompletedCache(32, budget);
+        assertSame(column, tiny.column(center.toLong(), () -> column));
+        assertSame(completed, tiny.light(center.toLong(), () -> completed));
+        assertSame(column, tiny.column(center.toLong(), () -> { throw new AssertionError("oversized light evicted a hot column"); }));
+        assertEquals(1, tiny.size()); assertEquals(budget, tiny.retainedBytes());
+
+        var one = new FeatureIsolation.CompletedCache(32, 128 + completed.retainedBytes());
+        var solves = new AtomicInteger();
+        java.util.function.Supplier<CanonicalLighting.Completed> solve = () -> {
+            solves.incrementAndGet(); return CanonicalLighting.complete(center, fixture.terrain(), true);
+        };
+        one.light(center.toLong(), solve);
+        one.column(center.toLong(), () -> column);
+        assertEquals(1, one.size(), "adding a different stage respects the same byte budget");
+        var rebuilt = one.light(center.toLong(), solve);
+        assertEquals(2, solves.get(), "eviction recomputes rather than retaining an unbounded light map");
+        for (LightType type : LightType.values()) for (int y = 0; y < 64; y++) {
+            var at = new BlockPos(8, y, 8);
+            assertEquals(completed.populationLighting().get(type).getLightLevel(at), rebuilt.populationLighting().get(type).getLightLevel(at));
+        }
+        assertTrue(one.retainedBytes() <= 128 + completed.retainedBytes());
+    }
+
+    private record Fixture(Map<Long, ProtoChunk> geometry, Map<Long, GenerationChunkSnapshot> terrain) { }
+
+    private static Fixture fixture() {
+        var biomes = new SimpleRegistry<Biome>(RegistryKeys.BIOME, Lifecycle.stable());
+        Registry.register(biomes, BiomeKeys.PLAINS, WorldgenSampling.registries().getWrapperOrThrow(RegistryKeys.BIOME).getOrThrow(BiomeKeys.PLAINS).value());
+        Map<Long, ProtoChunk> geometry = new LinkedHashMap<>();
+        for (int z = -1; z <= 1; z++) for (int x = -1; x <= 1; x++) {
+            var chunk = new ProtoChunk(new ChunkPos(x, z), UpgradeData.NO_UPGRADE_DATA, HeightLimitView.create(0, 64), biomes, null);
+            for (int dz = 0; dz < 16; dz++) for (int dx = 0; dx < 16; dx++) {
+                chunk.setBlockState(new BlockPos(x * 16 + dx, 0, z * 16 + dz), Blocks.STONE.getDefaultState(), false);
+                if (x != -1 || dx != 15 || dz != 8)
+                    chunk.setBlockState(new BlockPos(x * 16 + dx, 48, z * 16 + dz), Blocks.STONE.getDefaultState(), false);
+            }
+            chunk.setStatus(ChunkStatus.FEATURES); geometry.put(chunk.getPos().toLong(), chunk);
+        }
+        geometry.get(ChunkPos.toLong(1, 0)).setBlockState(new BlockPos(18, 28, 8), Blocks.GLOWSTONE.getDefaultState(), false);
+        var entity = new NbtCompound(); entity.putString("id", "minecraft:pig"); entity.putString("fixture", "completed feature entity");
+        geometry.get(0L).addEntity(entity);
+        Map<Long, GenerationChunkSnapshot> terrain = new LinkedHashMap<>();
+        geometry.forEach((key, chunk) -> terrain.put(key, GenerationChunkSnapshot.capture(chunk, biomes,
+                new StructureContext(null, DynamicRegistryManager.EMPTY, null))));
+        return new Fixture(geometry, terrain);
+    }
+}

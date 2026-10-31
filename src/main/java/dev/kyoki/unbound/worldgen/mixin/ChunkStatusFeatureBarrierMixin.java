@@ -67,8 +67,7 @@ public abstract class ChunkStatusFeatureBarrierMixin {
             return lighting.light(chunk, true);
         }
         if (!CanonicalLighting.needsProjection(context, chunk) && !CanonicalLighting.extensionTerrain(context, chunk)) return lighting.light(chunk, excludeBlocks);
-        var source = context.generator().canonicalFeatures(chunk.getPos().x, chunk.getPos().z);
-        CanonicalLighting.solve(chunk.getPos(), source, context.generator().hasSkyLight()).projectTo(lighting, context, chunk);
+        context.generator().canonicalLighting(chunk.getPos().x, chunk.getPos().z).projectTo(lighting, context, chunk);
         return lighting.light(chunk, true);
     }
 }

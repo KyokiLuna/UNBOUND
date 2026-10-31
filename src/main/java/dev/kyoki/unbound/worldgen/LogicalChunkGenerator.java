@@ -341,6 +341,11 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
         return isolation(capture()).canonicalNeighborhood(cx, cz);
     }
 
+    /** Immutable source LIGHT shared with the later private population stage. */
+    public CanonicalLighting.Snapshot canonicalLighting(int cx, int cz) {
+        return isolation(capture()).lighting(cx, cz);
+    }
+
     void runNativePopulation(GenerationContext context, ChunkRegion region) {
         GenerationRegion.run(region, () -> EntityGeneration.run(context, EntityGeneration.Stage.POPULATION, region.getCenterPos().x, region.getCenterPos().z,
                 () -> delegate(context).populateEntities(region)));

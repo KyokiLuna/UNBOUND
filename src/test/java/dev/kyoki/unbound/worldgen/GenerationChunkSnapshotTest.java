@@ -127,6 +127,29 @@ class GenerationChunkSnapshotTest {
         assertTrue(snapshot.instantiate().getBlockState(pos).isAir());
     }
 
+    @Test void completedFeaturesKeepTheirStageAndPrivatePopulationState() {
+        var biomes = biomes(); var source = empty(biomes);
+        var pos = new BlockPos(2, 70, 3);
+        source.setBlockState(pos, Blocks.GLOWSTONE.getDefaultState(), false);
+        source.markBlockForPostProcessing(pos);
+        source.getBlockTickScheduler().scheduleTick(new OrderedTick<>(Blocks.GLOWSTONE, pos, 10, 3));
+        var entity = new NbtCompound(); entity.putString("id", "minecraft:pig"); source.addEntity(entity);
+        source.setStatus(ChunkStatus.FEATURES);
+        var snapshot = GenerationChunkSnapshot.capture(source, biomes,
+                new StructureContext(null, DynamicRegistryManager.EMPTY, null));
+        var first = snapshot.instantiate(); var second = snapshot.instantiate();
+        assertEquals(ChunkStatus.FEATURES, first.getStatus(), "completed terrain stays at the FEATURES barrier");
+        first.setBlockState(pos, Blocks.AIR.getDefaultState(), false);
+        first.getEntities().clear();
+        first.getPostProcessingLists()[first.getSectionIndex(pos.getY())].clear();
+        first.getBlockTickScheduler().scheduleTick(new OrderedTick<>(Blocks.STONE, pos.up(), 20, 4));
+        assertTrue(second.getBlockState(pos).isOf(Blocks.GLOWSTONE));
+        assertEquals(1, second.getEntities().size());
+        assertEquals(1, second.getPostProcessingLists()[second.getSectionIndex(pos.getY())].size());
+        assertEquals(1, second.getBlockTickScheduler().getTickCount());
+        assertTrue(snapshot.instantiate().getBlockState(pos).isOf(Blocks.GLOWSTONE));
+    }
+
     @Test void aNonuniformBlockPaletteCanGrowPastArrayCapacityWithoutMutatingItsSource() {
         var biomes = biomes(); var source = empty(biomes); var pos = new BlockPos(2, 70, 3);
         source.setBlockState(pos, Blocks.STONE.getDefaultState(), false);

@@ -35,6 +35,7 @@ public final class FeatureIsolation {
     private final GenerationContext context;
     private final GenerationRawSource source;
     private final RecipeCache recipes = new RecipeCache(RECIPE_CACHE_SIZE, RECIPE_CACHE_BYTES);
+    private final CompletedCache completed = new CompletedCache(RECIPE_CACHE_SIZE, RECIPE_CACHE_BYTES);
     private final java.util.Set<Chunk> finalized = java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
 
     FeatureIsolation(LogicalChunkGenerator generator, ServerWorld world, GenerationContext context) {
@@ -130,11 +131,26 @@ public final class FeatureIsolation {
     }
 
     synchronized List<NbtCompound> population(int cx, int cz) {
-        return CanonicalPopulation.generate(generator, world, source.context(), canonicalNeighborhood(cx, cz), new ChunkPos(cx, cz));
+        return CanonicalPopulation.generate(generator, world, source.context(), completedLight(cx, cz));
+    }
+
+    synchronized CanonicalLighting.Snapshot lighting(int cx, int cz) { return completedLight(cx, cz).projection(); }
+
+    private CanonicalLighting.Completed completedLight(int cx, int cz) {
+        return completed.light(ChunkPos.toLong(cx, cz), () -> {
+            Map<Long, GenerationChunkSnapshot> terrain = new LinkedHashMap<>();
+            for (int z = cz - 1; z <= cz + 1; z++) for (int x = cx - 1; x <= cx + 1; x++)
+                terrain.put(ChunkPos.toLong(x, z), merged(x, z));
+            return CanonicalLighting.complete(new ChunkPos(cx, cz), terrain, generator.hasSkyLight());
+        });
     }
 
     private ProtoChunk canonical(int cx, int cz) {
-        return source.context().withPhysicalY(() -> source.context().call(() -> {
+        return merged(cx, cz).instantiate();
+    }
+
+    private GenerationChunkSnapshot merged(int cx, int cz) {
+        return completed.column(ChunkPos.toLong(cx, cz), () -> source.context().withPhysicalY(() -> source.context().call(() -> {
             ProtoChunk target = source.snapshot(cx, cz).instantiate();
             Heightmap.populateHeightmaps(target, ChunkStatus.FEATURES.getHeightmapTypes());
             for (int z = cz - 1; z <= cz + 1; z++) for (int x = cx - 1; x <= cx + 1; x++) {
@@ -144,8 +160,9 @@ public final class FeatureIsolation {
             finishStructureMetadata(target);
             target.setStatus(ChunkStatus.FEATURES);
             generator.finishVerticalTerrain(source.context(), target);
-            return target;
-        }));
+            return GenerationChunkSnapshot.capture(target, world.getRegistryManager().get(net.minecraft.registry.RegistryKeys.BIOME),
+                    net.minecraft.structure.StructureContext.from(world));
+        })));
     }
 
     private void finishStructureMetadata(Chunk target) {
@@ -212,6 +229,57 @@ public final class FeatureIsolation {
     }
 
     private static long mapBytes(int count) { return 64L + 96L * count; }
+
+    /**
+     * Completed stages belong to this isolation's immutable generator/frame identity.
+     * Physical keys therefore name one exact logical column within this cache only.
+     * The existing isolation monitor owns access; no computation is made concurrent here.
+     */
+    static final class CompletedCache {
+        private record Key(long chunk, boolean light) { }
+        private record Cached(Object value, long bytes) { }
+        private final int maximumEntries;
+        private final long maximumBytes;
+        private final Map<Key, Cached> values = new LinkedHashMap<>(64, .75f, true);
+        private long retained;
+
+        CompletedCache(int maximumEntries, long maximumBytes) {
+            if (maximumEntries < 1 || maximumBytes < 0) throw new IllegalArgumentException("Invalid completed stage cache capacity");
+            this.maximumEntries = maximumEntries; this.maximumBytes = maximumBytes;
+        }
+
+        GenerationChunkSnapshot column(long key, java.util.function.Supplier<GenerationChunkSnapshot> build) {
+            var stage = new Key(key, false);
+            var cached = values.get(stage);
+            if (cached != null) return (GenerationChunkSnapshot)cached.value();
+            var result = build.get();
+            put(stage, result, result.retainedBytes());
+            return result;
+        }
+
+        CanonicalLighting.Completed light(long key, java.util.function.Supplier<CanonicalLighting.Completed> build) {
+            var stage = new Key(key, true);
+            var cached = values.get(stage);
+            if (cached != null) return (CanonicalLighting.Completed)cached.value();
+            var result = build.get();
+            put(stage, result, result.retainedBytes());
+            return result;
+        }
+
+        private void put(Key key, Object value, long payloadBytes) {
+            long bytes = StructureMetadata.retainedSum(128, payloadBytes);
+            if (bytes > maximumBytes) return;
+            var eldest = values.entrySet().iterator();
+            while (!values.isEmpty() && (values.size() >= maximumEntries || retained > maximumBytes - bytes)) {
+                var removed = eldest.next(); retained -= removed.getValue().bytes(); eldest.remove();
+            }
+            values.put(key, new Cached(value, bytes)); retained += bytes;
+        }
+
+        int size() { return values.size(); }
+        long retainedBytes() { return retained; }
+    }
+
     record Change(BlockPos pos, BlockState state) { }
     private record Post(int section, short packed) { }
     record Contribution(List<Change> blocks, Map<BlockPos, NbtCompound> blockEntities, List<BlockPos> removedBlockEntities,

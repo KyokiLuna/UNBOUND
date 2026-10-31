@@ -101,7 +101,9 @@ All rows refer to `build/gates/phase4/run-ceq_2hc6/` (frozen source `b668720`); 
 
 - Harness lease red/green: `activeFixtureLeaseDoesNotExpire` fails0.348s on clock expiry (`single-3at9y0nv/`) and passes0.354s unchanged on native completion ownership (`single-u1nvqzq6/`); each archive has exactly2actual cases including server boot. The real GameTestState now owns admission until completion/failure; old heartbeat age is diagnostic only. Production code and the413-case unit inputs are unchanged.
 
-- Focused lighting repair: fresh standalonepair200 passes39.112s and minimal cachedhistory passes58.131s (not originalfailure reproductions). A real native emission oracle fails9.142s before repair: newly projected east light never reaches an already-lit west column. BLOCK-only native propagation now passes all5lighting cases10.050s, including unchanged SKY/clipping guards. Original68execution prefix remains to verify.
+- Focused lighting repair: fresh standalonepair200 passes39.112s and minimal cachedhistory passes58.131s (not originalfailure reproductions). A real native emission oracle fails9.142s before repair: newly projected east light never reaches an already-lit west column. BLOCK-only native propagation now passes all5lighting cases10.050s, including unchanged SKY/clipping guards. Original68execution prefix still fails on that first repair (`single-qr6qge09/`,652.608s).
+
+- Queued-donor regression: correct donor arrays can be visible through `getLightSection` while native mutable storage is weak. Whole65536target field fails before repair (`queued-donor-edge-unit-actual-red-xml/`). Force only allocated, genuinely queued donor levels through the native increase; published fields are never forced. Six lighting cases pass9.498s (`queued-donor-edge-unit-source-event-xml/`), including full darkening after an actual source-change notification and queued/unallocated guard. Runtime bytecode, unlike CFR output, executes increases before queued installation. Original68pair replay is running; no integration success yet.
 
 ## Next action
 

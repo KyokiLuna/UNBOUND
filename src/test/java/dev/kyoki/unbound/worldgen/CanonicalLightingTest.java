@@ -28,10 +28,107 @@ import net.minecraft.world.chunk.ChunkStatus;
 import net.minecraft.world.chunk.ProtoChunk;
 import net.minecraft.world.chunk.UpgradeData;
 import net.minecraft.world.chunk.light.LightSourceView;
+import net.minecraft.world.chunk.light.ChunkLightProvider;
 import net.minecraft.world.chunk.light.LightingProvider;
 import org.junit.jupiter.api.Test;
 
 class CanonicalLightingTest {
+    @Test void restoredBlockEdgesRetainQueuedNeighborLight() {
+        var lookup = WorldgenSampling.registries();
+        var biomes = new SimpleRegistry<Biome>(RegistryKeys.BIOME, Lifecycle.stable());
+        Registry.register(biomes, BiomeKeys.PLAINS, lookup.getWrapperOrThrow(RegistryKeys.BIOME).getOrThrow(BiomeKeys.PLAINS).value());
+        Map<Long, ProtoChunk> geometry = new HashMap<>();
+        for (int z = -1; z <= 1; z++) for (int x = -1; x <= 1; x++) {
+            var source = chunk(biomes, x, z, 0, 256);
+            for (int dz = 0; dz < 16; dz++) for (int dx = 0; dx < 16; dx++)
+                source.setBlockState(new BlockPos(x * 16 + dx, 0, z * 16 + dz), Blocks.STONE.getDefaultState(), false);
+            geometry.put(source.getPos().toLong(), source);
+        }
+        ProtoChunk target = geometry.get(ChunkPos.toLong(0, 0)), donor = geometry.get(ChunkPos.toLong(1, 0));
+        var emitter = new BlockPos(19, 52, 11);
+        donor.setBlockState(emitter, Blocks.SHROOMLIGHT.getDefaultState(), false);
+        Map<Long, BlockState[]> unchanged = new HashMap<>();
+        geometry.forEach((key, source) -> unchanged.put(key, blockStates(source)));
+
+        var oracle = new LightingProvider(new View(geometry), true, false);
+        for (var source : geometry.values()) for (int section = 0; section < source.countVerticalSections(); section++)
+            if (!source.getSectionArray()[section].isEmpty())
+                oracle.setSectionStatus(ChunkSectionPos.from(source.getPos(), source.sectionIndexToCoord(section)), false);
+        drain(oracle);
+        for (var source : geometry.values()) oracle.propagateLight(source.getPos());
+        drain(oracle);
+        int[] expected = blockLightValues(oracle, target);
+        var targetEdge = new BlockPos(15, 51, 11);
+        var donorEdge = targetEdge.east();
+        assertEquals(15, oracle.get(LightType.BLOCK).getLightLevel(emitter));
+        assertEquals(11, oracle.get(LightType.BLOCK).getLightLevel(donorEdge));
+        assertEquals(10, oracle.get(LightType.BLOCK).getLightLevel(targetEdge));
+
+        var restored = new LightingProvider(new View(geometry), true, false);
+        for (int section = 0; section < target.countVerticalSections(); section++)
+            restored.setSectionStatus(ChunkSectionPos.from(target.getPos(), target.sectionIndexToCoord(section)), false);
+        for (int section = 0; section < donor.countVerticalSections(); section++)
+            if (!donor.getSectionArray()[section].isEmpty())
+                restored.setSectionStatus(ChunkSectionPos.from(donor.getPos(), donor.sectionIndexToCoord(section)), false);
+        restored.setColumnEnabled(target.getPos(), true);
+        restored.setColumnEnabled(donor.getPos(), false);
+        for (int section = restored.getBottomY(); section < restored.getTopY(); section++) {
+            var pos = ChunkSectionPos.from(target.getPos(), section);
+            var saved = oracle.get(LightType.BLOCK).getLightSection(pos);
+            restored.enqueueSectionData(LightType.BLOCK, pos, saved == null ? new ChunkNibbleArray() : saved.copy());
+        }
+        drain(restored);
+        assertArrayEquals(expected, blockLightValues(restored, target), "the target's correct saved field is already installed before restoration checks");
+        assertTrue(restored.isLightingEnabled(ChunkSectionPos.from(targetEdge)));
+        assertFalse(restored.isLightingEnabled(ChunkSectionPos.from(donorEdge)), "the initialized donor has not enabled native emission");
+        assertEquals(0, restored.get(LightType.BLOCK).getLightLevel(donorEdge), "the donor's installed field is genuinely weak");
+        assertEquals(15, donor.getBlockState(emitter).getLuminance(), "real donor geometry is available throughout");
+
+        // Native queueData is visible through getLightSection before updateLight installs it.
+        // Do not drain: production edge checks must handle this real queued-versus-installed state.
+        for (int section = restored.getBottomY(); section < restored.getTopY(); section++) {
+            var pos = ChunkSectionPos.from(donor.getPos(), section);
+            var saved = oracle.get(LightType.BLOCK).getLightSection(pos);
+            restored.enqueueSectionData(LightType.BLOCK, pos, saved == null ? new ChunkNibbleArray() : saved.copy());
+        }
+        var queued = restored.get(LightType.BLOCK).getLightSection(ChunkSectionPos.from(donorEdge));
+        assertNotNull(queued);
+        assertEquals(11, queued.get(0, 3, 11), "the public donor section exposes its correct queued incoming light");
+        assertEquals(0, restored.get(LightType.BLOCK).getLightLevel(donorEdge), "the same donor's published field is still weak until the native update");
+
+        GenerationLightRestore.reconcileEdgesOnLightThread(restored, target);
+        drain(restored);
+        assertFalse(restored.hasUpdates(), "native checks, decreases, increases and queued installation all complete");
+        assertFalse(restored.isLightingEnabled(ChunkSectionPos.from(donorEdge)), "the test never substitutes fresh donor source propagation for cache restoration");
+        geometry.forEach((key, source) -> assertArrayEquals(unchanged.get(key), blockStates(source), "restoration changed geometry in " + source.getPos()));
+        assertArrayEquals(expected, blockLightValues(restored, target), "restored BLOCK edges must retain the complete incoming field when correct donor arrays are still queued");
+
+        // A live block edit notifies native lighting before the saved donor arrays are replaced.
+        // Published halo values must not resurrect the removed emitter during reconciliation.
+        donor.setBlockState(emitter, Blocks.AIR.getDefaultState(), false);
+        restored.checkBlock(emitter);
+        for (int section = restored.getBottomY(); section < restored.getTopY(); section++)
+            restored.enqueueSectionData(LightType.BLOCK, ChunkSectionPos.from(donor.getPos(), section), new ChunkNibbleArray());
+        GenerationLightRestore.reconcileEdgesOnLightThread(restored, target);
+        // Both cached columns run their native LIGHT restore pass; merely replacing donor
+        // arrays does not enqueue the donor's boundary decreases into its other neighbors.
+        GenerationLightRestore.reconcileEdgesOnLightThread(restored, donor);
+        drain(restored);
+        assertArrayEquals(new int[expected.length], blockLightValues(restored, target), "removing the donor emitter still darkens the entire restored field");
+        assertTrue(donor.getBlockState(emitter).isAir(), "restoration does not recreate the removed emitter");
+
+        var unallocated = new LightingProvider(new View(geometry), true, false);
+        unallocated.setSectionStatus(ChunkSectionPos.from(target.getPos(), 0), false);
+        drain(unallocated);
+        var absent = ChunkSectionPos.from(donorEdge);
+        assertEquals(net.minecraft.world.chunk.light.LightStorage.Status.EMPTY,
+                ((ChunkLightProvider<?, ?>)unallocated.get(LightType.BLOCK)).getStatus(absent.asLong()));
+        var pending = new ChunkNibbleArray(); pending.set(0, 3, 11, 11);
+        unallocated.enqueueSectionData(LightType.BLOCK, absent, pending);
+        GenerationLightRestore.reconcileEdgesOnLightThread(unallocated, target);
+        assertDoesNotThrow(() -> drain(unallocated), "queued data without allocated native storage cannot become an increase source");
+    }
+
     @Test void newlyProjectedBlockEmissionReachesAnAlreadyLitNeighbor() {
         var generator = DimensionGenerationProfileTest.generator("nether");
         var biomes = new SimpleRegistry<Biome>(RegistryKeys.BIOME, Lifecycle.stable());
@@ -308,6 +405,15 @@ class CanonicalLightingTest {
         for (int y = chunk.getBottomY(); y < chunk.getTopY(); y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
             at.set(chunk.getPos().getStartX() + x, y, chunk.getPos().getStartZ() + z);
             result[index++] = chunk.getBlockState(at);
+        }
+        return result;
+    }
+    private static int[] blockLightValues(LightingProvider lighting, ProtoChunk chunk) {
+        var result = new int[chunk.getHeight() * 256];
+        var at = new BlockPos.Mutable(); int index = 0;
+        for (int y = chunk.getBottomY(); y < chunk.getTopY(); y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
+            at.set(chunk.getPos().getStartX() + x, y, chunk.getPos().getStartZ() + z);
+            result[index++] = lighting.get(LightType.BLOCK).getLightLevel(at);
         }
         return result;
     }

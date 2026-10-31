@@ -312,6 +312,11 @@ public class AllDimensionsGameTest implements FabricGameTest {
     }
 
     private static Step compareFresh(TestContext c, ServerWorld a, ServerWorld b, String kind, int count, boolean smoke) {
+        return compareFresh(c, a, b, kind, count, smoke, count);
+    }
+
+    static Step compareFresh(TestContext c, ServerWorld a, ServerWorld b, String kind, int count, boolean smoke, int executionLimit) {
+        if (executionLimit < 0 || executionLimit > count) throw new IllegalArgumentException("Invalid comparison execution limit");
         int[] permutation = java.util.stream.IntStream.range(0, 1024).toArray();
         var random = new java.util.Random(20261030);
         for (int i = permutation.length - 1; i > 0; i--) {
@@ -336,7 +341,8 @@ public class AllDimensionsGameTest implements FabricGameTest {
             long tile = ChunkPos.toLong(Math.floorDiv(x, 4), Math.floorDiv(z, 4));
             batches.computeIfAbsent(tile, ignored -> new ArrayList<>()).add(new ComparisonSample(ordinal, x, z, tile));
         }
-        List<ComparisonSample> samples = batches.values().stream().flatMap(List::stream).toList();
+        // Focused replay truncates only after the complete original selection and grouping.
+        List<ComparisonSample> samples = batches.values().stream().flatMap(List::stream).limit(executionLimit).toList();
         Set<ChunkPos> keptA = new HashSet<>(), keptB = new HashSet<>();
         int[] at = {0}, xz = new int[4];
         boolean[] waiting = {false};
@@ -356,7 +362,7 @@ public class AllDimensionsGameTest implements FabricGameTest {
                 // Let the ordinary world tick finish entity unloading before any next sample.
                 return false;
             }
-            if (at[0] == count) return true;
+            if (at[0] == samples.size()) return true;
             if (!waiting[0]) {
                 ComparisonSample sample = samples.get(at[0]);
                 int x = sample.x(), z = sample.z();
@@ -393,13 +399,13 @@ public class AllDimensionsGameTest implements FabricGameTest {
             GenerationGameTest.compareEntities(c, GeneratedEntitySnapshot.capture(a, xz[0], xz[1]), GeneratedEntitySnapshot.capture(b, xz[2], xz[3]), kind + " frame entities " + samples.get(at[0]).ordinal());
             if(at[0]==0)dev.kyoki.unbound.Unbound.LOGGER.info("P5.6 {} first native entity snapshots matched",kind);
             waiting[0] = false;
-            boolean batchEnd = at[0] + 1 == count || samples.get(at[0]).tile() != samples.get(at[0] + 1).tile();
+            boolean batchEnd = at[0] + 1 == samples.size() || samples.get(at[0]).tile() != samples.get(at[0] + 1).tile();
             if (batchEnd) {
                 releaseRetained(a, keptA); releaseRetained(b, keptB);
                 retiring[0] = true;
                 retirementSince[0] = System.nanoTime();
             }
-            if (++at[0] % 50 == 0) dev.kyoki.unbound.Unbound.LOGGER.info("P5.6 {} generated {} / {} fresh FULL pairs", kind, at[0], count);
+            if (++at[0] % 50 == 0) dev.kyoki.unbound.Unbound.LOGGER.info("P5.6 {} generated {} / {} fresh FULL pairs", kind, at[0], samples.size());
             return false;
         };
         return () -> {

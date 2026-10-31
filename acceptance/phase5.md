@@ -2,7 +2,7 @@
 
 Only Kyoki writes the status line. Agents must not edit it.
 
-STATUS: PENDING
+STATUS: ACCEPTED
 
 ## What to do
 
@@ -16,6 +16,9 @@ STATUS: PENDING
 
 ## Record
 
-- Date:
-- Build / commit:
-- Notes (what felt wrong, even if you accept):
+- Date: 2026-10-31
+- Build / commit: production `ed2b94b`; fresh review launcher through `da66a16`.
+- Approval: Kyoki explicitly instructed the agent to record human acceptance in the chat review; this line transcribes that approval rather than an agent assessment.
+- Reported working: redstone, entity AI, bows, doors and beds; other mechanics behaved correctly once loading/transitions finished.
+- Open defects: Nether portals cannot be lit, so Nether exploration was blocked; Normal and Amplified generation/waits were far slower than vanilla. These remain Phase 5 repair blockers before Phase 6.
+- Next review: ordinary movement/rebases must be seamless; deliberate travel may retain vanilla-style transitions and comparable waits. Kyoki approved vertical paging and removed the mixin count restriction.

@@ -59,6 +59,9 @@ def validate(data, *, started_epoch_ms):
 
 
 def main():
+    if '--vanilla-parity' in sys.argv[1:]:
+        print('TODO: P5.8 matched vanilla generation and client wait benchmark is not implemented', flush=True)
+        return 3
     parent = ROOT / 'build' / 'gates'
     parent.mkdir(parents=True, exist_ok=True)
     archive = Path(tempfile.mkdtemp(prefix='genperf-', dir=parent))

@@ -4,17 +4,18 @@ Run: `python3 scripts/gate.py <phase>` (all checks) · `--only P1.5` (one) · `-
 Results: `gates/results/phaseN.json` (git SHA, per-check status, log path). Not hand-edited.
 Status values: **PASS**, **FAIL**, **TODO** (check not implemented yet — counts as FAIL).
 A phase is *machine-complete* when every check below it plus all meta-checks pass, and *accepted* when, additionally,
-its human gate (if any) holds `STATUS: ACCEPTED` in `acceptance/phaseN.md` (written by Kyoki only).
+its human gate (if any) holds `STATUS: ACCEPTED` in `acceptance/phaseN.md` (Kyoki's approval, directly written or explicitly authorized for transcription).
 
 Check IDs in the tables below must match `scripts/gate_defs.py`; `M6` fails on any drift.
 
 ## Meta-checks (run with every phase)
 
+M3 is retired: Kyoki removed the mixin count restriction on 2026-10-31. Other IDs remain stable.
+
 | ID | Check | How |
 |---|---|---|
 | M1 | Build green, all unit tests pass | `./gradlew build` |
 | M2 | `STATUS.md` ≤ 150 lines | `checks.py status-cap` |
-| M3 | Mixin count ≤ 60 (production `*.mixins.json`) | `checks.py mixin-budget` |
 | M4 | Production JAR contains no test-mod classes/resources | `checks.py jar-clean` |
 | M5 | No BigInteger→`long`/`int`/`double` narrowing in `spatial/` without `// UNBOUND-ALLOW: <reason>` | `checks.py bigint-narrowing` |
 | M6 | `GATES.md` ↔ `gate_defs.py` check IDs identical | `checks.py docs-sync` |
@@ -138,6 +139,7 @@ logical positions across borders, preserving natural cliffs (`D21`); vertical be
 | P5.5 | Void policy: vanilla void kill disabled in UNBOUND dimensions; unstick works mid-fall; recall prompt offered after the configured fall time | `gametest-passed voidPolicy` |
 | P5.6 | Nether and End each pass the equivalents of P3.2, P4.1 and P2.6; native authored template entity geometry and generated self references remain frame-independent; D2 terrain extensions, bedrock removal and harmless End void work through FULL | `gametest-passed presetDefaultsDecode genSymbolicMagnitudeFull genEntityLogicalDimension genTemplateEntityFrameIndependent genDeepOverworldFull genUpperNetherFull genAmplifiedUpperFull genEndVerticalVoidFull endBreakableFountainLifecycle activeFixtureLeaseDoesNotExpire idleDimensionUnloadsRetire allDimensionsBaseline` |
 | P5.7 | Simulation catch-up on load: crops/furnaces/timers advance by elapsed time within tolerance after far-region unload and reload; native furnace and crop oracles agree | `gametest-passed furnaceCatchUpMatchesNative cropCatchUpMatchesNativeDistribution catchUpAfterReload` |
+| P5.8 | Generation and wait times match or beat actual vanilla: cold and contiguous FULL generation, reload and request-to-visible terrain; Normal, Amplified, Nether and End; matched seeds/heaps/settings; 200 samples, alternating order; median and p95 latency <= vanilla and sustained throughput >= vanilla at render/simulation 8/5 and 12/12 | `python3 scripts/gen_perf.py --vanilla-parity` |
 | P5.H | **Human gate:** Kyoki plays a survival session across dimensions at large coordinates | `checks.py human-gate 5` |
 
 ---

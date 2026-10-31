@@ -29,14 +29,6 @@ def status_cap(_):
     return out(PASS if n <= 150 else FAIL, f"STATUS.md has {n} lines (cap 150)")
 
 
-def mixin_budget(_):
-    total = 0
-    for f in glob.glob(os.path.join(ROOT, "src/main/resources/*.mixins.json")):
-        data = json.load(open(f))
-        total += sum(len(data.get(k, [])) for k in ("mixins", "client", "server"))
-    return out(PASS if total <= 60 else FAIL, f"{total} mixins declared (budget 60)")
-
-
 def jar_clean(_):
     jars = [j for j in glob.glob(os.path.join(ROOT, "build/libs/*.jar"))
             if not j.endswith(("-sources.jar", "-dev.jar"))]
@@ -293,7 +285,7 @@ def reproducible(_):
 
 
 COMMANDS = {
-    "status-cap": status_cap, "mixin-budget": mixin_budget, "jar-clean": jar_clean,
+    "status-cap": status_cap, "jar-clean": jar_clean,
     "bigint-narrowing": bigint_narrowing, "docs-sync": docs_sync, "prior-gates": prior_gates,
     "no-disabled": no_disabled, "toolchain": toolchain, "junit-count": junit_count,
     "junit-passed": junit_passed, "junit-classes": junit_classes, "gametest-count": gametest_count,

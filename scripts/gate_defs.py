@@ -18,7 +18,6 @@ HUMAN_PHASES = {3, 5, 6, 7, 8}
 META = [
     ("M1", "Build green, all unit tests pass", BUILD),
     ("M2", "STATUS.md <= 150 lines", f"{C} status-cap"),
-    ("M3", "Mixin count <= 60 (production)", f"{C} mixin-budget"),
     ("M4", "Production JAR has no test-mod classes", f"{C} jar-clean"),
     ("M5", "No BigInteger narrowing in spatial/", f"{C} bigint-narrowing"),
     ("M6", "GATES.md and gate_defs.py agree", f"{C} docs-sync"),
@@ -84,6 +83,7 @@ PHASES = {
         ("P5.5", "Void policy", f"{C} gametest-passed voidPolicy"),
         ("P5.6", "All three dimensions meet earlier baselines", f"{C} gametest-passed presetDefaultsDecode genSymbolicMagnitudeFull genEntityLogicalDimension genTemplateEntityFrameIndependent genDeepOverworldFull genUpperNetherFull genAmplifiedUpperFull genEndVerticalVoidFull endBreakableFountainLifecycle activeFixtureLeaseDoesNotExpire idleDimensionUnloadsRetire allDimensionsBaseline"),
         ("P5.7", "Simulation catch-up after reload", f"{C} gametest-passed furnaceCatchUpMatchesNative cropCatchUpMatchesNativeDistribution catchUpAfterReload"),
+        ("P5.8", "Generation and waits meet vanilla parity", "python3 scripts/gen_perf.py --vanilla-parity"),
         ("P5.H", "Human gate", f"{C} human-gate 5"),
     ],
     6: [

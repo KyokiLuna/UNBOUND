@@ -1,6 +1,6 @@
 # STATUS (cap: 150 lines — `M2`)
 
-**Phase:** 5 — Gameplay systems · **State:** MACHINE PASS; human review PENDING. Fresh survival client is open and paused for Kyoki; do not start Phase 6.
+**Phase:** 5 repairs → 6 seamless client · **State:** IN PROGRESS. Kyoki accepted Phase 5 human review; ignition and vanilla-speed generation are repair blockers before Phase 6.
 Phase 3 human acceptance remains recorded in `acceptance/phase3.md` (Kyoki, 2026-10-29).
 
 ## Phase table
@@ -12,12 +12,12 @@ Phase 3 human acceptance remains recorded in `acceptance/phase3.md` (Kyoki, 2026
 | 2 Pager | **PASS** (15 pass, 0 fail, 0 todo) | n/a | `gates/results/phase2.json`, `crash_fuzz.json` |
 | 3 Frame & rebase engine | recorded **PASS** (16 pass, 0 fail, 0 todo) | **ACCEPTED** (Kyoki) | `acceptance/phase3.md`; coverage/provenance limits below |
 | 4 Worldgen over logical coords | **PASS** (16 pass, 0 fail, 0 todo) | n/a | `gates/results/phase4.json`, `build/gates/phase4/run-ceq_2hc6/` |
-| 5 Gameplay systems | **PASS** (15 pass, 0 fail, 0 todo) | **PENDING** (Kyoki review required) | `gates/results/phase5.json`, `build/gates/phase5/run-823qk5qw/` |
+| 5 Gameplay systems | historical **PASS**; new repairs/P5.8 pending | **ACCEPTED** (Kyoki, 2026-10-31) | `gates/results/phase5.json`, `build/gates/phase5/run-823qk5qw/` |
 | 6 Seamless client | not started | pending | — |
 | 7 Multiplayer | not started | pending | — |
 | 8 Soak & release | not started | pending | — |
 
-## Last gate summary
+## Last completed gate (historical; before review defects/new P5.8)
 
 `GATE 5: PASS (15 pass, 0 fail, 0 todo) | human gate: PENDING`
 
@@ -33,16 +33,17 @@ Phase 3 human acceptance remains recorded in `acceptance/phase3.md` (Kyoki, 2026
 | P5.1 | Actual command/player passes signed logical travel through 10^100; injected post-commit travel recovery passes |
 | P5.2 | Exact PacketByteBuf round trips pass; real HUD consumer and hold-U client entrypoint implemented |
 | P5.3 | Both JVM lifetimes pass: exact login, native bed respawn, home/spawn, held lodestone compass and map persistence; native player membership checked throughout parking |
-| P5.4 | 100,000 exact portal round trips pass; actual far Nether/End block collisions and dragon-fight pause/resume pass |
+| P5.4 | Prior travel tests bypass ignition. Kyoki reports portals cannot be lit; actual survival ignition regression/fix in progress |
 | P5.5 | Native void controls, real 15-second recall and mid-fall unstick pass; native gateway and two-JVM passenger transit pass, including two rollback boundaries |
 | P5.6 | Full Nether/End 1,000-pair and occupied 32x32 baselines, two-JVM persistence, native template geometry, all six preset defaults, full-height D2 terrain/bedrock/End-void cases, and exact symbolic FULL chunk/entity comparison at 2^(10^100) pass |
 | P5.7 | Native furnace boundary oracle, unchanged reload/two-tick tolerance and 768-crop native distribution oracle pass |
-| P5.H | PENDING. Fresh isolated survival client READY and paused in `build/review-client-phase5-20261031T194037Z/`; exact HUD 1000000000037.5,64,-1000000000018.5; guide and screenshot retained |
+| P5.8 | TODO: matched actual-vanilla cold/contiguous FULL, reload and request-to-visible benchmarks at 8/5 and 12/12; strict latency/throughput parity |
+| P5.H | ACCEPTED by Kyoki in chat on 2026-10-31, explicitly authorized transcription; portal ignition and severe Normal/Amplified generation waits remain repair blockers |
 
 - Proofs: `build/gates/phase5/{activation-green-nether-probe-executed.xml,native-gateway-crop-settled-probe-executed.xml}`; restart archives `build/gates/gametest-{v4gudsay,3w0pbg3t}/`; earlier failures retained.
 - Nether/End feature windows preserve native height 256 above their 128-block noise shapes; focused projection/profile and private 42-chunk halo tests pass. Live frame bounds are unchanged.
 - Final End smoke: `build/gates/phase5/single-cjd3a75x/executed.xml` (76.251s); FULL33 fixture residency and bounded native readiness diagnostics retain the original comparisons.
-- Production mixins remain 60/60 after consolidating shared native targets. The review helper is a separate source set, excluded from the shipped JAR.
+- No mixin count limit (Kyoki removed it, 2026-10-31); M3 retired. Hooks remain thin. Review/test code stays outside the production JAR.
 - D27: template-local geometry correction retained atlas seed version 2; current content/pager revision is 4. Native authored entities and self references pass in the completed gate. Earlier red/green remains in `single-{1xk4a9c6,00stlz8i}/`.
 - Fresh Phase 5 worlds are the supported review path; prior saves are untouched. Existing P3 and D19 limitations below remain explicit.
 
@@ -89,6 +90,6 @@ All rows refer to `build/gates/phase4/run-ceq_2hc6/` (frozen source `b668720`); 
 - BLOCK lighting now installs queued imports then revalidates positive light and actual emitters in owned real 3x3 geometry, including initialized empty LIGHT_ONLY sections. Compact zeros and excluded-Y authoritative halos are preserved; native decreases/increases and the original LIGHT future/ticket remain. All nine focused native-oracle regressions and the full integration pass. Red/green: `build/gates/phase5/obsolete-cage/{removed-air-source-red-xml,owned-real-air-green-xml}/`.
 - Earlier failed attempts, corrected lease diagnosis, setup errors and interrupted runs remain in `WALL_OF_SHAME.md`; no focused replay is substituted for the completed gate. Four original user-dirty files remain untouched.
 
-## Next action
+## Current implementation goal
 
-Stopped at P5.H for Kyoki. Fresh survival client PID16902 is open and paused: actual `READY.txt`, exact HUD receipt, received platform, rendered terrain and pause confirmed at2026-10-31T19:44:22Z. Guide `build/review-client-phase5-20261031T194037Z/REVIEW.md`; screenshot `review-paused.png` beside it. Escape resumes play; only Kyoki records human acceptance. Do not start Phase 6. Seamless transitions remain Phase 6; multiplayer remains Phase 7. D19's overlapping-slab edit persistence limitation remains unresolved.
+Fix Phase 5 portal ignition and achieve actual vanilla generation parity, then complete Phase 6 and stop at its human review with a fresh client ready. Approved paging: 1536-block native window [-768,768), 256-block pages/shifts, trigger128, prefetch64/velocity lookahead; preserve logical2048-sector address units. Canonical section ownership replaces D19 for new worlds; existing saves remain untouched. Working slices: real ignition, shared generation results, exact frame page offsets. No active review client is claimed. Preserve four original dirty files (fingerprints in `build/gates/phase6/user-changes-before.json`).

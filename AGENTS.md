@@ -16,7 +16,8 @@ directions, simulated by vanilla inside a bounded physical frame. Read `PLAN.md`
    and persistent state together.
 3. **Function before proof machinery.** Get one dumb end-to-end thing working, then widen. Do not build
    per-entity-type bespoke code; use the generic position-bearing-state registry (Phase 3).
-4. **Mixin budget: 60.** Logic lives in plain classes; mixins are thin hooks. Enforced by `M3`.
+4. **Thin hooks.** Logic lives in plain classes; mixins are thin hooks. There is no mixin count limit
+   (Kyoki removed it on 2026-10-31; M3 is retired).
 5. **Test-only code never ships.** `src/gametest` must not appear in the production JAR (`M4`).
 6. **No silent narrowing of scope.** If a requirement cannot be met, record it in `WALL_OF_SHAME.md` and
    tell the user. Do not redefine the gate to match what you built.
@@ -34,7 +35,8 @@ directions, simulated by vanilla inside a bounded physical frame. Read `PLAN.md`
 
 - A phase is **done** only when `python3 scripts/gate.py <N>` exits 0 and, where `GATES.md` lists a
   human gate, `acceptance/phaseN.md` contains the line `STATUS: ACCEPTED` written by Kyoki.
-  Agents never write that line.
+  Agents may transcribe that line only when Kyoki explicitly instructs them to record Kyoki's approval;
+  attribute the approval and preserve any reported defects. Agents never self-approve a human gate.
 - A check that is not implemented counts as **FAIL** (`TODO`). Implementing a check is part of the phase.
 - Gate results are written to `gates/results/phaseN.json` with the git SHA. Never hand-edit them.
 - **Stop at the end of phases 0, 1, 2, 3** and wait for the user's review (see `DECISIONS.md` D5).

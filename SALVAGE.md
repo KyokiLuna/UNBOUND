@@ -60,7 +60,8 @@ Still horizontal-only. Y is bounded in the old code; the Y axis is new work.
 The 376 mixins and docs such as `INSTALLED_*`, `NATIVE_*`, `CHUNK_ADMISSION.md`, `ALL_WORLD_DRAIN.md`
 are a map of where vanilla stores position state (light, POI, holders and tickets, saving, End crystals,
 dragon fight, client chunk and sound state). Use them to build the position-bearing-state registry
-and as a checklist. Do not port the mixins wholesale; target is under about 60 mixins.
+and as a checklist. Do not port the mixins wholesale; add thin native hooks where working behavior needs them.
+Kyoki removed the numerical mixin limit on 2026-10-31; no count target applies.
 
 ## Tier D — drop
 

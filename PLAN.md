@@ -143,5 +143,5 @@ Plan, in order of arrival:
 | Worldgen differs between frames | `P4.1` frame-independence |
 | Disk fills with pregenerated chunks | `P2.4` pristine elision |
 | Rebase is visible forever | Phase 6 + human gate |
-| Mixin sprawl and agent drift (attempt 1: 364 mixins, 807 KB status) | `M2`, `M3` |
+| Agent drift and opaque hooks (attempt 1: 807 KB status) | `M2`; thin hooks with ordinary implementation classes; no numerical mixin cap |
 | Agent redefines the goal to match its output | gate runner + human gates + `WALL_OF_SHAME.md` |

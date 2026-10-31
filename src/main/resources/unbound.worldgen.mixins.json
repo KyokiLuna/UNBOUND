@@ -49,6 +49,7 @@
     "GenerationSurfaceYMixin",
     "ChunkStatusFeatureBarrierMixin",
     "FeatureWriteMixin",
+    "GenerationPaletteMixin",
     "EndFeatureMixin"
   ],
   "injectors": {

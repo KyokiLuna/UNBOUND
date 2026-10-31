@@ -17,3 +17,7 @@ accessible field net/minecraft/world/chunk/light/LightStorage uncachedStorage Ln
 accessible class net/minecraft/world/chunk/light/SkyLightStorage$Data
 accessible field net/minecraft/world/chunk/light/SkyLightStorage$Data columnToTopSection Lit/unimi/dsi/fastutil/longs/Long2IntOpenHashMap;
 accessible field net/minecraft/world/chunk/light/SkyLightStorage$Data minSectionY I
+
+# Independent native packed palette copies.
+accessible class net/minecraft/world/chunk/PalettedContainer$Data
+accessible class net/minecraft/world/chunk/PalettedContainer$DataProvider

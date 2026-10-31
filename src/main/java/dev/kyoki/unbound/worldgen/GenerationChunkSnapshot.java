@@ -179,22 +179,21 @@ public final class GenerationChunkSnapshot {
 
     /**
      * Vanilla palette copy() retains resize listeners (SingularPalette:96-100, ArrayPalette:113-114).
-     * Start fresh containers and copy values so every subsequent palette expansion belongs to its new owner.
+     * Copy packed data while binding a fresh palette to its new owner.
      */
     public static ChunkSection[] copySections(ChunkSection[] source) {
         ChunkSection[] copy = new ChunkSection[source.length];
         for (int i = 0; i < source.length; i++) {
             var original = source[i].getBlockStateContainer();
-            var blocks = original.slice();
-            var first = original.get(0, 0, 0);
-            if (original.hasAny(state -> state != first))
-                for (int x = 0; x < 16; x++) for (int y = 0; y < 16; y++) for (int z = 0; z < 16; z++) blocks.swapUnsafe(x, y, z, original.get(x, y, z));
+            var blocks = ((GenerationPaletteAccess<BlockState>)original).unbound$independentCopy();
             copy[i] = new ChunkSection(blocks, copyBiomes(source[i].getBiomeContainer()));
         }
         return copy;
     }
 
     private static ReadableContainer<RegistryEntry<Biome>> copyBiomes(ReadableContainer<RegistryEntry<Biome>> source) {
+        if (source instanceof GenerationPaletteAccess<?> nativePalette)
+            return ((GenerationPaletteAccess<RegistryEntry<Biome>>)nativePalette).unbound$independentCopy();
         var copy = source.slice();
         for (int x = 0; x < 4; x++) for (int y = 0; y < 4; y++) for (int z = 0; z < 4; z++) copy.swapUnsafe(x, y, z, source.get(x, y, z));
         return copy;

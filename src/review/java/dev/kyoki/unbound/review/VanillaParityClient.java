@@ -1,0 +1,381 @@
+package dev.kyoki.unbound.review;
+
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import dev.kyoki.unbound.frame.RebaseEngine;
+import dev.kyoki.unbound.gameplay.TeleportService;
+import dev.kyoki.unbound.perf.NativeGenerationProbe;
+import dev.kyoki.unbound.review.mixin.RenderChunkPerformanceAccess;
+import dev.kyoki.unbound.review.mixin.WorldRendererPerformanceAccess;
+import dev.kyoki.unbound.spatial.GameplayPosition;
+import dev.kyoki.unbound.spatial.PhysicalPosition;
+import dev.kyoki.unbound.spatial.SpaceId;
+import dev.kyoki.unbound.worldgen.LogicalChunkGenerator;
+import java.lang.management.ManagementFactory;
+import java.math.BigInteger;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
+import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gui.screen.TitleScreen;
+import net.minecraft.client.render.chunk.ChunkBuilder;
+import net.minecraft.registry.RegistryKey;
+import net.minecraft.registry.RegistryKeys;
+import net.minecraft.resource.DataConfiguration;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.server.world.ServerWorld;
+import net.minecraft.server.world.ThreadedAnvilChunkStorage;
+import net.minecraft.util.Identifier;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.GameMode;
+import net.minecraft.world.GameRules;
+import net.minecraft.world.World;
+import net.minecraft.world.chunk.ChunkStatus;
+import net.minecraft.world.gen.GeneratorOptions;
+import net.minecraft.world.gen.WorldPresets;
+import net.minecraft.world.gen.chunk.NoiseChunkGenerator;
+import net.minecraft.world.level.LevelInfo;
+
+/** Opt-in P5.8 mode of the existing disposable review launch; completion is an actual rendered frame. */
+final class VanillaParityClient {
+    private static final String FOLDER = "UNBOUND-Vanilla-Parity";
+    private static final String[] PROFILES = {"normal", "amplified", "nether", "end"};
+    private static final int[][] SETTINGS = {{8, 5}, {12, 12}};
+    private final boolean reload = System.getProperty("unbound.perf.mode", "").equals("client-reload");
+    private final int samples = Integer.getInteger("unbound.perf.samples", 200);
+    private final int warmups = Integer.getInteger("unbound.perf.warmups", 16);
+    private final long timeoutNanos = Long.getLong("unbound.perf.timeoutSeconds", 600L) * 1_000_000_000L;
+    private final JsonObject result = new JsonObject();
+    private final List<Group> groups = new ArrayList<>();
+    private volatile MinecraftServer server;
+    private volatile boolean admitted;
+    private volatile Request request;
+    private CompletableFuture<Void> afterRequest;
+    private Path output;
+    private boolean started, finished, originalPause, finalSaveRequested;
+    private int groupIndex, sample, side;
+    private long joinedTick = -1;
+
+    private static final class Group {
+        final String profile, mode;
+        final int setting, view, simulation;
+        final JsonObject data = new JsonObject();
+        final JsonArray pairs = new JsonArray(), warm = new JsonArray();
+        long batchStarted;
+        Group(String profile, String mode, int setting) {
+            this.profile = profile; this.mode = mode; this.setting = setting;
+            this.view = SETTINGS[setting][0]; this.simulation = SETTINGS[setting][1];
+            data.addProperty("profile", profile); data.addProperty("mode", mode);
+            data.addProperty("view_distance", view); data.addProperty("simulation_distance", simulation);
+            data.add("pairs", pairs); data.add("warmup_pairs", warm);
+        }
+    }
+
+    private record Arrival(RegistryKey<World> dimension, int x, int z, long seed, int minY, int height,
+                           String generatorClass, int view, int simulation, long serverReadyNanos) { }
+
+    private static final class Request {
+        final Group group;
+        final String side;
+        final int logicalX, logicalZ;
+        final JsonObject measured;
+        final long started = System.nanoTime();
+        volatile Arrival arrival;
+        volatile NativeGenerationProbe.Measurement probe;
+        volatile String failure;
+        int readyFrames;
+        Request(Group group, String side, int x, int z, JsonObject measured) {
+            this.group = group; this.side = side; this.logicalX = x; this.logicalZ = z; this.measured = measured;
+        }
+    }
+
+    static boolean enabled() { return System.getProperty("unbound.perf.mode", "").startsWith("client-"); }
+
+    void register() {
+        ClientTickEvents.END_CLIENT_TICK.register(this::clientTick);
+        ServerTickEvents.END_SERVER_TICK.register(this::serverTick);
+        WorldRenderEvents.END.register(this::rendered);
+    }
+
+    private void clientTick(MinecraftClient client) {
+        if (finished) return;
+        try {
+            if (!started && client.currentScreen instanceof TitleScreen && client.getOverlay() == null) {
+                started = true;
+                require(samples > 0 && warmups >= 0, "Invalid benchmark sample counts");
+                output = Path.of(System.getProperty("unbound.perf.output",
+                        client.runDirectory.toPath().resolve("gen-vanilla-parity-client-" + (reload ? "reload" : "write") + ".json").toString())).toAbsolutePath();
+                initializeResult();
+                originalPause = client.options.pauseOnLostFocus;
+                client.options.pauseOnLostFocus = false;
+                client.options.getViewDistance().setValue(2);
+                client.options.getSimulationDistance().setValue(5);
+                boolean exists = client.getLevelStorage().levelExists(FOLDER);
+                require(exists == reload, reload ? "Saved client benchmark world is missing" : "Client benchmark requires a fresh run directory");
+                if (reload) client.createIntegratedServerLoader().start(new TitleScreen(), FOLDER);
+                else client.createIntegratedServerLoader().createAndStart(FOLDER,
+                        new LevelInfo("UNBOUND vanilla parity", GameMode.CREATIVE, false, Difficulty.NORMAL, true,
+                                new GameRules(), DataConfiguration.SAFE_MODE),
+                        new GeneratorOptions(0L, true, false), WorldPresets::createDemoOptions);
+            }
+            if (!admitted || client.player == null || client.world == null) return;
+            Request current = request;
+            if (current != null) {
+                if (current.failure != null) throw new IllegalStateException(current.failure);
+                require(System.nanoTime() - current.started <= timeoutNanos,
+                        "Actual request-to-visible timed out: " + current.group.profile + " " + current.side);
+                return;
+            }
+            if (afterRequest != null) {
+                if (!afterRequest.isDone()) return;
+                afterRequest.join(); afterRequest = null;
+            }
+            if (groupIndex == groups.size()) {
+                if (!finalSaveRequested) {
+                    finalSaveRequested = true;
+                    afterRequest = saveAll();
+                    return;
+                }
+                finished = true;
+                result.addProperty("complete", true); checkpoint();
+                client.options.pauseOnLostFocus = originalPause;
+                client.scheduleStop();
+                return;
+            }
+            startRequest(client);
+        } catch (RuntimeException failure) { fail(client, failure); }
+    }
+
+    private void serverTick(MinecraftServer currentServer) {
+        if (!started || finished || admitted || currentServer.getPlayerManager().getPlayerList().isEmpty()) return;
+        ServerPlayerEntity player = currentServer.getPlayerManager().getPlayerList().get(0);
+        if (joinedTick < 0) joinedTick = currentServer.getTicks();
+        if (currentServer.getTicks() <= joinedTick + 1 || RebaseEngine.of(currentServer).anyBusy()
+                || TeleportService.hasPending(player) || !player.getServerWorld().getPlayers().contains(player)) return;
+        player.changeGameMode(GameMode.CREATIVE); player.setNoGravity(true);
+        player.getAbilities().flying = true; player.sendAbilitiesUpdate();
+        currentServer.getGameRules().get(GameRules.DO_MOB_SPAWNING).set(false, currentServer);
+        currentServer.getGameRules().get(GameRules.RANDOM_TICK_SPEED).set(0, currentServer);
+        this.server = currentServer; admitted = true;
+    }
+
+    private void initializeResult() {
+        result.addProperty("format", 2); result.addProperty("suite", "vanilla-parity-client");
+        result.addProperty("lifetime", reload ? "reload" : "write"); result.addProperty("complete", false);
+        result.addProperty("pid", ProcessHandle.current().pid()); result.addProperty("started_epoch_ms", System.currentTimeMillis());
+        result.addProperty("heap_max_bytes", Runtime.getRuntime().maxMemory());
+        result.addProperty("java_version", System.getProperty("java.version"));
+        result.addProperty("jvm_arguments", ManagementFactory.getRuntimeMXBean().getInputArguments().toString());
+        result.addProperty("framebuffer_width", MinecraftClient.getInstance().getWindow().getFramebufferWidth());
+        result.addProperty("framebuffer_height", MinecraftClient.getInstance().getWindow().getFramebufferHeight());
+        result.addProperty("samples", samples); result.addProperty("warmup_pairs", warmups);
+        result.addProperty("endpoint", "WorldRenderEvents.END: full native watch halo received and all actual post-frustum render candidates published for two rendered frames");
+        result.addProperty("request", "native player dimension/position request; logical side uses the production TeleportService including window preparation");
+        result.addProperty("sample_scope", "200 contiguous center advances through one fresh corridor; each request includes all watched chunks and actual visible sections");
+        result.addProperty("throughput_definition", "completed target visible requests per sum of request-to-render durations; combined alternating-pair batch wall time retained separately");
+        result.addProperty("reload_fixture", "nonzero inhabited time retained for every requested native watch-halo column before real save/stop/restart");
+        JsonArray groupData = new JsonArray(); result.add("groups", groupData);
+        for (int setting = 0; setting < SETTINGS.length; setting++) for (String profile : PROFILES)
+            for (String mode : reload ? new String[]{"visible_reload"} : new String[]{"visible"}) {
+                Group group = new Group(profile, mode, setting); groups.add(group); groupData.add(group.data);
+            }
+        checkpoint();
+    }
+
+    private void startRequest(MinecraftClient client) {
+        Group group = groups.get(groupIndex);
+        if (sample == warmups && side == 0) group.batchStarted = System.nanoTime();
+        client.options.getViewDistance().setValue(group.view);
+        client.options.getSimulationDistance().setValue(group.simulation);
+        int[] coordinate = coordinate(group, sample);
+        String first = sample % 2 == 0 ? "vanilla" : "unbound";
+        String which = side == 0 ? first : first.equals("vanilla") ? "unbound" : "vanilla";
+        JsonArray pairs = sample < warmups ? group.warm : group.pairs;
+        JsonObject pair;
+        if (side == 0) {
+            pair = new JsonObject(); pair.addProperty("index", sample - warmups);
+            pair.addProperty("chunk_x", coordinate[0]); pair.addProperty("chunk_z", coordinate[1]);
+            pair.addProperty("first", first); pairs.add(pair);
+        } else pair = pairs.get(pairs.size() - 1).getAsJsonObject();
+        JsonObject measured = new JsonObject(); pair.add(which, measured);
+        checkpoint();
+        Request current = new Request(group, which, coordinate[0], coordinate[1], measured);
+        request = current;
+        server.execute(() -> {
+            try {
+                var manager = server.getPlayerManager();
+                manager.setViewDistance(group.view); manager.setSimulationDistance(group.simulation);
+                ServerPlayerEntity player = manager.getPlayerList().get(0);
+                RegistryKey<World> key = RegistryKey.of(RegistryKeys.WORLD,
+                        new Identifier(which.equals("unbound") ? "unbound" : "unbound_vanilla_perf",
+                                which.equals("unbound") ? "perf_" + group.profile : group.profile));
+                ServerWorld world = server.getWorld(key);
+                require(world != null, "Shared performance dimension missing: " + key.getValue());
+                if (which.equals("unbound")) require(world.getChunkManager().getChunkGenerator() instanceof LogicalChunkGenerator
+                                && world.getBottomY() == -768 && world.getHeight() == 1536,
+                        "Actual client parity requires production logical generator and 1536-block window [-768,768)");
+                else require(world.getChunkManager().getChunkGenerator().getClass() == NoiseChunkGenerator.class
+                                && !RebaseEngine.isUnbound(key), "Vanilla client control must use native generator and storage");
+                String settings = group.profile.equals("normal") ? "minecraft:overworld" : "minecraft:" + group.profile;
+                var settingsKey = world.getChunkManager().getChunkGenerator() instanceof LogicalChunkGenerator logical
+                        ? logical.settings().getKey().orElseThrow() : ((NoiseChunkGenerator)world.getChunkManager().getChunkGenerator()).getSettings().getKey().orElseThrow();
+                require(settingsKey.getValue().toString().equals(settings), "Actual client generator settings differ from the requested profile");
+                current.probe = NativeGenerationProbe.begin(world, Integer.MIN_VALUE, Integer.MIN_VALUE);
+                double x = coordinate[0] * 16.0 + 0.5, z = coordinate[1] * 16.0 + 0.5;
+                double y = group.profile.equals("nether") ? 100 : 160;
+                player.setYaw(0); player.setPitch(25);
+                if (which.equals("unbound")) {
+                    GameplayPosition target = GameplayPosition.blocks(new SpaceId(key.getValue().toString()),
+                            BigInteger.valueOf(coordinate[0] * 16L), BigInteger.valueOf((long)y), BigInteger.valueOf(coordinate[1] * 16L))
+                            .offset(new PhysicalPosition(0.5, 0, 0.5));
+                    TeleportService.teleport(player, target).whenComplete((moved, failure) -> server.execute(() -> {
+                        if (failure != null || !moved.ok()) current.failure = "Logical benchmark request failed: " + (failure == null ? moved.message() : failure);
+                        else arrive(current, player, world);
+                    }));
+                } else { player.teleport(world, x, y, z, 0, 25); arrive(current, player, world); }
+            } catch (RuntimeException failure) { current.failure = failure.toString(); }
+        });
+    }
+
+    private static void arrive(Request current, ServerPlayerEntity player, ServerWorld world) {
+        player.setNoGravity(true); player.getAbilities().flying = true; player.sendAbilitiesUpdate();
+        player.setVelocity(0, 0, 0);
+        current.arrival = new Arrival(world.getRegistryKey(), player.getChunkPos().x, player.getChunkPos().z,
+                world.getSeed(), world.getBottomY(), world.getHeight(), world.getChunkManager().getChunkGenerator().getClass().getName(),
+                world.getServer().getPlayerManager().getViewDistance(), world.getServer().getPlayerManager().getSimulationDistance(),
+                System.nanoTime() - current.started);
+    }
+
+    private void rendered(WorldRenderContext render) {
+        Request current = request;
+        if (finished || current == null || current.arrival == null) return;
+        MinecraftClient client = MinecraftClient.getInstance();
+        try {
+            Arrival arrival = current.arrival;
+            if (client.world == null || client.player == null || !client.world.getRegistryKey().equals(arrival.dimension())
+                    || client.player.getChunkPos().x != arrival.x() || client.player.getChunkPos().z != arrival.z()
+                    || client.options.getClampedViewDistance() != current.group.view
+                    || client.world.getSimulationDistance() != current.group.simulation) return;
+            int required = 0;
+            for (int dx = -current.group.view - 1; dx <= current.group.view + 1; dx++)
+                for (int dz = -current.group.view - 1; dz <= current.group.view + 1; dz++) {
+                    int x = arrival.x() + dx, z = arrival.z() + dz;
+                    if (!ThreadedAnvilChunkStorage.isWithinDistance(x, z, arrival.x(), arrival.z(), current.group.view)) continue;
+                    required++;
+                    if (client.world.getChunkManager().getChunk(x, z, ChunkStatus.FULL, false) == null) { current.readyFrames = 0; return; }
+                }
+            int candidates = 0;
+            for (Object visible : ((WorldRendererPerformanceAccess)render.worldRenderer()).unbound$visibleRenderChunks()) {
+                var built = ((RenderChunkPerformanceAccess)visible).unbound$builtChunk();
+                int x = built.getOrigin().getX() >> 4, z = built.getOrigin().getZ() >> 4;
+                if (!ThreadedAnvilChunkStorage.isWithinDistance(x, z, arrival.x(), arrival.z(), current.group.view)) continue;
+                candidates++;
+                if (built.getData() == ChunkBuilder.ChunkData.EMPTY) { current.readyFrames = 0; return; }
+            }
+            if (candidates == 0 || ++current.readyFrames < 2) return;
+            NativeGenerationProbe.end(current.probe);
+            JsonObject measured = current.measured;
+            measured.addProperty("ns", System.nanoTime() - current.started);
+            measured.addProperty("server_ready_ns", arrival.serverReadyNanos());
+            measured.addProperty("view_distance", client.options.getClampedViewDistance());
+            measured.addProperty("simulation_distance", client.world.getSimulationDistance());
+            measured.addProperty("server_view_distance", arrival.view());
+            measured.addProperty("server_simulation_distance", arrival.simulation());
+            measured.addProperty("framebuffer_width", client.getWindow().getFramebufferWidth());
+            measured.addProperty("framebuffer_height", client.getWindow().getFramebufferHeight());
+            measured.addProperty("required_columns", required); measured.addProperty("received_columns", required);
+            measured.addProperty("render_candidate_sections", candidates); measured.addProperty("ready_rendered_frames", current.readyFrames);
+            measured.addProperty("physical_chunk_x", arrival.x()); measured.addProperty("physical_chunk_z", arrival.z());
+            measured.add("native_pipeline", current.probe.result());
+            require(!reload || current.probe.stages.isEmpty(), "Saved visible reload executed generation stages: " + current.probe.result());
+            JsonObject description = new JsonObject();
+            description.addProperty("dimension", arrival.dimension().getValue().toString()); description.addProperty("seed", arrival.seed());
+            description.addProperty("min_y", arrival.minY()); description.addProperty("height", arrival.height());
+            description.addProperty("generator_class", arrival.generatorClass()); current.group.data.add(current.side, description);
+            afterRequest = preserveForReload(current, arrival);
+            request = null;
+            if (++side == 2) {
+                side = 0; sample++;
+                if (sample == samples + warmups)
+                    current.group.data.addProperty("measured_pair_batch_elapsed_ns", System.nanoTime() - current.group.batchStarted);
+                checkpoint();
+                if (sample == samples + warmups) { sample = 0; groupIndex++; }
+            }
+        } catch (RuntimeException failure) { fail(client, failure); }
+    }
+
+    private CompletableFuture<Void> preserveForReload(Request current, Arrival arrival) {
+        CompletableFuture<Void> done = new CompletableFuture<>();
+        server.execute(() -> {
+            try {
+                if (!reload) {
+                    ServerWorld world = server.getWorld(arrival.dimension());
+                    int view = current.group.view;
+                    for (int dx = -view - 1; dx <= view + 1; dx++) for (int dz = -view - 1; dz <= view + 1; dz++) {
+                        int x = arrival.x() + dx, z = arrival.z() + dz;
+                        if (!ThreadedAnvilChunkStorage.isWithinDistance(x, z, arrival.x(), arrival.z(), view)) continue;
+                        var chunk = world.getChunk(x, z);
+                        chunk.setInhabitedTime(Math.max(1, chunk.getInhabitedTime())); chunk.setNeedsSaving(true);
+                    }
+                }
+                done.complete(null);
+            } catch (RuntimeException failure) { done.completeExceptionally(failure); }
+        });
+        return done;
+    }
+
+    private CompletableFuture<Void> saveAll() {
+        CompletableFuture<Void> done = new CompletableFuture<>();
+        server.execute(() -> {
+            try {
+                for (String profile : PROFILES) for (String which : new String[]{"unbound", "vanilla"}) {
+                    var key = RegistryKey.of(RegistryKeys.WORLD, new Identifier(which.equals("unbound") ? "unbound" : "unbound_vanilla_perf",
+                            which.equals("unbound") ? "perf_" + profile : profile));
+                    server.getWorld(key).save(null, true, false);
+                }
+                server.getPlayerManager().saveAllPlayerData();
+                done.complete(null);
+            } catch (RuntimeException failure) { done.completeExceptionally(failure); }
+        });
+        return done;
+    }
+
+    private static int[] coordinate(Group group, int sample) {
+        int row = sample / 20, column = sample % 20;
+        return new int[]{16000 + group.setting * 4096 + (row % 2 == 0 ? column : 19 - column), 16000 + row};
+    }
+
+    private void checkpoint() {
+        try {
+            result.addProperty("finished_epoch_ms", System.currentTimeMillis());
+            Files.createDirectories(output.getParent());
+            Path temporary = output.resolveSibling(output.getFileName() + ".tmp");
+            Files.writeString(temporary, new GsonBuilder().setPrettyPrinting().create().toJson(result));
+            Files.move(temporary, output, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } catch (java.io.IOException failure) { throw new java.io.UncheckedIOException(failure); }
+    }
+
+    private void fail(MinecraftClient client, RuntimeException failure) {
+        if (finished) return;
+        Request current = request;
+        if (current != null) {
+            if (current.probe != null) { NativeGenerationProbe.end(current.probe); current.measured.add("native_pipeline", current.probe.result()); }
+            current.measured.addProperty("elapsed_until_failure_ns", System.nanoTime() - current.started);
+        }
+        result.addProperty("failure", failure.toString());
+        try { if (output != null) checkpoint(); }
+        finally { finished = true; client.options.pauseOnLostFocus = originalPause; client.scheduleStop(); }
+        dev.kyoki.unbound.Unbound.LOGGER.error("P5.8 actual client benchmark failed", failure);
+    }
+
+    private static void require(boolean valid, String message) { if (!valid) throw new IllegalStateException(message); }
+}

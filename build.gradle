@@ -12,10 +12,14 @@ def reviewRunDir = project.findProperty('unboundReviewDir') ?: "build/review-cli
 sourceSets {
     // Test-only mod. It must never appear in the production JAR (checked by scripts/checks.py jar-clean).
     gametest {
+        java.srcDir 'src/perf/java'
+        resources.srcDir 'src/perf/resources'
         compileClasspath += sourceSets.main.compileClasspath + sourceSets.main.output
         runtimeClasspath += sourceSets.main.runtimeClasspath + sourceSets.main.output
     }
     review {
+        java.srcDir 'src/perf/java'
+        resources.srcDir 'src/perf/resources'
         compileClasspath += sourceSets.main.compileClasspath + sourceSets.main.output
         runtimeClasspath += sourceSets.main.runtimeClasspath + sourceSets.main.output
     }
@@ -50,6 +54,7 @@ loom {
             if (project.hasProperty('unboundHalt')) vmArg "-Dunbound.haltAt=${project.property('unboundHalt')}"
             vmArg "-Dunbound.test.only=${project.findProperty('unboundOnly') ?: ''}"
             vmArg "-Dfabric-api.gametest.report-file=${layout.buildDirectory.get().asFile}/gametest/junit.xml"
+            project.properties.findAll { key, value -> key.startsWith('unbound.perf.') }.each { key, value -> vmArg "-D${key}=${value}" }
             runDir 'build/gametest'
         }
         reviewClient {
@@ -57,6 +62,7 @@ loom {
             name 'UNBOUND Phase 5 review'
             source sourceSets.review
             vmArg '-Xmx6g'
+            project.properties.findAll { key, value -> key.startsWith('unbound.perf.') }.each { key, value -> vmArg "-D${key}=${value}" }
             runDir reviewRunDir
         }
     }

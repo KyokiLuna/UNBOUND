@@ -1,8 +1,12 @@
 #!/usr/bin/env python3
-"""P4.8: one fresh live FULL-chunk benchmark; never retry or resample a failing ratio."""
+"""P4.8 near/far and P5.8 actual vanilla parity; retain raw failures and never resample."""
+import argparse
+import hashlib
+from functools import lru_cache
 import json
 import math
 import os
+import platform
 from pathlib import Path
 import shutil
 import statistics
@@ -15,6 +19,8 @@ import xml.etree.ElementTree as ET
 ROOT = Path(__file__).resolve().parents[1]
 RUN = ROOT / 'build' / 'gametest'
 FAR_SECTOR = str((10**12 // 2**20) * 8)
+PROFILES = ('normal', 'amplified', 'nether', 'end')
+SETTINGS = ((8, 5), (12, 12))
 
 
 def validate(data, *, started_epoch_ms):
@@ -58,10 +64,291 @@ def validate(data, *, started_epoch_ms):
     return summary
 
 
+def percentile95(values):
+    return sorted(values)[math.ceil(len(values) * .95) - 1]
+
+
+def parity_coordinate(mode, setting, sample):
+    if mode == 'contiguous' or mode.startswith('visible'):
+        row, column = divmod(sample, 20)
+        return 16000 + setting * 4096 + (column if row % 2 == 0 else 19 - column), 16000 + row
+    return 4096 + setting * 4096 + sample % 16 * 128, 4096 + sample // 16 * 128
+
+
+def positive_number(value, name):
+    if type(value) not in (int, float) or not math.isfinite(value) or value <= 0:
+        raise ValueError(f'invalid {name}: {value!r}')
+    return value
+
+
+@lru_cache(maxsize=32)
+def native_watch_halo_columns(view):
+    # ThreadedAnvilChunkStorage.isWithinDistance:224-231, including its native one-column margins.
+    count = 0
+    for x in range(-view - 1, view + 2):
+        for z in range(-view - 1, view + 2):
+            i, j = max(0, abs(x) - 1), max(0, abs(z) - 1)
+            count += min(i, j) ** 2 + max(0, max(i, j) - 1) ** 2 < view ** 2
+    return count
+
+
+def validate_parity(data, *, client, reload, started_epoch_ms):
+    """Validate every raw pair, then compute strict thresholds without trusting claimed summaries."""
+    expected_suite = 'vanilla-parity-client' if client else 'vanilla-parity'
+    if data.get('format') != 2 or data.get('suite') != expected_suite or data.get('complete') is not True:
+        raise ValueError(f'incomplete or incorrect {expected_suite} result: {data.get("failure", "no completion marker")}')
+    if data.get('lifetime') != ('reload' if reload else 'write'):
+        raise ValueError('incorrect benchmark JVM lifetime')
+    if data.get('samples') != 200 or data.get('warmup_pairs') != 16:
+        raise ValueError('parity requires 200 measured pairs and 16 warm-up pairs per group')
+    pid = data.get('pid')
+    if type(pid) is not int or pid <= 0:
+        raise ValueError('missing actual Minecraft JVM identity')
+    start, finish = data.get('started_epoch_ms'), data.get('finished_epoch_ms')
+    if type(start) is not int or type(finish) is not int or start < started_epoch_ms or finish < start:
+        raise ValueError('stale or incomplete parity timestamps')
+    positive_number(data.get('heap_max_bytes'), 'actual heap maximum')
+    modes = (('visible_reload',) if reload else ('visible',)) if client else (('reload',) if reload else ('cold', 'contiguous'))
+    expected = {(profile, mode, view, simulation) for profile in PROFILES for mode in modes for view, simulation in SETTINGS}
+    groups = data.get('groups')
+    if not isinstance(groups, list) or len(groups) != len(expected):
+        raise ValueError('missing required profile/settings/mode group')
+    summaries, seen, seeds = [], set(), set()
+    for group in groups:
+        key = (group.get('profile'), group.get('mode'), group.get('view_distance'), group.get('simulation_distance'))
+        if key not in expected or key in seen:
+            raise ValueError(f'unexpected or duplicate parity group: {key}')
+        seen.add(key)
+        profile, mode, view, simulation = key
+        setting = SETTINGS.index((view, simulation))
+        for side in ('vanilla', 'unbound'):
+            world = group.get(side, {})
+            dimension = f'unbound:perf_{profile}' if side == 'unbound' else f'unbound_vanilla_perf:{profile}'
+            generator = 'dev.kyoki.unbound.worldgen.LogicalChunkGenerator' if side == 'unbound' else 'net.minecraft.world.gen.chunk.NoiseChunkGenerator'
+            if world.get('dimension') != dimension or world.get('generator_class') != generator:
+                raise ValueError(f'{key}: {side} is not the requested production/native control')
+            native_window = (-64, 384) if profile in ('normal', 'amplified') else (0, 256)
+            if (world.get('min_y'), world.get('height')) != ((-768, 1536) if side == 'unbound' else native_window):
+                raise ValueError(f'{key}: {side} did not use its actual approved production/native window')
+            if type(world.get('seed')) is not int:
+                raise ValueError(f'{key}: missing actual world seed')
+        if group['vanilla']['seed'] != group['unbound']['seed']:
+            raise ValueError(f'{key}: world seeds differ')
+        seeds.add(group['vanilla']['seed'])
+        pairs, warm = group.get('pairs'), group.get('warmup_pairs')
+        if not isinstance(pairs, list) or len(pairs) != 200 or not isinstance(warm, list) or len(warm) != 16:
+            raise ValueError(f'{key}: missing measured or warm-up pairs')
+        timings = {'vanilla': [], 'unbound': []}
+        work = {'vanilla': 0, 'unbound': 0}
+        for sample, pair in enumerate(warm + pairs):
+            index = sample - 16
+            x, z = parity_coordinate(mode, setting, sample)
+            if pair.get('index') != index or (pair.get('chunk_x'), pair.get('chunk_z')) != (x, z):
+                raise ValueError(f'{key}: sample {index} is not the fixed matched target')
+            if pair.get('first') != ('vanilla' if sample % 2 == 0 else 'unbound'):
+                raise ValueError(f'{key}: sample {index} violates alternating order')
+            for side in timings:
+                measured = pair.get(side, {})
+                duration = positive_number(measured.get('ns'), f'{key}/{index}/{side} latency')
+                if (measured.get('view_distance'), measured.get('simulation_distance')) != (view, simulation):
+                    raise ValueError(f'{key}: actual runtime render/simulation settings differ')
+                pipeline = measured.get('native_pipeline', {}) if client else measured
+                stages = pipeline.get('generation_stage_calls')
+                if not isinstance(stages, dict) or any(type(n) is not int or n <= 0 for n in stages.values()):
+                    raise ValueError(f'{key}: missing native generation-stage observation')
+                if reload and stages:
+                    raise ValueError(f'{key}: saved reload unexpectedly generated chunks')
+                if not client and mode == 'cold' and pipeline.get('target_noise_calls', 0) <= 0:
+                    raise ValueError(f'{key}: cold target was cached or not actually generated')
+                required = measured.get('required_columns')
+                if type(required) is not int or required != (native_watch_halo_columns(view) if client else 1):
+                    raise ValueError(f'{key}: missing actual requested native work')
+                completed = 1
+                if not client and measured.get('completed_columns') != required:
+                    raise ValueError(f'{key}: requested native watch halo did not all reach FULL')
+                if client:
+                    if (measured.get('server_view_distance'), measured.get('server_simulation_distance')) != (view, simulation):
+                        raise ValueError(f'{key}: integrated server settings differ from the real client')
+                    if (measured.get('framebuffer_width'), measured.get('framebuffer_height')) != (data.get('framebuffer_width'), data.get('framebuffer_height')):
+                        raise ValueError(f'{key}: client framebuffer resolution changed during the benchmark')
+                    if measured.get('received_columns') != required:
+                        raise ValueError(f'{key}: actual requested native watch halo was not received')
+                    if measured.get('ready_rendered_frames', 0) < 2 or measured.get('render_candidate_sections', 0) <= 0:
+                        raise ValueError(f'{key}: no actual completed native visible-render coverage')
+                    if not 0 < measured.get('server_ready_ns', 0) <= duration:
+                        raise ValueError(f'{key}: client timing does not include server preparation')
+                if index >= 0:
+                    timings[side].append(duration)
+                    work[side] += completed
+        stats = {}
+        batch_elapsed = positive_number(group.get('measured_pair_batch_elapsed_ns'), f'{key} whole alternating batch duration')
+        if batch_elapsed < sum(sum(values) for values in timings.values()):
+            raise ValueError(f'{key}: recorded batch duration omits measured native work')
+        for side, values in timings.items():
+            stats[side] = {'median_ns': statistics.median(values), 'p95_ns': percentile95(values),
+                           'total_request_ns': sum(values), 'completed_work': work[side],
+                           'throughput_per_second': work[side] * 1e9 / sum(values)}
+        passed = (stats['unbound']['median_ns'] <= stats['vanilla']['median_ns']
+                  and stats['unbound']['p95_ns'] <= stats['vanilla']['p95_ns']
+                  and stats['unbound']['throughput_per_second'] >= stats['vanilla']['throughput_per_second'])
+        summaries.append({'profile': profile, 'mode': mode, 'view_distance': view, 'simulation_distance': simulation,
+                          'samples': 200, 'passed': passed, **stats})
+        summaries[-1]['measured_pair_batch_elapsed_ns'] = batch_elapsed
+    if len(seeds) != 1:
+        raise ValueError('benchmark profiles do not share the specified actual world seed')
+    return {'passed': all(group['passed'] for group in summaries), 'pid': pid, 'heap_max_bytes': data['heap_max_bytes'],
+            'seed': next(iter(seeds)), 'groups': summaries}
+
+
+def source_manifest():
+    files = [path for path in (ROOT / 'src').rglob('*') if path.is_file()]
+    files += [ROOT / name for name in ('build.gradle', 'gradle.properties', 'gradlew', 'scripts/gen_perf.py')]
+    files += [path for path in (ROOT / 'gradle').rglob('*') if path.is_file()]
+    return {str(path.relative_to(ROOT)): hashlib.sha256(path.read_bytes()).hexdigest() for path in sorted(files)}
+
+
+def archive_runtime_inputs(archive, label, client):
+    """Keep the actual class/resource trees used by this completed Loom invocation."""
+    retained = {}
+    for kind in ('classes/java', 'resources'):
+        for source_set in ('main', 'review' if client else 'gametest'):
+            source = ROOT / 'build' / kind / source_set
+            if not source.exists():
+                continue
+            destination = archive / label / kind / source_set
+            shutil.copytree(source, destination)
+            retained.update({str(path.relative_to(archive)): hashlib.sha256(path.read_bytes()).hexdigest()
+                             for path in destination.rglob('*') if path.is_file()})
+    return retained
+
+
+def parity_main(argv):
+    parser = argparse.ArgumentParser(description='P5.8 actual native-generation/reload and rendered-client parity')
+    parser.add_argument('--vanilla-parity', action='store_true')
+    parser.add_argument('--validate-only', type=Path)
+    parser.add_argument('--server-only', action='store_true', help='diagnostic subset; never a P5.8 pass')
+    parser.add_argument('--samples', type=int, default=200, help='diagnostic runs may use fewer; P5.8 still requires200')
+    parser.add_argument('--warmups', type=int, default=16)
+    args = parser.parse_args(argv)
+    if args.samples <= 0 or args.warmups < 0:
+        parser.error('sample counts must be positive/nonnegative')
+    if args.validate_only:
+        archive = args.validate_only.resolve()
+        metadata = json.loads((archive / 'provenance.json').read_text())
+    else:
+        parent = ROOT / 'build' / 'gates' / 'phase5'
+        parent.mkdir(parents=True, exist_ok=True)
+        archive = Path(tempfile.mkdtemp(prefix='vanilla-parity-', dir=parent))
+        inputs = source_manifest()
+        metadata = {'format': 1, 'started_epoch_ms': time.time_ns() // 1_000_000,
+                    'git_sha': subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip(),
+                    'platform': platform.platform(), 'cpu_count': os.cpu_count(), 'source_manifest': inputs,
+                    'samples': args.samples, 'warmups': args.warmups, 'commands': [], 'sourceDrift': {}}
+        (archive / 'provenance.json').write_text(json.dumps(metadata, indent=2) + '\n')
+        for relative in inputs:
+            destination = archive / 'source' / relative
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(ROOT / relative, destination)
+            if hashlib.sha256(destination.read_bytes()).hexdigest() != inputs[relative]:
+                raise ValueError(f'benchmark input changed while freezing source: {relative}')
+        world = RUN / 'world'
+        if world.exists():
+            shutil.rmtree(world)
+        if world.exists():
+            raise OSError('previous native benchmark world could not be removed')
+        common = ['./gradlew', '--no-daemon', '--console=plain', *os.environ.get('UNBOUND_GRADLE_ARGS', '').split(),
+                  f'-Punbound.perf.samples={args.samples}', f'-Punbound.perf.warmups={args.warmups}']
+        jobs = [('server-write', 'genVanillaParityWrite', 'perf-write', 'gen-vanilla-parity-write.json'),
+                ('server-reload', 'genVanillaParityReload', 'perf-reload', 'gen-vanilla-parity-reload.json')]
+        if not args.server_only:
+            jobs += [('client-write', None, 'client-write', 'gen-vanilla-parity-client-write.json'),
+                     ('client-reload', None, 'client-reload', 'gen-vanilla-parity-client-reload.json')]
+        print(f'P5.8 archive: {archive}', flush=True)
+        for label, test, phase, filename in jobs:
+            client = label.startswith('client-')
+            source = (archive / 'client' if client else RUN) / filename
+            source.unlink(missing_ok=True)
+            command = [*common, 'runReviewClient', f'-PunboundReviewDir={(archive / "client").relative_to(ROOT)}',
+                       f'-Punbound.perf.mode={phase}'] if client else [*common, 'runGametest',
+                       f'-PunboundPhase={phase}', f'-PunboundOnly={test}']
+            report = RUN / 'junit.xml'
+            if not client:
+                report.unlink(missing_ok=True)
+            invocation = {'name': label, 'command': command, 'started_epoch_ms': time.time_ns() // 1_000_000}
+            print('$ ' + ' '.join(command) + f'  [console: {archive / (label + ".log")}]', flush=True)
+            try:
+                with (archive / (label + '.log')).open('w') as log:
+                    invocation['exit_code'] = subprocess.run(command, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT).returncode
+            except OSError as failure:
+                invocation['exit_code'] = -1
+                invocation['failure'] = str(failure)
+            invocation['finished_epoch_ms'] = time.time_ns() // 1_000_000
+            metadata['commands'].append(invocation)
+            invocation['runtime_inputs'] = archive_runtime_inputs(archive, label, client)
+            current = source_manifest()
+            metadata['sourceDrift'] = {path: {'before': inputs.get(path), 'after': current.get(path)}
+                                       for path in sorted(inputs.keys() | current.keys()) if inputs.get(path) != current.get(path)}
+            (archive / 'provenance.json').write_text(json.dumps(metadata, indent=2) + '\n')
+            if source.exists():
+                shutil.copy(source, archive / filename)
+            if not client and report.exists():
+                shutil.copy(report, archive / (label + '-junit.xml'))
+            if invocation['exit_code'] != 0 or metadata['sourceDrift'] or not source.exists():
+                print(f'FAIL: P5.8 {label} did not complete cleanly; evidence: {archive}', flush=True)
+                return 1
+            raw = json.loads(source.read_text())
+            if raw.get('complete') is not True:
+                print(f'FAIL: P5.8 {label}: {raw.get("failure", "incomplete raw result")}; evidence: {archive}', flush=True)
+                return 1
+            if not client:
+                cases = [case for case in ET.parse(report).iter('testcase') if case.get('name', '').lower().endswith('.' + test.lower())]
+                if len(cases) != 1 or any(cases[0].find(tag) is not None for tag in ('failure', 'error', 'skipped')):
+                    print(f'FAIL: P5.8 missing actual executed {test}; evidence: {archive}', flush=True)
+                    return 1
+        if args.server_only or args.samples != 200 or args.warmups != 16:
+            (archive / 'diagnostic.json').write_text(json.dumps({'status': 'INCOMPLETE', 'reason': 'diagnostic subset/counts; not P5.8 parity evidence'}, indent=2) + '\n')
+            print(f'INCOMPLETE: P5.8 diagnostic measurements retained; no parity pass; evidence: {archive}', flush=True)
+            return 2
+    try:
+        if metadata.get('sourceDrift'):
+            raise ValueError('benchmark source changed while Minecraft was running')
+        commands = metadata.get('commands', [])
+        if [command.get('name') for command in commands] != ['server-write', 'server-reload', 'client-write', 'client-reload']:
+            raise ValueError('expected all four actual writer/restart/client invocations')
+        if any(command.get('exit_code') != 0 for command in commands):
+            raise ValueError('a benchmark JVM invocation failed')
+        summaries, pids, seeds = {}, set(), set()
+        for label, client, reload, filename in (
+                ('server-write', False, False, 'gen-vanilla-parity-write.json'),
+                ('server-reload', False, True, 'gen-vanilla-parity-reload.json'),
+                ('client-write', True, False, 'gen-vanilla-parity-client-write.json'),
+                ('client-reload', True, True, 'gen-vanilla-parity-client-reload.json')):
+            raw = json.loads((archive / filename).read_text())
+            command = next(command for command in commands if command['name'] == label)
+            summary = validate_parity(raw, client=client, reload=reload, started_epoch_ms=command['started_epoch_ms'])
+            if raw['finished_epoch_ms'] > command['finished_epoch_ms']:
+                raise ValueError('raw measurements extend beyond the corresponding completed JVM invocation')
+            if summary['pid'] in pids:
+                raise ValueError('reload/visible measurements reused a previous Minecraft JVM')
+            pids.add(summary['pid']); seeds.add(summary['seed']); summaries[label] = summary
+        for prefix in ('server', 'client'):
+            if summaries[prefix + '-write']['heap_max_bytes'] != summaries[prefix + '-reload']['heap_max_bytes']:
+                raise ValueError('writer/reload native heaps differ')
+        if len(seeds) != 1:
+            raise ValueError('native/client lifetimes used different seeds')
+        verdict = {'passed': all(summary['passed'] for summary in summaries.values()), 'lifetimes': summaries}
+        (archive / 'summary.json').write_text(json.dumps(verdict, indent=2) + '\n')
+    except (OSError, ValueError, ET.ParseError) as failure:
+        (archive / 'validation-failure.json').write_text(json.dumps({'failure': str(failure)}, indent=2) + '\n')
+        print(f'FAIL: P5.8 {failure}; evidence: {archive}', flush=True)
+        return 1
+    print(('PASS' if verdict['passed'] else 'FAIL') + f': P5.8 strict vanilla median/p95/throughput across all native and actual-rendered groups; evidence: {archive}', flush=True)
+    return 0 if verdict['passed'] else 1
+
+
 def main():
     if '--vanilla-parity' in sys.argv[1:]:
-        print('TODO: P5.8 matched vanilla generation and client wait benchmark is not implemented', flush=True)
-        return 3
+        return parity_main(sys.argv[1:])
     parent = ROOT / 'build' / 'gates'
     parent.mkdir(parents=True, exist_ok=True)
     archive = Path(tempfile.mkdtemp(prefix='genperf-', dir=parent))

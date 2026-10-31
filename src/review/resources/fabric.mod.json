@@ -5,6 +5,7 @@
   "name": "UNBOUND development review setup",
   "description": "Creates one disposable Phase 5 survival review world. Never included in the production JAR.",
   "environment": "client",
+  "mixins": ["unbound_perf.mixins.json", "unbound_review.mixins.json"],
   "entrypoints": { "client": ["dev.kyoki.unbound.review.ReviewClient"] },
   "depends": { "unbound": "*", "fabric-api": "*" }
 }

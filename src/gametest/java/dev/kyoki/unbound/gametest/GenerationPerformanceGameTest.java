@@ -26,6 +26,18 @@ import net.minecraft.test.TestContext;
 /** P4.8: paired live FULL generation, with raw timings retained even when the performance gate fails. */
 public class GenerationPerformanceGameTest implements FabricGameTest {
     @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, tickLimit = 2000000)
+    public void genVanillaParityWrite(TestContext context) {
+        if (skip(context, "genVanillaParityWrite", "perf-write")) return;
+        VanillaParityBenchmark.run(context, false);
+    }
+
+    @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, tickLimit = 2000000)
+    public void genVanillaParityReload(TestContext context) {
+        if (skip(context, "genVanillaParityReload", "perf-reload")) return;
+        VanillaParityBenchmark.run(context, true);
+    }
+
+    @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, tickLimit = 2000000)
     public void genPerformance(TestContext context) {
         if (skip(context, "genPerformance", "single")) return;
         ServerWorld near = GenerationGameTest.world(context, GenerationGameTest.key("testgenperfa"));

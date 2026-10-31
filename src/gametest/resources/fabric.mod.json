@@ -6,7 +6,8 @@
   "description": "GameTests for UNBOUND. Must never ship in the production JAR.",
   "environment": "server",
   "mixins": [
-    "unbound_test.mixins.json"
+    "unbound_test.mixins.json",
+    "unbound_perf.mixins.json"
   ],
   "entrypoints": {
     "fabric-gametest": [

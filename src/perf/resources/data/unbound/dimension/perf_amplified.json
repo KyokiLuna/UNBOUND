@@ -1,0 +1,14 @@
+{
+  "type": "unbound:perf_overworld",
+  "generator": {
+    "type": "unbound:logical",
+    "settings": "minecraft:amplified",
+    "biome_source": {
+      "type": "minecraft:multi_noise",
+      "preset": "minecraft:overworld"
+    },
+    "logical_dimension": "unbound:overworld",
+    "preset": "amplified",
+    "paged_sections": true
+  }
+}

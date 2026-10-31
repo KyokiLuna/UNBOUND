@@ -1,0 +1,52 @@
+package dev.kyoki.unbound.perf;
+
+import com.google.gson.JsonObject;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
+import net.minecraft.server.world.ServerWorld;
+import net.minecraft.world.chunk.Chunk;
+import net.minecraft.world.chunk.ChunkStatus;
+import dev.kyoki.unbound.worldgen.LogicalChunkGenerator;
+
+/** Test-only native pipeline observation; inactive outside an explicitly measured FULL request. */
+public final class NativeGenerationProbe {
+    private static volatile Measurement active;
+    private NativeGenerationProbe() { }
+
+    public static final class Measurement {
+        final ServerWorld world;
+        final int x, z;
+        public final AtomicLong targetNoise = new AtomicLong();
+        public final ConcurrentHashMap<String, AtomicLong> stages = new ConcurrentHashMap<>();
+        Measurement(ServerWorld world, int x, int z) { this.world = world; this.x = x; this.z = z; }
+        public JsonObject result() {
+            JsonObject result = new JsonObject(), counts = new JsonObject();
+            result.addProperty("target_noise_calls", targetNoise.get());
+            stages.forEach((stage, count) -> counts.addProperty(stage, count.get()));
+            result.add("generation_stage_calls", counts);
+            return result;
+        }
+    }
+
+    public static Measurement begin(ServerWorld world, int x, int z) {
+        if (active != null) throw new IllegalStateException("Overlapping benchmark requests");
+        return active = new Measurement(world, x, z);
+    }
+
+    public static void end(Measurement measurement) { if (active == measurement) active = null; }
+
+    public static void generated(ServerWorld world, ChunkStatus status, Chunk chunk) {
+        Measurement measurement = active;
+        if (measurement == null || world != measurement.world) return;
+        measurement.stages.computeIfAbsent(status.toString(), ignored -> new AtomicLong()).incrementAndGet();
+        if (status == ChunkStatus.NOISE && chunk.getPos().x == measurement.x && chunk.getPos().z == measurement.z)
+            measurement.targetNoise.incrementAndGet();
+    }
+
+    /** Private preparation bypasses ChunkStatus and must still invalidate a saved-reload measurement. */
+    public static void generatedPrivate(LogicalChunkGenerator generator, String stage) {
+        Measurement measurement = active;
+        if (measurement != null && measurement.world.getChunkManager().getChunkGenerator() == generator)
+            measurement.stages.computeIfAbsent(stage, ignored -> new AtomicLong()).incrementAndGet();
+    }
+}

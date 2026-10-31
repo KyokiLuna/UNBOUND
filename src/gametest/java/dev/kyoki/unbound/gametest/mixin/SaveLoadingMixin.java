@@ -23,7 +23,8 @@ import org.spongepowered.asm.mixin.injection.ModifyVariable;
 @Mixin(SaveLoading.class)
 public abstract class SaveLoadingMixin {
     private static final RegistryKey<DimensionOptions> UNBOUND = RegistryKey.of(RegistryKeys.DIMENSION, new Identifier("unbound", "overworld"));
-    private static boolean ours(Identifier id) { return id.getNamespace().equals("unbound") || id.getNamespace().equals("unbound_limbo"); }
+    private static boolean ours(Identifier id) { return id.getNamespace().equals("unbound") || id.getNamespace().equals("unbound_limbo")
+            || id.getNamespace().equals("unbound_vanilla_perf"); }
 
     @ModifyVariable(method = "load", at = @At("HEAD"), argsOnly = true)
     private static <D> SaveLoading.LoadContextSupplier<D> unbound$addDatapackDimension(SaveLoading.LoadContextSupplier<D> original) {

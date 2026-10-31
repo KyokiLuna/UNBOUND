@@ -70,6 +70,7 @@ public final class ReviewClient implements ClientModInitializer {
     private static volatile String failure;
 
     @Override public void onInitializeClient() {
+        if (VanillaParityClient.enabled()) { new VanillaParityClient().register(); return; }
         ClientTickEvents.END_CLIENT_TICK.register(this::clientTick);
         ServerTickEvents.END_SERVER_TICK.register(this::serverTick);
     }
@@ -118,7 +119,7 @@ public final class ReviewClient implements ClientModInitializer {
             AtomicFiles.write(client.runDirectory.toPath().resolve("REVIEW.md"), instructions(readyPosition));
             AtomicFiles.write(client.runDirectory.toPath().resolve("READY.txt"), "STATUS: READY FOR HUMAN REVIEW\nWorld: " + NAME
                     + "\nClient received exact logical HUD packet: " + readyPosition.displayX() + " " + readyPosition.displayY() + " " + readyPosition.displayZ()
-                    + "\nMode: SURVIVAL\nNative destination terrain rendered; prepared floor received; pause confirmed.\nProduction dimensions: unbound:overworld, unbound:the_nether, unbound:the_end\n");
+                    + "\nMode: SURVIVAL\nNether portal: native survival flint-and-steel ignition verified.\nNative destination terrain rendered; prepared floor received; pause confirmed.\nProduction dimensions: unbound:overworld, unbound:the_nether, unbound:the_end\n");
         } catch (IOException error) { fail("Could not write review instructions: " + error); return; }
         clientDone = true;
         Unbound.LOGGER.info("UNBOUND_REVIEW_READY: paused survival client; exact HUD {}, {}, {}; {}", readyPosition.displayX(), readyPosition.displayY(), readyPosition.displayZ(), client.runDirectory);
@@ -164,7 +165,7 @@ public final class ReviewClient implements ClientModInitializer {
         world.setBlockState(chest, Blocks.CHEST.getDefaultState());
         if (world.getBlockEntity(chest) instanceof ChestBlockEntity inventory) {
             List<ItemStack> supplies = List.of(new ItemStack(Items.OAK_LOG, 32), new ItemStack(Items.COBBLESTONE, 64), new ItemStack(Items.OBSIDIAN, 16),
-                    new ItemStack(Items.FLINT_AND_STEEL), new ItemStack(Items.RED_BED, 2), new ItemStack(Items.WATER_BUCKET), new ItemStack(Items.COAL, 32),
+                    new ItemStack(Items.FLINT_AND_STEEL), new ItemStack(Items.FIRE_CHARGE, 8), new ItemStack(Items.RED_BED, 2), new ItemStack(Items.WATER_BUCKET), new ItemStack(Items.COAL, 32),
                     new ItemStack(Items.WHEAT_SEEDS, 16), new ItemStack(Items.MAP, 4), new ItemStack(Items.COOKED_BEEF, 32), new ItemStack(Items.ENDER_EYE, 16));
             for (int i = 0; i < supplies.size(); i++) inventory.setStack(i, supplies.get(i));
         }
@@ -179,7 +180,7 @@ public final class ReviewClient implements ClientModInitializer {
         for (int dx : new int[]{-7, 7}) for (int dz : new int[]{-7, 7}) world.setBlockState(stand.add(dx, 0, dz), Blocks.TORCH.getDefaultState());
         BlockPos lodestone = stand.add(5, 0, -5);
         world.setBlockState(lodestone, Blocks.LODESTONE.getDefaultState());
-        buildNetherPortal(world, stand.add(4, 0, 5));
+        buildNetherPortal(world, player, stand.add(4, 0, 5));
         buildEndPortal(world, floor.add(3, 0, -1));
 
         player.getInventory().clear();
@@ -212,9 +213,30 @@ public final class ReviewClient implements ClientModInitializer {
         player.sendMessage(Text.literal("Phase 5 review is ready. Escape resumes survival. Your guide is in hotbar slot 9; the client will pause after receiving exact logical coordinates."));
     }
 
-    private static void buildNetherPortal(ServerWorld world, BlockPos base) {
+    private static void buildNetherPortal(ServerWorld world, ServerPlayerEntity player, BlockPos base) {
         for (int x = 0; x < 4; x++) for (int y = 0; y < 5; y++) world.setBlockState(base.add(x, y, 0),
-                x == 0 || x == 3 || y == 0 || y == 4 ? Blocks.OBSIDIAN.getDefaultState() : Blocks.NETHER_PORTAL.getDefaultState().with(NetherPortalBlock.AXIS, Direction.Axis.X));
+                x == 0 || x == 3 || y == 0 || y == 4 ? Blocks.OBSIDIAN.getDefaultState() : Blocks.AIR.getDefaultState());
+        ItemStack previous = player.getMainHandStack();
+        Vec3d position = player.getPos();
+        float yaw = player.getYaw(), pitch = player.getPitch();
+        try {
+            player.teleport(world, base.getX() + 1.5, base.getY() + 1, base.getZ() - 2.5, 0, 0);
+            ItemStack flint = new ItemStack(Items.FLINT_AND_STEEL);
+            player.setStackInHand(Hand.MAIN_HAND, flint);
+            BlockPos bottom = base.east();
+            var result = player.interactionManager.interactBlock(player, world, flint, Hand.MAIN_HAND,
+                    new BlockHitResult(Vec3d.ofCenter(bottom).add(0, 0.5, 0), Direction.UP, bottom, false));
+            if (!result.isAccepted() || flint.getDamage() != 1)
+                throw new IllegalStateException("Native survival flint-and-steel interaction did not ignite the review frame");
+            for (int x = 1; x <= 2; x++) for (int y = 1; y <= 3; y++) {
+                var state = world.getBlockState(base.add(x, y, 0));
+                if (!state.isOf(Blocks.NETHER_PORTAL) || state.get(NetherPortalBlock.AXIS) != Direction.Axis.X)
+                    throw new IllegalStateException("Native survival ignition did not fill the review Nether portal");
+            }
+        } finally {
+            player.setStackInHand(Hand.MAIN_HAND, previous);
+            player.teleport(world, position.x, position.y, position.z, yaw, pitch);
+        }
     }
 
     private static void buildEndPortal(ServerWorld world, BlockPos base) {
@@ -231,7 +253,7 @@ public final class ReviewClient implements ClientModInitializer {
         NbtList pages = new NbtList();
         for (String page : List.of("Welcome to Phase 5 survival.\n\nThe logical HUD also works during F3. Huge values use short previews. Press I to inspect exact X/Y/Z bits with Low/Top and Previous/Next.\n\nVanilla physical coordinates stay small.",
                 "Bed, furnace, crafting table and supplies are on the left. Lodestone is ahead right.\n\nHotbar 1 points to that lodestone; 2 points to logical spawn; 3 is a vanilla map of this local slice.",
-                "Obsidian portal: logical Nether. Scaling is exact; native portal search chooses the exit.\n\nFloor portal: End. Defeat its dragon to open the exit, which returns to your validated logical home.",
+                "Obsidian portal: logical Nether, lit with survival flint and steel. The chest has ignition tools for your own frames.\n\nFloor portal: End. Defeat its dragon to open the exit and return home.",
                 "Build above or below the old height limits. Bedrock is replaced with mineable blocks; there is no automatic void damage.\n\nDeep Overworld and both Nether directions have terrain.",
                 "The End keeps its islands and dragon arena, with harmless void above/below.\n\nFor extra upper Overworld landmasses, create another fresh Amplified world.\n\nPreset defaults are supported.",
                 "Try symbolic travel with cheats:\n\n/unbound tp \"2^(2147483648)+37\" 100 \"-2^(2147483648)-19\"\n\nI inspects exact integer bits without printing the entire coordinate. Save/reopen should retain that address.",
@@ -246,7 +268,7 @@ public final class ReviewClient implements ClientModInitializer {
                 + "Start: `" + position.displayX() + " " + position.displayY() + " " + position.displayZ() + "` in `unbound:overworld`.\n\n"
                 + "Press Escape to resume. The hotbar guide describes the fixtures; slot 1 is a bound lodestone compass, slot 2 a spawn compass, slot 3 a native local map.\n\n"
                 + "- Left: bed, crafting table, a working furnace, supply chest and wheat farm.\n"
-                + "- Ahead right: lodestone. Behind right: native Nether portal. Right in the floor: native End portal.\n"
+                + "- Ahead right: lodestone. Behind right: Nether portal lit through native survival flint and steel. The chest has flint and steel, fire charges and obsidian for your own frames. Right in the floor: native End portal.\n"
                 + "- Verify survival in all three dimensions, bed/respawn, map/compass directions, saves, large coordinates and recall.\n"
                 + "- Press I for the exact coordinate inspector. Low/Top selects either end; Previous/Next moves a 192-bit view. Huge HUD values use bounded previews while the exact origin arrives through continuation pages.\n"
                 + "- With cheats enabled, try `/unbound tp \"2^(2147483648)+37\" 100 \"-2^(2147483648)-19\"`, inspect it with I, build there, then save/reopen. The existing visible frame transition still applies.\n"

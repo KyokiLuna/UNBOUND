@@ -21,10 +21,11 @@ Phase 3 human acceptance remains recorded in `acceptance/phase3.md` (Kyoki, 2026
 
 `GATE 5: FAIL (9 pass, 6 fail, 0 todo) | human gate: PENDING`
 
-- Command: `python3 scripts/gate.py 5`, Java17; frozen HEAD `f5f17ad`. Invocation `build/gates/phase5/run-0ynznzwb/`; source/build/unit reports and empty before/after drift retained in `frozen-bso3hwwb/`.
-- All8meta checks pass.413units/92XML reused with unchanged main/unit inputs. Exactly4writer cases pass;24verify cases execute,23pass and only allDimensionsBaseline fails: `nether FULL frame pair 200: generated NBT differs in [sections]`.
-- Pair200 is executionindex67 after batching (68pairs executed). Exactly256BLOCK-light nibbles differ near the east edge (maxdelta8); blocks, biomes, SKY and all other fields match. Detailed raw snapshots/decoder/coordinates: `frozen-bso3hwwb/nether-pair200-analysis/`. Reproduce this edge-light issue before a full retry.
-- Correction: saved native failure book in earlier `frozen-r6e0thu_/native-world` proves the same pair200 assertion. Its prior “invalid lease handoff” diagnosis was wrong; a failed native test had released admission. Completion-owned leases remain independently red/green tested.
+- Command: `python3 scripts/gate.py 5`, Java17; frozen HEAD `5ff9454`. Invocation `build/gates/phase5/run-xlf1x69y/`; source/build/unit artifacts and empty source drift retained in `frozen-d2zh7bb7/`.
+- All8meta checks and415actual units pass (92XML,0failed/skipped); exactly4writer cases pass. Verification JVM exits137 without XML, so no completed verify lifetime is claimed.
+- Saved native failure book proves a new `nether FULL frame pair 474: generated NBT differs in [sections]`. Ordinal474 is executionindex70 (71stentry), A(1028,1019)/B(-7164,9211); exactly94BLOCK nibbles differ, allB>A,maxdelta6. Blocks/biomes/SKY/otherNBT match; `frozen-d2zh7bb7/pair474-analysis/`.
+- Originalpair200 now passes its exact68entry replay (`single-sw13nn0x/`,653.585s). The later474failure requires another repair; neither the focused pass nor a missing finalXML establishes full-volume success.
+- Earlier lease-handoff diagnosis was corrected from native failure books. Completion-owned leases retain independent red/green evidence; later fixture admission alone never proves a lease defect.
 
 ## Phase 5 progress (targeted evidence; full gate failed as recorded above)
 
@@ -35,7 +36,7 @@ Phase 3 human acceptance remains recorded in `acceptance/phase3.md` (Kyoki, 2026
 | P5.3 | Both JVM lifetimes pass: exact login, native bed respawn, home/spawn, held lodestone compass and map persistence; native player membership checked throughout parking |
 | P5.4 | 100,000 exact portal round trips pass; actual far Nether/End block collisions and dragon-fight pause/resume pass |
 | P5.5 | Native void controls, real 15-second recall and mid-fall unstick pass; native gateway and two-JVM passenger transit pass, including two rollback boundaries |
-| P5.6 | Earlier Nether/End four-pair and occupied2x2 smokes and restart persistence pass. Generic HOME and symbolic FULL targeted proofs pass; full baseline is blocked by the concrete pair200BLOCK-light mismatch (all other23verify cases pass) |
+| P5.6 | Earlier Nether/End four-pair and occupied2x2 smokes and restart persistence pass. Generic HOME and symbolic FULL targeted proofs pass; originalpair200 replay is green; full baseline now fails at adjacentpair474BLOCK light, with no completed verifyXML in the latest run |
 | P5.7 | Native furnace boundary oracle, unchanged reload/two-tick tolerance and 768-crop native distribution oracle pass |
 | P5.H | PENDING. Isolated fresh survival review client compiles; launch only after machine checks, then stop for Kyoki |
 
@@ -107,4 +108,4 @@ All rows refer to `build/gates/phase4/run-ceq_2hc6/` (frozen source `b668720`); 
 
 ## Next action
 
-Pair200's original68execution replay is now green with every snapshot field retained. Run the full Phase5 gate with original1000sample/32x32 counts. Bulk A/B uses512blocks under D17 (32sections, not254); production/full-height and persistence worlds retain4064blocks. Then launch the fresh review client and stop for Kyoki; do not start Phase6. Seamless transitions remain Phase6; multiplayer remains Phase7.
+Reproduce and repair the new pair474 queued/restored BLOCK-light mismatch in focused native lighting tests and the original71entry sequence. Run the full Phase5 gate afterward with original1000sample/32x32 counts. Bulk A/B uses512blocks under D17 (32sections, not254); production/full-height and persistence worlds retain4064blocks. Then launch the fresh review client and stop for Kyoki; do not start Phase6. Seamless transitions remain Phase6; multiplayer remains Phase7.

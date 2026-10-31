@@ -34,6 +34,14 @@ import org.junit.jupiter.api.Test;
 
 class CanonicalLightingTest {
     @Test void restoredBlockEdgesRetainQueuedNeighborLight() {
+        assertRestoredBlockEdges(false);
+    }
+
+    @Test void queuedDarkTargetCannotOverwriteIncomingBlockRestoration() {
+        assertRestoredBlockEdges(true);
+    }
+
+    private static void assertRestoredBlockEdges(boolean queuedDarkTarget) {
         var lookup = WorldgenSampling.registries();
         var biomes = new SimpleRegistry<Biome>(RegistryKeys.BIOME, Lifecycle.stable());
         Registry.register(biomes, BiomeKeys.PLAINS, lookup.getWrapperOrThrow(RegistryKeys.BIOME).getOrThrow(BiomeKeys.PLAINS).value());
@@ -83,6 +91,15 @@ class CanonicalLightingTest {
         assertFalse(restored.isLightingEnabled(ChunkSectionPos.from(donorEdge)), "the initialized donor has not enabled native emission");
         assertEquals(0, restored.get(LightType.BLOCK).getLightLevel(donorEdge), "the donor's installed field is genuinely weak");
         assertEquals(15, donor.getBlockState(emitter).getLuminance(), "real donor geometry is available throughout");
+
+        if (queuedDarkTarget) {
+            for (int section = restored.getBottomY(); section < restored.getTopY(); section++)
+                restored.enqueueSectionData(LightType.BLOCK, ChunkSectionPos.from(target.getPos(), section), new ChunkNibbleArray());
+            assertEquals(0, restored.get(LightType.BLOCK).getLightSection(ChunkSectionPos.from(targetEdge)).get(15, 3, 11),
+                    "a queued stale target import is genuinely dark");
+            assertEquals(10, restored.get(LightType.BLOCK).getLightLevel(targetEdge),
+                    "the previously published target still contains its earlier correct field");
+        }
 
         // Native queueData is visible through getLightSection before updateLight installs it.
         // Do not drain: production edge checks must handle this real queued-versus-installed state.

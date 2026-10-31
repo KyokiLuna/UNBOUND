@@ -17,14 +17,14 @@ import net.minecraft.test.GameTest;
 import net.minecraft.test.TestContext;
 import net.minecraft.util.math.ChunkPos;
 
-/** Replays the original baseline sequence through its retained cached-light failure. */
-public final class NetherPair200GameTest implements FabricGameTest {
+/** Replays the original baseline sequence through both retained cached-light failures. */
+public final class NetherCachedLightGameTest implements FabricGameTest {
     private static final int AX = 1028, AZ = 1018;
     private static final int BX = AX - FrameConstants.SECTOR_CHUNKS, BZ = AZ + FrameConstants.SECTOR_CHUNKS;
 
     @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, tickLimit = 2000000)
-    public void genNetherPair200SequenceReplay(TestContext c) {
-        if (skip(c, "genNetherPair200SequenceReplay", "single")) return;
+    public void genNetherCachedLightSequenceReplay(TestContext c) {
+        if (skip(c, "genNetherCachedLightSequenceReplay", "single")) return;
         ServerWorld a = GenerationGameTest.world(c, GenerationGameTest.key("test5nethera"));
         ServerWorld b = GenerationGameTest.world(c, GenerationGameTest.key("test5netherb"));
         FrameState targetA = new FrameState(new SimulationOrigin(state(a).space(), ExactInteger.ZERO, ExactInteger.ZERO), ExactInteger.ZERO);
@@ -49,7 +49,7 @@ public final class NetherPair200GameTest implements FabricGameTest {
                 until(() -> previous[0].isDone() && previous[1].isDone()),
                 once(() -> c.assertTrue(previous[0].join().isEmpty() && previous[1].join().isEmpty(),
                         "pair200 target chunks must be absent from both real logical storage routes")),
-                // Ordinal 200 is execution index 67 after grouping the original 1,000 selected samples.
-                AllDimensionsGameTest.compareFresh(c, a, b, "nether", 1000, false, 68)));
+                // Ordinals 200/474 are execution indices 67/70 in the original 1,000-sample grouping.
+                AllDimensionsGameTest.compareFresh(c, a, b, "nether", 1000, false, 71)));
     }
 }

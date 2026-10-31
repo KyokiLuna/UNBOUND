@@ -69,6 +69,11 @@ public final class GenerationLightRestore {
     private static int reconcileEdgesOnLightThread(LightingProvider lighting, Bounds bounds) {
         var block = lighting.get(LightType.BLOCK);
         var blockEngine = block instanceof ChunkLightProvider<?, ?> provider ? provider : null;
+        // Native checks/increases precede queued-array installation. Finish that BLOCK
+        // batch first, so checks read the installed imports and no later target import
+        // overwrites their repair. This PRE callback is outside the engine update loop.
+        // One update leaves queued, unallocated sections parked for their native owner.
+        if (blockEngine != null) blockEngine.doLightUpdates();
         var sky = lighting.get(LightType.SKY) instanceof ChunkLightProvider<?, ?> provider ? provider : null;
         var chunk = bounds.chunk();
         var position = new BlockPos.Mutable();
@@ -80,9 +85,6 @@ public final class GenerationLightRestore {
             for (Direction face : FACES) {
                 var neighborSection = ChunkSectionPos.from(chunk.x + face.getOffsetX(), section, chunk.z + face.getOffsetZ());
                 ChunkNibbleArray neighbor = block.getLightSection(neighborSection);
-                boolean queuedBlockNeighbor = blockEngine != null
-                        && blockEngine.getStatus(neighborSection.asLong()) != LightStorage.Status.EMPTY
-                        && blockEngine.lightStorage.queuedSections.get(neighborSection.asLong()) != null;
                 boolean skyNeighbor = skyReady && sky.getStatus(ChunkSectionPos.asLong(chunk.x + face.getOffsetX(), section, chunk.z + face.getOffsetZ())) != LightStorage.Status.EMPTY;
                 if (current == null && neighbor == null && !skyNeighbor) continue;
                 for (int y = 0; y < 16; y++) for (int along = 0; along < 16; along++) {
@@ -94,15 +96,6 @@ public final class GenerationLightRestore {
                     int incoming = neighbor == null ? 0 : neighbor.get(nx, y, nz);
                     position.set(chunk.getStartX() + x, section * 16 + y, chunk.getStartZ() + z);
                     if (own > 0 || incoming > 1) block.checkBlock(position);
-                    if (queuedBlockNeighbor && incoming > 1) {
-                        // Native checks, decreases and increases precede queued-array installation.
-                        // Seed the queued donor's exact level into the old mutable field for this
-                        // update; its authoritative queued array installs afterward. A published
-                        // field alone must never become a forced source during darkening.
-                        source.set(position.getX() + face.getOffsetX(), position.getY(), position.getZ() + face.getOffsetZ());
-                        long flags = ChunkLightProvider.class_8531.method_51579(incoming, false, face.getOpposite()) | SOURCE_FLAG;
-                        blockEngine.method_51566(source.asLong(), flags);
-                    }
                     if (!skyNeighbor) continue;
                     source.set(position.getX() + face.getOffsetX(), position.getY(), position.getZ() + face.getOffsetZ());
                     incoming = sky.getLightLevel(source);

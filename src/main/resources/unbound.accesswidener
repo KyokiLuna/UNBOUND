@@ -11,3 +11,9 @@ accessible field net/minecraft/structure/OceanMonumentGenerator$Base children Lj
 accessible method net/minecraft/world/chunk/light/ChunkLightProvider method_51566 (JJ)V
 # Read the native light-thread geometry, unwrapping read-only FULL views for source enumeration.
 accessible method net/minecraft/world/chunk/light/ChunkLightProvider getChunk (II)Lnet/minecraft/world/chunk/light/LightSourceView;
+# Copy the published effective SKY section representation without a native lookup for every voxel.
+accessible field net/minecraft/world/chunk/light/ChunkLightProvider lightStorage Lnet/minecraft/world/chunk/light/LightStorage;
+accessible field net/minecraft/world/chunk/light/LightStorage uncachedStorage Lnet/minecraft/world/chunk/ChunkToNibbleArrayMap;
+accessible class net/minecraft/world/chunk/light/SkyLightStorage$Data
+accessible field net/minecraft/world/chunk/light/SkyLightStorage$Data columnToTopSection Lit/unimi/dsi/fastutil/longs/Long2IntOpenHashMap;
+accessible field net/minecraft/world/chunk/light/SkyLightStorage$Data minSectionY I

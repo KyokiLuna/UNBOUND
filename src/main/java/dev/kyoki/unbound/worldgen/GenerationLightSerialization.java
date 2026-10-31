@@ -1,14 +1,18 @@
 package dev.kyoki.unbound.worldgen;
 
 import java.util.TreeMap;
+import java.util.Arrays;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtElement;
 import net.minecraft.nbt.NbtList;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.ChunkSectionPos;
 import net.minecraft.world.LightType;
 import net.minecraft.world.chunk.Chunk;
 import net.minecraft.world.chunk.light.ChunkLightingView;
 import net.minecraft.world.chunk.light.LightingProvider;
+import net.minecraft.world.chunk.light.ChunkSkyLightProvider;
+import net.minecraft.world.chunk.light.SkyLightStorage;
 
 /** Persist native effective light independently of sparse section allocation. Does not change live light storage. */
 public final class GenerationLightSerialization {
@@ -40,6 +44,25 @@ public final class GenerationLightSerialization {
     }
 
     private static byte[] effectiveSky(ChunkLightingView sky, Chunk chunk, int section, BlockPos.Mutable position) {
+        if (sky instanceof ChunkSkyLightProvider nativeSky) {
+            // SkyLightStorage:28-50 reads this published map, never queued getLightSection data.
+            var published = nativeSky.lightStorage.uncachedStorage;
+            long at = ChunkSectionPos.asLong(chunk.getPos().x, section, chunk.getPos().z);
+            int top = published.columnToTopSection.get(ChunkSectionPos.withZeroY(at));
+            if (top == published.minSectionY || section >= top) return fullSky();
+            var layer = published.get(at);
+            if (layer != null) return layer.copy().asByteArray();
+            // Missing sections inherit only the first Y row of the first published layer above.
+            while (++section < top) {
+                layer = published.get(ChunkSectionPos.asLong(chunk.getPos().x, section, chunk.getPos().z));
+                if (layer != null) {
+                    byte[] row = layer.copy().asByteArray(), result = new byte[2048];
+                    for (int y = 0; y < 16; y++) System.arraycopy(row, 0, result, y * 128, 128);
+                    return result;
+                }
+            }
+            return fullSky();
+        }
         byte[] result = new byte[2048];
         // SkyLightStorage.getLight:28-50 checks its upper-column override BEFORE any stored array.
         // Even a present array may contain stale bytes hidden by that native effective-light rule.
@@ -48,6 +71,12 @@ public final class GenerationLightSerialization {
             int value = sky.getLightLevel(position), index = y * 256 + z * 16 + x;
             result[index / 2] |= (byte) (value << ((index & 1) * 4));
         }
+        return result;
+    }
+
+    private static byte[] fullSky() {
+        byte[] result = new byte[2048];
+        Arrays.fill(result, (byte)0xff);
         return result;
     }
 }

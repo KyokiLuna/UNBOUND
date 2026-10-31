@@ -1,0 +1,101 @@
+package dev.kyoki.unbound.worldgen;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import com.mojang.serialization.Lifecycle;
+import net.minecraft.block.BlockState;
+import net.minecraft.block.Blocks;
+import net.minecraft.block.entity.BlockEntity;
+import net.minecraft.nbt.NbtCompound;
+import net.minecraft.nbt.NbtElement;
+import net.minecraft.registry.Registry;
+import net.minecraft.registry.RegistryKeys;
+import net.minecraft.registry.SimpleRegistry;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.ChunkPos;
+import net.minecraft.util.math.ChunkSectionPos;
+import net.minecraft.world.BlockView;
+import net.minecraft.world.HeightLimitView;
+import net.minecraft.world.LightType;
+import net.minecraft.world.biome.Biome;
+import net.minecraft.world.biome.BiomeKeys;
+import net.minecraft.world.chunk.ChunkNibbleArray;
+import net.minecraft.world.chunk.ChunkProvider;
+import net.minecraft.world.chunk.ProtoChunk;
+import net.minecraft.world.chunk.UpgradeData;
+import net.minecraft.world.chunk.light.ChunkLightingView;
+import net.minecraft.world.chunk.light.ChunkSkyLightProvider;
+import net.minecraft.world.chunk.light.LightSourceView;
+import net.minecraft.world.chunk.light.LightingProvider;
+import net.minecraft.world.chunk.light.SkyLightStorage;
+import org.junit.jupiter.api.Test;
+
+class GenerationLightSerializationTest {
+    @Test void publishedSkyCopiesEffectiveSectionsWithoutVoxelQueries() throws ReflectiveOperationException {
+        var lookup = WorldgenSampling.registries();
+        var biomes = new SimpleRegistry<Biome>(RegistryKeys.BIOME, Lifecycle.stable());
+        Registry.register(biomes, BiomeKeys.PLAINS, lookup.getWrapperOrThrow(RegistryKeys.BIOME).getOrThrow(BiomeKeys.PLAINS).value());
+        var chunk = new ProtoChunk(new ChunkPos(0, 0), UpgradeData.NO_UPGRADE_DATA, HeightLimitView.create(0, 256), biomes, null);
+        chunk.setLightOn(true);
+        ChunkProvider source = new ChunkProvider() {
+            @Override public LightSourceView getChunk(int x, int z) { return null; }
+            @Override public BlockView getWorld() { return new BlockView() {
+                @Override public int getBottomY() { return 0; }
+                @Override public int getHeight() { return 256; }
+                @Override public BlockState getBlockState(BlockPos pos) { return Blocks.AIR.getDefaultState(); }
+                @Override public BlockEntity getBlockEntity(BlockPos pos) { return null; }
+                @Override public net.minecraft.fluid.FluidState getFluidState(BlockPos pos) { return Blocks.AIR.getDefaultState().getFluidState(); }
+            }; }
+        };
+        var storage = new CountingSkyStorage(source);
+        var constructor = ChunkSkyLightProvider.class.getDeclaredConstructor(ChunkProvider.class, SkyLightStorage.class);
+        constructor.setAccessible(true);
+        var sky = constructor.newInstance(source, storage);
+        var lighting = new LightingProvider(source, false, false) {
+            @Override public ChunkLightingView get(LightType type) { return type == LightType.SKY ? sky : super.get(type); }
+        };
+        sky.setSectionStatus(ChunkSectionPos.from(chunk.getPos(), 0), false);
+        sky.setSectionStatus(ChunkSectionPos.from(chunk.getPos(), 3), false);
+        while (sky.hasUpdates()) sky.doLightUpdates();
+        var gradient = new ChunkNibbleArray();
+        for (int y = 0; y < 16; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++)
+            gradient.set(x, y, z, (x + 3 * z + 5 * y) & 15);
+        sky.enqueueSectionData(ChunkSectionPos.from(chunk.getPos(), 0).asLong(), gradient);
+        while (sky.hasUpdates()) sky.doLightUpdates();
+        assertSerializedMatchesNative(chunk, lighting, sky, storage);
+        // A queued stale dark layer must not replace the published top-column SKY=15 rule.
+        sky.enqueueSectionData(ChunkSectionPos.from(chunk.getPos(), 9).asLong(), new ChunkNibbleArray());
+        assertSerializedMatchesNative(chunk, lighting, sky, storage);
+        sky.setSectionStatus(ChunkSectionPos.from(chunk.getPos(), 0), true);
+        sky.setSectionStatus(ChunkSectionPos.from(chunk.getPos(), 3), true);
+        while (sky.hasUpdates()) sky.doLightUpdates();
+        assertSerializedMatchesNative(chunk, lighting, sky, storage);
+    }
+
+    private static void assertSerializedMatchesNative(ProtoChunk chunk, LightingProvider lighting, ChunkSkyLightProvider sky, CountingSkyStorage storage) {
+        byte[][] expected = new byte[lighting.getTopY() - lighting.getBottomY()][];
+        var position = new BlockPos.Mutable();
+        for (int section = lighting.getBottomY(); section < lighting.getTopY(); section++) {
+            byte[] bytes = expected[section - lighting.getBottomY()] = new byte[2048];
+            for (int y = 0; y < 16; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
+                int at = y * 256 + z * 16 + x;
+                int value = sky.getLightLevel(position.set(x, section * 16 + y, z));
+                bytes[at / 2] |= (byte)(value << ((at & 1) * 4));
+            }
+        }
+        storage.queries = 0;
+        var nbt = new NbtCompound(); nbt.putBoolean("isLightOn", true);
+        GenerationLightSerialization.canonicalize(true, true, lighting, chunk, nbt);
+        for (var element : nbt.getList("sections", NbtElement.COMPOUND_TYPE)) {
+            var section = (NbtCompound)element;
+            assertArrayEquals(expected[section.getByte("Y") - lighting.getBottomY()], section.getByteArray("SkyLight"));
+        }
+        assertEquals(0, storage.queries, "native published section semantics must replace per-voxel SKY lookups");
+    }
+
+    private static final class CountingSkyStorage extends SkyLightStorage {
+        int queries;
+        CountingSkyStorage(ChunkProvider source) { super(source); }
+        @Override protected int getLight(long pos) { queries++; return super.getLight(pos); }
+    }
+}

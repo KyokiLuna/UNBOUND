@@ -21,3 +21,7 @@ accessible field net/minecraft/world/chunk/light/SkyLightStorage$Data minSection
 # Independent native packed palette copies.
 accessible class net/minecraft/world/chunk/PalettedContainer$Data
 accessible class net/minecraft/world/chunk/PalettedContainer$DataProvider
+
+# Reset complete native POI distance propagation after frame replacement.
+accessible class net/minecraft/world/poi/PointOfInterestStorage$PointOfInterestDistanceTracker
+accessible method net/minecraft/world/poi/PointOfInterestStorage$PointOfInterestDistanceTracker <init> (Lnet/minecraft/world/poi/PointOfInterestStorage;)V

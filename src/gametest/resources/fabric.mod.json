@@ -44,7 +44,9 @@
       "dev.kyoki.unbound.gametest.VerticalTerrainGameTest",
       "dev.kyoki.unbound.gametest.PresetGameTest",
       "dev.kyoki.unbound.gametest.PortalIgnitionGameTest",
-      "dev.kyoki.unbound.gametest.LegacyPlayerDataGameTest"
+      "dev.kyoki.unbound.gametest.LegacyPlayerDataGameTest",
+      "dev.kyoki.unbound.gametest.PointOfInterestStorageLifecycleGameTest",
+      "dev.kyoki.unbound.gametest.BlockEventQueueLifecycleGameTest"
     ]
   },
   "depends": {

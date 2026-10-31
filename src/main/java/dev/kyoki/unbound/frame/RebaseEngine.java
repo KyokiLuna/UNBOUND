@@ -250,6 +250,7 @@ public final class RebaseEngine {
             FaultInjector.boundary("committed");
         }
         if (job.reached == Step.COMMITTED) {
+            LogicalBlockEvents.translateAfterCommit(job.world, job.journal.from(), job.frame.state());
             ((PhysicalCache) job.world).unbound$purgePhysicalCache();
             job.reached = Step.PURGED;
             FaultInjector.boundary("purged");

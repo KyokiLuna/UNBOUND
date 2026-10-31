@@ -7,9 +7,11 @@
     "RaidManagerMixin",
     "ServerChunkManagerMixin",
     "SerializingRegionBasedStorageMixin",
+    "PointOfInterestStorageMixin",
     "ServerWorldMixin",
     "StructureLocatorMixin",
-    "WorldSaveHandlerMixin"
+    "WorldSaveHandlerMixin",
+    "ServerWorldBlockEventMixin"
   ],
   "injectors": {
     "defaultRequire": 1

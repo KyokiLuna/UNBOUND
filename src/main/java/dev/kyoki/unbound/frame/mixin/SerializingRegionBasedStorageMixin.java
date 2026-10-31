@@ -30,5 +30,6 @@ public abstract class SerializingRegionBasedStorageMixin implements PhysicalCach
     @Override public void unbound$purgePhysicalCache() {
         this.loadedElements.clear();
         this.unsavedElements.clear();
+        dev.kyoki.unbound.frame.PointOfInterestCaches.purgeDerived(this);
     }
 }

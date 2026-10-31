@@ -1,6 +1,6 @@
 # STATUS (cap: 150 lines — `M2`)
 
-**Phase:** 5 — Gameplay systems · **State:** MACHINE PASS; human review PENDING. Preparing the fresh review client; do not start Phase 6.
+**Phase:** 5 — Gameplay systems · **State:** MACHINE PASS; human review PENDING. Fresh survival client is open and paused for Kyoki; do not start Phase 6.
 Phase 3 human acceptance remains recorded in `acceptance/phase3.md` (Kyoki, 2026-10-29).
 
 ## Phase table
@@ -37,7 +37,7 @@ Phase 3 human acceptance remains recorded in `acceptance/phase3.md` (Kyoki, 2026
 | P5.5 | Native void controls, real 15-second recall and mid-fall unstick pass; native gateway and two-JVM passenger transit pass, including two rollback boundaries |
 | P5.6 | Full Nether/End 1,000-pair and occupied 32x32 baselines, two-JVM persistence, native template geometry, all six preset defaults, full-height D2 terrain/bedrock/End-void cases, and exact symbolic FULL chunk/entity comparison at 2^(10^100) pass |
 | P5.7 | Native furnace boundary oracle, unchanged reload/two-tick tolerance and 768-crop native distribution oracle pass |
-| P5.H | PENDING. Fresh isolated survival client is preparing in `build/review-client-phase5-20261031T194037Z/` at render2/simulation5; wait for rendered/paused READY |
+| P5.H | PENDING. Fresh isolated survival client READY and paused in `build/review-client-phase5-20261031T194037Z/`; exact HUD 1000000000037.5,64,-1000000000018.5; guide and screenshot retained |
 
 - Proofs: `build/gates/phase5/{activation-green-nether-probe-executed.xml,native-gateway-crop-settled-probe-executed.xml}`; restart archives `build/gates/gametest-{v4gudsay,3w0pbg3t}/`; earlier failures retained.
 - Nether/End feature windows preserve native height 256 above their 128-block noise shapes; focused projection/profile and private 42-chunk halo tests pass. Live frame bounds are unchanged.
@@ -91,4 +91,4 @@ All rows refer to `build/gates/phase4/run-ceq_2hc6/` (frozen source `b668720`); 
 
 ## Next action
 
-Wait for the fresh review client's actual `READY.txt`, exact HUD receipt, received platform, rendered terrain and confirmed pause. Record its guide/screenshot, leave it open for Kyoki, and stop at P5.H. Do not start Phase 6. Seamless transitions remain Phase 6; multiplayer remains Phase 7. D19's overlapping-slab edit persistence limitation remains unresolved.
+Stopped at P5.H for Kyoki. Fresh survival client PID16902 is open and paused: actual `READY.txt`, exact HUD receipt, received platform, rendered terrain and pause confirmed at2026-10-31T19:44:22Z. Guide `build/review-client-phase5-20261031T194037Z/REVIEW.md`; screenshot `review-paused.png` beside it. Escape resumes play; only Kyoki records human acceptance. Do not start Phase 6. Seamless transitions remain Phase 6; multiplayer remains Phase 7. D19's overlapping-slab edit persistence limitation remains unresolved.

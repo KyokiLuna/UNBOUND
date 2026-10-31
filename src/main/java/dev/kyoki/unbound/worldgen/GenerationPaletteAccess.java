@@ -2,7 +2,10 @@ package dev.kyoki.unbound.worldgen;
 
 import net.minecraft.world.chunk.PalettedContainer;
 
-/** Native packed palette copy with a resize listener belonging to the new container. */
+/**
+ * Native packed palette copy with a resize listener belonging to the new container.
+ * Sources must be worker-confined or immutable published data; immutable readers may copy concurrently.
+ */
 public interface GenerationPaletteAccess<T> {
     PalettedContainer<T> unbound$independentCopy();
 }

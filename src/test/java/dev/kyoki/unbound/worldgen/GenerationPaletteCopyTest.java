@@ -3,6 +3,10 @@ package dev.kyoki.unbound.worldgen;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.mojang.serialization.Lifecycle;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.StreamSupport;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
@@ -42,9 +46,48 @@ class GenerationPaletteCopyTest {
         }
     }
 
+    @Test void concurrentImmutableReadersCopyWithoutTakingTheNativeExclusiveGuard() throws Exception {
+        var lookup = WorldgenSampling.registries().getWrapperOrThrow(RegistryKeys.BIOME);
+        var biomes = new SimpleRegistry<Biome>(RegistryKeys.BIOME, Lifecycle.stable());
+        lookup.streamEntries().forEach(entry -> Registry.register(biomes, entry.registryKey(), entry.value()));
+        var values = StreamSupport.stream(Block.STATE_IDS.spliterator(), false).limit(400).toList();
+        var readers = Executors.newFixedThreadPool(2);
+        try {
+            for (int size : new int[]{1, 17, 257}) {
+                var blocks = new ReadGuardBlocks();
+                for (int i = 0; i < size; i++) blocks.swapUnsafe(i & 15, i >>> 8, (i >>> 4) & 15, values.get(i));
+                var original = new ChunkSection(blocks, new ChunkSection(biomes).getBiomeContainer());
+                var start = new CountDownLatch(1);
+                var firstWork = readers.submit(() -> { assertTrue(start.await(5, TimeUnit.SECONDS)); return GenerationChunkSnapshot.copySections(new ChunkSection[]{original})[0]; });
+                var secondWork = readers.submit(() -> { assertTrue(start.await(5, TimeUnit.SECONDS)); return GenerationChunkSnapshot.copySections(new ChunkSection[]{original})[0]; });
+                start.countDown();
+                var first = firstWork.get(5, TimeUnit.SECONDS);
+                var second = secondWork.get(5, TimeUnit.SECONDS);
+                assertEquals(0, blocks.exclusiveAccess.get(), "immutable copies must not enter native's fail-fast exclusive guard");
+                for (int i = 0; i < size; i++) {
+                    assertEquals(values.get(i), first.getBlockState(i & 15, i >>> 8, (i >>> 4) & 15));
+                    assertEquals(values.get(i), second.getBlockState(i & 15, i >>> 8, (i >>> 4) & 15));
+                }
+                for (int i = 0; i < values.size(); i++) first.setBlockState(i & 15, 15, (i >>> 4) & 15, values.get(i), false);
+                assertEquals(Blocks.AIR.getDefaultState(), original.getBlockState(15, 15, 15));
+                assertEquals(Blocks.AIR.getDefaultState(), second.getBlockState(15, 15, 15));
+            }
+        } finally {
+            readers.shutdownNow();
+            assertTrue(readers.awaitTermination(5, TimeUnit.SECONDS));
+        }
+    }
+
     private static final class CountedBlocks extends PalettedContainer<BlockState> {
         int reads;
         CountedBlocks() { super(Block.STATE_IDS, Blocks.AIR.getDefaultState(), PaletteProvider.BLOCK_STATE); }
         @Override public BlockState get(int x, int y, int z) { reads++; return super.get(x, y, z); }
+    }
+
+    private static final class ReadGuardBlocks extends PalettedContainer<BlockState> {
+        final AtomicInteger exclusiveAccess = new AtomicInteger();
+        ReadGuardBlocks() { super(Block.STATE_IDS, Blocks.AIR.getDefaultState(), PaletteProvider.BLOCK_STATE); }
+        @Override public void lock() { exclusiveAccess.incrementAndGet(); throw new AssertionError("Immutable source copy entered LockHelper"); }
+        @Override public void unlock() { throw new AssertionError("Immutable source copy entered LockHelper"); }
     }
 }

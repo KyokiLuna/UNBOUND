@@ -8,18 +8,16 @@ import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 
-/** Exposes a confined native snapshot; palette copying stays in ordinary code. */
+/** Copies a worker-confined or immutable published palette; mutable sources must not have concurrent writers. */
 @Mixin(PalettedContainer.class)
 public abstract class GenerationPaletteMixin<T> implements GenerationPaletteAccess<T> {
     @Shadow @Final private IndexedIterable<T> idList;
     @Shadow @Final private PalettedContainer.PaletteProvider paletteProvider;
     @Shadow private volatile PalettedContainer.Data<T> data;
-    @Shadow public abstract void lock();
-    @Shadow public abstract void unlock();
-
     @Override public PalettedContainer<T> unbound$independentCopy() {
-        lock();
-        try { return GenerationPaletteCopies.copy(idList, paletteProvider, data); }
-        finally { unlock(); }
+        // LockHelper detects concurrent access rather than coordinating readers. Immutable stage
+        // snapshots legitimately have several readers; each copies the same safely published data.
+        PalettedContainer.Data<T> captured = data;
+        return GenerationPaletteCopies.copy(idList, paletteProvider, captured);
     }
 }

@@ -154,6 +154,60 @@ class FeatureContributionTest {
         assertEquals(expected, target.getPackedBlockEntityNbt(pos));
     }
 
+    @Test void appendedPostProcessingPreservesDuplicateOrderAndCapturedBaseline() {
+        var before = chunk(); var after = chunk();
+        short[] original = new short[2048];
+        for (int i = 0; i < original.length; i++) original[i] = (short)(256 + i % 257);
+        short[] added = {500, 500, 256, 4095};
+        for (short value : original) {
+            before.markBlockForPostProcessing(value, 0);
+            after.markBlockForPostProcessing(value, 0);
+        }
+        var baseline = FeatureIsolation.Contribution.Before.capture(before);
+        before.getPostProcessingLists()[0].clear();
+        for (short value : added) after.markBlockForPostProcessing(value, 0);
+        var contribution = FeatureIsolation.Contribution.between(baseline, after, java.util.Map.of());
+        after.getPostProcessingLists()[0].clear();
+        var target = chunk();
+        for (short value : original) target.markBlockForPostProcessing(value, 0);
+        contribution.apply(null, target);
+        short[] expected = java.util.Arrays.copyOf(original, original.length + added.length);
+        System.arraycopy(added, 0, expected, original.length, added.length);
+        assertArrayEquals(expected, target.getPostProcessingLists()[0].toShortArray(),
+                "source duplicates remain once and appended duplicates retain native order");
+    }
+
+    @Test void reorderedPostProcessingKeepsMultisetSemanticsAndRejectsRemovedSourceEntries() {
+        var before = chunk(); var after = chunk();
+        for (short value : new short[]{400, 500, 400}) before.markBlockForPostProcessing(value, 0);
+        for (short value : new short[]{700, 400, 800, 500, 400, 700}) after.markBlockForPostProcessing(value, 0);
+        var contribution = FeatureIsolation.Contribution.between(before, after, java.util.Map.of());
+        var target = chunk(); contribution.apply(null, target);
+        assertArrayEquals(new short[]{700, 800, 700}, target.getPostProcessingLists()[0].toShortArray(),
+                "callbacks may reorder old entries; only unmatched occurrences are contributions");
+        var removed = chunk();
+        for (short value : new short[]{400, 500}) removed.markBlockForPostProcessing(value, 0);
+        assertThrows(IllegalStateException.class,
+                () -> FeatureIsolation.Contribution.between(before, removed, java.util.Map.of()));
+        assertThrows(IllegalStateException.class,
+                () -> FeatureIsolation.Contribution.between(before, chunk(), java.util.Map.of()));
+    }
+
+    @Test void unknownPostProcessingListKeepsItsIteratorCallbacks() {
+        var before = chunk(); var after = chunk();
+        for (short value : new short[]{300, 400, 300}) before.markBlockForPostProcessing(value, 0);
+        after.getPostProcessingLists()[0] = new it.unimi.dsi.fastutil.shorts.ShortArrayList() {
+            @Override public int size() { throw new AssertionError("custom list has iterator-only access"); }
+            @Override public short getShort(int index) { throw new AssertionError("custom indexed callback must remain unused"); }
+            @Override public it.unimi.dsi.fastutil.shorts.ShortListIterator iterator() {
+                return it.unimi.dsi.fastutil.shorts.ShortIterators.wrap(new short[]{300, 400, 300, 700});
+            }
+        };
+        var contribution = FeatureIsolation.Contribution.between(before, after, java.util.Map.of());
+        var target = chunk(); contribution.apply(null, target);
+        assertArrayEquals(new short[]{700}, target.getPostProcessingLists()[0].toShortArray());
+    }
+
     private static NbtCompound blockEntity(BlockPos pos, String value) {
         var result = new NbtCompound(); result.putString("id", "DUMMY"); result.putInt("x", pos.getX()); result.putInt("y", pos.getY()); result.putInt("z", pos.getZ());
         result.putString("fixture", value); return result;

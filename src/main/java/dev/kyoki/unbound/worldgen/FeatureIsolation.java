@@ -1,5 +1,6 @@
 package dev.kyoki.unbound.worldgen;
 
+import it.unimi.dsi.fastutil.shorts.ShortArrayList;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -550,6 +551,16 @@ public final class FeatureIsolation {
             List<Post> post = new ArrayList<>();
             for (int i = 0; i < after.getPostProcessingLists().length; i++) {
                 var a = before.post[i]; var b = after.getPostProcessingLists()[i];
+                int retained = a == null ? 0 : a.length;
+                boolean appended = b == null ? retained == 0
+                        : b.getClass() == ShortArrayList.class && b.size() >= retained;
+                for (int j = 0; appended && j < retained; j++) appended = b.getShort(j) == a[j];
+                if (appended) {
+                    // Native ProtoChunk only appends to exact ShortArrayList owners; preserve unknown list callbacks.
+                    if (b != null) for (int j = retained; j < b.size(); j++) post.add(new Post(i, b.getShort(j)));
+                    continue;
+                }
+                // Preserve multiset matching and removal failures for callbacks that reorder the source list.
                 List<Short> old = new ArrayList<>(); if (a != null) for (short v : a) old.add(v);
                 if (b != null) for (short v : b) if (!old.remove(Short.valueOf(v))) post.add(new Post(i, v));
                 if (!old.isEmpty()) throw new IllegalStateException("Feature removed a pre-existing post-processing update");

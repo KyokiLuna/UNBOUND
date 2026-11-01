@@ -29,7 +29,8 @@ Stop after Phase 6 machine checks with a fresh rendered paused client; leave its
   Three measured samples are diagnostic only; endpoints313 columns/two GPU-complete frames.
   Public source-LIGHT requests0; parity still FAIL. Current matched-runtime CPU captures:
   `phase5/visible-profile-{unbound-wbmbbe4f,vanilla-sfpazu0k}/`, both runtime0/drift empty.
-  Private LIGHT absent; terrain/surface/features/biomes dominate. Postprocessing allocation fix next.
+  Private LIGHT absent; terrain/surface/features/biomes dominate. Primitive postprocessing diff
+  verified below; fresh timing with actual biome-address counts is next.
 - Complete known native bands now use native LIGHT without private solve/import/edge repair
   when fresh and fully inside both halos. A thin INITIALIZE hook readies source AIR rows before
   the existing native barrier; Amplified high terrain cannot shadow those rows. Custom/clipped/
@@ -59,6 +60,7 @@ Stop after Phase 6 machine checks with a fresh rendered paused client; leave its
 | Exact climate reuse | Native quart whole-leaf cache, unchanged atlas blend/order;24 related units/5 native cases, then4 sampling-lifetime guard tests pass. Final guard also runs in completed zukcqvl6 |
 | Generation allocation/ownership | Shared immutable stages, private ordered feature writes, COW palettes, own-CARVERS admission, completed LIGHT/population spill, coalesced background canonical IO and final-tree publication; targeted evidence/history in WALL_OF_SHAME.md |
 | Vertical packed sections | `vertical-palette-focused/`:22/23 PASS (bad marker setup); corrected6 scalar/count/identity cases PASS in `vertical-palette-fixture-corrected/`. Related nine-case native integration passes below; no timing claim |
+| Feature postprocessing | `post-prefix-focused/`:20 actual PASS/all source sets/JAR. Primitive native-prefix diff preserves duplicates/order, owned baseline and custom iterator fallback. `post-prefix-native/`:4 actual PASS/source/runtime drift empty; saved pending queue, translated and symbolic FULL/entities |
 | Population LIGHT on demand | `population-direct-sky-native/`:4 actual PASS/source/runtime drift empty. Real sunlit animals match eager native NBT/order with zero private solves; shaded animals use one exact fallback. Generic/eager APIs unchanged; translated/symbolic FULL entities retained |
 | Native lighting | `light-notification-native/`10 actual PASS; `fresh-light-final-native/`10 actual PASS, independent BLOCK/SKY/restored/fresh/serialization oracles. FULL33/INIT34 fixture residency is explicit; no sleeps/retry-based pass |
 | Header/seed allocations | `allocation-removals-focused/`50 units and `allocation-removals-native/`2+8 native cases over2 JVMs PASS;9 saved FULL owners regenerate zero stages, all vertical profiles and symbolic equality retained |

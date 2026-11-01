@@ -55,7 +55,8 @@
       "dev.kyoki.unbound.gametest.WorldSpawnGameTest",
       "dev.kyoki.unbound.gametest.ProjectedBlenderGameTest",
       "dev.kyoki.unbound.gametest.LogicalOverworldGameTest",
-      "dev.kyoki.unbound.gametest.WorldSeaLevelGameTest"
+      "dev.kyoki.unbound.gametest.WorldSeaLevelGameTest",
+      "dev.kyoki.unbound.gametest.RuntimeBiomeAccessGameTest"
     ]
   },
   "depends": {

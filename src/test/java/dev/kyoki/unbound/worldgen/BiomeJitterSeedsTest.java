@@ -99,11 +99,12 @@ class BiomeJitterSeedsTest {
         var huge = ExactInteger.parse("2^(10^100)");
         var near = FrameState.zero(WorldgenSampling.SPACE);
         var symbolic = new FrameState(new SimulationOrigin(WorldgenSampling.SPACE, huge.negate(), huge), huge.negate()).movedPages(5);
+        var positiveSymbolic = new FrameState(new SimulationOrigin(WorldgenSampling.SPACE, huge, huge.negate()), huge).movedPages(-5);
         var plains = sampling.lookup.getWrapperOrThrow(RegistryKeys.BIOME).getOrThrow(BiomeKeys.PLAINS);
         var changedSelections = new AtomicInteger();
         var positions = new BlockPos[]{new BlockPos(-61, -33, -1), new BlockPos(-17, -67, -35), new BlockPos(-3, -2, -1),
                 BlockPos.ORIGIN, new BlockPos(13, 77, 29), new BlockPos(255, -127, -257)};
-        for (var frame : new FrameState[]{near, near.movedPages(-3), symbolic}) {
+        for (var frame : new FrameState[]{near, near.movedPages(-1), near.movedPages(1), near.movedPages(-3), symbolic, positiveSymbolic}) {
             var context = sampling.logical.context(frame);
             for (long sourceSeed : new long[]{BiomeAccess.hashSeed(sampling.seed), Long.MIN_VALUE}) {
                 int[] selected = new int[3];
@@ -140,6 +141,28 @@ class BiomeJitterSeedsTest {
             }
         }
         assertTrue(changedSelections.get() > 0, "fixture must distinguish the logical hook from an unmodified vanilla corner selector");
+    }
+
+    @Test void privateStorageRetainsItsGenerationContextWhileNativeGeneratorsRejectForeignScopes() {
+        var sampling = new WorldgenSampling(71);
+        var context = sampling.logical.context(FrameState.zero(WorldgenSampling.SPACE).movedPages(-1));
+        BiomeAccess.Storage unknown = (x, y, z) -> sampling.lookup.getWrapperOrThrow(RegistryKeys.BIOME).getOrThrow(BiomeKeys.PLAINS);
+        assertNull(RuntimeBiomeAccess.context(unknown));
+        context.call(() -> {
+            assertSame(context, RuntimeBiomeAccess.context(unknown), "private generation lambdas keep the accepted captured frame");
+            assertSame(context, RuntimeBiomeAccess.forGenerator(sampling.logical));
+            assertNull(RuntimeBiomeAccess.forGenerator(sampling.vanilla), "a native world must never borrow an unrelated logical frame");
+            context.withCanonicalY(() -> {
+                assertSame(context, RuntimeBiomeAccess.context(unknown));
+                assertSame(context, RuntimeBiomeAccess.forGenerator(sampling.logical));
+                assertTrue(context.canonicalY());
+                return null;
+            });
+            assertFalse(context.canonicalY());
+            return null;
+        });
+        assertNull(RuntimeBiomeAccess.context(unknown));
+        assertNull(GenerationContext.current());
     }
 
     /** Native getBiome's eight-corner choice with the accepted logical seed substitution and sum order. */

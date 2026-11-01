@@ -39,35 +39,78 @@ public final class CanonicalLighting {
         return profile.terrain(window.getBottomY()) || profile.terrain(window.getTopY() - 1);
     }
 
-    /** Complete Normal bands can use the original native solve, with no imported arrays to repair. */
+    /** A complete known source band can use native LIGHT over its actual physical geometry. */
     public static boolean nativeCompleteBand(GenerationContext context, Chunk chunk) {
-        if (chunk.getClass() != ProtoChunk.class || chunk.isLightOn()
+        if (context == null || chunk.getClass() != ProtoChunk.class || chunk.isLightOn()
                 || !chunk.getStatus().isAtLeast(net.minecraft.world.chunk.ChunkStatus.FEATURES)
                 || chunk.getStatus().isAtLeast(net.minecraft.world.chunk.ChunkStatus.FULL)
-                || chunk.getBlendingData() != null || chunk.hasBelowZeroRetrogen()
-                || context.generator().verticalProfile() != dev.kyoki.unbound.spatial.VerticalTerrain.Profile.OVERWORLD)
-            return false;
+                || chunk.getBlendingData() != null || chunk.hasBelowZeroRetrogen()) return false;
+        var settings = context.generator().settings();
+        var shape = settings.value().generationShapeConfig();
         var band = context.generator().generationBand();
-        // Unknown/custom shapes keep the complete source solve. Normal's upper extension is VOID.
-        if (band.getBottomY() != -64 || band.getTopY() != 320) return false;
+        boolean surface = settings.matchesKey(net.minecraft.world.gen.chunk.ChunkGeneratorSettings.OVERWORLD)
+                || settings.matchesKey(net.minecraft.world.gen.chunk.ChunkGeneratorSettings.LARGE_BIOMES)
+                || settings.matchesKey(net.minecraft.world.gen.chunk.ChunkGeneratorSettings.AMPLIFIED);
+        boolean nether = settings.matchesKey(net.minecraft.world.gen.chunk.ChunkGeneratorSettings.NETHER);
+        boolean end = settings.matchesKey(net.minecraft.world.gen.chunk.ChunkGeneratorSettings.END);
+        // Native Nether/End density is128 high; the feature source band deliberately remains256.
+        if (surface) {
+            if (shape.minimumY() != -64 || shape.height() != 384 || shape.horizontalSize() != 1 || shape.verticalSize() != 2
+                    || band.getBottomY() != -64 || band.getTopY() != 320) return false;
+        } else if (nether || end) {
+            if (shape.minimumY() != 0 || shape.height() != 128 || shape.horizontalSize() != (end ? 2 : 1)
+                    || shape.verticalSize() != (end ? 1 : 2) || band.getBottomY() != 0 || band.getTopY() != 256) return false;
+        } else return false;
         final int bottom, top;
         try {
             bottom = Math.subtractExact(band.getBottomY(), context.yOffset());
             top = Math.subtractExact(band.getTopY(), context.yOffset());
         } catch (IllegalArgumentException | ArithmeticException outsideSourceChart) { return false; }
-        if ((long)chunk.getBottomY() > (long)bottom - 16 || (long)chunk.getTopY() < (long)top + 16)
-            return false;
-        // The actual impermeable source floor isolates canonical terrain from the lower extension.
-        // Inspect voxels, not palette membership: an unused palette entry proves nothing here.
-        var floor = chunk.getSection(chunk.getSectionIndex(bottom));
-        for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++)
-            if (floor.getBlockState(x, bottom & 15, z) != Blocks.DEEPSLATE.getDefaultState()) return false;
-        return true;
+        return (long)chunk.getBottomY() <= (long)bottom - 16 && (long)chunk.getTopY() >= (long)top + 16;
+    }
+
+    /** Unsupported light engines retain the existing import path, including its native repair. */
+    public static boolean nativeCompleteBand(LightingProvider lighting, GenerationContext context, Chunk chunk) {
+        if (!nativeCompleteBand(context, chunk)
+                || lighting.getClass() != LightingProvider.class && lighting.getClass() != net.minecraft.server.world.ServerLightingProvider.class
+                || lighting.get(LightType.BLOCK).getClass() != net.minecraft.world.chunk.light.ChunkBlockLightProvider.class) return false;
+        var sky = lighting.get(LightType.SKY);
+        return context.generator().hasSkyLight() ? sky.getClass() == net.minecraft.world.chunk.light.ChunkSkyLightProvider.class
+                : sky == net.minecraft.world.chunk.light.ChunkLightingView.Empty.INSTANCE;
+    }
+
+    /** Capture range/owner before native enqueue; the existing INITIALIZE POST future is the barrier. */
+    public static void initializeCompleteBand(LightingProvider lighting, Chunk chunk) {
+        GenerationContext context = GenerationContext.current();
+        if (lighting instanceof net.minecraft.server.world.ServerLightingProvider) {
+            var world = lighting instanceof dev.kyoki.unbound.pager.mc.CanonicalSkyLight.GuardTracked owner ? owner.unbound$skyWorld() : null;
+            if (world == null || !(world.getChunkManager().getChunkGenerator() instanceof LogicalChunkGenerator generator)) return;
+            if (context == null || context.generator() != generator) context = generator.context();
+        }
+        if (!nativeCompleteBand(lighting, context, chunk)) return;
+        var band = context.generator().generationBand();
+        final int bottom = Math.subtractExact(band.getBottomY(), context.yOffset()) / 16;
+        final int top = Math.subtractExact(band.getTopY(), context.yOffset()) / 16;
+        final ChunkPos position = chunk.getPos();
+        // Mark source AIR as native data before initialize's update. Otherwise Amplified's
+        // higher dark exterior arrays can supply0 through native sparse upper-row fallback.
+        GenerationLightRestore.enqueuePreUpdate(lighting, position, bottom * 16, () -> {
+            var block = (net.minecraft.world.chunk.light.ChunkLightProvider<?, ?>)lighting.get(LightType.BLOCK);
+            var sky = lighting.get(LightType.SKY);
+            for (int section = bottom; section < top; section++) {
+                var at = ChunkSectionPos.from(position, section);
+                block.setSectionStatus(at, false);
+                if (sky instanceof net.minecraft.world.chunk.light.ChunkLightProvider<?, ?> source) source.setSectionStatus(at, false);
+            }
+        });
     }
 
     public static boolean needsSourceLight(GenerationContext context, Chunk chunk) {
-        return !nativeCompleteBand(context, chunk)
-                && (needsProjection(context, chunk) || extensionTerrain(context, chunk));
+        return !nativeCompleteBand(context, chunk) && (needsProjection(context, chunk) || extensionTerrain(context, chunk));
+    }
+
+    public static boolean needsSourceLight(LightingProvider lighting, GenerationContext context, Chunk chunk) {
+        return !nativeCompleteBand(lighting, context, chunk) && (needsProjection(context, chunk) || extensionTerrain(context, chunk));
     }
 
     public static boolean extensionOnly(GenerationContext context, HeightLimitView window) {

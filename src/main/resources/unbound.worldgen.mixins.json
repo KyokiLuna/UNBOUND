@@ -47,6 +47,7 @@
     "VegetationOrderMixin",
     "DecoratorRandomMixin",
     "BlockLightTaskMixin",
+    "NativeCompleteBandInitializeMixin",
     "LightStorageNotificationsMixin",
     "EndFountainMixin",
     "GenerationTickSchedulerMixin",

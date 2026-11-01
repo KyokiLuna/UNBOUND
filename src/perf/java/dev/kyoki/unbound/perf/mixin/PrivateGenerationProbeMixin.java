@@ -25,4 +25,9 @@ abstract class PrivateGenerationProbeMixin {
     private void unbound$privateWindow(CallbackInfoReturnable<?> result) {
         NativeGenerationProbe.generatedPrivate((LogicalChunkGenerator)(Object)this, "private_window");
     }
+
+    @Inject(method = "canonicalLighting", at = @At("HEAD"), remap = false)
+    private void unbound$sourceLightRequest(CallbackInfoReturnable<?> result) {
+        NativeGenerationProbe.generatedPrivate((LogicalChunkGenerator)(Object)this, "private_source_light_request");
+    }
 }

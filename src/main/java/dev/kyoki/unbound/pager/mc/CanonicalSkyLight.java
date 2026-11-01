@@ -182,9 +182,10 @@ public final class CanonicalSkyLight {
         FrameState captured = context.frame();
         CanonicalLightInputs.Source live = (x, z) -> liveInput(world, x, z);
         var liveInputs = CanonicalLightInputs.capture(chunk.getPos(), live);
+        boolean nativeBand = CanonicalLighting.nativeCompleteBand(lighting, context, chunk);
         return io.unbound$captureSkyWitnesses(captured, chunk.getPos()).thenComposeAsync(witnesses -> {
             boolean projected = !CanonicalLighting.extensionOnly(context, chunk)
-                    && CanonicalLighting.needsSourceLight(context, chunk);
+                    && CanonicalLighting.needsSourceLight(lighting, context, chunk);
             CanonicalLighting.Snapshot source = projected ? context.generator().canonicalLighting(chunk.getPos().x, chunk.getPos().z) : null;
             return original.apply(source).thenComposeAsync(ready -> {
                 if (!current(world, captured)) { attach(ready, null); return CompletableFuture.completedFuture(ready); }
@@ -197,8 +198,10 @@ public final class CanonicalSkyLight {
                             var vertical = dev.kyoki.unbound.spatial.VerticalTerrain.window(context.generator().verticalProfile(), captured.verticalOrigin(),
                                     ready.getBottomY(), ready.getTopY() + 32);
                             boolean closed = vertical.terrain(ready.getTopY() - 1) || vertical.below(ready.getTopY() - 1);
-                            if (closed) Arrays.fill(floors, ready.getTopY() + 33);
-                            else guard.clear(15);
+                            // A complete finite source has no excluded native roof. Amplified's
+                            // upper extension is outside D26, not a roof above that source.
+                            if (closed && !nativeBand) Arrays.fill(floors, ready.getTopY() + 33);
+                            if (!closed) guard.clear(15);
                         }
                     }
                     Proof initial = create(world, captured, ready.getPos(), ready.getBottomSectionCoord(), ready.getTopSectionCoord(), floors, guard, witnesses);

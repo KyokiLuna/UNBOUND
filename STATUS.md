@@ -27,18 +27,18 @@ Stop after Phase 6 machine checks with a fresh rendered paused client; leave its
   Five paired visible requests complete; both clients retired; source/user drift empty.
   Cold logical56.076681782s/native23.234856885s; adjacent medians1.606277601s/0.999946411s.
   Three measured samples are diagnostic only. Every endpoint has313 columns/two GPU-complete frames.
-- Complete Normal native-band LIGHT now avoids private
-  solve/import/edge repair only for fresh ProtoChunks with full halos and a real sealed floor.
-  No zero imports: native lighting must preserve unsaved neighboring edits. Other profiles,
-  clipped/custom/loaded recipients keep the existing path. Native edited-neighbor oracle passes below.
-- `phase6/complete-native-light-focused/`:35 actual lighting/cache/barrier tests PASS,
-  all source sets/resources/JAR compile, source drift empty. `complete-native-band-certificate-corrected/`:
-  2 actual native cases PASS/source/runtime drift empty; full1536-row BLOCK/SKY and actual serialized
-  nibbles match an independent native oracle with unsaved underground donor/floor-opening edits.
-  Initial fixture wrongly expected a durable certificate beside unsaved edits; retained red corrected.
-  `complete-native-light-regressions/`:9 actual cases PASS/source/runtime drift empty: strict FULL/
-  entities, original Nether replay, Amplified/End/symbolic generation, fresh/restored light and edited
-  canonical page overlap/return. Fresh paired Normal timing above still FAILS; parity is OPEN.
+- Complete known native bands now use native LIGHT without private solve/import/edge repair
+  when fresh and fully inside both halos. A thin INITIALIZE hook readies source AIR rows before
+  the existing native barrier; Amplified high terrain cannot shadow those rows. Custom/clipped/
+  loaded cases retain fallback. Native geometry and unsaved neighboring light stay authoritative.
+- `phase6/complete-source-native-focused-compile-corrected/`:36 actual lighting/cache/barrier
+  units PASS, all source sets/resources/JAR compile, source drift empty. Initial counter mapping
+  compile failure ran zero tests and is retained in `complete-source-native-focused/`.
+  `complete-source-amplified-native/`:3 actual PASS; installed Amplified INITIALIZE→FULL,
+  independent finite vanilla SKY/BLOCK/serialized-nibble oracle and Normal unsaved-neighbor case.
+  `complete-source-native-regressions/`:6 actual PASS; fresh translated FULL/entities, Nether
+  replay, End void, symbolic FULL and edited1536 page overlap/return. Both native runs have
+  source/runtime drift empty. Fresh timing remains pending; prior matched failure stays open.
 - No unchanged expensive reruns. Diagnose one failure, repair, run focused checks, then benchmark.
   Run the complete Phase 5 gate after relevant changes settle and parity passes, before Phase 6.
 

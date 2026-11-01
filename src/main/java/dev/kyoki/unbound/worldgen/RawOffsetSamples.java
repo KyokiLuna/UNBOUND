@@ -5,6 +5,7 @@ import java.lang.ref.WeakReference;
 import java.util.Arrays;
 import java.util.Objects;
 import net.minecraft.world.gen.densityfunction.DensityFunction;
+import net.minecraft.util.math.noise.InterpolatedNoiseSampler;
 
 /** Exact native noise samples hidden inside opaque chart leaves; never changes their density graph. */
 public final class RawOffsetSamples {
@@ -25,6 +26,15 @@ public final class RawOffsetSamples {
         WorkerCache cache = worker();
         var previous = cache.enter(context);
         try { return context.address().blend(x, y, z, sampler); }
+        finally { cache.leave(previous); }
+    }
+
+    /** Cache only the completed pure leaf value, after its source-Y/coordinate checks. */
+    static double blendNativeInterpolated(GenerationContext context, InterpolatedNoiseSampler source,
+                                         int x, int y, int z, GenerationAtlas.Noise3D sampler) {
+        WorkerCache cache = worker();
+        var previous = cache.enter(context);
+        try { return cache.blend(source, context.address(), x, y, z, sampler); }
         finally { cache.leave(previous); }
     }
 
@@ -61,7 +71,7 @@ public final class RawOffsetSamples {
         private static final int SLOT_BYTES = 8 + 3 * Long.BYTES + Double.BYTES + 1;
         private final Thread worker = Thread.currentThread();
         private final NativeSample nativeSample;
-        private final DensityFunction.Noise[] noises;
+        private final Object[] keys;
         private final long[] xs, ys, zs;
         private final double[] values;
         private final boolean[] occupied;
@@ -72,7 +82,7 @@ public final class RawOffsetSamples {
             int slots = Integer.highestOneBit((byteBudget - FIXED_BYTES) / SLOT_BYTES);
             if (slots <= 0) throw new IllegalArgumentException("Insufficient offset memo byte budget");
             this.nativeSample = Objects.requireNonNull(nativeSample);
-            noises = new DensityFunction.Noise[slots]; xs = new long[slots]; ys = new long[slots]; zs = new long[slots];
+            keys = new Object[slots]; xs = new long[slots]; ys = new long[slots]; zs = new long[slots];
             values = new double[slots]; occupied = new boolean[slots];
         }
 
@@ -92,18 +102,39 @@ public final class RawOffsetSamples {
             if (owner != active) replaceOwner(active);
             long xb = Double.doubleToRawLongBits(x), yb = Double.doubleToRawLongBits(y), zb = Double.doubleToRawLongBits(z);
             long hash = mix(System.identityHashCode(noise)) ^ mix(xb) ^ Long.rotateLeft(mix(yb), 21) ^ Long.rotateLeft(mix(zb), 42);
-            int index = (int)hash & (noises.length - 1);
-            if (occupied[index] && noises[index] == noise && xs[index] == xb && ys[index] == yb && zs[index] == zb)
+            int index = (int)hash & (keys.length - 1);
+            if (occupied[index] && keys[index] == noise && xs[index] == xb && ys[index] == yb && zs[index] == zb)
                 return values[index];
             double result = nativeSample.sample(noise, x, y, z);
-            noises[index] = noise; xs[index] = xb; ys[index] = yb; zs[index] = zb; values[index] = result; occupied[index] = true;
+            keys[index] = noise; xs[index] = xb; ys[index] = yb; zs[index] = zb; values[index] = result; occupied[index] = true;
             return result;
         }
 
-        int retainedBytes() { return FIXED_BYTES + noises.length * SLOT_BYTES; }
+        double blend(InterpolatedNoiseSampler source, GenerationAtlas.Context address, int x, int y, int z,
+                     GenerationAtlas.Noise3D sampler) {
+            requireWorker();
+            if (active == null || active.get() == null || source.getClass() != InterpolatedNoiseSampler.class)
+                return address.blend(x, y, z, sampler);
+            if (owner != active) replaceOwner(active);
+            // This key is the exact native kernel, never Leaf/context/generator/world. Its class
+            // cannot collide by identity with DensityFunction.Noise keys in this same table.
+            long xb = x, yb = y, zb = z;
+            long hash = mix(System.identityHashCode(source)) ^ mix(xb) ^ Long.rotateLeft(mix(yb), 21) ^ Long.rotateLeft(mix(zb), 42);
+            int index = (int)hash & (keys.length - 1);
+            if (occupied[index] && keys[index] == source && xs[index] == xb && ys[index] == yb && zs[index] == zb)
+                return values[index];
+            var requested = active;
+            double result = address.blend(x, y, z, sampler);
+            // A nested leaf may have temporarily selected another context in the shared table.
+            if (owner != requested) replaceOwner(requested);
+            keys[index] = source; xs[index] = xb; ys[index] = yb; zs[index] = zb; values[index] = result; occupied[index] = true;
+            return result;
+        }
+
+        int retainedBytes() { return FIXED_BYTES + keys.length * SLOT_BYTES; }
 
         private void replaceOwner(WeakReference<GenerationContext> replacement) {
-            Arrays.fill(noises, null); Arrays.fill(occupied, false); owner = replacement;
+            Arrays.fill(keys, null); Arrays.fill(occupied, false); owner = replacement;
         }
 
         private void requireWorker() {

@@ -32,7 +32,9 @@ Stop after Phase 6 machine checks with a fresh rendered paused client; leave its
   Related17units/all source sets/JAR pass; `biomes-spill-full-native/`:4actual PASS, translated
   FULL/entities, straddling structures and symbolic FULL; source/runtime drift empty throughout.
 - FEATURES counter now proves cold857executions/624owners/max3; adjacent34/34,25/25,25/25,23/23.
-  Next: reduce redundant CARVERS-center retention in recipe budget; check trusted density-leaf reuse.
+  Projected recipes now release redundant CARVERS centers; native-height fallback remains.
+  Trusted native interpolated leaf values reuse existing32KiB table;31 focused units/all source
+  sets/JAR pass in `recipe-center-interpolated-focused/`. Native regressions, then timing, are next.
 - Current CPU captures `phase5/visible-profile-{unbound-wbmbbe4f,vanilla-sfpazu0k}/` both
   runtime0/source/runtime drift empty. LIGHT is small; terrain/surface/features/biomes dominate.
 - Complete known native bands now use native LIGHT without private solve/import/edge repair

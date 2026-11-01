@@ -150,6 +150,8 @@ final class LogicalNoise {
             int x = Math.multiplyExact(pos.blockX(), xzUnit), z = Math.multiplyExact(pos.blockZ(), xzUnit);
             // Trusted native samplers cannot remap these already-translated chart positions.
             // Unknown graph children retain the generic raw scope and its prior semantics.
+            if (nativeChart && xzUnit == 1 && yUnit == 1 && source.getClass() == InterpolatedNoiseSampler.class)
+                return RawOffsetSamples.blendNativeInterpolated(context, (InterpolatedNoiseSampler)source, x, logicalY, z, this);
             return nativeChart ? RawOffsetSamples.blendNativeChart(context, x, logicalY, z, this)
                     : RawOffsetSamples.blend(context, x, logicalY, z, this);
         }

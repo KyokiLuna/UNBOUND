@@ -4,12 +4,15 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import dev.kyoki.unbound.frame.FrameState;
 import dev.kyoki.unbound.spatial.ExactInteger;
+import dev.kyoki.unbound.spatial.GenerationAtlas;
 import dev.kyoki.unbound.spatial.SimulationOrigin;
 import java.lang.ref.WeakReference;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.registry.RegistryKeys;
+import net.minecraft.util.math.noise.InterpolatedNoiseSampler;
+import net.minecraft.util.math.random.Random;
 import net.minecraft.world.gen.densityfunction.DensityFunction;
 import net.minecraft.world.gen.densityfunction.DensityFunctionTypes;
 import net.minecraft.world.gen.noise.NoiseParametersKeys;
@@ -190,6 +193,131 @@ class RawOffsetSamplesTest {
             assertBits(source.sample(1,2,3), memo.sample(source,1,2,3));
         } finally { memo.leave(previous); }
         assertThrows(IllegalArgumentException.class, () -> new RawOffsetSamples.WorkerCache(552, DensityFunction.Noise::sample));
+    }
+
+    @Test void wholeNativeInterpolatedSamplesKeepNativeBitsAndReuseActualRepeatedColumnPoints() throws Exception {
+        var sampling = new WorldgenSampling(71);
+        var source = interpolated(sampling); var calls = new AtomicInteger();
+        GenerationAtlas.Noise3D reference = (x, y, z) -> source.sample(new DensityFunction.UnblendedNoisePos(x, y, z));
+        GenerationAtlas.Noise3D counted = (x, y, z) -> { calls.incrementAndGet(); return reference.sample(x, y, z); };
+        var cache = new RawOffsetSamples.WorkerCache(32 << 10, RawOffsetSamplesTest::uncached);
+        var worker = worker(); var previous = worker.get(); worker.set(cache);
+        try {
+            var huge = ExactInteger.parse("2^(10^100)");
+            var symbolic = new FrameState(new SimulationOrigin(WorldgenSampling.SPACE, huge.negate(), huge), ExactInteger.ZERO).movedPages(1);
+            for (var frame : new FrameState[]{FrameState.zero(WorldgenSampling.SPACE), symbolic}) {
+                var context = sampling.logical.context(frame);
+                context.run(() -> {
+                    for (int[] point : new int[][]{{-2049,-63,-2049},{-2048,0,0},{-1,-1,0},{0,17,0},{17,70,-31},{2048,319,2048}}) {
+                        double expected = context.address().blend(point[0], point[1], point[2], reference);
+                        assertBits(expected, RawOffsetSamples.blendNativeInterpolated(context, source, point[0], point[1], point[2], counted));
+                        int first = calls.get();
+                        assertBits(expected, RawOffsetSamples.blendNativeInterpolated(context, source, point[0], point[1], point[2], counted));
+                        assertEquals(first, calls.get(), "same completed blended native kernel must not run twice");
+                        assertSame(context, GenerationContext.current());
+                    }
+                    // Native RangeChoice.fill first fills its input column and then samples the selected
+                    // branch at those same positions. Replay that point order without native graph changes.
+                    var values = new double[49]; int before = calls.get();
+                    for (int i = 0; i < values.length; i++) {
+                        int y = -64 + 8 * i;
+                        values[i] = RawOffsetSamples.blendNativeInterpolated(context, source, 13, y, -29, counted);
+                        assertBits(context.address().blend(13, y, -29, reference), values[i]);
+                    }
+                    int firstPass = calls.get() - before; before = calls.get();
+                    for (int i = 0; i < values.length; i++)
+                        assertBits(values[i], RawOffsetSamples.blendNativeInterpolated(context, source, 13, -64 + 8 * i, -29, counted));
+                    assertTrue(calls.get() - before < firstPass, "the unchanged byte-bounded table must reuse real repeated column samples");
+                });
+            }
+            assertTrue(cache.retainedBytes() <= 32 << 10);
+            var a = sampling.logical.context(FrameState.zero(WorldgenSampling.SPACE));
+            var b = sampling.logical.context(FrameState.zero(WorldgenSampling.SPACE).moved(java.math.BigInteger.ONE, java.math.BigInteger.ZERO, java.math.BigInteger.ZERO));
+            a.run(() -> {
+                double expected = a.address().blend(29, 31, 37, reference);
+                double nestedExpected = b.address().blend(29, 31, 37, reference);
+                assertNotEquals(Double.doubleToRawLongBits(expected), Double.doubleToRawLongBits(nestedExpected));
+                assertBits(expected, RawOffsetSamples.blendNativeInterpolated(a, source, 29, 31, 37, (x,y,z) -> {
+                    b.run(() -> assertBits(nestedExpected, RawOffsetSamples.blendNativeInterpolated(b, source, 29, 31, 37, counted)));
+                    return reference.sample(x,y,z);
+                }));
+                // Enter B immediately, before another A read can accidentally hide a poisoned owner.
+                b.run(() -> assertBits(nestedExpected, RawOffsetSamples.blendNativeInterpolated(b, source, 29, 31, 37, counted)));
+                assertBits(expected, RawOffsetSamples.blendNativeInterpolated(a, source, 29, 31, 37, counted));
+                int first = calls.get();
+                assertBits(expected, RawOffsetSamples.blendNativeInterpolated(a, source, 29, 31, 37, counted));
+                assertEquals(first, calls.get(), "nested owner selection must restore the exact outer result");
+                var failure = new IllegalStateException("whole native leaf failure");
+                assertSame(failure, assertThrows(IllegalStateException.class, () -> RawOffsetSamples.blendNativeInterpolated(a, source, 61, 67, 71,
+                        (x,y,z) -> { throw failure; })));
+                assertSame(a, GenerationContext.current());
+            });
+        } finally { worker.set(previous); }
+        assertNull(GenerationContext.current());
+    }
+
+    @Test void installedWholeLeafMemoRetainsCheckedYScopesNativeSourceIdentityAndUnknownFallbacks() throws Exception {
+        var sampling = new WorldgenSampling(71); var source = interpolated(sampling);
+        var cache = new RawOffsetSamples.WorkerCache(553, RawOffsetSamplesTest::uncached);
+        var worker = worker(); var previous = worker.get(); worker.set(cache);
+        try {
+            var frame = FrameState.zero(WorldgenSampling.SPACE).movedPages(1);
+            var context = sampling.logical.context(frame);
+            var checked = leaf(context, source, 1, 1, true); var original = leaf(context, source, 1, 1, false);
+            var point = new DensityFunction.UnblendedNoisePos(13, 37, -29);
+            for (boolean canonical : new boolean[]{false, true, false}) context.run(() -> {
+                java.util.function.Supplier<Double> compare = () -> {
+                    double expected = original.sample(point); assertBits(expected, checked.sample(point));
+                    assertBits(expected, checked.sample(point)); return expected;
+                };
+                if (canonical) context.withCanonicalY(compare); else context.withPhysicalY(compare);
+            });
+            var keysField = RawOffsetSamples.WorkerCache.class.getDeclaredField("keys"); keysField.setAccessible(true);
+            assertSame(source, ((Object[])keysField.get(cache))[0], "installed Leaf memo retains only the pure native kernel, never its Leaf/context/world");
+            var noise = noise(sampling);
+            context.run(() -> RawOffsetSamples.blendNativeChart(context, 0, 0, 0, (x,y,z) -> {
+                assertBits(uncached(noise, 13, 37, -29), cache.sample(noise, 13, 37, -29)); return 0;
+            }));
+            context.run(() -> assertBits(original.sample(point), checked.sample(point)));
+            var huge = ExactInteger.parse("2^(10^100)");
+            var distant = sampling.logical.context(new FrameState(frame.origin(), huge));
+            var distantLeaf = leaf(distant, source, 1, 1, true);
+            distant.run(() -> {
+                distant.withCanonicalY(() -> distantLeaf.sample(point));
+                assertThrows(IllegalArgumentException.class, () -> distant.withPhysicalY(() -> distantLeaf.sample(point)),
+                        "cached canonical point cannot conceal an invalid physical source-Y projection");
+            });
+            var scaledContext = sampling.logical.context(distant.frame().movedPages(1));
+            var scaled = leaf(scaledContext, source, 2, 1, true);
+            scaledContext.run(() -> scaledContext.withCanonicalY(() -> scaled.sample(point)));
+            assertNull(((Object[])keysField.get(cache))[0], "non-unit leaf keeps its original uncached whole-value path");
+            var unknownCalls = new AtomicInteger();
+            var unknown = new InterpolatedNoiseSampler(Random.create(19), .25, .125, 80, 160, 8) {
+                @Override public double sample(DensityFunction.NoisePos pos) {
+                    unknownCalls.incrementAndGet(); assertNull(GenerationContext.current()); return super.sample(pos);
+                }
+            };
+            var generic = leaf(context, unknown, 1, 1, false);
+            context.run(() -> { generic.sample(point); int first = unknownCalls.get(); generic.sample(point); assertEquals(first * 2, unknownCalls.get()); });
+            sampling.logical.initializeSampling(sampling.lookup.getWrapperOrThrow(RegistryKeys.NOISE_PARAMETERS), 72);
+            var refreshed = sampling.logical.context(frame);
+            for (var active : new GenerationContext[]{refreshed, context, refreshed})
+                active.run(() -> assertBits(original.sample(point), checked.sample(point)));
+            assertEquals(553, cache.retainedBytes());
+        } finally { worker.set(previous); }
+        assertNull(GenerationContext.current());
+    }
+
+    private static InterpolatedNoiseSampler interpolated(WorldgenSampling sampling) {
+        return sampling.logical.tile(sampling.seed).nodes().stream().filter(node -> node.getClass() == InterpolatedNoiseSampler.class)
+                .map(InterpolatedNoiseSampler.class::cast).findFirst().orElseThrow();
+    }
+
+    private static DensityFunction leaf(GenerationContext context, DensityFunction source, int xzUnit, int yUnit, boolean nativeChart) throws Exception {
+        var type = Class.forName("dev.kyoki.unbound.worldgen.LogicalNoise$Leaf");
+        var constructor = type.getDeclaredConstructor(GenerationContext.class, DensityFunction.class, double.class, double.class, int.class, int.class, boolean.class);
+        constructor.setAccessible(true);
+        return (DensityFunction)constructor.newInstance(context, source, source.minValue(), source.maxValue(), xzUnit, yUnit, nativeChart);
     }
 
     private static DensityFunction.Noise noise(WorldgenSampling sampling) {

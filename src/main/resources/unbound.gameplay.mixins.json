@@ -20,7 +20,11 @@
     "TimeCommandOverworldGameplayMixin",
     "ZombieSiegeGameplayMixin",
     "ChangedDimensionPredicateGameplayMixin",
-    "LocationDimensionPredicateGameplayMixin"
+    "LocationDimensionPredicateGameplayMixin",
+    "TravelCriterionGameplayMixin",
+    "TravelConditionsGameplayMixin",
+    "DistancePredicateGameplayMixin",
+    "ServerPlayerTravelGameplayMixin"
   ],
   "injectors": {
     "defaultRequire": 1

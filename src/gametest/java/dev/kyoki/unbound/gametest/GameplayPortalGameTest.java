@@ -60,6 +60,9 @@ public class GameplayPortalGameTest implements FabricGameTest {
         steps.add(until(() -> move[0].isDone()));
         steps.add(once(() -> {
             c.assertTrue(move[0].join().ok(),"prepare far source");
+            c.assertTrue(!advancement(p[0], "story/enter_the_nether") && !advancement(p[0], "story/enter_the_end")
+                            && GameplayAnchors.travel(p[0]).netherEntry() == null,
+                    "actual distant movement/parking never awards a dimension change or invents a Nether entry");
             BlockPos base = p[0].getBlockPos();
             BlockPos corner = base.add(-1,-1,0);
             PortalIgnitionGameTest.buildFrame(overworld,corner,Direction.Axis.X);
@@ -79,6 +82,11 @@ public class GameplayPortalGameTest implements FabricGameTest {
             c.assertTrue(actual.x().absoluteBlock().subtract(scaled.x().absoluteBlock()).abs().compareTo(BigInteger.valueOf(32)) < 0,"native Nether portal is near exact divided logical X");
             c.assertTrue(actual.z().absoluteBlock().subtract(scaled.z().absoluteBlock()).abs().compareTo(BigInteger.valueOf(32)) < 0,"native Nether portal is near exact divided logical Z");
             c.assertTrue(nether.getBlockState(p[0].getBlockPos()).isOf(Blocks.NETHER_PORTAL),"native portal created at the actual destination");
+            c.assertTrue(advancement(p[0], "story/enter_the_nether") && GameplayAnchors.travel(p[0]).netherEntry().equals(entered[0]),
+                    "normally lit portal grants actual vanilla Nether entry and retains exact pre-async Overworld source");
+            var saved = new net.minecraft.nbt.NbtCompound(); p[0].writeNbt(saved);
+            c.assertTrue(GameplayAnchors.decode(server, saved.getCompound(GameplayAnchors.KEY).getByteArray("nether_entry")).equals(entered[0]),
+                    "actual native player NBT persists the exact entry while exploring the Nether");
             enterNetherPortal(p[0]);
         }));
         steps.add(until(() -> p[0].getWorld()==overworld && !engine(overworld).anyBusy()));
@@ -86,6 +94,8 @@ public class GameplayPortalGameTest implements FabricGameTest {
             GameplayPosition returned = TeleportService.position(p[0]);
             c.assertTrue(returned.x().absoluteBlock().subtract(entered[0].x().absoluteBlock()).abs().compareTo(BigInteger.valueOf(3))<=0,"Nether return finds original far logical portal");
             c.assertTrue(returned.z().absoluteBlock().subtract(entered[0].z().absoluteBlock()).abs().compareTo(BigInteger.valueOf(3))<=0,"Nether return preserves original far logical Z");
+            c.assertTrue(GameplayAnchors.travel(p[0]).netherEntry() == null && !advancement(p[0], "nether/fast_travel"),
+                    "short real portal return clears entry without falsely granting Subspace Bubble from huge absolute coordinates");
             enterEndPortal(p[0]);
         }));
         steps.add(until(() -> p[0].getWorld()==end && !engine(end).anyBusy()));
@@ -94,6 +104,7 @@ public class GameplayPortalGameTest implements FabricGameTest {
             c.assertTrue(arrived.x().absoluteBlock().toBigIntegerExact().equals(BigInteger.valueOf(100)) && arrived.y().absoluteBlock().toBigIntegerExact().equals(BigInteger.valueOf(49)),"End portal arrives at logical central platform");
             c.assertTrue(end.getBlockState(p[0].getBlockPos().down()).isOf(Blocks.OBSIDIAN),"native-style End entry platform exists");
             c.assertTrue(end.getEnderDragonFight()!=null,"custom End has a native dragon fight");
+            c.assertTrue(advancement(p[0], "story/enter_the_end"), "actual vanilla End-entry advancement follows completed logical travel");
             enterEndPortal(p[0]);
         }));
         steps.add(until(() -> p[0].getWorld()==overworld && !engine(overworld).anyBusy()));
@@ -179,5 +190,10 @@ public class GameplayPortalGameTest implements FabricGameTest {
         source.setBlockState(pos,Blocks.END_PORTAL.getDefaultState());
         player.setPortalCooldown(0);
         Blocks.END_PORTAL.onEntityCollision(Blocks.END_PORTAL.getDefaultState(),source,pos,player);
+    }
+    private static boolean advancement(ServerPlayerEntity player, String path) {
+        var advancement = player.getServer().getAdvancementLoader().get(new net.minecraft.util.Identifier("minecraft", path));
+        if (advancement == null) throw new IllegalStateException("Missing native advancement " + path);
+        return player.getAdvancementTracker().getProgress(advancement).isDone();
     }
 }

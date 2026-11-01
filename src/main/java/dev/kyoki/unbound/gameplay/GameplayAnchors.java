@@ -44,6 +44,7 @@ public final class GameplayAnchors {
     private static final class Data {
         GameplayPosition login;
         Anchor home;
+        LogicalTravel.State travel = new LogicalTravel.State(null, null);
     }
     private GameplayAnchors() { }
 
@@ -74,6 +75,13 @@ public final class GameplayAnchors {
         return data == null ? null : data.home;
     }
 
+    public static LogicalTravel.State travel(ServerPlayerEntity player) {
+        return PLAYERS.computeIfAbsent(player.getUuid(), ignored -> new Data()).travel;
+    }
+    public static void travel(ServerPlayerEntity player, LogicalTravel.State state) {
+        PLAYERS.computeIfAbsent(player.getUuid(), ignored -> new Data()).travel = state;
+    }
+
     public static void writePlayer(ServerPlayerEntity player, NbtCompound nbt) {
         Data data = PLAYERS.computeIfAbsent(player.getUuid(), ignored -> new Data());
         NbtCompound stored = new NbtCompound();
@@ -86,6 +94,8 @@ public final class GameplayAnchors {
             stored.putFloat("angle", data.home.angle());
             stored.putBoolean("forced", data.home.forced());
         }
+        if (data.travel.netherEntry() != null) stored.putByteArray("nether_entry", encode(player.getServer(), data.travel.netherEntry()));
+        if (data.travel.completed() != null) stored.putUuid("completed_journey", data.travel.completed());
         nbt.put(KEY, stored);
     }
 
@@ -96,6 +106,9 @@ public final class GameplayAnchors {
         Data data = new Data();
         if (stored.contains("position", NbtElement.BYTE_ARRAY_TYPE)) data.login = decode(player.getServer(),stored.getByteArray("position"));
         if (stored.contains("home", NbtElement.BYTE_ARRAY_TYPE)) data.home = new Anchor(decode(player.getServer(),stored.getByteArray("home")), stored.getFloat("angle"), stored.getBoolean("forced"));
+        data.travel = new LogicalTravel.State(stored.contains("nether_entry", NbtElement.BYTE_ARRAY_TYPE)
+                ? decode(player.getServer(), stored.getByteArray("nether_entry")) : null,
+                stored.containsUuid("completed_journey") ? stored.getUuid("completed_journey") : null);
         PLAYERS.put(player.getUuid(), data);
     }
 

@@ -76,6 +76,19 @@ public final class TeleportService {
     }
 
     public static CompletableFuture<Result> teleport(ServerPlayerEntity player, GameplayPosition target) {
+        return teleportJourney(player, target, LogicalTravel.capture(player, target));
+    }
+
+    /** Portal preparation captured this source before its asynchronous native exit search. */
+    static CompletableFuture<Result> teleport(ServerPlayerEntity player, GameplayPosition target, GameplayPosition source,
+                                               GameplayPosition priorEntry, float yaw, float pitch) {
+        return teleportJourney(player, target, new LogicalTravel.Journey(UUID.randomUUID(), source, target, yaw, pitch, priorEntry));
+    }
+
+    private static CompletableFuture<Result> teleportJourney(ServerPlayerEntity player, GameplayPosition target, LogicalTravel.Journey journey) {
+        return teleportJourney(player, target, journey, false);
+    }
+    private static CompletableFuture<Result> teleportJourney(ServerPlayerEntity player, GameplayPosition target, LogicalTravel.Journey journey, boolean replay) {
         MinecraftServer server = player.getServer();
         RebaseEngine engine = RebaseEngine.of(server);
         ServerWorld world = server.getWorld(RegistryKey.of(RegistryKeys.WORLD,new Identifier(target.space().value())));
@@ -94,9 +107,9 @@ public final class TeleportService {
                     && Math.abs(local.z()) < dev.kyoki.unbound.spatial.FrameConstants.REBASE_THRESHOLD_BLOCKS
                     && Math.abs(local.y()) < verticalThreshold(world)
                     && local.y() >= world.getBottomY()+4 && local.y() < world.getTopY()-4) {
-                try { writePending(server,player.getUuid(),target); }
+                try { writePending(server,player.getUuid(),journey); }
                 catch (IOException e) { return refused("Could not save the travel recovery record: " + e.getMessage()); }
-                return CompletableFuture.completedFuture(arrive(player,world,local));
+                return CompletableFuture.completedFuture(arrive(player,world,local,journey,replay));
             }
         } catch (IllegalArgumentException outside) { /* A remote address needs the journal transaction below. */ }
         if (world.getPlayers().stream().anyMatch(p -> p != player) || !world.getForcedChunks().isEmpty())
@@ -106,7 +119,7 @@ public final class TeleportService {
         ServerWorld source = player.getServerWorld();
         Vec3d before = player.getPos();
         GameplayPosition sourceLogical = RebaseEngine.isUnbound(source.getRegistryKey()) ? position(player) : null;
-        try { writePending(server,player.getUuid(),target); }
+        try { writePending(server,player.getUuid(),journey); }
         catch (IOException e) { return refused("Could not save the travel recovery record: " + e.getMessage()); }
         TRAVELLING.add(player.getUuid());
         player.closeHandledScreen();
@@ -117,7 +130,7 @@ public final class TeleportService {
             TRAVELLING.remove(player.getUuid());
             if (error == null && result.ok()) {
                 if (server.getPlayerManager().getPlayer(player.getUuid()) == player) {
-                    done.complete(arrive(player,world,at));
+                    done.complete(arrive(player,world,at,journey,replay));
                 } else {
                     done.complete(new Result(true,"The window is ready; durable travel recovery will place the player on their next login."));
                 }
@@ -134,7 +147,7 @@ public final class TeleportService {
                             var currentSource = engine.frameOf(source).state();
                             rollback = currentSource.project(sourceLogical);
                         }
-                        Result restored = arrive(player,source,rollback);
+                        Result restored = arrive(player,source,rollback,null,false);
                         done.complete(new Result(false,message + (restored.ok() ? "; returned to the exact source." : "; " + restored.message())));
                     } catch (RuntimeException unavailable) {
                         done.complete(new Result(false,message + "; source frame is unavailable; durable travel recovery remains pending."));
@@ -145,26 +158,31 @@ public final class TeleportService {
         return done;
     }
 
-    private static void place(ServerPlayerEntity player,ServerWorld world,PhysicalPosition at) {
-        player.teleport(world,at.x(),at.y(),at.z(),player.getYaw(),player.getPitch());
+    private static void place(ServerPlayerEntity player,ServerWorld world,PhysicalPosition at,LogicalTravel.Journey journey) {
+        float yaw = journey != null && journey.yaw() != null ? journey.yaw() : player.getYaw();
+        float pitch = journey != null && journey.pitch() != null ? journey.pitch() : player.getPitch();
+        LogicalTravel.placement(() -> player.teleport(world,at.x(),at.y(),at.z(),yaw,pitch));
         player.setVelocity(Vec3d.ZERO); player.fallDistance = 0;
     }
-    private static Result arrive(ServerPlayerEntity player,ServerWorld world,PhysicalPosition at) {
+    private static Result arrive(ServerPlayerEntity player,ServerWorld world,PhysicalPosition at,LogicalTravel.Journey journey,boolean replay) {
+        var before = GameplayAnchors.travel(player); boolean saved = false;
         try {
-            place(player,world,at);
+            place(player,world,at,journey);
             FaultInjector.boundary("travel-placed");
-            persistPlayer(player);
+            LogicalTravel.apply(player, journey, replay);
+            persistPlayer(player); saved = true;
             FaultInjector.boundary("travel-player-saved");
             clearPending(player.getServer(),player.getUuid());
             return new Result(true,"arrived");
         } catch (IOException | RuntimeException failure) {
+            if (!saved) GameplayAnchors.travel(player, before);
             Unbound.LOGGER.error("UNBOUND: player placement/save did not complete; travel recovery remains pending for {}",player.getUuid(),failure);
             return new Result(false,"Travel recovery remains pending: " + failure);
         }
     }
 
-    private static void writePending(MinecraftServer server,UUID player,GameplayPosition target) throws IOException {
-        try{AtomicFiles.write(pendingFile(server,player),new Gson().toJson(GameplayAddresses.encode(server,target)));}
+    private static void writePending(MinecraftServer server,UUID player,LogicalTravel.Journey journey) throws IOException {
+        try{AtomicFiles.write(pendingFile(server,player),new Gson().toJson(LogicalTravel.pending(server,journey)));}
         catch(RuntimeException failure){throw new IOException("Could not persist exact travel coordinates",failure);}
     }
 
@@ -225,8 +243,8 @@ public final class TeleportService {
         Path file = pendingFile(player.getServer(),player.getUuid());
         if (!Files.exists(file)) return false;
         try {
-            GameplayPosition target = GameplayAddresses.decode(player.getServer(),new Gson().fromJson(AtomicFiles.read(file),JsonObject.class));
-            teleport(player,target).thenAccept(result -> {
+            var journey = LogicalTravel.pending(player.getServer(),new Gson().fromJson(AtomicFiles.read(file),JsonObject.class));
+            teleportJourney(player,journey.target(),journey,true).thenAccept(result -> {
                 if (!result.ok()) Unbound.LOGGER.error("UNBOUND: travel recovery for {} deferred: {}",player.getName().getString(),result.message());
             });
             return true;

@@ -34,6 +34,12 @@ final class VanillaParityBenchmark {
         int samples = Integer.getInteger("unbound.perf.samples", 200);
         int warmups = Integer.getInteger("unbound.perf.warmups", 16);
         context.assertTrue(samples > 0 && warmups >= 0, "benchmark sample counts are explicit and valid");
+        String selectedProfile = System.getProperty("unbound.perf.profile", "");
+        String selectedMode = System.getProperty("unbound.perf.modeFilter", "");
+        int selectedView = Integer.getInteger("unbound.perf.view", 0);
+        context.assertTrue(selectedProfile.isEmpty() || List.of(PROFILES).contains(selectedProfile), "diagnostic profile must exist");
+        context.assertTrue(selectedMode.isEmpty() || List.of(reload ? new String[]{"reload"} : new String[]{"cold", "contiguous"}).contains(selectedMode), "diagnostic mode must exist in this lifetime");
+        context.assertTrue(selectedView == 0 || selectedView == 8 || selectedView == 12, "diagnostic settings must exist");
         var server = context.getWorld().getServer();
         JsonObject result = new JsonObject();
         JsonArray groups = new JsonArray();
@@ -48,6 +54,9 @@ final class VanillaParityBenchmark {
         result.addProperty("processors", Runtime.getRuntime().availableProcessors());
         result.addProperty("jvm_arguments", ManagementFactory.getRuntimeMXBean().getInputArguments().toString());
         result.addProperty("samples", samples); result.addProperty("warmup_pairs", warmups);
+        result.addProperty("diagnostic_profile", selectedProfile);
+        result.addProperty("diagnostic_mode", selectedMode);
+        result.addProperty("diagnostic_view", selectedView);
         result.addProperty("pipeline", "FULL target chunk including all native dependency work");
         result.addProperty("server_workload", "200 matched target chunks per mode; native dependencies stay inside each timer; actual client watched-halo/render work is measured separately");
         result.addProperty("reload_fixture", "identical nonzero inhabited time forces both sides to retain saved FULL simulation state");
@@ -63,10 +72,13 @@ final class VanillaParityBenchmark {
         }));
         for (int setting = 0; setting < SETTINGS.length; setting++) {
             int view = SETTINGS[setting][0], simulation = SETTINGS[setting][1], settingIndex = setting;
+            if (selectedView != 0 && selectedView != view) continue;
             for (String profile : PROFILES) {
+                if (!selectedProfile.isEmpty() && !selectedProfile.equals(profile)) continue;
                 ServerWorld unbound = world(context, "unbound", "perf_" + profile);
                 ServerWorld vanilla = world(context, "unbound_vanilla_perf", profile);
                 for (String mode : reload ? new String[]{"reload"} : new String[]{"cold", "contiguous"}) {
+                    if (!selectedMode.isEmpty() && !selectedMode.equals(mode)) continue;
                     JsonObject group = new JsonObject();
                     JsonArray pairs = new JsonArray(), warmPairs = new JsonArray();
                     int[] completed = {0};

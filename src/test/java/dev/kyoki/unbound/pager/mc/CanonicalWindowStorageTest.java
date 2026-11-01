@@ -30,6 +30,49 @@ class CanonicalWindowStorageTest {
     @TempDir Path directory;
     @BeforeAll static void gameVersion() { SharedConstants.createGameVersion(); Bootstrap.initialize(); }
 
+    @Test void headerCopiesRetainedMetadataIndependentlyWithoutCopyingDiscardedSectionContainersOrReceipts() throws Exception {
+        Path dimension = fresh("retained-header"); var frame = FrameState.zero(SPACE); var pos = new ChunkPos(2, -3);
+        var root = terrain(pos, "minecraft:stone", 100);
+        var custom = new NbtCompound(); custom.putByteArray("bytes", new byte[]{3, 7});
+        var nested = new NbtList(); var item = new NbtCompound(); item.putLongArray("values", new long[]{11, 13}); nested.add(item);
+        custom.put("nested", nested); root.put("custom_header", custom);
+        root.putString(CanonicalTickMetadata.STORAGE_FRAME, frame.toJson(dimension));
+        dev.kyoki.unbound.frame.StorageTranslation.stamp(root, pos.x, pos.z);
+        root.putLong(SimulationCatchUp.TIME_TAG, 100); root.putInt(SimulationCatchUp.SPEED_TAG, 3);
+        root.put(dev.kyoki.unbound.simulation.CanonicalPageSimulation.PAGES_TAG, new NbtList());
+        root.put("unbound_heightmap_cache", new NbtCompound()); root.put("Sections", new NbtCompound()); root.put("Entities", new NbtList());
+        var stamped = CanonicalIngressStamp.capture(root, frame);
+        var ingressCopy = stamped.copy();
+        assertEquals(frame, CanonicalIngressStamp.source(frame.movedPages(1), ingressCopy), "native ingress copying must retain the exact immutable receipt");
+        assertNotSame(stamped.getCompound("custom_header"), ingressCopy.getCompound("custom_header"));
+        NbtList sections = new NbtList() {
+            @Override public NbtList copy() { throw new AssertionError("A discarded native container must not be copied into the column header"); }
+        };
+        for (NbtElement section : stamped.getList("sections", NbtElement.COMPOUND_TYPE)) sections.add(section);
+        stamped.put("sections", sections);
+        try (var storage = open(dimension, "region")) {
+            var field = UnboundStorage.class.getDeclaredField("sections"); field.setAccessible(true);
+            var owner = (CanonicalWindowStorage)field.get(storage);
+            var split = CanonicalWindowStorage.class.getDeclaredMethod("split", FrameState.class, ChunkPos.class, NbtCompound.class);
+            split.setAccessible(true); Object parts = split.invoke(owner, frame, pos, stamped);
+            var headerAccessor = parts.getClass().getDeclaredMethod("header"); headerAccessor.setAccessible(true);
+            var header = (NbtCompound)headerAccessor.invoke(parts);
+            assertEquals(NbtCompound.class, header.getClass(), "ingress receipts must end at actor admission rather than propagate to every page header");
+            for (String excluded : new String[]{"sections", "block_entities", "entities", "block_ticks", "fluid_ticks", "PostProcessing",
+                    "Heightmaps", "CarvingMasks", "structures", "Sections", "Entities", "unbound_heightmap_cache",
+                    CanonicalTickMetadata.STORAGE_FRAME, dev.kyoki.unbound.frame.StorageTranslation.STAMP,
+                    dev.kyoki.unbound.simulation.CanonicalPageSimulation.PAGES_TAG, SimulationCatchUp.TIME_TAG, SimulationCatchUp.SPEED_TAG})
+                assertFalse(header.contains(excluded), "not a retained common field: " + excluded);
+            assertEquals("minecraft:full", header.getString("Status")); assertEquals(100, header.getLong("LastUpdate"));
+            stamped.getCompound("custom_header").getByteArray("bytes")[0] = 99;
+            stamped.getCompound("custom_header").getList("nested", NbtElement.COMPOUND_TYPE).getCompound(0).getLongArray("values")[0] = 99;
+            assertArrayEquals(new byte[]{3, 7}, header.getCompound("custom_header").getByteArray("bytes"));
+            assertArrayEquals(new long[]{11, 13}, header.getCompound("custom_header").getList("nested", NbtElement.COMPOUND_TYPE).getCompound(0).getLongArray("values"));
+            assertFalse(stamped.getCompound(CanonicalSkyBoundary.TAG).contains(CanonicalSkyBoundary.OWNER), "binding copied boundary metadata must not mutate the captured input");
+            assertTrue(header.getCompound(CanonicalSkyBoundary.TAG).contains(CanonicalSkyBoundary.OWNER));
+        }
+    }
+
     @Test void overlappingWindowsRetainOneEditedOwnerAndNeverLoadUnknownTerrainAsAir() throws Exception {
         Path dimension = fresh("overlap");
         FrameState before = FrameState.zero(SPACE), after = before.movedPages(1);

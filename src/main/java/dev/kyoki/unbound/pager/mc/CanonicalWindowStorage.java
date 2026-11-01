@@ -375,14 +375,18 @@ final class CanonicalWindowStorage implements AutoCloseable {
     }
 
     private Parts split(FrameState frame, ChunkPos pos, NbtCompound nbt) throws IOException {
-        NbtCompound header = nbt.copy();
+        // The actor already owns an immutable input snapshot. Copy only the independent
+        // retained header, not the large native section/tick containers discarded here.
+        // Ingress receipts belong to actor admission, never to durable per-page metadata.
+        NbtCompound header = new NbtCompound();
+        for (String name : nbt.getKeys()) {
+            if (CONTAINERS.contains(name) || name.equals("Sections") || name.equals("Entities")
+                    || name.equals(CanonicalTickMetadata.STORAGE_FRAME) || name.equals(StorageTranslation.STAMP)
+                    || name.equals(CanonicalPageSimulation.PAGES_TAG) || name.equals(HEIGHTMAP_CACHE)
+                    || name.equals(SimulationCatchUp.TIME_TAG) || name.equals(SimulationCatchUp.SPEED_TAG)) continue;
+            header.put(name, nbt.get(name).copy());
+        }
         if (!header.contains("DataVersion", NbtElement.NUMBER_TYPE)) header.putInt("DataVersion", SharedConstants.getGameVersion().getSaveVersion().getId());
-        header.remove(CanonicalTickMetadata.STORAGE_FRAME); header.remove(StorageTranslation.STAMP);
-        header.remove(CanonicalPageSimulation.PAGES_TAG);
-        header.remove(HEIGHTMAP_CACHE);
-        header.remove(SimulationCatchUp.TIME_TAG); header.remove(SimulationCatchUp.SPEED_TAG);
-        for (String key : CONTAINERS) header.remove(key);
-        header.remove("Sections"); header.remove("Entities");
         if (kind == StorageTranslation.Kind.REGION && header.contains(CanonicalSkyBoundary.TAG, NbtElement.COMPOUND_TYPE)) {
             requireBoundary(header);
             var owner = key(frame, pos, window.topSection());

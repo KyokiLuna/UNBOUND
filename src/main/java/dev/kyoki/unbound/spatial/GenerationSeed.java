@@ -61,7 +61,7 @@ final class GenerationSeed {
     }
 
     private static void update(MessageDigest hash, byte[] value) {
-        hash.update(ByteBuffer.allocate(Integer.BYTES).putInt(value.length).array());
+        updateInt(hash, value.length);
         hash.update(value);
     }
 

@@ -28,6 +28,99 @@ import net.minecraft.world.gen.noise.NoiseRouter;
 import org.junit.jupiter.api.Test;
 
 class GenerationQuartCacheTest {
+    @Test void installedNativeInterpolationMatchesOriginalCallbackPathAndCountersExactly() throws Exception {
+        for (String profile : new String[]{"overworld", "amplified", "nether", "end"}) {
+            var generator = generator(profile);
+            var context = generator.context(FrameState.zero(new SpaceId(generator.logicalDimension().toString())));
+            var noise = generator.noise(context); var settings = generator.settings().value();
+            // No captured constructor authority: this control retains original List.forEach callbacks.
+            var control = sampler(noise, settings, -16, 16);
+            var actual = context.call(() -> sampler(noise, settings, -16, 16));
+            assertFalse(((AquiferNeighborhood.Source)control).unbound$nativeAquiferOwner());
+            assertTrue(((AquiferNeighborhood.Source)actual).unbound$nativeAquiferOwner());
+            var expectedCallbacks = interpolationCallbacks(control); var observedCallbacks = interpolationCallbacks(actual);
+            assertFalse(observedCallbacks.isEmpty()); assertEquals(expectedCallbacks.size(), observedCallbacks.size());
+            for (var callback : observedCallbacks) assertInstanceOf(NativeInterpolation.Interpolator.class, callback);
+            int height = settings.generationShapeConfig().verticalCellBlockCount();
+            int cells = settings.generationShapeConfig().height() / height;
+            int bottom = settings.generationShapeConfig().minimumY();
+            context.run(() -> {
+                control.sampleStartDensity(); actual.sampleStartDensity();
+                try {
+                    control.sampleEndDensity(0); actual.sampleEndDensity(0);
+                    for (int cell : new int[]{0, cells / 2, cells - 1}) {
+                        control.onSampledCellCorners(cell, 0); actual.onSampledCellCorners(cell, 0);
+                        for (double dy : new double[]{-0.0, 0.0, .25, .75, 1.0}) {
+                            control.interpolateY(bottom + cell * height + 1, dy);
+                            actual.interpolateY(bottom + cell * height + 1, dy);
+                            for (double dx : new double[]{-0.0, 0.0, .25, .75, 1.0}) {
+                                control.interpolateX(-13, dx); actual.interpolateX(-13, dx);
+                                for (double dz : new double[]{-0.0, 0.0, .25, .75, 1.0}) {
+                                    control.interpolateZ(18, dz); actual.interpolateZ(18, dz);
+                                    assertEquals(control.blockX(), actual.blockX());
+                                    assertEquals(control.blockY(), actual.blockY());
+                                    assertEquals(control.blockZ(), actual.blockZ());
+                                    assertEquals(interpolationIndex(control), interpolationIndex(actual));
+                                    for (int index = 0; index < expectedCallbacks.size(); index++)
+                                        assertBits(expectedCallbacks.get(index).sample(control), observedCallbacks.get(index).sample(actual));
+                                }
+                            }
+                        }
+                    }
+                } finally { control.stopInterpolation(); actual.stopInterpolation(); }
+            });
+        }
+    }
+
+    @Test void unknownInterpolationListsKeepTheirCallbacksPrefixStateAndNativeFailFast() throws Exception {
+        var sampling = new WorldgenSampling(817); var generator = sampling.logical;
+        var context = generator.context(FrameState.zero(WorldgenSampling.SPACE));
+        var noise = generator.noise(context); var settings = generator.settings().value();
+        var actual = context.call(() -> sampler(noise, settings, -16, 16));
+        assertTrue(((AquiferNeighborhood.Source)actual).unbound$nativeAquiferOwner());
+        actual.sampleStartDensity();
+        try {
+            var callbacks = interpolationCallbacks(actual);
+            var field = ChunkNoiseSampler.class.getDeclaredField("interpolators"); field.setAccessible(true);
+            var failure = new IllegalStateException("custom interpolation traversal");
+            var calls = new AtomicInteger();
+            field.set(actual, new java.util.AbstractList<ChunkNoiseSampler.DensityInterpolator>() {
+                @Override public int size() { throw new AssertionError("unknown size callback"); }
+                @Override public ChunkNoiseSampler.DensityInterpolator get(int index) { throw new AssertionError("unknown indexed callback"); }
+                @Override public void forEach(java.util.function.Consumer<? super ChunkNoiseSampler.DensityInterpolator> action) {
+                    calls.incrementAndGet(); throw failure;
+                }
+            });
+            assertSame(failure, assertThrows(IllegalStateException.class, () -> actual.interpolateX(-11, .25)));
+            assertEquals(-11, actual.blockX());
+            assertSame(failure, assertThrows(IllegalStateException.class, () -> actual.interpolateY(63, .5)));
+            assertEquals(63, actual.blockY());
+            long previous = interpolationIndex(actual);
+            assertSame(failure, assertThrows(IllegalStateException.class, () -> actual.interpolateZ(19, .75)));
+            assertEquals(19, actual.blockZ()); assertEquals(previous + 1, interpolationIndex(actual));
+            assertEquals(3, calls.get());
+            field.set(actual, new java.util.ArrayList<ChunkNoiseSampler.DensityInterpolator>(callbacks) {
+                @Override public void forEach(java.util.function.Consumer<? super ChunkNoiseSampler.DensityInterpolator> action) {
+                    super.forEach(callback -> { action.accept(callback); add(null); });
+                }
+            });
+            assertThrows(java.util.ConcurrentModificationException.class, () -> actual.interpolateZ(20, .125));
+        } finally { actual.stopInterpolation(); }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<ChunkNoiseSampler.DensityInterpolator> interpolationCallbacks(ChunkNoiseSampler sampler) throws Exception {
+        var field = ChunkNoiseSampler.class.getDeclaredField("interpolators"); field.setAccessible(true);
+        return (List<ChunkNoiseSampler.DensityInterpolator>)field.get(sampler);
+    }
+
+    private static long interpolationIndex(ChunkNoiseSampler sampler) {
+        try {
+            var field = ChunkNoiseSampler.class.getDeclaredField("sampleUniqueIndex"); field.setAccessible(true);
+            return field.getLong(sampler);
+        } catch (ReflectiveOperationException failure) { throw new AssertionError(failure); }
+    }
+
     @Test void actualNativeClimateKeepsOldBitsAtQuartArbitraryNegativeBorderAndSymbolicPagePoints() throws Exception {
         var huge = ExactInteger.parse("2^(10^100)");
         for (String profile : new String[]{"overworld", "amplified", "nether", "end"}) {

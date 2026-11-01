@@ -75,7 +75,9 @@
     "RuntimeBiomeTemperatureMixin",
     "ServerWeatherTemperatureMixin",
     "WorldRainTemperatureMixin",
-    "RuntimeSlimeSpawnMixin"
+    "RuntimeSlimeSpawnMixin",
+    "NativeInterpolationMixin",
+    "NativeDensityInterpolatorAccess"
   ],
   "client": [
     "FluidInteriorColorMixin"

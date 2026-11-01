@@ -6,7 +6,7 @@ import java.util.Arrays;
 import java.util.Objects;
 import net.minecraft.world.gen.densityfunction.DensityFunction;
 
-/** Exact native offset samples hidden inside opaque chart leaves; never changes their density graph. */
+/** Exact native noise samples hidden inside opaque chart leaves; never changes their density graph. */
 public final class RawOffsetSamples {
     private static final int BYTE_BUDGET = 32 << 10;
     private static final ThreadLocal<WorkerCache> WORKER = new ThreadLocal<>();
@@ -15,7 +15,7 @@ public final class RawOffsetSamples {
 
     static double blend(GenerationContext context, int x, int y, int z, GenerationAtlas.Noise3D sampler) {
         WorkerCache cache = WORKER.get();
-        if (cache == null) { cache = new WorkerCache(BYTE_BUDGET, DensityFunction.Noise::sample); WORKER.set(cache); }
+        if (cache == null) { cache = new WorkerCache(BYTE_BUDGET, RawOffsetSamples::uncached); WORKER.set(cache); }
         var previous = cache.enter(context);
         try { return GenerationContext.raw(() -> context.address().blend(x, y, z, sampler)); }
         finally { cache.leave(previous); }
@@ -23,9 +23,17 @@ public final class RawOffsetSamples {
 
     /** DensityFunctionTypes.Offset.sample: native scale, noise invocation, then native amplitude. */
     public static double offset(DensityFunction.Noise noise, double x, double y, double z) {
-        double sx = x * 0.25, sy = y * 0.25, sz = z * 0.25;
+        return noise.sample(x * 0.25, y * 0.25, z * 0.25) * 4.0;
+    }
+
+    /** One lookup after the native node has applied all shifts, scales and rarity adjustments. */
+    public static double sample(DensityFunction.Noise noise, double x, double y, double z) {
         WorkerCache cache = WORKER.get();
-        return (cache == null ? noise.sample(sx, sy, sz) : cache.sample(noise, sx, sy, sz)) * 4.0;
+        return cache == null ? uncached(noise, x, y, z) : cache.sample(noise, x, y, z);
+    }
+
+    private static double uncached(DensityFunction.Noise noise, double x, double y, double z) {
+        return noise.noise() == null ? 0.0 : noise.noise().sample(x, y, z);
     }
 
     @FunctionalInterface interface NativeSample {

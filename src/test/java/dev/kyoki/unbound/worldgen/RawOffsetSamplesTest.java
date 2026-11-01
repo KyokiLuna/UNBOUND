@@ -27,7 +27,7 @@ class RawOffsetSamplesTest {
         });
         var calls = new AtomicInteger();
         var cache = new RawOffsetSamples.WorkerCache(32 << 10, (noise, x, y, z) -> {
-            calls.incrementAndGet(); return noise.sample(x, y, z);
+            calls.incrementAndGet(); return uncached(noise, x, y, z);
         });
         var worker = worker(); var previous = worker.get(); worker.set(cache);
         try {
@@ -62,6 +62,63 @@ class RawOffsetSamplesTest {
             int outside = calls.get();
             for (var offset : offsets) { offset.sample(new DensityFunction.UnblendedNoisePos(3, -7, 11)); offset.sample(new DensityFunction.UnblendedNoisePos(3, -7, 11)); }
             assertEquals(outside + 6, calls.get(), "outside an explicit leaf scope every call retains native evaluation");
+        } finally { worker.set(previous); }
+        assertNull(GenerationContext.current());
+    }
+
+    @Test void installedNativeNoiseHookReusesScaledClimateAndCaveSamplesInsideOpaqueLeaves() throws Exception {
+        var sampling = new WorldgenSampling(71);
+        var temperature = sampling.lookup.getWrapperOrThrow(RegistryKeys.NOISE_PARAMETERS).getOrThrow(NoiseParametersKeys.TEMPERATURE);
+        var source = new DensityFunction.Noise(temperature, sampling.vanillaNoise.getOrCreateSampler(NoiseParametersKeys.TEMPERATURE));
+        var nodes = new DensityFunction[]{
+                DensityFunctionTypes.shiftedNoise(DensityFunctionTypes.constant(.125), DensityFunctionTypes.constant(-.75), .25, temperature),
+                DensityFunctionTypes.noise(temperature, .75, .5)};
+        for (int i = 0; i < nodes.length; i++) nodes[i] = nodes[i].apply(new DensityFunction.DensityFunctionVisitor() {
+            @Override public DensityFunction apply(DensityFunction function) { return function; }
+            @Override public DensityFunction.Noise apply(DensityFunction.Noise ignored) { return source; }
+        });
+        var calls = new AtomicInteger();
+        var cache = new RawOffsetSamples.WorkerCache(32 << 10, (noise, x, y, z) -> {
+            calls.incrementAndGet(); return uncached(noise, x, y, z);
+        });
+        var worker = worker(); var previous = worker.get(); worker.set(cache);
+        try {
+            var huge = ExactInteger.parse("2^(10^100)");
+            var symbolic = new FrameState(new SimulationOrigin(WorldgenSampling.SPACE, huge.negate(), huge), ExactInteger.ZERO).movedPages(3);
+            for (var frame : new FrameState[]{FrameState.zero(WorldgenSampling.SPACE), symbolic}) {
+                var context = sampling.logical.context(frame);
+                for (int[] point : new int[][]{{-2049,-37,-2049},{-2048,0,0},{-1,-1,0},{0,17,0},{17,70,-31},{2048,-37,2048}}) {
+                    for (int kind = 0; kind < nodes.length; kind++) {
+                        final int type = kind; DensityFunction node = nodes[kind];
+                        double expected = 0;
+                        for (var chart : context.address().samples(point[0], point[2]))
+                            expected += chart.weight() * scaledReference(source, type, chart.noiseX(), point[1], chart.noiseZ());
+                        double actual = context.call(() -> RawOffsetSamples.blend(context, point[0], point[1], point[2], (x, y, z) -> {
+                            assertNull(GenerationContext.current());
+                            var pos = new DensityFunction.UnblendedNoisePos(x, y, z);
+                            double first = node.sample(pos); int afterFirst = calls.get();
+                            assertBits(scaledReference(source, type, x, y, z), first);
+                            assertBits(first, node.sample(pos));
+                            assertEquals(afterFirst, calls.get(), "all native density noises must reuse exact raw inputs");
+                            if (type == 0) {
+                                assertBits(first, node.sample(new DensityFunction.UnblendedNoisePos(x, y + 19, z)));
+                                assertEquals(afterFirst, calls.get(), "native zero-Y scaling must share the same climate sample across heights");
+                            }
+                            return first;
+                        }));
+                        assertBits(expected, actual);
+                    }
+                }
+            }
+            assertTrue(calls.get() > 0, "non-offset nodes must actually enter the installed native hook");
+            int outside = calls.get();
+            for (var node : nodes) {
+                var pos = new DensityFunction.UnblendedNoisePos(3, -7, 11);
+                double first = node.sample(pos); assertBits(first, node.sample(pos));
+            }
+            assertEquals(outside + 4, calls.get(), "outside a raw leaf native noise is evaluated each time");
+            assertEquals(0.0, new DensityFunction.Noise(temperature).sample(1, 2, 3));
+            assertEquals(outside + 4, calls.get(), "uninitialized native noise retains its zero fallback");
         } finally { worker.set(previous); }
         assertNull(GenerationContext.current());
     }
@@ -139,6 +196,15 @@ class RawOffsetSamplesTest {
             case 2 -> noise.sample(x * .25, y * .25, z * .25) * 4.0;
             default -> throw new AssertionError(type);
         };
+    }
+
+    private static double scaledReference(DensityFunction.Noise noise, int type, int x, int y, int z) {
+        return type == 0 ? uncached(noise, x * .25 + .125, y * 0.0, z * .25 - .75)
+                : uncached(noise, x * .75, y * .5, z * .75);
+    }
+
+    private static double uncached(DensityFunction.Noise noise, double x, double y, double z) {
+        return noise.noise() == null ? 0.0 : noise.noise().sample(x, y, z);
     }
 
     private static void assertBits(double expected, double actual) { assertEquals(Double.doubleToRawLongBits(expected), Double.doubleToRawLongBits(actual)); }

@@ -23,9 +23,9 @@ Stop after Phase 6 machine checks with a fresh rendered paused client; leave its
 
 - **P5.8 FAIL/INCOMPLETE:** actual vanilla latency/throughput parity, all four profiles,
   cold/contiguous/reload/request-to-visible, 200 alternating samples at 8/5 and 12/12.
-- Latest matched diagnostic: `build/gates/phase5/visible-focused-rdhqmucr/` at432bbd9.
+- Latest matched diagnostic: `build/gates/phase5/visible-focused-ezluo4gf/` at951bba9.
   Five paired requests complete; clients retired; source/user drift empty;313columns/two GPU frames.
-  Cold logical52.641158446s/native23.583915666s; adjacent medians1.679935251/0.925103460s.
+  Cold logical58.347483652s/native23.932518067s; adjacent medians1.906328149/0.953791149s.
   Three measured samples are diagnostic only; actual vanilla parity remains FAIL/INCOMPLETE.
 - BIOMES spill fixed replay: cold845 evaluations/845addresses/max1; all adjacent requests unique.
   `phase6/biomes-eviction-native-{red,green}/`: reproduced9replays, then zero/one necessary NOISE.
@@ -56,7 +56,7 @@ Stop after Phase 6 machine checks with a fresh rendered paused client; leave its
   `aquifer-seed-native/`, drift empty. Native interpolation23units/all source sets/JAR pass in
   `native-interpolation-focused/`. Lazy population native2actual PASS in
   `population-lazy-native/`; FULL/interpolation8actual PASS in `population-lazy-full-native/`,
-  source/runtime drift empty. Fresh paired timing next; no elapsed gain inferred.
+  source/runtime drift empty. Fresh paired timing still red; no isolated elapsed gain established.
 - Post-cap audit:132production mixins registered/required, no active count checker or new P5 omission.
 - No unchanged expensive reruns. Diagnose one failure, repair, run focused checks, then benchmark.
   Run the complete Phase 5 gate after relevant changes settle and parity passes, before Phase 6.

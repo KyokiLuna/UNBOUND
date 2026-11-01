@@ -46,6 +46,7 @@ class GenerationChunkSnapshotTest {
         Registry.register(registry, BiomeKeys.OCEAN, lookup.getOrThrow(BiomeKeys.OCEAN).value());
         Registry.register(registry, BiomeKeys.SAVANNA, lookup.getOrThrow(BiomeKeys.SAVANNA).value());
         Registry.register(registry, BiomeKeys.WINDSWEPT_HILLS, lookup.getOrThrow(BiomeKeys.WINDSWEPT_HILLS).value());
+        Registry.register(registry, BiomeKeys.THE_VOID, lookup.getOrThrow(BiomeKeys.THE_VOID).value());
         return registry;
     }
 
@@ -208,6 +209,48 @@ class GenerationChunkSnapshotTest {
         }
         assertEquals(biomes.entryOf(BiomeKeys.DESERT), mutableBiomes(source).get(1, 1, 1));
         assertEquals(biomes.entryOf(BiomeKeys.PLAINS), mutableBiomes(snapshot.instantiate()).get(0, 2, 0));
+    }
+
+    @Test void carversPaletteProjectionMatchesBiomesAcrossTranslatedPartialWindowsWithoutImportingTerrain() {
+        var biomes = biomes(); var source = empty(biomes);
+        var values = biomes.streamEntries().filter(entry -> !entry.matchesKey(BiomeKeys.THE_VOID)).toList();
+        for (int i = 0; i < source.countVerticalSections(); i++) {
+            @SuppressWarnings("unchecked") var palette = (net.minecraft.world.chunk.PalettedContainer<net.minecraft.registry.entry.RegistryEntry<Biome>>)source.getSection(i).getBiomeContainer();
+            for (int x = 0; x < 4; x++) for (int y = 0; y < 4; y++) for (int z = 0; z < 4; z++)
+                palette.swapUnsafe(x, y, z, values.get((i + x + 2 * y + 3 * z) % values.size()));
+        }
+        source.setStatus(ChunkStatus.BIOMES);
+        var expectedBiomes = new GenerationRawSource.BiomeSnapshot(source);
+        source.setStatus(ChunkStatus.CARVERS);
+        source.setBlockState(new BlockPos(2, 70, 3), Blocks.DIAMOND_BLOCK.getDefaultState(), false);
+        var snapshot = GenerationChunkSnapshot.capture(source, biomes, new StructureContext(null, DynamicRegistryManager.EMPTY, null));
+        mutableBiomes(source).swapUnsafe(1, 1, 1, biomes.entryOf(BiomeKeys.THE_VOID));
+        for (int dy : new int[]{0, -256, 256}) for (int targetHeight : new int[]{128, 448}) {
+            var height = HeightLimitView.create(dy - 96, targetHeight);
+            var target = new ProtoChunk(source.getPos(), UpgradeData.NO_UPGRADE_DATA, height, biomes, null);
+            var expected = new ProtoChunk(source.getPos(), UpgradeData.NO_UPGRADE_DATA, height, biomes, null);
+            target.setStatus(ChunkStatus.STRUCTURE_REFERENCES);
+            var sentinel = new BlockPos(2, height.getBottomY() + 35, 3);
+            target.setBlockState(sentinel, Blocks.GOLD_BLOCK.getDefaultState(), false);
+            var blockPalettes = java.util.Arrays.stream(target.getSectionArray()).map(net.minecraft.world.chunk.ChunkSection::getBlockStateContainer).toList();
+            expectedBiomes.projectTo(expected, dy, biomes);
+            snapshot.projectBiomesTo(target, dy);
+            assertSame(ChunkStatus.STRUCTURE_REFERENCES, target.getStatus());
+            assertTrue(target.getBlockState(sentinel).isOf(Blocks.GOLD_BLOCK));
+            for (int i = 0; i < target.countVerticalSections(); i++) {
+                assertSame(blockPalettes.get(i), target.getSection(i).getBlockStateContainer(), "biome reuse preserves the recipient's actual block palette");
+                for (int x = 0; x < 4; x++) for (int y = 0; y < 4; y++) for (int z = 0; z < 4; z++)
+                    assertEquals(expected.getSection(i).getBiome(x, y, z), target.getSection(i).getBiome(x, y, z));
+            }
+            assertEquals(biomes.entryOf(BiomeKeys.THE_VOID), target.getSection(0).getBiome(0, 0, 0));
+            assertTrue(target.getBlockState(new BlockPos(2, dy + 70, 3)).isAir(), "cached terrain must never be imported with its biome palettes");
+            @SuppressWarnings("unchecked") var mutated = (net.minecraft.world.chunk.PalettedContainer<net.minecraft.registry.entry.RegistryEntry<Biome>>)target.getSection(2).getBiomeContainer();
+            mutated.swapUnsafe(1, 1, 1, biomes.entryOf(BiomeKeys.THE_VOID));
+            snapshot.projectBiomesTo(target, dy);
+            assertEquals(expected.getSection(2).getBiome(1, 1, 1), target.getSection(2).getBiome(1, 1, 1), "each projection owns deep mutable palettes");
+        }
+        assertEquals(values.get(0), snapshot.instantiate().getSection(0).getBiome(0, 0, 0));
+        assertThrows(IllegalArgumentException.class, () -> snapshot.projectBiomesTo(source, 1));
     }
 
     private static ProtoChunk empty(Registry<Biome> biomes) {

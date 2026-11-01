@@ -131,7 +131,9 @@ public final class GenerationRawSource {
             return;
         }
         scoped(() -> {
-            biomes(target.getPos().x, target.getPos().z).data.projectTo(target, Math.negateExact(actual.yOffset()), biomes);
+            var known = raw.get(target.getPos().toLong());
+            if (known != null) known.projectBiomesTo(target, Math.negateExact(actual.yOffset()));
+            else biomes(target.getPos().x, target.getPos().z).data.projectTo(target, Math.negateExact(actual.yOffset()), biomes);
             return null;
         });
     }

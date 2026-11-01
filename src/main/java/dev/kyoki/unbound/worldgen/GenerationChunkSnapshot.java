@@ -22,9 +22,12 @@ import net.minecraft.util.math.ChunkPos;
 import net.minecraft.world.HeightLimitView;
 import net.minecraft.world.Heightmap;
 import net.minecraft.world.biome.Biome;
+import net.minecraft.world.biome.BiomeKeys;
 import net.minecraft.world.chunk.ChunkSection;
 import net.minecraft.world.chunk.ChunkStatus;
 import net.minecraft.world.chunk.ProtoChunk;
+import net.minecraft.world.chunk.Chunk;
+import net.minecraft.world.chunk.PalettedContainer;
 import net.minecraft.world.chunk.ReadableContainer;
 import net.minecraft.world.chunk.UpgradeData;
 import net.minecraft.world.gen.GenerationStep;
@@ -106,6 +109,21 @@ public final class GenerationChunkSnapshot {
     }
 
     public ChunkPos pos() { return pos; }
+
+    /** Native terrain stages leave BIOMES unchanged; project only their owned immutable palettes. */
+    void projectBiomesTo(Chunk target, int dy) {
+        if (status != ChunkStatus.CARVERS) throw new IllegalArgumentException("Biome reuse requires a CARVERS source");
+        if (!pos.equals(target.getPos()) || (dy & 15) != 0)
+            throw new IllegalArgumentException("Biome projection requires the same aligned column");
+        var destination = target.getSectionArray();
+        for (int i = 0; i < destination.length; i++) {
+            int sourceY = Math.subtractExact(target.sectionIndexToCoord(i) * 16, dy);
+            var palette = sourceY >= height.getBottomY() && sourceY < height.getTopY()
+                    ? copyBiomes(sections[(sourceY - height.getBottomY()) / 16].getBiomeContainer())
+                    : new PalettedContainer<RegistryEntry<Biome>>(biomes.getIndexedEntries(), biomes.entryOf(BiomeKeys.THE_VOID), PalettedContainer.PaletteProvider.BIOME);
+            destination[i] = new ChunkSection(destination[i].getBlockStateContainer(), palette);
+        }
+    }
 
     /** Conservative retained payload, including native palettes and all privately owned persistent records. */
     long retainedBytes() {

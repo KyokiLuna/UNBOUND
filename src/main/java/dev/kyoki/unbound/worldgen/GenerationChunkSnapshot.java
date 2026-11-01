@@ -155,51 +155,50 @@ public final class GenerationChunkSnapshot {
     }
 
     /** Every caller gets independent sections, palettes, BEs, queues, masks, references and structure pieces. */
-    public ProtoChunk instantiate() { return instantiate(true, false); }
+    public ProtoChunk instantiate() { return instantiate(false); }
 
     /** Private feature metadata with section terrain copied only when that owner actually writes it. */
-    ProtoChunk featureView() { return instantiate(true, true); }
+    ProtoChunk featureView() { return instantiate(true); }
 
     /**
      * Confined to the native lighting pass, which reads section blocks and writes only
      * its shell's ChunkSkyLight cache (Chunk:449-450, ChunkSkyLight:38-77).
+     * BlockView queries retain private live and pending block entities; structures,
+     * population records and heightmaps are not inputs to native lighting.
      * Mutable feature and population recipients use their own instantiate()/featureView() shells.
      */
-    ProtoChunk lightingView() { return instantiate(false, false); }
+    ProtoChunk lightingView() {
+        var chunk = new ProtoChunk(pos, UpgradeData.NO_UPGRADE_DATA, sections,
+                new SimpleTickScheduler<>(), new SimpleTickScheduler<>(), height, biomes, null) {
+            @Override public BlockState setBlockState(BlockPos at, BlockState state, boolean moved) {
+                throw new UnsupportedOperationException("Immutable lighting geometry cannot receive terrain writes");
+            }
+        };
+        chunk.setStatus(status);
+        chunk.setInhabitedTime(inhabitedTime);
+        copyBlockEntitiesInto(chunk);
+        chunk.setNeedsSaving(needsSaving);
+        return chunk;
+    }
 
-    private ProtoChunk instantiate(boolean privateMutable, boolean featureCopyOnWrite) {
+    private ProtoChunk instantiate(boolean featureCopyOnWrite) {
         var blocks = SimpleTickScheduler.tick(blockTicks.copy(), id -> Registries.BLOCK.getOrEmpty(new Identifier(id)), pos);
         var fluids = SimpleTickScheduler.tick(fluidTicks.copy(), id -> Registries.FLUID.getOrEmpty(new Identifier(id)), pos);
         if (blocks.getTickCount() != blockTicks.size() || fluids.getTickCount() != fluidTicks.size())
             throw new IllegalStateException("A configured tick could not be cloned without loss");
         var copiedUpgrade = new UpgradeData(upgrade.copy(), height);
-        ChunkSection[] mutableSections = null;
-        if (privateMutable) {
-            if (featureCopyOnWrite) {
-                mutableSections = new ChunkSection[sections.length];
-                for (int i = 0; i < sections.length; i++) mutableSections[i] = new GenerationFeatureSection(sections[i], biomes);
-            } else mutableSections = copySections(sections);
-        }
-        ProtoChunk chunk = privateMutable
-                ? new ProtoChunk(pos, copiedUpgrade, mutableSections, blocks, fluids, height, biomes, null)
-                : new ProtoChunk(pos, copiedUpgrade, sections, blocks, fluids, height, biomes, null) {
-                    @Override public BlockState setBlockState(BlockPos at, BlockState state, boolean moved) {
-                        throw new UnsupportedOperationException("Immutable lighting geometry cannot receive terrain writes");
-                    }
-                };
+        ChunkSection[] mutableSections;
+        if (featureCopyOnWrite) {
+            mutableSections = new ChunkSection[sections.length];
+            for (int i = 0; i < sections.length; i++) mutableSections[i] = new GenerationFeatureSection(sections[i], biomes);
+        } else mutableSections = copySections(sections);
+        var chunk = new ProtoChunk(pos, copiedUpgrade, mutableSections, blocks, fluids, height, biomes, null);
         chunk.setStatus(status);
         chunk.setInhabitedTime(inhabitedTime);
         heightmaps.forEach((type, data) -> chunk.setHeightmap(type, data.clone()));
         masks.forEach((step, data) -> chunk.setCarvingMask(step, new CarvingMask(data.clone(), height.getBottomY())));
         copyStructuresInto(chunk);
-        for (BlockEntityState state : blockEntities) {
-            NbtCompound nbt = state.nbt().copy();
-            if (state.live()) {
-                BlockEntity entity = BlockEntity.createFromNbt(state.pos(), chunk.getBlockState(state.pos()), nbt);
-                if (entity == null) throw new IllegalStateException("A configured block entity could not be cloned at " + state.pos());
-                chunk.setBlockEntity(entity);
-            } else chunk.addPendingBlockEntityNbt(nbt);
-        }
+        copyBlockEntitiesInto(chunk);
         for (NbtCompound entity : entities) chunk.addEntity(entity.copy());
         for (int i = 0; i < postprocessing.length; i++) {
             if (postprocessing[i] == null) continue;
@@ -209,6 +208,17 @@ public final class GenerationChunkSnapshot {
         }
         chunk.setNeedsSaving(needsSaving);
         return chunk;
+    }
+
+    private void copyBlockEntitiesInto(ProtoChunk chunk) {
+        for (BlockEntityState state : blockEntities) {
+            NbtCompound nbt = state.nbt().copy();
+            if (state.live()) {
+                BlockEntity entity = BlockEntity.createFromNbt(state.pos(), chunk.getBlockState(state.pos()), nbt);
+                if (entity == null) throw new IllegalStateException("A configured block entity could not be cloned at " + state.pos());
+                chunk.setBlockEntity(entity);
+            } else chunk.addPendingBlockEntityNbt(nbt);
+        }
     }
 
     private void copyStructuresInto(ProtoChunk chunk) {

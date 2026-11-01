@@ -6,6 +6,7 @@ import com.mojang.serialization.Lifecycle;
 import java.util.List;
 import net.minecraft.block.Blocks;
 import net.minecraft.block.entity.ChestBlockEntity;
+import net.minecraft.fluid.Fluids;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 import net.minecraft.nbt.NbtCompound;
@@ -174,6 +175,74 @@ class GenerationChunkSnapshotTest {
         assertTrue(secondLight.getBlockState(new BlockPos(0, 73, 6)).isAir());
         assertEquals(biomes.entryOf(BiomeKeys.PLAINS), mutableBiomes(secondLight).get(1, 1, 1));
         assertTrue(snapshot.instantiate().getBlockState(pos).isOf(Blocks.STONE));
+    }
+
+    @Test void metadataHeavyLightingShellKeepsNativeGeometryQueriesWithoutCloningPopulationRecords() {
+        var biomes = biomes(); var height = HeightLimitView.create(-64, 384);
+        var upgrade = new NbtCompound(); var indices = new NbtCompound();
+        indices.putIntArray("0", new int[]{1, 2, 3}); upgrade.put("Indices", indices); upgrade.putInt("Sides", 1);
+        var source = new ProtoChunk(new ChunkPos(0, 0), new UpgradeData(upgrade, height), height, biomes, null);
+        source.setStatus(ChunkStatus.CARVERS);
+        for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++)
+            if ((x + z) % 3 != 0) source.setBlockState(new BlockPos(x, 95, z), Blocks.STONE.getDefaultState(), false);
+        var chestPos = new BlockPos(3, 70, 5); var pendingPos = chestPos.east();
+        source.setBlockState(chestPos, Blocks.CHEST.getDefaultState(), false);
+        var chest = new ChestBlockEntity(chestPos, Blocks.CHEST.getDefaultState());
+        chest.setStack(0, new ItemStack(Items.DIAMOND, 7)); source.setBlockEntity(chest);
+        var pending = new NbtCompound(); pending.putString("id", "DUMMY");
+        pending.putInt("x", pendingPos.getX()); pending.putInt("y", pendingPos.getY()); pending.putInt("z", pendingPos.getZ());
+        source.addPendingBlockEntityNbt(pending);
+        source.setBlockState(new BlockPos(5, 70, 5), Blocks.WATER.getDefaultState(), false);
+        source.setBlockState(new BlockPos(6, 70, 5), Blocks.GLOWSTONE.getDefaultState(), false);
+        source.setBlockState(new BlockPos(7, 70, 5), Blocks.OAK_SLAB.getDefaultState(), false);
+        var structure = WorldgenSampling.registries().getWrapperOrThrow(RegistryKeys.STRUCTURE).getOrThrow(StructureKeys.DESERT_PYRAMID).value();
+        source.setStructureStart(structure, new StructureStart(structure, source.getPos(), 2,
+                new StructurePiecesList(List.of(new DesertTempleGenerator(Random.create(1), 0, 0)))));
+        source.addStructureReference(structure, new ChunkPos(2, 3).toLong());
+        source.getOrCreateCarvingMask(GenerationStep.Carver.AIR).set(2, 70, 3);
+        for (int i = 0; i < 32; i++) {
+            var entity = new NbtCompound(); entity.putString("id", "minecraft:pig"); entity.putInt("fixture", i); source.addEntity(entity);
+            var at = new BlockPos(i % 16, 72 + i / 16, 6);
+            source.getBlockTickScheduler().scheduleTick(new OrderedTick<>(Blocks.STONE, at, 10 + i, i));
+            source.getFluidTickScheduler().scheduleTick(new OrderedTick<>(Fluids.WATER, at, 10 + i, i));
+            source.markBlockForPostProcessing(at);
+        }
+        source.setStatus(ChunkStatus.FEATURES);
+        var snapshot = GenerationChunkSnapshot.capture(source, biomes, new StructureContext(null, DynamicRegistryManager.EMPTY, null));
+        var light = snapshot.lightingView(); var full = snapshot.instantiate();
+        assertEquals(source.getPos(), light.getPos()); assertEquals(source.getStatus(), light.getStatus());
+        assertEquals(source.getBottomY(), light.getBottomY()); assertEquals(source.getHeight(), light.getHeight());
+        source.refreshSurfaceY(); light.refreshSurfaceY();
+        for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
+            assertEquals(source.getChunkSkyLight().get(x, z), light.getChunkSkyLight().get(x, z));
+            for (int y : new int[]{-65, -64, 69, 70, 71, 94, 95, 96, 319, 320}) {
+                var at = new BlockPos(x, y, z);
+                assertSame(source.getBlockState(at), light.getBlockState(at));
+                assertSame(source.getFluidState(at), light.getFluidState(at));
+                assertEquals(source.getBlockState(at).getOpacity(source, at), light.getBlockState(at).getOpacity(light, at));
+            }
+        }
+        var sourceEmitters = new java.util.HashMap<BlockPos, net.minecraft.block.BlockState>();
+        var lightEmitters = new java.util.HashMap<BlockPos, net.minecraft.block.BlockState>();
+        source.forEachLightSource((at, state) -> sourceEmitters.put(at.toImmutable(), state));
+        light.forEachLightSource((at, state) -> lightEmitters.put(at.toImmutable(), state));
+        assertFalse(sourceEmitters.isEmpty()); assertEquals(sourceEmitters, lightEmitters);
+        assertEquals(chest.createNbtWithIdentifyingData(), light.getBlockEntity(chestPos).createNbtWithIdentifyingData());
+        assertNotSame(chest, light.getBlockEntity(chestPos)); assertEquals(pending, light.getPackedBlockEntityNbt(pendingPos));
+        assertNotSame(pending, light.getPackedBlockEntityNbt(pendingPos));
+        assertTrue(light.getStructureStarts().isEmpty()); assertTrue(light.getStructureReferences().isEmpty());
+        assertTrue(light.getEntities().isEmpty()); assertTrue(light.getHeightmaps().isEmpty());
+        assertNull(light.getCarvingMask(GenerationStep.Carver.AIR));
+        assertEquals(0, light.getBlockTickScheduler().getTickCount()); assertEquals(0, light.getFluidTickScheduler().getTickCount());
+        assertTrue(java.util.Arrays.stream(light.getPostProcessingLists()).allMatch(java.util.Objects::isNull));
+        assertEquals(UpgradeData.NO_UPGRADE_DATA.toNbt(), light.getUpgradeData().toNbt());
+        assertTrue(full.getStructureStart(structure).hasChildren()); assertEquals(1, full.getStructureReferences(structure).size());
+        assertEquals(32, full.getEntities().size()); assertFalse(full.getHeightmaps().isEmpty());
+        assertTrue(full.getCarvingMask(GenerationStep.Carver.AIR).get(2, 70, 3));
+        assertEquals(32, full.getBlockTickScheduler().getTickCount()); assertEquals(32, full.getFluidTickScheduler().getTickCount());
+        assertEquals(32, full.getPostProcessingLists()[full.getSectionIndex(72)].size());
+        assertEquals(source.getUpgradeData().toNbt(), full.getUpgradeData().toNbt());
+        assertEquals(32, snapshot.instantiate().getEntities().size(), "lighting must leave the complete immutable snapshot intact");
     }
 
     @Test void aNonuniformBlockPaletteCanGrowPastArrayCapacityWithoutMutatingItsSource() {

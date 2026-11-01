@@ -122,6 +122,19 @@ public final class GenerationRawSource {
         return scoped(() -> starts(cx, cz).instantiate());
     }
 
+    /** Native references only; public projection must never scan an incomplete public region. */
+    void projectStructureReferences(GenerationContext actual, Chunk target) {
+        if (actual.generator() != generator || !actual.frame().origin().equals(context.frame().origin()))
+            throw new IllegalArgumentException("Structure references belong to another source scope");
+        Map<Structure, it.unimi.dsi.fastutil.longs.LongSet> copied = new HashMap<>();
+        if (generator.nativeStratum().physicalBand(actual.frame().verticalOrigin(), target.getBottomY(), target.getTopY()).isPresent())
+            scoped(() -> {
+                biomes(target.getPos().x, target.getPos().z).references.forEach((structure, refs) -> copied.put(structure, new LongOpenHashSet(refs)));
+                return null;
+            });
+        target.setStructureReferences(copied);
+    }
+
     /** Complete public biome data without promoting the private source beyond BIOMES. */
     void populateBiomes(GenerationContext actual, Chunk target) {
         if (actual.generator() != generator || !actual.frame().origin().equals(context.frame().origin()))

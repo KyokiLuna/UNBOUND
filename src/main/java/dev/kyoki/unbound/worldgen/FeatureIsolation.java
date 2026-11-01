@@ -74,6 +74,8 @@ public final class FeatureIsolation {
         target.setStructureStarts(projected);
     }
 
+    void projectStructureReferences(Chunk target) { source.projectStructureReferences(context, target); }
+
     void generate(Chunk owner) { recipe(owner.getPos().x, owner.getPos().z); }
 
     private Recipe recipe(int cx, int cz) {
@@ -496,6 +498,7 @@ public final class FeatureIsolation {
     private final class IsolatedRegion extends ChunkRegion implements FeatureBiomeView {
         private final int centerX, centerZ;
         private final Map<Long, ProtoChunk> chunks = new HashMap<>();
+        private final Map<Long, Chunk> biomeViews = new HashMap<>();
         private final Map<Long, Contribution.Before> before = new HashMap<>();
         private final Map<Long, ProtoChunk> structures = new HashMap<>();
         private final GenerationWrites writes = new GenerationWrites();
@@ -507,18 +510,23 @@ public final class FeatureIsolation {
         @Override public int getHeight() { return generator.generationBand().getHeight(); }
         @Override public net.minecraft.world.LocalDifficulty getLocalDifficulty(BlockPos pos) { return GenerationEnvironment.difficulty(getDifficulty()); }
         @Override public float getMoonSize() { return GenerationEnvironment.moonSize(); }
+        @Override public net.minecraft.registry.entry.RegistryEntry<net.minecraft.world.biome.Biome> getBiomeForNoiseGen(int x, int y, int z) {
+            return FeatureBiomeView.biomeForNoiseGen(this, x, y, z);
+        }
         @Override public Chunk featureBiomes(int x, int z) {
             if (!isChunkLoaded(x, z)) throw new IllegalStateException("Feature biome lookup is outside the native region");
             ProtoChunk ready = chunks.get(ChunkPos.toLong(x, z));
             if (ready != null) return ready;
             // ChunkGenerator.method_39787 only enumerates biome palettes. Noise, surfaces and carvers
             // leave these palettes unchanged; actual feature reads still use raw() below.
-            var biomes = FeatureIsolation.this.world.getRegistryManager().get(net.minecraft.registry.RegistryKeys.BIOME);
-            var view = new ProtoChunk(new ChunkPos(x, z), net.minecraft.world.chunk.UpgradeData.NO_UPGRADE_DATA,
-                    generator.generationBand(), biomes, null);
-            source.populateBiomes(source.context(), view);
-            view.setStatus(ChunkStatus.BIOMES);
-            return view; // Short-lived private palettes; no mutable chunk enters a stage cache.
+            return biomeViews.computeIfAbsent(ChunkPos.toLong(x, z), ignored -> {
+                var biomes = FeatureIsolation.this.world.getRegistryManager().get(net.minecraft.registry.RegistryKeys.BIOME);
+                var view = new ProtoChunk(new ChunkPos(x, z), net.minecraft.world.chunk.UpgradeData.NO_UPGRADE_DATA,
+                        generator.generationBand(), biomes, null);
+                source.populateBiomes(source.context(), view);
+                view.setStatus(ChunkStatus.BIOMES);
+                return view; // One owner's short-lived palettes; no mutable chunk enters a stage cache.
+            });
         }
         ProtoChunk raw(int x, int z) {
             return chunks.computeIfAbsent(ChunkPos.toLong(x, z), ignored -> {

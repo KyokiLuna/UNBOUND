@@ -251,9 +251,12 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
                 || view.getBottomY() != generationBand.getBottomY() || view.getHeight() != generationBand.getHeight();
     }
 
-    boolean projectedBiomes(GenerationContext context, Chunk chunk) {
-        return !GenerationRawSource.active() && chunk.getBlendingData() == null && !chunk.hasBelowZeroRetrogen()
-                && (sourceProjection(context, chunk) || CanonicalLighting.extensionTerrain(context, chunk));
+    public boolean projectedBiomes(GenerationContext context, Chunk chunk) {
+        return chunk.getBlendingData() == null && !chunk.hasBelowZeroRetrogen() && projectedWindow(context, chunk);
+    }
+
+    boolean projectedWindow(GenerationContext context, HeightLimitView window) {
+        return !GenerationRawSource.active() && (sourceProjection(context, window) || CanonicalLighting.extensionTerrain(context, window));
     }
 
     private NoiseConfig createNoise(long seed) {
@@ -344,6 +347,14 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
     @Override public void generateFeatures(StructureWorldAccess access, Chunk chunk, StructureAccessor structures) {
         GenerationContext context = capture();
         if (!voidStratum(context)) context.run(() -> isolation(context).generate(chunk));
+    }
+
+    @Override public void addStructureReferences(StructureWorldAccess access, StructureAccessor structures, Chunk chunk) {
+        GenerationContext context = capture();
+        context.run(() -> {
+            if (projectedBiomes(context, chunk)) isolation(context).projectStructureReferences(chunk);
+            else super.addStructureReferences(access, structures, chunk);
+        });
     }
 
     private FeatureIsolation isolation(GenerationContext context) {

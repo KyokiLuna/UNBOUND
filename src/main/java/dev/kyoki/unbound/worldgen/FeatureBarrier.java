@@ -20,6 +20,8 @@ public final class FeatureBarrier {
 
     public static boolean interceptFeatures(ChunkStatus status) { return status == ChunkStatus.FEATURES && !NATIVE_TASK.get(); }
 
+    public static boolean interceptReferences(ChunkStatus status) { return status == ChunkStatus.STRUCTURE_REFERENCES && !NATIVE_TASK.get(); }
+
     public static <T> T nativeTask(Supplier<T> action) {
         boolean previous = NATIVE_TASK.get();
         NATIVE_TASK.set(true);

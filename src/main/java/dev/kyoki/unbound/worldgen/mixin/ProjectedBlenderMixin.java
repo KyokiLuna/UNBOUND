@@ -11,8 +11,10 @@ import net.minecraft.server.world.ServerLightingProvider;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.structure.StructureTemplateManager;
 import net.minecraft.world.ChunkRegion;
+import net.minecraft.world.StructureWorldAccess;
 import net.minecraft.world.chunk.Chunk;
 import net.minecraft.world.chunk.ChunkStatus;
+import net.minecraft.world.chunk.ProtoChunk;
 import net.minecraft.world.gen.chunk.Blender;
 import net.minecraft.world.gen.chunk.ChunkGenerator;
 import org.spongepowered.asm.mixin.Mixin;
@@ -27,5 +29,12 @@ public abstract class ProjectedBlenderMixin {
             ServerWorld world, ChunkGenerator generator, StructureTemplateManager templates, ServerLightingProvider lighting,
             Function<Chunk, CompletableFuture<Either<Chunk, ChunkHolder.Unloaded>>> converter, List<Chunk> chunks, Chunk chunk) {
         return LogicalBlending.forStage(region, generator, chunk);
+    }
+
+    @Redirect(method = "method_38282", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/world/gen/chunk/Blender;createCarvingMasks(Lnet/minecraft/world/StructureWorldAccess;Lnet/minecraft/world/chunk/ProtoChunk;)V"))
+    private static void unbound$projectedCarvingMasks(StructureWorldAccess region, ProtoChunk target,
+            ChunkStatus status, ServerWorld world, ChunkGenerator generator, List<Chunk> chunks, Chunk chunk) {
+        LogicalBlending.carvingMasks(region, generator, target);
     }
 }

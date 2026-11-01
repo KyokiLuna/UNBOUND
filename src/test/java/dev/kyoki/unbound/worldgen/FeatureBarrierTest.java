@@ -18,6 +18,7 @@ class FeatureBarrierTest {
         for (ChunkStatus target : ChunkStatus.createOrderedList()) {
             assertEquals(target == ChunkStatus.INITIALIZE_LIGHT, FeatureBarrier.intercept(target));
             assertEquals(target == ChunkStatus.FEATURES, FeatureBarrier.interceptFeatures(target));
+            assertEquals(target == ChunkStatus.STRUCTURE_REFERENCES, FeatureBarrier.interceptReferences(target));
         }
     }
 

@@ -20,8 +20,10 @@ import net.minecraft.registry.SimpleRegistry;
 import net.minecraft.registry.entry.RegistryEntry;
 import net.minecraft.structure.StructureStart;
 import net.minecraft.util.Identifier;
+import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.ChunkPos;
 import net.minecraft.world.StructureWorldAccess;
+import net.minecraft.world.biome.source.BiomeAccess;
 import net.minecraft.world.biome.Biome;
 import net.minecraft.world.biome.BiomeKeys;
 import net.minecraft.world.biome.GenerationSettings;
@@ -157,12 +159,56 @@ class FeatureBiomeEnumerationTest {
         assertTrue(views.values().stream().flatMap(chunk -> java.util.Arrays.stream(chunk.getSectionArray())).allMatch(ChunkSection::isEmpty));
     }
 
+    @Test void actualNativeBiomeAccessKeepsVoronoiChoicesWithoutRequestingCarverTerrain() {
+        var lookup = WorldgenSampling.registries().getWrapperOrThrow(RegistryKeys.BIOME);
+        var biomes = new SimpleRegistry<Biome>(RegistryKeys.BIOME, Lifecycle.stable());
+        lookup.streamEntries().forEach(entry -> Registry.register(biomes, entry.registryKey(), entry.value()));
+        var values = biomes.streamEntries().limit(12).toList();
+        var center = new ChunkPos(-3, -5);
+        Map<Long, ProtoChunk> full = new HashMap<>(), views = new HashMap<>();
+        for (var pos : ChunkPos.stream(center, 1).toList()) {
+            var source = chunk(pos, biomes);
+            source.populateBiomes((x, y, z, ignored) -> values.get(Math.floorMod(3*x + 5*y + 7*z, values.size())), null);
+            source.setStatus(ChunkStatus.BIOMES);
+            var view = chunk(pos, biomes);
+            new GenerationRawSource.BiomeSnapshot(source).projectTo(view, 0, biomes);
+            view.setStatus(ChunkStatus.BIOMES);
+            source.setBlockState(pos.getBlockPos(1, 70, 1), Blocks.DIAMOND_BLOCK.getDefaultState(), false);
+            source.setStatus(ChunkStatus.CARVERS);
+            full.put(pos.toLong(), source); views.put(pos.toLong(), view);
+        }
+        var nativeReads = new AtomicInteger(); var biomeReads = new AtomicInteger();
+        var vanilla = world(full, views, false, nativeReads, biomeReads);
+        var optimized = world(full, views, true, nativeReads, biomeReads);
+        var actual = new ArrayList<RegistryEntry<Biome>>(); var expected = new ArrayList<RegistryEntry<Biome>>();
+        for (int y : new int[]{-257, -64, -1, 0, 63, 319, 511})
+            for (int dz : new int[]{-1, 0, 15, 16}) for (int dx : new int[]{-1, 0, 15, 16}) {
+                var pos = new BlockPos(center.getStartX() + dx, y, center.getStartZ() + dz);
+                expected.add(vanilla.getBiome(pos)); actual.add(optimized.getBiome(pos));
+            }
+        assertEquals(expected, actual, "native biome jitter, negative boundaries and vertical clamping retain every biome choice");
+        assertEquals(expected.size(), nativeReads.get(), "only the vanilla oracle requests terrain during biome lookups");
+        assertEquals(actual.size(), biomeReads.get(), "private biome lookups read their BIOMES view directly");
+        int before = nativeReads.get();
+        assertEquals(vanilla.getBiomeForNoiseGen(4096, -32, -4096), optimized.getBiomeForNoiseGen(4096, -32, -4096));
+        assertEquals(before + 1, nativeReads.get(), "outside the private region uses the native noncreating fallback");
+        assertSame(full.get(center.toLong()), optimized.getChunk(center.x, center.z));
+        assertTrue(optimized.getChunk(center.x, center.z).getBlockState(center.getBlockPos(1, 70, 1)).isOf(Blocks.DIAMOND_BLOCK),
+                "ordinary feature terrain access still sees the real CARVERS geometry");
+    }
+
     private static StructureWorldAccess world(Map<Long, ProtoChunk> full, Map<Long, ProtoChunk> views, boolean optimized,
             AtomicInteger nativeReads, AtomicInteger biomeReads) {
         Class<?>[] interfaces = optimized ? new Class<?>[]{StructureWorldAccess.class, FeatureBiomeView.class} : new Class<?>[]{StructureWorldAccess.class};
         return (StructureWorldAccess)Proxy.newProxyInstance(FeatureBiomeEnumerationTest.class.getClassLoader(), interfaces, (proxy, method, args) -> {
             if (method.getName().equals("featureBiomes")) { biomeReads.incrementAndGet(); return views.get(ChunkPos.toLong((int)args[0], (int)args[1])); }
             if (method.getName().equals("getChunk")) { nativeReads.incrementAndGet(); return full.get(ChunkPos.toLong((int)args[0], (int)args[1])); }
+            if (method.getName().equals("getBiomeAccess")) return new BiomeAccess((BiomeAccess.Storage)proxy, BiomeAccess.hashSeed(71));
+            if (method.getName().equals("isChunkLoaded")) return views.containsKey(ChunkPos.toLong((int)args[0], (int)args[1]));
+            if (method.getName().equals("getGeneratorStoredBiome")) return full.values().iterator().next().getBiomeForNoiseGen((int)args[0], (int)args[1], (int)args[2]);
+            if (method.getName().equals("getBiomeForNoiseGen") && optimized)
+                return FeatureBiomeView.biomeForNoiseGen((StructureWorldAccess)proxy, (int)args[0], (int)args[1], (int)args[2]);
+            if (method.isDefault()) return InvocationHandler.invokeDefault(proxy, method, args);
             throw new UnsupportedOperationException(method.toString());
         });
     }

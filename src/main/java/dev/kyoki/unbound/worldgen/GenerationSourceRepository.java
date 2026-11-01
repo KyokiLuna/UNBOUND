@@ -5,6 +5,7 @@ import dev.kyoki.unbound.spatial.ExactInteger;
 import java.util.Objects;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.lang.ref.WeakReference;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.server.MinecraftServer;
@@ -14,7 +15,7 @@ import net.minecraft.server.world.ServerWorld;
 final class GenerationSourceRepository {
     private static final int CACHE_ENTRIES = 4096;
     private static final long CACHE_BYTES = 32L << 20;
-    private static final ConcurrentHashMap<MinecraftServer, Set<DerivedGenerationStore>> OWNED = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<MinecraftServer, Set<WeakReference<DerivedGenerationStore>>> OWNED = new ConcurrentHashMap<>();
     private final LogicalChunkGenerator generator;
     private final GenerationContext context;
     private final GenerationStageWork stages = new GenerationStageWork();
@@ -56,7 +57,9 @@ final class GenerationSourceRepository {
                     var created = new DerivedGenerationStore(context,
                             world.getRegistryManager().get(net.minecraft.registry.RegistryKeys.BIOME),
                             net.minecraft.structure.StructureContext.from(world));
-                    OWNED.computeIfAbsent(world.getServer(), ignored -> ConcurrentHashMap.newKeySet()).add(created);
+                    var owned = OWNED.computeIfAbsent(world.getServer(), ignored -> ConcurrentHashMap.newKeySet());
+                    owned.removeIf(reference -> reference.get() == null);
+                    owned.add(new WeakReference<>(created));
                     store = created;
                     source = present = new GenerationRawSource(generator, world, context, stages, recipes::center, created);
                 } catch (IOException failed) { throw new UncheckedIOException("Cannot create private generation stage store", failed); }
@@ -69,7 +72,9 @@ final class GenerationSourceRepository {
     static void close(MinecraftServer server) {
         var stores = OWNED.remove(server);
         if (stores == null) return;
-        for (var owned : stores) {
+        for (var reference : stores) {
+            var owned = reference.get();
+            if (owned == null) continue;
             try { owned.close(); }
             catch (IOException failed) {
                 dev.kyoki.unbound.Unbound.LOGGER.error("Cannot retire disposable generation stage store", failed);

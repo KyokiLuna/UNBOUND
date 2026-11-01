@@ -94,6 +94,27 @@ class DerivedGenerationStoreTest {
         assertTrue(backing.closed);
     }
 
+    @Test void registeredCleanupRetiresResourcesWithoutGcPollingAndExplicitClosePreservesIoFailure() throws Exception {
+        var fixture = fixture();
+        var store = new DerivedGenerationStore(fixture.context(), fixture.biomes(), fixture.structures(), directory);
+        var owned = store.directory();
+        store.write(ChunkStatus.CARVERS, fixture.snapshot(new ChunkPos(0, 0), ChunkStatus.CARVERS, Blocks.STONE));
+        var cleanupField = DerivedGenerationStore.class.getDeclaredField("cleanable"); cleanupField.setAccessible(true);
+        ((java.lang.ref.Cleaner.Cleanable)cleanupField.get(store)).clean();
+        assertFalse(Files.exists(owned), "the registered action deletes the disposable store without retaining its owner");
+        assertThrows(IllegalStateException.class, () -> store.read(ChunkStatus.CARVERS, 0, 0));
+        assertDoesNotThrow(store::close);
+
+        var backing = new FailingBacking(); backing.failSync = true;
+        var config = new PagerConfig(0, PagerConfig.defaults(LogicalChunkGenerator.WORLDGEN_VERSION).openRegionLimit(),
+                PagerConfig.Durability.BATCH, LogicalChunkGenerator.WORLDGEN_VERSION);
+        var failed = new DerivedGenerationStore(fixture.context(), fixture.biomes(), fixture.structures(),
+                UUID.randomUUID(), new Pager(backing, config), null);
+        assertEquals("sync failure", assertThrows(IOException.class, failed::close).getMessage());
+        assertTrue(backing.closed, "failed flush still closes its backing");
+        assertDoesNotThrow(failed::close);
+    }
+
     private static Fixture fixture() {
         var generator = DimensionGenerationProfileTest.generator("overworld");
         var huge = ExactInteger.parse("2^(10^100)");
@@ -114,7 +135,7 @@ class DerivedGenerationStoreTest {
     }
 
     private static final class FailingBacking implements ColdBacking {
-        boolean failRead, failWrite, corrupt, closed;
+        boolean failRead, failWrite, failSync, corrupt, closed;
         @Override public Optional<StoredChunk> read(LogicalChunkKey key) throws IOException {
             if (failRead) throw new IOException("read failure");
             return corrupt ? Optional.of(new StoredChunk(new byte[]{1, 2, 3}, LogicalChunkGenerator.WORLDGEN_VERSION)) : Optional.empty();
@@ -124,7 +145,7 @@ class DerivedGenerationStoreTest {
             if (failWrite) throw new IOException("write failure");
         }
         @Override public void delete(LogicalChunkKey key) { }
-        @Override public void sync() { }
+        @Override public void sync() throws IOException { if (failSync) throw new IOException("sync failure"); }
         @Override public void close() { closed = true; }
     }
 }

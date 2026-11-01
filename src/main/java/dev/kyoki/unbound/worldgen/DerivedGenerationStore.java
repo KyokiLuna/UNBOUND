@@ -14,6 +14,8 @@ import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.lang.ref.Cleaner;
+import java.lang.ref.Reference;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -37,6 +39,7 @@ import net.minecraft.world.chunk.ChunkStatus;
  * byte cache can grow behind generation. This store never reads or writes saved world owners.
  */
 final class DerivedGenerationStore implements Closeable {
+    private static final Cleaner CLEANER = Cleaner.create();
     private static final SpaceId CARVERS = new SpaceId("unbound:derived_carvers");
     private static final SpaceId MERGED = new SpaceId("unbound:derived_merged");
     private final GenerationContext context;
@@ -47,7 +50,8 @@ final class DerivedGenerationStore implements Closeable {
     private final Path directory;
     // Concurrent readers/builders are allowed. Only lifetime teardown waits for operations.
     private final ReentrantReadWriteLock lifetime = new ReentrantReadWriteLock();
-    private boolean closed;
+    private final Cleanup cleanup;
+    private final Cleaner.Cleanable cleanable;
 
     DerivedGenerationStore(GenerationContext context, Registry<Biome> biomes, StructureContext structures) throws IOException {
         this(context, biomes, structures, open(context, biomes, structures, null));
@@ -70,6 +74,8 @@ final class DerivedGenerationStore implements Closeable {
         requireCurrent(context);
         this.context = context; this.biomes = Objects.requireNonNull(biomes); this.structures = Objects.requireNonNull(structures);
         this.scope = Objects.requireNonNull(scope); this.pager = Objects.requireNonNull(pager); this.directory = directory;
+        cleanup = new Cleanup(pager, directory, lifetime);
+        cleanable = CLEANER.register(this, cleanup);
     }
 
     private static Opened open(GenerationContext context, Registry<Biome> biomes, StructureContext structures, Path parent) throws IOException {
@@ -112,7 +118,7 @@ final class DerivedGenerationStore implements Closeable {
             requireCurrent(context);
             return snapshot;
         } catch (IOException failure) { throw new UncheckedIOException("Could not read derived generation stage", failure); }
-        finally { lifetime.readLock().unlock(); }
+        finally { lifetime.readLock().unlock(); Reference.reachabilityFence(this); }
     }
 
     /** The caller's existing stage single-flight owns duplicate builds and publication order. */
@@ -134,7 +140,7 @@ final class DerivedGenerationStore implements Closeable {
             pager.store(key, payload);
             requireCurrent(context);
         } catch (IOException failure) { throw new UncheckedIOException("Could not write derived generation stage", failure); }
-        finally { lifetime.readLock().unlock(); }
+        finally { lifetime.readLock().unlock(); Reference.reachabilityFence(this); }
     }
 
     private LogicalChunkKey key(ChunkStatus stage, ChunkPos position) {
@@ -156,7 +162,7 @@ final class DerivedGenerationStore implements Closeable {
     }
 
     private void requireOpen() {
-        if (closed) throw new IllegalStateException("Derived generation store is closed");
+        if (cleanup.closed) throw new IllegalStateException("Derived generation store is closed");
         requireCurrent(context);
     }
 
@@ -164,22 +170,46 @@ final class DerivedGenerationStore implements Closeable {
     long warmBytes() { return pager.warmBytes(); }
 
     @Override public void close() throws IOException {
-        lifetime.writeLock().lock();
-        try {
-            if (closed) return;
-            closed = true;
-            IOException failure = null;
-            try { pager.close(); } catch (IOException invalid) { failure = invalid; }
-            catch (UncheckedIOException invalid) {
-                failure = invalid.getCause();
-                for (var suppressed : invalid.getSuppressed()) failure.addSuppressed(suppressed);
+        try { cleanup.close(); }
+        finally { cleanable.clean(); Reference.reachabilityFence(this); }
+    }
+
+    /** The Cleaner action must never capture a context, generator, world or its referent. */
+    private static final class Cleanup implements Runnable {
+        private final Pager pager;
+        private final Path directory;
+        private final ReentrantReadWriteLock lifetime;
+        private boolean closed;
+
+        Cleanup(Pager pager, Path directory, ReentrantReadWriteLock lifetime) {
+            this.pager = pager; this.directory = directory; this.lifetime = lifetime;
+        }
+
+        void close() throws IOException {
+            lifetime.writeLock().lock();
+            try {
+                if (closed) return;
+                closed = true;
+                IOException failure = null;
+                try { pager.close(); } catch (IOException invalid) { failure = invalid; }
+                catch (UncheckedIOException invalid) {
+                    failure = invalid.getCause();
+                    for (var suppressed : invalid.getSuppressed()) failure.addSuppressed(suppressed);
+                }
+                finally {
+                    if (directory != null) try { removeDirectory(directory); }
+                    catch (IOException invalid) { if (failure == null) failure = invalid; else failure.addSuppressed(invalid); }
+                }
+                if (failure != null) throw failure;
+            } finally { lifetime.writeLock().unlock(); }
+        }
+
+        @Override public void run() {
+            try { close(); }
+            catch (IOException failure) {
+                dev.kyoki.unbound.Unbound.LOGGER.error("Cannot clean unused disposable generation stage store", failure);
             }
-            finally {
-                if (directory != null) try { removeDirectory(directory); }
-                catch (IOException cleanup) { if (failure == null) failure = cleanup; else failure.addSuppressed(cleanup); }
-            }
-            if (failure != null) throw failure;
-        } finally { lifetime.writeLock().unlock(); }
+        }
     }
 
     private static void removeDirectory(Path directory) throws IOException {

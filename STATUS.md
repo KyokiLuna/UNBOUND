@@ -65,7 +65,9 @@ Stop after Phase 6 machine checks with a fresh rendered paused client; leave its
   motion hold releases before first grant. `staging-motion-compile/`:both client sets compile0; one-pair `visible-focused-ej1mjzev/` complete/drift empty.
 - `phase5/vanilla-parity-nzbk0r9_/`:Normal8/5,16warm/6measured+real reload complete/drift empty.
   Generation medians1.8963s/4.4038s favor logical; reload741.0ms/141.3ms FAIL, all generation calls0.
-  Focus saved-load reconstruction/light;200-sample/all-profile/client parity still required.
+  Reload profile `phase5/server-reload-profile-unbound-yxsjxuu3/`:native LIGHT/edge repair119/308 CPU
+  samples across17requests, no private preparation/solve; dispatch fallback sampled. Reuse admission under repair.
+  200-sample/all-profile/client parity still required.
 - No unchanged expensive reruns. Diagnose one failure, repair, run focused checks, then benchmark.
   Run the complete Phase 5 gate after relevant changes settle and parity passes, before Phase 6.
 

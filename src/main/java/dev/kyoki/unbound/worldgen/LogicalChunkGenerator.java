@@ -135,6 +135,7 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
         ServerWorldEvents.LOAD.register((server, world) -> {
             if (world.getChunkManager().getChunkGenerator() instanceof LogicalChunkGenerator generator) generator.bind(world);
         });
+        net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents.SERVER_STOPPED.register(GenerationSourceRepository::close);
     }
 
     public synchronized void bind(ServerWorld world) {

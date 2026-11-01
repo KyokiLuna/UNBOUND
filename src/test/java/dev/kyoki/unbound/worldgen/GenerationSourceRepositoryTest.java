@@ -28,6 +28,35 @@ import net.minecraft.world.chunk.UpgradeData;
 import org.junit.jupiter.api.Test;
 
 class GenerationSourceRepositoryTest {
+    @Test void completedMergedEvictionReadsThePrivateStageWithoutRebuildingOrRetainingDecodedEntries() throws Exception {
+        var sampling = new WorldgenSampling(31);
+        var context = sampling.logical.context(FrameState.zero(WorldgenSampling.SPACE));
+        var biomes = new SimpleRegistry<Biome>(RegistryKeys.BIOME, Lifecycle.stable());
+        Registry.register(biomes, BiomeKeys.PLAINS,
+                WorldgenSampling.registries().getWrapperOrThrow(RegistryKeys.BIOME).getOrThrow(BiomeKeys.PLAINS).value());
+        var structures = new StructureContext(null, DynamicRegistryManager.EMPTY, null);
+        var pos = new ChunkPos(-3, 5);
+        var source = new ProtoChunk(pos, UpgradeData.NO_UPGRADE_DATA, sampling.logical.generationBand(), biomes, null);
+        var at = new BlockPos(pos.getStartX() + 3, -24, pos.getStartZ() + 7);
+        source.setBlockState(at, Blocks.GLOWSTONE.getDefaultState(), false);
+        source.setStatus(ChunkStatus.FEATURES);
+        var pristine = context.call(() -> GenerationChunkSnapshot.capture(source, biomes, structures));
+        var builds = new AtomicInteger();
+        try (var store = new DerivedGenerationStore(context, biomes, structures)) {
+            var cache = new FeatureIsolation.CompletedCache(1, 0, new GenerationStageWork(), () -> store);
+            var first = cache.column(pos.toLong(), () -> { builds.incrementAndGet(); return pristine; });
+            first.instantiate().setBlockState(at, Blocks.AIR.getDefaultState(), false);
+            var restored = cache.column(pos.toLong(), () -> {
+                builds.incrementAndGet(); throw new AssertionError("eviction repeated the completed MERGED stage");
+            });
+            assertEquals(1, builds.get());
+            assertNotSame(first, restored);
+            assertTrue(restored.instantiate().getBlockState(at).isOf(Blocks.GLOWSTONE),
+                    "mutable recipients cannot become pristine generation inputs");
+            assertEquals(0, cache.size()); assertEquals(0, cache.retainedBytes());
+        }
+    }
+
     @Test void verticalPagesReuseCompletedNativeLightWithPrivatePopulationGeometry() {
         var generator = DimensionGenerationProfileTest.generator("overworld");
         var frame = FrameState.zero(new SpaceId("unbound:overworld"));

@@ -3,17 +3,24 @@ package dev.kyoki.unbound.worldgen;
 import dev.kyoki.unbound.frame.FrameState;
 import dev.kyoki.unbound.spatial.ExactInteger;
 import java.util.Objects;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.world.ServerWorld;
 
 /** Completed native-Y stages shared by vertical projections of one exact horizontal frame. */
 final class GenerationSourceRepository {
     private static final int CACHE_ENTRIES = 4096;
     private static final long CACHE_BYTES = 32L << 20;
+    private static final ConcurrentHashMap<MinecraftServer, Set<DerivedGenerationStore>> OWNED = new ConcurrentHashMap<>();
     private final LogicalChunkGenerator generator;
     private final GenerationContext context;
     private final GenerationStageWork stages = new GenerationStageWork();
     private final FeatureIsolation.RecipeCache recipes = new FeatureIsolation.RecipeCache(CACHE_ENTRIES, CACHE_BYTES, stages);
-    private final FeatureIsolation.CompletedCache completed = new FeatureIsolation.CompletedCache(CACHE_ENTRIES, CACHE_BYTES, stages);
+    private volatile DerivedGenerationStore store;
+    private final FeatureIsolation.CompletedCache completed = new FeatureIsolation.CompletedCache(CACHE_ENTRIES, CACHE_BYTES, stages, () -> store);
     private volatile GenerationRawSource source;
 
     GenerationSourceRepository(LogicalChunkGenerator generator, GenerationContext target) {
@@ -44,8 +51,29 @@ final class GenerationSourceRepository {
         if (present != null) return present;
         synchronized (this) {
             present = source;
-            if (present == null) source = present = new GenerationRawSource(generator, world, context, stages, recipes::center);
+            if (present == null) {
+                try {
+                    var created = new DerivedGenerationStore(context,
+                            world.getRegistryManager().get(net.minecraft.registry.RegistryKeys.BIOME),
+                            net.minecraft.structure.StructureContext.from(world));
+                    OWNED.computeIfAbsent(world.getServer(), ignored -> ConcurrentHashMap.newKeySet()).add(created);
+                    store = created;
+                    source = present = new GenerationRawSource(generator, world, context, stages, recipes::center, created);
+                } catch (IOException failed) { throw new UncheckedIOException("Cannot create private generation stage store", failed); }
+            }
         }
         return present;
+    }
+
+    /** Native chunk shutdown has drained its futures before SERVER_STOPPED retires derived data. */
+    static void close(MinecraftServer server) {
+        var stores = OWNED.remove(server);
+        if (stores == null) return;
+        for (var owned : stores) {
+            try { owned.close(); }
+            catch (IOException failed) {
+                dev.kyoki.unbound.Unbound.LOGGER.error("Cannot retire disposable generation stage store", failed);
+            }
+        }
     }
 }

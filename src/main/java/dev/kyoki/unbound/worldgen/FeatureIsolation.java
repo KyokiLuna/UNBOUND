@@ -392,6 +392,7 @@ public final class FeatureIsolation {
         private final int maximumEntries;
         private final long maximumBytes;
         private final GenerationStageWork stages;
+        private final Supplier<DerivedGenerationStore> store;
         private final Map<Key, Cached> values = new LinkedHashMap<>(64, .75f, true);
         private long retained;
 
@@ -400,9 +401,15 @@ public final class FeatureIsolation {
         }
 
         CompletedCache(int maximumEntries, long maximumBytes, GenerationStageWork stages) {
+            this(maximumEntries, maximumBytes, stages, () -> null);
+        }
+
+        CompletedCache(int maximumEntries, long maximumBytes, GenerationStageWork stages,
+                       Supplier<DerivedGenerationStore> store) {
             if (maximumEntries < 1 || maximumBytes < 0) throw new IllegalArgumentException("Invalid completed stage cache capacity");
             this.maximumEntries = maximumEntries; this.maximumBytes = maximumBytes;
             this.stages = stages;
+            this.store = java.util.Objects.requireNonNull(store);
         }
 
         GenerationChunkSnapshot column(long key, Supplier<GenerationChunkSnapshot> build) {
@@ -412,7 +419,14 @@ public final class FeatureIsolation {
             return stages.get(GenerationStageWork.Stage.MERGED, key, () -> {
                 var present = get(stage);
                 if (present != null) return (GenerationChunkSnapshot)present.value();
-                var result = build.get(); put(stage, result, result.retainedBytes()); return result;
+                var disk = store.get();
+                var pos = new ChunkPos(key);
+                var result = disk == null ? null : disk.read(ChunkStatus.FEATURES, pos.x, pos.z);
+                if (result == null) {
+                    result = build.get();
+                    if (disk != null) disk.write(ChunkStatus.FEATURES, result);
+                }
+                put(stage, result, result.retainedBytes()); return result;
             });
         }
 

@@ -68,6 +68,7 @@ public final class GenerationRawSource {
     private final boolean rememberNative;
     private final GenerationStageWork stages;
     private final LongFunction<GenerationChunkSnapshot> retainedCenters;
+    private final DerivedGenerationStore store;
     private static final long STAGE_CACHE_BYTES = 32L << 20;
     // Keep the existing entry ceilings; bytes add a second bound, never generation input or native admission.
     private final GenerationPayloadCache<Starts> starts = new GenerationPayloadCache<>(4096, STAGE_CACHE_BYTES, Starts::retainedBytes);
@@ -84,10 +85,17 @@ public final class GenerationRawSource {
 
     GenerationRawSource(LogicalChunkGenerator generator, ServerWorld world, GenerationContext context,
                         GenerationStageWork stages, LongFunction<GenerationChunkSnapshot> retainedCenters) {
+        this(generator, world, context, stages, retainedCenters, null);
+    }
+
+    GenerationRawSource(LogicalChunkGenerator generator, ServerWorld world, GenerationContext context,
+                        GenerationStageWork stages, LongFunction<GenerationChunkSnapshot> retainedCenters,
+                        DerivedGenerationStore store) {
         this.generator = Objects.requireNonNull(generator);
         this.world = Objects.requireNonNull(world);
         this.stages = Objects.requireNonNull(stages);
         this.retainedCenters = Objects.requireNonNull(retainedCenters);
+        this.store = store;
         Objects.requireNonNull(context);
         this.context = context.frame().originYBlocks().signum() == 0 ? context
                 : generator.context(new FrameState(context.frame().origin(), BigInteger.ZERO));
@@ -166,6 +174,8 @@ public final class GenerationRawSource {
         return stages.get(GenerationStageWork.Stage.CARVERS, key, () -> scoped(() -> {
             GenerationChunkSnapshot existing = cachedInput(raw, key, retainedCenters);
             if (existing != null) return existing;
+            var retained = store == null ? null : store.read(ChunkStatus.CARVERS, cx, cz);
+            if (retained != null) { raw.put(key, retained); return retained; }
             var handoff = new BiomeHandoff();
             Biomes completedBiomes = biomes(cx, cz, handoff);
             ProtoChunk chunk = handoff.take();
@@ -181,6 +191,7 @@ public final class GenerationRawSource {
             generator.carve(region, world.getSeed(), noise, region.getBiomeAccess(), access, chunk, GenerationStep.Carver.AIR);
             chunk.setStatus(ChunkStatus.CARVERS);
             GenerationChunkSnapshot result = GenerationChunkSnapshot.capture(chunk, biomes, structures);
+            if (store != null) store.write(ChunkStatus.CARVERS, result);
             raw.put(key, result);
             return result;
         }));

@@ -1,149 +1,105 @@
-# STATUS (cap: 150 lines — `M2`)
+# STATUS
 
-**Phase:** 5 repairs → 6 seamless client · **State:** IN PROGRESS. Kyoki accepted Phase 5 human review; ignition and vanilla-speed generation are repair blockers before Phase 6.
-Phase 3 human acceptance remains recorded in `acceptance/phase3.md` (Kyoki, 2026-10-29).
+**Phase: 5 repairs, before Phase 6 live implementation. Goal active.**
+Kyoki accepted Phase 5 human review on 2026-10-31, reporting broken portal ignition,
+severe Normal/Amplified generation waits and visible rebases. Parity remains a blocker.
+Stop after Phase 6 machine checks with a fresh rendered paused client; leave its human gate pending.
 
 ## Phase table
 
-| Phase | Machine | Human gate | Evidence |
+| Phase | Machine | Human | Evidence |
 |---|---|---|---|
-| 0 Ground truth & harness | **PASS** (14 pass, 0 fail, 0 todo) | n/a | `gates/results/phase0.json` |
-| 1 Logical core | **PASS** (16 pass, 0 fail, 0 todo) | n/a | `gates/results/phase1.json` |
-| 2 Pager | **PASS** (15 pass, 0 fail, 0 todo) | n/a | `gates/results/phase2.json`, `crash_fuzz.json` |
-| 3 Frame & rebase engine | recorded **PASS** (16 pass, 0 fail, 0 todo) | **ACCEPTED** (Kyoki) | `acceptance/phase3.md`; coverage/provenance limits below |
-| 4 Worldgen over logical coords | **PASS** (16 pass, 0 fail, 0 todo) | n/a | `gates/results/phase4.json`, `build/gates/phase4/run-ceq_2hc6/` |
-| 5 Gameplay systems | historical **PASS**; new repairs/P5.8 pending | **ACCEPTED** (Kyoki, 2026-10-31) | `gates/results/phase5.json`, `build/gates/phase5/run-823qk5qw/` |
-| 6 Seamless client | paging prerequisites in progress | pending | focused evidence below; no live/no-unload claim |
-| 7 Multiplayer | not started | pending | — |
-| 8 Soak & release | not started | pending | — |
+| 0 Ground truth | PASS, 14/0/0 | n/a | gates/results/phase0.json |
+| 1 Logical core | PASS, 16/0/0 | n/a | gates/results/phase1.json |
+| 2 Pager | PASS, 15/0/0 | n/a | gates/results/phase2.json |
+| 3 Frame/rebase | recorded PASS, 16/0/0; limits below | ACCEPTED | acceptance/phase3.md |
+| 4 Logical generation | PASS, 16/0/0 | n/a | gates/results/phase4.json; build/gates/phase4/run-ceq_2hc6/ |
+| 5 Gameplay | historical PASS; repairs/new P5.8 OPEN | ACCEPTED | acceptance/phase5.md; current evidence below |
+| 6 Seamless client | prerequisites only; no live translation/protocol yet | PENDING | build/source-reads/live-rebase-inventory/inventory.md |
+| 7 Multiplayer | not started | pending | stop before this phase |
+| 8 Soak/release | not started | pending | — |
 
-## Last completed gate (historical; before review defects/new P5.8)
+## Current blocker and next slice
+
+- **P5.8 FAIL/INCOMPLETE:** actual vanilla latency/throughput parity, all four profiles,
+  cold/contiguous/reload/request-to-visible, 200 alternating samples at 8/5 and 12/12.
+- Latest matched diagnostic: `build/gates/phase5/visible-focused-zukcqvl6/` at c5b06d4.
+  Five paired visible requests complete; both clients retired; source/user drift empty.
+  Cold logical62.790953115s/native21.934400985s; adjacent medians2.032894556s/1.061006483s.
+  Three measured samples are diagnostic only. Every endpoint has313 columns/two GPU-complete frames.
+- Current uncommitted production slice: complete Normal native-band LIGHT can avoid private
+  solve/import/edge repair only for fresh ProtoChunks with full halos and a real sealed floor.
+  No zero imports: native lighting must preserve unsaved neighboring edits. Other profiles,
+  clipped/custom/loaded recipients keep the existing path. **Native integration still pending.**
+- `phase6/complete-native-light-focused/`:35 actual lighting/cache/barrier tests PASS,
+  all source sets/resources/JAR compile, source drift empty. Edited-neighbor native oracle next.
+- No unchanged expensive reruns. Diagnose one failure, repair, run focused checks, then benchmark.
+  Run the complete Phase 5 gate after relevant changes settle and parity passes, before Phase 6.
+
+## Current repairs and evidence
+
+| Area | Implemented / evidence under build/gates/phase6 unless noted |
+|---|---|
+| P5.1/2 | Exact scalable travel/recovery, packet/HUD paging; prior completed gate below |
+| P5.3 anchors | Prior two-JVM home/bed/login/lodestone/map persistence retained |
+| Recovery compass omission | `recovery-compass-native-red/` reproduces missing logical direction after real death/remote respawn; `recovery-compass-native-green/`:2 actual PASS, source/runtime drift empty; exact symbolic death anchor, native replacement, player-file save/read, return travel and native death controls;3 direction units pass |
+| P5.4 ignition | Actual survival flint/charge, both orientations, unsupported/invalid/far frames; normally lit outbound/return travel pass in `canonical-native-green/` |
+| P5.5/6 dimensions | Prior Nether/End1000-pair/occupied/restart, native gateways/fight/entity transit, all terrain profiles and symbolic FULL output pass in completed gate |
+| P5.7 catch-up | Native furnace/crop oracles, saved elapsed clocks, pending piston events retained |
+| Cap follow-through | No mixin limit; M3 retired without renumbering; hooks thin. POI, piston events, containers/maps/raids, spawners, criteria, dimension properties/music, fluid colors, slime predicates, beacons and recovery compass have concrete repairs; historical cap causation is not assumed |
+| Shared native template cache | Natural parallel ocean-ruin CME reproduced; per-palette lazy publication fixed. Four focused native concurrency/semantics units +5 native integration cases pass; failed natural client workload now completes in zukcqvl6 |
+| Exact climate reuse | Native quart whole-leaf cache, unchanged atlas blend/order;24 related units/5 native cases, then4 sampling-lifetime guard tests pass. Final guard also runs in completed zukcqvl6 |
+| Generation allocation/ownership | Shared immutable stages, private ordered feature writes, COW palettes, own-CARVERS admission, completed LIGHT/population spill, coalesced background canonical IO and final-tree publication; targeted evidence/history in WALL_OF_SHAME.md |
+| Vertical packed sections | `vertical-palette-focused/`:22/23 PASS (bad marker setup); corrected6 scalar/count/identity cases PASS in `vertical-palette-fixture-corrected/`. Native integration pending; no timing claim |
+| Population LIGHT on demand | `population-demand-native/`:2 actual PASS/source/runtime drift empty; native empty pool asks for no LIGHT, real animals ask once and match eager native NBT. Existing completed provider reused; original eager API retained |
+| Native lighting | `light-notification-native/`10 actual PASS; `fresh-light-final-native/`10 actual PASS, independent BLOCK/SKY/restored/fresh/serialization oracles. FULL33/INIT34 fixture residency is explicit; no sleeps/retry-based pass |
+| Header/seed allocations | `allocation-removals-focused/`50 units and `allocation-removals-native/`2+8 native cases over2 JVMs PASS;9 saved FULL owners regenerate zero stages, all vertical profiles and symbolic equality retained |
+
+## Last complete gate — historical, before review defects/new P5.8
 
 `GATE 5: PASS (15 pass, 0 fail, 0 todo) | human gate: PENDING`
 
-- Command: `python3 scripts/gate.py 5`, Java 17; tested HEAD `ed2b94b59ec7cf1aa0f80d816a37048dcdec94d3`, 2026-10-31. Invocation `build/gates/phase5/run-823qk5qw/`; immutable source/build/unit/native-world artifacts in `frozen-o7r0uarn/`.
-- Runner exit 0, source drift `{}`. All eight meta checks and 418 unit tests pass (92 XML files, zero failures/errors/skips). Actual executed native reports contain four writer cases and 24 verification cases, all passing; filtered completions are excluded.
-- Nether and End each complete all 1,000 strict fresh FULL chunk/generated-entity frame comparisons and all three 1,024-cell occupied snapshots across positive/negative rebases. The separate native End central-spike pair also matches. Baseline native case: 5575.593s; verification build: 1h41m27s.
-- Earlier pair 146/200/474 failures and unsuccessful narrow repairs remain recorded in `WALL_OF_SHAME.md` and frozen archives. Their original full-run histories now pass; later fixture admission alone is never used as pass evidence.
+- Java17, command `python3 scripts/gate.py 5`, tested ed2b94b59ec7cf1aa0f80d816a37048dcdec94d3.
+  Archive `build/gates/phase5/run-823qk5qw/`, frozen-o7r0uarn; runner0/source drift empty.
+- 418 unit tests,4 actual native writer cases/24 verifier cases pass. Filtered complete() entries
+  are excluded. Nether and End each include1000 strict FULL/generated-entity pairs and three
+  occupied1024-cell photographs. Full build1h41m27s; baseline native case5575.593s.
+- Phase4 archive run-ceq_2hc6 retains1000 frame pairs, magnitudes through10^30,10000 seam
+  boundaries/628 corners (zero density/climate/surface disagreement), real overlaps, biome/structure/
+  stronghold/vertical checks,200 near/far pairs (median ratio0.984618). Atlas seed version2;
+  current content/pager revision4. Natural cliffs and square lazy outer stronghold rings approved.
 
-## Phase 5 machine evidence
+## Accepted decisions and limits that remain open
 
-| Check | Current evidence / remaining work |
-|---|---|
-| P5.1 | Actual command/player passes signed logical travel through 10^100; injected post-commit travel recovery passes |
-| P5.2 | Exact PacketByteBuf round trips pass; real HUD consumer and hold-U client entrypoint implemented |
-| P5.3 | Prior two-JVM anchors remain; newly audited recovery-compass omission repaired: actual death, symbolic remote respawn/return and player-file save/read pass in recovery-compass-native-green (2actual cases); native controls retained |
-| P5.4 | Actual survival flint-and-steel/fire-charge matrix passes: both axes, unsupported/invalid frames, far XZ/deep Y and native/End controls; normally lit outbound/return travel passes |
-| P5.5 | Native void controls, real 15-second recall and mid-fall unstick pass; native gateway and two-JVM passenger transit pass, including two rollback boundaries |
-| P5.6 | Full Nether/End 1,000-pair and occupied 32x32 baselines, two-JVM persistence, native template geometry, all six preset defaults, full-height D2 terrain/bedrock/End-void cases, and exact symbolic FULL chunk/entity comparison at 2^(10^100) pass |
-| P5.7 | Native furnace boundary oracle, unchanged reload/two-tick tolerance and 768-crop native distribution oracle pass |
-| P5.8 | OPEN: strict vanilla parity; fixed natural template-crash workload completes in zukcqvl6, but cold62.791s/native21.934s and adjacent medians2.033s/1.061s still FAIL; source/user drift empty |
-| P5.H | ACCEPTED by Kyoki in chat on 2026-10-31, explicitly authorized transcription; portal ignition and severe Normal/Amplified generation waits remain repair blockers |
+- Existing saves untouched; fresh worlds are allowed. Four original dirty files remain byte-identical
+  to `build/gates/phase6/user-changes-before.json`: phase3 acceptance/result and RebaseFixture/RebaseGameTest.
+- Logical axes remain exact paged/symbolic values in spatial; vanilla physical positions stay bounded.
+  No logical build floor/ceiling or bedrock barriers, no void damage. Normal Overworld extends
+  underground; Amplified also extends upward; Nether extends both ways; End terrain plus vertical void.
+- Canonical storage format2, section owners/body/header/roof/catalog/clocks and saved-light leases
+  have targeted/native/restart proofs. **D19 is not closed:** occupied live translation still absent.
+- Production/full-height worlds still use4064 blocks;1536 canonical paging is opt-in until safe
+  live translation exists. D17 bulk A/B uses512 blocks, not254-section production volume.
+- Approved new window1536[-768,768), six256 pages, shift256 at absY128; prefetch64 plus velocity/
+  measured latency. Retain five pages, prepare incoming strip fully, fence unsaved edits and old jobs.
+  Logical Y unit2048 unchanged; frame page offset/storage versions separate; no automatic save conversion.
+- Accepted P3 still journals, parks in limbo, drains/flushes, commits, purges/reloads and restores.
+  It is **not seamless**. Chaos covers horizontal axes only; tick comparisons remain incomplete.
+  The older unexplained IO-worker CME is distinct from the diagnosed/fixed native template race.
+- Pristine elision stays conservative; uncertain/default aquifer terrain persists. ARCHIVE/HOT loader
+  integration and outside-envelope cases retain D14/D15 limits. No broadened completion claims.
 
-- Proofs: `build/gates/phase5/{activation-green-nether-probe-executed.xml,native-gateway-crop-settled-probe-executed.xml}`; restart archives `build/gates/gametest-{v4gudsay,3w0pbg3t}/`; earlier failures retained.
-- Nether/End feature windows preserve native height 256 above their 128-block noise shapes; focused projection/profile and private 42-chunk halo tests pass. Live frame bounds are unchanged.
-- Final End smoke: `build/gates/phase5/single-cjd3a75x/executed.xml` (76.251s); FULL33 fixture residency and bounded native readiness diagnostics retain the original comparisons.
-- No mixin count limit (Kyoki removed it, 2026-10-31); M3 retired. Hooks remain thin. Review/test code stays outside the production JAR.
-- D27: template-local geometry correction retained atlas seed version 2; current content/pager revision is 4. Native authored entities and self references pass in the completed gate. Earlier red/green remains in `single-{1xk4a9c6,00stlz8i}/`.
-- Fresh Phase 5 worlds are the supported review path; prior saves are untouched. Existing P3 and D19 limitations below remain explicit.
+## Phase 6 work after the Phase 5 gate
 
-## Phase 4 evidence
-
-All rows refer to `build/gates/phase4/run-ceq_2hc6/` (frozen source `b668720`); failures and targeted red/green evidence remain in `WALL_OF_SHAME.md`.
-
-| Check | Passing evidence |
-|---|---|
-| P4.1 | All 1,000 frame pairs; native straddling piece state, saved initial work, native light barriers/restores, effective SKY serialization, generation callback residence/reload. Independent direct 1,000-pair proof also retained (`phase4-frame-callback-fixed-executed.xml`) |
-| P4.2 | 0 and signed 10^6 / 10^9 / 10^12 / 10^30, three independent stores, identical translated chunk/entity output |
-| P4.3 | 10,000 boundaries / 628 corners; max production density/climate disagreement 0, reconstructed surface disagreement 0; four real server chart overlaps including negatives/corners |
-| P4.4 | 50,000 samples/population; near-vs-vanilla p=0.419272649659449, far-vs-vanilla p=0.8190096563985357 |
-| P4.5 | Near/far nonempty starts: villages 225/245, desert pyramids 1501/1465, jungle temples 2503/2504, mineshafts 4148/4117; fixed coverage, all within ±15% |
-| P4.6 | Vanilla inner 128 raw-candidate goldens, lazy exact outer rings, bounded 112-block native preferred-biome adjustment (including 10^100 unit cases), fresh native STARTS in tall/partial windows |
-| P4.7 | Strict adjacent-slab blocks/biomes/SKY/BLOCK/entities; default VOID at logical Y=±10^6; pristine VOID and safe nonvoid regeneration beside saved edits across two JVMs |
-| P4.8 | All 200 matched near/far FULL pairs, median ratio 0.984618; `genperf-e_p7j1_7/summary.json` |
-
-- Registered `unbound:logical` captures immutable generation context before asynchronous work; exact addressing remains in pure Java spatial code. Superregions: 2^20 blocks, 4096-block quintic border blending (D23).
-- Canonical private source columns isolate feature inputs/writes and preserve native structure-piece metadata, entities, ticks and lighting before bounded projection (D25/D26).
-- Cached light uses native queued boundary reconciliation; saved SKY captures effective native values. Initial generation callbacks remain relative only until native recipient activation; ordinary/established deadlines are unchanged (D24).
-- Historical accepted generator stamp: **2** (current content revision4 / atlas identity2). Fresh worlds are allowed; existing user saves were not edited. Natural cliffs are preserved (D21); inner stronghold candidates remain with lazy additional rings (D22).
-
-## Accepted Phase 3 work and remaining limits
-
-- Rebase still journals, parks players in limbo, drains/flushes, commits once in `LiveFrame.commit`, purges/reloads, restores players and deletes the journal. Horizontal stamps translate on read; storage keys use the live frame.
-- Recorded P3 evidence includes ten SIGKILL boundaries, 100 horizontal chaos rebases, falling vertical rebase and nonzero-frame reopen. The save-after-commit race was fixed by waiting for storage drain.
-- **D19:** vertical slab windows overlap; edits in the overlap margin remain frame-local. This persistence limitation is unchanged.
-- **D17:** 4064-block tall dimensions cost roughly 10x memory per chunk; about 1024 tall chunks exhausted a 2-GiB heap. View-distance/memory tuning remains relevant.
-- Rebases remain visible through limbo until Phase 6; auto-rebase has a test off switch. Other accepted rebase limits remain in D20.
-- P3 chaos covers horizontal axes only; tick assertions are incomplete. Fixtures use ruined portals and sentinel entities. No new all-axis/all-entity preservation claim is made.
-- A prior IO-worker `ConcurrentModificationException` remains unexplained; retained in `WALL_OF_SHAME.md`. Phase 4 does not claim to resolve it.
-- Live pristine elision is conservative: proven VOID and safe nonvoid baselines only. Default aquifer terrain and uncertain data persist; all eight default-terrain probes were rejected. ARCHIVE tier and HOT residency through the loader remain deferred (D14); outside-envelope handling remains D15.
-- Report provenance now uses invocation/lifetime-specific archives and excludes filtered completions. Phase 3's original machine report is retained; its runtime coverage was not expanded by Phase 4.
-
-## Expanded user requirements (2026-10-30)
-
-- No logical build floor/ceiling in +/-Y for any preset, no bedrock barriers, no void damage. Vanilla operates inside the bounded physical frame; rebases extend logical building.
-- Default Overworld has varied underground strata below its original band. Every Nether preset generates varied terrain above and below its original band. Amplified Overworld additionally generates positive-Y terrain. End islands/arena remain with harmless vertical void. Full-height native cases pass in the completed gate.
-- Exact paged/symbolic integers and fractions replace logical BigInteger/BigDecimal ceilings; persistence/codec/HUD transport pages values without a fixed total coordinate field cap. Display work remains bounded. Full native chunk/entity snapshots match at 2^(10^100); focused units include >2GiB sparse-log recovery, exact bit paging, portal scaling and canonical seed dispatch.
-- Kyoki approved square outer stronghold rings for practical exact symbolic lookup (D22); vanilla's inner 128 candidates remain. Six default world presets decode. Native Superflat custom layers and Single Biome customization apply only to the hidden primary world; the debug gallery does not promise complete native Debug options/tick identity.
-- Production/full-height and persistence worlds retain 4064 blocks / 254 sections. **D17 bulk A/B baselines use a 512-block window [-128,384), 32 sections**, retaining native Nether/End feature bands. Their 1,000-pair/32x32 result does not claim that same bulk volume at 254 sections.
-- Native sample retirement services real ticket aging/unloads in idle charts. Original seeded 1,000 targets remain grouped in 4x4 tiles with FULL 3x3 neighborhoods; occupied photographs keep player tickets. The complete gate passes on a 3-GiB native heap; recipe retention has a 32-MiB byte budget with deterministic recomputation.
-- BLOCK lighting now installs queued imports then revalidates positive light and actual emitters in owned real 3x3 geometry, including initialized empty LIGHT_ONLY sections. Compact zeros and excluded-Y authoritative halos are preserved; native decreases/increases and the original LIGHT future/ticket remain. All nine focused native-oracle regressions and the full integration pass. Red/green: `build/gates/phase5/obsolete-cage/{removed-air-source-red-xml,owned-real-air-green-xml}/`.
-- Earlier failed attempts, corrected lease diagnosis, setup errors and interrupted runs remain in `WALL_OF_SHAME.md`; no focused replay is substituted for the completed gate. Four original user-dirty files remain untouched.
-
-## Current implementation goal
-
-Fix Phase 5 ignition and actual vanilla generation parity, then finish Phase 6 machine checks with a fresh paused review client. Stop before Phase 7; Phase 6 human acceptance stays pending.
-
-- Approved paging:1536 blocks[-768,768), pages/shifts256, trigger128, prefetch64/velocity lookahead. Logical2048-sector units remain. Canonical ownership replaces D19 only when native integration passes; existing saves remain untouched.
-- `canonical-native-green/executed.xml`:10 actual native cases pass, including complete ignition, normally lit travel, original three-entry Nether cached-light replay/all9neighbors, copied-datafix login, POI lifecycle, pending piston events and canonical overlap/page clocks. Filtered completions excluded; logs and compiled inputs retained.
-- Shared immutable stages, independent palettes, recorded feature writes, light/population reuse and exact seed-header reuse are implemented. Unregistered native terrain writes now bypass recorder TLS;14related feature/ore/COW tests pass (`feature-write-eligibility-focused/`), allsourceSets/JAR compile/sourceDrift{}; no timing claim. Six generation-scope cleanup sites now restore empty TLS slots; affected scope/lighting tests and combined native output pass in `beacon-continuation-focused/` and `beacon-continuation-native/`. Current diagnostics still miss vanilla parity; no TLS speedup claim, P5.8 OPEN.
-- Cap audit: native player-file/POI/event/map/container and raid hooks repaired; stored foreign-dimension anchors retained. Map landmark ownership has5focused passing cases; historical landmark maps lacking trusted logical metadata stay viewable but frozen. Live transaction wiring, client prediction and runtime AI remain Phase6 work.
-- Canonical1536 native overlap and per-page simulation pass in the opt-in first format. Format2 now integrates immutable section bodies, roof summaries, column headers and structure catalogs under one published root; no production activation or general D19 closure claim yet.
-- `cow-boundary-biome-focused/unit-xml/`:42tests,0failures/errors/skips; includes format2 COW/body/catalog recovery, native SKY summaries, cached proofs, scope cleanup and container contexts. Native version2 overlap/page clocks pass in `cow-native-and-parity-diagnostic/native-executed.xml`; its read-only container smoke timed out behind the fixture lock, now removed. Distant-roof/restart light proofs still pending.
-- `fresh-light-blend-focused/unit-xml/`:77tests,0failures/errors/skips; native roof deletion, nine-owner baseline/reopen, cached lighting and bit-exact sampling pass; main/GameTest/review compile. `native-and-absence-diagnostic/native-executed.xml`:4actual native cases pass, including installed container factory, FULL frame and strict Nether replay. Sample1 timing diagnostic improved substantially but still misses cold vanilla parity; no P5.8 verdict. Production defaults remain legacy4064 pending full canonical light ownership.
-- `palette-readers-focused/unit-xml/`:18tests pass after removing the native exclusive guard from immutable copies. `fresh-nine-restart/`:both native JVMs clean; actual nine-column FULL/save/reload passes with zero generation stages on reload. Initial stalled native run retained; vanilla parity and live migration remain open.
-- `sky-raid-handoff-focused/unit-xml/`:65tests/64pass; raid/foreign anchors/native sampler reuse pass. Amplified oracle readiness mismatch retained; corrected `sky-domain-targeted/` has6lighting passes and main/GameTest/review compile. Native raid lifecycle passes in `raid-native/executed.xml`; no live transaction claim.
-- `feature-cow-focused/unit-xml/`:22tests pass, including actual OreFeature eager/COW equality, parallel owner isolation and metadata/queue independence. First-write section copying now replaces eager neighbor terrain clones; `cow-native-checkpoint/executed.xml`:boot plus4actual native frame/Nether-light/page-overlap/page-clock cases pass; 4m50s total, including real saves/unloads. Unsaved-neighbor SKY proof and vanilla parity remain open.
-- `offset-cow-performance-diagnostic/`: all16writer groups complete,2measured pairs/1warmup; cold Normal4.3–5.9s vsnative0.9–1.2s. Not P5.8 evidence. JFR pins739/2124CPU samples to biome-only feature enumeration promoting neighbors to full terrain; exact hook/native order tests pass. Later Normal8/5 cold diagnostic6pairs/4warmups still measures median5402.565ms versus vanilla890.031ms; no parity verdict (`projected-blender-normal-diagnostic/`).
-- `sky-decrease-focused/unit-xml/`:20tests/19pass; strict clipped SKY oracle expected6/actual0. Both import orders now checked; `biome-sky-completion-focused/` has29/30pass, exposing actual excluded lower-halo opacity loss (SKY0→13). `boundary-spawn-blender-focused/`:58pass; `boundary-native-control-focused/`:25pass; `boundary-parallel-readers-focused/`:14pass. Both geometry halos now accompany native SKY repair, with private encoding copies; `fresh-nine-edited-restart/`: original9save/restart zero-generation PASS; edited9reload RED(private_noise501) retained. Corrected complete5x5 saved-halo setup passes both lifetimes in `complete-halo-edited-restart/`, including edited roof/shadow and zero reload generation.
-- Spawn-view cap audit: native setters now share exact logical authority with getters/angles and dimension-local packets; natural mob exclusion uses exact block-center distance at remote coordinates.4focused tests pass; `spawn-blender-native/` contains exactly3actual native passes (boot, spawn getter/packet agreement, projected-Blender/native controls).
-- Additional cap audit found missing logical-Overworld native special spawners and discarded explicit sleep/time/weather mutations; restored native hooks have3focused passes and actual constructor/time/weather/trader checks pass in `async-gameplay-native/`. Native semantic dimension-predicate fixture passes (`dimension-predicates-native/`,2actualcases inclboot); genuine travel/advancement recovery and server biome-query repairs now pass focused checks. Runtime sculk listener owners and active End-fight anchors remain inventoried for Phase6.
-- Completed POPULATION cache has6focused passes (`population-cache-focused/`). Async FEATURES/INITIALIZE roots use the existing native workers with inline descending dependencies; source/frame kernels pass, including actual fresh FULL chunk+entity equality across two frames in `async-gameplay-native/` (exactly3actual cases, all PASS). `async-feature-normal-diagnostic/`:6cold Normal pairs/4warmups, medians4694.833ms logical/1038.771ms vanilla; strict parity still FAIL. No full P5.8 verdict.
-- Canonical IO now retains any-write fencing on the recipient and validates exact neighbor geometry/SKY witnesses; metadata-only neighbor saves no longer discard completed lighting. Actual delayed-worker4tests pass (`async-feature-lease-focused/`); genuine body changes still reject stale publication.
-- `all-density-memo-focused/`:7sampling passes with unchanged32KiB budget; `all-density-normal-diagnostic/`:6cold Normal pairs/4warmups, medians3077.753ms logical/1038.626ms vanilla (~2.96x), still FAILs required parity. Current JFR isolated another biome-only placement lookup promoting CARVERS; the precise region hook now passes native FULL equality, timing pending.
-- `location-biome-memo-focused/`:19unit passes with main/GameTest/review compile. `semantic-travel-native/executed.xml`:exactly6actual passes (boot, native criterion/grants, FULL equality, normally lit travel, ignition, injected recovery). Exact remembered Nether entry and idempotent successful-journey grants persist in pending travel records; parking legs never grant. `location-ranges-native/`:boot+actual signed/page/canonical-Y coordinate predicate and physical geometry controls PASS. Runtime server biome sampling/locate matches generated palettes across profiles and signed/symbolic frames.
-- `public-dependency-focused/`:22passes. Projected public stages now authorize singleton input from the actual preceding chunk future, reuse private structure references and keep native/legacy/LIGHT dependencies. `public-dependency-native/`:exactly5actual passes (boot, strict FULL frame, unchanged Nether3-entry/all9replay, edited canonical overlap, native Blender controls). Nether map rotation has2actual native-method unit passes. `public-dependency-normal-diagnostic/`:6cold pairs/4warmups, medians1853.574ms logical/1173.002ms vanilla (~1.58x), still misses parity; public STARTS529→9, privateNOISE49 unchanged.
-- `runtime-climate-focused/`:19unit passes; native fixture initially fails compile on ambiguous inherited glow-squid overload, corrected game/review/resources compile passes. `completed-carvers-biomes-focused/`:19passes, including exact weather fast path, CARVERS→BIOMES native palette/reference/piece ownership and sampler isolation. `runtime-climate-native/`:exactly6actual cases PASS (boot, strict FULL frame, complete Nether replay, native sea/spawn, runtime Voronoi, native ice/snow/rain).
-- `population-readers-focused/`:population recipients reuse completed immutable section palettes through existing COW views; native block/fluid/height/biome reads allocate no copied sections, first writes and entities stay independent. Lighting and feature halos remain unchanged; timing benefit unmeasured.
-- `leaf-identity-corrected/`:native density-cache keys retain the original record equality/hash while hashing their immutable source tree only once; native map reuse and existing production blend/climate/noise comparisons pass. Initial fixture compile failure on protected Beardifier is retained; no production access change or timing claim.
-- Isolated native control now works in `phase5/vanilla-parity-urppmeev/`:four actual server lifetimes (native/logical writer+restart),6actual cases total PASS; both reloads execute zero generation stages. Matched3GiB Java runtimes alternate nonce-owned requests with idle peer threads stopped. Sample1/warmup0 is INCOMPLETE, not P5.8; client path remains unexecuted. Runner26focused Python tests pass; test/probe code stays outside production JAR.
-- `native-chart-light-focused/`:38tests PASS; allsourceSets/JAR compile, JAR exclusion/exact-coordinate checks PASS. Verified native charts skip redundant CURRENT remapping; unknown graphs retain prior scope. Light-only shells omit population metadata; lazy extension matches scalar block/biome/heightmaps. `native-chart-light-native/`:exactly4actual native cases PASS (boot, FULL frame equality, complete Nether light replay, edited canonical overlap/return).
-- Isolated warmed Normal8/5 diagnostic `phase5/vanilla-parity-38_hd0lt/` completes4lifetimes/6actual cases;6measured pairs/16warmups. Cold medians logical3889.684ms/native4206.133ms, but p9511561.989/4320.672ms and throughput0.213/0.239chunks/s FAIL parity. Saved reloads execute zero generation, yet medians1992.815/139.182ms also FAIL. Subset INCOMPLETE; no P5.8 pass.
-- Exact replay `phase5/vanilla-parity-ckgo3h9w/`:6actual cases PASS, sourceDrift{}; cold(4480,4224) produces151privateNOISE calls/120unique/31repeated addresses. Of120unique,71lie outside the normal7x7 feature input footprint. Test-only address counters and diagnostic ordinal replay have27Python passes. Metadata-prefix/pristine-stage reuse and saved-window read reuse are next; no timing benefit claimed.
-- `metadata-reload-fixtures-corrected/`:100/101PASS; final `metadata-native-graph-focused/green-unit-xml/`:3/3PASS corrects its sole guard failure (inert Property class tokens/FluidState). AllsourceSets/JAR compile and JAR exclusion PASS. Exact-window heightmaps, shared reads, fenced saved-light reuse and stale body/tick/clock admission are implemented; full parity remains open.
-- `metadata-reload-native/`:exactly6actual cases PASS, sourceDrift{}, Gradle exit0. Boot, FULL frame equality, native temple prefix/full NBT, native mineshaft full80owners vs selected6 with real hps mutation, complete Nether3-entry/all9light replay, and edited canonical page shift/return all pass. Native private stages reuse pristine recipe centers within existing budgets; unknown callback graphs retain full metadata generation. Exact replay `phase5/vanilla-parity-nd9ziewh/` has6actual passes/sourceDrift{}: privateNOISE60unique/0repeats versus prior151calls/120unique/31repeats. First-JIT cold8076.426ms/native2225.482ms; reload559.966/422.181ms, zero generation. Diagnostic INCOMPLETE; parity and Phase6 remain open.
-- `static-hooks-witness-focused/unit-xml/`:39tests PASS, allsourceSets/resources/JAR compile. Exact dedicated spawn protection, logical dimension music and saved-LIGHT validated-source transfer have focused coverage; `static-hooks-native/executed.xml`:boot and actual first/repeat native+logical End credits/ack/inventory/home PASS; gateway landing assertion FAIL after moving discovery to real logicalEnd; retained world proves obsidian replacement-cap landing, native frame-view repair compiled. Static omissions are concrete; historical cap causation is unproven.
-- `climate-heightmap-gateway-focused/unit-xml/`:18actual units PASS; allsourceSets/resources/JAR compile. Disposable BIOMES binds only native climate graphs, full handoffs/unknown callbacks stay native; final6heightmaps match independent geometry across source/deep/Endvoid. `climate-heightmap-gateway-native/executed.xml`:exactly5actual cases PASS, source/runtimeDrift{}:boot, strictFULL, native gateway landing+NBTlink, completeNetherlightreplay, editedpageoverlap/return. No timing claim.
-- `phase5/vanilla-parity-45bxfupi/`:6actual server passes/sourceDrift{}; native313visible columns present in23.928s, logicalunfinished>6min, diagnosedabort130/profile retained. Host-memory/profiling interventions exclude elapsed parity; private native terrain under ore/dungeon dominates samples. No visible-client pass.
-- `jigsaw-effective-light-focused/unit-xml/`:18actual units PASS; allsourceSets/JAR compile and JAR/exact-coordinate checks PASS. Exact native Jigsaw metadata owners are immutable only after alltemplatepool callback proof; sourceLIGHT extraction reuses effective native serialization. No timing claim.
-- `deferred-packed-feature-focused/unit-xml/`:28actual units PASS; allsourceSets/JAR/exact-coordinate checks PASS. `deferred-packed-native/executed.xml`:exactly5actualcases PASS/source+runtimeDrift{}; no eager projectedFEATURES terrain, strictFULL output, unchangedNetherlight and editedpageoverlap. Compact ordered physical writes retain native ore equality; no timing claim.
-- `phase5/visible-focused-kiqiawvd/`:actualNativevisible21.780s; logicaltimedout120.046s with224FULL and1534privateNOISE/441unique/1093repeats(up7percolumn), source/userDrift{}. Completed CARVERS/MERGED spill within unchanged decoded budgets is in progress; no parity pass.
-- `derived-stage-focused/`:43tests/42PASS; malformed nativeNBT exception normalization corrected in `derived-stage-error-corrected/`(6PASS, allsourceSets/JAR compile). Private CARVERS/MERGED now spill via separate disposable pager/zero warm cache; exact owner/context checks and existing decoded budgets retained; BATCH index admission enforces its configured limit. Native/timing pending.
-- `derived-stage-native/executed.xml`:exactly5actualcases PASS atb8ce428(source/runtimeDrift{}):nativeFEATURES deferral, strictFULL output/entities, completeNetherlight and editedpageoverlap/return. Native case times includefixturewaits; no performance verdict. Weak lifetime cleanup prevents inactive frame stores retaining index RAM until stop; `derived-lifetime-focused/` has7actualunit passes/allsourceSets+JARcompile. Native watch/ticket audit finds no added render-distance cap through32.
-- `phase5/visible-focused-y1h6sgtw/`:source/userDrift{}; logical120.019stimeout has503privateNOISE/503unique/0repeats/252FULL versus native313visiblecolumns22.800s. Separate `visible-profile-3bwnmxz2/` diagnostic attributes900/2674CPU samples to ordinary canonical saves, including312 to whole rollback-set copies; no elapsed parity claim.
-- `roof-rollback-delta-focused/`:42actual storage/index/realIO tests PASS; allsourceSets+JAR compile and JAR/exact-coordinate checks PASS. Per-batch deltas replace accumulated-set copies; pending/durable roots, unrelated writes, cleanup failures and restart preserved. Batched native save amplification remains under repair; no timing verdict.
-- Private index nodes now persist only from the final reachable batch tree, children before parent; captured exact-column authority avoids repeated staged-owner decoding. `arena-slime-focused/`:16existing index cases PASS; new partial-write fault expectation corrected to existing uncheckedIO in `arena-node-fault-corrected/`(1PASS/allsourceSets+JAR compile). Native output checks below pass; no timing verdict.
-- Slime native spawn predicates now use captured logical height and frame-stable chunk RNG; physical support checks/native draw order stay unchanged. `arena-slime-focused/`:3actual native-predicate units PASS across signed frames/pages, symbolic altitudes/addresses, canonical-source mode and exception cleanup.
-- Travel saves now publish player/host-level metadata through a thin native session accessor, avoiding unrelated world saves while retaining disk verification/fsync. `travel-save-scope-red/` reproduces old behavior; `travel-arena-native/executed.xml`:6actualcases PASS/source+runtimeDrift{} (player-only save, injected recovery, strictFULL/entities, originalNetherlight, editedpageoverlap). Integrated-host path completes the actual client diagnostic below.
-- `phase5/visible-focused-22sqocyg/`:both actual clients complete313visible columns/GPU-presented frames; logical93.844s/native23.271s, source/userDrift{}. Logical732privateNOISE/732unique/0repeats; visiblecandidates1062vs1084. Completed first request remains~4.03x slower; P5.8 OPEN. Post-fix profile targets remaining production cost.
-- `visible-profile-kgmnlidn/` is profiler-only/sourceDrift{}: saves518/3581CPU samples, transient node probes135, and water rendering~616/biomecolor595. Recorded single-flight waits show shared-owner convergence, no queued-child starvation. Native/Fabric fluid-color coverage gap found before timing; repair remains in progress.
-- Temporary tree references now use exact private negative ordinals; only final reachable nodes allocate collision-checked durable IDs. `transient-fluid-focused/`:22actualunits PASS/allsourceSets+JAR compile; `transient-node-native/executed.xml`:boot+editedpageoverlap/return PASS/source+runtimeDrift{}. No storage format change or timing claim.
-- `fluid-fabric-red/` reproduces the remaining default-handler lookup (7PASS/1FAIL). `fluid-fabric-focused/`:8actual native/Fabric tests PASS/allsourceSets+JAR compile; enclosed cells skip both unused color lookups, retaining native face tests/cleanup, custom callbacks and outside-render API colors.
-- `phase5/visible-focused-3rs4o5s0/`:all5paired requests complete/source+userDrift{}; initial80.407s/native24.943s, 3measured adjacent medians13.690s/1.711s after2warmups. Each step24–30uniqueprivateNOISE/0repeats. `visible-profile-xu6181gf/` isolates ongoing CPU: saves518/2367samples, biomecolor6, privateLIGHT5. Canonical whole saves wrongly occupy native FOREGROUND; dependency-preserving background publication and fresh-tree assembly are under repair. P5.8 OPEN.
-- Fresh column saves build one final legal tree; native BG publication/exact dependencies/order/flush seals retain65related+11realIO passes. `section-plane-focused/`:26actual units PASS/sourceDrift{}/allsourceSets+JAR compile; one scoped exact route/immutable plane avoids repeated decoding. Current heads/values/owner/collision/cycle checks remain; no larger cache or format change. Timing benefit unmeasured.
-- Fresh PRE batches share import drains/owned scans; FULL/saved/unload barriers stay immediate. Exact native notification cuboid reuse passes26focused units and10actual native cases (`light-notification-{callback-corrected,native}/`, source/runtime drift empty); native values/callback failures/reentry remain covered. `fresh-light-final-native/`:10actual cases PASS/source+runtimeDrift{}; exact native residency fixes prior fixture failures. Matched-staging `phase5/visible-focused-itdauuie/` at842cbb7 completes5requests/source+userDrift{}: initial72.434s/native23.909s, adjacent medians2.203s/1.132s; parity FAILS. Identical native384 Normal sources; clean target CPU capture next. Flat vertical storage retains10scalar unit passes (`vertical-flat-grid-focused/`). Fully owned unpublished native extension sections now build packed palettes;23related tests22PASS/1badfixture, corrected6scalar/identity/count tests PASS (`vertical-palette-{focused,fixture-corrected}/`); allsourceSets/JAR compile/sourceDrift{}, native replay pending. Selective header copies/exact seed framing pass50related units and10actual native cases over2JVMs (`allocation-removals-{focused,native}/`, source/runtime drift empty), including zero-stage saved FULL reuse and all vertical profiles/symbolic equality. No full gate rerun.
-- `visible-profile-212ag74v/`:6388CPU samples/30s; writes224BG+1FG, privateLIGHT280first/287SPAWN reveals evicted solve reuse;529publicNOISE already in732privateunique. Own-CARVERS NOISE admission and first-LIGHT population spill implemented; `light-population-handoff-focused/`:33actual units PASS/allsourceSets+JAR compile; `light-population-handoff-native/`:5actual cases PASS/source+runtimeDrift{}. Paired `phase5/visible-focused-pku98qji/` completes5requests/source+userDrift{}:initial67.372s/native23.001s, adjacent medians2.501s/0.956s; parity OPEN. `early-source-boundary-bootstrap-corrected/`:6native-boundary units PASS; excluded/interior semantics retained.
-- Native aquifer keeps its3328-byte tile/native RNG. Complete allocation capture exposed~818MB Double/~14MB Object[] in its generic call wrapper; direct typed hook removes that boxing. `aquifer-typed-invocation-focused/`:8actual units PASS/allsourceSets+JAR; `aquifer-typed-native/`:boot+strict FULL PASS/source+runtimeDrift{}. Complete profiles also contain unequal source-world generation; per-target CPU normalization withdrawn. Review clients now pin identical native384 Normal staging/login sources; both source sets compile (`native-staging-compile/`) and actual paired sources match (`visible-focused-itdauuie/`). Parity OPEN.
-- Beacon cap-audit repair now covers saved-first generated exterior rows, exact End void jumps, below-window native pyramid levels and preserved native removal sounds. `beacon-continuation-focused/`:76actual units PASS/sourceDrift{}/allsourceSets+JAR; `beacon-continuation-native/`:8actual cases PASS/source+runtimeDrift{}, including4real beacon cases/FULL/Netherlight/editedoverlap. Unknown/incomplete authority stays closed; an infinite clear procedural ray stays pending. Legacy saves unchanged.
-- Fresh1536 defaults remain disabled until occupied page translation exists; old auto1536/2048 is unsafe for that window. Exactly±128 requires tie/last-shift ownership to prevent page bounce. Stored-page preparation does not fence unsaved live edits or prepare wholly unknown columns yet.
-- Four original user-dirty files remain byte-for-byte intact (fingerprints `phase6/user-changes-before.json`). No active review client is claimed. No expensive completed gate rerun until relevant changes settle.
+- First one real horizontal retained-working-set transaction, then signed XYZ/diagonals: chunks,
+  holders/entities/passengers/containers/tickets/light/ticks/POIs/tracking/registered state retain
+  identities and exact state. Async incoming preparation and old-job fences; one server commit,
+  no movement limbo, teleport, unload/reload or synchronous whole-world save; crash old-or-new.
+- Ordered transaction/predecessor/ack protocol, bounded deltas, stale/duplicate/order tests and
+  movement/interaction fences. Client translates current/previous positions, meshes/chunks,
+  particles/sounds/projectiles/leashes without mesh-clearing origin setters.
+- Twenty real scripted transactions plus automatic crossings, camera residual<=0.001, visible
+  coverage/no entity pops, all approved gameplay/movement modes, vertical edits/restart recovery.
+  Actual vanilla renderer, Sodium0.5.13, Sodium+Iris1.7.6 remain pending; final rendered paused review.
+- Full failure history and detailed evidence: `WALL_OF_SHAME.md`. Never substitute this summary
+  or focused replays for complete gates and required human acceptance.

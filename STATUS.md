@@ -35,7 +35,7 @@ Stop after Phase 6 machine checks with a fresh rendered paused client; leave its
   Projected recipes now release redundant CARVERS centers; native-height fallback remains.
   Trusted native interpolated leaf values reuse existing32KiB table;31 focused units/all source
   sets/JAR pass in `recipe-center-interpolated-focused/`. Native8actual PASS in
-  `recipe-center-interpolated-native/`, drift empty; paired parity still fails. Current CPU capture next.
+  `recipe-center-interpolated-native/`, drift empty; paired parity still fails. Current CPU capture retained in `visible-profile-unbound-bq8x8ksu/`.
 - Current CPU captures `phase5/visible-profile-{unbound-wbmbbe4f,vanilla-sfpazu0k}/` both
   runtime0/source/runtime drift empty. LIGHT is small; terrain/surface/features/biomes dominate.
 - Complete known native bands now use native LIGHT without private solve/import/edge repair
@@ -49,6 +49,8 @@ Stop after Phase 6 machine checks with a fresh rendered paused client; leave its
   only to SKY with finite upper domain/positive extension; native BLOCK/Normal stay sparse.
   Existing exact biome invocation counters now separate from NOISE addresses. Earlier full native
   regression evidence remains in `complete-source-native-regressions/`; parity timing is still OPEN.
+- Exact native1/2 sampler-chain traversal:20units/all source sets/JAR pass in
+  `phase6/native-chain-focused/`; installed native hook verification next. No timing gain claimed.
 - No unchanged expensive reruns. Diagnose one failure, repair, run focused checks, then benchmark.
   Run the complete Phase 5 gate after relevant changes settle and parity passes, before Phase 6.
 

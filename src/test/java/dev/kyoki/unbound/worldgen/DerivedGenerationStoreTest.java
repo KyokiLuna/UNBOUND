@@ -14,11 +14,21 @@ import dev.kyoki.unbound.spatial.SimulationOrigin;
 import dev.kyoki.unbound.spatial.SpaceId;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.List;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.block.Blocks;
+import net.minecraft.nbt.NbtCompound;
+import net.minecraft.nbt.NbtIo;
 import net.minecraft.registry.DynamicRegistryManager;
 import net.minecraft.registry.Registry;
 import net.minecraft.registry.RegistryKeys;
@@ -35,6 +45,99 @@ import org.junit.jupiter.api.io.TempDir;
 
 class DerivedGenerationStoreTest {
     @TempDir Path directory;
+
+    @Test void firstLightPopulationSurvivesEvictionWithoutReacquiringTheLightEngine() throws Exception {
+        var fixture = fixture(); var center = new ChunkPos(0, 0);
+        var terrain = new LinkedHashMap<Long, GenerationChunkSnapshot>();
+        for (int z = -1; z <= 1; z++) for (int x = -1; x <= 1; x++) {
+            var pos = new ChunkPos(x, z);
+            terrain.put(pos.toLong(), fixture.snapshot(pos, ChunkStatus.FEATURES, Blocks.STONE));
+        }
+        var solves = new AtomicInteger(); var populations = new AtomicInteger();
+        var expected = populationEntity("first LIGHT");
+        try (var store = new DerivedGenerationStore(fixture.context(), fixture.biomes(), fixture.structures(), directory)) {
+            var cache = new FeatureIsolation.CompletedCache(1, 32L << 20, new GenerationStageWork(), () -> store);
+            var completed = cache.light(center.toLong(), () -> {
+                solves.incrementAndGet(); return CanonicalLighting.complete(center, terrain, true);
+            });
+            cache.preparePopulation(center.toLong(), fixture.context(), completed, ready -> {
+                assertSame(completed, ready, "population must consume this first LIGHT's actual completed engine");
+                populations.incrementAndGet(); return List.of(expected);
+            });
+            cache.column(ChunkPos.toLong(2, 0), () -> fixture.snapshot(new ChunkPos(2, 0), ChunkStatus.FEATURES, Blocks.AIR));
+            assertEquals(1, cache.size(), "the one-entry LRU has evicted both LIGHT and POPULATION");
+            var restored = cache.population(center.toLong(), fixture.context(), () -> {
+                throw new AssertionError("SPAWN must not reacquire an evicted LIGHT engine");
+            });
+            assertEquals(List.of(expected), restored);
+            restored.get(0).getCompound("data").putString("name", "recipient mutation");
+            assertEquals(List.of(expected), cache.population(center.toLong(), fixture.context(), () -> {
+                throw new AssertionError("a second recipient repeated population");
+            }));
+            assertEquals(1, solves.get()); assertEquals(1, populations.get());
+            assertTrue(cache.retainedBytes() <= 32L << 20);
+            assertEquals(0, store.warmBytes());
+        }
+    }
+
+    @Test void populationPayloadsKeepEmptyResultsExactOwnersAndIndependentEntityNbt() throws Exception {
+        var fixture = fixture();
+        var backing = new FailingBacking();
+        var config = new PagerConfig(0, PagerConfig.defaults(LogicalChunkGenerator.WORLDGEN_VERSION).openRegionLimit(),
+                PagerConfig.Durability.BATCH, LogicalChunkGenerator.WORLDGEN_VERSION);
+        try (var store = new DerivedGenerationStore(fixture.context(), fixture.biomes(), fixture.structures(),
+                UUID.randomUUID(), new Pager(backing, config), null)) {
+            assertNull(store.readPopulation(fixture.context(), -2, 3));
+            store.writePopulation(fixture.context(), -2, 3, List.of());
+            assertEquals(List.of(), store.readPopulation(fixture.context(), -2, 3), "empty population is a completed result, not a miss");
+            var entity = populationEntity("saved");
+            store.writePopulation(fixture.context(), -2, 3, List.of(entity));
+            entity.getCompound("data").putString("name", "writer mutation");
+            var first = store.readPopulation(fixture.context(), -2, 3);
+            first.get(0).getCompound("data").putString("name", "reader mutation");
+            assertEquals(List.of(populationEntity("saved")), store.readPopulation(fixture.context(), -2, 3));
+            var foreign = fixture.context().generator().context(fixture.context().frame()
+                    .moved(java.math.BigInteger.ONE, java.math.BigInteger.ZERO, java.math.BigInteger.ZERO));
+            assertThrows(IllegalArgumentException.class, () -> store.readPopulation(foreign, -2, 3));
+            assertThrows(IllegalArgumentException.class, () -> store.writePopulation(foreign, -2, 3, List.of()));
+
+            var key = backing.values.keySet().iterator().next();
+            var original = backing.values.get(key);
+            NbtCompound data;
+            try (var input = new DataInputStream(new ByteArrayInputStream(original.payload()))) { data = NbtIo.read(input); }
+            data.putUuid("scope", UUID.randomUUID());
+            try (var bytes = new ByteArrayOutputStream(); var output = new DataOutputStream(bytes)) {
+                NbtIo.write(data, output); output.flush();
+                backing.values.put(key, new StoredChunk(bytes.toByteArray(), original.worldgenVersion()));
+            }
+            assertThrows(IllegalArgumentException.class, () -> store.readPopulation(fixture.context(), -2, 3),
+                    "another disposable lifetime cannot supply this owner's entities");
+            backing.values.put(key, original);
+            backing.failRead = true;
+            assertThrows(UncheckedIOException.class, () -> store.readPopulation(fixture.context(), -2, 3));
+            backing.failRead = false; backing.corrupt = true;
+            assertThrows(UncheckedIOException.class, () -> store.readPopulation(fixture.context(), -2, 3));
+            backing.corrupt = false; backing.failWrite = true;
+            assertThrows(UncheckedIOException.class, () -> store.writePopulation(fixture.context(), -2, 3, List.of()));
+            var cache = new FeatureIsolation.CompletedCache(1, 32L << 20, new GenerationStageWork(), () -> store);
+            var builds = new AtomicInteger();
+            assertThrows(UncheckedIOException.class, () -> cache.population(0L, fixture.context(), () -> {
+                builds.incrementAndGet(); return List.of(populationEntity("failed publication"));
+            }));
+            assertEquals(0, cache.size(), "a failed spill must not publish a successful POPULATION stage");
+            backing.failWrite = false;
+            assertEquals(List.of(populationEntity("retry")), cache.population(0L, fixture.context(), () -> {
+                builds.incrementAndGet(); return List.of(populationEntity("retry"));
+            }));
+            assertEquals(2, builds.get());
+        }
+    }
+
+    private static NbtCompound populationEntity(String name) {
+        var data = new NbtCompound(); data.putString("name", name);
+        var entity = new NbtCompound(); entity.putString("id", "minecraft:pig"); entity.put("data", data);
+        return entity;
+    }
 
     @Test void bothStagesSurviveRealCacheEvictionWithoutRetainingWarmBytes() throws Exception {
         var fixture = fixture();
@@ -136,15 +239,17 @@ class DerivedGenerationStoreTest {
 
     private static final class FailingBacking implements ColdBacking {
         boolean failRead, failWrite, failSync, corrupt, closed;
+        final Map<LogicalChunkKey, StoredChunk> values = new LinkedHashMap<>();
         @Override public Optional<StoredChunk> read(LogicalChunkKey key) throws IOException {
             if (failRead) throw new IOException("read failure");
-            return corrupt ? Optional.of(new StoredChunk(new byte[]{1, 2, 3}, LogicalChunkGenerator.WORLDGEN_VERSION)) : Optional.empty();
+            return corrupt ? Optional.of(new StoredChunk(new byte[]{1, 2, 3}, LogicalChunkGenerator.WORLDGEN_VERSION)) : Optional.ofNullable(values.get(key));
         }
-        @Override public boolean contains(LogicalChunkKey key) { return false; }
+        @Override public boolean contains(LogicalChunkKey key) { return values.containsKey(key); }
         @Override public void write(LogicalChunkKey key, byte[] payload, int version) throws IOException {
             if (failWrite) throw new IOException("write failure");
+            values.put(key, new StoredChunk(payload.clone(), version));
         }
-        @Override public void delete(LogicalChunkKey key) { }
+        @Override public void delete(LogicalChunkKey key) { values.remove(key); }
         @Override public void sync() throws IOException { if (failSync) throw new IOException("sync failure"); }
         @Override public void close() { closed = true; }
     }

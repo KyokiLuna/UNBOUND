@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.function.Supplier;
+import java.util.function.Function;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
 import net.minecraft.fluid.Fluid;
@@ -199,11 +200,18 @@ public final class FeatureIsolation {
     }
 
     List<NbtCompound> population(int cx, int cz) {
-        return completed.population(ChunkPos.toLong(cx, cz),
+        return completed.population(ChunkPos.toLong(cx, cz), source.context(),
                 () -> CanonicalPopulation.generate(generator, world, source.context(), completedLight(cx, cz)));
     }
 
-    CanonicalLighting.Snapshot lighting(int cx, int cz) { return completedLight(cx, cz).projection(); }
+    CanonicalLighting.Snapshot lighting(int cx, int cz) {
+        var light = completedLight(cx, cz);
+        // Complete the next private stage while this exact engine is available. Native SPAWN
+        // still admits entities later; a LIGHT-only recipient only prepares disposable NBT.
+        completed.preparePopulation(ChunkPos.toLong(cx, cz), source.context(), light,
+                ready -> CanonicalPopulation.generate(generator, world, source.context(), ready));
+        return light.projection();
+    }
 
     void populateBiomes(Chunk target, net.minecraft.world.biome.source.util.MultiNoiseUtil.MultiNoiseSampler sampler) {
         source.populateBiomes(context, target);
@@ -442,6 +450,22 @@ public final class FeatureIsolation {
         }
 
         List<NbtCompound> population(long key, Supplier<List<NbtCompound>> build) {
+            return population(key, null, build);
+        }
+
+        List<NbtCompound> population(long key, GenerationContext owner, Supplier<List<NbtCompound>> build) {
+            return populationValue(key, owner, build).independentCopies();
+        }
+
+        void preparePopulation(long key, GenerationContext owner, CanonicalLighting.Completed light,
+                Function<CanonicalLighting.Completed, List<NbtCompound>> build) {
+            if (light.center().toLong() != key) throw new IllegalArgumentException("Population LIGHT belongs to another column");
+            populationValue(key, owner, () -> build.apply(light));
+        }
+
+        private Population populationValue(long key, GenerationContext owner, Supplier<List<NbtCompound>> build) {
+            var disk = store.get();
+            if (disk != null) disk.requirePopulationOwner(owner);
             var stage = new Key(key, GenerationStageWork.Stage.POPULATION);
             var cached = get(stage);
             Population result;
@@ -449,11 +473,14 @@ public final class FeatureIsolation {
             else result = stages.get(GenerationStageWork.Stage.POPULATION, key, () -> {
                 var present = get(stage);
                 if (present != null) return (Population)present.value();
-                var generated = new Population(build.get());
+                var pos = new ChunkPos(key);
+                var stored = disk == null ? null : disk.readPopulation(owner, pos.x, pos.z);
+                var generated = new Population(stored == null ? build.get() : stored);
+                if (stored == null && disk != null) disk.writePopulation(owner, pos.x, pos.z, generated.entities);
                 put(stage, generated, generated.retainedBytes);
                 return generated;
             });
-            return result.independentCopies();
+            return result;
         }
 
         private synchronized Cached get(Key key) { return values.get(key); }

@@ -23,9 +23,13 @@ import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.List;
+import java.util.ArrayList;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.NbtCompound;
+import net.minecraft.nbt.NbtElement;
+import net.minecraft.nbt.NbtList;
 import net.minecraft.util.crash.CrashException;
 import net.minecraft.registry.Registry;
 import net.minecraft.structure.StructureContext;
@@ -42,6 +46,8 @@ final class DerivedGenerationStore implements Closeable {
     private static final Cleaner CLEANER = Cleaner.create();
     private static final SpaceId CARVERS = new SpaceId("unbound:derived_carvers");
     private static final SpaceId MERGED = new SpaceId("unbound:derived_merged");
+    private static final SpaceId POPULATION = new SpaceId("unbound:derived_population");
+    private static final int POPULATION_FORMAT = 1;
     private final GenerationContext context;
     private final Registry<Biome> biomes;
     private final StructureContext structures;
@@ -143,11 +149,93 @@ final class DerivedGenerationStore implements Closeable {
         finally { lifetime.readLock().unlock(); Reference.reachabilityFence(this); }
     }
 
+    void requirePopulationOwner(GenerationContext owner) {
+        requireCurrent(context);
+        if (owner == null || owner.generator() != context.generator() || owner.samplingIdentity() != context.samplingIdentity()
+                || !owner.frame().equals(context.frame()))
+            throw new IllegalArgumentException("Derived population belongs to another captured source");
+    }
+
+    /** A completed empty list differs from a miss; callers always own the decoded entity compounds. */
+    List<NbtCompound> readPopulation(GenerationContext owner, int chunkX, int chunkZ) {
+        lifetime.readLock().lock();
+        try {
+            requireOpen(); requirePopulationOwner(owner);
+            var pos = new ChunkPos(chunkX, chunkZ);
+            var stored = pager.peek(key(POPULATION, pos));
+            if (stored.isEmpty()) return null;
+            var value = stored.orElseThrow();
+            if (value.worldgenVersion() != LogicalChunkGenerator.WORLDGEN_VERSION)
+                throw new IOException("Derived population content version changed");
+            NbtCompound nbt;
+            try (var input = new DataInputStream(new ByteArrayInputStream(value.payload()))) {
+                try { nbt = NbtIo.read(input); }
+                catch (CrashException malformed) { throw new IOException("Malformed derived population NBT", malformed); }
+                if (nbt == null || input.read() != -1) throw new IOException("Invalid complete derived population payload");
+            }
+            requirePopulationEnvelope(nbt, pos);
+            var list = (NbtList) nbt.get("entities");
+            if (!list.isEmpty() && list.getHeldType() != NbtElement.COMPOUND_TYPE)
+                throw new IllegalArgumentException("Derived population entities are not compounds");
+            var entities = new ArrayList<NbtCompound>(list.size());
+            for (var entity : list) entities.add(((NbtCompound) entity).copy());
+            requirePopulationOwner(owner);
+            return List.copyOf(entities);
+        } catch (IOException failure) { throw new UncheckedIOException("Could not read derived population", failure); }
+        finally { lifetime.readLock().unlock(); Reference.reachabilityFence(this); }
+    }
+
+    /** Publish this small immutable result before its existing POPULATION stage future completes. */
+    void writePopulation(GenerationContext owner, int chunkX, int chunkZ, List<NbtCompound> entities) {
+        lifetime.readLock().lock();
+        try {
+            requireOpen(); requirePopulationOwner(owner);
+            var pos = new ChunkPos(chunkX, chunkZ); var band = context.generator().generationBand();
+            var nbt = new NbtCompound(); nbt.putInt("format", POPULATION_FORMAT); nbt.putUuid("scope", scope);
+            nbt.putInt("generator_version", LogicalChunkGenerator.WORLDGEN_VERSION);
+            nbt.putLong("seed", context.worldSeed()); nbt.putString("dimension", context.generator().logicalDimension().toString());
+            nbt.putString("profile", context.generator().verticalProfile().name());
+            nbt.putInt("x", pos.x); nbt.putInt("z", pos.z); nbt.putString("status", "population");
+            nbt.putInt("bottom", band.getBottomY()); nbt.putInt("height", band.getHeight());
+            var list = new NbtList(); for (var entity : entities) list.add(entity.copy()); nbt.put("entities", list);
+            byte[] payload;
+            try (var bytes = new ByteArrayOutputStream(); var output = new DataOutputStream(bytes)) {
+                NbtIo.write(nbt, output); output.flush(); payload = bytes.toByteArray();
+            }
+            requirePopulationOwner(owner);
+            pager.store(key(POPULATION, pos), payload);
+            requirePopulationOwner(owner);
+        } catch (IOException failure) { throw new UncheckedIOException("Could not write derived population", failure); }
+        finally { lifetime.readLock().unlock(); Reference.reachabilityFence(this); }
+    }
+
+    private void requirePopulationEnvelope(NbtCompound nbt, ChunkPos expected) {
+        for (var field : new String[]{"format", "generator_version", "x", "z", "bottom", "height"})
+            if (!nbt.contains(field, NbtElement.INT_TYPE)) throw new IllegalArgumentException("Missing derived population integer " + field);
+        for (var field : new String[]{"dimension", "profile", "status"})
+            if (!nbt.contains(field, NbtElement.STRING_TYPE)) throw new IllegalArgumentException("Missing derived population string " + field);
+        if (!nbt.contains("seed", NbtElement.LONG_TYPE) || !nbt.contains("scope", NbtElement.INT_ARRAY_TYPE)
+                || !nbt.contains("entities", NbtElement.LIST_TYPE))
+            throw new IllegalArgumentException("Missing derived population owner or entities");
+        var band = context.generator().generationBand();
+        if (nbt.getInt("format") != POPULATION_FORMAT || !scope.equals(nbt.getUuid("scope"))
+                || nbt.getInt("generator_version") != LogicalChunkGenerator.WORLDGEN_VERSION || nbt.getLong("seed") != context.worldSeed()
+                || !nbt.getString("dimension").equals(context.generator().logicalDimension().toString())
+                || !nbt.getString("profile").equals(context.generator().verticalProfile().name())
+                || nbt.getInt("x") != expected.x || nbt.getInt("z") != expected.z || !nbt.getString("status").equals("population")
+                || nbt.getInt("bottom") != band.getBottomY() || nbt.getInt("height") != band.getHeight())
+            throw new IllegalArgumentException("Derived population belongs to another scope, input or stage");
+    }
+
     private LogicalChunkKey key(ChunkStatus stage, ChunkPos position) {
         SpaceId space;
         if (stage == ChunkStatus.CARVERS) space = CARVERS;
         else if (stage == ChunkStatus.FEATURES) space = MERGED;
         else throw new IllegalArgumentException("Only immutable CARVERS and MERGED source stages may spill");
+        return key(space, position);
+    }
+
+    private LogicalChunkKey key(SpaceId space, ChunkPos position) {
         var origin = context.frame().origin();
         return new SimulationOrigin(space, origin.sectorX(), origin.sectorZ())
                 .chunkKey(new PhysicalChunkPosition(position.x, position.z));

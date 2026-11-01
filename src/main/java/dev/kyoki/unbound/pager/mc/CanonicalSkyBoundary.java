@@ -128,10 +128,14 @@ public final class CanonicalSkyBoundary {
     private static BlockState boundaryState(LightSourceView source, BlockPos position) {
         if (source instanceof Chunk original) {
             var chunk = unwrap(original);
-            if (position.getY() < chunk.getBottomY() || position.getY() >= chunk.getTopY()) {
-                var proof = attached(chunk);
-                return proof == null ? null : proof.state(position);
-            }
+            var proof = attached(chunk);
+            if (proof == null) return null;
+            var state = proof.state(position);
+            if (state == null) return null;
+            // Almost all native light queries address ordinary body sections. Only an
+            // actual prepared row needs the height lookup, and an interior proof must
+            // still never override the chunk's live blocks.
+            if (position.getY() < chunk.getBottomY() || position.getY() >= chunk.getTopY()) return state;
         }
         return null;
     }

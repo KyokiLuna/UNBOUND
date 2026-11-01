@@ -30,6 +30,7 @@ import org.junit.jupiter.api.Test;
 
 class CanonicalSkyBoundaryTest {
     @Test void parallelBoundaryReadersEncodePrivateCopiesWithoutEnteringTheSharedNativeGuard() throws Exception {
+        WorldgenSampling.registries();
         var states = new ImmutableBlocks();
         states.swapUnsafe(3, 4, 5, Blocks.GLOWSTONE.getDefaultState());
         var frame = FrameState.zero(new SpaceId("unbound:overworld")); var position = new ChunkPos(2, -3);
@@ -119,6 +120,21 @@ class CanonicalSkyBoundaryTest {
         assertEquals(before, proof.blocks(), "callers cannot mutate the cached serialized proof");
         var encoded = CanonicalSkyBoundary.encode(16, before); encoded.getCompound("block_states").putString("changed", "yes");
         assertEquals(before, proof.blocks());
+    }
+
+    @Test void aPreparedInteriorRowNeverOverridesLiveBodyGeometry() {
+        var target = chunk(); var captured = chunk();
+        var position = new BlockPos(35, 4, -44);
+        captured.setBlockState(position, Blocks.GOLD_BLOCK.getDefaultState(), false);
+        CanonicalSkyBoundary.attach(target, CanonicalSkyBoundary.fromSection(
+                FrameState.zero(new SpaceId("unbound:overworld")), target.getPos(), 0, captured.getSection(0)));
+        target.setBlockState(position, Blocks.DIAMOND_BLOCK.getDefaultState(), false);
+        assertTrue(CanonicalSkyBoundary.state(target, position).isOf(Blocks.DIAMOND_BLOCK));
+        assertTrue(CanonicalSkyBoundary.state(target, position.up(16)).isAir());
+        assertTrue(CanonicalSkyBoundary.state(target, position.down(16)).isAir());
+        CanonicalSkyBoundary.attach(target, null);
+        assertTrue(CanonicalSkyBoundary.state(target, position).isOf(Blocks.DIAMOND_BLOCK));
+        assertTrue(CanonicalSkyBoundary.state(null, position).isOf(Blocks.BEDROCK));
     }
 
     @Test void symbolicOwnerAcceptsExactHorizontalTranslationAndRejectsAStaleVerticalPage() {

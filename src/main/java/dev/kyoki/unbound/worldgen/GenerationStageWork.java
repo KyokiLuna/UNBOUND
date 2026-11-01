@@ -18,7 +18,7 @@ import java.util.function.Supplier;
  * descend the stage DAG; no child task is submitted to an occupied worker pool.
  */
 final class GenerationStageWork {
-    enum Stage { STARTS, BIOMES, CARVERS, FEATURES, MERGED, LIGHT, POPULATION }
+    enum Stage { STARTS, BIOMES, CARVERS, METADATA, FEATURES, MERGED, LIGHT, POPULATION }
     private record Key(Stage stage, long chunk) { }
     private final Map<Key, CompletableFuture<Object>> active = new HashMap<>();
     private final ThreadLocal<Deque<Key>> stack = ThreadLocal.withInitial(ArrayDeque::new);

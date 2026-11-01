@@ -6,6 +6,7 @@
   "mixins": [
     "NoiseExecutorMixin",
     "FeatureBiomeEnumerationMixin",
+    "StructureMetadataPrefixMixin",
     "ProjectedBlenderMixin",
     "ProjectedPublicDependenciesMixin",
     "NoiseSamplerMixin",

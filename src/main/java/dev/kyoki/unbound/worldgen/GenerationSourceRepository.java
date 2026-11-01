@@ -44,7 +44,7 @@ final class GenerationSourceRepository {
         if (present != null) return present;
         synchronized (this) {
             present = source;
-            if (present == null) source = present = new GenerationRawSource(generator, world, context, stages);
+            if (present == null) source = present = new GenerationRawSource(generator, world, context, stages, recipes::center);
         }
         return present;
     }

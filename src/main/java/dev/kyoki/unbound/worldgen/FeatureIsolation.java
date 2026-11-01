@@ -37,6 +37,7 @@ public final class FeatureIsolation {
     private final GenerationRawSource source;
     private final RecipeCache recipes;
     private final CompletedCache completed;
+    private final boolean metadataPrefix;
     private final Map<Chunk, CompletableFuture<Void>> finalized = new java.util.WeakHashMap<>();
 
     FeatureIsolation(LogicalChunkGenerator generator, ServerWorld world, GenerationContext context) {
@@ -45,6 +46,7 @@ public final class FeatureIsolation {
         repository.requireCompatible(context);
         recipes = repository.recipes(); completed = repository.completed();
         source = repository.source(world);
+        metadataPrefix = NativeStructureMetadata.supports(world.getRegistryManager());
     }
 
     void remember(ProtoChunk chunk) {
@@ -98,6 +100,31 @@ public final class FeatureIsolation {
             Contribution changes = Contribution.between(before, after, region.writes.intents(entry.getKey()));
             if (!changes.empty()) results.put(entry.getKey(), changes);
         }
+        return new Recipe(Map.copyOf(results), metadata(region), region.centerSource);
+    }
+
+    private Map<Long, StructureMetadata.Patch> metadata(int cx, int cz) {
+        long key = ChunkPos.toLong(cx, cz);
+        if (!metadataPrefix) return recipe(cx, cz).metadata();
+        return recipes.metadata(key, () -> buildMetadata(cx, cz));
+    }
+
+    private Map<Long, StructureMetadata.Patch> buildMetadata(int cx, int cz) {
+        IsolatedRegion region = new IsolatedRegion(cx, cz);
+        ProtoChunk center = region.raw(cx, cz);
+        int end = NativeStructureMetadata.end(center);
+        if (end == 0) return Map.of();
+        Heightmap.populateHeightmaps(center, ChunkStatus.FEATURES.getHeightmapTypes());
+        source.context().withPhysicalY(() -> source.context().call(() -> region.writes.call(() -> {
+            NativeStructureMetadata.prefix(source.context(), generator, region, end, () -> {
+                generator.runNativeFeatures(source.context(), region, center); return null;
+            });
+            return null;
+        })));
+        return metadata(region);
+    }
+
+    private Map<Long, StructureMetadata.Patch> metadata(IsolatedRegion region) {
         // A referenced start may have been fetched only as a STRUCTURE_STARTS header, without reading its terrain.
         Map<Long, ProtoChunk> changedHeaders = new HashMap<>(region.structures);
         changedHeaders.putAll(region.chunks);
@@ -108,7 +135,7 @@ public final class FeatureIsolation {
             var patch = StructureMetadata.compare(before.getStructureStarts(), after.getStructureStarts(), structureContext);
             if (!patch.empty()) metadata.put(pos, patch);
         });
-        return new Recipe(Map.copyOf(results), Map.copyOf(metadata));
+        return Map.copyOf(metadata);
     }
 
     void finish(Chunk target) {
@@ -213,27 +240,30 @@ public final class FeatureIsolation {
         ChunkPos startPos = target.getPos();
         var base = source.structures(startPos.x, startPos.z);
         java.util.Set<ChunkPos> owners = new java.util.TreeSet<>(java.util.Comparator.comparingInt((ChunkPos p) -> p.z).thenComparingInt(p -> p.x));
+        var structureContext = net.minecraft.structure.StructureContext.from(world);
         // ChunkGenerator.addStructureReferences:453-474 admits a start only within eight chunks and its XZ box.
         // Resolve every admitted owner now, so serialized piece state never depends on neighboring ticket order.
         for (var start : base.getStructureStarts().values()) {
             if (!start.hasChildren()) continue;
-            var box = start.getBoundingBox();
-            int minX = Math.max(startPos.x - 8, Math.floorDiv(box.getMinX(), 16));
-            int maxX = Math.min(startPos.x + 8, Math.floorDiv(box.getMaxX(), 16));
-            int minZ = Math.max(startPos.z - 8, Math.floorDiv(box.getMinZ(), 16));
-            int maxZ = Math.min(startPos.z + 8, Math.floorDiv(box.getMaxZ(), 16));
-            for (int z = minZ; z <= maxZ; z++) for (int x = minX; x <= maxX; x++) owners.add(new ChunkPos(x, z));
+            for (var box : NativeStructureMetadataOwners.boxes(start, metadataPrefix, structureContext)) {
+                int minX = Math.max(startPos.x - 8, Math.floorDiv(box.getMinX(), 16));
+                int maxX = Math.min(startPos.x + 8, Math.floorDiv(box.getMaxX(), 16));
+                int minZ = Math.max(startPos.z - 8, Math.floorDiv(box.getMinZ(), 16));
+                int maxZ = Math.min(startPos.z + 8, Math.floorDiv(box.getMaxZ(), 16));
+                for (int z = minZ; z <= maxZ; z++) for (int x = minX; x <= maxX; x++) owners.add(new ChunkPos(x, z));
+            }
         }
-        var structureContext = net.minecraft.structure.StructureContext.from(world);
         for (ChunkPos owner : owners) {
-            var patch = recipe(owner.x, owner.z).metadata().get(startPos.toLong());
+            var patch = metadata(owner.x, owner.z).get(startPos.toLong());
             if (patch != null) StructureMetadata.apply(patch, proto, structureContext);
         }
     }
 
-    record Recipe(Map<Long, Contribution> chunks, Map<Long, StructureMetadata.Patch> metadata) {
+    record Recipe(Map<Long, Contribution> chunks, Map<Long, StructureMetadata.Patch> metadata, GenerationChunkSnapshot center) {
+        Recipe(Map<Long, Contribution> chunks, Map<Long, StructureMetadata.Patch> metadata) { this(chunks, metadata, null); }
         long retainedBytes() {
             long bytes = 64 + mapBytes(chunks.size()) + mapBytes(metadata.size());
+            if (center != null) bytes = StructureMetadata.retainedSum(bytes, center.retainedBytes());
             for (var contribution : chunks.values()) bytes = StructureMetadata.retainedSum(bytes, contribution.retainedBytes());
             for (var patch : metadata.values()) bytes = StructureMetadata.retainedSum(bytes, patch.retainedBytes());
             return bytes;
@@ -242,11 +272,20 @@ public final class FeatureIsolation {
 
     /** A cache miss recomputes the same immutable owner; capacity can never alter the generation recipe. */
     static final class RecipeCache {
-        private record Cached(Recipe recipe, long bytes) { }
+        private record Key(long chunk, GenerationStageWork.Stage stage) { }
+        private record Metadata(Map<Long, StructureMetadata.Patch> patches) {
+            Metadata { patches = Map.copyOf(patches); }
+            long retainedBytes() {
+                long bytes = 64 + mapBytes(patches.size());
+                for (var patch : patches.values()) bytes = StructureMetadata.retainedSum(bytes, patch.retainedBytes());
+                return bytes;
+            }
+        }
+        private record Cached(Object value, long bytes) { }
         private final int maximumEntries;
         private final long maximumBytes;
         private final GenerationStageWork stages;
-        private final Map<Long, Cached> values = new LinkedHashMap<>(64, .75f, true);
+        private final Map<Key, Cached> values = new LinkedHashMap<>(64, .75f, true);
         private long retained;
         RecipeCache(int maximumEntries, long maximumBytes) {
             this(maximumEntries, maximumBytes, new GenerationStageWork());
@@ -256,7 +295,14 @@ public final class FeatureIsolation {
             this.maximumEntries = maximumEntries; this.maximumBytes = maximumBytes;
             this.stages = stages;
         }
-        synchronized Recipe get(long key) { var cached = values.get(key); return cached == null ? null : cached.recipe(); }
+        synchronized Recipe get(long key) {
+            var cached = values.get(new Key(key, GenerationStageWork.Stage.FEATURES));
+            return cached == null ? null : (Recipe)cached.value();
+        }
+        synchronized GenerationChunkSnapshot center(long key) {
+            var recipe = get(key);
+            return recipe == null ? null : recipe.center();
+        }
         Recipe compute(long key, Supplier<Recipe> build) {
             var cached = get(key);
             if (cached != null) return cached;
@@ -266,23 +312,49 @@ public final class FeatureIsolation {
                 var result = build.get(); put(key, result); return result;
             });
         }
+        Map<Long, StructureMetadata.Patch> metadata(long key, Supplier<Map<Long, StructureMetadata.Patch>> build) {
+            var known = getMetadata(key);
+            if (known != null) return known;
+            return stages.get(GenerationStageWork.Stage.METADATA, key, () -> {
+                var present = getMetadata(key);
+                if (present != null) return present;
+                var result = new Metadata(build.get());
+                put(new Key(key, GenerationStageWork.Stage.METADATA), result,
+                        StructureMetadata.retainedSum(128, result.retainedBytes()));
+                return result.patches();
+            });
+        }
+        private synchronized Map<Long, StructureMetadata.Patch> getMetadata(long key) {
+            var recipe = get(key);
+            if (recipe != null) return recipe.metadata();
+            var cached = values.get(new Key(key, GenerationStageWork.Stage.METADATA));
+            return cached == null ? null : ((Metadata)cached.value()).patches();
+        }
         static long entryBytes(Recipe recipe) {
             // Boxed key, LinkedHashMap entry/table share and Cached wrapper, conservatively rounded upward.
             return StructureMetadata.retainedSum(128, recipe.retainedBytes());
         }
         void put(long key, Recipe recipe) {
+            if (recipe.center() != null && recipe.center().pos().toLong() != key)
+                throw new IllegalArgumentException("Recipe center belongs to another owner");
             long bytes = entryBytes(recipe);
-            synchronized (this) { put(key, recipe, bytes); }
+            put(new Key(key, GenerationStageWork.Stage.FEATURES), recipe, bytes);
         }
-        private void put(long key, Recipe recipe, long bytes) {
+        private synchronized void put(Key key, Object value, long bytes) {
+            if (key.stage() == GenerationStageWork.Stage.METADATA
+                    && values.containsKey(new Key(key.chunk(), GenerationStageWork.Stage.FEATURES))) return;
             var previous = values.remove(key);
             if (previous != null) retained -= previous.bytes();
             if (bytes > maximumBytes) return; // Keep an oversized result for its caller, not in the cache.
+            if (key.stage() == GenerationStageWork.Stage.FEATURES) {
+                var metadata = values.remove(new Key(key.chunk(), GenerationStageWork.Stage.METADATA));
+                if (metadata != null) retained -= metadata.bytes();
+            }
             var eldest = values.entrySet().iterator();
             while (!values.isEmpty() && (values.size() >= maximumEntries || retained > maximumBytes - bytes)) {
                 var removed = eldest.next(); retained -= removed.getValue().bytes(); eldest.remove();
             }
-            values.put(key, new Cached(recipe, bytes)); retained += bytes;
+            values.put(key, new Cached(value, bytes)); retained += bytes;
         }
         synchronized int size() { return values.size(); }
         synchronized long retainedBytes() { return retained; }
@@ -502,6 +574,7 @@ public final class FeatureIsolation {
         private final Map<Long, Contribution.Before> before = new HashMap<>();
         private final Map<Long, ProtoChunk> structures = new HashMap<>();
         private final GenerationWrites writes = new GenerationWrites();
+        private GenerationChunkSnapshot centerSource;
         IsolatedRegion(int x, int z) {
             super(FeatureIsolation.this.world, List.of(FeatureIsolation.this.source.structures(x, z)), ChunkStatus.FEATURES, 1);
             centerX = x; centerZ = z;
@@ -530,7 +603,9 @@ public final class FeatureIsolation {
         }
         ProtoChunk raw(int x, int z) {
             return chunks.computeIfAbsent(ChunkPos.toLong(x, z), ignored -> {
-                ProtoChunk chunk = source.snapshot(x, z).featureView();
+                GenerationChunkSnapshot snapshot = source.snapshot(x, z);
+                if (x == centerX && z == centerZ) centerSource = snapshot;
+                ProtoChunk chunk = snapshot.featureView();
                 ProtoChunk header = structures.get(ChunkPos.toLong(x, z));
                 if (header != null) chunk.setStructureStarts(header.getStructureStarts());
                 before.put(ChunkPos.toLong(x, z), Contribution.Before.capture(chunk));

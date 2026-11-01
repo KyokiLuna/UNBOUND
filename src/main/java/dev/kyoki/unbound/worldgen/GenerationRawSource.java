@@ -11,6 +11,7 @@ import java.util.Objects;
 import java.util.concurrent.AbstractExecutorService;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.function.LongFunction;
 import java.util.function.Supplier;
 import net.minecraft.block.BlockState;
 import net.minecraft.entity.Entity;
@@ -66,6 +67,7 @@ public final class GenerationRawSource {
     private final boolean generateStructures;
     private final boolean rememberNative;
     private final GenerationStageWork stages;
+    private final LongFunction<GenerationChunkSnapshot> retainedCenters;
     private static final long STAGE_CACHE_BYTES = 32L << 20;
     // Keep the existing entry ceilings; bytes add a second bound, never generation input or native admission.
     private final GenerationPayloadCache<Starts> starts = new GenerationPayloadCache<>(4096, STAGE_CACHE_BYTES, Starts::retainedBytes);
@@ -77,9 +79,15 @@ public final class GenerationRawSource {
     }
 
     GenerationRawSource(LogicalChunkGenerator generator, ServerWorld world, GenerationContext context, GenerationStageWork stages) {
+        this(generator, world, context, stages, ignored -> null);
+    }
+
+    GenerationRawSource(LogicalChunkGenerator generator, ServerWorld world, GenerationContext context,
+                        GenerationStageWork stages, LongFunction<GenerationChunkSnapshot> retainedCenters) {
         this.generator = Objects.requireNonNull(generator);
         this.world = Objects.requireNonNull(world);
         this.stages = Objects.requireNonNull(stages);
+        this.retainedCenters = Objects.requireNonNull(retainedCenters);
         Objects.requireNonNull(context);
         this.context = context.frame().originYBlocks().signum() == 0 ? context
                 : generator.context(new FrameState(context.frame().origin(), BigInteger.ZERO));
@@ -153,10 +161,10 @@ public final class GenerationRawSource {
 
     public GenerationChunkSnapshot snapshot(int cx, int cz) {
         long key = ChunkPos.toLong(cx, cz);
-        GenerationChunkSnapshot cached = raw.get(key);
+        GenerationChunkSnapshot cached = cachedInput(raw, key, retainedCenters);
         if (cached != null) return cached;
         return stages.get(GenerationStageWork.Stage.CARVERS, key, () -> scoped(() -> {
-            GenerationChunkSnapshot existing = raw.get(key);
+            GenerationChunkSnapshot existing = cachedInput(raw, key, retainedCenters);
             if (existing != null) return existing;
             var handoff = new BiomeHandoff();
             Biomes completedBiomes = biomes(cx, cz, handoff);
@@ -176,6 +184,18 @@ public final class GenerationRawSource {
             raw.put(key, result);
             return result;
         }));
+    }
+
+    /** Reuse an already completed owner's pristine center; this reader must never start or await FEATURES. */
+    static GenerationChunkSnapshot cachedInput(GenerationPayloadCache<GenerationChunkSnapshot> raw, long key,
+                                                LongFunction<GenerationChunkSnapshot> retainedCenters) {
+        // get() releases the raw-cache monitor before the independently bounded recipe cache is queried.
+        var present = raw.get(key);
+        if (present != null) return present;
+        var retained = retainedCenters.apply(key);
+        if (retained != null && retained.pos().toLong() != key)
+            throw new IllegalArgumentException("Retained CARVERS center belongs to another column");
+        return retained;
     }
 
     private Starts starts(int cx, int cz) {

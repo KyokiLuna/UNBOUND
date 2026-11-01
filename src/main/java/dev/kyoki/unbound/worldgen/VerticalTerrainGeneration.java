@@ -173,17 +173,18 @@ public final class VerticalTerrainGeneration {
         private static final int UNDERGROUND = 1, LANDMASS = 2, MATERIAL = 4, MINERAL = 8;
         private static final double[] WEIGHTS = weights();
         private final VerticalTerrain.Context context;
-        private final VerticalTerrain.Sample[][][] points;
+        private final VerticalTerrain.Sample[] points;
         private int cellX = -1, cellY = -1, cellZ = -1;
         private VerticalTerrain.Sample p0, p1, p2, p3, p4, p5, p6, p7;
         private double underground, landmass, material, mineral;
         Field(VerticalTerrain.Context context, int height) {
             this.context = context;
-            points = new VerticalTerrain.Sample[3][height / STEP + 2][3];
+            points = new VerticalTerrain.Sample[(height / STEP + 2) * 9];
         }
         private VerticalTerrain.Sample point(int x, int y, int z) {
-            var sample = points[x][y][z];
-            if (sample == null) points[x][y][z] = sample = context.sample(x * STEP, y * STEP, z * STEP);
+            int index = (y * 3 + z) * 3 + x;
+            var sample = points[index];
+            if (sample == null) points[index] = sample = context.sample(x * STEP, y * STEP, z * STEP);
             return sample;
         }
         double landmass(int x, int y, int z) { evaluate(x, y, z, LANDMASS); return landmass; }

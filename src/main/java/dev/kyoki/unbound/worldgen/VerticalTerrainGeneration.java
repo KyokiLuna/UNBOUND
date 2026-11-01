@@ -26,8 +26,7 @@ public final class VerticalTerrainGeneration {
         var generator = context.generator();
         var profile = generator.verticalProfile();
         var window = VerticalTerrain.window(profile, context.frame().verticalOrigin(), chunk.getBottomY(), chunk.getTopY());
-        if (generator.nativeStratum().physicalBand(context.frame().verticalOrigin(), chunk.getBottomY(), chunk.getTopY()).isEmpty()
-                && !window.terrain(chunk.getBottomY()) && !window.terrain(chunk.getTopY() - 1)) return;
+        if (!rebuildsHeightmaps(context, chunk, window)) return;
         int x0 = chunk.getPos().getStartX(), z0 = chunk.getPos().getStartZ(), bottom = chunk.getBottomY();
         Field field = window.terrain(bottom) || window.terrain(chunk.getTopY() - 1)
                 ? new Field(generator.verticalTerrain().map(context.frame().origin(), context.frame().verticalOrigin(), x0, bottom, z0), chunk.getHeight()) : null;
@@ -64,6 +63,17 @@ public final class VerticalTerrainGeneration {
             chunk.setHeightmap(type, new long[chunk.getHeightmap(type).asLongArray().length]);
         Heightmap.populateHeightmaps(chunk, EnumSet.allOf(Heightmap.Type.class));
         chunk.setNeedsSaving(true);
+    }
+
+    /** Projection may defer its derived maps only when this exact vertical pass reaches the final rebuild. */
+    static boolean rebuildsHeightmaps(GenerationContext context, Chunk chunk) {
+        var window = VerticalTerrain.window(context.generator().verticalProfile(), context.frame().verticalOrigin(), chunk.getBottomY(), chunk.getTopY());
+        return rebuildsHeightmaps(context, chunk, window);
+    }
+
+    private static boolean rebuildsHeightmaps(GenerationContext context, Chunk chunk, VerticalTerrain.Window window) {
+        return context.generator().nativeStratum().physicalBand(context.frame().verticalOrigin(), chunk.getBottomY(), chunk.getTopY()).isPresent()
+                || window.terrain(chunk.getBottomY()) || window.terrain(chunk.getTopY() - 1);
     }
 
     /** Completes extension biome palettes at BIOMES without sampling or mutating block terrain. */

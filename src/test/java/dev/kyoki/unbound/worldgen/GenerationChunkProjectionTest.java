@@ -32,6 +32,46 @@ import net.minecraft.world.tick.OrderedTick;
 import org.junit.jupiter.api.Test;
 
 class GenerationChunkProjectionTest {
+    @Test void beforeTerrainProjectionHasTheSameFinalNativeHeightmapsAcrossSourceStrataAndEndVoid() {
+        var lookup = WorldgenSampling.registries().getWrapperOrThrow(RegistryKeys.BIOME);
+        var biomes = new SimpleRegistry<Biome>(RegistryKeys.BIOME, Lifecycle.stable());
+        lookup.streamEntries().forEach(entry -> Registry.register(biomes, entry.registryKey(), entry.value()));
+        var far = dev.kyoki.unbound.spatial.ExactInteger.TEN.pow(30);
+        for (int scenario = 0; scenario < 4; scenario++) {
+            var generator = DimensionGenerationProfileTest.generator(scenario < 2 ? "overworld" : "end");
+            var space = new dev.kyoki.unbound.spatial.SpaceId(generator.logicalDimension().toString());
+            var originY = scenario == 1 ? far.negate() : scenario == 3 ? far : dev.kyoki.unbound.spatial.ExactInteger.ZERO;
+            var context = generator.context(new dev.kyoki.unbound.frame.FrameState(dev.kyoki.unbound.spatial.SimulationOrigin.zero(space), originY));
+            var band = generator.generationBand(); var source = chunk(biomes, band.getBottomY(), band.getHeight());
+            source.setBlockState(new BlockPos(2, 10, 3), Blocks.STONE.getDefaultState(), false); source.setStatus(ChunkStatus.FEATURES);
+            var complete = chunk(biomes, -32, 128); var deferred = chunk(biomes, -32, 128);
+            for (var target : List.of(complete, deferred)) {
+                target.setBlockState(new BlockPos(2, 80, 3), Blocks.GOLD_BLOCK.getDefaultState(), false);
+                Heightmap.populateHeightmaps(target, java.util.EnumSet.allOf(Heightmap.Type.class));
+            }
+            var previous = deferred.getHeightmap(Heightmap.Type.WORLD_SURFACE_WG).asLongArray().clone();
+            boolean rebuilds = VerticalTerrainGeneration.rebuildsHeightmaps(context, deferred);
+            assertEquals(scenario != 3, rebuilds, "the same native-band/extension/void predicate governs deferral and final application");
+            int dy = scenario == 3 ? 512 : 0;
+            var structures = new StructureContext(null, DynamicRegistryManager.EMPTY, null);
+            GenerationChunkProjection.apply(dy, band.getBottomY(), band.getTopY(), biomes, structures, source, complete, null);
+            GenerationChunkProjection.apply(dy, band.getBottomY(), band.getTopY(), biomes, structures, source, deferred, null, !rebuilds);
+            if (rebuilds) assertArrayEquals(previous, deferred.getHeightmap(Heightmap.Type.WORLD_SURFACE_WG).asLongArray(), "the explicit pipeline avoids its intermediate rebuild");
+            else assertFalse(java.util.Arrays.equals(previous, deferred.getHeightmap(Heightmap.Type.WORLD_SURFACE_WG).asLongArray()), "the End-void early return must retain projection's complete fallback");
+            var sampler = generator.noise(generator.context(dev.kyoki.unbound.frame.FrameState.zero(space))).getMultiNoiseSampler();
+            VerticalTerrainGeneration.apply(context, complete, biomes, sampler);
+            VerticalTerrainGeneration.apply(context, deferred, biomes, sampler);
+            var oracle = chunk(biomes, -32, 128);
+            var sections = GenerationChunkSnapshot.copySections(deferred.getSectionArray());
+            System.arraycopy(sections, 0, oracle.getSectionArray(), 0, sections.length);
+            Heightmap.populateHeightmaps(oracle, java.util.EnumSet.allOf(Heightmap.Type.class));
+            for (Heightmap.Type type : Heightmap.Type.values()) {
+                assertArrayEquals(oracle.getHeightmap(type).asLongArray(), deferred.getHeightmap(type).asLongArray(), scenario + " final native " + type);
+                assertArrayEquals(complete.getHeightmap(type).asLongArray(), deferred.getHeightmap(type).asLongArray(), scenario + " complete/deferred " + type);
+            }
+        }
+    }
+
     @Test void nativeNetherAndEndBandsProjectAllStateIntoTheTallWindow() {
         var biomes = biomes();
         for (String dimension : new String[]{"nether", "end"}) {

@@ -52,12 +52,31 @@ public final class GenerationChunkProjection {
                 StructureContext.from(world), source, target, null);
     }
 
+    /** The immediately following vertical pass owns final heightmaps when it actually visits this window. */
+    public static void applyBeforeTerrain(ServerWorld world, GenerationContext actual, ProtoChunk source, ProtoChunk target) {
+        var band = actual.generator().generationBand();
+        apply(Math.negateExact(actual.yOffset()), band.getBottomY(), band.getTopY(), world.getRegistryManager().get(RegistryKeys.BIOME),
+                StructureContext.from(world), source, target, world::onBlockChanged, !VerticalTerrainGeneration.rebuildsHeightmaps(actual, target));
+    }
+
+    /** Private preparation retains the same final barrier without publishing intermediate POI state. */
+    public static void applyUnpublishedBeforeTerrain(ServerWorld world, GenerationContext actual, ProtoChunk source, ProtoChunk target) {
+        var band = actual.generator().generationBand();
+        apply(Math.negateExact(actual.yOffset()), band.getBottomY(), band.getTopY(), world.getRegistryManager().get(RegistryKeys.BIOME),
+                StructureContext.from(world), source, target, null, !VerticalTerrainGeneration.rebuildsHeightmaps(actual, target));
+    }
+
     @FunctionalInterface
     interface BlockChange { void accept(BlockPos pos, BlockState before, BlockState after); }
 
     /** Package-visible kernel keeps projection tests independent of a live ServerWorld. */
     static void apply(int dy, int sourceBottom, int sourceTop, Registry<Biome> biomes, StructureContext structures, ProtoChunk source,
                       ProtoChunk target, BlockChange publishPoi) {
+        apply(dy, sourceBottom, sourceTop, biomes, structures, source, target, publishPoi, true);
+    }
+
+    static void apply(int dy, int sourceBottom, int sourceTop, Registry<Biome> biomes, StructureContext structures, ProtoChunk source,
+                      ProtoChunk target, BlockChange publishPoi, boolean completeHeightmaps) {
         if (source == target || !source.getPos().equals(target.getPos()) || (dy & 15) != 0)
             throw new IllegalArgumentException("Generation projection requires distinct aligned charts of the same chunk");
         if (sourceBottom >= sourceTop || (sourceBottom & 15) != 0 || (sourceTop & 15) != 0
@@ -126,10 +145,12 @@ public final class GenerationChunkProjection {
         entities.forEach(target::addEntity);
         installTicks(blocks, target.getBlockTickScheduler());
         installTicks(fluids, target.getFluidTickScheduler());
-        // Populate does not clear columns without a matching block, so discard every previous packed value first.
-        for (Heightmap.Type type : Heightmap.Type.values())
-            target.setHeightmap(type, new long[target.getHeightmap(type).asLongArray().length]);
-        Heightmap.populateHeightmaps(target, EnumSet.allOf(Heightmap.Type.class));
+        if (completeHeightmaps) {
+            // Populate does not clear columns without a matching block, so discard every previous packed value first.
+            for (Heightmap.Type type : Heightmap.Type.values())
+                target.setHeightmap(type, new long[target.getHeightmap(type).asLongArray().length]);
+            Heightmap.populateHeightmaps(target, EnumSet.allOf(Heightmap.Type.class));
+        }
         target.setLightOn(false);
         target.setStatus(ChunkStatus.FEATURES);
         target.setNeedsSaving(true);

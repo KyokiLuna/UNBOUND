@@ -29,7 +29,9 @@ public final class RawOffsetSamples {
     /** One lookup after the native node has applied all shifts, scales and rarity adjustments. */
     public static double sample(DensityFunction.Noise noise, double x, double y, double z) {
         WorkerCache cache = WORKER.get();
-        return cache == null ? uncached(noise, x, y, z) : cache.sample(noise, x, y, z);
+        // Native worlds share these workers after logical generation. An inactive leaf scope
+        // needs neither the memo's worker check nor its virtual miss callback.
+        return cache == null || cache.active == null ? uncached(noise, x, y, z) : cache.sample(noise, x, y, z);
     }
 
     private static double uncached(DensityFunction.Noise noise, double x, double y, double z) {

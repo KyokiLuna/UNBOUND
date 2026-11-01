@@ -60,8 +60,12 @@ class RawOffsetSamplesTest {
             }
             assertTrue(calls.get() > 0, "the installed native redirects must actually enter the memo");
             int outside = calls.get();
-            for (var offset : offsets) { offset.sample(new DensityFunction.UnblendedNoisePos(3, -7, 11)); offset.sample(new DensityFunction.UnblendedNoisePos(3, -7, 11)); }
-            assertEquals(outside + 6, calls.get(), "outside an explicit leaf scope every call retains native evaluation");
+            for (int i = 0; i < offsets.length; i++) {
+                var pos = new DensityFunction.UnblendedNoisePos(3, -7, 11);
+                double expected = reference(source, i, 3, -7, 11);
+                assertBits(expected, offsets[i].sample(pos)); assertBits(expected, offsets[i].sample(pos));
+            }
+            assertEquals(outside, calls.get(), "outside a leaf scope native evaluation bypasses the memo and its miss callback");
         } finally { worker.set(previous); }
         assertNull(GenerationContext.current());
     }
@@ -116,9 +120,9 @@ class RawOffsetSamplesTest {
                 var pos = new DensityFunction.UnblendedNoisePos(3, -7, 11);
                 double first = node.sample(pos); assertBits(first, node.sample(pos));
             }
-            assertEquals(outside + 4, calls.get(), "outside a raw leaf native noise is evaluated each time");
+            assertEquals(outside, calls.get(), "outside a raw leaf native noise bypasses the memo and its miss callback");
             assertEquals(0.0, new DensityFunction.Noise(temperature).sample(1, 2, 3));
-            assertEquals(outside + 4, calls.get(), "uninitialized native noise retains its zero fallback");
+            assertEquals(outside, calls.get(), "uninitialized native noise retains its zero fallback");
         } finally { worker.set(previous); }
         assertNull(GenerationContext.current());
     }
@@ -156,6 +160,11 @@ class RawOffsetSamplesTest {
             assertBits(first.sample(1,2,3), memo.sample(first,1,2,3));
             assertEquals(before + 1, calls.get(), "the restored outer owner must revalidate its own cache");
         } finally { memo.leave(outer); }
+        int inactive = calls.get();
+        double expected = uncached(first, 1, 2, 3);
+        assertBits(expected, memo.sample(first, 1, 2, 3));
+        assertBits(expected, memo.sample(first, 1, 2, 3));
+        assertEquals(inactive + 2, calls.get(), "the directly used inactive memo still evaluates its native delegate each time");
         assertEquals(553, memo.retainedBytes());
     }
 

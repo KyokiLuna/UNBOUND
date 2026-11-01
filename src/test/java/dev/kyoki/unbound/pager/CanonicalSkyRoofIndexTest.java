@@ -173,19 +173,85 @@ class CanonicalSkyRoofIndexTest {
     @Test void failedMultiSectionBatchRestoresItsCompletePriorRoot() throws Exception {
         var section = key(ExactInteger.ZERO); byte[] zero = new byte[256];
         try (var store = open()) {
-            var roofs = index(store); roofs.replaceBody(section, new byte[]{1}, new byte[]{2}, zero);
-            var before = roofs.revisions(SPACE, section.x(), section.z());
+            var roofs = index(store); roofs.replaceBody(section, new byte[]{1}, new byte[]{2}, zero); roofs.flush();
             byte[] invalid = new byte[256]; invalid[0] = 17;
-            assertThrows(IllegalArgumentException.class, () -> roofs.replaceColumn(SPACE, section.x(), section.z(), List.of(
-                    new CanonicalSkyRoofIndex.BodyUpdate(section, new byte[]{9}, new byte[]{8}, zero),
-                    new CanonicalSkyRoofIndex.BodyUpdate(key(ExactInteger.ONE), new byte[]{7}, new byte[]{6}, invalid)),
-                    new CanonicalSkyRoofIndex.ColumnMetadata(new byte[]{3}, new byte[]{4})));
+            for (int pending = 0; pending < 2; pending++) {
+                // Keep unrelated created and retired records pending while the target rolls back.
+                var other = new LogicalSectionKey(SPACE, ExactInteger.of(10 + pending), ExactInteger.of(3), ExactInteger.of(-13));
+                roofs.replaceBody(other, new byte[]{21}, new byte[]{22}, zero);
+                roofs.replaceColumn(SPACE, other.x(), other.z(), List.of(
+                        new CanonicalSkyRoofIndex.BodyUpdate(other, new byte[]{(byte)(31 + pending)}, new byte[]{32}, zero)),
+                        new CanonicalSkyRoofIndex.ColumnMetadata(new byte[]{33}, new byte[]{34}));
+                var otherRevision = roofs.revisions(SPACE, other.x(), other.z());
+                if (pending != 0) roofs.replaceColumn(SPACE, section.x(), section.z(), List.of(
+                        new CanonicalSkyRoofIndex.BodyUpdate(section, new byte[]{2}, new byte[]{3}, zero)),
+                        new CanonicalSkyRoofIndex.ColumnMetadata(new byte[]{6}, new byte[]{7}));
+                var before = roofs.revisions(SPACE, section.x(), section.z());
+                assertThrows(IllegalArgumentException.class, () -> roofs.replaceColumn(SPACE, section.x(), section.z(), List.of(
+                        new CanonicalSkyRoofIndex.BodyUpdate(section, new byte[]{9}, new byte[]{8}, zero),
+                        new CanonicalSkyRoofIndex.BodyUpdate(key(ExactInteger.ONE), new byte[]{7}, new byte[]{6}, invalid)),
+                        new CanonicalSkyRoofIndex.ColumnMetadata(new byte[]{3}, new byte[]{4})));
+                assertEquals(before, roofs.revisions(SPACE, section.x(), section.z()), "restore both durable and already-pending roots");
+                assertArrayEquals(new byte[]{(byte)(1 + pending)}, roofs.readBody(section).orElseThrow().payload());
+                assertTrue(roofs.readBody(key(ExactInteger.ONE)).isEmpty());
+                if (pending == 0) assertTrue(roofs.readColumnMetadata(SPACE, section.x(), section.z()).isEmpty());
+                else assertArrayEquals(new byte[]{7}, roofs.readColumnMetadata(SPACE, section.x(), section.z()).orElseThrow().structures());
+                assertEquals(otherRevision, roofs.revisions(SPACE, other.x(), other.z()));
+                assertArrayEquals(new byte[]{(byte)(31 + pending)}, roofs.readBody(other).orElseThrow().payload());
+            }
+            roofs.replaceBody(key(ExactInteger.of(2)), new byte[]{5}, new byte[]{6}, zero); roofs.flush();
+        }
+        try (var store = open()) {
+            var roofs = index(store);
+            assertArrayEquals(new byte[]{2}, roofs.readBody(section).orElseThrow().payload());
+            assertTrue(roofs.readBody(key(ExactInteger.ONE)).isEmpty());
+            assertArrayEquals(new byte[]{5}, roofs.readBody(key(ExactInteger.of(2))).orElseThrow().payload());
+            assertArrayEquals(new byte[]{7}, roofs.readColumnMetadata(SPACE, section.x(), section.z()).orElseThrow().structures());
+            for (int column = 0; column < 2; column++) {
+                var other = new LogicalSectionKey(SPACE, ExactInteger.of(10 + column), ExactInteger.of(3), ExactInteger.of(-13));
+                assertArrayEquals(new byte[]{(byte)(31 + column)}, roofs.readBody(other).orElseThrow().payload());
+                assertArrayEquals(new byte[]{34}, roofs.readColumnMetadata(SPACE, other.x(), other.z()).orElseThrow().structures());
+            }
+        }
+    }
+
+    @Test void failedBatchKeepsItsOriginalFailureWhenRemovingNewRecordsAlsoFails() throws Exception {
+        var config = new PagerConfig(1L << 20, 16, PagerConfig.Durability.BATCH, 4);
+        var cold = new RegionColdStore(directory.resolve("pager"), config);
+        var failCleanup = new java.util.concurrent.atomic.AtomicBoolean();
+        var cleanupFailure = new java.io.IOException("injected abandoned-record cleanup failure");
+        ColdBacking backing = new ColdBacking() {
+            @Override public java.util.Optional<StoredChunk> read(dev.kyoki.unbound.spatial.LogicalChunkKey key) throws java.io.IOException { return cold.read(key); }
+            @Override public boolean contains(dev.kyoki.unbound.spatial.LogicalChunkKey key) throws java.io.IOException { return cold.contains(key); }
+            @Override public void write(dev.kyoki.unbound.spatial.LogicalChunkKey key, byte[] payload, int version) throws java.io.IOException { cold.write(key, payload, version); }
+            @Override public void delete(dev.kyoki.unbound.spatial.LogicalChunkKey key) throws java.io.IOException {
+                if (failCleanup.getAndSet(false)) throw cleanupFailure;
+                cold.delete(key);
+            }
+            @Override public void sync() throws java.io.IOException { cold.sync(); }
+            @Override public void close() throws java.io.IOException { cold.close(); }
+        };
+        var section = key(ExactInteger.ZERO); var other = new LogicalSectionKey(SPACE, ExactInteger.of(9), ExactInteger.ZERO, ExactInteger.of(-7));
+        try (var store = new SectionStore(new Pager(backing, config), new PagedValueStore(directory.resolve("coordinates")))) {
+            var roofs = index(store); var zero = new byte[256];
+            roofs.replaceBody(section, new byte[]{1}, new byte[]{2}, zero);
+            roofs.replaceBody(other, new byte[]{3}, new byte[]{4}, zero);
+            var before = roofs.revisions(SPACE, section.x(), section.z());
+            var invalid = new byte[256]; invalid[0] = 17; failCleanup.set(true);
+            var failure = assertThrows(IllegalArgumentException.class, () -> roofs.replaceColumn(SPACE, section.x(), section.z(), List.of(
+                    new CanonicalSkyRoofIndex.BodyUpdate(section, new byte[]{5}, new byte[]{6}, zero),
+                    new CanonicalSkyRoofIndex.BodyUpdate(key(ExactInteger.ONE), new byte[]{7}, new byte[]{8}, invalid)), null));
+            assertArrayEquals(new Throwable[]{cleanupFailure}, failure.getSuppressed());
             assertEquals(before, roofs.revisions(SPACE, section.x(), section.z()));
             assertArrayEquals(new byte[]{1}, roofs.readBody(section).orElseThrow().payload());
-            assertTrue(roofs.readBody(key(ExactInteger.ONE)).isEmpty());
-            assertTrue(roofs.readColumnMetadata(SPACE, section.x(), section.z()).isEmpty()); roofs.flush();
+            assertArrayEquals(new byte[]{3}, roofs.readBody(other).orElseThrow().payload()); roofs.flush();
         }
-        try (var store = open()) { assertArrayEquals(new byte[]{1}, index(store).readBody(section).orElseThrow().payload()); }
+        try (var store = open()) {
+            var roofs = index(store);
+            assertArrayEquals(new byte[]{1}, roofs.readBody(section).orElseThrow().payload());
+            assertArrayEquals(new byte[]{3}, roofs.readBody(other).orElseThrow().payload());
+            assertTrue(roofs.readBody(key(ExactInteger.ONE)).isEmpty());
+        }
     }
 
     @Test void hundredsOfImmutableRecordsUseCompactRegionsAndReopenWithoutReusingOldEpochCells() throws Exception {

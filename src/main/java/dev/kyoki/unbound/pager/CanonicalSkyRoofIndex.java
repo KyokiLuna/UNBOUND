@@ -11,6 +11,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -50,6 +51,12 @@ public final class CanonicalSkyRoofIndex {
     private ExactInteger nextOrdinal;
     private final Map<Column, Root> pending = new LinkedHashMap<>();
     private final HashSet<LogicalSectionKey> retired = new HashSet<>(), created = new HashSet<>();
+    private BatchJournal journal;
+
+    /** Only membership introduced by this batch; unrelated pending work is never copied or restored. */
+    private static final class BatchJournal {
+        private final HashSet<LogicalSectionKey> retired = new HashSet<>(), created = new HashSet<>();
+    }
 
     public record Revisions(UUID body, UUID sky, UUID geometry) { }
     public record ColumnMetadata(byte[] header, byte[] structures) {
@@ -123,20 +130,16 @@ public final class CanonicalSkyRoofIndex {
         var column = new Column(space, chunkX, chunkZ);
         for (BodyUpdate update : updates) if (!column.equals(column(update.section()))) throw new IllegalArgumentException("Batch body belongs to another column");
         boolean wasPending = pending.containsKey(column); Root previous = root(column);
-        var previousRetired = new HashSet<>(retired); var previousCreated = new HashSet<>(created);
+        BatchJournal parent = journal, batch = new BatchJournal(); journal = batch;
         try {
             for (BodyUpdate update : updates) mutate(update.section(), update.summary(), update.body(), update.geometryIdentity(), true,
                     baselines.contains(update.section().y()));
             if (metadata != null) replaceColumnMetadata(space, chunkX, chunkZ, metadata.header(), metadata.structures());
+            if (parent != null) { parent.retired.addAll(batch.retired); parent.created.addAll(batch.created); }
         } catch (IOException | RuntimeException failure) {
             if (wasPending) pending.put(column, previous); else pending.remove(column);
-            retired.clear(); retired.addAll(previousRetired);
-            var abandoned = new HashSet<>(created); abandoned.removeAll(previousCreated);
-            for (LogicalSectionKey key : abandoned) {
-                try { store.erase(key); } catch (IOException cleanup) { failure.addSuppressed(cleanup); }
-            }
-            created.clear(); created.addAll(previousCreated); throw failure;
-        }
+            rollback(batch, failure); throw failure;
+        } finally { journal = parent; }
     }
 
     public synchronized Optional<StoredChunk> readBody(LogicalSectionKey section) throws IOException {
@@ -209,7 +212,7 @@ public final class CanonicalSkyRoofIndex {
         }
         save(recordKey(METADATA, id), bytes.toByteArray());
         pending.put(column, new Root(previous.tree(), id, new Revisions(UUID.randomUUID(), previous.revisions().sky(), previous.revisions().geometry())));
-        if (previous.metadata() != null) retired.add(recordKey(METADATA, previous.metadata()));
+        if (previous.metadata() != null) retire(recordKey(METADATA, previous.metadata()));
     }
 
     public synchronized Revisions revisions(SpaceId space, ExactInteger chunkX, ExactInteger chunkZ) throws IOException {
@@ -283,8 +286,8 @@ public final class CanonicalSkyRoofIndex {
         }
         pending.put(column, new Root(next, previous.metadata(), new Revisions(UUID.randomUUID(), skyChanged ? UUID.randomUUID() : previous.revisions().sky(),
                 geometryChanged ? UUID.randomUUID() : previous.revisions().geometry())));
-        for (RecordId id : visited) retired.add(nodeKey(id));
-        if (bodyChanged && old != null && old.body() != null) retired.add(recordKey(BODIES, old.body()));
+        for (RecordId id : visited) retire(nodeKey(id));
+        if (bodyChanged && old != null && old.body() != null) retire(recordKey(BODIES, old.body()));
     }
 
     public synchronized Optional<ExactInteger> highest(SpaceId space, ExactInteger chunkX, ExactInteger chunkZ, int localX, int localZ) throws IOException {
@@ -444,7 +447,23 @@ public final class CanonicalSkyRoofIndex {
         }
     }
 
-    private void save(LogicalSectionKey key, byte[] payload) throws IOException { store.store(key, payload); created.add(key); }
+    private void save(LogicalSectionKey key, byte[] payload) throws IOException {
+        store.store(key, payload);
+        if (created.add(key) && journal != null) journal.created.add(key);
+    }
+
+    private void retire(LogicalSectionKey key) {
+        if (retired.add(key) && journal != null) journal.retired.add(key);
+    }
+
+    private void rollback(BatchJournal batch, Exception failure) {
+        retired.removeAll(batch.retired);
+        for (LogicalSectionKey key : batch.created) {
+            try { store.erase(key); } catch (IOException cleanup) { failure.addSuppressed(cleanup); }
+            catch (UncheckedIOException cleanup) { failure.addSuppressed(cleanup.getCause()); }
+        }
+        created.removeAll(batch.created);
+    }
 
     private List<Child> writeSplit(Node node) throws IOException {
         int size = node.leaf() ? node.entries().size() : node.children().size();

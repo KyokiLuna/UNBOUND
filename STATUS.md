@@ -61,8 +61,8 @@ Stop after Phase 6 machine checks with a fresh rendered paused client; leave its
 - Population BIOMES-only demand uses full native raw/feature callback proof; unknown graphs retain
   merged reads. `population-biomes-focused/`:7actual PASS/all source sets/JAR; installed
   `population-biomes-native/`:9actual PASS/drift empty. Paired timing red; halo extent unchanged.
-- Native staging timeout diagnosed as teleport-before-flight gravity drift; packet order corrected.
-  `staging-flight-order-compile/`:review/native-control classes compile0, drift empty; client check next.
+- Native staging flight/ground race diagnosed; packet order alone failed. Untimed START_CLIENT_TICK
+  motion hold releases before first grant. `staging-motion-compile/`:both client sets compile0; check next.
 - No unchanged expensive reruns. Diagnose one failure, repair, run focused checks, then benchmark.
   Run the complete Phase 5 gate after relevant changes settle and parity passes, before Phase 6.
 

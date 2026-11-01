@@ -74,6 +74,7 @@ final class VanillaParityClient {
     private ParityRuntimeControl control;
     private boolean started, finished, originalPause, finalSaveRequested;
     private boolean staged;
+    private boolean stagingMotionReleased;
     private volatile BlockPos stagingPosition;
     private int groupIndex, sample, side;
     private long joinedTick = -1;
@@ -124,10 +125,19 @@ final class VanillaParityClient {
     static boolean enabled() { return System.getProperty("unbound.perf.mode", "").startsWith("client-"); }
 
     void register() {
+        ClientTickEvents.START_CLIENT_TICK.register(this::holdStagingMotion);
         ClientTickEvents.END_CLIENT_TICK.register(this::clientTick);
         ServerTickEvents.END_SERVER_TICK.register(this::serverTick);
         WorldRenderEvents.END.register(this::rendered);
         ParityPresentation.register(this::presented);
+    }
+
+    private void holdStagingMotion(MinecraftClient client) {
+        if (!started || finished || stagingMotionReleased || client.player == null) return;
+        // Own only untimed setup motion. Flight packets can be cleared while the initial
+        // player is still grounded; hold velocity before movement without writing position.
+        client.player.setNoGravity(true);
+        client.player.setVelocity(0, 0, 0);
     }
 
     private void clientTick(MinecraftClient client) {
@@ -283,6 +293,9 @@ final class VanillaParityClient {
                     || !client.player.getBlockPos().equals(stagingPosition)) return;
             require(result.has("staging_source"), "Parity source provenance is missing before first grant");
         }
+        // The exact native staging position has arrived. Release setup ownership before
+        // acquisition; every timed request keeps its original native movement path.
+        stagingMotionReleased = true;
         // acquire parks this render thread at initial admission; no GPU work may precede its grant.
         if (control.single()) org.lwjgl.opengl.GL11.glFinish();
         if (!control.acquire(group.profile, group.mode, group.view, group.simulation, sample)) return;

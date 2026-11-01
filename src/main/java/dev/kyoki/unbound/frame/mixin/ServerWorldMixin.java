@@ -1,8 +1,6 @@
 package dev.kyoki.unbound.frame.mixin;
 
 import dev.kyoki.unbound.frame.PhysicalCache;
-import dev.kyoki.unbound.frame.RebaseEngine;
-import dev.kyoki.unbound.gameplay.GameplayAnchors;
 import dev.kyoki.unbound.gameplay.LogicalMaps;
 import dev.kyoki.unbound.pager.mc.ServerEntityAccess;
 import net.minecraft.entity.Entity;
@@ -30,11 +28,7 @@ public abstract class ServerWorldMixin implements PhysicalCache, ServerEntityAcc
 
     @Inject(method = "setSpawnPos", at = @At("HEAD"), cancellable = true)
     private void unbound$spawnIdentity(BlockPos pos, float angle, CallbackInfo ci) {
-        ServerWorld world = (ServerWorld)(Object)this;
-        if (RebaseEngine.isUnbound(world.getRegistryKey()) && RebaseEngine.of(world.getServer()).frameOf(world) != null) {
-            GameplayAnchors.worldSpawnChanged(world, pos, angle);
-            ci.cancel();
-        }
+        if (dev.kyoki.unbound.gameplay.LogicalWorldSpawn.set((ServerWorld)(Object)this, pos, angle)) ci.cancel();
     }
 
     @Inject(method = "putMapState", at = @At("HEAD"))

@@ -74,6 +74,8 @@ public class GameplayAnchorGameTest implements FabricGameTest {
             p[0].teleport(world, base.getX(), base.getY(), base.getZ(), 0, 0);
             world.setSpawnPos(base.up(2), 13);
             c.assertTrue(GameplayAnchors.worldSpawn(world).position().equals(expectedSpawn(world)), "world spawn stored logically");
+            c.assertTrue(world.getSpawnPos().equals(base.up(2)) && world.getSpawnAngle() == 13,
+                    "native world spawn getters share the exact logical setter's bounded view");
             BlockPos lodestone = base.east(5);
             world.setBlockState(lodestone, Blocks.LODESTONE.getDefaultState());
             ItemStack compass = new ItemStack(Items.COMPASS);

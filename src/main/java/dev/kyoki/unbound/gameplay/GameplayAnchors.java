@@ -110,7 +110,13 @@ public final class GameplayAnchors {
 
     public static Anchor worldSpawn(ServerWorld world) {
         if (!RebaseEngine.isUnbound(world.getRegistryKey())) return null;
-        var state = world.getPersistentStateManager().getOrCreate(nbt->SpawnState.read(world.getServer(),nbt), () -> new SpawnState(world.getServer(),new Anchor(position(world, world.getSpawnPos()), world.getSpawnAngle(), true)), "unbound_spawn");
+        var state = world.getPersistentStateManager().getOrCreate(nbt->SpawnState.read(world.getServer(),nbt), () -> {
+            // Native getters now expose this logical state; initialize from raw native properties
+            // once so first access cannot recursively request the state being created.
+            var properties = world.getLevelProperties();
+            return new SpawnState(world.getServer(), new Anchor(position(world,
+                    new BlockPos(properties.getSpawnX(), properties.getSpawnY(), properties.getSpawnZ())), properties.getSpawnAngle(), true));
+        }, "unbound_spawn");
         return state.anchor;
     }
 
@@ -141,8 +147,15 @@ public final class GameplayAnchors {
 
     public static void worldSpawnChanged(ServerWorld world, BlockPos pos, float angle) {
         if (!RebaseEngine.isUnbound(world.getRegistryKey()) || RebaseEngine.of(world.getServer()).frameOf(world) == null) return;
-        var state = world.getPersistentStateManager().getOrCreate(nbt->SpawnState.read(world.getServer(),nbt), () -> new SpawnState(world.getServer(),new Anchor(position(world, pos), angle, true)), "unbound_spawn");
-        state.anchor = new Anchor(position(world, pos), angle, true);
+        worldSpawnChanged(world, new Anchor(position(world, pos), angle, true));
+    }
+
+    public static void worldSpawnChanged(ServerWorld world, Anchor anchor) {
+        if (!RebaseEngine.isUnbound(world.getRegistryKey()) || RebaseEngine.of(world.getServer()).frameOf(world) == null) return;
+        if (!anchor.position().space().value().equals(world.getRegistryKey().getValue().toString()))
+            throw new IllegalArgumentException("Logical spawn belongs to another dimension");
+        var state = world.getPersistentStateManager().getOrCreate(nbt->SpawnState.read(world.getServer(),nbt), () -> new SpawnState(world.getServer(), anchor), "unbound_spawn");
+        state.anchor = anchor;
         state.markDirty();
     }
 

@@ -51,7 +51,8 @@
       "dev.kyoki.unbound.gametest.CanonicalSectionWindowGameTest",
       "dev.kyoki.unbound.gametest.CanonicalPageSimulationGameTest",
       "dev.kyoki.unbound.gametest.ScreenHandlerContextGameTest",
-      "dev.kyoki.unbound.gametest.RaidOwnershipGameTest"
+      "dev.kyoki.unbound.gametest.RaidOwnershipGameTest",
+      "dev.kyoki.unbound.gametest.WorldSpawnGameTest"
     ]
   },
   "depends": {

@@ -124,12 +124,22 @@ final class CanonicalWindowStorage implements AutoCloseable {
 
     /** Excluded geometry still has the same exact owner; a saved light halo is never a body substitute. */
     java.util.Optional<NbtCompound> bodyGeometry(FrameState frame, ChunkPos pos, int sectionY) throws IOException {
+        return bodyGeometry(key(frame, pos, sectionY));
+    }
+    java.util.Optional<NbtCompound> bodyGeometry(LogicalSectionKey owner) throws IOException {
         if (kind != StorageTranslation.Kind.REGION) throw new IOException("Only terrain owns block geometry");
-        var stored = columns.readBody(key(frame, pos, sectionY));
+        var stored = columns.readBody(owner);
         if (stored.isEmpty()) return java.util.Optional.empty();
         var page = NbtPayload.decode(stored.orElseThrow().payload());
-        if (!page.getBoolean("body")) return java.util.Optional.empty();
+        if (!page.getBoolean("body")) throw new IOException("An indexed BODY has no authoritative section geometry");
         return java.util.Optional.of(bodyGeometry(page).copy());
+    }
+
+    java.util.Optional<NbtCompound> beaconBodyGeometry(LogicalSectionKey owner) throws IOException {
+        var body = bodyGeometry(owner);
+        if (body.isEmpty() && columns.readSummary(owner).isPresent())
+            throw new IOException("Recorded beacon section has no authoritative FULL BODY");
+        return body;
     }
 
     /** The SKY index locates candidates only; native beacon opacity decides the actual obstruction. */
@@ -150,7 +160,8 @@ final class CanonicalWindowStorage implements AutoCloseable {
         var page = NbtPayload.decode(stored.orElseThrow().payload());
         if (!page.getBoolean("body")) return new CanonicalBeacon.Page(CanonicalBeacon.Result.UNKNOWN, sectionY);
         var blocks = decodeBlocks(bodyGeometry(page).getCompound("block_states"));
-        var result = CanonicalBeacon.testPage(blocks, localX, localZ);
+        var row = dev.kyoki.unbound.spatial.BeaconRay.row(sectionY);
+        var result = CanonicalBeacon.testPage(blocks, localX, localZ, pos.getStartX(), row.bottomY(), pos.getStartZ());
         return new CanonicalBeacon.Page(result, sectionY);
     }
 

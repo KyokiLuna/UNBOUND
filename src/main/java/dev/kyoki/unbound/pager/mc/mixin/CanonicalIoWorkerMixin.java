@@ -76,6 +76,14 @@ public abstract class CanonicalIoWorkerMixin implements CanonicalIoAccess {
         FrameState source = unbound$captured.capture();
         cir.setReturnValue(unbound$run(() -> { unbound$captured.scan(source, pos, scanner); return null; }));
     }
+    @Override public CompletableFuture<dev.kyoki.unbound.pager.mc.CanonicalBeacon.Body> unbound$beaconBody(
+            FrameState frame, ChunkPos pos, dev.kyoki.unbound.spatial.ExactInteger sectionY,
+            dev.kyoki.unbound.pager.mc.CanonicalBeacon.Lease previous) {
+        if (unbound$captured == null) return CompletableFuture.failedFuture(new IllegalStateException("This IO owner is not canonical"));
+        unbound$captured.fence();
+        return unbound$run(() -> unbound$captured.beaconBody(frame, pos, sectionY, previous,
+                lease -> unbound$run(() -> { unbound$captured.release(lease); return null; })));
+    }
     @Override public CompletableFuture<dev.kyoki.unbound.pager.mc.CanonicalBeacon.Read> unbound$beaconStep(
             FrameState frame, ChunkPos pos, int localX, int localZ, int topSection,
             dev.kyoki.unbound.spatial.ExactInteger cursor, dev.kyoki.unbound.pager.mc.CanonicalBeacon.Lease previous) {

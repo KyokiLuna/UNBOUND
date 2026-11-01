@@ -104,6 +104,11 @@ class CanonicalBeaconTest {
             byte[] summary = new byte[256]; summary[8 + 8 * 16] = 16;
             index.replace(owner, summary);
             assertEquals(CanonicalBeacon.Result.UNKNOWN, store.beaconStep(frame, pos, 8, 8, 16, null).result());
+            assertThrows(java.io.IOException.class, () -> store.savedBeaconGeometry(frame, pos, owner.y()),
+                    "a recorded roof without BODY cannot permit procedural or cached-boundary fallback");
+            index.replaceBody(owner, NbtPayload.encode(new net.minecraft.nbt.NbtCompound()), new byte[0], summary);
+            assertThrows(java.io.IOException.class, () -> store.savedBeaconGeometry(frame, pos, owner.y()),
+                    "an uncertain indexed BODY must fail, never permit a pristine fallback");
         }
     }
 
@@ -135,6 +140,41 @@ class CanonicalBeaconTest {
             assertFalse(fresh.lease().usable(frame, new ChunkPos(3, -3)), "failed deletion cannot leave a previously open beam trusted");
             fresh.lease().close();
         }
+    }
+
+    @Test void authoritativeSavedAirOverridesBothCachedBoundaryAndProceduralFallback() throws Exception {
+        var frame = FrameState.zero(SPACE); var pos = new ChunkPos(2, -3); var remote = frame.movedPages(16);
+        Path dimension = directory.resolve("dimensions/unbound/overworld");
+        UnboundStorage.enableCanonicalSections(dimension, -256, 512);
+        try (var store = UnboundStorage.forDirectory(dimension.resolve("region"), false).orElseThrow()) {
+            store.writeCaptured(remote, pos, CanonicalWindowStorageTest.terrain(pos, "minecraft:air", 0));
+            var io = new CanonicalIo(store);
+            var section = dev.kyoki.unbound.spatial.LogicalSectionKey.inFrame(remote.origin(), remote.verticalOrigin(), pos.x, 0, pos.z).y();
+            var body = io.beaconBody(frame, pos, section, null, io::release);
+            assertTrue(body.geometry().isPresent(), "saved AIR is a real exact BODY owner");
+            var stone = CanonicalWindowStorageTest.terrain(pos, "minecraft:stone", 0).getList("sections", net.minecraft.nbt.NbtElement.COMPOUND_TYPE).getCompound(1).getCompound("block_states");
+            var resolved = CanonicalBeaconGeometry.resolve(body.geometry(), stone, () -> { throw new AssertionError("known saved AIR must never regenerate"); });
+            assertTrue(resolved.get(8, 8, 8).isAir()); body.lease().close();
+        }
+    }
+
+    @Test void preparedLowerBaseCellsRoundTripAsRelativeNativeBlockStatesForClientLevelComputation() throws Exception {
+        var frame = FrameState.zero(SPACE); var pos = new net.minecraft.util.math.BlockPos(-640, -255, 640);
+        var states = new net.minecraft.block.BlockState[4 * 81];
+        for (int depth = 2; depth <= 4; depth++) for (int dx = -depth; dx <= depth; dx++) for (int dz = -depth; dz <= depth; dz++)
+            states[CanonicalBeaconGeometry.index(dx, depth, dz)] = net.minecraft.block.Blocks.IRON_BLOCK.getDefaultState();
+        var base = new CanonicalBeaconGeometry.Base(frame, pos, states, java.util.List.of());
+        var server = new CanonicalBeacon.State();
+        var field = CanonicalBeacon.State.class.getDeclaredField("base"); field.setAccessible(true); field.set(server, base);
+        var nbt = new net.minecraft.nbt.NbtCompound(); server.writeBase(nbt);
+        assertEquals(155, nbt.getList("unbound_beacon_base", net.minecraft.nbt.NbtElement.COMPOUND_TYPE).size());
+        var client = new CanonicalBeacon.State(); client.clientValue(true, true); client.readBase(nbt);
+        assertTrue(client.baseAvailable(true)); assertTrue(client.clientAllows());
+        for (int depth = 2; depth <= 4; depth++) for (int dx = -depth; dx <= depth; dx++) for (int dz = -depth; dz <= depth; dz++)
+            assertTrue(client.baseState(true, dx, depth, dz).isOf(net.minecraft.block.Blocks.IRON_BLOCK));
+        assertNull(client.baseState(true, 0, 1, 0), "the in-window first layer remains native world geometry");
+        nbt.getList("unbound_beacon_base", net.minecraft.nbt.NbtElement.COMPOUND_TYPE).getCompound(0).putInt("offset", -1);
+        client.readBase(nbt); assertFalse(client.clientAllows()); assertFalse(client.baseAvailable(true));
     }
 
     @Test void onlyAnalyticallyVoidExteriorCanCertifyOpenAndLogicalYStaysExact() {

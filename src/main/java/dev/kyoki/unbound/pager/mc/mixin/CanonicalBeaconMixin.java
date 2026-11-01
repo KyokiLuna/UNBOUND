@@ -44,12 +44,22 @@ public abstract class CanonicalBeaconMixin extends BlockEntity implements Canoni
     }
     @Inject(method = "writeNbt", at = @At("TAIL"))
     private void unbound$writeAuthority(NbtCompound nbt, CallbackInfo ci) {
-        if (unbound$beacon.enabled()) nbt.putBoolean(CanonicalBeacon.TAG, unbound$beacon.allows());
+        if (unbound$beacon.enabled()) {
+            nbt.putBoolean(CanonicalBeacon.TAG, unbound$beacon.allows()); unbound$beacon.writeBase(nbt);
+        }
     }
     @Inject(method = "readNbt", at = @At("TAIL"))
     private void unbound$readDisplay(NbtCompound nbt, CallbackInfo ci) {
         // A persisted/client display bit is never server authority.
         unbound$beacon.clientValue(nbt.contains(CanonicalBeacon.TAG), nbt.getBoolean(CanonicalBeacon.TAG));
+        unbound$beacon.readBase(nbt);
     }
-    @Override public void markRemoved() { unbound$beacon.close(); super.markRemoved(); }
+    @Redirect(method = "updateLevel", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/World;getBottomY()I"))
+    private static int unbound$baseBottom(World receiver, World world, int x, int y, int z) { return CanonicalBeacon.baseBottom(world, x, y, z); }
+    @Redirect(method = "updateLevel", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/World;getBlockState(Lnet/minecraft/util/math/BlockPos;)Lnet/minecraft/block/BlockState;"))
+    private static BlockState unbound$baseState(World receiver, BlockPos position, World world, int x, int y, int z) {
+        return CanonicalBeacon.baseState(world, position, x, y, z);
+    }
+    @Inject(method = "markRemoved", at = @At("HEAD"))
+    private void unbound$releaseAuthority(CallbackInfo ci) { unbound$beacon.close(); }
 }

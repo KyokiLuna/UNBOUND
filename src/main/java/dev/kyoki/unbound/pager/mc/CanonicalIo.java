@@ -228,6 +228,19 @@ public final class CanonicalIo {
         materialize(frame, pos); requireWrites();
         if (previous != null && !previous.usable(frame, pos))
             return new CanonicalBeacon.Read(new CanonicalBeacon.Page(CanonicalBeacon.Result.UNKNOWN, null), previous);
+        var lease = beaconLease(frame, pos, previous, release);
+        try { return new CanonicalBeacon.Read(storage.beaconStep(frame, pos, localX, localZ, topSection, cursor), lease); }
+        catch (IOException | RuntimeException failure) { lease.invalidate(); lease.close(); throw failure; }
+    }
+    public CanonicalBeacon.Body beaconBody(FrameState frame, ChunkPos pos, dev.kyoki.unbound.spatial.ExactInteger sectionY,
+            CanonicalBeacon.Lease previous, Consumer<CanonicalBeacon.Lease> release) throws IOException {
+        materialize(frame, pos); requireWrites();
+        var lease = beaconLease(frame, pos, previous, release);
+        try { return new CanonicalBeacon.Body(storage.savedBeaconGeometry(frame, pos, sectionY), lease); }
+        catch (IOException | RuntimeException failure) { lease.invalidate(); lease.close(); throw failure; }
+    }
+    private CanonicalBeacon.Lease beaconLease(FrameState frame, ChunkPos pos, CanonicalBeacon.Lease previous,
+            Consumer<CanonicalBeacon.Lease> release) {
         var lease = previous;
         synchronized (pending) {
             if (lease == null) {
@@ -235,12 +248,9 @@ public final class CanonicalIo {
                 revisions.computeIfAbsent(lease.owner, ignored -> new Revision()).beaconReaders.add(lease);
                 beaconLeases.add(lease);
             }
-            // An enqueue may precede this actor query but its foreground admission may
-            // still be behind it. Its exact immutable ingress owner must fence this lease.
             for (var input : pending.values()) if (input.ingressOwner == null || input.ingressOwner.equals(lease.owner)) lease.invalidate();
         }
-        try { return new CanonicalBeacon.Read(storage.beaconStep(frame, pos, localX, localZ, topSection, cursor), lease); }
-        catch (IOException | RuntimeException failure) { lease.invalidate(); lease.close(); throw failure; }
+        return lease;
     }
     public void release(CanonicalBeacon.Lease lease) {
         beaconLeases.remove(lease);

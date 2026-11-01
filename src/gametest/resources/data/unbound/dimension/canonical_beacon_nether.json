@@ -1,0 +1,13 @@
+{
+  "type": "unbound:paged_beacon_nether",
+  "generator": {
+    "type": "unbound:logical",
+    "logical_dimension": "unbound:canonical_beacon_nether",
+    "paged_sections": true,
+    "settings": "minecraft:nether",
+    "biome_source": {
+      "type": "minecraft:multi_noise",
+      "preset": "minecraft:nether"
+    }
+  }
+}

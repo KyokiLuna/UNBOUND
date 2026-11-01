@@ -21,6 +21,12 @@ abstract class PrivateGenerationProbeMixin {
         if (GenerationRawSource.active()) NativeGenerationProbe.generatedPrivate((LogicalChunkGenerator)(Object)this, "private_noise", chunk);
     }
 
+    @Inject(method = "populateBiomes", at = @At("HEAD"))
+    private void unbound$privateBiomes(Executor executor, NoiseConfig noise, Blender blender, StructureAccessor structures,
+            Chunk chunk, CallbackInfoReturnable<?> result) {
+        if (GenerationRawSource.active()) NativeGenerationProbe.generatedPrivate((LogicalChunkGenerator)(Object)this, "private_biomes", chunk);
+    }
+
     @Inject(method = "unpublishedWindow", at = @At("HEAD"))
     private void unbound$privateWindow(CallbackInfoReturnable<?> result) {
         NativeGenerationProbe.generatedPrivate((LogicalChunkGenerator)(Object)this, "private_window");

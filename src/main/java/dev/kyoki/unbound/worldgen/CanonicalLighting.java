@@ -88,6 +88,12 @@ public final class CanonicalLighting {
             if (context == null || context.generator() != generator) context = generator.context();
         }
         if (!nativeCompleteBand(lighting, context, chunk)) return;
+        if (!(lighting.get(LightType.SKY) instanceof net.minecraft.world.chunk.light.ChunkLightProvider<?, ?> sky)) return;
+        var domain = dev.kyoki.unbound.pager.mc.CanonicalSkyDomain.of(sky);
+        if (domain == null || domain.geometryTop() == Integer.MAX_VALUE) return;
+        var terrain = dev.kyoki.unbound.spatial.VerticalTerrain.window(context.generator().verticalProfile(), context.frame().verticalOrigin(),
+                chunk.getBottomY(), chunk.getTopY());
+        if (!terrain.terrain(domain.geometryTop()) || terrain.below(domain.geometryTop())) return;
         var band = context.generator().generationBand();
         final int bottom = Math.subtractExact(band.getBottomY(), context.yOffset()) / 16;
         final int top = Math.subtractExact(band.getTopY(), context.yOffset()) / 16;
@@ -95,13 +101,10 @@ public final class CanonicalLighting {
         // Mark source AIR as native data before initialize's update. Otherwise Amplified's
         // higher dark exterior arrays can supply0 through native sparse upper-row fallback.
         GenerationLightRestore.enqueuePreUpdate(lighting, position, bottom * 16, () -> {
-            var block = (net.minecraft.world.chunk.light.ChunkLightProvider<?, ?>)lighting.get(LightType.BLOCK);
-            var sky = lighting.get(LightType.SKY);
-            for (int section = bottom; section < top; section++) {
-                var at = ChunkSectionPos.from(position, section);
-                block.setSectionStatus(at, false);
-                if (sky instanceof net.minecraft.world.chunk.light.ChunkLightProvider<?, ?> source) source.setSectionStatus(at, false);
-            }
+            // BLOCK retains vanilla's nonempty sections and one-section propagation halo.
+            // An adjacent upper BODY can raise this column's metadata too, so keep every source AIR row.
+            for (int section = bottom; section < top; section++)
+                sky.setSectionStatus(ChunkSectionPos.from(position, section), false);
         });
     }
 

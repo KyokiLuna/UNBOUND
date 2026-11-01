@@ -27,20 +27,20 @@ Stop after Phase 6 machine checks with a fresh rendered paused client; leave its
   Five paired visible requests complete; both clients retired; source/user drift empty.
   Cold logical66.170672781s/native26.480737460s; adjacent medians1.753432833s/1.183949169s.
   Three measured samples are diagnostic only; endpoints313 columns/two GPU-complete frames.
-  Public source-LIGHT requests0; parity still FAIL. Current single-request CPU profile retained
-  in `phase5/visible-profile-unbound-wbmbbe4f/`, runtime0/source/runtime drift empty; analysis pending.
+  Public source-LIGHT requests0; parity still FAIL. Current matched-runtime CPU captures:
+  `phase5/visible-profile-{unbound-wbmbbe4f,vanilla-sfpazu0k}/`, both runtime0/drift empty.
+  Private LIGHT absent; terrain/surface/features/biomes dominate. Postprocessing allocation fix next.
 - Complete known native bands now use native LIGHT without private solve/import/edge repair
   when fresh and fully inside both halos. A thin INITIALIZE hook readies source AIR rows before
   the existing native barrier; Amplified high terrain cannot shadow those rows. Custom/clipped/
   loaded cases retain fallback. Native geometry and unsaved neighboring light stay authoritative.
-- `phase6/complete-source-native-focused-compile-corrected/`:36 actual lighting/cache/barrier
-  units PASS, all source sets/resources/JAR compile, source drift empty. Initial counter mapping
-  compile failure ran zero tests and is retained in `complete-source-native-focused/`.
-  `complete-source-amplified-native/`:3 actual PASS; installed Amplified INITIALIZE→FULL,
-  independent finite vanilla SKY/BLOCK/serialized-nibble oracle and Normal unsaved-neighbor case.
-  `complete-source-native-regressions/`:6 actual PASS; fresh translated FULL/entities, Nether
-  replay, End void, symbolic FULL and edited1536 page overlap/return. Both native runs have
-  source/runtime drift empty. Fresh timing remains pending; prior matched failure stays open.
+- `phase6/sparse-source-readiness-red/`:2 actual/1 expected sparse-storage failure retained.
+  Corrected `sparse-source-readiness-focused/`:37 actual PASS/all source sets/JAR/drift empty.
+  `sparse-source-readiness-native/`:4 actual PASS/source/runtime drift empty; complete Amplified
+  oracle, Normal unsaved-neighbor oracle and own-NOISE admission. Extra readiness now applies
+  only to SKY with finite upper domain/positive extension; native BLOCK/Normal stay sparse.
+  Existing exact biome invocation counters now separate from NOISE addresses. Earlier full native
+  regression evidence remains in `complete-source-native-regressions/`; parity timing is still OPEN.
 - No unchanged expensive reruns. Diagnose one failure, repair, run focused checks, then benchmark.
   Run the complete Phase 5 gate after relevant changes settle and parity passes, before Phase 6.
 

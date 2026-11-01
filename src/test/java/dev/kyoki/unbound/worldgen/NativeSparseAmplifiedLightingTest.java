@@ -94,6 +94,31 @@ class NativeSparseAmplifiedLightingTest {
                 "initialization never removes the high extension BODY to obtain native sky");
     }
 
+    @Test void normalOpenSourceKeepsImplicitSkyAndOnlyNativeBlockEmissionHalos() {
+        var generator = DimensionGenerationProfileTest.generator("overworld");
+        var context = generator.context(FrameState.zero(new SpaceId(generator.logicalDimension().toString())));
+        var lookup = WorldgenSampling.registries();
+        var biomes = new SimpleRegistry<Biome>(RegistryKeys.BIOME, Lifecycle.stable());
+        Registry.register(biomes, BiomeKeys.PLAINS, lookup.getWrapperOrThrow(RegistryKeys.BIOME).getOrThrow(BiomeKeys.PLAINS).value());
+        var target = geometry(biomes, HeightLimitView.create(-768, 1536), false);
+        var emitter = target.getPos().getBlockPos(8, -33, 8);
+        target.setBlockState(emitter, Blocks.GLOWSTONE.getDefaultState(), false);
+        var actual = solve(context, target, CanonicalSkyDomain.Domain.overworld(-64), true);
+        var gap = target.getPos().getBlockPos(8, 304, 8);
+        var section = ChunkSectionPos.from(gap);
+        assertNull(actual.get(LightType.SKY).getLightSection(section), "native Normal keeps genuinely sparse upper AIR storage");
+        assertNull(actual.get(LightType.BLOCK).getLightSection(section), "unreachable source AIR needs no BLOCK data section");
+        assertEquals(15, actual.get(LightType.SKY).getLightLevel(gap), "native implicit SKY remains fully bright");
+        assertEquals(0, actual.get(LightType.BLOCK).getLightLevel(gap));
+        assertEquals(14, actual.get(LightType.BLOCK).getLightLevel(emitter.east()));
+        assertEquals(1, actual.get(LightType.BLOCK).getLightLevel(emitter.up(14)), "original nonempty-section halo carries the last reachable emission");
+        assertEquals(0, actual.get(LightType.BLOCK).getLightLevel(emitter.up(15)));
+        byte[] sky = GenerationLightSerialization.effectiveSection(actual.get(LightType.SKY), LightType.SKY, target.getPos(), 19);
+        byte[] block = GenerationLightSerialization.effectiveSection(actual.get(LightType.BLOCK), LightType.BLOCK, target.getPos(), 19);
+        for (byte value : sky) assertEquals((byte)0xff, value, "effective serialization retains implicit SKY15 without allocating live arrays");
+        for (byte value : block) assertEquals(0, value, "effective serialization retains absent BLOCK0");
+    }
+
     private static ProtoChunk geometry(Registry<Biome> biomes, HeightLimitView height, boolean upperBody) {
         var result = new ProtoChunk(new ChunkPos(-2, 3), UpgradeData.NO_UPGRADE_DATA, height, biomes, null);
         for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++)

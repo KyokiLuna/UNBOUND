@@ -21,6 +21,7 @@ public final class NativeGenerationProbe {
         public final ConcurrentHashMap<String, AtomicLong> stages = new ConcurrentHashMap<>();
         private final ConcurrentHashMap<Long, AtomicLong> publicNoiseChunks = new ConcurrentHashMap<>();
         private final ConcurrentHashMap<Long, AtomicLong> privateNoiseChunks = new ConcurrentHashMap<>();
+        private final ConcurrentHashMap<Long, AtomicLong> privateBiomeChunks = new ConcurrentHashMap<>();
         Measurement(ServerWorld world, int x, int z) { this.world = world; this.x = x; this.z = z; }
         public JsonObject result() {
             JsonObject result = new JsonObject(), counts = new JsonObject();
@@ -29,6 +30,7 @@ public final class NativeGenerationProbe {
             result.add("generation_stage_calls", counts);
             result.add("public_noise_chunk_calls", addresses(publicNoiseChunks));
             result.add("private_noise_chunk_calls", addresses(privateNoiseChunks));
+            result.add("private_biomes_chunk_calls", addresses(privateBiomeChunks));
             return result;
         }
 
@@ -68,7 +70,14 @@ public final class NativeGenerationProbe {
         Measurement measurement = active;
         if (measurement != null && measurement.world.getChunkManager().getChunkGenerator() == generator) {
             measurement.stages.computeIfAbsent(stage, ignored -> new AtomicLong()).incrementAndGet();
-            if (chunk != null) measurement.privateNoiseChunks.computeIfAbsent(chunk.getPos().toLong(), ignored -> new AtomicLong()).incrementAndGet();
+            if (chunk != null) {
+                var addresses = switch (stage) {
+                    case "private_noise" -> measurement.privateNoiseChunks;
+                    case "private_biomes" -> measurement.privateBiomeChunks;
+                    default -> null;
+                };
+                if (addresses != null) addresses.computeIfAbsent(chunk.getPos().toLong(), ignored -> new AtomicLong()).incrementAndGet();
+            }
         }
     }
 }

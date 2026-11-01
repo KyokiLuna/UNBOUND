@@ -6,9 +6,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Supplier;
+import java.util.function.LongFunction;
 import net.minecraft.block.BlockState;
 import net.minecraft.entity.Entity;
 import net.minecraft.nbt.NbtCompound;
+import net.minecraft.registry.RegistryKeys;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.ChunkPos;
@@ -45,6 +47,15 @@ public final class CanonicalPopulation {
         return source.call(() -> source.withPhysicalY(() -> generateWithLight(generator, world, source, merged, center, lighting, true)));
     }
 
+    /** Native reads resolve exact FEATURES neighbors on demand; constructor headers never supply terrain. */
+    public static List<NbtCompound> generateNativeSource(LogicalChunkGenerator generator, ServerWorld world, GenerationContext source,
+            ProtoChunk middle, LongFunction<ProtoChunk> neighbors, Supplier<LightingProvider> lighting) {
+        Objects.requireNonNull(neighbors);
+        Objects.requireNonNull(lighting);
+        return source.call(() -> source.withPhysicalY(() -> generateWithLight(generator, world, source,
+                new Terrain(world, middle, neighbors), lighting, true)));
+    }
+
     static List<NbtCompound> generate(LogicalChunkGenerator generator, ServerWorld world, GenerationContext source,
                                       CanonicalLighting.Completed completed) {
         return source.call(() -> source.withPhysicalY(() -> generateWithLight(generator, world, source,
@@ -58,21 +69,23 @@ public final class CanonicalPopulation {
 
     private static List<NbtCompound> generateWithLight(LogicalChunkGenerator generator, ServerWorld world, GenerationContext source,
             Map<Long, ProtoChunk> merged, ChunkPos center, Supplier<LightingProvider> lighting, boolean nativeSource) {
+        return generateWithLight(generator, world, source, new Terrain(merged, center), lighting, nativeSource);
+    }
+
+    private static List<NbtCompound> generateWithLight(LogicalChunkGenerator generator, ServerWorld world, GenerationContext source,
+            Terrain terrain, Supplier<LightingProvider> lighting, boolean nativeSource) {
         if (source.generator() != generator || source.frame().originYBlocks().signum() != 0)
             throw new IllegalArgumentException("Canonical population requires the generator's source-Y-zero context");
         return source.call(() -> source.withPhysicalY(() -> {
-            ProtoChunk middle = merged.get(center.toLong());
-            if (middle == null || merged.size() != 9) throw new IllegalArgumentException("Canonical population requires three-by-three private source chunks");
-            List<Chunk> ordered = new ArrayList<>(9);
-            List<List<NbtCompound>> before = new ArrayList<>(9);
-            for (int z = -1; z <= 1; z++) for (int x = -1; x <= 1; x++) {
-                ProtoChunk chunk = merged.get(ChunkPos.toLong(center.x + x, center.z + z));
-                if (chunk == null || chunk.getBottomY() != middle.getBottomY() || chunk.getHeight() != middle.getHeight())
-                    throw new IllegalArgumentException("Canonical population source bounds disagree");
-                ordered.add(chunk);
-                before.add(chunk.getEntities().stream().map(NbtCompound::copy).toList());
-            }
-            ChunkRegion region = new ChunkRegion(world, ordered, ChunkStatus.SPAWN, -1) {
+            ProtoChunk middle = terrain.middle;
+            ChunkRegion region = new ChunkRegion(world, terrain.ordered, ChunkStatus.SPAWN, -1) {
+                @Override public Chunk getChunk(int cx, int cz, ChunkStatus leastStatus, boolean create) {
+                    if (!terrain.contains(cx, cz)) return super.getChunk(cx, cz, leastStatus, create);
+                    ProtoChunk owner = terrain.require(cx, cz);
+                    if (owner.getStatus().isAtLeast(leastStatus)) return owner;
+                    if (!create) return null;
+                    throw new IllegalStateException("Population requested unavailable source status " + leastStatus + " at " + owner.getPos());
+                }
                 @Override public net.minecraft.world.LocalDifficulty getLocalDifficulty(BlockPos pos) {
                     return GenerationEnvironment.difficulty(getDifficulty());
                 }
@@ -84,7 +97,7 @@ public final class CanonicalPopulation {
                 @Override public int getBaseLightLevel(BlockPos pos, int ambientDarkness) {
                     if (nativeSource && demandedLight == null && ambientDarkness == 0
                             && generator.hasSkyLight() && world.getDimension().hasSkyLight()) {
-                        ProtoChunk owner = merged.get(ChunkPos.toLong(pos));
+                        ProtoChunk owner = terrain.find(pos.getX() >> 4, pos.getZ() >> 4);
                         if (owner != null && owner.getClass() == ProtoChunk.class && !owner.isOutOfHeightLimit(pos)
                                 && owner.getBlendingData() == null && !owner.hasBelowZeroRetrogen()
                                 && owner.getChunkSkyLight().getClass() == net.minecraft.world.chunk.light.ChunkSkyLight.class
@@ -109,7 +122,7 @@ public final class CanonicalPopulation {
                 @Override public boolean needsBlending(ChunkPos pos, int radius) { return false; }
                 @Override public boolean spawnEntity(Entity entity) {
                     ChunkPos pos = entity.getChunkPos();
-                    ProtoChunk target = merged.get(pos.toLong());
+                    ProtoChunk target = terrain.find(pos.x, pos.z);
                     if (target == null) throw new IllegalStateException("Native population escaped its private source neighborhood");
                     target.addEntity(entity);
                     return true;
@@ -120,13 +133,86 @@ public final class CanonicalPopulation {
             };
             generator.runNativePopulation(source, region);
             List<NbtCompound> added = new ArrayList<>();
-            for (int i = 0; i < ordered.size(); i++) {
-                var remaining = new ArrayList<>(before.get(i));
-                for (NbtCompound nbt : ((ProtoChunk)ordered.get(i)).getEntities())
+            for (int i = 0; i < terrain.loaded.length; i++) {
+                ProtoChunk owner = terrain.loaded[i];
+                if (owner == null) continue; // Every native read and entity insertion must first resolve its owner.
+                var remaining = new ArrayList<>(terrain.before.get(i));
+                for (NbtCompound nbt : owner.getEntities())
                     if (!remaining.remove(nbt)) added.add(nbt.copy());
                 if (!remaining.isEmpty()) throw new IllegalStateException("Population removed pre-existing generated entities");
             }
             return List.copyOf(added);
         }));
+    }
+
+    /** Worker-confined native region ownership; only real source chunks may escape require/find. */
+    private static final class Terrain {
+        private final ProtoChunk middle;
+        private final ChunkPos center;
+        private final List<Chunk> ordered = new ArrayList<>(9);
+        private final List<List<NbtCompound>> before = new ArrayList<>(9);
+        private final ProtoChunk[] loaded = new ProtoChunk[9];
+        private final LongFunction<ProtoChunk> neighbors;
+
+        Terrain(Map<Long, ProtoChunk> merged, ChunkPos center) {
+            this.middle = Objects.requireNonNull(merged.get(center.toLong()), "Population center is absent");
+            this.center = center;
+            this.neighbors = null;
+            if (merged.size() != 9) throw new IllegalArgumentException("Canonical population requires three-by-three private source chunks");
+            for (int z = center.z - 1; z <= center.z + 1; z++) for (int x = center.x - 1; x <= center.x + 1; x++) {
+                ProtoChunk owner = validate(merged.get(ChunkPos.toLong(x, z)), x, z, false);
+                ordered.add(owner);
+                before.add(null);
+                publish(owner, ordered.size() - 1);
+            }
+        }
+
+        Terrain(ServerWorld world, ProtoChunk middle, LongFunction<ProtoChunk> neighbors) {
+            this.middle = Objects.requireNonNull(middle, "Population center is absent");
+            this.center = middle.getPos();
+            this.neighbors = neighbors;
+            validate(middle, center.x, center.z, true);
+            var biomes = world.getRegistryManager().get(RegistryKeys.BIOME);
+            var headers = new GenerationHeaderSections(middle, biomes);
+            for (int z = center.z - 1; z <= center.z + 1; z++) for (int x = center.x - 1; x <= center.x + 1; x++) {
+                // ChunkRegion's constructor reads only native owner positions and center metadata.
+                // The EMPTY headers never escape this list: all in-bounds getChunk calls resolve below.
+                ordered.add(x == center.x && z == center.z ? middle : headers.instantiate(new ChunkPos(x, z), middle, biomes));
+                before.add(null);
+            }
+            publish(middle, 4);
+        }
+
+        boolean contains(int x, int z) {
+            return x >= center.x - 1 && x <= center.x + 1 && z >= center.z - 1 && z <= center.z + 1;
+        }
+
+        ProtoChunk find(int x, int z) { return contains(x, z) ? require(x, z) : null; }
+
+        ProtoChunk require(int x, int z) {
+            int index = x - center.x + 1 + (z - center.z + 1) * 3;
+            ProtoChunk owner = loaded[index];
+            if (owner == null) {
+                // Do not hold a cache monitor or use a reentrant compute callback around private FEATURES.
+                owner = validate(neighbors.apply(ChunkPos.toLong(x, z)), x, z, true);
+                publish(owner, index);
+            }
+            return owner;
+        }
+
+        private ProtoChunk validate(ProtoChunk owner, int x, int z, boolean requireFeatures) {
+            if (owner == null || owner.getPos().x != x || owner.getPos().z != z
+                    || owner.getBottomY() != middle.getBottomY() || owner.getHeight() != middle.getHeight()
+                    || requireFeatures && !owner.getStatus().isAtLeast(ChunkStatus.FEATURES))
+                throw new IllegalArgumentException("Canonical population source owner, status or bounds disagree");
+            return owner;
+        }
+
+        private void publish(ProtoChunk owner, int index) {
+            // Snapshot before native code can observe or add entities; preserve the original Z/X extraction order.
+            before.set(index, owner.getEntities().stream().map(NbtCompound::copy).toList());
+            loaded[index] = owner;
+            ordered.set(index, owner);
+        }
     }
 }

@@ -54,7 +54,8 @@ Stop after Phase 6 machine checks with a fresh rendered paused client; leave its
 - Aquifer selection13units and identical seed-byte batching21units/all source sets/JAR pass in
   `aquifer-packed-nearest-focused/` and `seed-field-batch-focused/`; native8actual PASS in
   `aquifer-seed-native/`, drift empty. Native interpolation23units/all source sets/JAR pass in
-  `native-interpolation-focused/`; FULL integration and lazy population review pending.
+  `native-interpolation-focused/`. Lazy population native2actual PASS in
+  `population-lazy-native/`, source/runtime drift empty; broader FULL integration pending.
 - No unchanged expensive reruns. Diagnose one failure, repair, run focused checks, then benchmark.
   Run the complete Phase 5 gate after relevant changes settle and parity passes, before Phase 6.
 

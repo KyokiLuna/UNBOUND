@@ -93,6 +93,17 @@ public class GenerationGameTest implements FabricGameTest {
         c.assertTrue(empty.equals(expectedEmpty) && empty.isEmpty() && unusedCalls.get() == 0,
                 "actual native no-creature population must preserve eager output without LIGHT");
 
+        var lazyEmptyTerrain = populationTerrain(world, noCreatures, net.minecraft.world.biome.BiomeKeys.THE_VOID);
+        var emptyOwners = new java.util.HashSet<Long>();
+        var lazyEmpty = dev.kyoki.unbound.worldgen.CanonicalPopulation.generateNativeSource(generator, world, source,
+                lazyEmptyTerrain.get(noCreatures.toLong()), key -> {
+                    c.assertTrue(key != noCreatures.toLong() && emptyOwners.add(key),
+                            "the ready population center and previously read owners must not be rebuilt");
+                    return lazyEmptyTerrain.get(key);
+                }, () -> { throw new AssertionError("empty lazy native population must not request LIGHT"); });
+        c.assertTrue(lazyEmpty.equals(expectedEmpty) && emptyOwners.size() < 8,
+                "empty native population reads its actual biome owner without eagerly completing all eight FEATURES neighbors");
+
         boolean lightRead = false;
         for (int offset = 0; offset < 64 && !lightRead; offset++) {
             var center = new ChunkPos(2380 + offset, -2370);
@@ -121,6 +132,22 @@ public class GenerationGameTest implements FabricGameTest {
             c.assertTrue(!direct.isEmpty() && direct.equals(expected) && sunnyRequests.get() == 0,
                     "actual sunlit animals preserve eager native NBT/order with zero fallback light solves");
 
+            var lazySunnyTerrain = populationTerrain(world, center, net.minecraft.world.biome.BiomeKeys.PLAINS);
+            var authored = new NbtCompound(); authored.putString("id", "minecraft:pig");
+            authored.putString("unbound_test_existing", "population baseline");
+            lazySunnyTerrain.values().forEach(owner -> owner.addEntity(authored.copy()));
+            var sunnyOwners = new java.util.HashSet<Long>();
+            var lazySunny = dev.kyoki.unbound.worldgen.CanonicalPopulation.generateNativeSource(generator, world, source,
+                    lazySunnyTerrain.get(center.toLong()), key -> {
+                        c.assertTrue(key != center.toLong() && sunnyOwners.add(key),
+                                "native biome/collision/entity reads resolve each exact FEATURES owner once");
+                        return lazySunnyTerrain.get(key);
+                    }, () -> { throw new AssertionError("sunlit lazy native population must not request LIGHT"); });
+            c.assertTrue(!lazySunny.isEmpty() && lazySunny.equals(expected),
+                    "actual lazy-source animals preserve eager native NBT and Z/X owner ordering exactly");
+            c.assertTrue(lazySunnyTerrain.values().stream().allMatch(owner -> owner.getEntities().contains(authored)),
+                    "lazy owner snapshots must preserve authored entity NBT without returning it as new animals");
+
             var shaded = populationCanopy(world, center);
             var shadedControl = populationCanopy(world, center);
             var expectedShade = dev.kyoki.unbound.worldgen.CanonicalPopulation.generate(generator, world, source, shadedControl, center);
@@ -137,6 +164,16 @@ public class GenerationGameTest implements FabricGameTest {
             c.assertTrue(shadeLight[0].getLight(center.getBlockPos(8, 32, 8), 0) <= 8,
                     "the independent native canopy field is actually too dark for ordinary animal spawning");
             c.assertTrue(actualShade.equals(expectedShade), "shadowed native animal NBT/order remains identical to the eager light oracle");
+
+            var lazyShadedTerrain = populationCanopy(world, center);
+            var lazyShadeRequests = new java.util.concurrent.atomic.AtomicInteger();
+            var lazyShade = dev.kyoki.unbound.worldgen.CanonicalPopulation.generateNativeSource(generator, world, source,
+                    lazyShadedTerrain.get(center.toLong()), lazyShadedTerrain::get, () -> {
+                        lazyShadeRequests.incrementAndGet();
+                        return dev.kyoki.unbound.worldgen.CanonicalLighting.solveProvider(center, lazyShadedTerrain, generator.hasSkyLight());
+                    });
+            c.assertTrue(lazyShadeRequests.get() == 1 && lazyShade.equals(expectedShade),
+                    "shadowed lazy-source population retains the same complete three-by-three LIGHT fallback and native output");
             lightRead = true;
         }
         c.assertTrue(lightRead, "bounded native population seeds must exercise the animal light predicate");

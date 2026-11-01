@@ -256,21 +256,34 @@ final class CanonicalWindowStorage implements AutoCloseable {
     }
 
     boolean validateSkyWitnesses(FrameState frame, ChunkPos center, NbtCompound witnesses) throws IOException {
-        if (witnesses.getInt("format") != 1 || !witnesses.contains("columns", NbtElement.LIST_TYPE)) return false;
+        return checkedSkyWitnesses(frame, center, witnesses) != null;
+    }
+
+    /** The IO lane can transfer the versions it just validated directly into a saved-LIGHT lease. */
+    java.util.Optional<Map<dev.kyoki.unbound.spatial.LogicalChunkKey, CanonicalSkyRoofIndex.Revisions>> validatedSkyWitnesses(
+            FrameState frame, ChunkPos center, NbtCompound witnesses) throws IOException {
+        var sources = checkedSkyWitnesses(frame, center, witnesses);
+        return sources == null ? java.util.Optional.empty() : java.util.Optional.of(Map.copyOf(sources));
+    }
+
+    private Map<dev.kyoki.unbound.spatial.LogicalChunkKey, CanonicalSkyRoofIndex.Revisions> checkedSkyWitnesses(
+            FrameState frame, ChunkPos center, NbtCompound witnesses) throws IOException {
+        if (witnesses.getInt("format") != 1 || !witnesses.contains("columns", NbtElement.LIST_TYPE)) return null;
         var entries = witnesses.getList("columns", NbtElement.COMPOUND_TYPE);
-        if (entries.size() != 9) return false;
-        var expected = new java.util.HashSet<dev.kyoki.unbound.spatial.LogicalChunkKey>();
+        if (entries.size() != 9) return null;
+        var expected = new LinkedHashMap<dev.kyoki.unbound.spatial.LogicalChunkKey, CanonicalSkyRoofIndex.Revisions>();
         for (int z = center.z - 1; z <= center.z + 1; z++) for (int x = center.x - 1; x <= center.x + 1; x++)
-            expected.add(key(frame, new ChunkPos(x, z), 0).column());
+            expected.put(key(frame, new ChunkPos(x, z), 0).column(), null);
         for (NbtElement value : entries) {
             var entry = (NbtCompound)value;
-            if (!entry.contains("owner", NbtElement.BYTE_ARRAY_TYPE) || !entry.containsUuid("geometry") || !entry.containsUuid("sky")) return false;
+            if (!entry.contains("owner", NbtElement.BYTE_ARRAY_TYPE) || !entry.containsUuid("geometry") || !entry.containsUuid("sky")) return null;
             var owner = witnessOwner(entry);
-            if (owner == null || !expected.remove(owner)) return false;
+            if (owner == null || !expected.containsKey(owner) || expected.get(owner) != null) return null;
             var current = columns.revisions(owner.space(), owner.x(), owner.z());
-            if (!current.geometry().equals(entry.getUuid("geometry")) || !current.sky().equals(entry.getUuid("sky"))) return false;
+            if (!current.geometry().equals(entry.getUuid("geometry")) || !current.sky().equals(entry.getUuid("sky"))) return null;
+            expected.put(owner, current);
         }
-        return expected.isEmpty();
+        return expected;
     }
 
     private boolean validLightAuthority(FrameState frame, ChunkPos pos, NbtCompound header) throws IOException {

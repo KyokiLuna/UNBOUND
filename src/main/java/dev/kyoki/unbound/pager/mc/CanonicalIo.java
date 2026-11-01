@@ -140,12 +140,9 @@ public final class CanonicalIo {
             for (var mark : snapshot.revisions.entrySet()) if (revisions.get(mark.getKey()).token != mark.getValue()) return new SavedLightRead(true, null);
             if (!snapshot.read.ready() || !snapshot.read.nbt().getBoolean("isLightOn")) return new SavedLightRead(false, null);
             var proof = snapshot.read.nbt().getCompound(CanonicalSkyLight.TAG);
-            if (!storage.validateSkyWitnesses(frame, pos, proof.getCompound("witnesses"))) return new SavedLightRead(true, null);
-            var sources = new LinkedHashMap<LogicalChunkKey, dev.kyoki.unbound.pager.CanonicalSkyRoofIndex.Revisions>();
-            for (int z = pos.z - 1; z <= pos.z + 1; z++) for (int x = pos.x - 1; x <= pos.x + 1; x++) {
-                var neighbor = new ChunkPos(x, z);
-                sources.put(column(frame, neighbor), storage.columnRevisions(frame, neighbor));
-            }
+            var checked = storage.validatedSkyWitnesses(frame, pos, proof.getCompound("witnesses"));
+            if (checked.isEmpty()) return new SavedLightRead(true, null);
+            var sources = checked.orElseThrow();
             var lease = new CanonicalSavedLight.Lease(frame, pos, column(frame, pos), sources, release);
             for (var key : sources.keySet()) revisions.computeIfAbsent(key, ignored -> new Revision()).lightReaders.add(lease);
             return new SavedLightRead(false, lease);

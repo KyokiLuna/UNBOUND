@@ -217,6 +217,11 @@ public final class UnboundStorage implements AutoCloseable {
         requireCanonical(target); return sections.validateSkyWitnesses(target, pos, witnesses);
     }
 
+    public java.util.Optional<java.util.Map<dev.kyoki.unbound.spatial.LogicalChunkKey, dev.kyoki.unbound.pager.CanonicalSkyRoofIndex.Revisions>> validatedSkyWitnesses(
+            FrameState target, ChunkPos pos, NbtCompound witnesses) throws IOException {
+        requireCanonical(target); return sections.validatedSkyWitnesses(target, pos, witnesses);
+    }
+
     /** Publish only the caller's completed native snapshot, then sync before committing the destination frame. */
     public void publishPrepared(FrameState target, ChunkPos pos, NbtCompound completed) throws IOException {
         requireCanonical(target);

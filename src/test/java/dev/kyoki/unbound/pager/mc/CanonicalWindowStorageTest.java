@@ -73,10 +73,20 @@ class CanonicalWindowStorageTest {
         try (var store = open(dimension, "region")) {
             var absent = store.captureSkyWitnesses(frame, center);
             assertTrue(store.validateSkyWitnesses(frame, center, absent));
+            var admittedSources = store.validatedSkyWitnesses(frame, center, absent).orElseThrow();
+            assertEquals(9, admittedSources.size());
+            assertThrows(UnsupportedOperationException.class, admittedSources::clear);
+            for (int z = center.z - 1; z <= center.z + 1; z++) for (int x = center.x - 1; x <= center.x + 1; x++) {
+                var source = new ChunkPos(x, z);
+                assertEquals(store.columnRevisions(frame, source), admittedSources.get(frame.origin().chunkKey(
+                        new dev.kyoki.unbound.spatial.PhysicalChunkPosition(x, z))),
+                        "the lease receives the same exact durable versions checked by this invocation");
+            }
             assertFalse(store.validateSkyWitnesses(frame, new ChunkPos(21, 20), absent), "equal zero revisions do not substitute for full owners");
             var duplicate = absent.copy();
             duplicate.getList("columns", NbtElement.COMPOUND_TYPE).set(1, duplicate.getList("columns", NbtElement.COMPOUND_TYPE).getCompound(0).copy());
             assertFalse(store.validateSkyWitnesses(frame, center, duplicate));
+            assertTrue(store.validatedSkyWitnesses(frame, center, duplicate).isEmpty());
             var malformed = absent.copy(); malformed.getList("columns", NbtElement.COMPOUND_TYPE).getCompound(0).remove("sky");
             assertFalse(store.validateSkyWitnesses(frame, center, malformed));
             store.writeCaptured(frame, new ChunkPos(100, 100), terrain(new ChunkPos(100, 100), "minecraft:stone", 100));
@@ -92,6 +102,8 @@ class CanonicalWindowStorageTest {
             var neighbor = new ChunkPos(19, 21);
             store.writeCaptured(frame, neighbor, terrain(neighbor, "minecraft:glowstone", 100));
             assertFalse(store.validateSkyWitnesses(frame, center, saved), "all eight neighboring source owners are checked");
+            assertTrue(store.validatedSkyWitnesses(frame, center, saved).isEmpty());
+            assertEquals(9, admittedSources.size(), "later edits cannot mutate an earlier admitted source snapshot");
             durable = store.captureSkyWitnesses(frame, center); store.sync();
         }
         try (var store = open(dimension, "region")) {

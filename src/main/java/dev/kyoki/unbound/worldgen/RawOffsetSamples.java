@@ -14,11 +14,24 @@ public final class RawOffsetSamples {
     private RawOffsetSamples() { }
 
     static double blend(GenerationContext context, int x, int y, int z, GenerationAtlas.Noise3D sampler) {
-        WorkerCache cache = WORKER.get();
-        if (cache == null) { cache = new WorkerCache(BYTE_BUDGET, RawOffsetSamples::uncached); WORKER.set(cache); }
+        WorkerCache cache = worker();
         var previous = cache.enter(context);
         try { return GenerationContext.raw(() -> context.address().blend(x, y, z, sampler)); }
         finally { cache.leave(previous); }
+    }
+
+    /** Only a verified native tile graph may keep the caller's CURRENT scope while sampling its charts. */
+    static double blendNativeChart(GenerationContext context, int x, int y, int z, GenerationAtlas.Noise3D sampler) {
+        WorkerCache cache = worker();
+        var previous = cache.enter(context);
+        try { return context.address().blend(x, y, z, sampler); }
+        finally { cache.leave(previous); }
+    }
+
+    private static WorkerCache worker() {
+        WorkerCache cache = WORKER.get();
+        if (cache == null) { cache = new WorkerCache(BYTE_BUDGET, RawOffsetSamples::uncached); WORKER.set(cache); }
+        return cache;
     }
 
     /** DensityFunctionTypes.Offset.sample: native scale, noise invocation, then native amplitude. */

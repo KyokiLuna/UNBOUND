@@ -2,12 +2,17 @@ package dev.kyoki.unbound.worldgen;
 
 import dev.kyoki.unbound.spatial.GenerationAtlas;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import net.minecraft.util.dynamic.CodecHolder;
+import net.minecraft.util.math.noise.DoublePerlinNoiseSampler;
+import net.minecraft.util.math.noise.InterpolatedNoiseSampler;
 import net.minecraft.world.biome.source.util.MultiNoiseUtil;
 import net.minecraft.world.gen.densityfunction.DensityFunction;
+import net.minecraft.world.gen.densityfunction.DensityFunctionTypes;
 import net.minecraft.world.gen.noise.NoiseConfig;
 import net.minecraft.world.gen.noise.NoiseRouter;
 
@@ -38,7 +43,10 @@ final class LogicalNoise {
             int slot = index[0]++;
             String type = function.getClass().getSimpleName();
             if (type.equals("EndIslands")) return new EndLeaf(fallback, new EndIslandNoise(fallback.worldSeed()));
-            if (POSITIONAL.contains(type)) return new Leaf(fallback, fallback.generator().tile(fallback.worldSeed()).nodes().get(slot), function.minValue(), function.maxValue(), xzUnit, yUnit);
+            if (POSITIONAL.contains(type)) {
+                var tile = fallback.generator().tile(fallback.worldSeed());
+                return new Leaf(fallback, tile.nodes().get(slot), function.minValue(), function.maxValue(), xzUnit, yUnit, tile.nativeChart());
+            }
             if (type.equals("YClampedGradient")) return new VerticalLeaf(fallback, function);
             return function;
         });
@@ -53,11 +61,38 @@ final class LogicalNoise {
 
     static Tile tile(NoiseConfig config) {
         List<DensityFunction> nodes = new ArrayList<>();
-        config.getNoiseRouter().apply(function -> { nodes.add(function); return function; });
-        return new Tile(config, List.copyOf(nodes));
+        Set<DoublePerlinNoiseSampler> samplers = Collections.newSetFromMap(new IdentityHashMap<>());
+        boolean[] nativeChart = {true};
+        config.getNoiseRouter().apply(new DensityFunction.DensityFunctionVisitor() {
+            @Override public DensityFunction apply(DensityFunction function) {
+                nodes.add(function);
+                Class<?> type = function.getClass();
+                // These native sample paths use pure density arithmetic, native noise and the
+                // supplied NoisePos. Unknown children retain the old raw CURRENT scope.
+                nativeChart[0] &= type.getEnclosingClass() == DensityFunctionTypes.class || type == InterpolatedNoiseSampler.class;
+                if (function instanceof DensityFunctionTypes.Spline spline) nativeChart[0] &= nativeChartSpline(spline.spline());
+                return function;
+            }
+            @Override public DensityFunction.Noise apply(DensityFunction.Noise noise) {
+                if (noise.noise() != null) samplers.add(noise.noise());
+                return noise;
+            }
+        });
+        // The tile owns this separate NoiseConfig; bound surface samplers are never marked.
+        // Publish the one-way marks before the immutable tile becomes visible to workers.
+        if (nativeChart[0]) for (var sampler : samplers) ((LogicalSampler)sampler).unbound$markNativeChart();
+        return new Tile(config, List.copyOf(nodes), nativeChart[0]);
     }
 
-    record Tile(NoiseConfig config, List<DensityFunction> nodes) { }
+    private static boolean nativeChartSpline(net.minecraft.util.math.Spline<?, ?> spline) {
+        if (spline.getClass() == net.minecraft.util.math.Spline.FixedFloatFunction.class) return true;
+        if (!(spline instanceof net.minecraft.util.math.Spline.Implementation<?, ?> points)
+                || !points.locationFunction().getClass().equals(DensityFunctionTypes.Spline.DensityFunctionWrapper.class)) return false;
+        for (var value : points.values()) if (!nativeChartSpline(value)) return false;
+        return true;
+    }
+
+    record Tile(NoiseConfig config, List<DensityFunction> nodes, boolean nativeChart) { }
 
     private static GenerationContext context(GenerationContext fallback) {
         GenerationContext active = GenerationContext.current();
@@ -69,10 +104,15 @@ final class LogicalNoise {
         private final DensityFunction source;
         private final double minValue, maxValue;
         private final int xzUnit, yUnit, hash;
+        private final boolean nativeChart;
 
         Leaf(GenerationContext fallback, DensityFunction source, double minValue, double maxValue, int xzUnit, int yUnit) {
+            this(fallback, source, minValue, maxValue, xzUnit, yUnit, false);
+        }
+
+        Leaf(GenerationContext fallback, DensityFunction source, double minValue, double maxValue, int xzUnit, int yUnit, boolean nativeChart) {
             this.fallback = fallback; this.source = source; this.minValue = minValue; this.maxValue = maxValue;
-            this.xzUnit = xzUnit; this.yUnit = yUnit;
+            this.xzUnit = xzUnit; this.yUnit = yUnit; this.nativeChart = nativeChart;
             // The source is the immutable tile router, not a native chunk's mutable cache graph.
             // Preserve the former record hash exactly, without traversing that router on every
             // ChunkNoiseSampler.actualDensityFunctionCache lookup.
@@ -98,9 +138,10 @@ final class LogicalNoise {
             GenerationContext context = context(fallback);
             int logicalY = Math.floorDiv(context.sourceY(Math.multiplyExact(pos.blockY(), yUnit)), yUnit);
             int x = Math.multiplyExact(pos.blockX(), xzUnit), z = Math.multiplyExact(pos.blockZ(), xzUnit);
-            // Each chart still translates the same native world-seed graph. This leaf is the callback;
-            // only the existing raw scope and native immutable NoisePos need per-call state.
-            return RawOffsetSamples.blend(context, x, logicalY, z, this);
+            // Trusted native samplers cannot remap these already-translated chart positions.
+            // Unknown graph children retain the generic raw scope and its prior semantics.
+            return nativeChart ? RawOffsetSamples.blendNativeChart(context, x, logicalY, z, this)
+                    : RawOffsetSamples.blend(context, x, logicalY, z, this);
         }
         @Override public double sample(int x, int y, int z) {
             return source.sample(new UnblendedNoisePos(Math.floorDiv(x, xzUnit), y, Math.floorDiv(z, xzUnit)));

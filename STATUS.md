@@ -36,8 +36,8 @@ Stop after Phase 6 machine checks with a fresh rendered paused client; leave its
   Trusted native interpolated leaf values reuse existing32KiB table;31 focused units/all source
   sets/JAR pass in `recipe-center-interpolated-focused/`. Native8actual PASS in
   `recipe-center-interpolated-native/`, drift empty; paired parity still fails. Current CPU capture retained in `visible-profile-unbound-bq8x8ksu/`.
-- Current CPU captures `phase5/visible-profile-{unbound-wbmbbe4f,vanilla-sfpazu0k}/` both
-  runtime0/source/runtime drift empty. LIGHT is small; terrain/surface/features/biomes dominate.
+- Retained CPU comparison: `phase5/visible-profile-{unbound-022qnefd,vanilla-sfpazu0k}/`, runtime0/
+  drift empty. Packed aquifer rollback follows022; shared-stage waits are owner-backed, C2 load significant.
 - Complete known native bands now use native LIGHT without private solve/import/edge repair
   when fresh and fully inside both halos. A thin INITIALIZE hook readies source AIR rows before
   the existing native barrier; Amplified high terrain cannot shadow those rows. Custom/clipped/
@@ -62,7 +62,9 @@ Stop after Phase 6 machine checks with a fresh rendered paused client; leave its
   merged reads. `population-biomes-focused/`:7actual PASS/all source sets/JAR; installed
   `population-biomes-native/`:9actual PASS/drift empty. Paired timing red; halo extent unchanged.
 - Native staging flight/ground race diagnosed; packet order alone failed. Untimed START_CLIENT_TICK
-  motion hold releases before first grant. `staging-motion-compile/`:both client sets compile0; check next.
+  motion hold releases before first grant. `staging-motion-compile/`:both client sets compile0; one-pair `visible-focused-ej1mjzev/` complete/drift empty.
+- Next focused existing server run:Normal8/5,16cold warmups/6measured plus saved reload; diagnose
+  steady owner cost/C2 before more kernel edits. This cannot replace the required200-sample gate.
 - No unchanged expensive reruns. Diagnose one failure, repair, run focused checks, then benchmark.
   Run the complete Phase 5 gate after relevant changes settle and parity passes, before Phase 6.
 

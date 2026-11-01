@@ -76,20 +76,24 @@ public final class AquiferNeighborhood {
         if (fluid.getBlockState(y).isOf(Blocks.LAVA)) {
             nativeSampler.unbound$fluidTick(false); return Blocks.LAVA.getDefaultState();
         }
-        int first = Integer.MAX_VALUE, second = Integer.MAX_VALUE, third = Integer.MAX_VALUE;
-        long a = 0, b = 0, c = 0;
+        long firstKey = Long.MAX_VALUE, secondKey = Long.MAX_VALUE, thirdKey = Long.MAX_VALUE;
         int start = slot(x, z) * 12;
         for (int index = start; index < start + 12; index++) {
             int dy = centerYs[index] - y;
             int distance = horizontalDistances[index] + dy * dy;
-            long center = centers[index];
-            // Native uses >=, so a later tied candidate displaces an earlier one.
-            if (first >= distance) {
-                c = b; b = a; a = center; third = second; second = first; first = distance;
-            } else if (second >= distance) {
-                c = b; b = center; third = second; second = distance;
-            } else if (third >= distance) { c = center; third = distance; }
+            // Widen only after native int arithmetic. Lower keys preserve signed distances,
+            // including overflow, and later candidates win native >= ties.
+            long key = ((long)distance << 4) | (11 - (index - start));
+            long displaced = Math.max(firstKey, key);
+            firstKey = Math.min(firstKey, key);
+            long next = Math.max(secondKey, displaced);
+            secondKey = Math.min(secondKey, displaced);
+            thirdKey = Math.min(thirdKey, next);
         }
+        int first = (int)(firstKey >> 4), second = (int)(secondKey >> 4), third = (int)(thirdKey >> 4);
+        long a = centers[start + 11 - ((int)firstKey & 15)];
+        long b = centers[start + 11 - ((int)secondKey & 15)];
+        long c = centers[start + 11 - ((int)thirdKey & 15)];
         var fluidA = nativeSampler.unbound$water(a);
         double d = maxDistance(first, second);
         var state = fluidA.getBlockState(y);

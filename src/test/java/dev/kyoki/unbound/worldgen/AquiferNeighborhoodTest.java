@@ -161,6 +161,50 @@ class AquiferNeighborhoodTest {
         assertTrue(hits[0] > 100, "the comparison must exercise the accelerated kernel, not only native misses");
     }
 
+    @Test void nearestCandidatesKeepNativeLaterTieOrderAndSignedIntDistances() throws Exception {
+        int[] ties = new int[12];
+        int[] max = new int[12]; Arrays.fill(max, Integer.MAX_VALUE);
+        int[] negative = new int[12]; Arrays.fill(negative, Integer.MAX_VALUE);
+        negative[0] = Integer.MIN_VALUE + 2; negative[4] = Integer.MIN_VALUE; negative[9] = Integer.MIN_VALUE + 1;
+        int[] decodedBoundary = new int[12]; Arrays.fill(decodedBoundary, Integer.MAX_VALUE);
+        decodedBoundary[0] = (1 << 27) - 1; decodedBoundary[5] = 1 << 27; decodedBoundary[9] = (1 << 27) + 1;
+        for (int[] distances : List.of(ties, max, negative, decodedBoundary)) {
+            // Independent signed-int ordering oracle, with reverse candidate index for native >= ties.
+            var expected = java.util.stream.IntStream.range(0, 12).boxed()
+                    .sorted(java.util.Comparator.<Integer>comparingInt(index -> distances[index])
+                            .thenComparing(java.util.Comparator.reverseOrder())).limit(3).toList();
+            for (int[] xz : new int[][]{{0, 0}, {2, 3}, {-1, -2}}) {
+                var cache = new AquiferNeighborhood();
+                var centers = new long[192]; var horizontal = new int[192]; var ys = new int[192];
+                int start = (((xz[0] & 3) << 2) | (xz[1] & 3)) * 12;
+                for (int index = 0; index < 12; index++) {
+                    centers[start + index] = BlockPos.asLong(index + 1, 0, -index);
+                    horizontal[start + index] = distances[index];
+                }
+                field(AquiferNeighborhood.class, "centers").set(cache, centers);
+                field(AquiferNeighborhood.class, "horizontalDistances").set(cache, horizontal);
+                field(AquiferNeighborhood.class, "centerYs").set(cache, ys);
+                var selected = new ArrayList<Long>(); var tick = new boolean[1];
+                var fluid = new AquiferSampler.FluidLevel(100, Blocks.STONE.getDefaultState());
+                var nativeAccess = new AquiferNeighborhood.Native() {
+                    @Override public long[] unbound$centers() { throw new AssertionError("apply cannot create centers"); }
+                    @Override public int unbound$index(int x, int y, int z) { throw new AssertionError("apply cannot reindex native centers"); }
+                    @Override public AquiferSampler.FluidLevelSampler unbound$fluids() { return (x,y,z) -> fluid; }
+                    @Override public AquiferSampler.FluidLevel unbound$water(long center) { selected.add(center); return fluid; }
+                    @Override public double unbound$density(DensityFunction.NoisePos pos, org.apache.commons.lang3.mutable.MutableDouble holder,
+                            AquiferSampler.FluidLevel a, AquiferSampler.FluidLevel b) { return 0; }
+                    @Override public void unbound$fluidTick(boolean needed) { tick[0] = needed; }
+                    @Override public double unbound$tickThreshold() { return 0; }
+                };
+                // Deliberate signed-overflow distance fixtures also retain native comparison semantics.
+                assertEquals(Blocks.STONE.getDefaultState(), cache.apply(nativeAccess,
+                        new DensityFunction.UnblendedNoisePos(xz[0], 0, xz[1]), -1));
+                assertEquals(expected.stream().map(index -> centers[start + index]).toList(), selected);
+                assertTrue(tick[0], "all three near-equal distances keep the unchanged native suffix");
+            }
+        }
+    }
+
     @Test void foreignPositionsCarverCallsAndWeakOrForeignOwnersKeepTheNativeRoute() throws Exception {
         var sampling = new WorldgenSampling(91);
         var context = sampling.logical.context(FrameState.zero(WorldgenSampling.SPACE));

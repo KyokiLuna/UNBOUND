@@ -32,6 +32,139 @@ class CanonicalIoWorkerTest {
     @TempDir Path directory;
     @BeforeAll static void version() { SharedConstants.createGameVersion(); Bootstrap.initialize(); }
 
+    @Test void incomingInspectionOvertakesQueuedUnrelatedColumnPublicationsOnTheRealWorker() throws Exception {
+        Path dimension = fresh("priority-inspect"); var frame = FrameState.zero(SPACE);
+        var incoming = new ChunkPos(2, -3); var unrelated = new ChunkPos(100, 100);
+        var release = new CountDownLatch(1);
+        try (var worker = new Worker(dimension.resolve("region"))) {
+            var io = (CanonicalIoAccess)(Object)worker;
+            var stopped = stopLane(worker, release);
+            var saving = worker.setResult(unrelated, CanonicalWindowStorageTest.terrain(unrelated, "minecraft:stone", 100));
+            var inspected = io.unbound$inspectCaptured(frame, incoming).thenApply(read -> {
+                assertFalse(saving.isDone(), "unrelated queued column publication must remain background work until the foreground admission finishes");
+                assertFalse(read.anyStored()); assertNull(read.nbt());
+                return read;
+            });
+            release.countDown();
+            inspected.get(20, TimeUnit.SECONDS);
+            CompletableFuture.allOf(stopped, saving, worker.completeAll(true)).get(30, TimeUnit.SECONDS);
+        } finally { release.countDown(); }
+    }
+
+    @Test void foregroundDependenciesUseStampedLogicalOwnersAndObserveEarlierNeighborWrites() throws Exception {
+        Path dimension = fresh("priority-owners"); var before = FrameState.zero(SPACE);
+        var after = before.moved(ExactInteger.ONE, ExactInteger.ZERO, ExactInteger.ZERO).movedPages(1);
+        var live = FrameRegistry.forDimension(dimension, SPACE);
+        var pos = new ChunkPos(2, -3); var neighbor = new ChunkPos(3, -3);
+        var release = new CountDownLatch(1);
+        try (var worker = new Worker(dimension.resolve("region"))) {
+            var io = (CanonicalIoAccess)(Object)worker;
+            var storage = ((RegionStorageAccess)(Object)worker.storage).unbound$storage();
+            var stopped = stopLane(worker, release);
+            live.commit(after);
+            var oldBody = CanonicalWindowStorageTest.terrain(pos, "minecraft:diamond_block", 100);
+            oldBody.putString(CanonicalTickMetadata.STORAGE_FRAME, before.toJson(dimension));
+            var oldNeighbor = CanonicalWindowStorageTest.terrain(neighbor, "minecraft:glowstone", 100);
+            oldNeighbor.putString(CanonicalTickMetadata.STORAGE_FRAME, before.toJson(dimension));
+            var ownSave = worker.setResult(pos, oldBody);
+            var neighborSave = worker.setResult(neighbor, oldNeighbor);
+            var ownRead = io.unbound$inspectCaptured(before, pos).thenApply(read -> {
+                assertTrue(ownSave.isDone(), "the inspected exact logical owner is materialized before its read");
+                assertTrue(neighborSave.isDone(), "REGION admission also materializes its earlier logical light-source neighbors");
+                assertEquals("minecraft:diamond_block", firstBlock(read.nbt()));
+                return read;
+            });
+            // The preceding read seals its value; a later same-owner save cannot replace it.
+            var laterBody = CanonicalWindowStorageTest.terrain(pos, "minecraft:gold_block", 200);
+            laterBody.putString(CanonicalTickMetadata.STORAGE_FRAME, before.toJson(dimension));
+            var laterSave = worker.setResult(pos, laterBody);
+            var witnesses = io.unbound$captureSkyWitnesses(before, pos).thenApply(proof -> {
+                assertTrue(laterSave.isDone());
+                return proof;
+            });
+            release.countDown();
+            ownRead.get(30, TimeUnit.SECONDS); witnesses.get(30, TimeUnit.SECONDS);
+            CompletableFuture.allOf(stopped, ownSave, neighborSave, laterSave, worker.completeAll(true)).get(30, TimeUnit.SECONDS);
+            assertTrue(storage.validateSkyWitnesses(before, pos, witnesses.get(10, TimeUnit.SECONDS)));
+            assertEquals("minecraft:gold_block", firstBlock(io.unbound$inspectCaptured(before, pos).get(10, TimeUnit.SECONDS).nbt()));
+        } finally { release.countDown(); }
+    }
+
+    @Test void flushWaitsForPriorBackgroundWritesWithoutBlockingLaterForegroundReads() throws Exception {
+        Path dimension = fresh("priority-flush"); var incoming = new ChunkPos(2, -3); var unrelated = new ChunkPos(100, 100);
+        var release = new CountDownLatch(1);
+        try (var worker = new Worker(dimension.resolve("entities"))) {
+            var stopped = stopLane(worker, release);
+            var saving = worker.setResult(unrelated, entity("minecraft:cow", unrelated, 32));
+            var barrier = worker.completeAll(true);
+            var read = worker.readChunkData(incoming).thenApply(value -> {
+                assertFalse(saving.isDone(), "the unrelated background write has not run before this foreground read");
+                assertFalse(barrier.isDone(), "flush awaits its preceding publication asynchronously rather than blocking the actor");
+                assertTrue(value.isEmpty());
+                return value;
+            });
+            release.countDown(); read.get(20, TimeUnit.SECONDS);
+            CompletableFuture.allOf(stopped, saving, barrier).get(30, TimeUnit.SECONDS);
+        } finally { release.countDown(); }
+        try (var worker = new Worker(dimension.resolve("entities"))) {
+            assertEquals("minecraft:cow", id(worker.readChunkData(unrelated).get(10, TimeUnit.SECONDS)));
+        }
+    }
+
+    @Test void differentCapturedSlotsForOneStampedLogicalOwnerRetainNativeWriteOrder() throws Exception {
+        Path dimension = fresh("priority-owner-order"); var before = FrameState.zero(SPACE);
+        var after = before.moved(ExactInteger.ONE, ExactInteger.ZERO, ExactInteger.ZERO).movedPages(1);
+        var live = FrameRegistry.forDimension(dimension, SPACE); var pos = new ChunkPos(2, -3);
+        var release = new CountDownLatch(1);
+        try (var worker = new Worker(dimension.resolve("entities"))) {
+            var stopped = stopLane(worker, release);
+            var first = worker.setResult(pos, entity("minecraft:cow", pos, 32));
+            live.commit(after);
+            var stamped = entity("minecraft:pig", pos, 48);
+            stamped.putString(CanonicalTickMetadata.STORAGE_FRAME, before.toJson(dimension));
+            var middle = worker.setResult(pos, stamped);
+            live.commit(before);
+            var last = worker.setResult(pos, entity("minecraft:chicken", pos, 64));
+            var observed = worker.readChunkData(pos);
+            release.countDown();
+            assertEquals("minecraft:chicken", id(observed.get(20, TimeUnit.SECONDS)),
+                    "a later same-key value must not coalesce ahead of an intervening different-key write to its stamped logical owner");
+            CompletableFuture.allOf(stopped, first, middle, last, worker.completeAll(true)).get(30, TimeUnit.SECONDS);
+        } finally { release.countDown(); }
+    }
+
+    @Test void unrelatedForegroundActivityKeepsNativeCoalescingAndFlushSealsItsPublishedValue() throws Exception {
+        Path dimension = fresh("priority-coalescing"); var frame = FrameState.zero(SPACE);
+        var pos = new ChunkPos(2, -3); var other = new ChunkPos(100, 100); var incoming = new ChunkPos(200, 200);
+        var release = new CountDownLatch(1);
+        try (var worker = new Worker(dimension.resolve("entities"))) {
+            var storage = ((RegionStorageAccess)(Object)worker.storage).unbound$storage();
+            var stopped = stopLane(worker, release);
+            var first = worker.setResult(pos, entity("minecraft:cow", pos, 32));
+            // Completion runs on the real IO actor, before it can publish another background result.
+            var firstPublished = first.thenApply(unused -> {
+                try { return id(Optional.ofNullable(storage.readCaptured(frame, pos))); }
+                catch (java.io.IOException failure) { throw new java.io.UncheckedIOException(failure); }
+            });
+            var otherWrite = worker.setResult(other, entity("minecraft:sheep", other, 32));
+            var incomingRead = worker.readChunkData(incoming);
+            var replacement = worker.setResult(pos, entity("minecraft:chicken", pos, 48));
+            var firstBarrier = worker.completeAll(true);
+            // A flush seals its previously admitted result even though later foreground admission wins priority.
+            var afterBarrier = worker.setResult(pos, entity("minecraft:pig", pos, 64));
+            var finalBarrier = worker.completeAll(true);
+            release.countDown();
+            assertTrue(incomingRead.get(20, TimeUnit.SECONDS).isEmpty());
+            assertEquals("minecraft:chicken", firstPublished.get(20, TimeUnit.SECONDS),
+                    "unrelated writes/reads must not force publication of an obsolete same-window value, and later flush successors must not replace its sealed value");
+            CompletableFuture.allOf(stopped, first, otherWrite, replacement, firstBarrier, afterBarrier, finalBarrier).get(30, TimeUnit.SECONDS);
+        } finally { release.countDown(); }
+        try (var worker = new Worker(dimension.resolve("entities"))) {
+            assertEquals("minecraft:pig", id(worker.readChunkData(pos).get(10, TimeUnit.SECONDS)));
+            assertEquals("minecraft:sheep", id(worker.readChunkData(other).get(10, TimeUnit.SECONDS)));
+        }
+    }
+
     @Test void realDelayedWorkerCapturesReadScanWritesAndNullAcrossTwoFramesAtTheSamePhysicalSlots() throws Exception {
         Path dimension = fresh("captured");
         var before = FrameState.zero(SPACE);

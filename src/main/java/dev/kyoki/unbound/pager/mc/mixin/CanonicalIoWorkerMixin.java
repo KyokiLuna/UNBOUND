@@ -33,6 +33,7 @@ public abstract class CanonicalIoWorkerMixin implements CanonicalIoAccess {
     @Shadow @Final private RegionBasedStorage storage;
     @Shadow @Final private AtomicBoolean closed;
     @Shadow private <T> CompletableFuture<T> run(Supplier<Either<T, Exception>> task) { throw new AssertionError(); }
+    @Shadow private void writeRemainingResults() { throw new AssertionError(); }
     @Unique private CanonicalIo unbound$captured;
 
     @Inject(method = "<init>", at = @At("TAIL"))
@@ -52,6 +53,14 @@ public abstract class CanonicalIoWorkerMixin implements CanonicalIoAccess {
         if (unbound$captured == null) return;
         FrameState source = unbound$captured.capture();
         cir.setReturnValue(unbound$captured.enqueueWrite(source, pos, nbt, this::unbound$run));
+    }
+    @Inject(method = "writeResult", at = @At("HEAD"), cancellable = true)
+    private void unbound$publishBackgroundColumn(CallbackInfo ci) {
+        if (unbound$captured == null) return;
+        // Vanilla schedules this callback at BACKGROUND priority after foreground admission.
+        // Keep its one-result granularity while replacing the physical-key Result map.
+        if (unbound$captured.writeNext()) writeRemainingResults();
+        ci.cancel();
     }
     @Inject(method = "readChunkData", at = @At("HEAD"), cancellable = true)
     private void unbound$readSource(ChunkPos pos, CallbackInfoReturnable<CompletableFuture<Optional<NbtCompound>>> cir) {
@@ -85,6 +94,7 @@ public abstract class CanonicalIoWorkerMixin implements CanonicalIoAccess {
         return unbound$run(() -> { unbound$captured.release(snapshot); return null; });
     }
     @Override public CompletableFuture<CanonicalIo.SavedLightRead> unbound$leaseSavedLight(CanonicalIo.Snapshot snapshot, FrameState frame, ChunkPos pos) {
+        unbound$captured.fence();
         return unbound$run(() -> unbound$captured.savedLight(snapshot, frame, pos,
                 lease -> unbound$run(() -> { unbound$captured.release(lease); return null; })));
     }
@@ -103,7 +113,11 @@ public abstract class CanonicalIoWorkerMixin implements CanonicalIoAccess {
     private void unbound$barrier(boolean sync, CallbackInfoReturnable<CompletableFuture<Void>> cir) {
         if (unbound$captured != null) {
             unbound$captured.fence();
-            cir.setReturnValue(unbound$run(() -> { unbound$captured.complete(sync); return null; }));
+            cir.setReturnValue(unbound$run(() -> unbound$captured.pendingCompletion())
+                    .thenCompose(pending -> pending.handle((unused, failure) -> null))
+                    // An older failed write may have a successful replacement before this
+                    // barrier. The actor's current unsaved-write set decides flush success.
+                    .thenCompose(unused -> unbound$run(() -> { unbound$captured.complete(sync); return null; })));
         }
     }
     @Inject(method = "close", at = @At("HEAD"))

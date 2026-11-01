@@ -2,9 +2,12 @@ package dev.kyoki.unbound.pager.mc;
 
 import dev.kyoki.unbound.Unbound;
 import dev.kyoki.unbound.frame.FrameState;
+import dev.kyoki.unbound.frame.StorageTranslation;
 import dev.kyoki.unbound.spatial.LogicalChunkKey;
 import dev.kyoki.unbound.spatial.PhysicalChunkPosition;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
@@ -24,9 +27,12 @@ public final class CanonicalIo {
     private record Write(FrameState frame, ChunkPos pos) { }
     private record Enqueue(FrameState frame, ChunkPos pos, String stamp, Object segment) { }
     private static final class Pending {
+        final Enqueue key;
         NbtCompound nbt;
+        FrameState source;
+        LogicalChunkKey owner;
         final CompletableFuture<Void> done = new CompletableFuture<>();
-        Pending(NbtCompound nbt) { this.nbt = nbt; }
+        Pending(Enqueue key, NbtCompound nbt) { this.key = key; this.nbt = nbt; }
     }
     private static final class Revision {
         Object token = new Object();
@@ -50,12 +56,18 @@ public final class CanonicalIo {
     private final Map<Write, Exception> failedWrites = new LinkedHashMap<>();
     // Only outstanding native tasks retain NBT; a read/barrier prevents coalescing across its observable order.
     private final Map<Enqueue, Pending> pending = new HashMap<>();
+    // Actor-owned admission order. Physical slots from different frames never share an owner by accident.
+    private final Set<Pending> admitted = new java.util.LinkedHashSet<>();
+    private final Map<LogicalChunkKey, Pending> lastPendingByOwner = new HashMap<>();
+    private Pending lastEnqueued;
     private Object segment = new Object();
+    private final int dependencyRadius;
     // Only active private preparations retain revisions, rather than every column ever visited.
     private final Map<LogicalChunkKey, Revision> revisions = new HashMap<>();
     public CanonicalIo(UnboundStorage storage) {
         if (!storage.canonicalSections()) throw new IllegalArgumentException("Captured IO requires explicit canonical storage");
         this.storage = storage;
+        dependencyRadius = StorageTranslation.Kind.ofDirectory(storage.root().getFileName().toString()) == StorageTranslation.Kind.REGION ? 1 : 0;
     }
     public FrameState capture() { return storage.captureFrame(); }
 
@@ -64,21 +76,58 @@ public final class CanonicalIo {
         Pending entry;
         Enqueue key;
         synchronized (pending) {
-            key = new Enqueue(frame, pos, nbt != null && nbt.contains(CanonicalTickMetadata.STORAGE_FRAME)
-                    ? nbt.getString(CanonicalTickMetadata.STORAGE_FRAME) : "", segment);
+            key = new Enqueue(frame, pos, nbt != null && nbt.contains(CanonicalTickMetadata.STORAGE_FRAME, net.minecraft.nbt.NbtElement.STRING_TYPE)
+                    ? nbt.getString(CanonicalTickMetadata.STORAGE_FRAME) : null, segment);
             entry = pending.get(key);
             NbtCompound snapshot = nbt == null ? null : nbt.copy();
-            if (entry != null) { entry.nbt = snapshot; return entry.done; }
-            entry = new Pending(snapshot); pending.put(key, entry);
+            // Different capture/stamp keys can resolve to the same exact logical owner.
+            // Do not move a newer replacement ahead of an intervening native admission.
+            if (entry != null && entry == lastEnqueued) { entry.nbt = snapshot; return entry.done; }
+            entry = new Pending(key, snapshot); pending.put(key, entry);
+            lastEnqueued = entry;
         }
         Pending captured = entry;
         try {
             nativeRun.apply(() -> {
                 NbtCompound snapshot;
-                synchronized (pending) { pending.remove(key); snapshot = captured.nbt; }
-                write(frame, pos, snapshot); return null;
+                synchronized (pending) {
+                    // Freeze this admitted input. Later caller writes own another foreground admission.
+                    pending.remove(key, captured); snapshot = captured.nbt;
+                    if (lastEnqueued == captured) lastEnqueued = null;
+                }
+                try {
+                    // A serializer may have captured an older frame before this caller enqueued it.
+                    captured.source = storage.sourceFrame(frame, snapshot);
+                    captured.owner = owner(captured.source, pos);
+                    Pending previous = captured.owner == null ? null : lastPendingByOwner.get(captured.owner);
+                    if (previous != null && previous.source.equals(captured.source) && previous.key.pos().equals(pos)
+                            && java.util.Objects.equals(previous.key.stamp(), key.stamp())) {
+                        // Only this owner's latest same-window publication can absorb a newer save.
+                        // Unrelated reads need no seal: their dependencies were already materialized.
+                        previous.nbt = snapshot;
+                        captured.nbt = null;
+                        CompletableFuture<Void> follower = captured.done;
+                        // Capture only the follower future, never its discarded Pending/NBT payload.
+                        previous.done.whenComplete((unused, failure) -> {
+                            if (failure == null) follower.complete(null); else follower.completeExceptionally(failure);
+                        });
+                    } else {
+                        admitted.add(captured);
+                        if (captured.owner != null) lastPendingByOwner.put(captured.owner, captured);
+                    }
+                } catch (Exception failure) {
+                    failedWrites.put(new Write(frame, pos), failure);
+                    changed(frame, pos);
+                    synchronized (pending) { pending.remove(key, captured); }
+                    captured.done.completeExceptionally(failure);
+                    Unbound.LOGGER.error("Canonical write could not resolve its captured owner at {} in {}", pos, frame, failure);
+                }
+                return null;
             }).whenComplete((unused, failure) -> {
-                if (failure == null) captured.done.complete(null); else captured.done.completeExceptionally(failure);
+                if (failure != null) {
+                    synchronized (pending) { pending.remove(key, captured); }
+                    captured.done.completeExceptionally(failure);
+                }
             });
         } catch (RuntimeException failure) {
             synchronized (pending) { pending.remove(key, captured); }
@@ -86,13 +135,64 @@ public final class CanonicalIo {
         }
         return captured.done;
     }
-    public void fence() { synchronized (pending) { segment = new Object(); } }
+    public void fence() { synchronized (pending) { segment = new Object(); lastEnqueued = null; } }
+
+    /** Called only by the native BACKGROUND writeResult callback; a foreground reader may already have claimed it. */
+    public boolean writeNext() {
+        if (!admitted.isEmpty()) publishPending(admitted.iterator().next());
+        return !admitted.isEmpty();
+    }
+
+    /** The actor observes all earlier foreground admissions; future writes remain outside this flush. */
+    public CompletableFuture<Void> pendingCompletion() {
+        // A later admission must not replace any payload observed by this flush boundary.
+        lastPendingByOwner.clear();
+        return CompletableFuture.allOf(admitted.stream().map(write -> write.done).toArray(CompletableFuture[]::new));
+    }
+
+    private void publishPending(Pending entry) {
+        if (!admitted.remove(entry)) return;
+        if (entry.owner != null) lastPendingByOwner.remove(entry.owner, entry);
+        NbtCompound snapshot;
+        synchronized (pending) {
+            pending.remove(entry.key, entry); snapshot = entry.nbt;
+            if (lastEnqueued == entry) lastEnqueued = null;
+        }
+        try {
+            write(entry.source, entry.key.pos(), snapshot, true);
+            entry.done.complete(null);
+        } catch (Exception failure) { entry.done.completeExceptionally(failure); }
+    }
+
+    private static LogicalChunkKey owner(FrameState frame, ChunkPos pos) {
+        return pos.x < -PhysicalChunkPosition.LIMIT || pos.x >= PhysicalChunkPosition.LIMIT
+                || pos.z < -PhysicalChunkPosition.LIMIT || pos.z >= PhysicalChunkPosition.LIMIT ? null : column(frame, pos);
+    }
+
+    /** Apply earlier pending edits for exactly the columns this native operation can observe, in their admission order. */
+    private void materialize(FrameState frame, ChunkPos pos) {
+        if (admitted.isEmpty()) return;
+        var dependencies = new HashSet<LogicalChunkKey>();
+        for (int z = pos.z - dependencyRadius; z <= pos.z + dependencyRadius; z++)
+            for (int x = pos.x - dependencyRadius; x <= pos.x + dependencyRadius; x++) {
+                var key = owner(frame, new ChunkPos(x, z));
+                if (key != null) dependencies.add(key);
+            }
+        var observed = new ArrayList<Pending>();
+        for (var entry : admitted) if (dependencies.contains(entry.owner)) observed.add(entry);
+        // Publish every earlier replacement even if a preceding failed write is retried by a later entry.
+        for (var entry : observed) publishPending(entry);
+    }
 
     public void write(FrameState captured, ChunkPos pos, NbtCompound snapshot) throws IOException {
+        write(captured, pos, snapshot, false);
+    }
+
+    private void write(FrameState captured, ChunkPos pos, NbtCompound snapshot, boolean sourceResolved) throws IOException {
         FrameState source = captured;
         Set<CanonicalSavedLight.Lease> lightReaders = Set.of(); boolean completed = false;
         try {
-            source = storage.sourceFrame(captured, snapshot);
+            if (!sourceResolved) source = storage.sourceFrame(captured, snapshot);
             lightReaders = beginLightWrite(source, pos);
             storage.writeCaptured(source, pos, snapshot);
             failedWrites.remove(new Write(source, pos));
@@ -104,22 +204,22 @@ public final class CanonicalIo {
         } finally { changed(source, pos); finishLightWrite(source, pos, lightReaders, completed); }
     }
     public NbtCompound read(FrameState captured, ChunkPos pos) throws IOException {
-        requireWrites(); return storage.readCaptured(captured, pos);
+        materialize(captured, pos); requireWrites(); return storage.readCaptured(captured, pos);
     }
     public void scan(FrameState captured, ChunkPos pos, NbtScanner scanner) throws IOException {
-        requireWrites(); storage.scanCaptured(captured, pos, scanner);
+        materialize(captured, pos); requireWrites(); storage.scanCaptured(captured, pos, scanner);
     }
     public UnboundStorage.WindowRead inspect(FrameState captured, ChunkPos pos) throws IOException {
-        requireWrites(); return storage.inspect(captured, pos);
+        materialize(captured, pos); requireWrites(); return storage.inspect(captured, pos);
     }
     public NbtCompound captureSkyWitnesses(FrameState captured, ChunkPos pos) throws IOException {
-        requireWrites(); return storage.captureSkyWitnesses(captured, pos);
+        materialize(captured, pos); requireWrites(); return storage.captureSkyWitnesses(captured, pos);
     }
     public boolean validateSkyWitnesses(FrameState captured, ChunkPos pos, NbtCompound witnesses) throws IOException {
-        requireWrites(); return storage.validateSkyWitnesses(captured, pos, witnesses);
+        materialize(captured, pos); requireWrites(); return storage.validateSkyWitnesses(captured, pos, witnesses);
     }
     public Snapshot snapshot(FrameState captured, ChunkPos pos) throws IOException {
-        requireWrites();
+        materialize(captured, pos); requireWrites();
         var read = storage.inspect(captured, pos);
         var marks = new LinkedHashMap<LogicalChunkKey, Object>();
         // The recipient owns mutable clocks, entities and pending state, so any write there fences it.
@@ -135,6 +235,7 @@ public final class CanonicalIo {
     public SavedLightRead savedLight(Snapshot snapshot, FrameState frame, ChunkPos pos,
             Consumer<CanonicalSavedLight.Lease> release) throws IOException {
         try {
+            materialize(frame, pos);
             requireWrites();
             if (snapshot.finished || !snapshot.frame.equals(frame) || !snapshot.pos.equals(pos)) return new SavedLightRead(true, null);
             for (var mark : snapshot.revisions.entrySet()) if (revisions.get(mark.getKey()).token != mark.getValue()) return new SavedLightRead(true, null);
@@ -161,6 +262,7 @@ public final class CanonicalIo {
         boolean writing = false;
         Set<CanonicalSavedLight.Lease> lightReaders = Set.of(); boolean completedWrite = false;
         try {
+            materialize(frame, pos);
             requireWrites();
             for (var mark : snapshot.revisions.entrySet()) if (revisions.get(mark.getKey()).token != mark.getValue()) return false;
             if (!completed.contains(CanonicalSkyLight.TAG, net.minecraft.nbt.NbtElement.COMPOUND_TYPE))

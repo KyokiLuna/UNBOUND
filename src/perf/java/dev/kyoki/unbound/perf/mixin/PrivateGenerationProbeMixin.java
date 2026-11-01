@@ -2,8 +2,11 @@ package dev.kyoki.unbound.perf.mixin;
 
 import dev.kyoki.unbound.perf.NativeGenerationProbe;
 import dev.kyoki.unbound.worldgen.GenerationRawSource;
+import dev.kyoki.unbound.worldgen.GenerationContext;
+import dev.kyoki.unbound.worldgen.NativeStructureMetadata;
 import dev.kyoki.unbound.worldgen.LogicalChunkGenerator;
 import java.util.concurrent.Executor;
+import net.minecraft.world.ChunkRegion;
 import net.minecraft.world.chunk.Chunk;
 import net.minecraft.world.gen.StructureAccessor;
 import net.minecraft.world.gen.chunk.Blender;
@@ -11,6 +14,7 @@ import net.minecraft.world.gen.noise.NoiseConfig;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /** Includes work which the production private-stage path performs outside ChunkStatus tasks. */
@@ -25,6 +29,14 @@ abstract class PrivateGenerationProbeMixin {
     private void unbound$privateBiomes(Executor executor, NoiseConfig noise, Blender blender, StructureAccessor structures,
             Chunk chunk, CallbackInfoReturnable<?> result) {
         if (GenerationRawSource.active()) NativeGenerationProbe.generatedPrivate((LogicalChunkGenerator)(Object)this, "private_biomes", chunk);
+    }
+
+    @Inject(method = "runNativeFeatures", at = @At("HEAD"), remap = false)
+    private void unbound$privateFeatures(GenerationContext context, ChunkRegion region, Chunk chunk, CallbackInfo result) {
+        var generator = (LogicalChunkGenerator)(Object)this;
+        // The other caller runs a bounded structure-metadata prefix, not a complete feature recipe.
+        if (NativeStructureMetadata.limit(generator, region, Integer.MAX_VALUE) == Integer.MAX_VALUE)
+            NativeGenerationProbe.generatedPrivate(generator, "private_features", chunk);
     }
 
     @Inject(method = "unpublishedWindow", at = @At("HEAD"))

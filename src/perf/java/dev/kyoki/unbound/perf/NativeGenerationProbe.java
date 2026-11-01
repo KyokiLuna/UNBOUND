@@ -22,6 +22,7 @@ public final class NativeGenerationProbe {
         private final ConcurrentHashMap<Long, AtomicLong> publicNoiseChunks = new ConcurrentHashMap<>();
         private final ConcurrentHashMap<Long, AtomicLong> privateNoiseChunks = new ConcurrentHashMap<>();
         private final ConcurrentHashMap<Long, AtomicLong> privateBiomeChunks = new ConcurrentHashMap<>();
+        private final ConcurrentHashMap<Long, AtomicLong> privateFeatureChunks = new ConcurrentHashMap<>();
         Measurement(ServerWorld world, int x, int z) { this.world = world; this.x = x; this.z = z; }
         public JsonObject result() {
             JsonObject result = new JsonObject(), counts = new JsonObject();
@@ -31,6 +32,7 @@ public final class NativeGenerationProbe {
             result.add("public_noise_chunk_calls", addresses(publicNoiseChunks));
             result.add("private_noise_chunk_calls", addresses(privateNoiseChunks));
             result.add("private_biomes_chunk_calls", addresses(privateBiomeChunks));
+            result.add("private_features_chunk_calls", addresses(privateFeatureChunks));
             return result;
         }
 
@@ -74,6 +76,7 @@ public final class NativeGenerationProbe {
                 var addresses = switch (stage) {
                     case "private_noise" -> measurement.privateNoiseChunks;
                     case "private_biomes" -> measurement.privateBiomeChunks;
+                    case "private_features" -> measurement.privateFeatureChunks;
                     default -> null;
                 };
                 if (addresses != null) addresses.computeIfAbsent(chunk.getPos().toLong(), ignored -> new AtomicLong()).incrementAndGet();

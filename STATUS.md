@@ -32,7 +32,8 @@ Stop after Phase 6 machine checks with a fresh rendered paused client; leave its
   before later readers. Compact disposable BIOMES spill now prevents replay; byte budgets unchanged.
 - `phase6/biomes-eviction-native-red/`:2 actual/1 expected replay failure; green:2 actual PASS,
   zero repeated BIOMES/one NOISE after real eviction, source/runtime drift empty. Related17 units
-  and all source sets/JAR pass in `biomes-spill-related/`; fresh paired timing is next.
+  and all source sets/JAR pass in `biomes-spill-related/`. `biomes-spill-full-native/`:4 actual
+  PASS, translated FULL/entities, straddling structures and symbolic FULL; drift empty. Timing next.
 - Current CPU captures `phase5/visible-profile-{unbound-wbmbbe4f,vanilla-sfpazu0k}/` both
   runtime0/source/runtime drift empty. LIGHT is small; terrain/surface/features/biomes dominate.
 - Complete known native bands now use native LIGHT without private solve/import/edge repair

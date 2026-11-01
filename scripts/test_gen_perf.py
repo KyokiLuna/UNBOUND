@@ -85,6 +85,17 @@ def parity_result(*, client=False, reload=False, factor=.9):
 
 
 class VanillaParityValidationTest(unittest.TestCase):
+    def test_server_offset_replays_original_coordinate_order_but_cannot_pass_full_gate(self):
+        request, = gen_perf.request_plan(client=False, reload=False, samples=1, warmups=0,
+                                        profile='normal', view=8, mode='cold', sample_start=19)
+        self.assertEqual(('normal', 'cold', 8, 5, 19), request)
+        self.assertEqual((4480, 4224), gen_perf.parity_coordinate(request[1], 0, request[-1]))
+        self.assertEqual(('unbound', 'vanilla'), tuple(reversed(gen_perf.SIDES)) if request[-1] % 2 else gen_perf.SIDES)
+        data = parity_result()
+        data['sample_start'] = 19
+        with self.assertRaisesRegex(ValueError, 'sample start0'):
+            gen_perf.validate_parity(data, client=False, reload=False, started_epoch_ms=1000)
+
     def test_in_mod_or_contaminated_native_controls_fail_closed(self):
         for mutate in (lambda d: d.pop('runtime_control'),
                        lambda d: d['runtime_control']['runtimes']['vanilla'].update(production_mixins=True),

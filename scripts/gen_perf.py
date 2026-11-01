@@ -89,7 +89,7 @@ def request_key(profile, mode, view, simulation, sample):
     return f'{profile}/{mode}/{view}/{simulation}/{sample}'
 
 
-def request_plan(*, client, reload, samples, warmups, profile='', view=0, mode=''):
+def request_plan(*, client, reload, samples, warmups, profile='', view=0, mode='', sample_start=0):
     modes = (('visible_reload',) if reload else ('visible',)) if client else (('reload',) if reload else ('cold', 'contiguous'))
     for distance, simulation in SETTINGS:
         if view and distance != view:
@@ -100,7 +100,7 @@ def request_plan(*, client, reload, samples, warmups, profile='', view=0, mode='
             for kind in modes:
                 if mode and kind != mode:
                     continue
-                for sample in range(samples + warmups):
+                for sample in range(sample_start, sample_start + samples + warmups):
                     yield name, kind, distance, simulation, sample
 
 
@@ -177,6 +177,8 @@ def validate_parity(data, *, client, reload, started_epoch_ms):
         raise ValueError('incorrect benchmark JVM lifetime')
     if data.get('samples') != 200 or data.get('warmup_pairs') != 16:
         raise ValueError('parity requires 200 measured pairs and 16 warm-up pairs per group')
+    if data.get('sample_start', 0) != 0:
+        raise ValueError('parity requires the original fixed sample start0; offset replays are diagnostic only')
     runtime_pids = validate_runtime_control(data, client=client)
     pid = data.get('pid')
     if type(pid) is not int or pid <= 0:
@@ -416,7 +418,7 @@ def await_control(runtime, path, predicate, timeout=600):
 def merge_isolated_results(raws, requests, batches):
     """Combine only the two fixed raw sides; never relabel an in-mod world as pristine vanilla."""
     logical, native = raws['unbound'], raws['vanilla']
-    for field in ('format', 'suite', 'lifetime', 'samples', 'warmup_pairs', 'heap_max_bytes', 'java_version'):
+    for field in ('format', 'suite', 'lifetime', 'samples', 'warmup_pairs', 'sample_start', 'heap_max_bytes', 'java_version'):
         if logical.get(field) != native.get(field):
             raise ValueError(f'isolated runtime input/output mismatch: {field}')
     if any(raw.get('complete') is not True for raw in raws.values()):
@@ -510,7 +512,7 @@ def freeze_java_launch(path):
     return plan
 
 
-def run_isolated_lifetime(archive, label, *, client, reload, common, samples, warmups, profile='', view=0, mode=''):
+def run_isolated_lifetime(archive, label, *, client, reload, common, samples, warmups, profile='', view=0, mode='', sample_start=0):
     """The existing request loop in two persistent, matched JVMs; only the granted process runs."""
     if not Path('/proc/self/status').exists() or not hasattr(signal, 'SIGSTOP'):
         raise RuntimeError('isolated parity requires Linux process quiescence; refusing a contaminated fallback')
@@ -536,6 +538,8 @@ def run_isolated_lifetime(archive, label, *, client, reload, common, samples, wa
             command = [*common, *excluded, 'runReviewClient' if client else 'runGametest',
                        f'-Punbound.perf.side={side}', f'-Punbound.perf.controlDir={control}', f'-Punbound.perf.nonce={nonce}',
                        f'-Punbound.perf.output={output}', f'-PunboundPerfLaunchFile={launch_path}']
+            if sample_start:
+                command.append(f'-Punbound.perf.sampleStart={sample_start}')
             if side == 'vanilla':
                 command.append('-PunboundNativeParity=true')
             if client:
@@ -575,10 +579,10 @@ def run_isolated_lifetime(archive, label, *, client, reload, common, samples, wa
             pause_runtime(runtime)
         serial = 0
         for name, kind, distance, simulation, sample in request_plan(client=client, reload=reload, samples=samples, warmups=warmups,
-                                                                   profile=profile, view=view, mode=mode):
+                                                                   profile=profile, view=view, mode=mode, sample_start=sample_start):
             group = (name, kind, distance, simulation)
             order = SIDES if sample % 2 == 0 else tuple(reversed(SIDES))
-            if sample == warmups:
+            if sample == sample_start + warmups:
                 batches[group] = {'started': time.monotonic_ns()}
             for side in order:
                 runtime, peer = runtimes[side], runtimes['unbound' if side == 'vanilla' else 'vanilla']
@@ -600,7 +604,7 @@ def run_isolated_lifetime(archive, label, *, client, reload, common, samples, wa
                     raise RuntimeError('idle peer resumed during a timed request')
                 pause_runtime(runtime)
                 atomic_json(archive / label / 'requests.json', requests)
-            if sample == warmups + samples - 1:
+            if sample == sample_start + warmups + samples - 1:
                 batches[group]['finished'] = time.monotonic_ns()
         # Saving/retirement is outside request timers and still runs one JVM at a time.
         for side in SIDES:
@@ -645,12 +649,15 @@ def parity_main(argv):
     parser.add_argument('--server-only', action='store_true', help='diagnostic subset; never a P5.8 pass')
     parser.add_argument('--samples', type=int, default=200, help='diagnostic runs may use fewer; P5.8 still requires200')
     parser.add_argument('--warmups', type=int, default=16)
+    parser.add_argument('--sample-start', type=int, default=0, help='server-only diagnostic coordinate/request ordinal offset; never a P5.8 pass')
     parser.add_argument('--profile', choices=PROFILES, default='', help='diagnostic profile only')
     parser.add_argument('--view', type=int, choices=(8, 12), default=0, help='diagnostic settings only')
     parser.add_argument('--mode', choices=('cold', 'contiguous'), default='', help='diagnostic writer mode only')
     args = parser.parse_args(argv)
-    if args.samples <= 0 or args.warmups < 0:
+    if args.samples <= 0 or args.warmups < 0 or args.sample_start < 0:
         parser.error('sample counts must be positive/nonnegative')
+    if args.sample_start and not args.server_only:
+        parser.error('--sample-start requires --server-only; client/full-gate inputs remain unchanged')
     if args.validate_only:
         archive = args.validate_only.resolve()
         metadata = json.loads((archive / 'provenance.json').read_text())
@@ -662,7 +669,7 @@ def parity_main(argv):
         metadata = {'format': 1, 'started_epoch_ms': time.time_ns() // 1_000_000,
                     'git_sha': subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip(),
                     'platform': platform.platform(), 'cpu_count': os.cpu_count(), 'source_manifest': inputs,
-                    'samples': args.samples, 'warmups': args.warmups, 'commands': [], 'sourceDrift': {}}
+                    'samples': args.samples, 'warmups': args.warmups, 'sample_start': args.sample_start, 'commands': [], 'sourceDrift': {}}
         (archive / 'provenance.json').write_text(json.dumps(metadata, indent=2) + '\n')
         for relative in inputs:
             destination = archive / 'source' / relative
@@ -688,7 +695,7 @@ def parity_main(argv):
             try:
                 raw, invocation = run_isolated_lifetime(archive, label, client=client, reload=reload, common=common,
                         samples=args.samples, warmups=args.warmups, profile=args.profile, view=args.view,
-                        mode='' if reload or client else args.mode)
+                        mode='' if reload or client else args.mode, sample_start=args.sample_start)
             except (OSError, ValueError, RuntimeError, TimeoutError, ET.ParseError) as failure:
                 atomic_json(archive / 'validation-failure.json', {'failure': str(failure), 'lifetime': label})
                 print(f'FAIL: P5.8 {label}: {failure}; evidence: {archive}', flush=True)
@@ -705,7 +712,7 @@ def parity_main(argv):
             if raw.get('complete') is not True:
                 print(f'FAIL: P5.8 {label}: {raw.get("failure", "incomplete raw result")}; evidence: {archive}', flush=True)
                 return 1
-        if args.server_only or args.samples != 200 or args.warmups != 16 or args.profile or args.view or args.mode:
+        if args.server_only or args.samples != 200 or args.warmups != 16 or args.profile or args.view or args.mode or args.sample_start:
             (archive / 'diagnostic.json').write_text(json.dumps({'status': 'INCOMPLETE', 'reason': 'diagnostic subset/counts; not P5.8 parity evidence'}, indent=2) + '\n')
             print(f'INCOMPLETE: P5.8 diagnostic measurements retained; no parity pass; evidence: {archive}', flush=True)
             return 2

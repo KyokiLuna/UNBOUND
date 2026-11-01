@@ -33,7 +33,9 @@ final class VanillaParityBenchmark {
     static void run(TestContext context, boolean reload) {
         int samples = Integer.getInteger("unbound.perf.samples", 200);
         int warmups = Integer.getInteger("unbound.perf.warmups", 16);
-        context.assertTrue(samples > 0 && warmups >= 0, "benchmark sample counts are explicit and valid");
+        int sampleStart = Integer.getInteger("unbound.perf.sampleStart", 0);
+        context.assertTrue(samples > 0 && warmups >= 0 && sampleStart >= 0, "benchmark sample counts/offset are explicit and valid");
+        Math.addExact(sampleStart, Math.addExact(samples, warmups));
         String selectedProfile = System.getProperty("unbound.perf.profile", "");
         String selectedMode = System.getProperty("unbound.perf.modeFilter", "");
         int selectedView = Integer.getInteger("unbound.perf.view", 0);
@@ -54,6 +56,7 @@ final class VanillaParityBenchmark {
         result.addProperty("processors", Runtime.getRuntime().availableProcessors());
         result.addProperty("jvm_arguments", ManagementFactory.getRuntimeMXBean().getInputArguments().toString());
         result.addProperty("samples", samples); result.addProperty("warmup_pairs", warmups);
+        result.addProperty("sample_start", sampleStart);
         result.addProperty("diagnostic_profile", selectedProfile);
         result.addProperty("diagnostic_mode", selectedMode);
         result.addProperty("diagnostic_view", selectedView);
@@ -107,10 +110,10 @@ final class VanillaParityBenchmark {
                         checkpoint(output, result);
                     }));
                     steps.add(() -> {
-                        int sample = completed[0], index = sample - warmups;
-                        if (sample == warmups + samples) return true;
+                        int ordinal = completed[0], sample = sampleStart + ordinal, index = ordinal - warmups;
+                        if (ordinal == warmups + samples) return true;
                         if (!control.acquire(profile, mode, view, simulation, sample)) return false;
-                        if (sample == warmups) batchStarted[0] = System.nanoTime();
+                        if (ordinal == warmups) batchStarted[0] = System.nanoTime();
                         int[] coordinate = coordinate(mode, settingIndex, sample);
                         boolean vanillaFirst = (sample & 1) == 0;
                         JsonObject pair = new JsonObject();
@@ -132,7 +135,7 @@ final class VanillaParityBenchmark {
                             checkpoint(output, result);
                             full(context, vanilla, coordinate, mode, pair.getAsJsonObject("vanilla"));
                         }
-                        if (sample == warmups + samples - 1)
+                        if (ordinal == warmups + samples - 1)
                             group.addProperty("measured_pair_batch_elapsed_ns", System.nanoTime() - batchStarted[0]);
                         if (!reload) for (ServerWorld world : worlds) {
                             var chunk = world.getChunk(coordinate[0], coordinate[1]);

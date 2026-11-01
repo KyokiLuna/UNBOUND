@@ -23,9 +23,9 @@ Stop after Phase 6 machine checks with a fresh rendered paused client; leave its
 
 - **P5.8 FAIL/INCOMPLETE:** actual vanilla latency/throughput parity, all four profiles,
   cold/contiguous/reload/request-to-visible, 200 alternating samples at 8/5 and 12/12.
-- Latest matched diagnostic: `build/gates/phase5/visible-focused-ezluo4gf/` at951bba9.
+- Latest matched diagnostic: `build/gates/phase5/visible-focused-wtv1r60l/` at872b048.
   Five paired requests complete; clients retired; source/user drift empty;313columns/two GPU frames.
-  Cold logical58.347483652s/native23.932518067s; adjacent medians1.906328149/0.953791149s.
+  Cold logical51.685850556s/native23.624980995s; adjacent medians1.927973393/1.030650133s.
   Three measured samples are diagnostic only; actual vanilla parity remains FAIL/INCOMPLETE.
 - BIOMES spill fixed replay: cold845 evaluations/845addresses/max1; all adjacent requests unique.
   `phase6/biomes-eviction-native-{red,green}/`: reproduced9replays, then zero/one necessary NOISE.
@@ -60,7 +60,9 @@ Stop after Phase 6 machine checks with a fresh rendered paused client; leave its
 - Post-cap audit:132production mixins registered/required, no active count checker or new P5 omission.
 - Population BIOMES-only demand uses full native raw/feature callback proof; unknown graphs retain
   merged reads. `population-biomes-focused/`:7actual PASS/all source sets/JAR; installed
-  `population-biomes-native/`:9actual PASS/drift empty. New paired timing pending.
+  `population-biomes-native/`:9actual PASS/drift empty. Paired timing red; halo extent unchanged.
+- Native staging timeout diagnosed as teleport-before-flight gravity drift; packet order corrected.
+  `staging-flight-order-compile/`:review/native-control classes compile0, drift empty; client check next.
 - No unchanged expensive reruns. Diagnose one failure, repair, run focused checks, then benchmark.
   Run the complete Phase 5 gate after relevant changes settle and parity passes, before Phase 6.
 

@@ -235,9 +235,12 @@ final class VanillaParityClient {
 
     private void placeInStaging(ServerPlayerEntity player, ServerWorld source) {
         requireNativeStaging(source);
-        player.teleport(source, stagingPosition.getX() + 0.5, stagingPosition.getY(), stagingPosition.getZ() + 0.5, 0, 25);
-        player.setNoGravity(true); player.getAbilities().flying = true; player.sendAbilitiesUpdate();
+        // Native absolute position handling clears client velocity. Admit flight first so a
+        // client tick between these ordered packets cannot introduce a falling velocity.
+        player.setNoGravity(true); player.getAbilities().flying = true;
         player.setVelocity(0, 0, 0); player.fallDistance = 0;
+        player.sendAbilitiesUpdate();
+        player.teleport(source, stagingPosition.getX() + 0.5, stagingPosition.getY(), stagingPosition.getZ() + 0.5, 0, 25);
     }
 
     private void initializeResult() {

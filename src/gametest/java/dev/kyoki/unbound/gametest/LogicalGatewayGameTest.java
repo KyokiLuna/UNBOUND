@@ -12,6 +12,7 @@ import dev.kyoki.unbound.spatial.GameplayPosition;
 import dev.kyoki.unbound.state.PositionShifter;
 import java.math.BigInteger;
 import java.util.List;
+import java.util.LinkedHashMap;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
@@ -22,6 +23,7 @@ import net.minecraft.entity.EntityType;
 import net.minecraft.entity.passive.PigEntity;
 import net.minecraft.entity.projectile.thrown.EnderPearlEntity;
 import net.minecraft.nbt.NbtHelper;
+import net.minecraft.nbt.NbtCompound;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.test.GameTest;
@@ -117,6 +119,7 @@ public final class LogicalGatewayGameTest implements FabricGameTest {
                 ()->travel[0].isDone(),
                 once(()->{
                     c.assertTrue(travel[0].join().ok()&&state(world).isZero(),"return to the finite linked-gateway source chart");
+                    nativeNbtLink(c,world);
                     ServerWorld nativeOverworld=world.getServer().getWorld(World.OVERWORLD);
                     c.assertTrue(nativeOverworld!=null&&nativeOverworld.getRegistryKey()==World.OVERWORLD,"actual native non-End control");
                     unlinked[0]=unlinked(c,nativeOverworld);
@@ -147,12 +150,60 @@ public final class LogicalGatewayGameTest implements FabricGameTest {
                     c.assertTrue(returnGateway instanceof EndGatewayBlockEntity,"actual native forward search builds a return gateway");
                     var back=((LogicalEndGateways.TrackedGateway)returnGateway).unbound$exit();
                     c.assertTrue(back!=null&&back.x().absoluteBlock().toBigIntegerExact().equals(BigInteger.valueOf(96))&&back.y().absoluteBlock().toBigIntegerExact().equals(BigInteger.valueOf(75)),"native return gateway stores its exact logical source");
+                    BlockPos center=BlockPos.ofFloored(local.x(),local.y(),local.z());
+                    BlockPos expected=nativeFrameLanding(c,end,center);
+                    c.assertTrue(forwardPig[0].getX()==expected.getX()+0.5&&forwardPig[0].getY()==expected.getY()&&forwardPig[0].getZ()==expected.getZ()+0.5,
+                            "breakable gateway landing equals actual native search with its original BEDROCK frame");
                     c.assertTrue(forwardPig[0].getX()>500&&forwardPig[0].getY()<local.y(),"native forward mob lands on the generated island, outside the gateway's bedrock cap");
+                    var ordinaryObsidian=center.add(4,5,0);var previous=end.getBlockState(ordinaryObsidian);
+                    try{
+                        end.setBlockState(ordinaryObsidian,Blocks.OBSIDIAN.getDefaultState());
+                        var nativeAccess=(LogicalEndGateways.TrackedGateway)(Object)returnGateway;
+                        c.assertTrue(nativeAccess.unbound$bestExit(end,center).equals(ordinaryObsidian.up()),
+                                "ordinary obsidian outside the authored gateway frame remains eligible for native landing");
+                    }finally{end.setBlockState(ordinaryObsidian,previous);}
                     forwardPig[0].remove(Entity.RemovalReason.CHANGED_DIMENSION);disconnect(world.getServer(),player[0]);
                 })
         ));
     }
     private record NoExitControl(ServerWorld world,EndGatewayBlockEntity gateway,PigEntity pig) { }
+    private static BlockPos nativeFrameLanding(TestContext c,ServerWorld world,BlockPos center){
+        var originals=new LinkedHashMap<BlockPos,net.minecraft.block.BlockState>();
+        // Native EndGatewayFeature overwrites this entire 3x5x3 box: only its twelve frame cells are OBSIDIAN.
+        for(BlockPos mutable:BlockPos.iterate(center.add(-1,-2,-1),center.add(1,2,1))){
+            BlockPos position=mutable.toImmutable();var state=world.getBlockState(position);
+            if(state.isOf(Blocks.OBSIDIAN))originals.put(position,state);
+        }
+        c.assertTrue(originals.size()==12,"independent native oracle identifies the complete authored breakable frame");
+        try{
+            originals.keySet().forEach(position->world.setBlockState(position,Blocks.BEDROCK.getDefaultState()));
+            var access=(LogicalEndGateways.TrackedGateway)(Object)world.getBlockEntity(center);
+            return access.unbound$bestExit(world,center); // Every original frame cell now takes native's unchanged BEDROCK exclusion.
+        }finally{originals.forEach(world::setBlockState);}
+    }
+    private static void nativeNbtLink(TestContext c,ServerWorld world) {
+        var source=FORWARD.add(0,0,4);var exit=source.add(12,0,0);
+        var nbt=new NbtCompound();nbt.put("ExitPortal",NbtHelper.fromBlockPos(exit));nbt.putBoolean("ExactTeleport",true);
+        // Native command/deserialization order supplies NBT before the block entity has its world.
+        var loaded=new EndGatewayBlockEntity(source,Blocks.END_GATEWAY.getDefaultState());loaded.readNbt(nbt);
+        c.assertTrue(((LogicalEndGateways.TrackedGateway)(Object)loaded).unbound$exit()==null,
+                "native explicit exit waits for actual frame ownership");
+        world.setBlockState(source,Blocks.END_GATEWAY.getDefaultState());world.addBlockEntity(loaded);
+        PigEntity pig=EntityType.PIG.create(world);c.assertTrue(pig!=null,"native-NBT linked non-End mob");
+        pig.setNoGravity(true);pig.setPosition(source.getX()+0.5,source.getY(),source.getZ()+0.5);
+        EndGatewayBlockEntity.tryTeleportingEntity(world,source,world.getBlockState(source),pig,loaded);
+        c.assertTrue(pig.getX()==exit.getX()+0.5&&pig.getY()==exit.getY()&&pig.getZ()==exit.getZ()+0.5,
+                "native ExitPortal NBT remains an explicit link outside the End");
+        var saved=loaded.createNbt();
+        c.assertTrue(saved.contains(LogicalEndGateways.EXIT_TAG)&&!saved.contains("ExitPortal"),
+                "resolved native link persists exact authority without translating it twice");
+        var custom=((LogicalEndGateways.TrackedGateway)(Object)loaded).unbound$exit();
+        var conflicting=saved.copy();conflicting.put("ExitPortal",NbtHelper.fromBlockPos(exit.add(100,0,0)));
+        var restored=new EndGatewayBlockEntity(source,Blocks.END_GATEWAY.getDefaultState());restored.readNbt(conflicting);restored.setWorld(world);
+        c.assertTrue(custom.equals(((LogicalEndGateways.TrackedGateway)(Object)restored).unbound$exit()),
+                "deferred custom descriptor takes priority over conflicting native NBT");
+        pig.remove(Entity.RemovalReason.DISCARDED);
+    }
     private static NoExitControl unlinked(TestContext c,ServerWorld world) {
         var gateway=generate(c,world,FORWARD,EndGatewayFeatureConfig.createConfig());
         PigEntity pig=EntityType.PIG.create(world);c.assertTrue(pig!=null,"native unlinked gateway control mob");

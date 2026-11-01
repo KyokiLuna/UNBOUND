@@ -51,12 +51,12 @@ Stop after Phase 6 machine checks with a fresh rendered paused client; leave its
   regression evidence remains in `complete-source-native-regressions/`; parity timing is still OPEN.
 - Exact native1/2 sampler-chain traversal:20units/all source sets/JAR pass in
   `phase6/native-chain-focused/`; native8actual PASS in `native-chain-native/`, drift empty.
-- Aquifer selection13units and identical seed-byte batching21units/all source sets/JAR pass in
-  `aquifer-packed-nearest-focused/` and `seed-field-batch-focused/`; native8actual PASS in
+- Aquifer packed-key experiment rejected after current CPU regression; former native selection restored.
+  `aquifer-selection-rollback-focused/`:13actual PASS/all source sets/JAR/drift empty. Seed21units/native8actual PASS in
   `aquifer-seed-native/`, drift empty. Native interpolation23units/all source sets/JAR pass in
   `native-interpolation-focused/`. Lazy population native2actual PASS in
   `population-lazy-native/`; FULL/interpolation8actual PASS in `population-lazy-full-native/`,
-  source/runtime drift empty. Fresh paired timing still red; no isolated elapsed gain established.
+  source/runtime drift empty. Fresh paired timing still red; no isolated elapsed gain established. Rollback installed check next.
 - Post-cap audit:132production mixins registered/required, no active count checker or new P5 omission.
 - No unchanged expensive reruns. Diagnose one failure, repair, run focused checks, then benchmark.
   Run the complete Phase 5 gate after relevant changes settle and parity passes, before Phase 6.

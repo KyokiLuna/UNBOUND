@@ -39,6 +39,7 @@ import net.minecraft.world.chunk.PalettedContainer;
 
 /** Native containers split into exact section owners; unknown terrain is an explicit readiness result. */
 final class CanonicalWindowStorage implements AutoCloseable {
+    private static final String HEIGHTMAP_CACHE = "unbound_heightmap_cache";
     private static final List<String> LISTS = List.of("block_entities", "entities", "block_ticks", "fluid_ticks");
     private static final Set<String> CONTAINERS = Set.of("sections", "block_entities", "entities", "block_ticks", "fluid_ticks", "PostProcessing", "Heightmaps", "CarvingMasks", "structures");
     private final SectionStore store;
@@ -49,6 +50,9 @@ final class CanonicalWindowStorage implements AutoCloseable {
     private final PagedValueStore coordinates;
 
     private record Parts(NbtCompound header, Map<Integer, NbtCompound> pages) { }
+    private record ColumnRead(NbtCompound header, byte[] structures) {
+        NbtCompound catalog() throws IOException { return structures == null ? new NbtCompound() : NbtPayload.decode(structures); }
+    }
 
     CanonicalWindowStorage(SectionStore store, PagedValueStore coordinates, SectionStorageFormat.Window window, StorageTranslation.Kind kind) {
         this.store = store; this.window = window; this.kind = kind;
@@ -58,7 +62,8 @@ final class CanonicalWindowStorage implements AutoCloseable {
     }
 
     UnboundStorage.WindowRead inspect(FrameState frame, ChunkPos pos) throws IOException {
-        NbtCompound header = header(frame, pos);
+        ColumnRead column = readColumn(frame, pos);
+        NbtCompound header = column.header();
         if (header.isEmpty()) {
             if (kind != StorageTranslation.Kind.REGION) return new UnboundStorage.WindowRead(null, List.of(), Map.of(), false, false, false, false);
             var proto = scratch(frame, pos);
@@ -95,7 +100,7 @@ final class CanonicalWindowStorage implements AutoCloseable {
             any = externalAuthorityNearby(frame, pos);
         }
         if (!missing.isEmpty()) return new UnboundStorage.WindowRead(null, missing, metadata(pages), any, false, false, false);
-        return assemble(frame, pos, header, pages, any, false, null);
+        return assemble(frame, pos, header, pages, any, false, null, kind == StorageTranslation.Kind.REGION ? column.catalog() : null);
     }
 
     UnboundStorage.WindowRead prepare(FrameState frame, ChunkPos pos, NbtCompound fresh) throws IOException {
@@ -114,7 +119,7 @@ final class CanonicalWindowStorage implements AutoCloseable {
             }
             if (y >= window.bottomSection() && y < window.topSection()) generated = true;
         }
-        return assemble(frame, pos, candidate.header(), pages, replaced, replaced && generated, fresh.getCompound("structures"));
+        return assemble(frame, pos, candidate.header(), pages, replaced, replaced && generated, fresh.getCompound("structures"), catalog(frame, pos));
     }
 
     /** Excluded geometry still has the same exact owner; a saved light halo is never a body substitute. */
@@ -124,12 +129,16 @@ final class CanonicalWindowStorage implements AutoCloseable {
         if (stored.isEmpty()) return java.util.Optional.empty();
         var page = NbtPayload.decode(stored.orElseThrow().payload());
         if (!page.getBoolean("body")) return java.util.Optional.empty();
+        return java.util.Optional.of(bodyGeometry(page).copy());
+    }
+
+    private static NbtCompound bodyGeometry(NbtCompound page) throws IOException {
         var section = page.getCompound("section");
         if (!"minecraft:full".equals(page.getCompound("metadata").getString("Status"))
                 || !section.contains("block_states", NbtElement.COMPOUND_TYPE)
                 || !section.contains("biomes", NbtElement.COMPOUND_TYPE))
             throw new IOException("Excluded saved section has no authoritative FULL geometry");
-        return java.util.Optional.of(section.copy());
+        return section;
     }
 
     void write(FrameState frame, ChunkPos pos, NbtCompound nbt) throws IOException {
@@ -324,6 +333,7 @@ final class CanonicalWindowStorage implements AutoCloseable {
         if (!header.contains("DataVersion", NbtElement.NUMBER_TYPE)) header.putInt("DataVersion", SharedConstants.getGameVersion().getSaveVersion().getId());
         header.remove(CanonicalTickMetadata.STORAGE_FRAME); header.remove(StorageTranslation.STAMP);
         header.remove(CanonicalPageSimulation.PAGES_TAG);
+        header.remove(HEIGHTMAP_CACHE);
         header.remove(SimulationCatchUp.TIME_TAG); header.remove(SimulationCatchUp.SPEED_TAG);
         for (String key : CONTAINERS) header.remove(key);
         header.remove("Sections"); header.remove("Entities");
@@ -338,9 +348,19 @@ final class CanonicalWindowStorage implements AutoCloseable {
                         GameplayAddressPersistence.encode(coordinates, GameplayPosition.blocks(lower.space(), lower.x(), lower.y(), lower.z())));
             }
         }
-        NbtCompound pageHeader = header.copy(); pageHeader.remove(CanonicalSkyBoundary.TAG); pageHeader.remove(CanonicalSkyLight.TAG);
-        var pages = new LinkedHashMap<Integer, NbtCompound>();
         String snapshot = UUID.randomUUID().toString();
+        if (kind == StorageTranslation.Kind.REGION) {
+            NbtCompound maps = checkedHeightmaps(nbt.getCompound("Heightmaps"));
+            if (maps != null) {
+                var owner = key(frame, pos, window.bottomSection());
+                var cache = new NbtCompound(); cache.putInt("format", 1); cache.putInt("height", window.height()); cache.putString("snapshot", snapshot);
+                cache.putByteArray("owner", GameplayAddressPersistence.encode(coordinates,
+                        GameplayPosition.blocks(owner.space(), owner.x(), owner.y(), owner.z())));
+                cache.put("maps", maps); header.put(HEIGHTMAP_CACHE, cache);
+            }
+        }
+        NbtCompound pageHeader = header.copy(); pageHeader.remove(CanonicalSkyBoundary.TAG); pageHeader.remove(CanonicalSkyLight.TAG); pageHeader.remove(HEIGHTMAP_CACHE);
+        var pages = new LinkedHashMap<Integer, NbtCompound>();
         for (int y = window.bottomSection(); y < window.topSection(); y++) {
             var page = emptyPage(pageHeader); page.putString("snapshot", snapshot);
             NbtCompound metadata = page.getCompound("metadata");
@@ -412,12 +432,13 @@ final class CanonicalWindowStorage implements AutoCloseable {
     }
 
     private UnboundStorage.WindowRead assemble(FrameState frame, ChunkPos pos, NbtCompound header,
-            Map<Integer, NbtCompound> pages, boolean anyStored, boolean relight, NbtCompound freshStructures) throws IOException {
+            Map<Integer, NbtCompound> pages, boolean anyStored, boolean relight, NbtCompound freshStructures, NbtCompound savedStructures) throws IOException {
         NbtCompound nbt = header.copy();
         nbt.remove(CanonicalTickMetadata.STORAGE_FRAME);
         nbt.remove(CanonicalSkyBoundary.TAG);
+        nbt.remove(HEIGHTMAP_CACHE);
         if (kind == StorageTranslation.Kind.REGION) {
-            NbtCompound boundary = boundary(frame, pos, header);
+            NbtCompound boundary = boundary(frame, pos, header, pages);
             if (boundary == null) relight = true;
             else nbt.put(CanonicalSkyBoundary.TAG, boundary);
             relight |= !validLightAuthority(frame, pos, header);
@@ -484,9 +505,12 @@ final class CanonicalWindowStorage implements AutoCloseable {
         }
         nbt.putInt("xPos", pos.x); nbt.putInt("zPos", pos.z); nbt.putInt("yPos", window.bottomSection());
         nbt.putLong("LastUpdate", epoch); nbt.put("sections", sections); nbt.put("PostProcessing", post);
-        nbt.put("CarvingMasks", masks); nbt.remove("Heightmaps"); // Native deserialization derives every required heightmap from ready geometry.
+        nbt.put("CarvingMasks", masks);
+        NbtCompound heights = matchingHeightmaps(frame, pos, header, pages);
+        if (heights == null) nbt.remove("Heightmaps"); // Mixed/uncertain windows retain native reconstruction from their actual merged geometry.
+        else nbt.put("Heightmaps", heights);
         for (String name : LISTS) nbt.put(name, assembleList(frame, pos, pages, name, epoch));
-        nbt.put("structures", structures.read(frame, pos, window.bottomY(), window.bottomY() + window.height(), freshStructures, catalog(frame, pos)));
+        nbt.put("structures", structures.read(frame, pos, window.bottomY(), window.bottomY() + window.height(), freshStructures, savedStructures));
         CanonicalPageSimulation.prepare(nbt, metadata, false);
         nbt.putString("Status", "minecraft:full");
         nbt.putBoolean("isLightOn", light && !relight);
@@ -511,12 +535,13 @@ final class CanonicalWindowStorage implements AutoCloseable {
         NbtList list = new NbtList(); records.forEach(list::add); return list;
     }
 
-    private NbtCompound header(FrameState frame, ChunkPos pos) throws IOException {
+    private ColumnRead readColumn(FrameState frame, ChunkPos pos) throws IOException {
         var column = key(frame, pos, 0).column();
         var metadata = columns.readColumnMetadata(frame.space(), column.x(), column.z());
         if (metadata.isEmpty() && !columns.revisions(frame.space(), column.x(), column.z()).body().equals(new UUID(0, 0)))
             throw new IOException("Owned canonical column has no matching native header and structure catalog");
-        return metadata.isPresent() ? NbtPayload.decode(metadata.orElseThrow().header()) : new NbtCompound();
+        return metadata.isPresent() ? new ColumnRead(NbtPayload.decode(metadata.orElseThrow().header()), metadata.orElseThrow().structures())
+                : new ColumnRead(new NbtCompound(), null);
     }
 
     private NbtCompound scratch(FrameState frame, ChunkPos pos) throws IOException {
@@ -532,6 +557,44 @@ final class CanonicalWindowStorage implements AutoCloseable {
         var column = key(frame, pos, 0).column();
         var metadata = columns.readColumnMetadata(frame.space(), column.x(), column.z());
         return metadata.isPresent() ? NbtPayload.decode(metadata.orElseThrow().structures()) : new NbtCompound();
+    }
+
+    /** Native Heightmap stores 256 bounded offsets using ceilLog2(height+1) bits (Heightmap:constructor/setTo). */
+    private NbtCompound checkedHeightmaps(NbtCompound maps) {
+        int bits = net.minecraft.util.math.MathHelper.ceilLog2(window.height() + 1);
+        int perLong = 64 / bits, length = (256 + perLong - 1) / perLong;
+        var result = new NbtCompound();
+        for (var type : net.minecraft.world.chunk.ChunkStatus.FULL.getHeightmapTypes()) {
+            String name = type.getName();
+            if (!maps.contains(name, NbtElement.LONG_ARRAY_TYPE)) return null;
+            long[] values = maps.getLongArray(name);
+            if (values.length != length) return null;
+            var packed = new net.minecraft.util.collection.PackedIntegerArray(bits, 256, values);
+            for (int i = 0; i < 256; i++) if (packed.get(i) > window.height()) return null;
+            result.put(name, maps.get(name).copy());
+        }
+        return result;
+    }
+
+    /** A changed/overlapping page never borrows a whole-column heightmap from another snapshot or window. */
+    private NbtCompound matchingHeightmaps(FrameState frame, ChunkPos pos, NbtCompound header, Map<Integer, NbtCompound> pages) {
+        var cache = header.getCompound(HEIGHTMAP_CACHE);
+        if (cache.getInt("format") != 1 || cache.getInt("height") != window.height()
+                || !cache.contains("owner", NbtElement.BYTE_ARRAY_TYPE) || cache.getString("snapshot").isEmpty()) return null;
+        String snapshot = cache.getString("snapshot");
+        for (int y = window.bottomSection(); y < window.topSection(); y++)
+            if (!snapshot.equals(pages.get(y).getString("snapshot"))) return null;
+        try {
+            var owner = GameplayAddressPersistence.decode(coordinates, cache.getByteArray("owner"));
+            var expected = key(frame, pos, window.bottomSection());
+            if (!owner.space().equals(expected.space()) || owner.x().fraction().signum() != 0
+                    || owner.y().fraction().signum() != 0 || owner.z().fraction().signum() != 0
+                    || !owner.x().absoluteBlock().equals(expected.x()) || !owner.y().absoluteBlock().equals(expected.y())
+                    || !owner.z().absoluteBlock().equals(expected.z())) return null;
+            return checkedHeightmaps(cache.getCompound("maps"));
+        } catch (IllegalArgumentException | ArithmeticException invalid) {
+            return null; // Derived data is optional; native reconstruction remains authoritative.
+        }
     }
 
     private Map<ExactInteger, StoredChunk> bodies(FrameState frame, ChunkPos pos) throws IOException {
@@ -584,16 +647,19 @@ final class CanonicalWindowStorage implements AutoCloseable {
     }
 
     /** Each excluded row is selected by exact identity; a missing lower palette requires preparation. */
-    private NbtCompound boundary(FrameState frame, ChunkPos pos, NbtCompound header) throws IOException {
-        var upper = boundaryBlocks(frame, pos, header, window.topSection(), false);
-        var lower = boundaryBlocks(frame, pos, header, window.bottomSection() - 1, true);
+    private NbtCompound boundary(FrameState frame, ChunkPos pos, NbtCompound header, Map<Integer, NbtCompound> pages) throws IOException {
+        var upper = boundaryBlocks(frame, pos, header, pages, window.topSection(), false);
+        var lower = boundaryBlocks(frame, pos, header, pages, window.bottomSection() - 1, true);
         if (upper == null || lower == null) return null;
         return CanonicalSkyBoundary.encode(window.topSection(), upper, window.bottomSection() - 1, lower);
     }
 
-    private NbtCompound boundaryBlocks(FrameState frame, ChunkPos pos, NbtCompound header, int sectionY, boolean lower) throws IOException {
-        var owned = bodyGeometry(frame, pos, sectionY);
-        if (owned.isPresent()) return owned.orElseThrow().getCompound("block_states").copy();
+    private NbtCompound boundaryBlocks(FrameState frame, ChunkPos pos, NbtCompound header,
+            Map<Integer, NbtCompound> pages, int sectionY, boolean lower) throws IOException {
+        // inspect/prepare already selected these immutable owners in their single body batch.
+        // A light-only halo remains nonauthoritative and cannot replace the saved geometry.
+        var owned = pages.get(sectionY);
+        if (owned != null && owned.getBoolean("body")) return bodyGeometry(owned).getCompound("block_states").copy();
         if (!header.contains(CanonicalSkyBoundary.TAG, NbtElement.COMPOUND_TYPE)) return null;
         var boundary = header.getCompound(CanonicalSkyBoundary.TAG);
         String ownerField = lower ? CanonicalSkyBoundary.LOWER_OWNER : CanonicalSkyBoundary.OWNER;

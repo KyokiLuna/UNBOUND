@@ -137,6 +137,46 @@ class CanonicalWindowStorageTest {
         }
     }
 
+    @Test void savedNativeHeightmapsReuseOnlyTheirExactCompleteSnapshotWindowAcrossRestartAndHorizontalFrames() throws Exception {
+        Path dimension = fresh("heightmap-window"); var huge = ExactInteger.pow2(ExactInteger.TEN.pow(100));
+        var before = new FrameState(new SimulationOrigin(SPACE, huge, huge.negate()), huge, 7);
+        var after = before.moved(ExactInteger.ONE, ExactInteger.ZERO, ExactInteger.ZERO);
+        var sourcePos = new ChunkPos(2, -3); var movedPos = new ChunkPos(2 - FrameConstants.SECTOR_CHUNKS, -3);
+        var saved = terrain(sourcePos, "minecraft:stone", 100); var heights = nativeStoneHeightmaps();
+        saved.put("Heightmaps", heights.copy());
+        try (var store = open(dimension, "region")) { store.writeCaptured(before, sourcePos, saved); store.sync(); }
+        try (var store = open(dimension, "region")) {
+            var same = store.inspect(before, sourcePos);
+            assertEquals(heights, same.nbt().getCompound("Heightmaps"), "saved native arrays survive exact-window reload");
+            assertTrue(same.pageMetadata().values().stream().noneMatch(value -> value.contains("Heightmaps") || value.contains("unbound_heightmap_cache")),
+                    "native heightmaps have one column owner rather than a copy per section");
+            assertEquals(heights, store.inspect(after, movedPos).nbt().getCompound("Heightmaps"), "horizontal chart translation retains the same logical column/window");
+            same.nbt().getCompound("Heightmaps").getLongArray("WORLD_SURFACE")[0] ^= 1;
+            assertEquals(heights, store.inspect(before, sourcePos).nbt().getCompound("Heightmaps"), "each admitted native recipient owns its packed arrays");
+            var shifted = before.movedPages(1);
+            var fresh = terrain(sourcePos, "minecraft:stone", 200); fresh.put("Heightmaps", heights.copy());
+            assertFalse(store.prepareMerge(shifted, sourcePos, fresh).nbt().contains("Heightmaps"), "a mixed overlap must derive heightmaps from the actual merged geometry");
+            store.writeCaptured(shifted, sourcePos, fresh);
+            assertEquals(heights, store.inspect(shifted, sourcePos).nbt().getCompound("Heightmaps"));
+            assertFalse(store.inspect(before, sourcePos).nbt().contains("Heightmaps"), "a complete old window cannot reuse the later window's encoded heights");
+        }
+    }
+
+    @Test void savedHeightmapsWithoutNativePackedShapeAreIgnoredAndOwnedBoundariesOverrideHeaderHalos() throws Exception {
+        Path dimension = fresh("heightmap-fallback"); var frame = FrameState.zero(SPACE); var pos = new ChunkPos(2, -3);
+        try (var store = open(dimension, "region")) {
+            var malformed = terrain(pos, "minecraft:stone", 100); var heights = new NbtCompound();
+            heights.putLongArray("WORLD_SURFACE", new long[]{1}); malformed.put("Heightmaps", heights);
+            store.writeCaptured(frame, pos, malformed);
+            assertFalse(store.inspect(frame, pos).nbt().contains("Heightmaps"), "uncertain derived data uses native reconstruction");
+            store.writeCaptured(frame.movedPages(-1), pos, terrain(pos, "minecraft:gold_block", 200));
+            store.writeCaptured(frame.movedPages(1), pos, terrain(pos, "minecraft:diamond_block", 300));
+            var read = store.inspect(frame, pos).nbt().getCompound(CanonicalSkyBoundary.TAG);
+            assertEquals("minecraft:diamond_block", read.getCompound("block_states").getList("palette", NbtElement.COMPOUND_TYPE).getCompound(0).getString("Name"));
+            assertEquals("minecraft:gold_block", read.getCompound(CanonicalSkyBoundary.LOWER_BLOCKS).getList("palette", NbtElement.COMPOUND_TYPE).getCompound(0).getString("Name"));
+        }
+    }
+
     @Test void changedOrIncompleteFreshBaselineCannotCertifyAnUnknownFirstBody() throws Exception {
         Path dimension = fresh("changed-baseline"); var frame = FrameState.zero(SPACE); var pos = new ChunkPos(20, 20);
         try (var store = open(dimension, "region")) {
@@ -476,6 +516,21 @@ class CanonicalWindowStorageTest {
         @Override public void delete(dev.kyoki.unbound.spatial.LogicalChunkKey key) throws IOException { delegate.delete(key); }
         @Override public void sync() throws IOException { delegate.sync(); }
         @Override public void close() throws IOException { delegate.close(); }
+    }
+
+    private static NbtCompound nativeStoneHeightmaps() {
+        var biomes = new net.minecraft.registry.SimpleRegistry<net.minecraft.world.biome.Biome>(net.minecraft.registry.RegistryKeys.BIOME, com.mojang.serialization.Lifecycle.stable());
+        net.minecraft.registry.Registry.register(biomes, net.minecraft.world.biome.BiomeKeys.PLAINS,
+                net.minecraft.registry.BuiltinRegistries.createWrapperLookup().getWrapperOrThrow(net.minecraft.registry.RegistryKeys.BIOME).getOrThrow(net.minecraft.world.biome.BiomeKeys.PLAINS).value());
+        var chunk = new net.minecraft.world.chunk.ProtoChunk(new ChunkPos(2, -3), net.minecraft.world.chunk.UpgradeData.NO_UPGRADE_DATA,
+                net.minecraft.world.HeightLimitView.create(BOTTOM, HEIGHT), biomes, null);
+        for (int i = 0; i < chunk.countVerticalSections(); i++) chunk.getSectionArray()[i] = new net.minecraft.world.chunk.ChunkSection(
+                new net.minecraft.world.chunk.PalettedContainer<>(net.minecraft.block.Block.STATE_IDS, net.minecraft.block.Blocks.STONE.getDefaultState(), net.minecraft.world.chunk.PalettedContainer.PaletteProvider.BLOCK_STATE),
+                new net.minecraft.world.chunk.PalettedContainer<>(biomes.getIndexedEntries(), biomes.entryOf(net.minecraft.world.biome.BiomeKeys.PLAINS), net.minecraft.world.chunk.PalettedContainer.PaletteProvider.BIOME));
+        net.minecraft.world.Heightmap.populateHeightmaps(chunk, net.minecraft.world.chunk.ChunkStatus.FULL.getHeightmapTypes());
+        var result = new NbtCompound();
+        for (var entry : chunk.getHeightmaps()) result.putLongArray(entry.getKey().getName(), entry.getValue().asLongArray().clone());
+        return result;
     }
 
     private Path fresh(String name) throws Exception {

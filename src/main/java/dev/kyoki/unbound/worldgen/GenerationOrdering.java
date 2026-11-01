@@ -23,7 +23,7 @@ public final class GenerationOrdering {
         Long previous = POST_PROCESSING_TIME.get();
         POST_PROCESSING_TIME.set(time);
         try { action.run(); }
-        finally { if (previous == null) POST_PROCESSING_TIME.remove(); else POST_PROCESSING_TIME.set(previous); }
+        finally { POST_PROCESSING_TIME.set(previous); }
     }
 
     /** Conversion is checked before the scheduler changes its native first-wins membership set. */

@@ -31,7 +31,7 @@ public final class GenerationLightRestore {
         boolean previous = LOADING.get();
         LOADING.set(true);
         try { return context.call(nativeTask); }
-        finally { if (previous) LOADING.set(true); else LOADING.remove(); }
+        finally { LOADING.set(previous); }
     }
 
     /** The existing ServerLightingProvider PRE_UPDATE task retains native thread and per-chunk queue ordering. */
@@ -64,7 +64,7 @@ public final class GenerationLightRestore {
         Runnable previous = EDGE_TASK.get();
         EDGE_TASK.set(work);
         try { lighting.checkBlock(new BlockPos(chunk.getStartX(), y, chunk.getStartZ())); }
-        finally { if (previous == null) EDGE_TASK.remove(); else EDGE_TASK.set(previous); }
+        finally { EDGE_TASK.set(previous); }
     }
 
     /** A standalone native provider has no executor; callers must otherwise use reconcileEdges. Returns queued SKY edges. */

@@ -60,6 +60,6 @@ public final class GenerationRegion {
         Active previous = CURRENT.get();
         CURRENT.set(active);
         try { return action.get(); }
-        finally { if (previous == null) CURRENT.remove(); else CURRENT.set(previous); }
+        finally { CURRENT.set(previous); }
     }
 }

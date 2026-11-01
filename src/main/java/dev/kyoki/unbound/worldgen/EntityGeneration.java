@@ -76,7 +76,7 @@ public final class EntityGeneration {
         Operation previous = CURRENT.get();
         CURRENT.set(new Operation(context, stage, chunkX, chunkZ));
         try { return context.call(action); }
-        finally { if (previous == null) CURRENT.remove(); else CURRENT.set(previous); }
+        finally { CURRENT.set(previous); }
     }
 
     public static void run(GenerationContext context, Stage stage, int chunkX, int chunkZ, Runnable action) {

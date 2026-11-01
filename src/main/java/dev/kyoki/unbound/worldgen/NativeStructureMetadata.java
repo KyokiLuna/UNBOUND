@@ -170,7 +170,7 @@ public final class NativeStructureMetadata {
         CURRENT.set(new Scope(Objects.requireNonNull(context), Objects.requireNonNull(generator),
                 Objects.requireNonNull(world), end));
         try { return action.get(); }
-        finally { if (previous == null) CURRENT.remove(); else CURRENT.set(previous); }
+        finally { CURRENT.set(previous); }
     }
 
     /** Sole hook: keep native stage order, every earlier feature, RNG reseeds and native cleanup. */

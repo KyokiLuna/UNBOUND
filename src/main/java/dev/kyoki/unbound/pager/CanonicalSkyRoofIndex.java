@@ -58,11 +58,21 @@ public final class CanonicalSkyRoofIndex {
         private final Column column;
         private final HashSet<LogicalSectionKey> retired = new HashSet<>(), created = new HashSet<>();
         private final Map<RecordId, Node> nodes = new HashMap<>();
+        private ExactInteger nextNode = ExactInteger.ONE;
 
         BatchJournal(Column column) { this.column = column; }
 
         void requireColumn(Column actual) throws IOException {
             if (!column.equals(actual)) throw new IOException("Staged SKY node belongs to another column batch");
+        }
+
+        RecordId stage(UUID epoch, Node node) {
+            // Durable locators reject negative ordinals. These private references therefore
+            // cannot alias an existing record, even if an allocation epoch collides.
+            var id = new RecordId(RecordKind.NODE, epoch, nextNode.negate());
+            nextNode = nextNode.add(ExactInteger.ONE);
+            nodes.put(id, node);
+            return id;
         }
     }
 
@@ -474,8 +484,12 @@ public final class CanonicalSkyRoofIndex {
         if (retired.add(key) && journal != null) journal.retired.add(key);
     }
 
-    private void retireNode(RecordId id) {
-        if (journal == null || !journal.nodes.containsKey(id)) retire(nodeKey(id));
+    private void retireNode(RecordId id) throws IOException {
+        if (id.ordinal().signum() < 0) {
+            if (journal == null || !journal.nodes.containsKey(id)) throw new IOException("Missing private SKY node");
+            return;
+        }
+        retire(nodeKey(id));
     }
 
     private void rollback(BatchJournal batch, Exception failure) {
@@ -498,13 +512,14 @@ public final class CanonicalSkyRoofIndex {
     }
 
     private Child write(Node node) throws IOException {
-        RecordId id = unused(NODES);
-        if (journal == null) persistNode(id, node);
-        else journal.nodes.put(id, node);
+        RecordId id;
+        if (journal == null) { id = unused(NODES); persistNode(id, node); }
+        else id = journal.stage(allocationEpoch, node);
         return new Child(node.max(), node.maxDescriptor(), id, node.mask());
     }
 
     private void persistNode(RecordId id, Node node) throws IOException {
+        if (id.ordinal().signum() < 0) throw new IOException("Private SKY node cannot be persisted");
         var bytes = new ByteArrayOutputStream();
         try (var out = new DataOutputStream(bytes)) {
             out.writeInt(NODE_MAGIC); field(out, node.owner()); out.writeBoolean(node.leaf());
@@ -521,24 +536,47 @@ public final class CanonicalSkyRoofIndex {
     /** Only the final reachable arena nodes are encoded, in child-before-parent order. */
     private void persistNodes(Column column, Root root, BatchJournal batch) throws IOException {
         batch.requireColumn(column);
-        if (root.tree() == null || !batch.nodes.containsKey(root.tree())) return;
+        if (root.tree() == null || root.tree().ordinal().signum() >= 0) return;
         var work = new ArrayDeque<PersistStep>();
         var visited = new HashSet<RecordId>();
+        var persisted = new HashMap<RecordId, RecordId>();
         work.push(new PersistStep(root.tree(), false));
         while (!work.isEmpty()) {
             PersistStep step = work.pop();
             Node node = batch.nodes.get(step.id());
-            if (step.finish()) { persistNode(step.id(), node); continue; }
+            if (node == null) throw new IOException("Missing private SKY node");
+            if (step.finish()) {
+                if (!node.leaf()) {
+                    var children = new ArrayList<Child>(node.children().size());
+                    for (Child child : node.children()) {
+                        RecordId id = child.id().ordinal().signum() < 0 ? persisted.get(child.id()) : child.id();
+                        if (id == null) throw new IOException("Private SKY child has not been persisted");
+                        children.add(new Child(child.max(), child.descriptor(), id, child.mask()));
+                    }
+                    node = branch(node.owner(), children);
+                }
+                // Only reachable nodes acquire real locators. Every real locator still
+                // performs the ordinary exact collision probe before any record write.
+                RecordId id = unused(NODES);
+                persistNode(id, node);
+                persisted.put(step.id(), id);
+                continue;
+            }
             if (!visited.add(step.id())) throw new IOException("SKY staged tree contains a cycle or shared node");
             work.push(new PersistStep(step.id(), true));
             if (!node.leaf()) for (int at = node.children().size() - 1; at >= 0; at--) {
                 Child child = node.children().get(at);
+                if (child.id().ordinal().signum() >= 0) continue; // Unchanged durable subtree.
                 Node staged = batch.nodes.get(child.id());
-                if (staged == null) continue; // Unchanged durable subtrees keep their existing records.
+                if (staged == null) throw new IOException("Missing private SKY child");
                 verifyChild(child, staged);
                 work.push(new PersistStep(child.id(), false));
             }
         }
+        RecordId tree = persisted.get(root.tree());
+        if (tree == null) throw new IOException("Private SKY root has not been persisted");
+        // A failure above leaves the old complete root recoverable by the batch rollback.
+        pending.put(column, new Root(tree, root.metadata(), root.revisions()));
     }
 
     private Node read(Child child, Column column, HashSet<RecordId> visited) throws IOException {
@@ -556,6 +594,7 @@ public final class CanonicalSkyRoofIndex {
             // Private builders inherit this captured column's newly encoded or verified durable owner.
             if (staged != null) { journal.requireColumn(column); return staged; }
         }
+        if (id.ordinal().signum() < 0) throw new IOException("Missing private SKY node");
         var saved = store.peek(nodeKey(id)).orElseThrow(() -> new IOException("Published SKY node is missing"));
         try (var input = new DataInputStream(new ByteArrayInputStream(saved.payload()))) {
             if (input.readInt() != NODE_MAGIC) throw new IOException("Invalid SKY node");
@@ -642,6 +681,7 @@ public final class CanonicalSkyRoofIndex {
     private static void uuid(DataOutputStream out, UUID id) throws IOException { out.writeLong(id.getMostSignificantBits()); out.writeLong(id.getLeastSignificantBits()); }
     private static UUID uuid(DataInputStream in) throws IOException { return new UUID(in.readLong(), in.readLong()); }
     private void reference(DataOutputStream out, RecordId id) throws IOException {
+        if (id.ordinal().signum() < 0) throw new IOException("Private SKY reference cannot be serialized");
         out.writeByte(id.kind().ordinal()); uuid(out, id.epoch());
         field(out, descriptor(id.kind().family, id.ordinal(), ExactInteger.ZERO, ExactInteger.ZERO));
     }

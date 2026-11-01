@@ -222,11 +222,16 @@ class CanonicalSkyRoofIndexTest {
         var failAt = new java.util.concurrent.atomic.AtomicInteger(-1);
         var active = new java.util.concurrent.atomic.AtomicReference<CanonicalSkyRoofIndex>();
         var probeOwner = new java.util.concurrent.atomic.AtomicBoolean(true);
+        var nodeRoutes = new java.util.concurrent.atomic.AtomicInteger();
+        var coordinates = new PagedValueStore(directory.resolve("coordinates"));
+        var routeDigest = SectionStore.class.getDeclaredMethod("digest", SpaceId.class, ExactInteger.class);
+        routeDigest.setAccessible(true);
         ColdBacking backing = new ColdBacking() {
             @Override public java.util.Optional<StoredChunk> read(dev.kyoki.unbound.spatial.LogicalChunkKey key) throws java.io.IOException { return cold.read(key); }
             @Override public boolean contains(dev.kyoki.unbound.spatial.LogicalChunkKey key) throws java.io.IOException { return cold.contains(key); }
             @Override public void write(dev.kyoki.unbound.spatial.LogicalChunkKey key, byte[] payload, int version) throws java.io.IOException {
                 if (nodePayload(payload)) {
+                    assertRealNodeReferences(payload, coordinates);
                     if (probeOwner.getAndSet(false)) {
                         var foreign = new LogicalSectionKey(SPACE, ExactInteger.of(99), ExactInteger.ZERO, ExactInteger.ZERO);
                         assertThrows(IllegalStateException.class, () -> active.get().replace(foreign, new byte[256]));
@@ -251,11 +256,17 @@ class CanonicalSkyRoofIndexTest {
         updates.add(new CanonicalSkyRoofIndex.BodyUpdate(key(ExactInteger.ZERO), new byte[]{3}, new byte[]{4}, zero));
         var center = key(ExactInteger.ZERO);
         var other = new LogicalSectionKey(SPACE, ExactInteger.of(15), ExactInteger.ZERO, ExactInteger.of(-11));
-        try (var store = new SectionStore(new Pager(backing, config), new PagedValueStore(directory.resolve("coordinates")))) {
+        try (var store = new SectionStore(new Pager(backing, config), coordinates, (space, y) -> {
+            if (space.value().startsWith("unbound:sky_roof_nodes/")) nodeRoutes.incrementAndGet();
+            try { return (byte[])routeDigest.invoke(null, space, y); }
+            catch (ReflectiveOperationException failure) { throw new AssertionError(failure); }
+        })) {
             var roofs = index(store); active.set(roofs);
             roofs.replaceColumn(SPACE, center.x(), center.z(), updates,
                     new CanonicalSkyRoofIndex.ColumnMetadata(new byte[]{5}, new byte[]{6}));
             assertTrue(writes.get() < updates.size() / 2, "the batch persists final tree pages, not a COW path for every section");
+            assertEquals(writes.get() * 2, nodeRoutes.get(),
+                    "only final reachable nodes perform one real allocation probe and one store; transient nodes never reach SectionStore");
             assertArrayEquals(new byte[]{3}, roofs.readBody(key(ExactInteger.ZERO)).orElseThrow().payload());
             roofs.flush(); var before = roofs.revisions(SPACE, center.x(), center.z());
             roofs.replaceBody(other, new byte[]{9}, new byte[]{10}, zero);
@@ -286,6 +297,32 @@ class CanonicalSkyRoofIndexTest {
             if (descriptor < 0 || descriptor > input.available() - 4) return false;
             input.skipNBytes(descriptor);
             return input.readInt() == 0x55535235; // Existing native SKY tree page payload.
+        }
+    }
+
+    /** Inspect actual storage writes: neither child nor body references may leak private arena IDs. */
+    private static void assertRealNodeReferences(byte[] payload, PagedValueStore coordinates) throws java.io.IOException {
+        try (var input = new java.io.DataInputStream(new java.io.ByteArrayInputStream(payload))) {
+            assertEquals(0x55535631, input.readInt());
+            input.skipNBytes(input.readInt());
+            assertEquals(0x55535235, input.readInt());
+            input.skipNBytes(input.readInt());
+            boolean leaf = input.readBoolean(); int size = input.readUnsignedByte();
+            input.skipNBytes(4 * Long.BYTES);
+            for (int i = 0; i < size; i++) {
+                input.skipNBytes(input.readInt());
+                if (leaf) input.skipNBytes(256);
+                boolean reference = !leaf || input.readBoolean();
+                if (reference) {
+                    assertEquals(leaf ? 1 : 0, input.readUnsignedByte());
+                    input.readLong(); input.readLong();
+                    var descriptor = input.readNBytes(input.readInt());
+                    var identity = dev.kyoki.unbound.gameplay.GameplayAddressPersistence.decode(coordinates, descriptor);
+                    assertTrue(identity.x().absoluteBlock().signum() >= 0, "private negative ordinals cannot enter durable node references");
+                }
+                if (!leaf) input.skipNBytes(4 * Long.BYTES);
+            }
+            assertEquals(-1, input.read());
         }
     }
 

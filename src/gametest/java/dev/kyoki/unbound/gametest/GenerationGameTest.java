@@ -4,9 +4,11 @@ import static dev.kyoki.unbound.gametest.RebaseHarness.*;
 
 import dev.kyoki.unbound.frame.FrameState;
 import dev.kyoki.unbound.frame.RebaseEngine;
+import dev.kyoki.unbound.perf.NativeGenerationProbe;
 import dev.kyoki.unbound.spatial.SimulationOrigin;
 import dev.kyoki.unbound.spatial.FrameConstants;
 import dev.kyoki.unbound.state.PositionShifter;
+import dev.kyoki.unbound.worldgen.LogicalChunkGenerator;
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.List;
@@ -19,9 +21,15 @@ import net.minecraft.server.world.ServerWorld;
 import net.minecraft.test.GameTest;
 import net.minecraft.test.TestContext;
 import net.minecraft.util.Identifier;
+import net.minecraft.util.math.ChunkPos;
+import net.minecraft.world.HeightLimitView;
 import net.minecraft.world.ChunkSerializer;
 import net.minecraft.world.World;
 import net.minecraft.world.chunk.WorldChunk;
+import net.minecraft.world.chunk.Chunk;
+import net.minecraft.world.chunk.ChunkStatus;
+import net.minecraft.world.chunk.ProtoChunk;
+import net.minecraft.world.chunk.UpgradeData;
 
 /** Real registered generators, real FULL chunks; never compare a previously saved copy to itself. */
 public class GenerationGameTest implements FabricGameTest {
@@ -63,6 +71,51 @@ public class GenerationGameTest implements FabricGameTest {
             } catch (java.io.IOException e) { throw new java.io.UncheckedIOException(e); }
         }
         c.assertTrue(different.isEmpty(), at + ": generated NBT differs in " + different);
+    }
+
+    @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, tickLimit = 2000000)
+    public void genProjectedFeaturesDeferUntilMerge(TestContext c) {
+        if (skip(c, "genProjectedFeaturesDeferUntilMerge", "single", "verify")) return;
+        // A detached recipient avoids a native FEATURES ticket rounding up to INITIALIZE_LIGHT.
+        // The actual native task still performs its heightmaps, cleanup and status publication.
+        ServerWorld world = world(c, key("testgenstartszero"));
+        var generator = (LogicalChunkGenerator)world.getChunkManager().getChunkGenerator();
+        var pos = new ChunkPos(1700, -1700);
+        var chunk = new ProtoChunk(pos, UpgradeData.NO_UPGRADE_DATA, HeightLimitView.create(-768, 1536),
+                world.getRegistryManager().get(RegistryKeys.BIOME), null);
+        chunk.setStatus(ChunkStatus.CARVERS);
+        CompletableFuture<?>[] featureTask = new CompletableFuture<?>[1];
+        NativeGenerationProbe.Measurement[] features = new NativeGenerationProbe.Measurement[1];
+        run(c, List.of(
+                once(() -> {
+                    calm(world.getServer());
+                    c.assertTrue(generator.projectedBiomes(generator.context(), chunk), "fixture must exercise a fresh projected recipient");
+                    features[0] = NativeGenerationProbe.begin(world, pos.x, pos.z);
+                    featureTask[0] = ChunkStatus.FEATURES.runGenerationTask(Runnable::run, world, generator,
+                            world.getStructureTemplateManager(), world.getChunkManager().getLightingProvider(),
+                            result -> CompletableFuture.completedFuture(com.mojang.datafixers.util.Either.left(result)), List.<Chunk>of(chunk))
+                            .whenComplete((result, failure) -> NativeGenerationProbe.end(features[0]));
+                }),
+                until(() -> featureTask[0].isDone()),
+                once(() -> {
+                    featureTask[0].join();
+                    var privateNoise = features[0].stages.get("private_noise");
+                    c.assertTrue(privateNoise == null || privateNoise.get() == 0,
+                            "public FEATURES must not eagerly reconstruct private terrain: " + features[0].result());
+                    c.assertTrue(chunk.getStatus() == ChunkStatus.FEATURES && !chunk.getHeightmaps().isEmpty(),
+                            "native FEATURES must still complete its actual status and heightmap work");
+                    c.assertTrue(java.util.Arrays.stream(chunk.getSectionArray()).allMatch(section -> section.isEmpty()),
+                            "public FEATURES is not the projected terrain publication barrier");
+                    var merged = NativeGenerationProbe.begin(world, pos.x, pos.z);
+                    try {
+                        generator.finalizeFeatures(chunk);
+                        c.assertTrue(java.util.Arrays.stream(chunk.getSectionArray()).anyMatch(section -> !section.isEmpty()),
+                                "the production merge must materialize actual canonical terrain after deferred FEATURES");
+                        var generated = merged.stages.get("private_noise");
+                        c.assertTrue(generated != null && generated.get() > 0,
+                                "this fresh recipient must execute its real private generation at the merge barrier");
+                    } finally { NativeGenerationProbe.end(merged); }
+                })));
     }
 
     @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, tickLimit = 2000000)

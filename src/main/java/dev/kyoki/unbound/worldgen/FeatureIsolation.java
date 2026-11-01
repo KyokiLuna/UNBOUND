@@ -78,7 +78,11 @@ public final class FeatureIsolation {
 
     void projectStructureReferences(Chunk target) { source.projectStructureReferences(context, target); }
 
-    void generate(Chunk owner) { recipe(owner.getPos().x, owner.getPos().z); }
+    void generate(Chunk owner) {
+        // Projected recipients acquire all owner recipes at their actual merge barrier.
+        // Warming an unowned cache entry here publishes no state and may be evicted before then.
+        if (!generator.projectedBiomes(context, owner)) recipe(owner.getPos().x, owner.getPos().z);
+    }
 
     private Recipe recipe(int cx, int cz) {
         long key = ChunkPos.toLong(cx, cz);
@@ -468,9 +472,11 @@ public final class FeatureIsolation {
                 && blockTicks.isEmpty() && fluidTicks.isEmpty() && post.isEmpty(); }
 
         long retainedBytes() {
-            // Include list arrays, per-write Change + BlockPos, native Tick positions and post records.
+            // Packed writes own their arrays; ordinary caller lists also retain Change + BlockPos objects.
+            // Include the remaining list arrays, native Tick positions and post records.
             // BlockState/Block/Fluid values are registry-owned and are not retained uniquely by this cache.
-            long bytes = 128 + 6L * 64 + mapBytes(blockEntities.size()) + 96L * blocks.size()
+            long blockBytes = blocks instanceof PackedFeatureChanges packed ? packed.retainedBytes() : 64L + 96L * blocks.size();
+            long bytes = 128 + 5L * 64 + mapBytes(blockEntities.size()) + blockBytes
                     + 40L * removedBlockEntities.size() + 8L * entities.size()
                     + 128L * (blockTicks.size() + (long) fluidTicks.size()) + 48L * post.size();
             for (var nbt : blockEntities.values()) bytes = StructureMetadata.retainedSum(bytes, StructureMetadata.retainedNbtBytes(nbt));
@@ -484,8 +490,7 @@ public final class FeatureIsolation {
 
         /** Native writes already carry the final ordered intent, including explicit same-state clears. */
         static Contribution between(Before before, ProtoChunk after, Map<BlockPos, BlockState> intent) {
-            List<Change> blocks = new ArrayList<>();
-            intent.forEach((pos, state) -> blocks.add(new Change(pos, state)));
+            var blocks = PackedFeatureChanges.copyOf(intent);
             Map<BlockPos, NbtCompound> changed = new HashMap<>(); List<BlockPos> removed = new ArrayList<>();
             for (BlockPos pos : after.getBlockEntityPositions()) {
                 NbtCompound value = after.getPackedBlockEntityNbt(pos), old = before.blockEntities.get(pos);
@@ -503,7 +508,7 @@ public final class FeatureIsolation {
                 if (b != null) for (short v : b) if (!old.remove(Short.valueOf(v))) post.add(new Post(i, v));
                 if (!old.isEmpty()) throw new IllegalStateException("Feature removed a pre-existing post-processing update");
             }
-            return new Contribution(List.copyOf(blocks), Map.copyOf(changed), List.copyOf(removed), entities, blockTicks, fluidTicks, List.copyOf(post));
+            return new Contribution(blocks, Map.copyOf(changed), List.copyOf(removed), entities, blockTicks, fluidTicks, List.copyOf(post));
         }
 
         /** Metadata only: owner comparisons never clone or scan source terrain a second time. */

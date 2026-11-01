@@ -3,7 +3,9 @@ package dev.kyoki.unbound.worldgen;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.mojang.serialization.Lifecycle;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
 import net.minecraft.fluid.Fluids;
@@ -24,6 +26,41 @@ import net.minecraft.world.tick.TickPriority;
 import org.junit.jupiter.api.Test;
 
 class FeatureContributionTest {
+    @Test void packedWritesOwnPhysicalCoordinatesAndPreserveFinalNativeOrderWithinTheSameBudget() {
+        var before = chunk(-64); var after = chunk(-64);
+        var intent = new LinkedHashMap<BlockPos, BlockState>();
+        var first = new BlockPos(15, -64, 15);
+        intent.put(first, Blocks.STONE.getDefaultState());
+        for (int i = 0; i < 128; i++) {
+            var pos = new BlockPos(i & 15, -63 + i % 14, i >> 4);
+            intent.put(pos, (i & 1) == 0 ? Blocks.IRON_ORE.getDefaultState() : Blocks.GOLD_BLOCK.getDefaultState());
+        }
+        intent.put(first, Blocks.DIAMOND_BLOCK.getDefaultState());
+        var expected = new ArrayList<FeatureIsolation.Change>();
+        intent.forEach((pos, state) -> expected.add(new FeatureIsolation.Change(pos, state)));
+        var contribution = FeatureIsolation.Contribution.between(before, after, intent);
+        intent.clear(); intent.put(new BlockPos(0, -50, 0), Blocks.AIR.getDefaultState());
+        assertInstanceOf(PackedFeatureChanges.class, contribution.blocks());
+        assertEquals(expected, contribution.blocks()); assertEquals(contribution.blocks(), expected);
+        assertEquals(expected.hashCode(), contribution.blocks().hashCode());
+        assertEquals(new FeatureIsolation.Change(first, Blocks.DIAMOND_BLOCK.getDefaultState()), contribution.blocks().get(0),
+                "repeated writes retain first-write order and the final intended state");
+        assertFalse(contribution.blocks().get(0).pos() instanceof BlockPos.Mutable);
+        assertThrows(UnsupportedOperationException.class, () -> contribution.blocks().set(0, expected.get(0)));
+        assertThrows(UnsupportedOperationException.class, () -> contribution.blocks().remove(0));
+        assertThrows(IndexOutOfBoundsException.class, () -> contribution.blocks().get(-1));
+        assertThrows(IndexOutOfBoundsException.class, () -> contribution.blocks().get(expected.size()));
+        var ordinary = new FeatureIsolation.Contribution(List.copyOf(expected), contribution.blockEntities(),
+                contribution.removedBlockEntities(), contribution.entities(), contribution.blockTicks(), contribution.fluidTicks(), contribution.post());
+        assertTrue(contribution.retainedBytes() < ordinary.retainedBytes() / 2,
+                "owned packed arrays replace retained Change and BlockPos objects without increasing the byte budget");
+        var target = chunk(-64); contribution.apply(null, target);
+        for (var change : expected) assertSame(change.state(), target.getBlockState(change.pos()));
+        var outsideNativePacking = new LinkedHashMap<BlockPos, BlockState>();
+        outsideNativePacking.put(new BlockPos(0, 4096, 0), Blocks.STONE.getDefaultState());
+        assertThrows(IllegalArgumentException.class, () -> PackedFeatureChanges.copyOf(outsideNativePacking));
+    }
+
     @Test void recordedOwnerWritesNeedNoFullBeforeOrAfterBlockWalk() {
         var before = chunk(); var after = chunk();
         var restored = new BlockPos(1, 4, 1); var ore = new BlockPos(2, 4, 1);
@@ -123,12 +160,16 @@ class FeatureContributionTest {
     }
 
     private static ProtoChunk chunk() {
+        return chunk(0);
+    }
+
+    private static ProtoChunk chunk(int bottom) {
         var lookup = WorldgenSampling.registries();
         Registry<Biome> biomes = new SimpleRegistry<>(RegistryKeys.BIOME, Lifecycle.stable());
         Registry.register(biomes, BiomeKeys.PLAINS, lookup.getWrapperOrThrow(RegistryKeys.BIOME).getOrThrow(BiomeKeys.PLAINS).value());
         var section = new CountingSection(biomes);
         return new ProtoChunk(new ChunkPos(0, 0), UpgradeData.NO_UPGRADE_DATA, new ChunkSection[]{section},
-                new net.minecraft.world.tick.SimpleTickScheduler<>(), new net.minecraft.world.tick.SimpleTickScheduler<>(), HeightLimitView.create(0, 16), biomes, null);
+                new net.minecraft.world.tick.SimpleTickScheduler<>(), new net.minecraft.world.tick.SimpleTickScheduler<>(), HeightLimitView.create(bottom, 16), biomes, null);
     }
 
     private static final class CountingSection extends ChunkSection {

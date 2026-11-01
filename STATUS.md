@@ -23,10 +23,12 @@ Stop after Phase 6 machine checks with a fresh rendered paused client; leave its
 
 - **P5.8 FAIL/INCOMPLETE:** actual vanilla latency/throughput parity, all four profiles,
   cold/contiguous/reload/request-to-visible, 200 alternating samples at 8/5 and 12/12.
-- Latest matched diagnostic: `build/gates/phase5/visible-focused-jv3azeg8/` at44ec5b4.
+- Latest matched diagnostic: `build/gates/phase5/visible-focused-ej5bd9oc/` at6a466f7.
   Five paired visible requests complete; both clients retired; source/user drift empty.
-  Cold logical56.076681782s/native23.234856885s; adjacent medians1.606277601s/0.999946411s.
-  Three measured samples are diagnostic only. Every endpoint has313 columns/two GPU-complete frames.
+  Cold logical66.170672781s/native26.480737460s; adjacent medians1.753432833s/1.183949169s.
+  Three measured samples are diagnostic only; endpoints313 columns/two GPU-complete frames.
+  Public source-LIGHT requests0; parity still FAIL. Current single-request CPU profile retained
+  in `phase5/visible-profile-unbound-wbmbbe4f/`, runtime0/source/runtime drift empty; analysis pending.
 - Complete known native bands now use native LIGHT without private solve/import/edge repair
   when fresh and fully inside both halos. A thin INITIALIZE hook readies source AIR rows before
   the existing native barrier; Amplified high terrain cannot shadow those rows. Custom/clipped/

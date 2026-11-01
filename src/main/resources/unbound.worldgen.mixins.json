@@ -58,7 +58,9 @@
     "ChunkStatusFeatureBarrierMixin",
     "FeatureWriteMixin",
     "GenerationPaletteMixin",
-    "EndFeatureMixin"
+    "EndFeatureMixin",
+    "WorldSeaLevelMixin",
+    "WorldSeaSkyViewMixin"
   ],
   "injectors": {
     "defaultRequire": 1

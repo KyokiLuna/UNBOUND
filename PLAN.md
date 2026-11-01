@@ -110,8 +110,13 @@ portal scaling (exact ÷8 and ×8); durable continuation pages; no logical build
 **Completion statement:** *Normal survival mechanics work at any coordinate in all three dimensions, and no player can be permanently stuck.*
 
 ### Phase 6 — Seamless client
-**Deliverables:** live translation of server state without unload; frame-shift sync packet; client chunk/entity/particle/sound/camera
-continuity; compatibility smoke with Sodium and Iris.
+**Deliverables:** asynchronous incoming preparation and one retained-state server-thread translation across signed X/Y/Z/diagonals,
+with old-coordinate work fenced; no movement limbo, teleport, working-set unload/reload or synchronous whole-world save.
+Canonical 1536-block windows[-768,768) comprise six ready 256-block pages; shifts retain five, with one authoritative section owner.
+Keep 2048-block logical coordinate units; separately version bounded page-offset metadata and storage, leaving existing saves untouched.
+Ordered acknowledged frame transactions fence movement/interactions and resynchronize missing predecessors. Client chunk/render-mesh,
+current/previous entity, particle, sound and camera state survives. Verify 20 live transactions plus automatic threshold crossings and
+active gameplay, with vanilla renderer, Sodium 0.5.13 and Iris 1.7.6. End with a fresh rendered paused review client, human acceptance pending.
 **Completion statement:** *Crossing a rebase threshold is not distinguishable from walking: no loading screen, camera discontinuity, chunk flicker
 or entity pop, verified by instrumented probes and by Kyoki playing it.*
 Note: 1.20.1 has no client GameTest API, so client checks use an instrumented client probe plus the human gate.

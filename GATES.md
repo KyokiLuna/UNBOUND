@@ -150,14 +150,15 @@ logical positions across borders, preserving natural cliffs (`D21`); vertical be
 
 | ID | Check | How / threshold |
 |---|---|---|
-| P6.1 | Live translation: during a rebase, entity objects/UUIDs and chunk holders persist (no unload/reload of the working set) | `gametest-passed liveTranslationNoUnload` |
-| P6.2 | Frame-shift sync packet is idempotent and ordered; replay/duplication cannot desync client and server | `junit-passed FrameShiftPacketTest` |
-| P6.3 | Client probe (instrumented run, scripted movement): across 20 rebases camera position delta per frame ≤ 0.001 beyond expected motion; visible chunk count never drops below render distance; zero entity pops | `python3 scripts/client_probe.py` |
-| P6.4 | Particles, sounds, projectiles and leashes survive a rebase (probe + server GameTest) | `gametest-passed transientStateSurvivesRebase` |
-| P6.5 | Compatibility smoke: client + server with Sodium and Iris present boot, load a world, cross a rebase, and exit cleanly (60 s each) | `python3 scripts/compat_smoke.py` |
+| P6.1 | Real retained-working-set translation in signed X/Y/Z and diagonals: chunks/holders/entities/passengers/containers retain identity; blocks, block entities, ticks, POIs, lighting, tickets, tracking and registered state remain exact, including vertical edits and restart recovery. Canonical 1536 windows have six ready 256 pages, retain five per vertical shift, and one authoritative owner per section. Incoming preparation is async and old-coordinate jobs fenced; commit performs no limbo, teleport, unload/reload or synchronous whole-world save | `gametest-passed liveTranslationNoUnload` |
+| P6.2 | Ordered transaction/predecessor identities and bounded physical deltas; duplicate/delayed/reordered/stale packets are handled, missing predecessors resynchronize, and movement/interactions are fenced around frame acknowledgments | `junit-passed FrameShiftPacketTest` |
+| P6.3 | Actual scripted movement executes 20 real live transactions plus automatic threshold crossings. Camera residual ≤0.001 beyond expected motion, preserved visible coverage, zero entity pops. Walking, elytra, falling and vehicles exercise signed axes/diagonals; renderer meshes/chunks and current/previous positions survive without mesh-clearing origin setters | `python3 scripts/client_probe.py` |
+| P6.4 | Particles, sounds, projectiles, leashes, active redstone, AI, arrows, doors, beds and open containers survive actual live rebases; tick ordering and gameplay continue throughout preparation/commit (probe + server GameTest) | `gametest-passed transientStateSurvivesRebase` |
+| P6.5 | Actual rendered client/server checks with vanilla renderer, Sodium 0.5.13, and Sodium 0.5.13 with Iris 1.7.6 on Minecraft 1.20.1: boot, load, cross live rebases and exit cleanly | `python3 scripts/compat_smoke.py` |
 | P6.H | **Human gate:** Kyoki crosses rebases on foot, elytra and falling and does not notice | `checks.py human-gate 6` |
 
 Note: 1.20.1 has no client GameTest API; P6.3 is an instrumented probe, so P6.H carries real weight.
+Approved vertical thresholds: shift 256 at abs(physicalY)>=128; prefetch from 64, earlier for velocity/measured latency. FULL always includes complete terrain/lighting. Frame metadata keeps 2048-block logical units and versions its bounded page offset separately from storage; existing saves receive no automatic conversion. Stop after machine checks with a fresh rendered paused client; human acceptance stays pending, before Phase 7.
 
 ---
 

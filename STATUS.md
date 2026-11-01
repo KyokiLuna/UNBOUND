@@ -23,14 +23,15 @@ Stop after Phase 6 machine checks with a fresh rendered paused client; leave its
 
 - **P5.8 FAIL/INCOMPLETE:** actual vanilla latency/throughput parity, all four profiles,
   cold/contiguous/reload/request-to-visible, 200 alternating samples at 8/5 and 12/12.
-- Latest matched diagnostic: `build/gates/phase5/visible-focused-ej5bd9oc/` at6a466f7.
-  Five paired visible requests complete; both clients retired; source/user drift empty.
-  Cold logical66.170672781s/native26.480737460s; adjacent medians1.753432833s/1.183949169s.
-  Three measured samples are diagnostic only; endpoints313 columns/two GPU-complete frames.
-  Public source-LIGHT requests0; parity still FAIL. Current matched-runtime CPU captures:
-  `phase5/visible-profile-{unbound-wbmbbe4f,vanilla-sfpazu0k}/`, both runtime0/drift empty.
-  Private LIGHT absent; terrain/surface/features/biomes dominate. Primitive postprocessing diff
-  verified below; fresh timing with actual biome-address counts is next.
+- Latest matched diagnostic: `build/gates/phase5/visible-focused-yg1df2lj/` atb649e9a.
+  Five paired visible requests complete; clients retired; source/user drift empty. Endpoints313
+  columns/two GPU-complete frames. Cold logical58.771636105s/native22.252273686s; adjacent
+  medians2.160657134s/0.936437848s. Three measured samples are diagnostic only; parity FAIL.
+- **Diagnosed duplicate BIOMES:** cold3263 native evaluations/846 addresses/max10; adjacent
+ 124/114,82/77,77/75,61/61 calls/addresses. Existing64-entry cache evicts completed BIOMES
+  before later readers. Next: compact disposable stage spill, existing byte budgets unchanged.
+- Current CPU captures `phase5/visible-profile-{unbound-wbmbbe4f,vanilla-sfpazu0k}/` both
+  runtime0/source/runtime drift empty. LIGHT is small; terrain/surface/features/biomes dominate.
 - Complete known native bands now use native LIGHT without private solve/import/edge repair
   when fresh and fully inside both halos. A thin INITIALIZE hook readies source AIR rows before
   the existing native barrier; Amplified high terrain cannot shadow those rows. Custom/clipped/

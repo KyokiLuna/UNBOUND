@@ -3,6 +3,7 @@ package dev.kyoki.unbound.worldgen;
 import dev.kyoki.unbound.spatial.GenerationAtlas;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import net.minecraft.util.dynamic.CodecHolder;
 import net.minecraft.world.biome.source.util.MultiNoiseUtil;
@@ -63,8 +64,36 @@ final class LogicalNoise {
         return active != null && active.generator() == fallback.generator() && active.frame().equals(fallback.frame()) ? active : fallback;
     }
 
-    private record Leaf(GenerationContext fallback, DensityFunction source, double minValue, double maxValue, int xzUnit, int yUnit)
-            implements DensityFunction.Base, GenerationAtlas.Noise3D {
+    private static final class Leaf implements DensityFunction.Base, GenerationAtlas.Noise3D {
+        private final GenerationContext fallback;
+        private final DensityFunction source;
+        private final double minValue, maxValue;
+        private final int xzUnit, yUnit, hash;
+
+        Leaf(GenerationContext fallback, DensityFunction source, double minValue, double maxValue, int xzUnit, int yUnit) {
+            this.fallback = fallback; this.source = source; this.minValue = minValue; this.maxValue = maxValue;
+            this.xzUnit = xzUnit; this.yUnit = yUnit;
+            // The source is the immutable tile router, not a native chunk's mutable cache graph.
+            // Preserve the former record hash exactly, without traversing that router on every
+            // ChunkNoiseSampler.actualDensityFunctionCache lookup.
+            int value = Objects.hashCode(fallback);
+            value = 31 * value + Objects.hashCode(source);
+            value = 31 * value + Double.hashCode(minValue);
+            value = 31 * value + Double.hashCode(maxValue);
+            value = 31 * value + Integer.hashCode(xzUnit);
+            hash = 31 * value + Integer.hashCode(yUnit);
+        }
+
+        @Override public boolean equals(Object value) {
+            return value == this || value instanceof Leaf other
+                    && Objects.equals(fallback, other.fallback) && Objects.equals(source, other.source)
+                    && Double.doubleToLongBits(minValue) == Double.doubleToLongBits(other.minValue)
+                    && Double.doubleToLongBits(maxValue) == Double.doubleToLongBits(other.maxValue)
+                    && xzUnit == other.xzUnit && yUnit == other.yUnit;
+        }
+        @Override public int hashCode() { return hash; }
+        @Override public double minValue() { return minValue; }
+        @Override public double maxValue() { return maxValue; }
         @Override public double sample(NoisePos pos) {
             GenerationContext context = context(fallback);
             int logicalY = Math.floorDiv(context.sourceY(Math.multiplyExact(pos.blockY(), yUnit)), yUnit);

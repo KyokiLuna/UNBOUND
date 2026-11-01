@@ -103,14 +103,7 @@ public final class CanonicalChunkPreparation {
             var pos = ChunkSectionPos.from(center, section.getByte("Y"));
             for (LightType type : LightType.values()) {
                 if (type == LightType.SKY && !world.getDimension().hasSkyLight()) { section.remove("SkyLight"); continue; }
-                byte[] bytes = new byte[2048]; var at = new net.minecraft.util.math.BlockPos.Mutable();
-                // Read the effective native field, including SKY's sparse upper-column answer.
-                for (int y = 0; y < 16; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
-                    at.set(center.getStartX() + x, pos.getMinY() + y, center.getStartZ() + z);
-                    int index = y * 256 + z * 16 + x;
-                    bytes[index / 2] |= (byte)(light.light(type, at) << ((index & 1) * 4));
-                }
-                section.putByteArray(type == LightType.SKY ? "SkyLight" : "BlockLight", bytes);
+                section.putByteArray(type == LightType.SKY ? "SkyLight" : "BlockLight", light.section(type, pos));
             }
         }
         var proof = CanonicalSkyLight.create(world, target, center, world.getBottomSectionCoord(), world.getTopSectionCoord(),

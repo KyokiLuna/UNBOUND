@@ -67,6 +67,7 @@ class CanonicalWindowLightingTest {
                 pos.set(x, y, z);
                 assertEquals(oracle.get(type).getLightLevel(pos), actual.light(type, pos), type + " cut=" + bottom + " at=" + pos);
             }
+        assertPackedSections(oracle, actual, -3, 5);
     }
 
     @Test void extensionSkyRemainsDarkAndAnExcludedEditedEmitterStillReachesTheVisibleBody() {
@@ -79,6 +80,20 @@ class CanonicalWindowLightingTest {
         assertEquals(14, oracle.get(LightType.BLOCK).getLightLevel(at));
         assertEquals(14, actual.light(LightType.BLOCK, at), "saved emitter outside the visible0..32 body influences its boundary");
         assertEquals(0, actual.light(LightType.SKY, at), "infinite upper extension cannot authorize an open-sky boundary");
+        assertPackedSections(oracle, actual, -2, 6);
+    }
+
+    private static void assertPackedSections(LightingProvider oracle, CanonicalWindowLighting.Field actual, int bottom, int top) {
+        var at = new BlockPos.Mutable();
+        for (LightType type : LightType.values()) for (int section = bottom; section < top; section++) {
+            var pos = ChunkSectionPos.from(0, section, 0);
+            var values = new net.minecraft.world.chunk.ChunkNibbleArray(actual.section(type, pos));
+            for (int y = 0; y < 16; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++)
+                assertEquals(oracle.get(type).getLightLevel(at.set(x, section * 16 + y, z)), values.get(x, y, z),
+                        "packed native " + type + " section=" + section + " at=" + at);
+            values.clear(7);
+            assertEquals(oracle.get(type).getLightLevel(at.set(0, section * 16, 0)), actual.light(type, at), "serialized arrays have independent ownership");
+        }
     }
 
     @Test void symbolicGlobalRoofMatchesNativeRoofOracleAndDeletionReopensSkyWithoutStaleFloors() {

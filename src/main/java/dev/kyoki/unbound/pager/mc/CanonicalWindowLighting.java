@@ -12,6 +12,7 @@ import java.util.Optional;
 import net.minecraft.registry.Registry;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.ChunkPos;
+import net.minecraft.util.math.ChunkSectionPos;
 import net.minecraft.world.HeightLimitView;
 import net.minecraft.world.LightType;
 import net.minecraft.world.biome.Biome;
@@ -89,12 +90,36 @@ public final class CanonicalWindowLighting {
         }
         public int light(LightType type, BlockPos at) {
             if (type == LightType.BLOCK) return block.get(type).getLightLevel(at);
+            int mode = skyMode(at.getY());
+            return mode < 0 ? sky.get(type).getLightLevel(at) : mode;
+        }
+        private int skyMode(int y) {
             if (!hasSky) return 0;
             // Match D26 projection: native source plus its light halo wins over initialized extension zeros.
-            if (sky != null && (band == null || at.getY() >= band.minY() - 16 && at.getY() < band.maxYExclusive() + 16))
-                return sky.get(type).getLightLevel(at);
-            if (extension.terrain(at.getY())) return 0;
-            return sky != null ? sky.get(type).getLightLevel(at) : extension.below(at.getY()) ? 0 : 15;
+            if (sky != null && (band == null || y >= band.minY() - 16 && y < band.maxYExclusive() + 16)) return -1;
+            if (extension.terrain(y)) return 0;
+            return sky != null ? -1 : extension.below(y) ? 0 : 15;
+        }
+        /** Use completed native arrays/uniform projection whenever the entire section has the same source. */
+        public byte[] section(LightType type, ChunkSectionPos section) {
+            if (type == LightType.BLOCK)
+                return dev.kyoki.unbound.worldgen.GenerationLightSerialization.effectiveSection(block.get(type), type, section.toChunkPos(), section.getSectionY());
+            int mode = skyMode(section.getMinY());
+            boolean uniform = true;
+            for (int y = 1; y < 16; y++) if (skyMode(section.getMinY() + y) != mode) { uniform = false; break; }
+            if (uniform) {
+                if (mode < 0) return dev.kyoki.unbound.worldgen.GenerationLightSerialization.effectiveSection(
+                        sky.get(type), type, section.toChunkPos(), section.getSectionY());
+                var bytes = new byte[ChunkNibbleArray.BYTES_LENGTH];
+                if (mode != 0) java.util.Arrays.fill(bytes, (byte)(mode | mode << 4));
+                return bytes;
+            }
+            var bytes = new byte[ChunkNibbleArray.BYTES_LENGTH]; var at = new BlockPos.Mutable();
+            for (int y = 0; y < 16; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
+                int index = y * 256 + z * 16 + x;
+                bytes[index / 2] |= (byte)(light(type, at.set(section.getMinX() + x, section.getMinY() + y, section.getMinZ() + z)) << ((index & 1) * 4));
+            }
+            return bytes;
         }
         /** Only excluded blockers become immutable floors; native in-window edits can remove their own roofs. */
         public int[] externalFloors(ChunkPos pos, int nativeTopY) {

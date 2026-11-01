@@ -136,6 +136,105 @@ class CanonicalIoWorkerTest {
         }
     }
 
+    @Test void delayedSavedLightLeasePreservesNeighborMetadataButRejectsGeometryTargetWritesAndWrongFrames() throws Exception {
+        Path dimension = fresh("saved-light-lease"); var frame = FrameState.zero(SPACE);
+        var pos = new ChunkPos(2, -3); var neighbor = new ChunkPos(3, -3);
+        var release = new CountDownLatch(1);
+        try (var worker = new Worker(dimension.resolve("region"))) {
+            var io = (CanonicalIoAccess)(Object)worker;
+            var storage = ((RegionStorageAccess)(Object)worker.storage).unbound$storage();
+            var adjacent = CanonicalWindowStorageTest.terrain(neighbor, "minecraft:stone", 100);
+            worker.setResult(pos, CanonicalWindowStorageTest.terrain(pos, "minecraft:stone", 100)).get(10, TimeUnit.SECONDS);
+            worker.setResult(neighbor, adjacent).get(10, TimeUnit.SECONDS);
+            assertNull(lease(io, io.unbound$snapshotCaptured(frame, pos).get(10, TimeUnit.SECONDS), frame, pos),
+                    "a saved FULL flag without completed light authority cannot create a reuse lease");
+            var ready = completedSnapshot(io, storage, frame, pos);
+            assertTrue(ready.read().ready());
+            var lease = lease(io, ready, frame, pos);
+            assertNotNull(lease); assertTrue(lease.usable(frame, pos));
+            assertFalse(lease.usable(frame.movedPages(1), pos));
+            adjacent.putLong("LastUpdate", 200);
+            worker.setResult(neighbor, adjacent).get(10, TimeUnit.SECONDS);
+            assertTrue(lease.usable(frame, pos), "a neighboring metadata-only publication preserves the leased solve");
+            var stopped = stopLane(worker, release);
+            var changed = worker.setResult(neighbor, CanonicalWindowStorageTest.terrain(neighbor, "minecraft:glowstone", 200));
+            assertTrue(lease.usable(frame, pos), "the queued IO write has not changed durable geometry yet; live identity fencing is separate");
+            release.countDown(); CompletableFuture.allOf(stopped, changed).get(20, TimeUnit.SECONDS);
+            assertFalse(lease.usable(frame, pos), "an actual delayed geometry publication invalidates the lease before PRE can reuse it");
+            lease.close();
+            var target = lease(io, completedSnapshot(io, storage, frame, pos), frame, pos);
+            assertNotNull(target); assertTrue(target.usable(frame, pos));
+            var metadata = storage.inspect(frame, pos).nbt(); metadata.putLong("InhabitedTime", 88);
+            worker.setResult(pos, metadata).get(10, TimeUnit.SECONDS);
+            assertFalse(target.usable(frame, pos), "any recipient write fences its saved native arrays and mutable state");
+            target.close();
+            var failed = lease(io, completedSnapshot(io, storage, frame, pos), frame, pos);
+            assertNotNull(failed);
+            var invalid = CanonicalWindowStorageTest.terrain(neighbor, "minecraft:stone", 300); invalid.putInt("yPos", 10000);
+            assertThrows(java.util.concurrent.ExecutionException.class, () -> worker.setResult(neighbor, invalid).get(10, TimeUnit.SECONDS));
+            assertFalse(failed.usable(frame, pos), "an interrupted/failed semantic write cannot release a busy lease back into reuse");
+            failed.close(); worker.setResult(neighbor, adjacent).get(10, TimeUnit.SECONDS);
+            var wrongFrame = completedSnapshot(io, storage, frame, pos);
+            assertTrue(io.unbound$leaseSavedLight(wrongFrame, frame.movedPages(1), pos).get(10, TimeUnit.SECONDS).stale());
+            worker.completeAll(true).get(10, TimeUnit.SECONDS);
+            var ownerField = StorageIoWorker.class.getDeclaredField("unbound$captured"); ownerField.setAccessible(true);
+            var readersField = CanonicalIo.class.getDeclaredField("revisions"); readersField.setAccessible(true);
+            assertTrue(((java.util.Map<?, ?>)readersField.get(ownerField.get(worker))).isEmpty(), "completed, rejected and explicitly closed reads retain no IO reader membership");
+        } finally { release.countDown(); }
+    }
+
+    @Test void aWriteBetweenReadyInspectionAndLeaseRefreshesAdmissionInsteadOfReturningOldBlocksTicksOrRoofProof() throws Exception {
+        Path dimension = fresh("saved-light-read-race"); var frame = FrameState.zero(SPACE);
+        var pos = new ChunkPos(2, -3); var neighbor = new ChunkPos(3, -3); var release = new CountDownLatch(1);
+        try (var worker = new Worker(dimension.resolve("region"))) {
+            var io = (CanonicalIoAccess)(Object)worker;
+            var storage = ((RegionStorageAccess)(Object)worker.storage).unbound$storage();
+            worker.setResult(pos, CanonicalWindowStorageTest.terrain(pos, "minecraft:stone", 100)).get(10, TimeUnit.SECONDS);
+            var oldLeaseRead = completedSnapshot(io, storage, frame, pos);
+            var oldAdmissionRead = io.unbound$snapshotCaptured(frame, pos).get(10, TimeUnit.SECONDS);
+            var newer = io.unbound$snapshotCaptured(frame, pos).get(10, TimeUnit.SECONDS);
+            var latest = CanonicalWindowStorageTest.terrain(pos, "minecraft:diamond_block", 333);
+            latest.putLong(dev.kyoki.unbound.simulation.SimulationCatchUp.TIME_TAG, 333);
+            latest.putInt(dev.kyoki.unbound.simulation.SimulationCatchUp.SPEED_TAG, 3);
+            var tick = new NbtCompound(); tick.putString("i", "minecraft:diamond_block");
+            tick.putInt("x", pos.getStartX() + 3); tick.putInt("y", 32); tick.putInt("z", pos.getStartZ() + 4);
+            tick.putInt("t", 7); tick.putInt("p", 0); tick.putLong(CanonicalTickMetadata.DEADLINE, 999); tick.putLong(CanonicalTickMetadata.ORDER, 4);
+            latest.getList("block_ticks", NbtElement.COMPOUND_TYPE).add(tick);
+            CanonicalWindowStorageTest.completeLayoutAuthority(storage, frame, pos, latest);
+            var stopped = stopLane(worker, release);
+            var written = io.unbound$publishCaptured(newer, frame, pos, latest);
+            var rejected = io.unbound$leaseSavedLight(oldLeaseRead, frame, pos);
+            release.countDown(); stopped.get(10, TimeUnit.SECONDS); assertTrue(written.get(20, TimeUnit.SECONDS));
+            assertTrue(rejected.get(10, TimeUnit.SECONDS).stale(), "a changed recipient is a stale read, not an optional light-reuse miss");
+            var admitted = CanonicalChunkAdmission.load(null, storage, frame, pos, io,
+                    CompletableFuture.completedFuture(oldAdmissionRead)).get(20, TimeUnit.SECONDS).orElseThrow();
+            assertEquals("minecraft:diamond_block", firstBlock(admitted.nbt()));
+            assertEquals(tick, admitted.nbt().getList("block_ticks", NbtElement.COMPOUND_TYPE).getCompound(0));
+            assertEquals(333, admitted.nbt().getList(dev.kyoki.unbound.simulation.CanonicalPageSimulation.PAGES_TAG, NbtElement.COMPOUND_TYPE).getCompound(0).getLong("time"));
+            assertNotNull(admitted.savedLight()); admitted.savedLight().close();
+            var oldInputs = io.unbound$snapshotCaptured(frame, pos).get(10, TimeUnit.SECONDS);
+            assertTrue(oldInputs.read().ready());
+            worker.setResult(neighbor, CanonicalWindowStorageTest.terrain(neighbor, "minecraft:glowstone", 444)).get(10, TimeUnit.SECONDS);
+            assertTrue(io.unbound$leaseSavedLight(oldInputs, frame, pos).get(10, TimeUnit.SECONDS).stale(),
+                    "changed source witnesses require fresh inspection/preparation of excluded floors and guards");
+            var refreshed = io.unbound$inspectCaptured(frame, pos).get(10, TimeUnit.SECONDS);
+            assertTrue(refreshed.needsLighting()); assertFalse(refreshed.ready());
+            assertEquals("minecraft:diamond_block", firstBlock(refreshed.nbt()));
+            worker.completeAll(true).get(10, TimeUnit.SECONDS);
+        } finally { release.countDown(); }
+    }
+
+    private static CanonicalIo.Snapshot completedSnapshot(CanonicalIoAccess io, UnboundStorage storage, FrameState frame, ChunkPos pos) throws Exception {
+        var snapshot = io.unbound$snapshotCaptured(frame, pos).get(10, TimeUnit.SECONDS);
+        CanonicalWindowStorageTest.completeLayoutAuthority(storage, frame, pos, snapshot.read().nbt());
+        assertTrue(io.unbound$publishCaptured(snapshot, frame, pos, snapshot.read().nbt()).get(10, TimeUnit.SECONDS));
+        return io.unbound$snapshotCaptured(frame, pos).get(10, TimeUnit.SECONDS);
+    }
+    private static CanonicalSavedLight.Lease lease(CanonicalIoAccess io, CanonicalIo.Snapshot snapshot, FrameState frame, ChunkPos pos) throws Exception {
+        var read = io.unbound$leaseSavedLight(snapshot, frame, pos).get(10, TimeUnit.SECONDS);
+        assertFalse(read.stale()); return read.lease();
+    }
+
     private Path fresh(String name) throws Exception {
         Path dimension = directory.resolve(name + "/dimensions/unbound/overworld");
         UnboundStorage.enableCanonicalSections(dimension, -256, 512); return dimension;

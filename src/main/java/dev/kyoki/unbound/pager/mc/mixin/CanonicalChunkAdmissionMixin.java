@@ -5,6 +5,7 @@ import dev.kyoki.unbound.frame.RebaseEngine;
 import dev.kyoki.unbound.pager.mc.CanonicalChunkAdmission;
 import dev.kyoki.unbound.pager.mc.RegionStorageAccess;
 import dev.kyoki.unbound.pager.mc.CanonicalIoAccess;
+import dev.kyoki.unbound.pager.mc.CanonicalSavedLight;
 import java.util.concurrent.CompletableFuture;
 import net.minecraft.server.world.ChunkHolder;
 import net.minecraft.server.world.ServerWorld;
@@ -40,12 +41,19 @@ public abstract class CanonicalChunkAdmissionMixin {
         var captured = live.state();
         var io = (CanonicalIoAccess)(Object)worker;
         var inspected = io.unbound$snapshotCaptured(captured, pos);
-        cir.setReturnValue(CanonicalChunkAdmission.load(world, storage, captured, pos, io, inspected).thenApplyAsync(nbt -> {
-            if (!live.state().equals(captured)) throw new IllegalStateException("Destination frame changed before canonical chunk admission");
-            if (nbt.isEmpty()) return Either.left(getProtoChunk(pos));
-            Chunk chunk = ChunkSerializer.deserialize(world, pointOfInterestStorage, pos, nbt.orElseThrow());
-            mark(pos, chunk.getStatus().getChunkType());
-            return Either.left(chunk);
+        cir.setReturnValue(CanonicalChunkAdmission.load(world, storage, captured, pos, io, inspected).thenApplyAsync(result -> {
+            try {
+                if (!live.state().equals(captured)) throw new IllegalStateException("Destination frame changed before canonical chunk admission");
+                if (result.isEmpty()) return Either.left(getProtoChunk(pos));
+                var loaded = result.orElseThrow();
+                Chunk chunk = ChunkSerializer.deserialize(world, pointOfInterestStorage, pos, loaded.nbt());
+                CanonicalSavedLight.attach(world, chunk, loaded.savedLight());
+                mark(pos, chunk.getStatus().getChunkType());
+                return Either.left(chunk);
+            } catch (RuntimeException | Error failure) {
+                result.ifPresent(loaded -> { if (loaded.savedLight() != null) loaded.savedLight().close(); });
+                throw failure;
+            }
         }, mainThreadExecutor));
     }
 }

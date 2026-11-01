@@ -10,6 +10,7 @@ public interface CanonicalIoAccess {
     CompletableFuture<CanonicalIo.Snapshot> unbound$snapshotCaptured(FrameState frame, ChunkPos pos);
     CompletableFuture<Boolean> unbound$publishCaptured(CanonicalIo.Snapshot snapshot, FrameState frame, ChunkPos pos, net.minecraft.nbt.NbtCompound completed);
     CompletableFuture<Void> unbound$releaseSnapshot(CanonicalIo.Snapshot snapshot);
+    CompletableFuture<CanonicalIo.SavedLightRead> unbound$leaseSavedLight(CanonicalIo.Snapshot snapshot, FrameState frame, ChunkPos pos);
     CompletableFuture<net.minecraft.nbt.NbtCompound> unbound$captureSkyWitnesses(FrameState frame, ChunkPos pos);
     CompletableFuture<Boolean> unbound$validateSkyWitnesses(FrameState frame, ChunkPos pos, net.minecraft.nbt.NbtCompound witnesses);
 }

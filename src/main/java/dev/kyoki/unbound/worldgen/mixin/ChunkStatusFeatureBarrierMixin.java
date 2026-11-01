@@ -71,7 +71,7 @@ public abstract class ChunkStatusFeatureBarrierMixin {
             GenerationContext context, CanonicalLighting.Snapshot supplied) {
         dev.kyoki.unbound.pager.mc.CanonicalSkyLight.enqueue(lighting, chunk, context.frame());
         if (GenerationLightRestore.loading()) {
-            if (excludeBlocks) GenerationLightRestore.reconcileEdges(lighting, chunk);
+            if (excludeBlocks) return dev.kyoki.unbound.pager.mc.CanonicalSavedLight.restore(lighting, chunk, context.frame(), () -> lighting.light(chunk, true));
             return lighting.light(chunk, excludeBlocks);
         }
         if (CanonicalLighting.extensionOnly(context, chunk)) {

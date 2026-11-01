@@ -84,6 +84,10 @@ public abstract class CanonicalIoWorkerMixin implements CanonicalIoAccess {
     @Override public CompletableFuture<Void> unbound$releaseSnapshot(CanonicalIo.Snapshot snapshot) {
         return unbound$run(() -> { unbound$captured.release(snapshot); return null; });
     }
+    @Override public CompletableFuture<CanonicalIo.SavedLightRead> unbound$leaseSavedLight(CanonicalIo.Snapshot snapshot, FrameState frame, ChunkPos pos) {
+        return unbound$run(() -> unbound$captured.savedLight(snapshot, frame, pos,
+                lease -> unbound$run(() -> { unbound$captured.release(lease); return null; })));
+    }
     @Override public CompletableFuture<NbtCompound> unbound$captureSkyWitnesses(FrameState frame, ChunkPos pos) {
         if (unbound$captured == null) return CompletableFuture.failedFuture(new IllegalStateException("This IO owner is not canonical"));
         unbound$captured.fence();

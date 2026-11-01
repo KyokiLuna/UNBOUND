@@ -51,14 +51,17 @@ public final class CanonicalSkyLight {
         void unbound$skyLight(Proof proof);
         Object unbound$geometryToken();
         void unbound$geometryToken(Object token);
+        CanonicalSavedLight.Lease unbound$savedLight();
+        void unbound$savedLight(CanonicalSavedLight.Lease lease);
     }
     public interface GuardTracked {
         Guards unbound$skyGuards();
         ServerWorld unbound$skyWorld();
     }
-    /** Accessed only by the existing native PRE_UPDATE lane. */
+    /** Guard sections belong to PRE_UPDATE; saved-light lease registration/retirement spans native lifecycle lanes. */
     public static final class Guards {
         private final Map<Long, Integer> sections = new HashMap<>();
+        final Map<Long, CanonicalSavedLight.Lease> savedLights = new java.util.concurrent.ConcurrentHashMap<>();
     }
 
     public static final class Proof {
@@ -131,7 +134,10 @@ public final class CanonicalSkyLight {
     private static LogicalSectionKey owner(FrameState frame, ChunkPos position, int bottom) {
         return LogicalSectionKey.inFrame(frame.origin(), frame.verticalOrigin(), position.x, bottom, position.z);
     }
-    public static void attach(Chunk chunk, Proof proof) { ((Tracked)unwrap(chunk)).unbound$skyLight(proof); }
+    public static void attach(Chunk chunk, Proof proof) {
+        var tracked = (Tracked)unwrap(chunk); tracked.unbound$skyLight(proof);
+        if (proof == null && tracked.unbound$savedLight() != null) tracked.unbound$savedLight().invalidate();
+    }
     public static Proof attached(Chunk chunk) { return ((Tracked)unwrap(chunk)).unbound$skyLight(); }
     public static void transfer(Chunk from, Chunk to) { attach(to, attached(from)); }
     private static Chunk unwrap(Chunk chunk) { return chunk instanceof WrapperProtoChunk wrapper ? wrapper.getWrappedChunk() : chunk; }
@@ -317,7 +323,10 @@ public final class CanonicalSkyLight {
     }
 
     public static void unloaded(LightingProvider lighting, ChunkPos position) {
-        if (!(lighting instanceof GuardTracked tracked) || !(lighting.get(LightType.SKY) instanceof ChunkLightProvider<?, ?> sky)) return;
+        if (!(lighting instanceof GuardTracked tracked)) return;
+        var lease = tracked.unbound$skyGuards().savedLights.remove(position.toLong());
+        if (lease != null) lease.close();
+        if (!(lighting.get(LightType.SKY) instanceof ChunkLightProvider<?, ?> sky)) return;
         Integer guard = tracked.unbound$skyGuards().sections.remove(position.toLong());
         if (guard != null) retire(sky, position, guard);
     }

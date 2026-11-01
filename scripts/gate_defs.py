@@ -78,7 +78,7 @@ PHASES = {
     5: [
         ("P5.1", "Scalable exact /unbound tp", f"{C} gametest-passed bigTeleportExact logicalTravelRecoveryAtomic nearbyTravelSavesOnlyPlayerSnapshot"),
         ("P5.2", "Logical HUD packet exact", f"{C} junit-passed LogicalHudPacketTest"),
-        ("P5.3", "Spawn/respawn/lodestone/map anchors at 10^12", f"{C} gametest-passed logicalAnchorsWrite logicalAnchorsFarAway legacyPlayerReturnedVehicleUsesCurrentFrame poiRemoteFramePurgeClearsDerivedCaches"),
+        ("P5.3", "Spawn/respawn/lodestone/map anchors at 10^12", f"{C} gametest-passed logicalAnchorsWrite logicalAnchorsFarAway logicalRecoveryCompassAfterRemoteDeathAndRespawn legacyPlayerReturnedVehicleUsesCurrentFrame poiRemoteFramePurgeClearsDerivedCaches"),
         ("P5.4", "Portal scaling exact and native travel", f"{C} junit-passed PortalScalingTest && {C} gametest-passed logicalPortalIgnition logicalPortalTravel logicalEndFightLifecycle logicalEndGateways entityTransitWrite entityTransitVerify"),
         ("P5.5", "Void policy", f"{C} gametest-passed voidPolicy"),
         ("P5.6", "All three dimensions meet earlier baselines", f"{C} gametest-passed presetDefaultsDecode genSymbolicMagnitudeFull genEntityLogicalDimension genTemplateEntityFrameIndependent genDeepOverworldFull genUpperNetherFull genAmplifiedUpperFull genEndVerticalVoidFull endBreakableFountainLifecycle activeFixtureLeaseDoesNotExpire idleDimensionUnloadsRetire allDimensionsBaseline"),

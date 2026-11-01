@@ -8,11 +8,14 @@ import dev.kyoki.unbound.spatial.LogicalDirection;
 import net.minecraft.block.Blocks;
 import net.minecraft.entity.Entity;
 import net.minecraft.item.ItemStack;
+import net.minecraft.item.Items;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtElement;
 import net.minecraft.nbt.NbtHelper;
 import net.minecraft.server.world.ServerWorld;
+import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.GlobalPos;
 import net.minecraft.world.World;
 
 /** Exact compass targets survive frame changes; unloaded or remote lodestones are never declared missing. */
@@ -59,6 +62,37 @@ public final class LogicalCompasses {
             }
         } catch (IllegalArgumentException remote) { /* Retain exact identity until its chunk is addressable and loaded. */ }
         return true;
+    }
+
+    /** Recovery compasses belong to the viewing player, not to the item's last physical GlobalPos. */
+    public static void tickRecovery(ItemStack stack, World world, Entity entity) {
+        if (!stack.isOf(Items.RECOVERY_COMPASS) || !(world instanceof ServerWorld server)) return;
+        GameplayPosition target = entity instanceof ServerPlayerEntity player ? GameplayAnchors.lastDeath(player) : null;
+        if (!RebaseEngine.isUnbound(world.getRegistryKey()) || target == null) {
+            if (stack.hasNbt()) clearDirection(stack.getNbt());
+            return;
+        }
+        direction(server, entity, target, stack.getOrCreateNbt());
+    }
+
+    /** The exact target stays server-side; native client interpolation sees only a bounded direction. */
+    public static GlobalPos directionalTarget(World world, ItemStack stack, Entity entity) {
+        if (!hasDirection(stack)) return null;
+        NbtCompound nbt = stack.getNbt();
+        if (!nbt.getString(DIRECTION_SPACE).equals(world.getRegistryKey().getValue().toString())
+                || !nbt.contains(DIRECTION_X, NbtElement.DOUBLE_TYPE) || !nbt.contains(DIRECTION_Z, NbtElement.DOUBLE_TYPE)) return null;
+        double dx = nbt.getDouble(DIRECTION_X), dz = nbt.getDouble(DIRECTION_Z);
+        if (!Double.isFinite(dx) || !Double.isFinite(dz) || Math.abs(dx) > 1 || Math.abs(dz) > 1) return null;
+        return GlobalPos.create(world.getRegistryKey(), BlockPos.ofFloored(entity.getX() + dx * 4096,
+                entity.getY(), entity.getZ() + dz * 4096));
+    }
+
+    public static boolean hasDirection(ItemStack stack) {
+        return stack.hasNbt() && stack.getNbt().contains(DIRECTION_SPACE, NbtElement.STRING_TYPE);
+    }
+
+    private static void clearDirection(NbtCompound nbt) {
+        nbt.remove(DIRECTION_SPACE); nbt.remove(DIRECTION_X); nbt.remove(DIRECTION_Z);
     }
 
     private static void putIfChanged(NbtCompound nbt, String key, byte[] bytes) {

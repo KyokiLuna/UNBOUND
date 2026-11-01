@@ -3,6 +3,7 @@ package dev.kyoki.unbound.gameplay.mixin;
 import dev.kyoki.unbound.gameplay.GameplayAnchors;
 import dev.kyoki.unbound.gameplay.PortalTravel;
 import net.minecraft.entity.Entity;
+import net.minecraft.entity.damage.DamageSource;
 import net.minecraft.server.world.ServerWorld;
 import dev.kyoki.unbound.frame.PlayerFrames;
 import net.minecraft.nbt.NbtCompound;
@@ -22,6 +23,10 @@ public abstract class ServerPlayerGameplayMixin {
     @Inject(method = "moveToWorld", at = @At("HEAD"), cancellable = true)
     private void unbound$logicalPortal(ServerWorld destination, CallbackInfoReturnable<Entity> ci) {
         if (PortalTravel.intercept((ServerPlayerEntity)(Object)this, destination)) ci.setReturnValue((Entity)(Object)this);
+    }
+    @Inject(method = "onDeath", at = @At("TAIL"))
+    private void unbound$logicalDeath(DamageSource source, CallbackInfo ci) {
+        GameplayAnchors.deathRecorded((ServerPlayerEntity)(Object)this);
     }
     @Inject(method = "setSpawnPoint", at = @At("TAIL"))
     private void unbound$logicalHome(RegistryKey<World> dimension, BlockPos pos, float angle, boolean forced, boolean message, CallbackInfo ci) {

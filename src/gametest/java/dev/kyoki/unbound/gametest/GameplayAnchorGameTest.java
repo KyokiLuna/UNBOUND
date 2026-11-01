@@ -9,6 +9,8 @@ import dev.kyoki.unbound.gameplay.LogicalMap;
 import dev.kyoki.unbound.gameplay.TeleportService;
 import dev.kyoki.unbound.spatial.GameplayPosition;
 import dev.kyoki.unbound.spatial.FrameConstants;
+import dev.kyoki.unbound.spatial.ExactInteger;
+import dev.kyoki.unbound.spatial.LogicalDirection;
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -180,6 +182,110 @@ public class GameplayAnchorGameTest implements FabricGameTest {
             disconnect(world.getServer(), p[0]);
         }));
         run(c, steps);
+    }
+
+    @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, tickLimit = 2_000_000)
+    public void logicalRecoveryCompassAfterRemoteDeathAndRespawn(TestContext c) {
+        if (skip(c, "logicalRecoveryCompassAfterRemoteDeathAndRespawn", "single", "verify")) return;
+        ServerWorld world = flat(c);
+        ServerPlayerEntity[] p = new ServerPlayerEntity[1];
+        GameplayPosition[] death = new GameplayPosition[1];
+        GameplayPosition[] home = new GameplayPosition[1];
+        ItemStack compass = new ItemStack(Items.RECOVERY_COMPASS);
+        CompletableFuture<TeleportService.Result>[] travel = new CompletableFuture[1];
+        CompletableFuture<ServerPlayerEntity>[] respawn = new CompletableFuture[1];
+        int[] distances = new int[2];
+        boolean[] configured = {false};
+        Runnable restore = () -> {
+            if (!configured[0]) return;
+            var manager = world.getServer().getPlayerManager();
+            manager.setViewDistance(distances[0]); manager.setSimulationDistance(distances[1]);
+            configured[0] = false;
+        };
+        List<Step> steps = new ArrayList<>();
+        steps.add(once(() -> {
+            var manager = world.getServer().getPlayerManager();
+            distances[0] = manager.getViewDistance(); distances[1] = manager.getSimulationDistance();
+            configured[0] = true; manager.setViewDistance(2); manager.setSimulationDistance(5);
+            try { forgetPlayer(world.getServer(), "recovery-compass"); }
+            catch (java.io.IOException error) { throw new RuntimeException(error); }
+            p[0] = player(world.getServer(), world, "recovery-compass", 4, 80, 4);
+            p[0].changeGameMode(GameMode.SURVIVAL); p[0].setNoGravity(true);
+            BlockPos base = p[0].getBlockPos();
+            world.setBlockState(base.down(), Blocks.STONE.getDefaultState());
+            world.setBlockState(base, Blocks.AIR.getDefaultState());
+            world.setBlockState(base.up(), Blocks.AIR.getDefaultState());
+            p[0].setSpawnPoint(world.getRegistryKey(), base, 0, true, false);
+            home[0] = GameplayAnchors.home(p[0]).position();
+            ExactInteger huge = ExactInteger.parse("2^(10^100)");
+            death[0] = GameplayPosition.blocks(state(world).space(), home[0].x().absoluteBlock().add(huge).add(ExactInteger.of(37)),
+                    home[0].y().absoluteBlock(), home[0].z().absoluteBlock().subtract(huge).subtract(ExactInteger.of(19)));
+            travel[0] = TeleportService.teleport(p[0], death[0]);
+        }));
+        steps.add(nativeWait(world, "recovery-death-frame", () -> travel[0].isDone()));
+        steps.add(once(() -> {
+            c.assertTrue(travel[0].join().ok() && TeleportService.position(p[0]).equals(death[0]), "real symbolic death frame is selected");
+            c.assertTrue(p[0].damage(world.getDamageSources().genericKill(), 1000), "native lethal damage is accepted");
+            c.assertTrue(!p[0].isAlive() && p[0].getLastDeathPos().isPresent()
+                    && p[0].getLastDeathPos().get().getDimension().equals(world.getRegistryKey())
+                    && p[0].getLastDeathPos().get().getPos().equals(p[0].getBlockPos()), "actual native onDeath records its physical GlobalPos");
+            ServerPlayerEntity deferred = world.getServer().getPlayerManager().respawnPlayer(p[0], false);
+            c.assertTrue(deferred == p[0], "native respawn defers until the remote logical home is ready");
+            respawn[0] = GameplayAnchors.respawn(p[0], false);
+        }));
+        steps.add(nativeWait(world, "recovery-home-frame", () -> respawn[0].isDone()));
+        steps.add(once(() -> {
+            p[0] = respawn[0].join(); p[0].setNoGravity(true);
+            c.assertTrue(p[0].isAlive() && p[0].getWorld() == world && GameplayAnchors.home(p[0]).position().equals(home[0]),
+                    "native replacement returns alive to the original logical home");
+            Items.RECOVERY_COMPASS.inventoryTick(compass, world, p[0], 0, true);
+            assertRecoveryDirection(c, p[0], compass, death[0]);
+            NbtCompound saved = p[0].writeNbt(new NbtCompound());
+            c.assertTrue(saved.getCompound(GameplayAnchors.KEY).contains("last_death")
+                    && GameplayAnchors.decode(world.getServer(), saved.getCompound(GameplayAnchors.KEY).getByteArray("last_death")).equals(death[0]),
+                    "player data stores the exact symbolic death anchor independently of native packed GlobalPos");
+            world.getServer().getPlayerManager().saveAllPlayerData();
+            try {
+                var file = world.getServer().getSavePath(net.minecraft.util.WorldSavePath.PLAYERDATA).resolve(p[0].getUuidAsString() + ".dat");
+                var disk = net.minecraft.nbt.NbtIo.readCompressed(file.toFile());
+                c.assertTrue(GameplayAnchors.decode(world.getServer(), disk.getCompound(GameplayAnchors.KEY).getByteArray("last_death")).equals(death[0]),
+                        "native player-file publication retains exact last-death pages");
+                var readback = new ServerPlayerEntity(world.getServer(), world, p[0].getGameProfile());
+                readback.readNbt(disk.copy());
+                var restored = readback.writeNbt(new NbtCompound());
+                c.assertTrue(GameplayAnchors.decode(world.getServer(), restored.getCompound(GameplayAnchors.KEY).getByteArray("last_death")).equals(death[0]),
+                        "actual native readNbt restores the exact death anchor");
+            } catch (java.io.IOException error) { throw new RuntimeException(error); }
+            travel[0] = TeleportService.teleport(p[0], death[0]);
+        }));
+        steps.add(nativeWait(world, "recovery-return-frame", () -> travel[0].isDone()));
+        steps.add(once(() -> {
+            c.assertTrue(travel[0].join().ok() && TeleportService.position(p[0]).equals(death[0]), "ordinary travel returns to the exact death location");
+            Items.RECOVERY_COMPASS.inventoryTick(compass, world, p[0], 0, true);
+            assertRecoveryDirection(c, p[0], compass, death[0]);
+            ServerWorld nativeWorld = c.getWorld();
+            p[0].teleport(nativeWorld, 4, 80, 4, 0, 0);
+            Items.RECOVERY_COMPASS.inventoryTick(compass, nativeWorld, p[0], 0, true);
+            c.assertTrue(!compass.getOrCreateNbt().contains(LogicalCompasses.DIRECTION_SPACE), "native-world use retains the original dimension-mismatch recovery behavior");
+            p[0].timeUntilRegen = 0;
+            c.assertTrue(p[0].damage(nativeWorld.getDamageSources().genericKill(), 1000), "native-world lethal damage remains native");
+            c.assertTrue(!p[0].isAlive() && p[0].getLastDeathPos().orElseThrow().getDimension().equals(nativeWorld.getRegistryKey()), "native death retains its own native GlobalPos");
+            c.assertTrue(!p[0].writeNbt(new NbtCompound()).getCompound(GameplayAnchors.KEY).contains("last_death"), "native death clears an older logical death anchor");
+            disconnect(world.getServer(), p[0]); restore.run();
+        }));
+        run(c, steps.stream().<Step>map(step -> () -> {
+            try { return step.run(); }
+            catch (Exception | Error failure) { restore.run(); throw failure; }
+        }).toList());
+    }
+
+    private static void assertRecoveryDirection(TestContext c, ServerPlayerEntity player, ItemStack compass, GameplayPosition death) {
+        NbtCompound nbt = compass.getOrCreateNbt();
+        c.assertTrue(nbt.contains(LogicalCompasses.DIRECTION_SPACE), "recovery compass must not point at a reused physical last-death slot after remote respawn");
+        c.assertTrue(nbt.getString(LogicalCompasses.DIRECTION_SPACE).equals(death.space().value()), "recovery target retains its actual logical dimension");
+        var expected = LogicalDirection.toBlockCenter(TeleportService.position(player), death);
+        c.assertTrue(Double.doubleToRawLongBits(nbt.getDouble(LogicalCompasses.DIRECTION_X)) == Double.doubleToRawLongBits(expected.x())
+                && Double.doubleToRawLongBits(nbt.getDouble(LogicalCompasses.DIRECTION_Z)) == Double.doubleToRawLongBits(expected.z()), "native client angle input follows the exact death anchor, both remote and nearby");
     }
 
     private static GameplayPosition far(ServerWorld world) { return GameplayPosition.blocks(state(world).space(), FAR.add(BigInteger.valueOf(37)), BigInteger.valueOf(64), FAR.negate().subtract(BigInteger.valueOf(19))); }

@@ -32,7 +32,7 @@ Phase 3 human acceptance remains recorded in `acceptance/phase3.md` (Kyoki, 2026
 |---|---|
 | P5.1 | Actual command/player passes signed logical travel through 10^100; injected post-commit travel recovery passes |
 | P5.2 | Exact PacketByteBuf round trips pass; real HUD consumer and hold-U client entrypoint implemented |
-| P5.3 | Both JVM lifetimes pass: exact login, native bed respawn, home/spawn, held lodestone compass and map persistence; native player membership checked throughout parking |
+| P5.3 | Prior two-JVM anchors remain; newly audited recovery-compass omission repaired: actual death, symbolic remote respawn/return and player-file save/read pass in recovery-compass-native-green (2actual cases); native controls retained |
 | P5.4 | Actual survival flint-and-steel/fire-charge matrix passes: both axes, unsupported/invalid frames, far XZ/deep Y and native/End controls; normally lit outbound/return travel passes |
 | P5.5 | Native void controls, real 15-second recall and mid-fall unstick pass; native gateway and two-JVM passenger transit pass, including two rollback boundaries |
 | P5.6 | Full Nether/End 1,000-pair and occupied 32x32 baselines, two-JVM persistence, native template geometry, all six preset defaults, full-height D2 terrain/bedrock/End-void cases, and exact symbolic FULL chunk/entity comparison at 2^(10^100) pass |

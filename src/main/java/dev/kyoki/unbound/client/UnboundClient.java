@@ -25,10 +25,7 @@ import net.minecraft.client.item.CompassAnglePredicateProvider;
 import net.minecraft.client.item.ModelPredicateProviderRegistry;
 import net.minecraft.item.CompassItem;
 import net.minecraft.item.Items;
-import net.minecraft.nbt.NbtElement;
 import net.minecraft.util.Identifier;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.GlobalPos;
 import net.minecraft.client.util.InputUtil;
 import org.lwjgl.glfw.GLFW;
 
@@ -77,16 +74,13 @@ public final class UnboundClient implements ClientModInitializer {
         ClientTickEvents.END_CLIENT_TICK.register(UnboundClient::tick);
         HudRenderCallback.EVENT.register(UnboundClient::render);
         ModelPredicateProviderRegistry.register(Items.COMPASS, new Identifier("angle"), new CompassAnglePredicateProvider((world, stack, entity) -> {
-            if (stack.hasNbt() && stack.getNbt().contains(LogicalCompasses.DIRECTION_SPACE,NbtElement.STRING_TYPE)) {
-                if(!stack.getNbt().getString(LogicalCompasses.DIRECTION_SPACE).equals(world.getRegistryKey().getValue().toString())
-                        ||!stack.getNbt().contains(LogicalCompasses.DIRECTION_X,NbtElement.DOUBLE_TYPE)||!stack.getNbt().contains(LogicalCompasses.DIRECTION_Z,NbtElement.DOUBLE_TYPE))return null;
-                double dx=stack.getNbt().getDouble(LogicalCompasses.DIRECTION_X),dz=stack.getNbt().getDouble(LogicalCompasses.DIRECTION_Z);
-                if(!Double.isFinite(dx)||!Double.isFinite(dz)||Math.abs(dx)>1||Math.abs(dz)>1)return null;
-                // Native compass interpolation consumes this bounded directional surrogate, never a logical radius.
-                return GlobalPos.create(world.getRegistryKey(), BlockPos.ofFloored(entity.getX()+dx*4096,
-                        entity.getY(),entity.getZ()+dz*4096));
-            }
+            if (LogicalCompasses.hasDirection(stack)) return LogicalCompasses.directionalTarget(world, stack, entity);
             return CompassItem.hasLodestone(stack) ? CompassItem.createLodestonePos(stack.getOrCreateNbt()) : CompassItem.createSpawnPos(world);
+        }));
+        ModelPredicateProviderRegistry.register(Items.RECOVERY_COMPASS, new Identifier("angle"), new CompassAnglePredicateProvider((world, stack, entity) -> {
+            if (!(entity instanceof net.minecraft.entity.player.PlayerEntity player)) return null;
+            if (LogicalCompasses.hasDirection(stack)) return LogicalCompasses.directionalTarget(world, stack, entity);
+            return player.getLastDeathPos().orElse(null);
         }));
     }
 

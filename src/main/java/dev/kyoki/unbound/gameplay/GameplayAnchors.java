@@ -43,6 +43,7 @@ public final class GameplayAnchors {
     public record Anchor(GameplayPosition position, float angle, boolean forced) { }
     private static final class Data {
         GameplayPosition login;
+        GameplayPosition lastDeath;
         Anchor home;
         LogicalTravel.State travel = new LogicalTravel.State(null, null);
     }
@@ -71,6 +72,20 @@ public final class GameplayAnchors {
         data.home = pos != null && world != null && RebaseEngine.isUnbound(dimension) ? new Anchor(position(world, pos), angle, forced) : null;
     }
 
+    /** Native onDeath is the authority; read/copy of its physical GlobalPos must not recapture it in another frame. */
+    public static void deathRecorded(ServerPlayerEntity player) {
+        Data data = PLAYERS.computeIfAbsent(player.getUuid(), ignored -> new Data());
+        ServerWorld world = player.getServerWorld();
+        data.lastDeath = RebaseEngine.isUnbound(world.getRegistryKey())
+                && RebaseEngine.of(world.getServer()).frameOf(world) != null
+                ? position(world, player.getBlockPos()) : null;
+    }
+
+    static GameplayPosition lastDeath(ServerPlayerEntity player) {
+        Data data = PLAYERS.get(player.getUuid());
+        return data == null ? null : data.lastDeath;
+    }
+
     public static Anchor home(ServerPlayerEntity player) {
         Data data = PLAYERS.get(player.getUuid());
         return data == null ? null : data.home;
@@ -90,6 +105,7 @@ public final class GameplayAnchors {
         if (RebaseEngine.isUnbound(player.getWorld().getRegistryKey())) data.login = TeleportService.position(player);
         else if (!player.getWorld().getRegistryKey().equals(RebaseEngine.LIMBO)) data.login = null;
         if (data.login != null) stored.putByteArray("position", encode(player.getServer(),data.login));
+        if (data.lastDeath != null) stored.putByteArray("last_death", encode(player.getServer(),data.lastDeath));
         if (data.home != null) {
             stored.putByteArray("home", encode(player.getServer(),data.home.position()));
             stored.putFloat("angle", data.home.angle());
@@ -105,6 +121,7 @@ public final class GameplayAnchors {
         NbtCompound stored = nbt.getCompound(KEY);
         if (stored.getInt("format") != 1) throw new IllegalArgumentException("Unknown UNBOUND gameplay save format");
         Data data = new Data();
+        if (stored.contains("last_death", NbtElement.BYTE_ARRAY_TYPE)) data.lastDeath = decode(player.getServer(), stored.getByteArray("last_death"));
         if (stored.contains("position", NbtElement.BYTE_ARRAY_TYPE)) data.login = decode(player.getServer(),stored.getByteArray("position"));
         if (stored.contains("home", NbtElement.BYTE_ARRAY_TYPE)) data.home = new Anchor(decode(player.getServer(),stored.getByteArray("home")), stored.getFloat("angle"), stored.getBoolean("forced"));
         data.travel = new LogicalTravel.State(stored.contains("nether_entry", NbtElement.BYTE_ARRAY_TYPE)

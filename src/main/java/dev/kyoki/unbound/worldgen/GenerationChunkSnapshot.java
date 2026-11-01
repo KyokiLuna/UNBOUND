@@ -163,7 +163,7 @@ public final class GenerationChunkSnapshot {
     /**
      * Confined to the native lighting pass, which reads section blocks and writes only
      * its shell's ChunkSkyLight cache (Chunk:449-450, ChunkSkyLight:38-77).
-     * Mutable feature and population recipients must always use instantiate().
+     * Mutable feature and population recipients use their own instantiate()/featureView() shells.
      */
     ProtoChunk lightingView() { return instantiate(false, false); }
 

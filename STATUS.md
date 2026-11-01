@@ -23,17 +23,16 @@ Stop after Phase 6 machine checks with a fresh rendered paused client; leave its
 
 - **P5.8 FAIL/INCOMPLETE:** actual vanilla latency/throughput parity, all four profiles,
   cold/contiguous/reload/request-to-visible, 200 alternating samples at 8/5 and 12/12.
-- Latest matched diagnostic: `build/gates/phase5/visible-focused-yg1df2lj/` atb649e9a.
-  Five paired visible requests complete; clients retired; source/user drift empty. Endpoints313
-  columns/two GPU-complete frames. Cold logical58.771636105s/native22.252273686s; adjacent
-  medians2.160657134s/0.936437848s. Three measured samples are diagnostic only; parity FAIL.
-- **Diagnosed duplicate BIOMES:** cold3263 native evaluations/846 addresses/max10; adjacent
- 124/114,82/77,77/75,61/61 calls/addresses. Existing64-entry cache evicts completed BIOMES
-  before later readers. Compact disposable BIOMES spill now prevents replay; byte budgets unchanged.
-- `phase6/biomes-eviction-native-red/`:2 actual/1 expected replay failure; green:2 actual PASS,
-  zero repeated BIOMES/one NOISE after real eviction, source/runtime drift empty. Related17 units
-  and all source sets/JAR pass in `biomes-spill-related/`. `biomes-spill-full-native/`:4 actual
-  PASS, translated FULL/entities, straddling structures and symbolic FULL; drift empty. Timing next.
+- Latest matched diagnostic: `build/gates/phase5/visible-focused-vn_i9o42/` at056c228.
+  Five paired requests complete; clients retired; source/user drift empty;313columns/two GPU frames.
+  Cold logical55.963783404s/native22.924460450s; adjacent medians1.938686791/0.949121857s.
+  Three measured samples are diagnostic only; actual vanilla parity remains FAIL/INCOMPLETE.
+- BIOMES spill fixed replay: cold845 evaluations/845addresses/max1; all adjacent requests unique.
+  `phase6/biomes-eviction-native-{red,green}/`: reproduced9replays, then zero/one necessary NOISE.
+  Related17units/all source sets/JAR pass; `biomes-spill-full-native/`:4actual PASS, translated
+  FULL/entities, straddling structures and symbolic FULL; source/runtime drift empty throughout.
+- FEATURES counter now proves cold857executions/624owners/max3; adjacent34/34,25/25,25/25,23/23.
+  Next: reduce redundant CARVERS-center retention in recipe budget; check trusted density-leaf reuse.
 - Current CPU captures `phase5/visible-profile-{unbound-wbmbbe4f,vanilla-sfpazu0k}/` both
   runtime0/source/runtime drift empty. LIGHT is small; terrain/surface/features/biomes dominate.
 - Complete known native bands now use native LIGHT without private solve/import/edge repair

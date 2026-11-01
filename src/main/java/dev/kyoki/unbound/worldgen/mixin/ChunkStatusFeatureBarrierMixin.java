@@ -74,12 +74,15 @@ public abstract class ChunkStatusFeatureBarrierMixin {
             if (excludeBlocks) return dev.kyoki.unbound.pager.mc.CanonicalSavedLight.restore(lighting, chunk, context.frame(), () -> lighting.light(chunk, true));
             return lighting.light(chunk, excludeBlocks);
         }
+        // Domain hooks already enforce dark exterior SKY. Importing extension zeros here would
+        // overwrite legitimate lateral light from live edited neighbors after native propagation.
+        if (CanonicalLighting.nativeCompleteBand(context, chunk)) return lighting.light(chunk, excludeBlocks);
         if (CanonicalLighting.extensionOnly(context, chunk)) {
             CanonicalLighting.prepareExtensions(lighting, context, chunk);
             GenerationLightRestore.reconcileProjectedBlockLight(lighting, chunk);
             return lighting.light(chunk, true);
         }
-        if (!CanonicalLighting.needsProjection(context, chunk) && !CanonicalLighting.extensionTerrain(context, chunk)) return lighting.light(chunk, excludeBlocks);
+        if (!CanonicalLighting.needsSourceLight(context, chunk)) return lighting.light(chunk, excludeBlocks);
         CanonicalLighting.Snapshot source = supplied != null ? supplied : context.generator().canonicalLighting(chunk.getPos().x, chunk.getPos().z);
         source.projectTo(lighting, context, chunk);
         return lighting.light(chunk, true);

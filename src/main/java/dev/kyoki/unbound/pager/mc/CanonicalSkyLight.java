@@ -184,7 +184,7 @@ public final class CanonicalSkyLight {
         var liveInputs = CanonicalLightInputs.capture(chunk.getPos(), live);
         return io.unbound$captureSkyWitnesses(captured, chunk.getPos()).thenComposeAsync(witnesses -> {
             boolean projected = !CanonicalLighting.extensionOnly(context, chunk)
-                    && (CanonicalLighting.needsProjection(context, chunk) || CanonicalLighting.extensionTerrain(context, chunk));
+                    && CanonicalLighting.needsSourceLight(context, chunk);
             CanonicalLighting.Snapshot source = projected ? context.generator().canonicalLighting(chunk.getPos().x, chunk.getPos().z) : null;
             return original.apply(source).thenComposeAsync(ready -> {
                 if (!current(world, captured)) { attach(ready, null); return CompletableFuture.completedFuture(ready); }

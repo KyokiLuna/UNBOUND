@@ -27,12 +27,16 @@ Stop after Phase 6 machine checks with a fresh rendered paused client; leave its
   Five paired visible requests complete; both clients retired; source/user drift empty.
   Cold logical62.790953115s/native21.934400985s; adjacent medians2.032894556s/1.061006483s.
   Three measured samples are diagnostic only. Every endpoint has313 columns/two GPU-complete frames.
-- Current uncommitted production slice: complete Normal native-band LIGHT can avoid private
+- Complete Normal native-band LIGHT now avoids private
   solve/import/edge repair only for fresh ProtoChunks with full halos and a real sealed floor.
   No zero imports: native lighting must preserve unsaved neighboring edits. Other profiles,
-  clipped/custom/loaded recipients keep the existing path. **Native integration still pending.**
+  clipped/custom/loaded recipients keep the existing path. Native edited-neighbor oracle passes below.
 - `phase6/complete-native-light-focused/`:35 actual lighting/cache/barrier tests PASS,
-  all source sets/resources/JAR compile, source drift empty. Edited-neighbor native oracle next.
+  all source sets/resources/JAR compile, source drift empty. `complete-native-band-certificate-corrected/`:
+  2 actual native cases PASS/source/runtime drift empty; full1536-row BLOCK/SKY and actual serialized
+  nibbles match an independent native oracle with unsaved underground donor/floor-opening edits.
+  Initial fixture wrongly expected a durable certificate beside unsaved edits; retained red corrected.
+  Related FULL/frame/Nether/vertical/page regressions, then a fresh timing pair, are next.
 - No unchanged expensive reruns. Diagnose one failure, repair, run focused checks, then benchmark.
   Run the complete Phase 5 gate after relevant changes settle and parity passes, before Phase 6.
 

@@ -39,6 +39,37 @@ public final class CanonicalLighting {
         return profile.terrain(window.getBottomY()) || profile.terrain(window.getTopY() - 1);
     }
 
+    /** Complete Normal bands can use the original native solve, with no imported arrays to repair. */
+    public static boolean nativeCompleteBand(GenerationContext context, Chunk chunk) {
+        if (chunk.getClass() != ProtoChunk.class || chunk.isLightOn()
+                || !chunk.getStatus().isAtLeast(net.minecraft.world.chunk.ChunkStatus.FEATURES)
+                || chunk.getStatus().isAtLeast(net.minecraft.world.chunk.ChunkStatus.FULL)
+                || chunk.getBlendingData() != null || chunk.hasBelowZeroRetrogen()
+                || context.generator().verticalProfile() != dev.kyoki.unbound.spatial.VerticalTerrain.Profile.OVERWORLD)
+            return false;
+        var band = context.generator().generationBand();
+        // Unknown/custom shapes keep the complete source solve. Normal's upper extension is VOID.
+        if (band.getBottomY() != -64 || band.getTopY() != 320) return false;
+        final int bottom, top;
+        try {
+            bottom = Math.subtractExact(band.getBottomY(), context.yOffset());
+            top = Math.subtractExact(band.getTopY(), context.yOffset());
+        } catch (IllegalArgumentException | ArithmeticException outsideSourceChart) { return false; }
+        if ((long)chunk.getBottomY() > (long)bottom - 16 || (long)chunk.getTopY() < (long)top + 16)
+            return false;
+        // The actual impermeable source floor isolates canonical terrain from the lower extension.
+        // Inspect voxels, not palette membership: an unused palette entry proves nothing here.
+        var floor = chunk.getSection(chunk.getSectionIndex(bottom));
+        for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++)
+            if (floor.getBlockState(x, bottom & 15, z) != Blocks.DEEPSLATE.getDefaultState()) return false;
+        return true;
+    }
+
+    public static boolean needsSourceLight(GenerationContext context, Chunk chunk) {
+        return !nativeCompleteBand(context, chunk)
+                && (needsProjection(context, chunk) || extensionTerrain(context, chunk));
+    }
+
     public static boolean extensionOnly(GenerationContext context, HeightLimitView window) {
         return context.generator().nativeStratum().physicalBand(context.frame().verticalOrigin(), window.getBottomY(), window.getTopY()).isEmpty()
                 && context.generator().stratum().physicalBand(context.frame().verticalOrigin(), window.getBottomY(), window.getTopY()).isPresent();

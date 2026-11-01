@@ -312,6 +312,14 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
         return result.noise();
     }
 
+    /** Admission checks may inspect a captured router without rebuilding or replacing the live cache slot. */
+    boolean hasBoundRouter(GenerationContext context, NoiseRouter router) {
+        Bound present = bound;
+        return context.generator() == this && context.samplingIdentity() == samplingIdentity
+                && present != null && present.frame().equals(context.frame())
+                && present.noise().getNoiseRouter() == router;
+    }
+
     @Override public CompletableFuture<Chunk> populateBiomes(Executor executor, NoiseConfig ignored, Blender blender, StructureAccessor structures, Chunk chunk) {
         GenerationContext context = capture();
         if (projectedBiomes(context, chunk)) {

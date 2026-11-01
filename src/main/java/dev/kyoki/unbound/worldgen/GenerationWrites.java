@@ -15,6 +15,10 @@ import net.minecraft.world.chunk.ProtoChunk;
 
 /** Captures native section writes, including deliberate restoration to the original block state. */
 public final class GenerationWrites {
+    /** Non-owning eligibility bit: unregistered terrain writes need no recorder TLS lookup. */
+    public interface Section {
+        void unbound$enableFeatureWrites();
+    }
     private static final ThreadLocal<GenerationWrites> CURRENT = new ThreadLocal<>();
     private final Map<ChunkSection, Location> locations = new IdentityHashMap<>();
     private final Map<Long, LinkedHashMap<BlockPos, BlockState>> writes = new HashMap<>();
@@ -26,6 +30,7 @@ public final class GenerationWrites {
             var location = new Location(x, chunk.getBottomY() + i * 16, z);
             Location previous = locations.putIfAbsent(chunk.getSectionArray()[i], location);
             if (previous != null && !previous.equals(location)) throw new IllegalArgumentException("A feature section has two physical addresses");
+            ((Section)chunk.getSectionArray()[i]).unbound$enableFeatureWrites();
         }
     }
 

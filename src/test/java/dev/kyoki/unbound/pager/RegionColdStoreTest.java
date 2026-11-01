@@ -58,10 +58,41 @@ class RegionColdStoreTest {
             for (int i = 0; i < 100; i++) {
                 var k = key(i * 64L, 0); byte[] d = payload(random, 100);
                 store.write(k, d, 1); expected.put(k, d);
+                assertTrue(store.openRegionCount() <= cfg.openRegionLimit(), "dirty BATCH regions must not grow the resident index set");
+                assertArrayEquals(d, store.read(k).orElseThrow().payload());
             }
         }
         try (var store = new RegionColdStore(dir, cfg)) {
-            for (var e : expected.entrySet()) assertArrayEquals(e.getValue(), store.read(e.getKey()).orElseThrow().payload());
+            for (var e : expected.entrySet()) {
+                assertArrayEquals(e.getValue(), store.read(e.getKey()).orElseThrow().payload());
+                assertTrue(store.openRegionCount() <= cfg.openRegionLimit());
+            }
+        }
+    }
+
+    @Test void failedDirtyAdmissionSyncKeepsThePreviousIndexUntilRetry() throws IOException {
+        var cfg = new PagerConfig(0, 1, PagerConfig.Durability.BATCH, 1);
+        var first = key(0, 0); var second = key(64, 0);
+        try (var store = new RegionColdStore(dir, cfg)) {
+            store.write(first, new byte[]{4, 5}, 1);
+            Path region = store.regionPath(first), backup = region.resolveSibling(region.getFileName() + ".backup");
+            Files.move(region, backup); Files.createDirectory(region);
+            try {
+                assertThrows(IOException.class, () -> store.write(second, new byte[]{6, 7}, 1),
+                        "the dirty oldest index cannot be evicted when its fsync fails");
+                assertEquals(1, store.openRegionCount());
+                assertFalse(Files.exists(store.regionPath(second)), "failed admission must not publish the incoming region");
+            } finally {
+                Files.delete(region); Files.move(backup, region);
+            }
+            assertArrayEquals(new byte[]{4, 5}, store.read(first).orElseThrow().payload());
+            store.write(second, new byte[]{6, 7}, 1);
+            assertEquals(1, store.openRegionCount());
+        }
+        try (var store = new RegionColdStore(dir, cfg)) {
+            assertArrayEquals(new byte[]{4, 5}, store.read(first).orElseThrow().payload());
+            assertArrayEquals(new byte[]{6, 7}, store.read(second).orElseThrow().payload());
+            assertEquals(1, store.openRegionCount());
         }
     }
 

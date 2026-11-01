@@ -48,12 +48,7 @@ public final class RegionColdStore implements ColdBacking {
         this.runningMarker = root.resolve("pager.running");
         if (Files.exists(runningMarker)) cleanStaleTemps(); // previous owner did not close cleanly
         Files.writeString(runningMarker, "owner is running; delete only if no process holds pager.lock\n");
-        this.open = new LinkedHashMap<>(16, 0.75f, true) {
-            private static final long serialVersionUID = 1L;
-            @Override protected boolean removeEldestEntry(Map.Entry<Path, RegionLog> eldest) {
-                return size() > RegionColdStore.this.config.openRegionLimit() && !dirty.contains(eldest.getKey());
-            }
-        };
+        this.open = new LinkedHashMap<>(16, 0.75f, true);
     }
 
     // ---- ColdBacking ----
@@ -113,6 +108,8 @@ public final class RegionColdStore implements ColdBacking {
 
     public Path root() { return root; }
 
+    synchronized int openRegionCount() { return open.size(); }
+
     /** Path of the region file that holds {@code key}. */
     public Path regionPath(LogicalChunkKey key) { return pathFor(LogicalAnvilAddress.of(key)); }
 
@@ -144,7 +141,16 @@ public final class RegionColdStore implements ColdBacking {
         Path path = pathFor(addr);
         var cached = open.get(path);
         if (cached != null) return cached;
+        Path evicted = null;
+        if (open.size() >= config.openRegionLimit()) {
+            evicted = open.keySet().iterator().next();
+            // BATCH writes cannot make the index cache unbounded. Durability precedes
+            // eviction; a failed sync leaves the old index and dirty set available to retry.
+            if (dirty.contains(evicted)) sync();
+        }
         var log = RegionLog.open(path, HexFormat.of().parseHex(addr.digest()));
+        // A failed incoming scan also preserves the previous resident index.
+        if (evicted != null) open.remove(evicted);
         open.put(path, log);
         return log;
     }

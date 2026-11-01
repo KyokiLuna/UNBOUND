@@ -171,6 +171,106 @@ public class GenerationGameTest implements FabricGameTest {
     }
 
     @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, tickLimit = 2000000)
+    public void genProjectedBiomesSurviveCacheEvictionBeforeNoise(TestContext c) {
+        if (skip(c, "genProjectedBiomesSurviveCacheEvictionBeforeNoise", "single", "verify")) return;
+        ServerWorld world = world(c, key("testgenbiomespill"));
+        var generator = (LogicalChunkGenerator)world.getChunkManager().getChunkGenerator();
+        var captured = generator.context();
+        var center = new ChunkPos(1810, -1820);
+        var biomes = world.getRegistryManager().get(RegistryKeys.BIOME);
+        var recipients = new ArrayList<ProtoChunk>();
+        var displacement = new ArrayList<ProtoChunk>();
+        for (int z = center.z - 1; z <= center.z + 1; z++) for (int x = center.x - 1; x <= center.x + 1; x++) {
+            var chunk = new ProtoChunk(new ChunkPos(x, z), UpgradeData.NO_UPGRADE_DATA, world, biomes, null);
+            chunk.setStatus(ChunkStatus.STRUCTURE_REFERENCES);
+            chunk.setBlockState(chunk.getPos().getBlockPos(1, 330, 1), net.minecraft.block.Blocks.GOLD_BLOCK.getDefaultState(), false);
+            recipients.add(chunk);
+        }
+        // More distinct completed owners than the unchanged 64-entry BIOMES cache can retain.
+        for (int i = 0; i < 72; i++) {
+            var chunk = new ProtoChunk(new ChunkPos(4000 + i, -4100), UpgradeData.NO_UPGRADE_DATA, world, biomes, null);
+            chunk.setStatus(ChunkStatus.STRUCTURE_REFERENCES); displacement.add(chunk);
+        }
+        java.util.function.Function<ProtoChunk, net.minecraft.nbt.NbtList> blocks = chunk -> {
+            var sections = ChunkSerializer.serialize(world, chunk).getList("sections", 10).copy();
+            for (var section : sections) ((NbtCompound)section).remove("biomes");
+            return sections;
+        };
+        var originalBlocks = recipients.stream().map(blocks).toList();
+        var initialSections = new ArrayList<net.minecraft.nbt.NbtList>();
+        java.util.function.BiFunction<ChunkStatus, List<ProtoChunk>, CompletableFuture<Void>> runStages = (status, chunks) -> {
+            CompletableFuture<Void> sequence = CompletableFuture.completedFuture(null);
+            for (var chunk : chunks) sequence = sequence.thenCompose(ignored -> captured.call(() ->
+                    status.runGenerationTask(net.minecraft.util.Util.getMainWorkerExecutor(), world, generator,
+                            world.getStructureTemplateManager(), world.getChunkManager().getLightingProvider(),
+                            result -> CompletableFuture.completedFuture(com.mojang.datafixers.util.Either.left(result)), List.<Chunk>of(chunk)))
+                    .thenAccept(result -> {
+                        if (result.left().orElse(null) != chunk) throw new IllegalStateException("Native stage returned another recipient");
+                    }));
+            return sequence;
+        };
+        CompletableFuture<?>[] task = new CompletableFuture<?>[1];
+        NativeGenerationProbe.Measurement[] measurement = new NativeGenerationProbe.Measurement[1];
+        java.util.function.BiConsumer<ChunkStatus, List<ProtoChunk>> start = (status, chunks) -> {
+            var current = NativeGenerationProbe.begin(world, center.x, center.z); measurement[0] = current;
+            task[0] = runStages.apply(status, chunks).whenComplete((ignored, failure) -> NativeGenerationProbe.end(current));
+        };
+        run(c, List.of(
+                once(() -> {
+                    calm(world.getServer());
+                    c.assertTrue(world.getBottomY() == -768 && world.getHeight() == 1536
+                                    && generator.projectedBiomes(captured, recipients.get(4)),
+                            "fixture must use the actual paged projected native-band path");
+                    start.accept(ChunkStatus.BIOMES, recipients);
+                }),
+                until(() -> task[0].isDone()),
+                once(() -> {
+                    task[0].join();
+                    var observed = measurement[0].result();
+                    var calls = observed.getAsJsonObject("private_biomes_chunk_calls");
+                    c.assertTrue(calls.size() == 9 && calls.entrySet().stream().allMatch(entry -> entry.getValue().getAsInt() == 1)
+                                    && observed.getAsJsonObject("private_noise_chunk_calls").size() == 0,
+                            "first public BIOMES tasks must build exactly nine BIOMES owners, never terrain: " + observed);
+                    for (int i = 0; i < recipients.size(); i++) {
+                        var chunk = recipients.get(i);
+                        c.assertTrue(chunk.getStatus() == ChunkStatus.BIOMES && originalBlocks.get(i).equals(blocks.apply(chunk)),
+                                "native BIOMES status must complete without changing public blocks");
+                        initialSections.add(ChunkSerializer.serialize(world, chunk).getList("sections", 10).copy());
+                    }
+                    start.accept(ChunkStatus.BIOMES, displacement);
+                }),
+                until(() -> task[0].isDone()),
+                once(() -> {
+                    task[0].join();
+                    var observed = measurement[0].result();
+                    var calls = observed.getAsJsonObject("private_biomes_chunk_calls");
+                    c.assertTrue(calls.size() == 72 && calls.entrySet().stream().allMatch(entry -> entry.getValue().getAsInt() == 1)
+                                    && observed.getAsJsonObject("private_noise_chunk_calls").size() == 0
+                                    && displacement.stream().allMatch(chunk -> chunk.getStatus() == ChunkStatus.BIOMES),
+                            "distinct BIOMES-only tasks must exceed the cache without promoting any terrain: " + observed);
+                    start.accept(ChunkStatus.NOISE, List.of(recipients.get(4)));
+                }),
+                until(() -> task[0].isDone()),
+                once(() -> {
+                    task[0].join();
+                    var observed = measurement[0].result();
+                    var noise = observed.getAsJsonObject("private_noise_chunk_calls");
+                    c.assertTrue(noise.size() == 1 && noise.has(center.x + "," + center.z)
+                                    && noise.get(center.x + "," + center.z).getAsInt() == 1,
+                            "actual target NOISE must prepare exactly its own source terrain: " + observed);
+                    c.assertTrue(observed.getAsJsonObject("private_biomes_chunk_calls").size() == 0,
+                            "completed immutable BIOMES must not replay after cache eviction: " + observed);
+                    for (int i = 0; i < recipients.size(); i++) {
+                        var chunk = recipients.get(i);
+                        c.assertTrue(chunk.getStatus() == (i == 4 ? ChunkStatus.NOISE : ChunkStatus.BIOMES),
+                                "real native stage statuses must remain exact for every recipient");
+                        c.assertTrue(initialSections.get(i).equals(ChunkSerializer.serialize(world, chunk).getList("sections", 10)),
+                                "spill/replay must preserve the first nine public biome palettes and blocks independently");
+                    }
+                })));
+    }
+
+    @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, tickLimit = 2000000)
     public void genProjectedNoisePreparesOnlyOwnNativeSource(TestContext c) {
         if (skip(c, "genProjectedNoisePreparesOnlyOwnNativeSource", "single", "verify")) return;
         ServerWorld world = world(c, key("testgenstartszero"));

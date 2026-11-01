@@ -29,7 +29,10 @@ Stop after Phase 6 machine checks with a fresh rendered paused client; leave its
   medians2.160657134s/0.936437848s. Three measured samples are diagnostic only; parity FAIL.
 - **Diagnosed duplicate BIOMES:** cold3263 native evaluations/846 addresses/max10; adjacent
  124/114,82/77,77/75,61/61 calls/addresses. Existing64-entry cache evicts completed BIOMES
-  before later readers. Next: compact disposable stage spill, existing byte budgets unchanged.
+  before later readers. Compact disposable BIOMES spill now prevents replay; byte budgets unchanged.
+- `phase6/biomes-eviction-native-red/`:2 actual/1 expected replay failure; green:2 actual PASS,
+  zero repeated BIOMES/one NOISE after real eviction, source/runtime drift empty. Related17 units
+  and all source sets/JAR pass in `biomes-spill-related/`; fresh paired timing is next.
 - Current CPU captures `phase5/visible-profile-{unbound-wbmbbe4f,vanilla-sfpazu0k}/` both
   runtime0/source/runtime drift empty. LIGHT is small; terrain/surface/features/biomes dominate.
 - Complete known native bands now use native LIGHT without private solve/import/edge repair
@@ -108,6 +111,7 @@ Stop after Phase 6 machine checks with a fresh rendered paused client; leave its
   no movement limbo, teleport, unload/reload or synchronous whole-world save; crash old-or-new.
 - Audit `build/source-reads/runtime-height-gameplay-audit/`: live Phantom targets and Drowned Y plane
   need generic in-place bindings; saved NBT is insufficient. Client precipitation needs owning chart.
+  Native sky-darkness and cloud-plane/phase hooks also need authoritative client-frame coordinates.
 - Ordered transaction/predecessor/ack protocol, bounded deltas, stale/duplicate/order tests and
   movement/interaction fences. Client translates current/previous positions, meshes/chunks,
   particles/sounds/projectiles/leashes without mesh-clearing origin setters.

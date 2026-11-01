@@ -66,7 +66,7 @@ PHASES = {
         ("P3.H", "Human gate", f"{C} human-gate 3"),
     ],
     4: [
-        ("P4.1", "Generation frame-independent", f"{C} gametest-passed genFrameIndependent genStraddlingStructure genSavedPendingPostProcessing genSnapshotAwaitsNativeLight genRestoredLightRetainsNeighborEmission genFreshLightBatchRetainsMixedNativeNeighbors genNativeCompleteBandRetainsUnsavedLowerHalo genAmplifiedCompleteBandUsesNativeInitialization genSparseLightSerialization genRestoredSkyRetainsNeighborLight genSkySerializationAfterColumnBecomesEmpty genPendingNeighborTicksRetainDelay"),
+        ("P4.1", "Generation frame-independent", f"{C} gametest-passed genFrameIndependent genStraddlingStructure genSavedPendingPostProcessing genSnapshotAwaitsNativeLight genRestoredLightRetainsNeighborEmission genFreshLightBatchRetainsMixedNativeNeighbors genNativeCompleteBandRetainsUnsavedLowerHalo genAmplifiedCompleteBandUsesNativeInitialization genProjectedBiomesSurviveCacheEvictionBeforeNoise genSparseLightSerialization genRestoredSkyRetainsNeighborLight genSkySerializationAfterColumnBecomesEmpty genPendingNeighborTicksRetainDelay"),
         ("P4.2", "Generation deterministic at 10^0..10^30", f"{C} gametest-passed genMagnitudes"),
         ("P4.3", "Superregion seam continuity", f"{C} junit-passed SeamContinuityTest && {C} gametest-passed genBorderOverlap"),
         ("P4.4", "Biome distribution near vs far", f"{C} junit-passed BiomeDistributionTest"),
@@ -81,7 +81,7 @@ PHASES = {
         ("P5.3", "Spawn/respawn/lodestone/map anchors at 10^12", f"{C} gametest-passed logicalAnchorsWrite logicalAnchorsFarAway logicalRecoveryCompassAfterRemoteDeathAndRespawn legacyPlayerReturnedVehicleUsesCurrentFrame poiRemoteFramePurgeClearsDerivedCaches"),
         ("P5.4", "Portal scaling exact and native travel", f"{C} junit-passed PortalScalingTest && {C} gametest-passed logicalPortalIgnition logicalPortalTravel logicalEndFightLifecycle logicalEndGateways entityTransitWrite entityTransitVerify"),
         ("P5.5", "Void policy", f"{C} gametest-passed voidPolicy"),
-        ("P5.6", "All three dimensions meet earlier baselines", f"{C} gametest-passed presetDefaultsDecode genSymbolicMagnitudeFull genEntityLogicalDimension genTemplateEntityFrameIndependent genDeepOverworldFull genUpperNetherFull genAmplifiedUpperFull genEndVerticalVoidFull endBreakableFountainLifecycle activeFixtureLeaseDoesNotExpire idleDimensionUnloadsRetire allDimensionsBaseline genNativePopulationRequestsLightOnlyOnDemand genNativeCompleteBandRetainsUnsavedLowerHalo genAmplifiedCompleteBandUsesNativeInitialization"),
+        ("P5.6", "All three dimensions meet earlier baselines", f"{C} gametest-passed presetDefaultsDecode genSymbolicMagnitudeFull genEntityLogicalDimension genTemplateEntityFrameIndependent genDeepOverworldFull genUpperNetherFull genAmplifiedUpperFull genEndVerticalVoidFull endBreakableFountainLifecycle activeFixtureLeaseDoesNotExpire idleDimensionUnloadsRetire allDimensionsBaseline genNativePopulationRequestsLightOnlyOnDemand genNativeCompleteBandRetainsUnsavedLowerHalo genAmplifiedCompleteBandUsesNativeInitialization genProjectedBiomesSurviveCacheEvictionBeforeNoise"),
         ("P5.7", "Simulation catch-up after reload", f"{C} gametest-passed furnaceCatchUpMatchesNative cropCatchUpMatchesNativeDistribution catchUpAfterReload pendingPistonEventFollowsLogicalWindow"),
         ("P5.8", "Generation and waits meet vanilla parity", "python3 scripts/gen_perf.py --vanilla-parity"),
         ("P5.H", "Human gate", f"{C} human-gate 5"),

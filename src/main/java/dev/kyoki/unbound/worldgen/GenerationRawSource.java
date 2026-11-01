@@ -1,6 +1,7 @@
 package dev.kyoki.unbound.worldgen;
 
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
+import com.mojang.serialization.Codec;
 import dev.kyoki.unbound.frame.FrameState;
 import java.math.BigInteger;
 import java.util.ArrayList;
@@ -8,6 +9,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
 import java.util.concurrent.AbstractExecutorService;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -17,6 +19,8 @@ import net.minecraft.block.BlockState;
 import net.minecraft.entity.Entity;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtList;
+import net.minecraft.nbt.NbtElement;
+import net.minecraft.nbt.NbtOps;
 import net.minecraft.registry.Registry;
 import net.minecraft.registry.RegistryKeys;
 import net.minecraft.registry.entry.RegistryEntry;
@@ -24,6 +28,7 @@ import net.minecraft.server.world.ServerWorld;
 import net.minecraft.structure.StructureContext;
 import net.minecraft.structure.StructurePiecesList;
 import net.minecraft.structure.StructureStart;
+import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.ChunkPos;
 import net.minecraft.world.ChunkRegion;
@@ -241,15 +246,30 @@ public final class GenerationRawSource {
 
     private Biomes biomes(int cx, int cz, BiomeHandoff handoff) {
         long key = ChunkPos.toLong(cx, cz);
-        Biomes cached = biomeData.get(key);
+        return completedBiomes(biomeData, stages, store, key, () -> buildBiomes(cx, cz, key, handoff));
+    }
+
+    /** Spill before the existing BIOMES single-flight publishes; no mutable public recipient is an input. */
+    static Biomes completedBiomes(GenerationPayloadCache<Biomes> cache, GenerationStageWork stages,
+                                 DerivedGenerationStore store, long key, Supplier<Biomes> build) {
+        Biomes cached = cache.get(key);
         if (cached != null) return cached;
-        return stages.get(GenerationStageWork.Stage.BIOMES, key, () -> buildBiomes(cx, cz, key, handoff));
+        return stages.get(GenerationStageWork.Stage.BIOMES, key, () -> {
+            Biomes existing = cache.get(key);
+            if (existing != null) return existing;
+            if (store != null) existing = store.readBiomes(ChunkPos.getPackedX(key), ChunkPos.getPackedZ(key));
+            if (existing == null) {
+                existing = build.get();
+                if (existing.headers.pos.toLong() != key) throw new IllegalArgumentException("Biome stage belongs to another column");
+                if (store != null) store.writeBiomes(existing);
+            }
+            cache.put(key, existing);
+            return existing;
+        });
     }
 
     private Biomes buildBiomes(int cx, int cz, long key, BiomeHandoff handoff) {
-        Biomes cached = biomeData.get(key);
-        if (cached != null) return cached;
-        GenerationChunkSnapshot knownRaw = raw.get(key);
+        GenerationChunkSnapshot knownRaw = cachedInput(raw, key, retainedCenters);
         ProtoChunk chunk = biomeInput(knownRaw, () -> {
             ProtoChunk fresh = starts(cx, cz).instantiate();
             RawRegion region = region(fresh, ChunkStatus.STRUCTURE_REFERENCES, -1, false);
@@ -263,12 +283,11 @@ public final class GenerationRawSource {
             fresh.setStatus(ChunkStatus.BIOMES);
             return fresh;
         });
-        cached = new Biomes(chunk);
-        biomeData.put(key, cached);
+        var completed = new Biomes(chunk, biomes, structures);
         // Only the inline CARVERS owner may retain its just-built native sampler. The published BIOMES
         // view is already independent; cache hits and another worker's stage always instantiate it privately.
         if (handoff != null && knownRaw == null) handoff.offer(chunk);
-        return cached;
+        return completed;
     }
 
     /** A retained higher stage can satisfy BIOMES, but a missing value never promotes generation. */
@@ -308,17 +327,29 @@ public final class GenerationRawSource {
             this.captured = GenerationContext.current();
             // NoiseChunkGenerator.carve:232 memoizes this immutable registry value on each neighbor.
             // Keep that native memo across private header clones, using the captured column's source context.
-            this.generationSettings = captured == null ? null : source.getOrCreateGenerationSettings(() -> {
-                var generator = captured.generator();
-                return generator.getGenerationSettings(generator.getBiomeSource().getBiome(
-                        BiomeCoords.fromBlock(pos.getStartX()), -captured.yOffset() / 4,
-                        BiomeCoords.fromBlock(pos.getStartZ()), generator.noise(captured).getMultiNoiseSampler()));
-            });
+            this.generationSettings = captured == null ? null : source.getOrCreateGenerationSettings(() -> generationSettings(captured, pos));
             source.getStructureStarts().forEach((structure, start) -> data.put(structure,
                     new Start(start.getPos(), start.getReferences(), (NbtList)new StructurePiecesList(start.getChildren()).toNbt(structures), start.hasChildren())));
             long bytes = 256L + 128L * data.size();
             for (var start : data.values()) bytes = StructureMetadata.retainedSum(bytes, StructureMetadata.retainedNbtBytes(start.children()));
             retainedBytes = bytes;
+        }
+
+        private Starts(ChunkPos pos, HeightLimitView height, Registry<Biome> biomes, StructureContext structures,
+                       GenerationContext captured, Map<Structure, Start> starts) {
+            this.pos = pos; this.height = height; this.biomes = biomes; this.structures = structures; this.captured = captured;
+            this.generationSettings = captured.call(() -> captured.withPhysicalY(() -> generationSettings(captured, pos)));
+            this.data.putAll(starts);
+            long bytes = 256L + 128L * data.size();
+            for (var start : data.values()) bytes = StructureMetadata.retainedSum(bytes, StructureMetadata.retainedNbtBytes(start.children()));
+            retainedBytes = bytes;
+        }
+
+        private static GenerationSettings generationSettings(GenerationContext captured, ChunkPos pos) {
+            var generator = captured.generator();
+            return generator.getGenerationSettings(generator.getBiomeSource().getBiome(
+                    BiomeCoords.fromBlock(pos.getStartX()), -captured.yOffset() / 4,
+                    BiomeCoords.fromBlock(pos.getStartZ()), generator.noise(captured).getMultiNoiseSampler()));
         }
 
         long retainedBytes() { return retainedBytes; }
@@ -348,13 +379,16 @@ public final class GenerationRawSource {
         }
     }
 
-    private final class Biomes {
+    static final class Biomes {
+        private static final int FORMAT = 1;
         final Starts headers;
         final BiomeSnapshot data;
         final Map<Structure, long[]> references = new HashMap<>();
         final long retainedBytes;
 
-        Biomes(ProtoChunk source) {
+        Biomes(ProtoChunk source, Registry<Biome> biomes, StructureContext structures) {
+            if (source.isLightOn() || source.getBlendingData() != null || source.hasBelowZeroRetrogen())
+                throw new IllegalArgumentException("Derived BIOMES require a fresh, unlit source");
             headers = new Starts(source, biomes, structures);
             data = new BiomeSnapshot(source);
             source.getStructureReferences().forEach((structure, refs) -> references.put(structure, refs.toLongArray()));
@@ -368,13 +402,119 @@ public final class GenerationRawSource {
 
         ProtoChunk instantiate() {
             ProtoChunk result = new ProtoChunk(headers.pos, UpgradeData.NO_UPGRADE_DATA, data.emptySections(),
-                    new net.minecraft.world.tick.SimpleTickScheduler<>(), new net.minecraft.world.tick.SimpleTickScheduler<>(), height, biomes, null);
+                    new net.minecraft.world.tick.SimpleTickScheduler<>(), new net.minecraft.world.tick.SimpleTickScheduler<>(), headers.height, headers.biomes, null);
             headers.copyInto(result);
             Map<Structure, it.unimi.dsi.fastutil.longs.LongSet> copied = new HashMap<>();
             references.forEach((structure, refs) -> copied.put(structure, new LongOpenHashSet(refs)));
             result.setStructureReferences(copied);
             result.setStatus(ChunkStatus.BIOMES);
             return result;
+        }
+
+        GenerationContext sourceContext() { return headers.captured; }
+        ChunkPos pos() { return headers.pos; }
+
+        /** Compact immutable BIOMES only: no blocks, native sampler, ticks or live header objects. */
+        NbtCompound stageNbt(UUID scope) {
+            var context = sourceContext(); requireSource(context);
+            var band = context.generator().generationBand();
+            if (headers.height.getBottomY() != band.getBottomY() || headers.height.getHeight() != band.getHeight())
+                throw new IllegalArgumentException("Derived BIOMES differ from their native generation band");
+            var nbt = new NbtCompound(); nbt.putInt("format", FORMAT); nbt.putUuid("scope", scope);
+            nbt.putInt("generator_version", LogicalChunkGenerator.WORLDGEN_VERSION); nbt.putLong("seed", context.worldSeed());
+            nbt.putString("dimension", context.generator().logicalDimension().toString());
+            nbt.putString("profile", context.generator().verticalProfile().name()); nbt.putString("status", ChunkStatus.BIOMES.toString());
+            nbt.putInt("x", headers.pos.x); nbt.putInt("z", headers.pos.z); nbt.putInt("bottom", data.bottom); nbt.putInt("height", data.height);
+            var palettes = new NbtList(); var codec = codec(headers.biomes);
+            for (var section : data.sections)
+                palettes.add(codec.encodeStart(NbtOps.INSTANCE, BiomeSnapshot.copy(section)).getOrThrow(false, message -> { }));
+            nbt.put("sections", palettes);
+            Registry<Structure> registry = headers.data.isEmpty() && references.isEmpty() ? null : headers.structures.registryManager().get(RegistryKeys.STRUCTURE);
+            var starts = new NbtCompound();
+            headers.data.forEach((structure, start) -> {
+                var value = new NbtCompound(); value.putInt("x", start.pos().x); value.putInt("z", start.pos().z);
+                value.putInt("references", start.references()); value.putBoolean("valid", start.valid()); value.put("children", start.children().copy());
+                starts.put(structureId(registry, structure), value);
+            });
+            nbt.put("starts", starts); var refs = new NbtCompound();
+            references.forEach((structure, values) -> refs.putLongArray(structureId(registry, structure), values.clone()));
+            nbt.put("references", refs);
+            return nbt;
+        }
+
+        static Biomes fromStageNbt(NbtCompound nbt, UUID scope, ChunkPos expected, GenerationContext context,
+                                  Registry<Biome> biomes, StructureContext structures) {
+            return new Biomes(nbt, scope, expected, context, biomes, structures);
+        }
+
+        private Biomes(NbtCompound nbt, UUID scope, ChunkPos expected, GenerationContext context,
+                       Registry<Biome> biomes, StructureContext structures) {
+            requireSource(context); var band = context.generator().generationBand();
+            for (String field : new String[]{"format", "generator_version", "x", "z", "bottom", "height"}) require(nbt, field, NbtElement.INT_TYPE);
+            for (String field : new String[]{"dimension", "profile", "status"}) require(nbt, field, NbtElement.STRING_TYPE);
+            require(nbt, "scope", NbtElement.INT_ARRAY_TYPE); require(nbt, "seed", NbtElement.LONG_TYPE);
+            if (nbt.getInt("format") != FORMAT || !scope.equals(nbt.getUuid("scope"))
+                    || nbt.getInt("generator_version") != LogicalChunkGenerator.WORLDGEN_VERSION || nbt.getLong("seed") != context.worldSeed()
+                    || !nbt.getString("dimension").equals(context.generator().logicalDimension().toString())
+                    || !nbt.getString("profile").equals(context.generator().verticalProfile().name())
+                    || !nbt.getString("status").equals(ChunkStatus.BIOMES.toString()) || nbt.getInt("x") != expected.x || nbt.getInt("z") != expected.z
+                    || nbt.getInt("bottom") != band.getBottomY() || nbt.getInt("height") != band.getHeight())
+                throw new IllegalArgumentException("Derived BIOMES belong to another scope, input or stage");
+            var encoded = compounds(nbt, "sections");
+            if (encoded.size() != band.countVerticalSections()) throw new IllegalArgumentException("Derived biome section count differs from its native band");
+            var palettes = new ArrayList<ReadableContainer<RegistryEntry<Biome>>>(encoded.size()); var codec = codec(biomes);
+            // Native palette decoding checks storage length but not every small-palette index.
+            // Resolve all 64 values before this immutable stage can enter its cache/future.
+            for (var section : encoded) palettes.add(BiomeSnapshot.copy(codec.parse(NbtOps.INSTANCE, section).getOrThrow(false, message -> { })));
+            data = new BiomeSnapshot(expected, band.getBottomY(), band.getHeight(), palettes);
+            require(nbt, "starts", NbtElement.COMPOUND_TYPE); require(nbt, "references", NbtElement.COMPOUND_TYPE);
+            var starts = nbt.getCompound("starts"); var refs = nbt.getCompound("references");
+            Registry<Structure> registry = starts.isEmpty() && refs.isEmpty() ? null : structures.registryManager().get(RegistryKeys.STRUCTURE);
+            Map<Structure, Starts.Start> capturedStarts = new HashMap<>();
+            for (String id : starts.getKeys()) {
+                require(starts, id, NbtElement.COMPOUND_TYPE); var value = starts.getCompound(id);
+                for (String field : new String[]{"x", "z", "references"}) require(value, field, NbtElement.INT_TYPE);
+                require(value, "valid", NbtElement.BYTE_TYPE);
+                var position = new ChunkPos(value.getInt("x"), value.getInt("z"));
+                var children = compounds(value, "children"); boolean valid = value.getBoolean("valid");
+                if ((value.getByte("valid") != 0 && value.getByte("valid") != 1) || valid != !children.isEmpty()
+                        || value.getInt("references") < 0 || (valid && !position.equals(expected)))
+                    throw new IllegalArgumentException("Inconsistent derived BIOMES structure start");
+                capturedStarts.put(structure(registry, id), new Starts.Start(position, value.getInt("references"), children.copy(), valid));
+            }
+            headers = new Starts(expected, band, biomes, structures, context, capturedStarts);
+            for (String id : refs.getKeys()) { require(refs, id, NbtElement.LONG_ARRAY_TYPE); references.put(structure(registry, id), refs.getLongArray(id).clone()); }
+            long bytes = StructureMetadata.retainedSum(128L + 96L * references.size(), headers.retainedBytes());
+            bytes = StructureMetadata.retainedSum(bytes, data.retainedBytes());
+            for (long[] values : references.values()) bytes = StructureMetadata.retainedSum(bytes, 24L + 8L * values.length);
+            retainedBytes = bytes;
+        }
+
+        private static Codec<ReadableContainer<RegistryEntry<Biome>>> codec(Registry<Biome> biomes) {
+            return PalettedContainer.createReadableContainerCodec(biomes.getIndexedEntries(), biomes.createEntryCodec(), PalettedContainer.PaletteProvider.BIOME, biomes.entryOf(BiomeKeys.PLAINS));
+        }
+
+        private static String structureId(Registry<Structure> registry, Structure structure) {
+            var id = registry.getId(structure); if (id == null) throw new IllegalArgumentException("Unregistered derived biome structure"); return id.toString();
+        }
+
+        private static Structure structure(Registry<Structure> registry, String id) {
+            return registry.getOrEmpty(new Identifier(id)).orElseThrow(() -> new IllegalArgumentException("Unknown derived biome structure " + id));
+        }
+
+        private static void requireSource(GenerationContext context) {
+            if (context == null || context.frame().originYBlocks().signum() != 0 || context.samplingIdentity() != context.generator().samplingIdentity())
+                throw new IllegalArgumentException("Derived BIOMES require their current native-Y source context");
+        }
+
+        private static void require(NbtCompound nbt, String field, int type) {
+            if (!nbt.contains(field, type)) throw new IllegalArgumentException("Missing or invalid derived BIOMES field " + field);
+        }
+
+        private static NbtList compounds(NbtCompound nbt, String field) {
+            require(nbt, field, NbtElement.LIST_TYPE); var list = (NbtList)nbt.get(field);
+            if (!list.isEmpty() && list.getHeldType() != NbtElement.COMPOUND_TYPE) throw new IllegalArgumentException("Invalid derived BIOMES list " + field);
+            return list;
         }
     }
 
@@ -426,6 +566,13 @@ public final class GenerationRawSource {
                 bytes = StructureMetadata.retainedSum(bytes, 512L + 4L * palette.getPacketSize());
             }
             sections = List.copyOf(captured);
+            retainedBytes = bytes;
+        }
+
+        private BiomeSnapshot(ChunkPos pos, int bottom, int height, List<ReadableContainer<RegistryEntry<Biome>>> palettes) {
+            this.pos = pos; this.bottom = bottom; this.height = height; this.sections = List.copyOf(palettes);
+            long bytes = 128L + 8L * palettes.size();
+            for (var palette : palettes) bytes = StructureMetadata.retainedSum(bytes, 512L + 4L * palette.getPacketSize());
             retainedBytes = bytes;
         }
 

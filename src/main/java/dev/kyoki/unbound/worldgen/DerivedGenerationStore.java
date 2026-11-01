@@ -44,6 +44,7 @@ import net.minecraft.world.chunk.ChunkStatus;
  */
 final class DerivedGenerationStore implements Closeable {
     private static final Cleaner CLEANER = Cleaner.create();
+    private static final SpaceId BIOMES = new SpaceId("unbound:derived_biomes");
     private static final SpaceId CARVERS = new SpaceId("unbound:derived_carvers");
     private static final SpaceId MERGED = new SpaceId("unbound:derived_merged");
     private static final SpaceId POPULATION = new SpaceId("unbound:derived_population");
@@ -146,6 +147,44 @@ final class DerivedGenerationStore implements Closeable {
             pager.store(key, payload);
             requireCurrent(context);
         } catch (IOException failure) { throw new UncheckedIOException("Could not write derived generation stage", failure); }
+        finally { lifetime.readLock().unlock(); Reference.reachabilityFence(this); }
+    }
+
+    /** Compact palettes/headers only, behind the same bounded decoded BIOMES cache. */
+    GenerationRawSource.Biomes readBiomes(int chunkX, int chunkZ) {
+        lifetime.readLock().lock();
+        try {
+            requireOpen(); var position = new ChunkPos(chunkX, chunkZ);
+            var stored = pager.peek(key(BIOMES, position));
+            if (stored.isEmpty()) return null;
+            var value = stored.orElseThrow();
+            if (value.worldgenVersion() != LogicalChunkGenerator.WORLDGEN_VERSION) throw new IOException("Derived BIOMES content version changed");
+            NbtCompound nbt;
+            try (var input = new DataInputStream(new ByteArrayInputStream(value.payload()))) {
+                try { nbt = NbtIo.read(input); }
+                catch (CrashException malformed) { throw new IOException("Malformed derived BIOMES NBT", malformed); }
+                if (nbt == null || input.read() != -1) throw new IOException("Invalid complete derived BIOMES payload");
+            }
+            var result = GenerationRawSource.Biomes.fromStageNbt(nbt, scope, position, context, biomes, structures);
+            requireCurrent(context);
+            return result;
+        } catch (IOException failure) { throw new UncheckedIOException("Could not read derived BIOMES", failure); }
+        finally { lifetime.readLock().unlock(); Reference.reachabilityFence(this); }
+    }
+
+    /** Finish the worker's spill before its stage future and decoded cache are published. */
+    void writeBiomes(GenerationRawSource.Biomes snapshot) {
+        lifetime.readLock().lock();
+        try {
+            requireOpen(); Objects.requireNonNull(snapshot); requirePopulationOwner(snapshot.sourceContext());
+            byte[] payload;
+            try (var bytes = new ByteArrayOutputStream(); var output = new DataOutputStream(bytes)) {
+                NbtIo.write(snapshot.stageNbt(scope), output); output.flush(); payload = bytes.toByteArray();
+            }
+            requirePopulationOwner(snapshot.sourceContext());
+            pager.store(key(BIOMES, snapshot.pos()), payload);
+            requirePopulationOwner(snapshot.sourceContext());
+        } catch (IOException failure) { throw new UncheckedIOException("Could not write derived BIOMES", failure); }
         finally { lifetime.readLock().unlock(); Reference.reachabilityFence(this); }
     }
 

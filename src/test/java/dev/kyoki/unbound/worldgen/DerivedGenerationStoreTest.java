@@ -29,12 +29,25 @@ import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.block.Blocks;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtIo;
+import net.minecraft.nbt.NbtElement;
 import net.minecraft.registry.DynamicRegistryManager;
 import net.minecraft.registry.Registry;
 import net.minecraft.registry.RegistryKeys;
 import net.minecraft.registry.SimpleRegistry;
 import net.minecraft.structure.StructureContext;
+import net.minecraft.structure.DesertTempleGenerator;
+import net.minecraft.structure.StructureStart;
+import net.minecraft.structure.StructurePiecesList;
 import net.minecraft.util.math.ChunkPos;
+import net.minecraft.registry.entry.RegistryEntry;
+import net.minecraft.util.math.random.Random;
+import net.minecraft.world.chunk.PalettedContainer;
+import net.minecraft.world.gen.StructureAccessor;
+import net.minecraft.world.gen.chunk.Blender;
+import net.minecraft.world.gen.chunk.ChunkNoiseSampler;
+import net.minecraft.world.gen.chunk.NoiseChunkGenerator;
+import net.minecraft.world.gen.structure.Structure;
+import net.minecraft.world.gen.structure.StructureKeys;
 import net.minecraft.world.biome.Biome;
 import net.minecraft.world.biome.BiomeKeys;
 import net.minecraft.world.chunk.ChunkStatus;
@@ -131,6 +144,163 @@ class DerivedGenerationStoreTest {
             }));
             assertEquals(2, builds.get());
         }
+    }
+
+    @Test void compactBiomesKeepNativePalettesHeadersAndSamplerOwnershipAcrossRealEviction() throws Exception {
+        var sampling = new WorldgenSampling(0x42494f5350494c4cL);
+        var huge = ExactInteger.parse("2^(10^100)");
+        var context = sampling.logical.context(new FrameState(new SimulationOrigin(WorldgenSampling.SPACE, huge, huge.negate()), ExactInteger.ZERO));
+        var unrelated = sampling.logical.context(FrameState.zero(WorldgenSampling.SPACE));
+        var biomes = allBiomes(sampling);
+        Registry<Structure> registry = new SimpleRegistry<>(RegistryKeys.STRUCTURE, Lifecycle.stable());
+        var temple = sampling.lookup.getWrapperOrThrow(RegistryKeys.STRUCTURE).getOrThrow(StructureKeys.DESERT_PYRAMID).value();
+        var monument = sampling.lookup.getWrapperOrThrow(RegistryKeys.STRUCTURE).getOrThrow(StructureKeys.MONUMENT).value();
+        Registry.register(registry, StructureKeys.DESERT_PYRAMID, temple); Registry.register(registry, StructureKeys.MONUMENT, monument);
+        var structures = new StructureContext(null, new DynamicRegistryManager.ImmutableImpl(List.of(registry)), null);
+        var nativeFactories = new AtomicInteger(); var key = ChunkPos.toLong(-3, 2);
+        var source = context.call(() -> nativeBiomes(sampling, context, biomes, new ChunkPos(-3, 2)));
+        var nativeSampler = source.getOrCreateChunkNoiseSampler(ignored -> { throw new AssertionError("Native BIOMES has its sampler"); });
+        source.setStructureStart(temple, new StructureStart(temple, source.getPos(), 3, new StructurePiecesList(List.of(
+                new DesertTempleGenerator(Random.create(7), source.getPos().getStartX(), source.getPos().getStartZ())))));
+        source.setStructureStart(monument, new StructureStart(monument, source.getPos(), 5,
+                new StructurePiecesList(List.of(GenerationMonumentCloneTest.nativeBase(context, source.getPos())))));
+        source.addStructureReference(temple, new ChunkPos(-5, 8).toLong()); source.addStructureReference(monument, source.getPos().toLong());
+        var handoff = new GenerationRawSource.BiomeHandoff();
+        var cache = new GenerationPayloadCache<GenerationRawSource.Biomes>(1, 32L << 20, GenerationRawSource.Biomes::retainedBytes);
+        var stages = new GenerationStageWork();
+        try (var store = new DerivedGenerationStore(context, biomes, structures, directory)) {
+            var first = context.call(() -> GenerationRawSource.completedBiomes(cache, stages, store, key, () -> {
+                nativeFactories.incrementAndGet(); var result = new GenerationRawSource.Biomes(source, biomes, structures);
+                handoff.offer(source); return result;
+            }));
+            assertSame(source, handoff.take());
+            assertSame(nativeSampler, source.getOrCreateChunkNoiseSampler(ignored -> { throw new AssertionError("Inline native sampler was lost"); }));
+            var scope = UUID.randomUUID(); var expected = first.stageNbt(scope);
+            assertEquals(java.util.Set.of("format", "scope", "generator_version", "seed", "dimension", "profile", "status", "x", "z", "bottom", "height", "sections", "starts", "references"), expected.getKeys());
+            var encodedSection = expected.getList("sections", NbtElement.COMPOUND_TYPE).getCompound(0);
+            assertFalse(encodedSection.contains("blocks"), "the compact spill contains no empty terrain payload");
+            for (String mutation : List.of("children", "valid", "references", "owner")) {
+                var invalid = expected.copy(); var start = invalid.getCompound("starts").getCompound("minecraft:desert_pyramid");
+                switch (mutation) {
+                    case "children" -> start.put("children", new net.minecraft.nbt.NbtList());
+                    case "valid" -> start.putBoolean("valid", false);
+                    case "references" -> start.putInt("references", -1);
+                    case "owner" -> start.putInt("x", source.getPos().x + 1);
+                }
+                assertThrows(IllegalArgumentException.class, () -> GenerationRawSource.Biomes.fromStageNbt(invalid, scope,
+                        source.getPos(), context, biomes, structures), mutation);
+            }
+            // The native inline recipient can now progress independently of the published BIOMES stage.
+            source.setStatus(ChunkStatus.CARVERS); source.setBlockState(source.getPos().getBlockPos(1, 70, 1), Blocks.DIAMOND_BLOCK.getDefaultState(), false);
+            source.getStructureStart(temple).incrementReferences(); source.getStructureStart(temple).getChildren().get(0).translate(100, 0, 0);
+            source.getStructureReferences(temple).clear();
+            assertEquals(expected, first.stageNbt(scope));
+            var other = new ProtoChunk(new ChunkPos(0, 0), UpgradeData.NO_UPGRADE_DATA, sampling.logical.generationBand(), biomes, null);
+            other.setStatus(ChunkStatus.BIOMES);
+            cache.put(other.getPos().toLong(), context.call(() -> new GenerationRawSource.Biomes(other, biomes, structures)));
+            assertNull(cache.get(key), "the bounded decoded cache really evicted this BIOMES owner");
+            var hitHandoff = new GenerationRawSource.BiomeHandoff();
+            var restored = unrelated.call(() -> GenerationRawSource.completedBiomes(cache, stages, store, key, () -> {
+                nativeFactories.incrementAndGet(); hitHandoff.offer(source); throw new AssertionError("Disk BIOMES must not rerun either native stage");
+            }));
+            assertNull(hitHandoff.take(), "a spill hit cannot transfer a native mutable sampler");
+            assertSame(context, restored.sourceContext()); assertEquals(expected, restored.stageNbt(scope));
+            var firstClone = unrelated.call(restored::instantiate); var secondClone = restored.instantiate();
+            assertSame(ChunkStatus.BIOMES, firstClone.getStatus());
+            for (int i = 0; i < firstClone.countVerticalSections(); i++) {
+                assertTrue(firstClone.getSection(i).isEmpty());
+                for (int x = 0; x < 4; x++) for (int y = 0; y < 4; y++) for (int z = 0; z < 4; z++)
+                    assertEquals(firstClone.getSection(i).getBiome(x, y, z), secondClone.getSection(i).getBiome(x, y, z));
+            }
+            assertNull(firstClone.getOrCreateChunkNoiseSampler(ignored -> null), "only the newly built inline owner retains its CNS");
+            firstClone.getStructureStart(temple).incrementReferences(); firstClone.getStructureStart(temple).getChildren().get(0).translate(200, 0, 0);
+            firstClone.getStructureReferences(temple).clear();
+            @SuppressWarnings("unchecked") var palette = (PalettedContainer<RegistryEntry<Biome>>)firstClone.getSection(0).getBiomeContainer();
+            palette.swapUnsafe(1, 1, 1, biomes.entryOf(BiomeKeys.THE_VOID));
+            assertEquals(3, secondClone.getStructureStart(temple).getReferences()); assertEquals(1, secondClone.getStructureReferences(temple).size());
+            assertEquals(expected, restored.stageNbt(scope));
+            assertEquals(expected, store.readBiomes(-3, 2).stageNbt(scope)); assertEquals(1, nativeFactories.get());
+            assertEquals(0, store.warmBytes()); assertTrue(cache.retainedBytes() <= 32L << 20); assertEquals(0, stages.inFlightCount());
+            var foreign = sampling.logical.context(context.frame().moved(java.math.BigInteger.ONE, java.math.BigInteger.ZERO, java.math.BigInteger.ZERO));
+            other.setStatus(ChunkStatus.BIOMES);
+            var wrongOwner = foreign.call(() -> new GenerationRawSource.Biomes(other, biomes, structures));
+            assertThrows(IllegalArgumentException.class, () -> store.writeBiomes(wrongOwner));
+            sampling.logical.initializeSampling(sampling.lookup.getWrapperOrThrow(RegistryKeys.NOISE_PARAMETERS), sampling.seed);
+            assertThrows(IllegalArgumentException.class, () -> store.readBiomes(-3, 2));
+            assertThrows(IllegalArgumentException.class, () -> store.writeBiomes(restored));
+        }
+    }
+
+    @Test void compactBiomesRejectMalformedPayloadsAndNeverPublishFailedIoAsACompletedStage() throws Exception {
+        var fixture = fixture(); var backing = new FailingBacking();
+        var lookup = WorldgenSampling.registries().getWrapperOrThrow(RegistryKeys.BIOME);
+        Registry.register(fixture.biomes(), BiomeKeys.DESERT, lookup.getOrThrow(BiomeKeys.DESERT).value());
+        Registry.register(fixture.biomes(), BiomeKeys.FOREST, lookup.getOrThrow(BiomeKeys.FOREST).value());
+        var config = new PagerConfig(0, PagerConfig.defaults(LogicalChunkGenerator.WORLDGEN_VERSION).openRegionLimit(),
+                PagerConfig.Durability.BATCH, LogicalChunkGenerator.WORLDGEN_VERSION);
+        var source = new ProtoChunk(new ChunkPos(0, 0), UpgradeData.NO_UPGRADE_DATA, fixture.context().generator().generationBand(), fixture.biomes(), null);
+        source.setStatus(ChunkStatus.BIOMES);
+        @SuppressWarnings("unchecked") var palette = (PalettedContainer<RegistryEntry<Biome>>)source.getSection(0).getBiomeContainer();
+        palette.swapUnsafe(0, 0, 0, fixture.biomes().entryOf(BiomeKeys.DESERT));
+        palette.swapUnsafe(1, 0, 0, fixture.biomes().entryOf(BiomeKeys.FOREST));
+        var captured = fixture.context().call(() -> new GenerationRawSource.Biomes(source, fixture.biomes(), fixture.structures()));
+        var cache = new GenerationPayloadCache<GenerationRawSource.Biomes>(1, 32L << 20, GenerationRawSource.Biomes::retainedBytes);
+        var stages = new GenerationStageWork(); var factories = new AtomicInteger();
+        try (var store = new DerivedGenerationStore(fixture.context(), fixture.biomes(), fixture.structures(), UUID.randomUUID(), new Pager(backing, config), null)) {
+            backing.failWrite = true;
+            assertThrows(UncheckedIOException.class, () -> GenerationRawSource.completedBiomes(cache, stages, store, 0L, () -> { factories.incrementAndGet(); return captured; }));
+            assertNull(cache.get(0L), "failed spill must not publish completed BIOMES into the decoded cache");
+            assertEquals(0, stages.inFlightCount()); backing.failWrite = false;
+            assertSame(captured, GenerationRawSource.completedBiomes(cache, stages, store, 0L, () -> { factories.incrementAndGet(); return captured; }));
+            assertEquals(2, factories.get());
+            var key = backing.values.keySet().iterator().next(); var original = backing.values.get(key);
+            NbtCompound envelope;
+            try (var input = new DataInputStream(new ByteArrayInputStream(original.payload()))) { envelope = NbtIo.read(input); }
+            for (String mutation : List.of("scope", "status", "sections", "palette", "palette_index", "references")) {
+                var malformed = envelope.copy();
+                switch (mutation) {
+                    case "scope" -> malformed.putUuid("scope", UUID.randomUUID());
+                    case "status" -> malformed.putString("status", ChunkStatus.CARVERS.toString());
+                    case "sections" -> malformed.getList("sections", NbtElement.COMPOUND_TYPE).remove(0);
+                    case "palette" -> malformed.getList("sections", NbtElement.COMPOUND_TYPE).getCompound(0).remove("palette");
+                    case "palette_index" -> {
+                        var encodedPalette = malformed.getList("sections", NbtElement.COMPOUND_TYPE).getCompound(0);
+                        assertEquals(3, encodedPalette.getList("palette", NbtElement.STRING_TYPE).size());
+                        var storage = encodedPalette.getLongArray("data").clone(); storage[0] = (storage[0] & ~3L) | 3L;
+                        encodedPalette.putLongArray("data", storage);
+                    }
+                    case "references" -> malformed.remove("references");
+                }
+                try (var bytes = new ByteArrayOutputStream(); var output = new DataOutputStream(bytes)) {
+                    NbtIo.write(malformed, output); output.flush(); backing.values.put(key, new StoredChunk(bytes.toByteArray(), original.worldgenVersion()));
+                }
+                var failedCache = new GenerationPayloadCache<GenerationRawSource.Biomes>(1, 32L << 20, GenerationRawSource.Biomes::retainedBytes);
+                assertThrows(RuntimeException.class, () -> GenerationRawSource.completedBiomes(failedCache, stages, store, 0L,
+                        () -> { throw new AssertionError("Corrupt BIOMES is never a successful miss"); }), mutation);
+                assertNull(failedCache.get(0L)); assertEquals(0, stages.inFlightCount());
+            }
+            backing.values.put(key, original); backing.failRead = true;
+            assertThrows(UncheckedIOException.class, () -> store.readBiomes(0, 0));
+            backing.failRead = false; backing.corrupt = true;
+            assertThrows(UncheckedIOException.class, () -> store.readBiomes(0, 0));
+        }
+    }
+
+    private static Registry<Biome> allBiomes(WorldgenSampling sampling) {
+        var biomes = new SimpleRegistry<Biome>(RegistryKeys.BIOME, Lifecycle.stable());
+        sampling.lookup.getWrapperOrThrow(RegistryKeys.BIOME).streamEntries().forEach(entry -> Registry.register(biomes, entry.registryKey(), entry.value()));
+        return biomes;
+    }
+
+    private static ProtoChunk nativeBiomes(WorldgenSampling sampling, GenerationContext context, Registry<Biome> biomes, ChunkPos pos) {
+        var chunk = new ProtoChunk(pos, UpgradeData.NO_UPGRADE_DATA, sampling.logical.generationBand(), biomes, null);
+        var access = new StructureAccessor(null, null, null) {
+            @Override public List<StructureStart> getStructureStarts(ChunkPos at, java.util.function.Predicate<Structure> predicate) { return List.of(); }
+        };
+        var nativeGenerator = new NoiseChunkGenerator(sampling.logical.getBiomeSource(), sampling.logical.settings());
+        context.withPhysicalY(() -> GenerationRawSource.isolated(() -> nativeGenerator.populateBiomes(Runnable::run,
+                sampling.logical.noise(context), Blender.getNoBlending(), access, chunk).join()));
+        chunk.setStatus(ChunkStatus.BIOMES); return chunk;
     }
 
     private static NbtCompound populationEntity(String name) {

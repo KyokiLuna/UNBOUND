@@ -49,6 +49,7 @@ public final class GameplayAnchors {
     private GameplayAnchors() { }
 
     public static void register() {
+        LogicalEndReturn.register();
         ServerWorldEvents.LOAD.register((server, world) -> { if (RebaseEngine.isUnbound(world.getRegistryKey())) worldSpawn(world); });
         ServerTickEvents.END_SERVER_TICK.register(server -> {
             var ready = new ArrayList<>(RESPAWN_STARTS);
@@ -184,6 +185,7 @@ public final class GameplayAnchors {
         if (pending != null) return pending;
         var done = new CompletableFuture<ServerPlayerEntity>();
         RESPAWNS.put(player.getUuid(), done);
+        done.whenComplete((replacement, failure) -> RESPAWNS.remove(player.getUuid(), done));
         Anchor home = home(player);
         ServerWorld defaultWorld = player.getServer().getWorld(OVERWORLD);
         if (defaultWorld == null) defaultWorld = player.getServerWorld();
@@ -197,7 +199,15 @@ public final class GameplayAnchors {
 
     private static void prepareRespawn(ServerPlayerEntity player, boolean alive, Anchor chosen, boolean global, Anchor fallback,
                                        CompletableFuture<ServerPlayerEntity> done) {
+        if (done.isDone()) return;
+        if (player.getServer().getPlayerManager().getPlayer(player.getUuid()) != player) {
+            done.completeExceptionally(new IllegalStateException("Respawning player disconnected or was replaced")); return;
+        }
         TeleportService.teleport(player, chosen.position()).whenComplete((result, failure) -> player.getServer().execute(() -> {
+            if (done.isDone()) return;
+            if (player.getServer().getPlayerManager().getPlayer(player.getUuid()) != player) {
+                done.completeExceptionally(new IllegalStateException("Respawning player disconnected or was replaced")); return;
+            }
             if (failure != null || !result.ok()) {
                 RESPAWNS.remove(player.getUuid());
                 String message = failure != null ? failure.toString() : result.message();
@@ -221,7 +231,7 @@ public final class GameplayAnchors {
                 ServerPlayerEntity replacement = player.getServer().getPlayerManager().respawnPlayer(player, alive);
                 replacement.networkHandler.player = replacement;
                 if (global) replacement.setSpawnPoint(World.OVERWORLD, null, 0, false, false);
-                if (player.getServer().isHardcore()) {
+                if (!alive && player.getServer().isHardcore()) {
                     replacement.changeGameMode(GameMode.SPECTATOR);
                     replacement.getWorld().getGameRules().get(GameRules.SPECTATORS_GENERATE_CHUNKS).set(false, player.getServer());
                 }

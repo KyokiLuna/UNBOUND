@@ -96,6 +96,12 @@ public final class LogicalEndGateways {
         GameplayPosition source=capture(world,pos);
         GameplayPosition exit=linked(world,source,resolveExit(access.unbound$exit(),access.unbound$selfRelative(),source.space()));
         boolean discover=exit==null;
+        if(discover&&!LogicalDimensionPredicates.matches(World.END,world.getRegistryKey())) {
+            // Native unlinked gateways discover islands only in the End. Explicit links still work elsewhere.
+            access.unbound$cooldown(40);
+            world.addSyncedBlockEvent(pos,state.getBlock(),1,0);gateway.markDirty();
+            return true;
+        }
         if(discover)exit=GatewayDirection.initialExit(source);
         if(!source.space().equals(exit.space()))throw new IllegalArgumentException("An End gateway cannot link different dimensions");
         Transfer request=new Transfer(source,exit,discover,access.unbound$exact());
@@ -145,6 +151,8 @@ public final class LogicalEndGateways {
     }
     /** Also used when a durable native-entity mailbox finally reaches this active destination chart. */
     public static Landing resolve(ServerWorld world,Transfer request)throws IOException {
+        if(request.discover()&&!LogicalDimensionPredicates.matches(World.END,world.getRegistryKey()))
+            throw new IllegalArgumentException("Automatic gateway discovery requires the logical End");
         TrackedGateway nativeAccess=(TrackedGateway)(Object)new EndGatewayBlockEntity(BlockPos.ORIGIN,net.minecraft.block.Blocks.END_GATEWAY.getDefaultState());
         FrameState frame=RebaseEngine.of(world.getServer()).frameOf(world).state();
         GameplayPosition exit=request.exit();

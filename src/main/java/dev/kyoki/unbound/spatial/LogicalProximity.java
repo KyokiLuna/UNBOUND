@@ -5,6 +5,15 @@ public final class LogicalProximity {
     private static final ExactDecimal HALF = ExactDecimal.parse("0.5");
     private LogicalProximity() { }
 
+    /** Dedicated spawn protection uses an inclusive square of block columns and ignores altitude. */
+    public static boolean withinHorizontalSquare(GameplayPosition first, GameplayPosition second, int radius) {
+        if (radius < 0) throw new IllegalArgumentException("Invalid protection radius");
+        if (!first.space().equals(second.space())) return false;
+        var limit = ExactInteger.of(radius);
+        return first.x().absoluteBlock().subtract(second.x().absoluteBlock()).abs().compareTo(limit) <= 0
+                && first.z().absoluteBlock().subtract(second.z().absoluteBlock()).abs().compareTo(limit) <= 0;
+    }
+
     /** Native BlockPos distance starts at the center of all three voxel axes. */
     public static boolean withinBlockCenter(GameplayPosition block, GameplayPosition position, double radius) {
         var center = new GameplayPosition(block.space(), LogicalAxis.ofBlock(block.x().absoluteBlock(), HALF),

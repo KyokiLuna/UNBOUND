@@ -9,14 +9,26 @@ import dev.kyoki.unbound.gameplay.PortalTravel;
 import dev.kyoki.unbound.gameplay.TeleportService;
 import dev.kyoki.unbound.spatial.GameplayPosition;
 import dev.kyoki.unbound.spatial.SpaceId;
+import com.mojang.authlib.GameProfile;
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
 import net.minecraft.block.Blocks;
 import net.minecraft.entity.boss.dragon.EnderDragonFight;
 import net.minecraft.item.Items;
+import net.minecraft.item.ItemStack;
+import net.minecraft.network.ClientConnection;
+import net.minecraft.network.NetworkSide;
+import net.minecraft.network.PacketCallbacks;
+import net.minecraft.network.packet.Packet;
+import net.minecraft.network.packet.c2s.play.ClientStatusC2SPacket;
+import net.minecraft.network.packet.s2c.play.GameStateChangeS2CPacket;
+import net.minecraft.network.packet.s2c.play.PlayerRespawnS2CPacket;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.network.ServerPlayNetworkHandler;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.test.GameTest;
@@ -24,6 +36,7 @@ import net.minecraft.test.TestContext;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Direction;
 import net.minecraft.world.GameMode;
+import net.minecraft.world.World;
 
 /** Actual block collisions and native portal creation, rather than only a coordinate transform. */
 public class GameplayPortalGameTest implements FabricGameTest {
@@ -33,6 +46,9 @@ public class GameplayPortalGameTest implements FabricGameTest {
         var server = c.getWorld().getServer();
         ServerWorld overworld = server.getWorld(PortalTravel.OVERWORLD), nether = server.getWorld(PortalTravel.NETHER), end = server.getWorld(PortalTravel.END);
         ServerPlayerEntity[] p = new ServerPlayerEntity[1];
+        ServerPlayNetworkHandler[] returning = new ServerPlayNetworkHandler[1];
+        var connection = new CapturedConnection();
+        int[] creditsRespawns = new int[1];
         CompletableFuture<TeleportService.Result>[] move = new CompletableFuture[1];
         GameplayPosition[] entered = new GameplayPosition[1], home = new GameplayPosition[1];
         int[] distances = new int[2];
@@ -52,7 +68,9 @@ public class GameplayPortalGameTest implements FabricGameTest {
             distances[0] = manager.getViewDistance(); distances[1] = manager.getSimulationDistance();
             configured[0] = true;
             manager.setViewDistance(2); manager.setSimulationDistance(2);
-            p[0] = player(server,overworld,"LogicalPortal",4,160,4);
+            nativeCreditsControl(c, server);
+            p[0] = capturedPlayer(server,overworld,"LogicalPortal",connection);
+            p[0].teleport(overworld,4,160,4,0,0);
             p[0].changeGameMode(GameMode.SURVIVAL); p[0].setNoGravity(true);
             BigInteger far = BigInteger.TEN.pow(12);
             move[0] = TeleportService.teleport(p[0],GameplayPosition.blocks(new SpaceId(PortalTravel.OVERWORLD.getValue().toString()),far.add(BigInteger.valueOf(32)),BigInteger.valueOf(80),far.negate().add(BigInteger.valueOf(16))));
@@ -68,6 +86,7 @@ public class GameplayPortalGameTest implements FabricGameTest {
             PortalIgnitionGameTest.buildFrame(overworld,corner,Direction.Axis.X);
             for(int x=-2;x<=12;x++) for(int z=-3;z<=3;z++) overworld.setBlockState(base.add(x,-1,z),Blocks.OBSIDIAN.getDefaultState());
             PortalIgnitionGameTest.ignite(c,p[0],overworld,corner,Direction.Axis.X,Items.FLINT_AND_STEEL,false,true);
+            p[0].getInventory().setStack(0,new ItemStack(Items.DIAMOND,23));
             p[0].teleport(overworld,base.getX()+0.5,base.getY(),base.getZ()+0.5,0,0);
             entered[0] = TeleportService.position(p[0]);
             BlockPos safeHome = base.add(8,0,0);
@@ -105,13 +124,52 @@ public class GameplayPortalGameTest implements FabricGameTest {
             c.assertTrue(end.getBlockState(p[0].getBlockPos().down()).isOf(Blocks.OBSIDIAN),"native-style End entry platform exists");
             c.assertTrue(end.getEnderDragonFight()!=null,"custom End has a native dragon fight");
             c.assertTrue(advancement(p[0], "story/enter_the_end"), "actual vanilla End-entry advancement follows completed logical travel");
+            p[0].networkHandler.onClientStatus(new ClientStatusC2SPacket(ClientStatusC2SPacket.Mode.PERFORM_RESPAWN));
+            c.assertTrue(server.getPlayerManager().getPlayer(p[0].getUuid())==p[0]&&!p[0].notInAnyWorld,
+                    "an alive player cannot forge a credits respawn before the native End exit");
+            creditsRespawns[0]=connection.respawns;
             enterEndPortal(p[0]);
+            assertCredits(c,p[0],connection,1.0f,1);
+            c.assertTrue(connection.respawns==creditsRespawns[0],"credits do not send a respawn before client acknowledgement");
+            returning[0]=p[0].networkHandler;
+            returning[0].onClientStatus(new ClientStatusC2SPacket(ClientStatusC2SPacket.Mode.PERFORM_RESPAWN));
+            returning[0].onClientStatus(new ClientStatusC2SPacket(ClientStatusC2SPacket.Mode.PERFORM_RESPAWN));
         }));
-        steps.add(until(() -> p[0].getWorld()==overworld && !engine(overworld).anyBusy()));
+        steps.add(until(() -> {
+            var replacement=returning[0].player;
+            if(replacement==p[0]||replacement.getWorld()!=overworld||engine(overworld).anyBusy())return false;
+            p[0]=replacement;return true;
+        }));
         steps.add(once(() -> {
             var actual = TeleportService.position(p[0]);
             c.assertTrue(actual.x().absoluteBlock().subtract(home[0].x().absoluteBlock()).abs().compareTo(BigInteger.valueOf(2))<=0,"End exit resolves the far logical home");
             c.assertTrue(overworld.isSpaceEmpty(p[0]),"End exit is a safe native respawn position");
+            c.assertTrue(p[0].getInventory().getStack(0).isOf(Items.DIAMOND)&&p[0].getInventory().getStack(0).getCount()==23,
+                    "actual alive native replacement preserves inventory after credits");
+            c.assertTrue(p[0].interactionManager.getGameMode()==GameMode.SURVIVAL,"End return keeps native survival game mode");
+            c.assertTrue(server.getPlayerManager().getPlayer(p[0].getUuid())==p[0]&&overworld.getPlayers().contains(p[0]),
+                    "acknowledgement publishes exactly the replacement native player");
+            c.assertTrue(connection.respawns>creditsRespawns[0],"acknowledgement emits actual native respawn packets");
+            enterEndPortal(p[0]);
+        }));
+        steps.add(until(()->p[0].getWorld()==end&&!engine(end).anyBusy()));
+        steps.add(once(()->{
+            creditsRespawns[0]=connection.respawns;
+            enterEndPortal(p[0]);
+            assertCredits(c,p[0],connection,0.0f,2);
+            c.assertTrue(connection.respawns==creditsRespawns[0],"repeat GAME_WON waits for its actual acknowledgement too");
+            returning[0]=p[0].networkHandler;
+            returning[0].onClientStatus(new ClientStatusC2SPacket(ClientStatusC2SPacket.Mode.PERFORM_RESPAWN));
+        }));
+        steps.add(until(()->{
+            var replacement=returning[0].player;
+            if(replacement==p[0]||replacement.getWorld()!=overworld||engine(overworld).anyBusy())return false;
+            p[0]=replacement;return true;
+        }));
+        steps.add(once(()->{
+            c.assertTrue(connection.respawns>creditsRespawns[0],"repeat acknowledgement retains the native respawn protocol");
+            c.assertTrue(TeleportService.position(p[0]).x().absoluteBlock().subtract(home[0].x().absoluteBlock()).abs().compareTo(BigInteger.valueOf(2))<=0,
+                    "repeat native credits acknowledgement still resolves the exact distant home");
             disconnect(server,p[0]);
             restoreDistances.run();
         }));
@@ -173,6 +231,44 @@ public class GameplayPortalGameTest implements FabricGameTest {
             try { return step.run(); }
             catch (Exception | Error failure) { restoreDistances.run(); throw failure; }
         }).toList());
+    }
+
+    private static final class CapturedConnection extends ClientConnection {
+        final List<Float> credits=new ArrayList<>();
+        int respawns;
+        CapturedConnection(){super(NetworkSide.SERVERBOUND);}
+        @Override public void send(Packet<?> packet,PacketCallbacks callbacks){
+            if(packet instanceof GameStateChangeS2CPacket state&&state.getReason()==GameStateChangeS2CPacket.GAME_WON)credits.add(state.getValue());
+            if(packet instanceof PlayerRespawnS2CPacket)respawns++;
+        }
+    }
+    private static ServerPlayerEntity capturedPlayer(MinecraftServer server,ServerWorld world,String name,CapturedConnection connection){
+        var player=new ServerPlayerEntity(server,world,new GameProfile(UUID.nameUUIDFromBytes(name.getBytes(java.nio.charset.StandardCharsets.UTF_8)),name));
+        server.getPlayerManager().onPlayerConnect(connection,player);
+        return player;
+    }
+    private static void assertCredits(TestContext c,ServerPlayerEntity player,CapturedConnection connection,float value,int count){
+        c.assertTrue(connection.credits.size()==count&&connection.credits.get(count-1)==value,"native GAME_WON sends first1/repeat0 exactly once");
+        c.assertTrue(player.notInAnyWorld&&!player.getServerWorld().getPlayers().contains(player),"native credits remove the waiting player from the world");
+        var nbt=new net.minecraft.nbt.NbtCompound();player.writeNbt(nbt);
+        c.assertTrue(nbt.getBoolean("seenCredits"),"native player NBT persists seenCredits");
+    }
+    private static void nativeCreditsControl(TestContext c,MinecraftServer server){
+        var connection=new CapturedConnection();
+        var nativeEnd=server.getWorld(World.END);var nativeOverworld=server.getWorld(World.OVERWORLD);
+        var player=capturedPlayer(server,nativeEnd,"CreditsNativeControl",connection);
+        player.teleport(nativeEnd,100.5,80,0.5,0,0);player.changeGameMode(GameMode.SURVIVAL);
+        for(int pass=0;pass<2;pass++){
+            player.moveToWorld(nativeOverworld);
+            assertCredits(c,player,connection,pass==0?1.0f:0.0f,pass+1);
+            var handler=player.networkHandler;var before=player;
+            handler.onClientStatus(new ClientStatusC2SPacket(ClientStatusC2SPacket.Mode.PERFORM_RESPAWN));
+            player=handler.player;
+            c.assertTrue(player!=before&&player.getUuid().equals(before.getUuid())&&player.getServerWorld()==nativeOverworld,
+                    "literal native End control completes real ClientStatus respawn replacement");
+            if(pass==0)player.teleport(nativeEnd,100.5,80,0.5,0,0);
+        }
+        disconnect(server,player);
     }
 
     private static void enterNetherPortal(ServerPlayerEntity player) {

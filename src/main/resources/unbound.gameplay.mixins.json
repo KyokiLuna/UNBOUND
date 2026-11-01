@@ -24,9 +24,15 @@
     "TravelCriterionGameplayMixin",
     "TravelConditionsGameplayMixin",
     "DistancePredicateGameplayMixin",
-    "ServerPlayerTravelGameplayMixin"
+    "ServerPlayerTravelGameplayMixin",
+    "DedicatedServerSpawnGameplayMixin",
+    "EndReturnPlayerGameplayMixin",
+    "EndReturnNetworkGameplayMixin"
   ],
   "injectors": {
     "defaultRequire": 1
-  }
+  },
+  "client": [
+    "MinecraftClientMusicGameplayMixin"
+  ]
 }

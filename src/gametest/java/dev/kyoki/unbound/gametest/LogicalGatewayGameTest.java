@@ -5,6 +5,7 @@ import dev.kyoki.unbound.frame.FrameState;
 import dev.kyoki.unbound.frame.RebaseEngine;
 import dev.kyoki.unbound.gameplay.EntityTransit;
 import dev.kyoki.unbound.gameplay.LogicalEndGateways;
+import dev.kyoki.unbound.gameplay.PortalTravel;
 import dev.kyoki.unbound.gameplay.TeleportService;
 import dev.kyoki.unbound.pager.mc.ServerEntityAccess;
 import dev.kyoki.unbound.spatial.GameplayPosition;
@@ -20,6 +21,7 @@ import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityType;
 import net.minecraft.entity.passive.PigEntity;
 import net.minecraft.entity.projectile.thrown.EnderPearlEntity;
+import net.minecraft.nbt.NbtHelper;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.test.GameTest;
@@ -27,6 +29,7 @@ import net.minecraft.test.TestContext;
 import net.minecraft.text.Text;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.random.Random;
+import net.minecraft.world.World;
 import net.minecraft.world.gen.feature.EndGatewayFeatureConfig;
 import net.minecraft.world.gen.feature.Feature;
 
@@ -37,11 +40,15 @@ public final class LogicalGatewayGameTest implements FabricGameTest {
     public void logicalEndGateways(TestContext c) {
         if(skip(c,"logicalEndGateways","single","verify"))return;
         ServerWorld world=flat(c);
+        ServerWorld end=world.getServer().getWorld(PortalTravel.END);
+        c.assertTrue(end!=null,"logical End exists for automatic gateway discovery");
         ServerPlayerEntity[] player=new ServerPlayerEntity[1];
         EndGatewayBlockEntity[] gateway=new EndGatewayBlockEntity[1];
         PigEntity[] pig=new PigEntity[1],forwardPig=new PigEntity[1];
         GameplayPosition[] source=new GameplayPosition[1];
         UUID[] mob=new UUID[1];
+        NoExitControl[] unlinked=new NoExitControl[2];
+        long[] controlTick=new long[1];
         @SuppressWarnings("unchecked") CompletableFuture<RebaseEngine.Result>[] move=new CompletableFuture[1];
         @SuppressWarnings("unchecked") CompletableFuture<TeleportService.Result>[] travel=new CompletableFuture[1];
         run(c,List.of(
@@ -109,19 +116,34 @@ public final class LogicalGatewayGameTest implements FabricGameTest {
                 }),
                 ()->travel[0].isDone(),
                 once(()->{
-                    c.assertTrue(travel[0].join().ok()&&state(world).isZero(),"return to the finite native forward-gateway chart");
-                    player[0].teleport(world,96.5,80,0.5,0,0);player[0].setNoGravity(true);
-                    gateway[0]=generate(c,world,FORWARD,EndGatewayFeatureConfig.createConfig());
-                    forwardPig[0]=EntityType.PIG.create(world);c.assertTrue(forwardPig[0]!=null,"nearby native forward mob");
+                    c.assertTrue(travel[0].join().ok()&&state(world).isZero(),"return to the finite linked-gateway source chart");
+                    ServerWorld nativeOverworld=world.getServer().getWorld(World.OVERWORLD);
+                    c.assertTrue(nativeOverworld!=null&&nativeOverworld.getRegistryKey()==World.OVERWORLD,"actual native non-End control");
+                    unlinked[0]=unlinked(c,nativeOverworld);
+                    unlinked[1]=unlinked(c,world);
+                    controlTick[0]=world.getTime();
+                }),
+                ()->world.getTime()>controlTick[0],
+                once(()->{
+                    for(var control:unlinked)assertUnlinked(c,control);
+                    nativeEndDiscovery(c,world.getServer().getWorld(World.END));
+                    travel[0]=TeleportService.teleport(player[0],GameplayPosition.blocks(state(end).space(),BigInteger.valueOf(96),BigInteger.valueOf(80),BigInteger.ZERO));
+                }),
+                ()->travel[0].isDone(),
+                once(()->{
+                    c.assertTrue(travel[0].join().ok()&&player[0].getWorld()==end&&state(end).isZero(),"automatic discovery uses the actual logical End origin chart");
+                    player[0].teleport(end,96.5,80,0.5,0,0);player[0].setNoGravity(true);
+                    gateway[0]=generate(c,end,FORWARD,EndGatewayFeatureConfig.createConfig());
+                    forwardPig[0]=EntityType.PIG.create(end);c.assertTrue(forwardPig[0]!=null,"nearby native forward mob");
                     forwardPig[0].setAiDisabled(true);forwardPig[0].setNoGravity(true);forwardPig[0].setPosition(96.5,75,0.5);
-                    c.assertTrue(world.spawnEntity(forwardPig[0]),"native forward traveller admitted");
-                    EndGatewayBlockEntity.tryTeleportingEntity(world,FORWARD,world.getBlockState(FORWARD),forwardPig[0],gateway[0]);
+                    c.assertTrue(end.spawnEntity(forwardPig[0]),"native forward traveller admitted");
+                    EndGatewayBlockEntity.tryTeleportingEntity(end,FORWARD,end.getBlockState(FORWARD),forwardPig[0],gateway[0]);
                 }),
                 ()->((LogicalEndGateways.TrackedGateway)(Object)gateway[0]).unbound$exit()!=null,
                 once(()->{
                     GameplayPosition exit=((LogicalEndGateways.TrackedGateway)(Object)gateway[0]).unbound$exit();
                     var local=exit.project(BigInteger.ZERO,BigInteger.ZERO,BigInteger.ZERO);
-                    var returnGateway=world.getBlockEntity(BlockPos.ofFloored(local.x(),local.y(),local.z()));
+                    var returnGateway=end.getBlockEntity(BlockPos.ofFloored(local.x(),local.y(),local.z()));
                     c.assertTrue(returnGateway instanceof EndGatewayBlockEntity,"actual native forward search builds a return gateway");
                     var back=((LogicalEndGateways.TrackedGateway)returnGateway).unbound$exit();
                     c.assertTrue(back!=null&&back.x().absoluteBlock().toBigIntegerExact().equals(BigInteger.valueOf(96))&&back.y().absoluteBlock().toBigIntegerExact().equals(BigInteger.valueOf(75)),"native return gateway stores its exact logical source");
@@ -129,6 +151,37 @@ public final class LogicalGatewayGameTest implements FabricGameTest {
                     forwardPig[0].remove(Entity.RemovalReason.CHANGED_DIMENSION);disconnect(world.getServer(),player[0]);
                 })
         ));
+    }
+    private record NoExitControl(ServerWorld world,EndGatewayBlockEntity gateway,PigEntity pig) { }
+    private static NoExitControl unlinked(TestContext c,ServerWorld world) {
+        var gateway=generate(c,world,FORWARD,EndGatewayFeatureConfig.createConfig());
+        PigEntity pig=EntityType.PIG.create(world);c.assertTrue(pig!=null,"native unlinked gateway control mob");
+        pig.setAiDisabled(true);pig.setNoGravity(true);pig.setPosition(96.5,75,0.5);
+        EndGatewayBlockEntity.tryTeleportingEntity(world,FORWARD,world.getBlockState(FORWARD),pig,gateway);
+        return new NoExitControl(world,gateway,pig);
+    }
+    private static void assertUnlinked(TestContext c,NoExitControl control) {
+        c.assertTrue(control.pig().getX()==96.5&&control.pig().getY()==75&&control.pig().getZ()==0.5,
+                "unlinked non-End gateway does not teleport in "+control.world().getRegistryKey().getValue());
+        c.assertTrue(((LogicalEndGateways.TrackedGateway)(Object)control.gateway()).unbound$exit()==null
+                        &&!control.gateway().createNbt().contains("ExitPortal"),"unlinked non-End gateway does not discover an exit");
+        c.assertTrue(control.gateway().needsCooldownBeforeTeleporting(),"native non-End no-op still starts its cooldown");
+        control.pig().remove(Entity.RemovalReason.DISCARDED);
+    }
+    private static void nativeEndDiscovery(TestContext c,ServerWorld end) {
+        c.assertTrue(end!=null&&end.getRegistryKey()==World.END,"actual native End discovery control");
+        var gateway=generate(c,end,FORWARD,EndGatewayFeatureConfig.createConfig());
+        PigEntity pig=EntityType.PIG.create(end);c.assertTrue(pig!=null,"native End discovery mob");
+        pig.setAiDisabled(true);pig.setNoGravity(true);pig.setPosition(96.5,75,0.5);
+        EndGatewayBlockEntity.tryTeleportingEntity(end,FORWARD,end.getBlockState(FORWARD),pig,gateway);
+        var saved=gateway.createNbt();
+        c.assertTrue(saved.contains("ExitPortal"),"actual native End discovers an exit");
+        BlockPos exit=NbtHelper.toBlockPos(saved.getCompound("ExitPortal"));
+        var back=end.getBlockEntity(exit);
+        c.assertTrue(back instanceof EndGatewayBlockEntity,"actual native End builds a return gateway");
+        c.assertTrue(FORWARD.equals(NbtHelper.toBlockPos(back.createNbt().getCompound("ExitPortal"))),"native return gateway points to its actual source");
+        c.assertTrue(pig.getX()>500&&pig.getY()<exit.getY(),"native End landing uses the island outside the gateway cap");
+        pig.remove(Entity.RemovalReason.DISCARDED);
     }
     private static EndGatewayBlockEntity generate(TestContext c,ServerWorld world,BlockPos pos,EndGatewayFeatureConfig config) {
         c.assertTrue(Feature.END_GATEWAY.generateIfValid(config,world,world.getChunkManager().getChunkGenerator(),Random.create(1234),pos),"actual native gateway feature generation");

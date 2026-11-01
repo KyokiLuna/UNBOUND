@@ -42,6 +42,7 @@ public final class PortalTravel {
 
     /** True means the native synchronous transfer was replaced with a logical transfer. */
     public static boolean intercept(Entity entity,ServerWorld requested) {
+        if (LogicalEndReturn.nativeBeginning(entity)) return false;
         NativeTransfer nativeTransfer = NATIVE.get();
         if (nativeTransfer != null && nativeTransfer.entity() == entity) return false;
         if (!(entity.getWorld() instanceof ServerWorld source) || !RebaseEngine.isUnbound(source.getRegistryKey())) return false;
@@ -71,10 +72,7 @@ public final class PortalTravel {
         } else target = destination.equals(NETHER) ? PortalScaling.toNether(at,new SpaceId(destination.getValue().toString()))
                 : PortalScaling.toOverworld(at,new SpaceId(destination.getValue().toString()));
         if (leavingEnd && entity instanceof ServerPlayerEntity player) {
-            GameplayAnchors.returnFromEnd(player,endReturn).whenComplete((result,error) -> source.getServer().execute(() -> {
-                if (error != null || !result.ok()) fail(entity,error != null ? error.toString() : result.message());
-                else { player.resetPortalCooldown(); PENDING.remove(player.getUuid()); }
-            }));
+            LogicalEndReturn.begin(player);
             return true;
         }
         Vec3d velocity = entity.getVelocity(); float yaw = entity.getYaw(), pitch = entity.getPitch();
@@ -133,6 +131,7 @@ public final class PortalTravel {
         NativeTransfer transfer = NATIVE.get();
         return transfer != null && transfer.entity() == entity ? transfer.target() : null;
     }
+    static void endReturnFinished(ServerPlayerEntity player) { PENDING.remove(player.getUuid()); }
     private static void fail(Entity entity,String message) {
         PENDING.remove(entity.getUuid());
         Unbound.LOGGER.warn("UNBOUND portal transfer for {}: {}",entity.getUuid(),message);

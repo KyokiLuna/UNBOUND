@@ -55,7 +55,9 @@ Stop after Phase 6 machine checks with a fresh rendered paused client; leave its
   `aquifer-packed-nearest-focused/` and `seed-field-batch-focused/`; native8actual PASS in
   `aquifer-seed-native/`, drift empty. Native interpolation23units/all source sets/JAR pass in
   `native-interpolation-focused/`. Lazy population native2actual PASS in
-  `population-lazy-native/`, source/runtime drift empty; broader FULL integration pending.
+  `population-lazy-native/`; FULL/interpolation8actual PASS in `population-lazy-full-native/`,
+  source/runtime drift empty. Fresh paired timing next; no elapsed gain inferred.
+- Post-cap audit:132production mixins registered/required, no active count checker or new P5 omission.
 - No unchanged expensive reruns. Diagnose one failure, repair, run focused checks, then benchmark.
   Run the complete Phase 5 gate after relevant changes settle and parity passes, before Phase 6.
 

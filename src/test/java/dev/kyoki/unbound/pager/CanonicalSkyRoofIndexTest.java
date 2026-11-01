@@ -215,6 +215,65 @@ class CanonicalSkyRoofIndexTest {
         }
     }
 
+    @Test void freshSortedColumnPreservesEveryOwnerAndMixedBaselineRevisionsAcrossReopen() throws Exception {
+        var updates = new java.util.ArrayList<CanonicalSkyRoofIndex.BodyUpdate>();
+        var summaries = new HashMap<Integer, byte[]>();
+        var baselines = new java.util.HashSet<ExactInteger>();
+        for (int y = -48; y < 48; y++) {
+            byte[] summary = new byte[256];
+            if (Math.floorMod(y, 5) != 0) summary[Math.floorMod(y * 7, 256)] = (byte)(Math.floorMod(y, 16) + 1);
+            summaries.put(y, summary);
+            updates.add(new CanonicalSkyRoofIndex.BodyUpdate(key(ExactInteger.of(y)), new byte[]{(byte)y, 17}, new byte[]{(byte)y, 23}, summary));
+            if (Math.floorMod(y, 3) == 0) baselines.add(ExactInteger.of(y));
+        }
+        var rejected = new LogicalSectionKey(SPACE, ExactInteger.of(11), ExactInteger.of(-9), ExactInteger.of(-13));
+        CanonicalSkyRoofIndex.Revisions complete, metadataOnly;
+        try (var store = open()) {
+            var roofs = index(store);
+            roofs.replaceColumnMetadata(SPACE, ExactInteger.of(2), ExactInteger.of(-3), new byte[]{1}, new byte[]{2});
+            metadataOnly = roofs.revisions(SPACE, ExactInteger.of(2), ExactInteger.of(-3));
+            assertTrue(roofs.readBodies(SPACE, ExactInteger.of(2), ExactInteger.of(-3), ExactInteger.of(-48), ExactInteger.of(48)).isEmpty());
+            roofs.replaceColumn(SPACE, ExactInteger.of(2), ExactInteger.of(-3), updates,
+                    new CanonicalSkyRoofIndex.ColumnMetadata(new byte[]{3}, new byte[]{4}), baselines);
+            complete = roofs.revisions(SPACE, ExactInteger.of(2), ExactInteger.of(-3));
+            assertNotEquals(metadataOnly.body(), complete.body());
+            assertNotEquals(metadataOnly.geometry(), complete.geometry(), "unproven new sections change geometry authority");
+            assertNotEquals(metadataOnly.sky(), complete.sky(), "unproven nonempty summaries change SKY authority");
+            assertColumns(summaries, roofs.highestAll(SPACE, ExactInteger.of(2), ExactInteger.of(-3)));
+            var bodies = roofs.readBodies(SPACE, ExactInteger.of(2), ExactInteger.of(-3), ExactInteger.of(-48), ExactInteger.of(48));
+            assertEquals(96, bodies.size(), "zero-summary AIR sections remain authoritative body owners");
+            for (int y = -48; y < 48; y++) assertArrayEquals(new byte[]{(byte)y, 17}, bodies.get(ExactInteger.of(y)).payload());
+            assertArrayEquals(new byte[]{4}, roofs.readColumnMetadata(SPACE, ExactInteger.of(2), ExactInteger.of(-3)).orElseThrow().structures());
+
+            // A previous header/catalog can exist without a tree. A malformed later section
+            // cannot publish its earlier body or replace that independent metadata root.
+            roofs.replaceColumnMetadata(SPACE, rejected.x(), rejected.z(), new byte[]{5}, new byte[]{6});
+            var beforeFailure = roofs.revisions(SPACE, rejected.x(), rejected.z());
+            assertThrows(IllegalArgumentException.class, () -> roofs.replaceColumn(SPACE, rejected.x(), rejected.z(), List.of(
+                    new CanonicalSkyRoofIndex.BodyUpdate(rejected, new byte[]{7}, new byte[]{8}, new byte[256]),
+                    new CanonicalSkyRoofIndex.BodyUpdate(new LogicalSectionKey(SPACE, rejected.x(), ExactInteger.ONE, rejected.z()),
+                            new byte[]{9}, new byte[]{10}, new byte[255])),
+                    new CanonicalSkyRoofIndex.ColumnMetadata(new byte[]{11}, new byte[]{12})));
+            assertEquals(beforeFailure, roofs.revisions(SPACE, rejected.x(), rejected.z()));
+            assertTrue(roofs.readBody(rejected).isEmpty());
+            assertArrayEquals(new byte[]{6}, roofs.readColumnMetadata(SPACE, rejected.x(), rejected.z()).orElseThrow().structures());
+            assertEquals(complete, roofs.revisions(SPACE, ExactInteger.of(2), ExactInteger.of(-3)), "failed work leaves unrelated pending columns intact");
+            roofs.flush();
+        }
+        try (var store = open()) {
+            var roofs = index(store);
+            assertEquals(complete, roofs.revisions(SPACE, ExactInteger.of(2), ExactInteger.of(-3)));
+            assertColumns(summaries, roofs.highestAll(SPACE, ExactInteger.of(2), ExactInteger.of(-3)));
+            var bodies = roofs.readBodies(SPACE, ExactInteger.of(2), ExactInteger.of(-3), ExactInteger.of(-48), ExactInteger.of(48));
+            assertEquals(96, bodies.size());
+            for (int y = -48; y < 48; y++) assertArrayEquals(new byte[]{(byte)y, 17}, bodies.get(ExactInteger.of(y)).payload());
+            assertArrayEquals(new byte[]{3}, roofs.readColumnMetadata(SPACE, ExactInteger.of(2), ExactInteger.of(-3)).orElseThrow().header());
+            assertArrayEquals(new byte[]{4}, roofs.readColumnMetadata(SPACE, ExactInteger.of(2), ExactInteger.of(-3)).orElseThrow().structures());
+            assertTrue(roofs.readBody(rejected).isEmpty());
+            assertArrayEquals(new byte[]{6}, roofs.readColumnMetadata(SPACE, rejected.x(), rejected.z()).orElseThrow().structures());
+        }
+    }
+
     @Test void batchPersistsOnlyFinalReachableNodesAndRollsBackAPartiallyPersistedTree() throws Exception {
         var config = new PagerConfig(1L << 20, 16, PagerConfig.Durability.BATCH, 4);
         var cold = new RegionColdStore(directory.resolve("pager"), config);

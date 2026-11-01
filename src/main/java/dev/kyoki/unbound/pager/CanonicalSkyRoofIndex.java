@@ -152,14 +152,61 @@ public final class CanonicalSkyRoofIndex {
         boolean wasPending = pending.containsKey(column); Root previous = root(column);
         BatchJournal batch = new BatchJournal(column); journal = batch;
         try {
-            for (BodyUpdate update : updates) mutate(update.section(), update.summary(), update.body(), update.geometryIdentity(), true,
-                    baselines.contains(update.section().y()));
+            if (freshSorted(previous, updates)) buildFresh(column, previous, updates, baselines);
+            else for (BodyUpdate update : updates) mutate(update.section(), update.summary(), update.body(), update.geometryIdentity(), true,
+                        baselines.contains(update.section().y()));
             if (metadata != null) replaceMetadata(column, metadata.header(), metadata.structures());
             persistNodes(column, root(column), batch);
         } catch (IOException | RuntimeException failure) {
             if (wasPending) pending.put(column, previous); else pending.remove(column);
             rollback(batch, failure); throw failure;
         } finally { journal = null; }
+    }
+
+    private static boolean freshSorted(Root previous, List<BodyUpdate> updates) {
+        if (previous.tree() != null || updates.isEmpty()) return false;
+        ExactInteger last = null;
+        for (BodyUpdate update : updates) {
+            ExactInteger y = update.section().y();
+            if (last != null && last.compareTo(y) >= 0) return false;
+            last = y;
+        }
+        return true;
+    }
+
+    /** An absent tree has no previous paths to retain; assemble its complete ordered owners once. */
+    private void buildFresh(Column column, Root previous, List<BodyUpdate> updates, Set<ExactInteger> baselines) throws IOException {
+        var entries = new ArrayList<Entry>(updates.size());
+        boolean skyChanged = false, geometryChanged = false;
+        for (BodyUpdate update : updates) {
+            var section = update.section(); byte[] summary = update.summary();
+            validateSummary(summary);
+            // Bodies retain the supplied order and ordinary collision checks. A malformed later
+            // update still rolls these new records back together with the unpublished tree.
+            RecordId body = writeBody(section, update.body(), update.geometryIdentity());
+            entries.add(new Entry(section.y(), descriptor(section.space(), ExactInteger.ZERO, section.y(), ExactInteger.ZERO), summary, body));
+            if (!baselines.contains(section.y())) {
+                geometryChanged = true;
+                skyChanged |= !empty(summary);
+            }
+        }
+        byte[] owner = descriptor(column.space(), column.x(), ExactInteger.ZERO, column.z());
+        var level = new ArrayList<Child>();
+        for (int first = 0; first < entries.size();) {
+            int end = first + Math.min(FANOUT, entries.size() - first);
+            level.add(write(leaf(owner, entries.subList(first, end)))); first = end;
+        }
+        while (level.size() > 1) {
+            var parents = new ArrayList<Child>();
+            for (int first = 0; first < level.size();) {
+                int end = first + Math.min(FANOUT, level.size() - first);
+                parents.add(write(branch(owner, level.subList(first, end)))); first = end;
+            }
+            level = parents;
+        }
+        pending.put(column, new Root(level.get(0).id(), previous.metadata(), new Revisions(UUID.randomUUID(),
+                skyChanged ? UUID.randomUUID() : previous.revisions().sky(),
+                geometryChanged ? UUID.randomUUID() : previous.revisions().geometry())));
     }
 
     public synchronized Optional<StoredChunk> readBody(LogicalSectionKey section) throws IOException {
@@ -247,8 +294,7 @@ public final class CanonicalSkyRoofIndex {
 
     private void mutate(LogicalSectionKey section, byte[] interfaceOffsets, byte[] payload, byte[] geometry,
             boolean replaceBody, boolean provenBaselineNewBody) throws IOException {
-        if (interfaceOffsets.length != 256) throw new IllegalArgumentException("A section summary has 256 block columns");
-        for (byte offset : interfaceOffsets) if (offset < 0 || offset > 16) throw new IllegalArgumentException("Invalid bounded section interface");
+        validateSummary(interfaceOffsets);
         var column = column(section);
         if (journal != null) journal.requireColumn(column);
         Root previous = root(column); RecordId root = previous.tree();
@@ -282,13 +328,7 @@ public final class CanonicalSkyRoofIndex {
                 geometryChanged = false;
                 if (old == null) skyChanged = false;
             }
-            if (bodyChanged) {
-                RecordId id = unused(BODIES); var bytes = new ByteArrayOutputStream();
-                try (var out = new DataOutputStream(bytes)) {
-                    out.writeInt(BODY_MAGIC); field(out, descriptor(section.space(), section.x(), section.y(), section.z())); field(out, geometry); out.write(payload);
-                }
-                save(recordKey(BODIES, id), bytes.toByteArray()); body = id;
-            }
+            if (bodyChanged) body = writeBody(section, payload, geometry);
         }
         if (!skyChanged && !bodyChanged) return;
         if (found) entries.remove(at);
@@ -475,6 +515,15 @@ public final class CanonicalSkyRoofIndex {
         }
     }
 
+    private RecordId writeBody(LogicalSectionKey section, byte[] payload, byte[] geometry) throws IOException {
+        RecordId id = unused(BODIES); var bytes = new ByteArrayOutputStream();
+        try (var out = new DataOutputStream(bytes)) {
+            out.writeInt(BODY_MAGIC); field(out, descriptor(section.space(), section.x(), section.y(), section.z())); field(out, geometry); out.write(payload);
+        }
+        save(recordKey(BODIES, id), bytes.toByteArray());
+        return id;
+    }
+
     private void save(LogicalSectionKey key, byte[] payload) throws IOException {
         store.store(key, payload);
         if (created.add(key) && journal != null) journal.created.add(key);
@@ -651,6 +700,10 @@ public final class CanonicalSkyRoofIndex {
         int at = 0; while (at + 1 < children.size() && children.get(at).max().compareTo(y) < 0) at++; return at;
     }
     private static boolean empty(byte[] offsets) { for (byte offset : offsets) if (offset != 0) return false; return true; }
+    private static void validateSummary(byte[] offsets) {
+        if (offsets.length != 256) throw new IllegalArgumentException("A section summary has 256 block columns");
+        for (byte offset : offsets) if (offset < 0 || offset > 16) throw new IllegalArgumentException("Invalid bounded section interface");
+    }
     private static boolean set(long[] mask, int cell) { return (mask[cell / 64] & 1L << (cell % 64)) != 0; }
     private static LogicalSectionKey head(Column column) {
         return new LogicalSectionKey(new SpaceId("unbound:sky_roof_heads/" + column.space().value().replace(':', '/')), column.x(), ExactInteger.ZERO, column.z());

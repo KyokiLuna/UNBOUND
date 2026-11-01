@@ -74,6 +74,67 @@ public class GenerationGameTest implements FabricGameTest {
     }
 
     @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, tickLimit = 2000000)
+    public void genNativePopulationRequestsLightOnlyOnDemand(TestContext c) {
+        if (skip(c, "genNativePopulationRequestsLightOnlyOnDemand", "single", "verify")) return;
+        ServerWorld world = world(c, key("testgenstartszero"));
+        var generator = (LogicalChunkGenerator)world.getChunkManager().getChunkGenerator();
+        var source = generator.context(new FrameState(generator.context().frame().origin(), BigInteger.ZERO));
+        var noCreatures = new ChunkPos(2360, -2370);
+        var unusedCalls = new java.util.concurrent.atomic.AtomicInteger();
+        var emptyTerrain = populationTerrain(world, noCreatures, net.minecraft.world.biome.BiomeKeys.THE_VOID);
+        var empty = dev.kyoki.unbound.worldgen.CanonicalPopulation.generate(generator, world, source,
+                emptyTerrain, noCreatures, () -> {
+                    unusedCalls.incrementAndGet();
+                    throw new AssertionError("an empty native CREATURE pool must not request source LIGHT");
+                });
+        var emptyControl = populationTerrain(world, noCreatures, net.minecraft.world.biome.BiomeKeys.THE_VOID);
+        var expectedEmpty = dev.kyoki.unbound.worldgen.CanonicalPopulation.generate(generator, world, source,
+                emptyControl, noCreatures);
+        c.assertTrue(empty.equals(expectedEmpty) && empty.isEmpty() && unusedCalls.get() == 0,
+                "actual native no-creature population must preserve eager output without LIGHT");
+
+        boolean lightRead = false;
+        for (int offset = 0; offset < 64 && !lightRead; offset++) {
+            var center = new ChunkPos(2380 + offset, -2370);
+            var terrain = populationTerrain(world, center, net.minecraft.world.biome.BiomeKeys.PLAINS);
+            var requests = new java.util.concurrent.atomic.AtomicInteger();
+            var actual = dev.kyoki.unbound.worldgen.CanonicalPopulation.generate(generator, world, source,
+                    terrain, center, () -> {
+                        requests.incrementAndGet();
+                        return dev.kyoki.unbound.worldgen.CanonicalLighting.solveProvider(center, terrain, generator.hasSkyLight());
+                    });
+            if (requests.get() == 0) continue; // The unchanged native random loop also legitimately skips population.
+            c.assertTrue(requests.get() == 1, "all native light accesses share one demand-owned provider");
+            var control = populationTerrain(world, center, net.minecraft.world.biome.BiomeKeys.PLAINS);
+            var expected = dev.kyoki.unbound.worldgen.CanonicalPopulation.generate(generator, world, source,
+                    control, center);
+            c.assertTrue(!actual.isEmpty(), "the source fixture must exercise actual native animal creation");
+            c.assertTrue(expected.equals(actual), "native animal NBT and ordering must match eager source LIGHT exactly");
+            lightRead = true;
+        }
+        c.assertTrue(lightRead, "bounded native population seeds must exercise the animal light predicate");
+        c.complete();
+    }
+
+    private static java.util.Map<Long, ProtoChunk> populationTerrain(ServerWorld world, ChunkPos center,
+            net.minecraft.registry.RegistryKey<net.minecraft.world.biome.Biome> biomeKey) {
+        var biomes = world.getRegistryManager().get(RegistryKeys.BIOME);
+        var biome = biomes.entryOf(biomeKey);
+        var terrain = new java.util.LinkedHashMap<Long, ProtoChunk>();
+        for (int z = center.z - 1; z <= center.z + 1; z++) for (int x = center.x - 1; x <= center.x + 1; x++) {
+            var pos = new ChunkPos(x, z);
+            var chunk = new ProtoChunk(pos, UpgradeData.NO_UPGRADE_DATA, HeightLimitView.create(0, 64), biomes, null);
+            chunk.populateBiomes((bx, by, bz, ignored) -> biome, world.getChunkManager().getNoiseConfig().getMultiNoiseSampler());
+            for (int dz = 0; dz < 16; dz++) for (int dx = 0; dx < 16; dx++)
+                chunk.setBlockState(pos.getBlockPos(dx, 31, dz), net.minecraft.block.Blocks.GRASS_BLOCK.getDefaultState(), false);
+            chunk.setStatus(ChunkStatus.FEATURES);
+            net.minecraft.world.Heightmap.populateHeightmaps(chunk, ChunkStatus.FEATURES.getHeightmapTypes());
+            terrain.put(pos.toLong(), chunk);
+        }
+        return terrain;
+    }
+
+    @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, tickLimit = 2000000)
     public void genProjectedNoisePreparesOnlyOwnNativeSource(TestContext c) {
         if (skip(c, "genProjectedNoisePreparesOnlyOwnNativeSource", "single", "verify")) return;
         ServerWorld world = world(c, key("testgenstartszero"));

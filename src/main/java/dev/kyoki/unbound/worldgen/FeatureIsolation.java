@@ -200,8 +200,13 @@ public final class FeatureIsolation {
     }
 
     List<NbtCompound> population(int cx, int cz) {
-        return completed.population(ChunkPos.toLong(cx, cz), source.context(),
-                () -> CanonicalPopulation.generate(generator, world, source.context(), completedLight(cx, cz)));
+        return completed.population(ChunkPos.toLong(cx, cz), source.context(), () -> source.context().withPhysicalY(() -> source.context().call(() -> {
+            Map<Long, ProtoChunk> terrain = new LinkedHashMap<>();
+            for (int z = cz - 1; z <= cz + 1; z++) for (int x = cx - 1; x <= cx + 1; x++)
+                terrain.put(ChunkPos.toLong(x, z), merged(x, z).featureView());
+            return CanonicalPopulation.generate(generator, world, source.context(), terrain, new ChunkPos(cx, cz),
+                    () -> completedLight(cx, cz).populationLighting());
+        })));
     }
 
     CanonicalLighting.Snapshot lighting(int cx, int cz) {

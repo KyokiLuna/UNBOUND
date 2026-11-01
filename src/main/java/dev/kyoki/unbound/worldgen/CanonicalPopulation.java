@@ -4,6 +4,8 @@ import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.function.Supplier;
 import net.minecraft.block.BlockState;
 import net.minecraft.entity.Entity;
 import net.minecraft.nbt.NbtCompound;
@@ -22,18 +24,28 @@ public final class CanonicalPopulation {
 
     public static List<NbtCompound> generate(LogicalChunkGenerator generator, ServerWorld world, GenerationContext source,
             Map<Long, ProtoChunk> merged, ChunkPos center) {
-        return source.call(() -> source.withPhysicalY(() -> generate(generator, world, source, merged, center,
-                CanonicalLighting.solveProvider(center, merged, world.getDimension().hasSkyLight()))));
+        // Preserve this existing API's native refresh of its caller-owned source chunks.
+        return source.call(() -> source.withPhysicalY(() -> {
+            LightingProvider lighting = CanonicalLighting.solveProvider(center, merged, world.getDimension().hasSkyLight());
+            return generateWithLight(generator, world, source, merged, center, () -> lighting);
+        }));
+    }
+
+    /** Native population may finish without asking for light; any actual request gets the exact source solve. */
+    public static List<NbtCompound> generate(LogicalChunkGenerator generator, ServerWorld world, GenerationContext source,
+            Map<Long, ProtoChunk> merged, ChunkPos center, Supplier<LightingProvider> lighting) {
+        Objects.requireNonNull(lighting);
+        return source.call(() -> source.withPhysicalY(() -> generateWithLight(generator, world, source, merged, center, lighting)));
     }
 
     static List<NbtCompound> generate(LogicalChunkGenerator generator, ServerWorld world, GenerationContext source,
                                       CanonicalLighting.Completed completed) {
-        return source.call(() -> source.withPhysicalY(() -> generate(generator, world, source,
-                completed.populationTerrain(), completed.center(), completed.populationLighting())));
+        return source.call(() -> source.withPhysicalY(() -> generateWithLight(generator, world, source,
+                completed.populationTerrain(), completed.center(), completed::populationLighting)));
     }
 
-    private static List<NbtCompound> generate(LogicalChunkGenerator generator, ServerWorld world, GenerationContext source,
-            Map<Long, ProtoChunk> merged, ChunkPos center, LightingProvider lighting) {
+    private static List<NbtCompound> generateWithLight(LogicalChunkGenerator generator, ServerWorld world, GenerationContext source,
+            Map<Long, ProtoChunk> merged, ChunkPos center, Supplier<LightingProvider> lighting) {
         if (source.generator() != generator || source.frame().originYBlocks().signum() != 0)
             throw new IllegalArgumentException("Canonical population requires the generator's source-Y-zero context");
         return source.call(() -> source.withPhysicalY(() -> {
@@ -55,7 +67,11 @@ public final class CanonicalPopulation {
                 @Override public float getMoonSize() { return GenerationEnvironment.moonSize(); }
                 @Override public int getBottomY() { return middle.getBottomY(); }
                 @Override public int getHeight() { return middle.getHeight(); }
-                @Override public LightingProvider getLightingProvider() { return lighting; }
+                private LightingProvider demandedLight;
+                @Override public LightingProvider getLightingProvider() {
+                    if (demandedLight == null) demandedLight = Objects.requireNonNull(lighting.get(), "Population LIGHT cannot be null");
+                    return demandedLight;
+                }
                 @Override public boolean needsBlending(ChunkPos pos, int radius) { return false; }
                 @Override public boolean spawnEntity(Entity entity) {
                     ChunkPos pos = entity.getChunkPos();

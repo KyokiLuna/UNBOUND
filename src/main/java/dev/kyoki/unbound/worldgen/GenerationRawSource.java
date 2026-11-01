@@ -4,9 +4,7 @@ import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import dev.kyoki.unbound.frame.FrameState;
 import java.math.BigInteger;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -68,10 +66,11 @@ public final class GenerationRawSource {
     private final boolean generateStructures;
     private final boolean rememberNative;
     private final GenerationStageWork stages;
-    // Headers are compact NBT. Full palette data is bounded separately; eviction recomputes the same immutable input.
-    private final Map<Long, Starts> starts = lru(4096);
-    private final Map<Long, Biomes> biomeData = lru(64);
-    private final Map<Long, GenerationChunkSnapshot> raw = lru(64);
+    private static final long STAGE_CACHE_BYTES = 32L << 20;
+    // Keep the existing entry ceilings; bytes add a second bound, never generation input or native admission.
+    private final GenerationPayloadCache<Starts> starts = new GenerationPayloadCache<>(4096, STAGE_CACHE_BYTES, Starts::retainedBytes);
+    private final GenerationPayloadCache<Biomes> biomeData = new GenerationPayloadCache<>(64, STAGE_CACHE_BYTES, Biomes::retainedBytes);
+    private final GenerationPayloadCache<GenerationChunkSnapshot> raw = new GenerationPayloadCache<>(64, STAGE_CACHE_BYTES, GenerationChunkSnapshot::retainedBytes);
 
     public GenerationRawSource(LogicalChunkGenerator generator, ServerWorld world, GenerationContext context) {
         this(generator, world, context, new GenerationStageWork());
@@ -239,6 +238,7 @@ public final class GenerationRawSource {
         private final GenerationContext captured;
         private final GenerationSettings generationSettings;
         private final Map<Structure, Start> data = new HashMap<>();
+        private final long retainedBytes;
         private record Start(ChunkPos pos, int references, NbtList children, boolean valid) { }
 
         Starts(ProtoChunk source, Registry<Biome> biomes, StructureContext structures) {
@@ -258,7 +258,12 @@ public final class GenerationRawSource {
             });
             source.getStructureStarts().forEach((structure, start) -> data.put(structure,
                     new Start(start.getPos(), start.getReferences(), (NbtList)new StructurePiecesList(start.getChildren()).toNbt(structures), start.hasChildren())));
+            long bytes = 256L + 128L * data.size();
+            for (var start : data.values()) bytes = StructureMetadata.retainedSum(bytes, StructureMetadata.retainedNbtBytes(start.children()));
+            retainedBytes = bytes;
         }
+
+        long retainedBytes() { return retainedBytes; }
 
         ProtoChunk instantiate() {
             ProtoChunk result = new ProtoChunk(pos, UpgradeData.NO_UPGRADE_DATA, height, biomes, null);
@@ -289,12 +294,19 @@ public final class GenerationRawSource {
         final Starts headers;
         final BiomeSnapshot data;
         final Map<Structure, long[]> references = new HashMap<>();
+        final long retainedBytes;
 
         Biomes(ProtoChunk source) {
             headers = new Starts(source, biomes, structures);
             data = new BiomeSnapshot(source);
             source.getStructureReferences().forEach((structure, refs) -> references.put(structure, refs.toLongArray()));
+            long bytes = StructureMetadata.retainedSum(128L + 96L * references.size(), headers.retainedBytes());
+            bytes = StructureMetadata.retainedSum(bytes, data.retainedBytes());
+            for (long[] refs : references.values()) bytes = StructureMetadata.retainedSum(bytes, 24L + 8L * refs.length);
+            retainedBytes = bytes;
         }
+
+        long retainedBytes() { return retainedBytes; }
 
         ProtoChunk instantiate() {
             ProtoChunk result = new ProtoChunk(headers.pos, UpgradeData.NO_UPGRADE_DATA, data.emptySections(),
@@ -341,14 +353,25 @@ public final class GenerationRawSource {
         private final ChunkPos pos;
         private final int bottom, height;
         private final List<ReadableContainer<RegistryEntry<Biome>>> sections;
+        private final long retainedBytes;
 
         BiomeSnapshot(ProtoChunk source) {
             if (source.getStatus() != ChunkStatus.BIOMES) throw new IllegalArgumentException("Biome palettes require the completed BIOMES stage");
             pos = source.getPos(); bottom = source.getBottomY(); height = source.getHeight();
             var captured = new ArrayList<ReadableContainer<RegistryEntry<Biome>>>(source.getSectionArray().length);
-            for (var section : source.getSectionArray()) captured.add(copy(section.getBiomeContainer()));
+            long bytes = 128L + 8L * source.getSectionArray().length;
+            for (var section : source.getSectionArray()) {
+                var palette = copy(section.getBiomeContainer());
+                captured.add(palette);
+                // Native packet size reads packed storage length and palette metadata, never 64 biome voxels.
+                // Match the conservative palette/object multiplier used by GenerationChunkSnapshot.
+                bytes = StructureMetadata.retainedSum(bytes, 512L + 4L * palette.getPacketSize());
+            }
             sections = List.copyOf(captured);
+            retainedBytes = bytes;
         }
+
+        long retainedBytes() { return retainedBytes; }
 
         void projectTo(Chunk target, int dy, Registry<Biome> biomes) {
             if (!pos.equals(target.getPos()) || (dy & 15) != 0) throw new IllegalArgumentException("Biome projection requires the same aligned column");
@@ -418,9 +441,4 @@ public final class GenerationRawSource {
         }
     }
 
-    private static <V> Map<Long, V> lru(int maximum) {
-        return Collections.synchronizedMap(new LinkedHashMap<>(maximum, .75f, true) {
-            @Override protected boolean removeEldestEntry(Map.Entry<Long, V> entry) { return size() > maximum; }
-        });
-    }
 }

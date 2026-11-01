@@ -21,6 +21,39 @@ import net.minecraft.util.WorldSavePath;
 /** Injected native transaction/save failures preserve durable exact travel intent until a real player save is verified. */
 public class GameplayTravelRecoveryGameTest implements FabricGameTest {
     @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, tickLimit = 2_000_000)
+    public void nearbyTravelSavesOnlyPlayerSnapshot(TestContext c) {
+        if (skip(c, "nearbyTravelSavesOnlyPlayerSnapshot", "single", "verify")) return;
+        ServerWorld world = flat(c);
+        ServerPlayerEntity[] connected = new ServerPlayerEntity[1];
+        run(c, List.of(once(() -> {
+            connected[0] = player(world.getServer(), world, "travel-save-scope", 4, 80, 4);
+            connected[0].setNoGravity(true);
+            var unrelated = new net.minecraft.world.PersistentState() {
+                @Override public net.minecraft.nbt.NbtCompound writeNbt(net.minecraft.nbt.NbtCompound nbt) { return nbt; }
+            };
+            unrelated.markDirty();
+            world.getPersistentStateManager().set("unbound_travel_save_scope_fixture", unrelated);
+            try {
+                c.assertTrue(!world.savingDisabled, "native world saving is enabled for the control");
+                var target = TeleportService.position(connected[0]).offset(new dev.kyoki.unbound.spatial.PhysicalPosition(1, 0, 0));
+                var travel = TeleportService.teleport(connected[0], target);
+                c.assertTrue(travel.isDone() && travel.join().ok(), "nearby production travel completes without a frame transaction");
+                c.assertTrue(unrelated.isDirty(), "saving the arrived player must not serialize unrelated world state");
+                c.assertTrue(!TeleportService.hasPending(connected[0]), "the verified durable player snapshot clears travel intent");
+                try {
+                    var saved = NbtIo.readCompressed(world.getServer().getSavePath(WorldSavePath.PLAYERDATA)
+                            .resolve(connected[0].getUuidAsString() + ".dat").toFile());
+                    c.assertTrue(GameplayAnchors.decode(world.getServer(), saved.getCompound(GameplayAnchors.KEY)
+                            .getByteArray("position")).equals(target), "the native player file contains the exact arrived address");
+                } catch (java.io.IOException error) { throw new RuntimeException(error); }
+            } finally {
+                unrelated.setDirty(false);
+                disconnect(world.getServer(), connected[0]);
+            }
+        })));
+    }
+
+    @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, tickLimit = 2_000_000)
     public void logicalTravelRecoveryAtomic(TestContext c) {
         if (skip(c, "logicalTravelRecoveryAtomic", "single", "verify")) return;
         ServerWorld world = flat(c);

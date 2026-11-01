@@ -186,11 +186,18 @@ public final class TeleportService {
         catch(RuntimeException failure){throw new IOException("Could not persist exact travel coordinates",failure);}
     }
 
-    /** Native player save also updates the integrated host snapshot; native world save publishes that snapshot to level.dat. */
+    /** Publish the arrived player and integrated host snapshot without saving unrelated world working sets. */
     private static void persistPlayer(ServerPlayerEntity player) throws IOException {
         MinecraftServer server = player.getServer();
         server.getPlayerManager().saveAllPlayerData();
-        server.save(true,false,false);
+        if (server.isHost(player.getGameProfile())) {
+            // MinecraftServer.save's level-data tail, after IntegratedPlayerManager updated userData.
+            var properties = server.getSaveProperties();
+            properties.getMainWorldProperties().setWorldBorder(server.getOverworld().getWorldBorder().write());
+            properties.setCustomBossEvents(server.getBossBarManager().toNbt());
+            ((dev.kyoki.unbound.gameplay.mixin.MinecraftServerSaveSessionAccess)server).unbound$saveSession()
+                    .backupLevelDataFile(server.getRegistryManager(), properties, server.getPlayerManager().getUserData());
+        }
         Path playerFile = server.getSavePath(WorldSavePath.PLAYERDATA).resolve(player.getUuidAsString()+".dat");
         verifySavedPosition(server,playerFile,positionIfLogical(player));
         forceFile(playerFile);

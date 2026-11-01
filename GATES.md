@@ -132,7 +132,7 @@ logical positions across borders, preserving natural cliffs (`D21`); vertical be
 
 | ID | Check | How / threshold |
 |---|---|---|
-| P5.1 | `/unbound tp <x> <y> <z>` accepts exact scalable integers (finite magnitudes through 10^100 plus symbolic bit indices beyond Java limits); player arrives at exactly that logical position; interrupted travel retains durable recovery | `gametest-passed bigTeleportExact logicalTravelRecoveryAtomic` |
+| P5.1 | `/unbound tp <x> <y> <z>` accepts exact scalable integers (finite magnitudes through 10^100 plus symbolic bit indices beyond Java limits); player arrives at exactly that logical position; interrupted travel retains durable recovery | `gametest-passed bigTeleportExact logicalTravelRecoveryAtomic nearbyTravelSavesOnlyPlayerSnapshot` |
 | P5.2 | Logical position reaches the client HUD/F3 exactly (packet round trip, no `double`) | `junit-passed LogicalHudPacketTest` |
 | P5.3 | Spawn, respawn, beds, lodestones, compasses and maps store/resolve logical positions at 10^12; copied-datafix login vehicles and derived POI caches follow their frame | `gametest-passed logicalAnchorsWrite logicalAnchorsFarAway legacyPlayerReturnedVehicleUsesCurrentFrame poiRemoteFramePurgeClearsDerivedCaches` |
 | P5.4 | Portal scaling exact: Nether ↔ Overworld ×8/÷8 on exact scalable integers round-trips for 100,000 random positions; native survival portal ignition (both items/orientations, unsupported side clicks, invalid frames, far positions), travel, dragon arena, gateways and generic entity transit work | `junit-passed PortalScalingTest` + `gametest-passed logicalPortalIgnition logicalPortalTravel logicalEndFightLifecycle logicalEndGateways entityTransitWrite entityTransitVerify` |

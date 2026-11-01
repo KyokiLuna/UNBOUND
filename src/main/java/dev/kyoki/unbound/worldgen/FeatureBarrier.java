@@ -7,6 +7,7 @@ import java.util.concurrent.Executor;
 import java.util.function.Supplier;
 import net.minecraft.server.world.ChunkHolder;
 import net.minecraft.server.world.ServerWorld;
+import net.minecraft.util.Util;
 import net.minecraft.world.chunk.Chunk;
 import net.minecraft.world.chunk.ChunkStatus;
 
@@ -17,11 +18,26 @@ public final class FeatureBarrier {
 
     public static boolean intercept(ChunkStatus status) { return status == ChunkStatus.INITIALIZE_LIGHT && !NATIVE_TASK.get(); }
 
+    public static boolean interceptFeatures(ChunkStatus status) { return status == ChunkStatus.FEATURES && !NATIVE_TASK.get(); }
+
     public static <T> T nativeTask(Supplier<T> action) {
         boolean previous = NATIVE_TASK.get();
         NATIVE_TASK.set(true);
         try { return action.get(); }
         finally { NATIVE_TASK.set(previous); }
+    }
+
+    public static <T> CompletableFuture<T> generateFeatures(GenerationContext context,
+            Supplier<CompletableFuture<T>> nativeTask) {
+        return generateCaptured(context, Util.getMainWorkerExecutor(), nativeTask);
+    }
+
+    static <T> CompletableFuture<T> generateCaptured(GenerationContext context, Executor nativeWorkers,
+            Supplier<CompletableFuture<T>> nativeTask) {
+        // Return the priority actor promptly instead of running private noise inside its serial task.
+        // Only this root is queued; its single-flight dependencies descend inline on the native worker.
+        return CompletableFuture.supplyAsync(() -> context.call(() -> nativeTask(nativeTask)), nativeWorkers)
+                .thenCompose(result -> result);
     }
 
     public static CompletableFuture<Either<Chunk, ChunkHolder.Unloaded>> initialize(Executor executor, ServerWorld world,
@@ -31,10 +47,12 @@ public final class FeatureBarrier {
         Chunk center = original.get(original.size() / 2);
         if (!center.getStatus().isAtLeast(ChunkStatus.FEATURES))
             throw new IllegalStateException("Logical light initialization requires its completed feature recipient");
-        // Already on vanilla's generation worker. FeatureIsolation resolves immutable private recipes
-        // through its descending stage DAG; it never consumes neighboring live FEATURES recipients.
+        // Admit the independent recipient on the native worker pool, rather than merge inside the
+        // serial chunk-priority actor. Private dependencies descend inline and never consume live
+        // neighboring FEATURES recipients; POI publication queues native server-thread callbacks.
         // Requesting another public 3x3 here expanded vanilla's 3x3 feature halo to 5x5 for every FULL.
-        return initializeCaptured(context, () -> generator.finalizeFeatures(center), nativeTask);
+        return generateCaptured(context, Util.getMainWorkerExecutor(),
+                () -> initializeCaptured(context, () -> generator.finalizeFeatures(center), nativeTask));
     }
 
     static <T> CompletableFuture<T> initializeCaptured(GenerationContext context, Runnable merge,

@@ -41,7 +41,11 @@ public abstract class ChunkStatusFeatureBarrierMixin {
             List<Chunk> original, CallbackInfoReturnable<CompletableFuture<Either<Chunk, ChunkHolder.Unloaded>>> cir) {
         ChunkStatus status = (ChunkStatus)(Object)this;
         if (!(generator instanceof LogicalChunkGenerator logical)) return;
-        if (FeatureBarrier.intercept(status)) {
+        if (FeatureBarrier.interceptFeatures(status)) {
+            GenerationContext captured = logical.context();
+            cir.setReturnValue(FeatureBarrier.generateFeatures(captured,
+                    () -> status.runGenerationTask(executor, world, generator, templates, lighting, converter, original)));
+        } else if (FeatureBarrier.intercept(status)) {
             cir.setReturnValue(FeatureBarrier.initialize(executor, world, logical, original,
                     () -> status.runGenerationTask(executor, world, generator, templates, lighting, converter, original)));
         } else if (status == ChunkStatus.LIGHT) {

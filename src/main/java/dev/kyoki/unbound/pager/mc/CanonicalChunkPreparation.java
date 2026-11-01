@@ -44,7 +44,7 @@ public final class CanonicalChunkPreparation {
         if (!(world.getChunkManager().getChunkGenerator() instanceof LogicalChunkGenerator generator))
             throw new IOException("Canonical preparation requires the logical generator");
         var context = generator.context(target);
-        // The native IO admission lease also fences these nine owners during publication.
+        // Native IO fences all recipient writes and validates these nine geometry/SKY owners at publication.
         // Capture before reading geometry so a later write cannot acquire a fresh-looking proof.
         NbtCompound lightWitnesses = storage.captureSkyWitnesses(target, center);
         // Native body light and both serialized light halos need the two excluded section rows.

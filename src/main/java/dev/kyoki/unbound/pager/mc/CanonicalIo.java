@@ -111,10 +111,10 @@ public final class CanonicalIo {
         requireWrites();
         var read = storage.inspect(captured, pos);
         var marks = new LinkedHashMap<LogicalChunkKey, Object>();
-        for (int z = pos.z - 1; z <= pos.z + 1; z++) for (int x = pos.x - 1; x <= pos.x + 1; x++) {
-            var key = column(captured, new ChunkPos(x, z));
-            marks.put(key, null);
-        }
+        // The recipient owns mutable clocks, entities and pending state, so any write there fences it.
+        // Neighbors contribute only geometry and SKY authority. Their exact durable witnesses below
+        // avoid discarding completed work when overlapping preparations merely save light or clocks.
+        marks.put(column(captured, pos), null);
         marks.replaceAll((key, unused) -> revisions.computeIfAbsent(key, ignored -> new Revision()).token);
         Snapshot result = new Snapshot(read, Map.copyOf(marks));
         for (var key : marks.keySet()) revisions.get(key).readers.add(result);
@@ -126,6 +126,10 @@ public final class CanonicalIo {
         try {
             requireWrites();
             for (var mark : snapshot.revisions.entrySet()) if (revisions.get(mark.getKey()).token != mark.getValue()) return false;
+            if (!completed.contains(CanonicalSkyLight.TAG, net.minecraft.nbt.NbtElement.COMPOUND_TYPE))
+                throw new IOException("A prepared LIGHT result must carry source witnesses");
+            if (!storage.validateSkyWitnesses(frame, pos, completed.getCompound(CanonicalSkyLight.TAG).getCompound("witnesses")))
+                return false;
             writing = true;
             storage.publishPrepared(frame, pos, completed);
             changed(frame, pos);

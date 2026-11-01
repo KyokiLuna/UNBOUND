@@ -112,6 +112,30 @@ class CanonicalIoWorkerTest {
         }
     }
 
+    @Test void neighborMetadataWritesDoNotDiscardCompletedLightingButGeometryChangesRetry() throws Exception {
+        Path dimension = fresh("neighbor-publication"); var pos = new ChunkPos(2, -3); var neighbor = new ChunkPos(3, -3);
+        var frame = FrameState.zero(SPACE);
+        try (var worker = new Worker(dimension.resolve("region"))) {
+            var io = (CanonicalIoAccess)(Object)worker;
+            var storage = ((RegionStorageAccess)(Object)worker.storage).unbound$storage();
+            worker.setResult(pos, CanonicalWindowStorageTest.terrain(pos, "minecraft:stone", 100)).get(10, TimeUnit.SECONDS);
+            var adjacent = CanonicalWindowStorageTest.terrain(neighbor, "minecraft:stone", 100);
+            worker.setResult(neighbor, adjacent).get(10, TimeUnit.SECONDS);
+            var first = io.unbound$snapshotCaptured(frame, pos).get(10, TimeUnit.SECONDS);
+            CanonicalWindowStorageTest.completeLayoutAuthority(storage, frame, pos, first.read().nbt());
+            adjacent.putLong("InhabitedTime", 987);
+            worker.setResult(neighbor, adjacent).get(10, TimeUnit.SECONDS);
+            assertTrue(io.unbound$publishCaptured(first, frame, pos, first.read().nbt()).get(10, TimeUnit.SECONDS),
+                    "neighbor clocks/light metadata do not change the geometry used by completed LIGHT");
+            var second = io.unbound$snapshotCaptured(frame, pos).get(10, TimeUnit.SECONDS);
+            CanonicalWindowStorageTest.completeLayoutAuthority(storage, frame, pos, second.read().nbt());
+            worker.setResult(neighbor, CanonicalWindowStorageTest.terrain(neighbor, "minecraft:glowstone", 100)).get(10, TimeUnit.SECONDS);
+            assertFalse(io.unbound$publishCaptured(second, frame, pos, second.read().nbt()).get(10, TimeUnit.SECONDS),
+                    "changed neighbor geometry must retry rather than publish stale light or poison IO");
+            worker.completeAll(true).get(10, TimeUnit.SECONDS);
+        }
+    }
+
     private Path fresh(String name) throws Exception {
         Path dimension = directory.resolve(name + "/dimensions/unbound/overworld");
         UnboundStorage.enableCanonicalSections(dimension, -256, 512); return dimension;

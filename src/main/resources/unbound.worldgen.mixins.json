@@ -60,7 +60,10 @@
     "GenerationPaletteMixin",
     "EndFeatureMixin",
     "WorldSeaLevelMixin",
-    "WorldSeaSkyViewMixin"
+    "WorldSeaSkyViewMixin",
+    "RuntimeBiomeTemperatureMixin",
+    "ServerWeatherTemperatureMixin",
+    "WorldRainTemperatureMixin"
   ],
   "injectors": {
     "defaultRequire": 1

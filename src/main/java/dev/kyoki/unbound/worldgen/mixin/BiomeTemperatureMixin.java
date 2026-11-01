@@ -1,6 +1,7 @@
 package dev.kyoki.unbound.worldgen.mixin;
 
 import dev.kyoki.unbound.worldgen.GenerationContext;
+import dev.kyoki.unbound.worldgen.RuntimeTemperature;
 import dev.kyoki.unbound.worldgen.SimplexNoise;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.noise.OctaveSimplexNoiseSampler;
@@ -13,8 +14,10 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(Biome.class)
-public abstract class BiomeTemperatureMixin {
+public abstract class BiomeTemperatureMixin implements RuntimeTemperature.NativeBiome {
     @Shadow private float computeTemperature(BlockPos pos) { throw new AssertionError(); }
+
+    @Override public float unbound$computeTemperature(BlockPos pos) { return computeTemperature(pos); }
 
     // Biome instances and their physical-position cache are shared by dimensions and survive frame changes.
     @Inject(method = "getTemperature(Lnet/minecraft/util/math/BlockPos;)F", at = @At("HEAD"), cancellable = true)

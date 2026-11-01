@@ -215,6 +215,80 @@ class CanonicalSkyRoofIndexTest {
         }
     }
 
+    @Test void batchPersistsOnlyFinalReachableNodesAndRollsBackAPartiallyPersistedTree() throws Exception {
+        var config = new PagerConfig(1L << 20, 16, PagerConfig.Durability.BATCH, 4);
+        var cold = new RegionColdStore(directory.resolve("pager"), config);
+        var writes = new java.util.concurrent.atomic.AtomicInteger();
+        var failAt = new java.util.concurrent.atomic.AtomicInteger(-1);
+        var active = new java.util.concurrent.atomic.AtomicReference<CanonicalSkyRoofIndex>();
+        var probeOwner = new java.util.concurrent.atomic.AtomicBoolean(true);
+        ColdBacking backing = new ColdBacking() {
+            @Override public java.util.Optional<StoredChunk> read(dev.kyoki.unbound.spatial.LogicalChunkKey key) throws java.io.IOException { return cold.read(key); }
+            @Override public boolean contains(dev.kyoki.unbound.spatial.LogicalChunkKey key) throws java.io.IOException { return cold.contains(key); }
+            @Override public void write(dev.kyoki.unbound.spatial.LogicalChunkKey key, byte[] payload, int version) throws java.io.IOException {
+                if (nodePayload(payload)) {
+                    if (probeOwner.getAndSet(false)) {
+                        var foreign = new LogicalSectionKey(SPACE, ExactInteger.of(99), ExactInteger.ZERO, ExactInteger.ZERO);
+                        assertThrows(IllegalStateException.class, () -> active.get().replace(foreign, new byte[256]));
+                        assertThrows(IllegalStateException.class, () -> active.get().replace(key(ExactInteger.ZERO), new byte[256]));
+                        assertThrows(IllegalStateException.class, () -> active.get().replaceColumnMetadata(SPACE, foreign.x(), foreign.z(), new byte[]{1}, new byte[]{2}));
+                        assertThrows(IllegalStateException.class, () -> active.get().replaceColumnMetadata(SPACE, ExactInteger.of(2), ExactInteger.of(-3), new byte[]{1}, new byte[]{2}));
+                        assertThrows(IllegalStateException.class, () -> active.get().replaceBody(foreign, new byte[]{1}, new byte[]{2}, new byte[256]));
+                        assertThrows(IllegalStateException.class, () -> active.get().flush());
+                    }
+                    if (writes.incrementAndGet() == failAt.get()) throw new java.io.IOException("injected node persistence failure");
+                }
+                cold.write(key, payload, version);
+            }
+            @Override public void delete(dev.kyoki.unbound.spatial.LogicalChunkKey key) throws java.io.IOException { cold.delete(key); }
+            @Override public void sync() throws java.io.IOException { cold.sync(); }
+            @Override public void close() throws java.io.IOException { cold.close(); }
+        };
+        var zero = new byte[256];
+        var updates = new java.util.ArrayList<CanonicalSkyRoofIndex.BodyUpdate>();
+        for (int y = -48; y < 48; y++) updates.add(new CanonicalSkyRoofIndex.BodyUpdate(key(ExactInteger.of(y)), new byte[]{1}, new byte[]{2}, zero));
+        // Preserve ordered duplicate updates, rather than silently turning this API into a set.
+        updates.add(new CanonicalSkyRoofIndex.BodyUpdate(key(ExactInteger.ZERO), new byte[]{3}, new byte[]{4}, zero));
+        var center = key(ExactInteger.ZERO);
+        var other = new LogicalSectionKey(SPACE, ExactInteger.of(15), ExactInteger.ZERO, ExactInteger.of(-11));
+        try (var store = new SectionStore(new Pager(backing, config), new PagedValueStore(directory.resolve("coordinates")))) {
+            var roofs = index(store); active.set(roofs);
+            roofs.replaceColumn(SPACE, center.x(), center.z(), updates,
+                    new CanonicalSkyRoofIndex.ColumnMetadata(new byte[]{5}, new byte[]{6}));
+            assertTrue(writes.get() < updates.size() / 2, "the batch persists final tree pages, not a COW path for every section");
+            assertArrayEquals(new byte[]{3}, roofs.readBody(key(ExactInteger.ZERO)).orElseThrow().payload());
+            roofs.flush(); var before = roofs.revisions(SPACE, center.x(), center.z());
+            roofs.replaceBody(other, new byte[]{9}, new byte[]{10}, zero);
+            failAt.set(writes.get() + 2);
+            var replacements = updates.stream().map(update -> new CanonicalSkyRoofIndex.BodyUpdate(update.section(), new byte[]{7}, new byte[]{8}, zero)).toList();
+            var failure = assertThrows(java.io.UncheckedIOException.class, () -> roofs.replaceColumn(SPACE, center.x(), center.z(),
+                    replacements, new CanonicalSkyRoofIndex.ColumnMetadata(new byte[]{11}, new byte[]{12})));
+            assertEquals("injected node persistence failure", failure.getCause().getMessage());
+            assertEquals(failAt.get(), writes.get(), "at least one new reachable node was physically saved before the failure");
+            assertEquals(before, roofs.revisions(SPACE, center.x(), center.z()));
+            for (int y = -48; y < 48; y++) assertArrayEquals(new byte[]{(byte)(y == 0 ? 3 : 1)}, roofs.readBody(key(ExactInteger.of(y))).orElseThrow().payload());
+            assertArrayEquals(new byte[]{6}, roofs.readColumnMetadata(SPACE, center.x(), center.z()).orElseThrow().structures());
+            assertArrayEquals(new byte[]{9}, roofs.readBody(other).orElseThrow().payload());
+            roofs.flush();
+        }
+        try (var store = open()) {
+            var roofs = index(store);
+            for (int y = -48; y < 48; y++) assertArrayEquals(new byte[]{(byte)(y == 0 ? 3 : 1)}, roofs.readBody(key(ExactInteger.of(y))).orElseThrow().payload());
+            assertArrayEquals(new byte[]{6}, roofs.readColumnMetadata(SPACE, center.x(), center.z()).orElseThrow().structures());
+            assertArrayEquals(new byte[]{9}, roofs.readBody(other).orElseThrow().payload());
+        }
+    }
+
+    private static boolean nodePayload(byte[] payload) throws java.io.IOException {
+        try (var input = new java.io.DataInputStream(new java.io.ByteArrayInputStream(payload))) {
+            if (payload.length < 8 || input.readInt() != 0x55535631) return false; // SectionStore's complete value envelope.
+            int descriptor = input.readInt();
+            if (descriptor < 0 || descriptor > input.available() - 4) return false;
+            input.skipNBytes(descriptor);
+            return input.readInt() == 0x55535235; // Existing native SKY tree page payload.
+        }
+    }
+
     @Test void failedBatchKeepsItsOriginalFailureWhenRemovingNewRecordsAlsoFails() throws Exception {
         var config = new PagerConfig(1L << 20, 16, PagerConfig.Durability.BATCH, 4);
         var cold = new RegionColdStore(directory.resolve("pager"), config);

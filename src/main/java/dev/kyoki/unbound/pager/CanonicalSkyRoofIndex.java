@@ -53,9 +53,17 @@ public final class CanonicalSkyRoofIndex {
     private final HashSet<LogicalSectionKey> retired = new HashSet<>(), created = new HashSet<>();
     private BatchJournal journal;
 
-    /** Only membership introduced by this batch; unrelated pending work is never copied or restored. */
+    /** Owns private nodes for one exact column and only membership introduced by this batch. */
     private static final class BatchJournal {
+        private final Column column;
         private final HashSet<LogicalSectionKey> retired = new HashSet<>(), created = new HashSet<>();
+        private final Map<RecordId, Node> nodes = new HashMap<>();
+
+        BatchJournal(Column column) { this.column = column; }
+
+        void requireColumn(Column actual) throws IOException {
+            if (!column.equals(actual)) throw new IOException("Staged SKY node belongs to another column batch");
+        }
     }
 
     public record Revisions(UUID body, UUID sky, UUID geometry) { }
@@ -105,6 +113,7 @@ public final class CanonicalSkyRoofIndex {
 
     /** Replaces one summary while preserving its body; all-zero removes only the old roof candidates. */
     public synchronized void replace(LogicalSectionKey section, byte[] interfaceOffsets) throws IOException {
+        if (journal != null) throw new IllegalStateException("Summary replacement cannot reenter an active batch");
         mutate(section, interfaceOffsets, null, null, false, false);
     }
 
@@ -126,20 +135,21 @@ public final class CanonicalSkyRoofIndex {
      */
     public synchronized void replaceColumn(SpaceId space, ExactInteger chunkX, ExactInteger chunkZ,
             List<BodyUpdate> updates, ColumnMetadata metadata, Set<ExactInteger> provenBaselineNewSections) throws IOException {
+        if (journal != null) throw new IllegalStateException("Column replacement cannot reenter an active batch");
         var baselines = Set.copyOf(provenBaselineNewSections);
         var column = new Column(space, chunkX, chunkZ);
         for (BodyUpdate update : updates) if (!column.equals(column(update.section()))) throw new IllegalArgumentException("Batch body belongs to another column");
         boolean wasPending = pending.containsKey(column); Root previous = root(column);
-        BatchJournal parent = journal, batch = new BatchJournal(); journal = batch;
+        BatchJournal batch = new BatchJournal(column); journal = batch;
         try {
             for (BodyUpdate update : updates) mutate(update.section(), update.summary(), update.body(), update.geometryIdentity(), true,
                     baselines.contains(update.section().y()));
-            if (metadata != null) replaceColumnMetadata(space, chunkX, chunkZ, metadata.header(), metadata.structures());
-            if (parent != null) { parent.retired.addAll(batch.retired); parent.created.addAll(batch.created); }
+            if (metadata != null) replaceMetadata(column, metadata.header(), metadata.structures());
+            persistNodes(column, root(column), batch);
         } catch (IOException | RuntimeException failure) {
             if (wasPending) pending.put(column, previous); else pending.remove(column);
             rollback(batch, failure); throw failure;
-        } finally { journal = parent; }
+        } finally { journal = null; }
     }
 
     public synchronized Optional<StoredChunk> readBody(LogicalSectionKey section) throws IOException {
@@ -201,14 +211,20 @@ public final class CanonicalSkyRoofIndex {
     }
 
     public synchronized void replaceColumnMetadata(SpaceId space, ExactInteger chunkX, ExactInteger chunkZ, byte[] header, byte[] structures) throws IOException {
-        var column = new Column(space, chunkX, chunkZ); Root previous = root(column);
+        if (journal != null) throw new IllegalStateException("Metadata replacement cannot reenter an active batch");
+        replaceMetadata(new Column(space, chunkX, chunkZ), header, structures);
+    }
+
+    private void replaceMetadata(Column column, byte[] header, byte[] structures) throws IOException {
+        if (journal != null) journal.requireColumn(column);
+        Root previous = root(column);
         if (previous.metadata() != null) {
             var old = metadata(column, previous.metadata());
             if (Arrays.equals(header, old.header()) && Arrays.equals(structures, old.structures())) return;
         }
         RecordId id = unused(METADATA); var bytes = new ByteArrayOutputStream();
         try (var out = new DataOutputStream(bytes)) {
-            out.writeInt(META_MAGIC); field(out, descriptor(space, chunkX, ExactInteger.ZERO, chunkZ)); field(out, header); field(out, structures);
+            out.writeInt(META_MAGIC); field(out, descriptor(column.space(), column.x(), ExactInteger.ZERO, column.z())); field(out, header); field(out, structures);
         }
         save(recordKey(METADATA, id), bytes.toByteArray());
         pending.put(column, new Root(previous.tree(), id, new Revisions(UUID.randomUUID(), previous.revisions().sky(), previous.revisions().geometry())));
@@ -224,6 +240,7 @@ public final class CanonicalSkyRoofIndex {
         if (interfaceOffsets.length != 256) throw new IllegalArgumentException("A section summary has 256 block columns");
         for (byte offset : interfaceOffsets) if (offset < 0 || offset > 16) throw new IllegalArgumentException("Invalid bounded section interface");
         var column = column(section);
+        if (journal != null) journal.requireColumn(column);
         Root previous = root(column); RecordId root = previous.tree();
         var path = new ArrayDeque<Step>();
         var visited = new HashSet<RecordId>();
@@ -286,7 +303,7 @@ public final class CanonicalSkyRoofIndex {
         }
         pending.put(column, new Root(next, previous.metadata(), new Revisions(UUID.randomUUID(), skyChanged ? UUID.randomUUID() : previous.revisions().sky(),
                 geometryChanged ? UUID.randomUUID() : previous.revisions().geometry())));
-        for (RecordId id : visited) retire(nodeKey(id));
+        for (RecordId id : visited) retireNode(id);
         if (bodyChanged && old != null && old.body() != null) retire(recordKey(BODIES, old.body()));
     }
 
@@ -375,6 +392,7 @@ public final class CanonicalSkyRoofIndex {
 
     /** Complete all immutable node/coordinate writes before publishing any new root. */
     public synchronized void flush() throws IOException {
+        if (journal != null) throw new IllegalStateException("Cannot flush an active column batch");
         store.flush();
         for (var entry : pending.entrySet()) {
             var bytes = new ByteArrayOutputStream(); Root root = entry.getValue();
@@ -456,6 +474,10 @@ public final class CanonicalSkyRoofIndex {
         if (retired.add(key) && journal != null) journal.retired.add(key);
     }
 
+    private void retireNode(RecordId id) {
+        if (journal == null || !journal.nodes.containsKey(id)) retire(nodeKey(id));
+    }
+
     private void rollback(BatchJournal batch, Exception failure) {
         retired.removeAll(batch.retired);
         for (LogicalSectionKey key : batch.created) {
@@ -477,6 +499,12 @@ public final class CanonicalSkyRoofIndex {
 
     private Child write(Node node) throws IOException {
         RecordId id = unused(NODES);
+        if (journal == null) persistNode(id, node);
+        else journal.nodes.put(id, node);
+        return new Child(node.max(), node.maxDescriptor(), id, node.mask());
+    }
+
+    private void persistNode(RecordId id, Node node) throws IOException {
         var bytes = new ByteArrayOutputStream();
         try (var out = new DataOutputStream(bytes)) {
             out.writeInt(NODE_MAGIC); field(out, node.owner()); out.writeBoolean(node.leaf());
@@ -486,7 +514,31 @@ public final class CanonicalSkyRoofIndex {
             else for (Child child : node.children()) { field(out, child.descriptor()); reference(out, child.id()); for (long mask : child.mask()) out.writeLong(mask); }
         }
         save(nodeKey(id), bytes.toByteArray());
-        return new Child(node.max(), node.maxDescriptor(), id, node.mask());
+    }
+
+    private record PersistStep(RecordId id, boolean finish) { }
+
+    /** Only the final reachable arena nodes are encoded, in child-before-parent order. */
+    private void persistNodes(Column column, Root root, BatchJournal batch) throws IOException {
+        batch.requireColumn(column);
+        if (root.tree() == null || !batch.nodes.containsKey(root.tree())) return;
+        var work = new ArrayDeque<PersistStep>();
+        var visited = new HashSet<RecordId>();
+        work.push(new PersistStep(root.tree(), false));
+        while (!work.isEmpty()) {
+            PersistStep step = work.pop();
+            Node node = batch.nodes.get(step.id());
+            if (step.finish()) { persistNode(step.id(), node); continue; }
+            if (!visited.add(step.id())) throw new IOException("SKY staged tree contains a cycle or shared node");
+            work.push(new PersistStep(step.id(), true));
+            if (!node.leaf()) for (int at = node.children().size() - 1; at >= 0; at--) {
+                Child child = node.children().get(at);
+                Node staged = batch.nodes.get(child.id());
+                if (staged == null) continue; // Unchanged durable subtrees keep their existing records.
+                verifyChild(child, staged);
+                work.push(new PersistStep(child.id(), false));
+            }
+        }
     }
 
     private Node read(Child child, Column column, HashSet<RecordId> visited) throws IOException {
@@ -499,6 +551,11 @@ public final class CanonicalSkyRoofIndex {
 
     private Node read(RecordId id, Column column, HashSet<RecordId> visited) throws IOException {
         if (!visited.add(id)) throw new IOException("SKY tree contains a cycle");
+        if (journal != null) {
+            Node staged = journal.nodes.get(id);
+            // Private builders inherit this captured column's newly encoded or verified durable owner.
+            if (staged != null) { journal.requireColumn(column); return staged; }
+        }
         var saved = store.peek(nodeKey(id)).orElseThrow(() -> new IOException("Published SKY node is missing"));
         try (var input = new DataInputStream(new ByteArrayInputStream(saved.payload()))) {
             if (input.readInt() != NODE_MAGIC) throw new IOException("Invalid SKY node");

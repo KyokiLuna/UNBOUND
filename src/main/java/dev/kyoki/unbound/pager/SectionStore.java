@@ -45,10 +45,38 @@ public final class SectionStore implements Closeable {
     private final PagedValueStore coordinates;
     private final BiFunction<SpaceId, ExactInteger, byte[]> routeDigest;
     private final Map<LogicalChunkKey, UUID> pendingHeads = new LinkedHashMap<>();
+    // Only immutable plane metadata is reused, and only by the thread running one bounded batch.
+    // Ordinary reads still consult current heads and validate every value's complete owner.
+    private final ThreadLocal<PlaneReads> planeReads = new ThreadLocal<>();
     private boolean closed;
 
     private record Plane(UUID id, UUID next, LogicalSectionKey identity) { }
     private record Value(byte[] descriptor, byte[] payload, int version) { }
+
+    private static final class PlaneReads {
+        private SpaceId space;
+        private ExactInteger y;
+        private LogicalChunkKey route;
+        private Plane plane;
+    }
+
+    @FunctionalInterface interface IoAction { void run() throws IOException; }
+
+    /**
+     * Reuses one exact route and one immutable decoded plane during a caller-owned batch.
+     * The scope never holds this store's monitor across work: other callers retain ordinary
+     * synchronized access with their own thread-local scope. Nested scopes restore their predecessor.
+     */
+    void withPlaneReads(IoAction action) throws IOException {
+        Objects.requireNonNull(action, "action");
+        PlaneReads previous = planeReads.get();
+        planeReads.set(new PlaneReads());
+        try { action.run(); }
+        finally {
+            if (previous == null) planeReads.remove();
+            else planeReads.set(previous);
+        }
+    }
 
     public SectionStore(Pager pager, PagedValueStore coordinates) { this(pager, coordinates, SectionStore::digest); }
 
@@ -131,6 +159,8 @@ public final class SectionStore implements Closeable {
     }
 
     private Plane readPlane(UUID id) throws IOException {
+        PlaneReads reads = planeReads.get();
+        if (reads != null && reads.plane != null && reads.plane.id().equals(id)) return reads.plane;
         var stored = pager.peek(planeKey(id));
         if (stored.isEmpty()) throw new IOException("Published section plane is missing");
         try (var input = input(stored.orElseThrow().payload(), PLANE_MAGIC)) {
@@ -138,7 +168,9 @@ public final class SectionStore implements Closeable {
             if (identity.x().signum() != 0 || identity.z().signum() != 0) throw new IOException("Invalid section-plane identity");
             UUID next = input.readBoolean() ? uuid(input) : null;
             end(input);
-            return new Plane(id, next, identity);
+            Plane plane = new Plane(id, next, identity);
+            if (reads != null) reads.plane = plane;
+            return plane;
         }
     }
 
@@ -212,9 +244,13 @@ public final class SectionStore implements Closeable {
     }
 
     private LogicalChunkKey route(LogicalSectionKey key) {
+        PlaneReads reads = planeReads.get();
+        if (reads != null && reads.route != null && reads.space.equals(key.space()) && reads.y.equals(key.y())) return reads.route;
         byte[] digest = Objects.requireNonNull(routeDigest.apply(key.space(), key.y()), "route digest");
         if (digest.length != 32) throw new IllegalArgumentException("A section route must be a SHA-256-sized token");
-        return new LogicalChunkKey(ROUTES, new BigInteger(1, Arrays.copyOfRange(digest, 0, 16)), new BigInteger(1, Arrays.copyOfRange(digest, 16, 32)));
+        var route = new LogicalChunkKey(ROUTES, new BigInteger(1, Arrays.copyOfRange(digest, 0, 16)), new BigInteger(1, Arrays.copyOfRange(digest, 16, 32)));
+        if (reads != null) { reads.space = key.space(); reads.y = key.y(); reads.route = route; }
+        return route;
     }
 
     private static LogicalChunkKey planeKey(UUID id) {

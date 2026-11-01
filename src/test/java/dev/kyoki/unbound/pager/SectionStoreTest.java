@@ -6,11 +6,20 @@ import dev.kyoki.unbound.gameplay.PagedValueStore;
 import dev.kyoki.unbound.spatial.ExactInteger;
 import dev.kyoki.unbound.spatial.FrameConstants;
 import dev.kyoki.unbound.spatial.LogicalSectionKey;
+import dev.kyoki.unbound.spatial.LogicalChunkKey;
 import dev.kyoki.unbound.spatial.SimulationOrigin;
 import dev.kyoki.unbound.spatial.SpaceId;
 import dev.kyoki.unbound.spatial.VerticalOrigin;
+import java.io.IOException;
+import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -95,6 +104,124 @@ class SectionStoreTest {
             assertArrayEquals(new byte[]{8, 9}, store.peek(a).orElseThrow().payload());
             assertArrayEquals(new byte[]{8, 9}, store.peek(b).orElseThrow().payload());
         }
+    }
+
+    @Test void scopedPlaneReadsReuseOnlyImmutableMetadataAndStillCheckEveryValueOwner() throws Exception {
+        var config = new PagerConfig(0, 16, PagerConfig.Durability.BATCH, 4);
+        var backing = new PlaneBacking(new RegionColdStore(directory.resolve("pager"), config));
+        var routes = new AtomicInteger();
+        try (var store = new SectionStore(new Pager(backing, config), new PagedValueStore(directory.resolve("coordinates")),
+                (space, y) -> { routes.incrementAndGet(); return new byte[32]; })) {
+            var a = key(2, -3, 4); var b = key(3, -3, 4);
+            store.store(a, new byte[]{1}); var aValueKey = backing.lastValueKey;
+            store.store(b, new byte[]{8}); byte[] bValue = backing.lastValue.clone();
+            store.flush(); backing.planeReads = 0; backing.valueReads = 0; routes.set(0);
+            store.withPlaneReads(() -> {
+                assertArrayEquals(new byte[]{1}, store.peek(a).orElseThrow().payload());
+                assertArrayEquals(new byte[]{1}, store.peek(a).orElseThrow().payload());
+                store.store(a, new byte[]{7});
+                assertArrayEquals(new byte[]{7}, store.peek(a).orElseThrow().payload(), "mutable values are never memoized");
+                backing.cold.write(aValueKey, bValue, 4);
+                assertThrows(IOException.class, () -> store.peek(a), "a reused plane must not bypass the complete value owner check");
+            });
+            assertEquals(1, backing.planeReads, "the warm0 pager fetches one immutable plane for the batch");
+            assertEquals(5, backing.valueReads, "all reads and replacement still inspect their actual value record");
+            assertEquals(1, routes.get(), "the same exact dimension/Y route is hashed only once in a batch");
+            assertArrayEquals(new byte[]{8}, store.peek(b).orElseThrow().payload());
+            assertEquals(2, backing.planeReads, "ordinary reads after the scope remain fresh");
+            assertEquals(2, routes.get());
+        }
+    }
+
+    @Test void scopedPlaneReadsObserveNewCollidingHeadsAndNeverMemoizeAbsence() throws Exception {
+        try (var store = open(4, true)) {
+            var a = key(2, 0, -3);
+            var b = new LogicalSectionKey(new SpaceId("unbound:the_nether"), a.x(), a.y(), a.z());
+            var c = key(2, 1, -3);
+            store.store(a, new byte[]{1}); store.flush();
+            store.withPlaneReads(() -> {
+                assertArrayEquals(new byte[]{1}, store.peek(a).orElseThrow().payload());
+                assertTrue(store.peek(b).isEmpty());
+                store.store(b, new byte[]{2});
+                assertArrayEquals(new byte[]{2}, store.peek(b).orElseThrow().payload());
+                assertTrue(store.peek(c).isEmpty());
+                store.store(c, new byte[]{3}); store.flush();
+                assertArrayEquals(new byte[]{3}, store.peek(c).orElseThrow().payload());
+                assertArrayEquals(new byte[]{2}, store.peek(b).orElseThrow().payload());
+                assertArrayEquals(new byte[]{1}, store.peek(a).orElseThrow().payload());
+            });
+        }
+        try (var store = open(4, true)) {
+            assertArrayEquals(new byte[]{3}, store.peek(key(2, 1, -3)).orElseThrow().payload());
+        }
+    }
+
+    @Test void nestedAndExceptionalScopesRestoreTheirCallerWithoutSharingWithOtherThreads() throws Exception {
+        var config = new PagerConfig(0, 16, PagerConfig.Durability.BATCH, 4);
+        var backing = new PlaneBacking(new RegionColdStore(directory.resolve("pager"), config));
+        try (var store = new SectionStore(new Pager(backing, config), new PagedValueStore(directory.resolve("coordinates")))) {
+            var key = key(2, -3, 4); store.store(key, new byte[]{1}); store.flush(); backing.planeReads = 0;
+            store.withPlaneReads(() -> {
+                store.peek(key); assertEquals(1, backing.planeReads);
+                store.withPlaneReads(() -> { store.peek(key); assertEquals(2, backing.planeReads); });
+                store.peek(key); assertEquals(2, backing.planeReads, "the outer scope's immutable plane is restored");
+                var other = CompletableFuture.supplyAsync(() -> {
+                    try { return store.peek(key).orElseThrow().payload(); }
+                    catch (IOException failure) { throw new java.io.UncheckedIOException(failure); }
+                });
+                try { assertArrayEquals(new byte[]{1}, other.get(10, TimeUnit.SECONDS)); }
+                catch (Exception failure) { throw new IOException("ordinary concurrent access must not wait for the batch scope", failure); }
+                assertEquals(3, backing.planeReads, "a concurrent caller cannot borrow the batch's memo");
+                assertThrows(IOException.class, () -> store.withPlaneReads(() -> {
+                    store.peek(key); throw new IOException("injected scoped failure");
+                }));
+                assertEquals(4, backing.planeReads);
+                store.peek(key); assertEquals(4, backing.planeReads, "exception cleanup restores the outer scope");
+            });
+            store.peek(key); assertEquals(5, backing.planeReads, "the outermost scope releases its memo");
+        }
+    }
+
+    @Test void scopedImmutablePlaneReuseRetainsCollisionBucketCycleValidation() throws Exception {
+        var config = new PagerConfig(0, 16, PagerConfig.Durability.BATCH, 4);
+        var backing = new PlaneBacking(new RegionColdStore(directory.resolve("pager"), config));
+        try (var store = new SectionStore(new Pager(backing, config), new PagedValueStore(directory.resolve("coordinates")), (space, y) -> new byte[32])) {
+            store.store(key(2, 0, -3), new byte[]{1}); store.flush();
+            assertEquals(0, backing.lastPlane[backing.lastPlane.length - 1], "the fixture initially has one plane with no successor");
+            byte[] cyclic = Arrays.copyOf(backing.lastPlane, backing.lastPlane.length + 16);
+            cyclic[backing.lastPlane.length - 1] = 1;
+            ByteBuffer.wrap(cyclic, backing.lastPlane.length, 16).putLong(backing.head.getMostSignificantBits()).putLong(backing.head.getLeastSignificantBits());
+            backing.cold.write(backing.lastPlaneKey, cyclic, 4);
+            var failure = assertThrows(IOException.class, () -> store.withPlaneReads(() -> store.peek(key(2, 1, -3))));
+            assertEquals("Section-plane collision bucket contains a cycle", failure.getMessage());
+        }
+    }
+
+    /** A real write-through pager, counting only the metadata/value fetches relevant to reuse. */
+    private static final class PlaneBacking implements ColdBacking {
+        private final ColdBacking cold;
+        private int planeReads, valueReads;
+        private LogicalChunkKey lastPlaneKey, lastValueKey;
+        private byte[] lastPlane, lastValue;
+        private UUID head;
+        PlaneBacking(ColdBacking cold) { this.cold = cold; }
+        @Override public Optional<StoredChunk> read(LogicalChunkKey key) throws IOException {
+            if (key.space().value().equals("unbound:section_planes")) planeReads++;
+            if (key.space().value().startsWith("unbound:section_values/")) valueReads++;
+            return cold.read(key);
+        }
+        @Override public boolean contains(LogicalChunkKey key) throws IOException { return cold.contains(key); }
+        @Override public void write(LogicalChunkKey key, byte[] payload, int version) throws IOException {
+            if (key.space().value().equals("unbound:section_planes")) { lastPlaneKey = key; lastPlane = payload.clone(); }
+            if (key.space().value().startsWith("unbound:section_values/")) { lastValueKey = key; lastValue = payload.clone(); }
+            if (key.space().value().equals("unbound:section_routes")) {
+                var input = ByteBuffer.wrap(payload); input.getInt(); head = new UUID(input.getLong(), input.getLong());
+            }
+            cold.write(key, payload, version);
+        }
+        @Override public void delete(LogicalChunkKey key) throws IOException { cold.delete(key); }
+        @Override public void sync() throws IOException { cold.sync(); }
+        @Override public void close() throws IOException { cold.close(); }
     }
 
     private SectionStore open(int version, boolean collision) throws Exception {

@@ -152,11 +152,13 @@ public final class CanonicalSkyRoofIndex {
         boolean wasPending = pending.containsKey(column); Root previous = root(column);
         BatchJournal batch = new BatchJournal(column); journal = batch;
         try {
-            if (freshSorted(previous, updates)) buildFresh(column, previous, updates, baselines);
-            else for (BodyUpdate update : updates) mutate(update.section(), update.summary(), update.body(), update.geometryIdentity(), true,
-                        baselines.contains(update.section().y()));
-            if (metadata != null) replaceMetadata(column, metadata.header(), metadata.structures());
-            persistNodes(column, root(column), batch);
+            store.withPlaneReads(() -> {
+                if (freshSorted(previous, updates)) buildFresh(column, previous, updates, baselines);
+                else for (BodyUpdate update : updates) mutate(update.section(), update.summary(), update.body(), update.geometryIdentity(), true,
+                            baselines.contains(update.section().y()));
+                if (metadata != null) replaceMetadata(column, metadata.header(), metadata.structures());
+                persistNodes(column, root(column), batch);
+            });
         } catch (IOException | RuntimeException failure) {
             if (wasPending) pending.put(column, previous); else pending.remove(column);
             rollback(batch, failure); throw failure;

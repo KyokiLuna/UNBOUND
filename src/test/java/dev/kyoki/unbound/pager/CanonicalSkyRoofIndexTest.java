@@ -324,8 +324,8 @@ class CanonicalSkyRoofIndexTest {
             roofs.replaceColumn(SPACE, center.x(), center.z(), updates,
                     new CanonicalSkyRoofIndex.ColumnMetadata(new byte[]{5}, new byte[]{6}));
             assertTrue(writes.get() < updates.size() / 2, "the batch persists final tree pages, not a COW path for every section");
-            assertEquals(writes.get() * 2, nodeRoutes.get(),
-                    "only final reachable nodes perform one real allocation probe and one store; transient nodes never reach SectionStore");
+            assertEquals(1, nodeRoutes.get(),
+                    "final reachable nodes retain their allocation probes and stores but share one exact immutable plane route in the batch");
             assertArrayEquals(new byte[]{3}, roofs.readBody(key(ExactInteger.ZERO)).orElseThrow().payload());
             roofs.flush(); var before = roofs.revisions(SPACE, center.x(), center.z());
             roofs.replaceBody(other, new byte[]{9}, new byte[]{10}, zero);

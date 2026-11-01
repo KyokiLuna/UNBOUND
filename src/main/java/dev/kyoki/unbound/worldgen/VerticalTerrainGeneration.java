@@ -133,21 +133,24 @@ public final class VerticalTerrainGeneration {
 
     private static BlockState block(VerticalTerrain.Profile profile, Field field, int x, int y, int z, boolean below, double join) {
         boolean underground = below || profile == VerticalTerrain.Profile.NETHER;
-        field.evaluate(x, y, z, (underground ? Field.UNDERGROUND : Field.LANDMASS) | Field.MATERIAL | Field.MINERAL);
+        field.evaluate(x, y, z, underground ? Field.UNDERGROUND : Field.LANDMASS);
         double density = underground ? field.underground : field.landmass;
-        double material = field.material, mineral = field.mineral;
         // Native floor/roof joins are solid; all distant terrain uses the full coherent field.
         if (underground) density = 0.8 * (1 - join) + density * join;
         else density *= join;
         if (density <= 0) return Blocks.AIR.getDefaultState();
+        if (profile != VerticalTerrain.Profile.NETHER && !below) {
+            if (field.landmass(x, y + 1, z) <= 0) return Blocks.GRASS_BLOCK.getDefaultState();
+            if (field.landmass(x, y + 3, z) <= 0) return Blocks.DIRT.getDefaultState();
+        }
+        // AIR and exposed soil need no mineral/material interpolation. Restore the
+        // original cell after the surface probes before evaluating these components.
+        field.evaluate(x, y, z, Field.MATERIAL | Field.MINERAL);
+        double material = field.material, mineral = field.mineral;
         if (profile == VerticalTerrain.Profile.NETHER) {
             if (mineral > 0.54) return Blocks.NETHER_QUARTZ_ORE.getDefaultState();
             if (mineral < -0.58) return Blocks.NETHER_GOLD_ORE.getDefaultState();
             return (material > 0.28 ? Blocks.BASALT : material < -0.28 ? Blocks.BLACKSTONE : Blocks.NETHERRACK).getDefaultState();
-        }
-        if (!below) {
-            if (field.landmass(x, y + 1, z) <= 0) return Blocks.GRASS_BLOCK.getDefaultState();
-            if (field.landmass(x, y + 3, z) <= 0) return Blocks.DIRT.getDefaultState();
         }
         if (mineral > 0.68) return (below ? Blocks.DEEPSLATE_DIAMOND_ORE : Blocks.EMERALD_ORE).getDefaultState();
         if (mineral > 0.50) return (below ? Blocks.DEEPSLATE_IRON_ORE : Blocks.IRON_ORE).getDefaultState();

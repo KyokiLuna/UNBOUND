@@ -23,19 +23,19 @@ Stop after Phase 6 machine checks with a fresh rendered paused client; leave its
 
 - **P5.8 FAIL/INCOMPLETE:** actual vanilla latency/throughput parity, all four profiles,
   cold/contiguous/reload/request-to-visible, 200 alternating samples at 8/5 and 12/12.
-- Latest matched diagnostic: `build/gates/phase5/visible-focused-vn_i9o42/` at056c228.
+- Latest matched diagnostic: `build/gates/phase5/visible-focused-rdhqmucr/` at432bbd9.
   Five paired requests complete; clients retired; source/user drift empty;313columns/two GPU frames.
-  Cold logical55.963783404s/native22.924460450s; adjacent medians1.938686791/0.949121857s.
+  Cold logical52.641158446s/native23.583915666s; adjacent medians1.679935251/0.925103460s.
   Three measured samples are diagnostic only; actual vanilla parity remains FAIL/INCOMPLETE.
 - BIOMES spill fixed replay: cold845 evaluations/845addresses/max1; all adjacent requests unique.
   `phase6/biomes-eviction-native-{red,green}/`: reproduced9replays, then zero/one necessary NOISE.
   Related17units/all source sets/JAR pass; `biomes-spill-full-native/`:4actual PASS, translated
   FULL/entities, straddling structures and symbolic FULL; source/runtime drift empty throughout.
-- FEATURES counter now proves cold857executions/624owners/max3; adjacent34/34,25/25,25/25,23/23.
+- FEATURES replay removed: cold625/625owners/max1; adjacent24/24,25/25,25/25,23/23.
   Projected recipes now release redundant CARVERS centers; native-height fallback remains.
   Trusted native interpolated leaf values reuse existing32KiB table;31 focused units/all source
   sets/JAR pass in `recipe-center-interpolated-focused/`. Native8actual PASS in
-  `recipe-center-interpolated-native/`, drift empty; fresh paired timing next.
+  `recipe-center-interpolated-native/`, drift empty; paired parity still fails. Current CPU capture next.
 - Current CPU captures `phase5/visible-profile-{unbound-wbmbbe4f,vanilla-sfpazu0k}/` both
   runtime0/source/runtime drift empty. LIGHT is small; terrain/surface/features/biomes dominate.
 - Complete known native bands now use native LIGHT without private solve/import/edge repair

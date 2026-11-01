@@ -37,7 +37,7 @@ Phase 3 human acceptance remains recorded in `acceptance/phase3.md` (Kyoki, 2026
 | P5.5 | Native void controls, real 15-second recall and mid-fall unstick pass; native gateway and two-JVM passenger transit pass, including two rollback boundaries |
 | P5.6 | Full Nether/End 1,000-pair and occupied 32x32 baselines, two-JVM persistence, native template geometry, all six preset defaults, full-height D2 terrain/bedrock/End-void cases, and exact symbolic FULL chunk/entity comparison at 2^(10^100) pass |
 | P5.7 | Native furnace boundary oracle, unchanged reload/two-tick tolerance and 768-crop native distribution oracle pass |
-| P5.8 | OPEN: strict vanilla latency/throughput parity; latest co4xrrgs diagnostic exposes shared native template-index ConcurrentModificationException (repair pending), no valid logical timing |
+| P5.8 | OPEN: strict vanilla latency/throughput parity; co4xrrgs native template-index race repaired (4focused/5native cases), fresh client comparison pending |
 | P5.H | ACCEPTED by Kyoki in chat on 2026-10-31, explicitly authorized transcription; portal ignition and severe Normal/Amplified generation waits remain repair blockers |
 
 - Proofs: `build/gates/phase5/{activation-green-nether-probe-executed.xml,native-gateway-crop-settled-probe-executed.xml}`; restart archives `build/gates/gametest-{v4gudsay,3w0pbg3t}/`; earlier failures retained.

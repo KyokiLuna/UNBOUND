@@ -26,6 +26,7 @@
     "StructureRegionQueryMixin",
     "GenerationDimensionMixin",
     "TemplateEntityGeometryMixin",
+    "TemplateBlockIndexMixin",
     "ChunkRegionRandomMixin",
     "AquiferSeedMixin",
     "AquiferNeighborhoodAccess",

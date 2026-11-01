@@ -3,6 +3,7 @@ package dev.kyoki.unbound.worldgen;
 import static org.junit.jupiter.api.Assertions.*;
 
 import dev.kyoki.unbound.frame.FrameState;
+import java.lang.ref.WeakReference;
 import java.lang.reflect.Method;
 import java.util.HashMap;
 import java.util.List;
@@ -52,7 +53,7 @@ class GenerationDensityHashesTest {
         });
         var cache = ChunkNoiseSampler.class.getDeclaredField("actualDensityFunctionCache"); cache.setAccessible(true);
         assertEquals(HashMap.class, cache.get(sampler).getClass(), "the native map implementation is unchanged");
-        assertTrue(memo.retainedBytes() <= 32L << 10);
+        assertTrue(memo.retainedBytes() <= 12_800);
 
         var splineSource = new CountingSource(9);
         var coordinate = new DensityFunctionTypes.Spline.DensityFunctionWrapper(RegistryEntry.of(splineSource));
@@ -65,6 +66,42 @@ class GenerationDensityHashesTest {
             return null;
         });
         assertEquals(0, GenerationDensityHashes.cached(first), "binding scopes never escape");
+    }
+
+    @Test void discardedNativeKeysAndCapturedRoutersAreWeakAndClearedReferencesFallBackExactly() throws Exception {
+        var sampling = new WorldgenSampling(73); var router = sampling.vanillaNoise.getNoiseRouter();
+        var memo = new GenerationDensityHashes.Memo(router);
+        var parent = DensityFunctionTypes.add(DensityFunctionTypes.constant(.5), new CountingSource(7).square());
+        int expected = parent.hashCode();
+        memo.call(router, () -> { assertEquals(expected, parent.hashCode()); return null; });
+        var keys = GenerationDensityHashes.Memo.class.getDeclaredField("records"); keys.setAccessible(true);
+        assertEquals(WeakReference.class, keys.getType().getComponentType(), "memo entries must not retain structurally rejected native graphs");
+        var entries = (WeakReference<?>[])keys.get(memo);
+        var retained = java.util.Arrays.stream(entries).filter(entry -> entry != null && entry.get() == parent).findFirst().orElseThrow();
+        memo.call(router, () -> {
+            for (int i = 0; i < 20; i++) {
+                assertEquals(expected, parent.hashCode());
+                GenerationDensityHashes.remember(parent, expected);
+            }
+            assertSame(retained, java.util.Arrays.stream(entries).filter(entry -> entry != null && entry.get() == parent)
+                    .findFirst().orElseThrow(), "revisiting the same immutable native key must reuse its weak-reference owner");
+            return null;
+        });
+        retained.clear(); // Deterministic reference processing; no GC scheduling assertion.
+        memo.call(router, () -> {
+            assertEquals(0, GenerationDensityHashes.cached(parent));
+            assertEquals(expected, parent.hashCode());
+            assertNotEquals(0, GenerationDensityHashes.cached(parent));
+            return null;
+        });
+        var owner = GenerationDensityHashes.Memo.class.getDeclaredField("router"); owner.setAccessible(true);
+        assertEquals(WeakReference.class, owner.getType(), "a reduced climate sampler must not retain unused original-router branches");
+        ((WeakReference<?>)owner.get(memo)).clear();
+        memo.call(router, () -> {
+            assertEquals(0, GenerationDensityHashes.cached(parent), "a cleared captured router disables the memo");
+            assertEquals(expected, parent.hashCode()); return null;
+        });
+        assertTrue(memo.retainedBytes() <= 12_800);
     }
 
     @Test void actualNativeSamplerKeepsDensityBitsAndOnlyCapturesItsExactTrustedLogicalRouter() throws Exception {

@@ -7,6 +7,7 @@
     "NoiseExecutorMixin",
     "NoiseChunkGeneratorBiomeSamplerMixin",
     "ChunkNoiseSamplerClimateMixin",
+    "ShiftedNoiseClimateAccess",
     "NativeDensityRecordHashMixin",
     "FeatureBiomeEnumerationMixin",
     "StructureMetadataPrefixMixin",

@@ -52,6 +52,16 @@ final class LogicalNoise {
         });
     }
 
+    /** Only an exact original root Leaf may acquire a per-native-sampler quart cache. */
+    static Integer quartClimateYOffset(DensityFunction function, GenerationContext captured) {
+        if (!(function instanceof Leaf leaf) || !leaf.nativeChart || leaf.xzUnit != 1 || leaf.yUnit != 1
+                || leaf.fallback.generator() != captured.generator() || !leaf.fallback.frame().equals(captured.frame())
+                || leaf.fallback.samplingIdentity() != captured.samplingIdentity()
+                || !GenerationQuartCache.independent(leaf.source)) return null;
+        try { return leaf.fallback.yOffset(); }
+        catch (IllegalArgumentException outsideSourceChart) { return null; }
+    }
+
     private record EndLeaf(GenerationContext fallback, EndIslandNoise islands) implements DensityFunction.Base {
         @Override public double sample(NoisePos pos) { return islands.sample(context(fallback), pos.blockX(), pos.blockZ()); }
         @Override public double minValue() { return -0.84375; }

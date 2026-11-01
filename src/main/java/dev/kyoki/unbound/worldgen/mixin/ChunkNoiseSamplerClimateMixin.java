@@ -3,6 +3,7 @@ package dev.kyoki.unbound.worldgen.mixin;
 import dev.kyoki.unbound.worldgen.AquiferNeighborhood;
 import dev.kyoki.unbound.worldgen.GenerationBiomeSampler;
 import dev.kyoki.unbound.worldgen.GenerationDensityHashes;
+import dev.kyoki.unbound.worldgen.GenerationQuartCache;
 import java.util.List;
 import net.minecraft.world.gen.chunk.ChunkNoiseSampler;
 import net.minecraft.world.gen.densityfunction.DensityFunction;
@@ -33,7 +34,9 @@ public abstract class ChunkNoiseSamplerClimateMixin implements AquiferNeighborho
             "Lnet/minecraft/world/gen/densityfunction/DensityFunction;apply(Lnet/minecraft/world/gen/densityfunction/DensityFunction$DensityFunctionVisitor;)Lnet/minecraft/world/gen/densityfunction/DensityFunction;"))
     private DensityFunction unbound$climateHashes(DensityFunction function, DensityFunction.DensityFunctionVisitor visitor,
             NoiseRouter router, List<MultiNoiseUtil.NoiseHypercube> spawnTarget) {
-        return unbound$densityHashes == null ? GenerationDensityHashes.unscoped(() -> function.apply(visitor))
-                : unbound$densityHashes.call(router, () -> function.apply(visitor));
+        return unbound$densityHashes == null || !unbound$densityHashes.nativeOwner()
+                || ((Object)this).getClass() != ChunkNoiseSampler.class
+                ? GenerationDensityHashes.unscoped(() -> function.apply(visitor))
+                : unbound$densityHashes.call(router, () -> GenerationQuartCache.bind(function, visitor, router));
     }
 }

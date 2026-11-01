@@ -63,6 +63,21 @@ public final class NativeStructureMetadata {
         return nativeGraph(registries.get(RegistryKeys.PLACED_FEATURE), seen);
     }
 
+    /** BIOMES palettes precede raw surface/carver callbacks as well as configured features. */
+    static boolean supportsRawBiomePalettes(net.minecraft.world.gen.chunk.ChunkGeneratorSettings settings, Iterable<Biome> biomes) {
+        if (!nativeCallbacks(Registries.CARVER)) return false;
+        var seen = new IdentityHashMap<Object, Boolean>();
+        if (!nativeGraph(settings.noiseRouter(), seen) || !nativeGraph(settings.surfaceRule(), seen)) return false;
+        for (var biome : biomes) {
+            if (!nativeClass(biome)) return false;
+            var generation = biome.getGenerationSettings();
+            if (!nativeClass(generation)) return false;
+            for (var step : net.minecraft.world.gen.GenerationStep.Carver.values())
+                if (!nativeGraph(generation.getCarversForStep(step), seen)) return false;
+        }
+        return true;
+    }
+
     private static <T> boolean nativeCallbacks(Registry<T> registry) {
         for (T value : registry) {
             var id = registry.getId(value);

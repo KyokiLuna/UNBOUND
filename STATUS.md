@@ -58,6 +58,9 @@ Stop after Phase 6 machine checks with a fresh rendered paused client; leave its
   `population-lazy-native/`; FULL/interpolation8actual PASS in `population-lazy-full-native/`,
   source/runtime drift empty. Fresh paired timing still red; no isolated elapsed gain established. Rollback installed3actual PASS in `aquifer-selection-rollback-native/`, drift empty; paired timing next.
 - Post-cap audit:132production mixins registered/required, no active count checker or new P5 omission.
+- Population BIOMES-only demand uses full native raw/feature callback proof; unknown graphs retain
+  merged reads. `population-biomes-focused/`:7actual PASS/all source sets/JAR; installed
+  `population-biomes-native/`:9actual PASS/drift empty. New paired timing pending.
 - No unchanged expensive reruns. Diagnose one failure, repair, run focused checks, then benchmark.
   Run the complete Phase 5 gate after relevant changes settle and parity passes, before Phase 6.
 

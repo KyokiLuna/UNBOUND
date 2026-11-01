@@ -118,6 +118,42 @@ class NativeStructureMetadataTest {
         assertFalse(NativeStructureMetadata.supportsStructures(List.of(foreign)), "a foreign postPlace can mutate another referenced native start");
     }
 
+    @Test void nativeRawBiomePalettesPassButInlineCarverAndSurfaceCallbacksFailClosed() {
+        var lookup = WorldgenSampling.registries();
+        var allBiomes = lookup.getWrapperOrThrow(RegistryKeys.BIOME).streamEntries().map(RegistryEntry::value).toList();
+        var settings = lookup.getWrapperOrThrow(RegistryKeys.CHUNK_GENERATOR_SETTINGS);
+        for (var key : List.of(net.minecraft.world.gen.chunk.ChunkGeneratorSettings.OVERWORLD,
+                net.minecraft.world.gen.chunk.ChunkGeneratorSettings.AMPLIFIED,
+                net.minecraft.world.gen.chunk.ChunkGeneratorSettings.NETHER,
+                net.minecraft.world.gen.chunk.ChunkGeneratorSettings.END))
+            assertTrue(NativeStructureMetadata.supportsRawBiomePalettes(settings.getOrThrow(key).value(), allBiomes),
+                    "native source callbacks must remain eligible: " + key);
+
+        var original = settings.getOrThrow(net.minecraft.world.gen.chunk.ChunkGeneratorSettings.OVERWORLD).value();
+        var caveConfig = lookup.getWrapperOrThrow(RegistryKeys.CONFIGURED_CARVER).streamEntries()
+                .map(entry -> entry.value().config()).filter(net.minecraft.world.gen.carver.CaveCarverConfig.class::isInstance)
+                .map(net.minecraft.world.gen.carver.CaveCarverConfig.class::cast).findFirst().orElseThrow();
+        var inlineCarver = new net.minecraft.world.gen.carver.CaveCarver(net.minecraft.world.gen.carver.CaveCarverConfig.CAVE_CODEC) { };
+        var generation = new GenerationSettings.Builder().carver(GenerationStep.Carver.AIR,
+                RegistryEntry.of(inlineCarver.configure(caveConfig))).build();
+        var plains = lookup.getWrapperOrThrow(RegistryKeys.BIOME).getOrThrow(BiomeKeys.PLAINS).value();
+        var changed = new Biome.Builder().temperature(.5f).downfall(.4f).effects(plains.getEffects())
+                .spawnSettings(SpawnSettings.INSTANCE).generationSettings(generation).build();
+        assertFalse(NativeStructureMetadata.supportsRawBiomePalettes(original, List.of(changed)),
+                "an unregistered inline carver callback can receive the private raw chunk without changing the native type registry");
+
+        var condition = (net.minecraft.world.gen.surfacebuilder.MaterialRules.MaterialCondition)Proxy.newProxyInstance(
+                NativeStructureMetadataTest.class.getClassLoader(),
+                new Class<?>[]{net.minecraft.world.gen.surfacebuilder.MaterialRules.MaterialCondition.class},
+                (proxy, method, args) -> { throw new AssertionError("the guard must inspect, never execute a custom surface callback"); });
+        var surface = net.minecraft.world.gen.surfacebuilder.MaterialRules.condition(condition, original.surfaceRule());
+        var modified = new net.minecraft.world.gen.chunk.ChunkGeneratorSettings(original.generationShapeConfig(), original.defaultBlock(),
+                original.defaultFluid(), original.noiseRouter(), surface, original.spawnTarget(), original.seaLevel(),
+                original.mobGenerationDisabled(), original.hasAquifers(), original.oreVeins(), original.usesLegacyRandom());
+        assertFalse(NativeStructureMetadata.supportsRawBiomePalettes(modified, allBiomes),
+                "a nested custom material condition receives the source context before FEATURES and must retain merged reads");
+    }
+
     @Test void installedNativeLoopPreservesEarlierFeaturesStructureOrderAndRandomness() {
         var sampling = new WorldgenSampling(0);
         var full = fixture(sampling); var prefix = fixture(sampling);

@@ -41,6 +41,7 @@ public final class FeatureIsolation {
     private final RecipeCache recipes;
     private final CompletedCache completed;
     private final boolean metadataPrefix;
+    private final boolean stablePopulationBiomes;
     private final Map<Chunk, CompletableFuture<Void>> finalized = new java.util.WeakHashMap<>();
 
     FeatureIsolation(LogicalChunkGenerator generator, ServerWorld world, GenerationContext context) {
@@ -53,6 +54,8 @@ public final class FeatureIsolation {
         // Native-height carve admission can remember unspilled inputs; projected sources always spill first.
         retainNativeCenters = world.getBottomY() == band.getBottomY() && world.getHeight() == band.getHeight();
         metadataPrefix = NativeStructureMetadata.supports(world.getRegistryManager());
+        stablePopulationBiomes = metadataPrefix && NativeStructureMetadata.supportsRawBiomePalettes(generator.settings().value(),
+                world.getRegistryManager().get(net.minecraft.registry.RegistryKeys.BIOME));
     }
 
     void remember(ProtoChunk chunk) {
@@ -208,8 +211,15 @@ public final class FeatureIsolation {
         return completed.population(ChunkPos.toLong(cx, cz), source.context(), () -> source.context().withPhysicalY(() -> source.context().call(() -> {
             ProtoChunk middle = merged(cx, cz).featureView();
             return CanonicalPopulation.generateNativeSource(generator, world, source.context(), middle,
-                    key -> merged(ChunkPos.getPackedX(key), ChunkPos.getPackedZ(key)).featureView(),
-                    () -> completedLight(cx, cz).populationLighting());
+                    key -> merged(ChunkPos.getPackedX(key), ChunkPos.getPackedZ(key)).featureView(), stablePopulationBiomes,
+                    key -> {
+                        var biomes = world.getRegistryManager().get(net.minecraft.registry.RegistryKeys.BIOME);
+                        var view = new ProtoChunk(new ChunkPos(key), net.minecraft.world.chunk.UpgradeData.NO_UPGRADE_DATA,
+                                generator.generationBand(), biomes, null);
+                        source.populateBiomes(source.context(), view);
+                        view.setStatus(ChunkStatus.BIOMES);
+                        return view;
+                    }, () -> completedLight(cx, cz).populationLighting());
         })));
     }
 

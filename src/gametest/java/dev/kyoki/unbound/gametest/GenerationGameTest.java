@@ -104,6 +104,44 @@ public class GenerationGameTest implements FabricGameTest {
         c.assertTrue(lazyEmpty.equals(expectedEmpty) && emptyOwners.size() < 8,
                 "empty native population reads its actual biome owner without eagerly completing all eight FEATURES neighbors");
 
+        // Exercise the actual native population's corner Voronoi lookup, not a direct helper call.
+        ChunkPos corner = null; ChunkPos selected = null; ChunkPos inside = null;
+        for (int offset = 0; offset < 64 && (corner == null || inside == null); offset++) {
+            var candidate = new ChunkPos(2450 + offset, -2470);
+            var owner = populationBiomeOwner(world, source, candidate);
+            if (candidate.equals(owner)) inside = candidate;
+            else { corner = candidate; selected = owner; }
+        }
+        c.assertTrue(corner != null && selected != null && inside != null, "bounded native jitter points must include center and neighboring biome owners");
+        var cornerTerrain = populationTerrain(world, corner, net.minecraft.world.biome.BiomeKeys.THE_VOID);
+        var cornerBiomes = new java.util.HashSet<Long>();
+        var cornerFeatures = new java.util.HashSet<Long>();
+        var cornerResult = dev.kyoki.unbound.worldgen.CanonicalPopulation.generateNativeSource(generator, world, source,
+                cornerTerrain.get(corner.toLong()), key -> {
+                    cornerFeatures.add(key);
+                    throw new AssertionError("a biome-only native corner read must not promote neighboring FEATURES");
+                }, true, key -> {
+                    c.assertTrue(cornerBiomes.add(key), "each native biome palette is resolved only once");
+                    return populationBiomes(world, cornerTerrain.get(key));
+                }, () -> { throw new AssertionError("empty corner population must not request LIGHT"); });
+        c.assertTrue(cornerResult.isEmpty() && cornerFeatures.isEmpty() && cornerBiomes.equals(java.util.Set.of(selected.toLong())),
+                "the actual native corner biome lookup resolves exactly its BIOMES owner, with zero FEATURES or LIGHT demand");
+        var fallbackTerrain = populationTerrain(world, corner, net.minecraft.world.biome.BiomeKeys.THE_VOID);
+        var fallbackFeatures = new java.util.HashSet<Long>();
+        var fallbackResult = dev.kyoki.unbound.worldgen.CanonicalPopulation.generateNativeSource(generator, world, source,
+                fallbackTerrain.get(corner.toLong()), key -> {
+                    fallbackFeatures.add(key); return fallbackTerrain.get(key);
+                }, false, key -> { throw new AssertionError("an unknown feature graph must retain merged biome reads"); },
+                () -> { throw new AssertionError("empty custom-fallback population must not request LIGHT"); });
+        c.assertTrue(fallbackResult.equals(cornerResult) && fallbackFeatures.equals(java.util.Set.of(selected.toLong())),
+                "a false native-graph proof retains the original merged FEATURES lookup and native output");
+        var insideTerrain = populationTerrain(world, inside, net.minecraft.world.biome.BiomeKeys.THE_VOID);
+        var insideResult = dev.kyoki.unbound.worldgen.CanonicalPopulation.generateNativeSource(generator, world, source,
+                insideTerrain.get(inside.toLong()), key -> { throw new AssertionError("a loaded center must not promote a neighbor"); },
+                true, key -> { throw new AssertionError("an already-loaded FEATURES palette wins over BIOMES demand"); },
+                () -> { throw new AssertionError("empty loaded-center population must not request LIGHT"); });
+        c.assertTrue(insideResult.isEmpty(), "already-observed FEATURES palettes preserve the actual native no-creature output");
+
         boolean lightRead = false;
         for (int offset = 0; offset < 64 && !lightRead; offset++) {
             var center = new ChunkPos(2380 + offset, -2370);
@@ -142,7 +180,8 @@ public class GenerationGameTest implements FabricGameTest {
                         c.assertTrue(key != center.toLong() && sunnyOwners.add(key),
                                 "native biome/collision/entity reads resolve each exact FEATURES owner once");
                         return lazySunnyTerrain.get(key);
-                    }, () -> { throw new AssertionError("sunlit lazy native population must not request LIGHT"); });
+                    }, true, key -> populationBiomes(world, lazySunnyTerrain.get(key)),
+                    () -> { throw new AssertionError("sunlit lazy native population must not request LIGHT"); });
             c.assertTrue(!lazySunny.isEmpty() && lazySunny.equals(expected),
                     "actual lazy-source animals preserve eager native NBT and Z/X owner ordering exactly");
             c.assertTrue(lazySunnyTerrain.values().stream().allMatch(owner -> owner.getEntities().contains(authored)),
@@ -168,7 +207,8 @@ public class GenerationGameTest implements FabricGameTest {
             var lazyShadedTerrain = populationCanopy(world, center);
             var lazyShadeRequests = new java.util.concurrent.atomic.AtomicInteger();
             var lazyShade = dev.kyoki.unbound.worldgen.CanonicalPopulation.generateNativeSource(generator, world, source,
-                    lazyShadedTerrain.get(center.toLong()), lazyShadedTerrain::get, () -> {
+                    lazyShadedTerrain.get(center.toLong()), lazyShadedTerrain::get, true,
+                    key -> populationBiomes(world, lazyShadedTerrain.get(key)), () -> {
                         lazyShadeRequests.incrementAndGet();
                         return dev.kyoki.unbound.worldgen.CanonicalLighting.solveProvider(center, lazyShadedTerrain, generator.hasSkyLight());
                     });
@@ -178,6 +218,29 @@ public class GenerationGameTest implements FabricGameTest {
         }
         c.assertTrue(lightRead, "bounded native population seeds must exercise the animal light predicate");
         c.complete();
+    }
+
+    private static ChunkPos populationBiomeOwner(ServerWorld world, dev.kyoki.unbound.worldgen.GenerationContext source, ChunkPos center) {
+        var selected = new java.util.concurrent.atomic.AtomicReference<ChunkPos>();
+        var biome = world.getRegistryManager().get(RegistryKeys.BIOME).entryOf(net.minecraft.world.biome.BiomeKeys.THE_VOID);
+        var access = new net.minecraft.world.biome.source.BiomeAccess((x, y, z) -> {
+            selected.set(new ChunkPos(net.minecraft.world.biome.source.BiomeCoords.toChunk(x),
+                    net.minecraft.world.biome.source.BiomeCoords.toChunk(z)));
+            return biome;
+        }, net.minecraft.world.biome.source.BiomeAccess.hashSeed(world.getSeed()));
+        source.call(() -> source.withPhysicalY(() -> access.getBiome(center.getStartPos()
+                .withY(source.generator().generationBand().getTopY() - 1))));
+        return java.util.Objects.requireNonNull(selected.get());
+    }
+
+    private static ProtoChunk populationBiomes(ServerWorld world, ProtoChunk source) {
+        var biomes = world.getRegistryManager().get(RegistryKeys.BIOME);
+        var result = new ProtoChunk(source.getPos(), UpgradeData.NO_UPGRADE_DATA,
+                HeightLimitView.create(source.getBottomY(), source.getHeight()), biomes, null);
+        result.populateBiomes((x, y, z, ignored) -> source.getBiomeForNoiseGen(x, y, z),
+                world.getChunkManager().getNoiseConfig().getMultiNoiseSampler());
+        result.setStatus(ChunkStatus.BIOMES);
+        return result;
     }
 
     private static java.util.Map<Long, ProtoChunk> populationCanopy(ServerWorld world, ChunkPos center) {

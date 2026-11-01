@@ -56,6 +56,17 @@ public final class CanonicalPopulation {
                 new Terrain(world, middle, neighbors), lighting, true)));
     }
 
+    /** Only proved native raw/feature graphs may answer biome-only demand below FEATURES. */
+    public static List<NbtCompound> generateNativeSource(LogicalChunkGenerator generator, ServerWorld world, GenerationContext source,
+            ProtoChunk middle, LongFunction<ProtoChunk> neighbors, boolean stableBiomePalettes,
+            LongFunction<ProtoChunk> biomes, Supplier<LightingProvider> lighting) {
+        Objects.requireNonNull(neighbors);
+        Objects.requireNonNull(lighting);
+        if (stableBiomePalettes) Objects.requireNonNull(biomes);
+        return source.call(() -> source.withPhysicalY(() -> generateWithLight(generator, world, source,
+                new Terrain(world, middle, neighbors, stableBiomePalettes ? biomes : null), lighting, true)));
+    }
+
     static List<NbtCompound> generate(LogicalChunkGenerator generator, ServerWorld world, GenerationContext source,
                                       CanonicalLighting.Completed completed) {
         return source.call(() -> source.withPhysicalY(() -> generateWithLight(generator, world, source,
@@ -85,6 +96,13 @@ public final class CanonicalPopulation {
                     if (owner.getStatus().isAtLeast(leastStatus)) return owner;
                     if (!create) return null;
                     throw new IllegalStateException("Population requested unavailable source status " + leastStatus + " at " + owner.getPos());
+                }
+                @Override public net.minecraft.registry.entry.RegistryEntry<net.minecraft.world.biome.Biome> getBiomeForNoiseGen(int x, int y, int z) {
+                    int cx = net.minecraft.world.biome.source.BiomeCoords.toChunk(x);
+                    int cz = net.minecraft.world.biome.source.BiomeCoords.toChunk(z);
+                    if (terrain.biomeNeighbors == null || !terrain.contains(cx, cz))
+                        return super.getBiomeForNoiseGen(x, y, z);
+                    return terrain.biomes(cx, cz).getBiomeForNoiseGen(x, y, z);
                 }
                 @Override public net.minecraft.world.LocalDifficulty getLocalDifficulty(BlockPos pos) {
                     return GenerationEnvironment.difficulty(getDifficulty());
@@ -153,11 +171,15 @@ public final class CanonicalPopulation {
         private final List<List<NbtCompound>> before = new ArrayList<>(9);
         private final ProtoChunk[] loaded = new ProtoChunk[9];
         private final LongFunction<ProtoChunk> neighbors;
+        private final LongFunction<ProtoChunk> biomeNeighbors;
+        private final ProtoChunk[] biomeViews;
 
         Terrain(Map<Long, ProtoChunk> merged, ChunkPos center) {
             this.middle = Objects.requireNonNull(merged.get(center.toLong()), "Population center is absent");
             this.center = center;
             this.neighbors = null;
+            this.biomeNeighbors = null;
+            this.biomeViews = null;
             if (merged.size() != 9) throw new IllegalArgumentException("Canonical population requires three-by-three private source chunks");
             for (int z = center.z - 1; z <= center.z + 1; z++) for (int x = center.x - 1; x <= center.x + 1; x++) {
                 ProtoChunk owner = validate(merged.get(ChunkPos.toLong(x, z)), x, z, false);
@@ -168,9 +190,15 @@ public final class CanonicalPopulation {
         }
 
         Terrain(ServerWorld world, ProtoChunk middle, LongFunction<ProtoChunk> neighbors) {
+            this(world, middle, neighbors, null);
+        }
+
+        Terrain(ServerWorld world, ProtoChunk middle, LongFunction<ProtoChunk> neighbors, LongFunction<ProtoChunk> biomeNeighbors) {
             this.middle = Objects.requireNonNull(middle, "Population center is absent");
             this.center = middle.getPos();
             this.neighbors = neighbors;
+            this.biomeNeighbors = biomeNeighbors;
+            this.biomeViews = biomeNeighbors == null ? null : new ProtoChunk[9];
             validate(middle, center.x, center.z, true);
             var biomes = world.getRegistryManager().get(RegistryKeys.BIOME);
             var headers = new GenerationHeaderSections(middle, biomes);
@@ -197,6 +225,22 @@ public final class CanonicalPopulation {
                 owner = validate(neighbors.apply(ChunkPos.toLong(x, z)), x, z, true);
                 publish(owner, index);
             }
+            return owner;
+        }
+
+        ProtoChunk biomes(int x, int z) {
+            int index = x - center.x + 1 + (z - center.z + 1) * 3;
+            ProtoChunk owner = loaded[index];
+            if (owner != null) return owner; // Preserve any already-observed FEATURES palette.
+            owner = biomeViews[index];
+            if (owner == null) {
+                owner = validate(biomeNeighbors.apply(ChunkPos.toLong(x, z)), x, z, false);
+                if (!owner.getStatus().isAtLeast(ChunkStatus.BIOMES))
+                    throw new IllegalArgumentException("Population biome source is below BIOMES");
+                biomeViews[index] = owner;
+            }
+            // No publication into loaded/ordered: block, height, light and entity reads
+            // still resolve complete FEATURES through require(), never this air-only view.
             return owner;
         }
 

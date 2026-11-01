@@ -4,12 +4,20 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.mojang.serialization.Lifecycle;
 import java.util.List;
+import java.util.UUID;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.math.BigInteger;
 import net.minecraft.block.Blocks;
 import net.minecraft.block.entity.ChestBlockEntity;
 import net.minecraft.fluid.Fluids;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 import net.minecraft.nbt.NbtCompound;
+import net.minecraft.nbt.NbtIo;
+import net.minecraft.nbt.NbtElement;
 import net.minecraft.registry.DynamicRegistryManager;
 import net.minecraft.registry.Registry;
 import net.minecraft.registry.Registries;
@@ -35,6 +43,109 @@ import net.minecraft.world.tick.OrderedTick;
 import org.junit.jupiter.api.Test;
 
 class GenerationChunkSnapshotTest {
+    @Test void derivedStageCodecPreservesCompleteNativeStateAndItsExplicitSourceContext() throws Exception {
+        var sampling = new WorldgenSampling(0x7370696c6cL);
+        var context = sampling.logical.context(WorldgenSampling.tileFrame(BigInteger.ONE, BigInteger.ONE.negate()));
+        var unrelated = sampling.logical.context(WorldgenSampling.tileFrame(BigInteger.TEN, BigInteger.TEN));
+        var biomes = biomes();
+        Registry<net.minecraft.world.gen.structure.Structure> registry = new SimpleRegistry<>(RegistryKeys.STRUCTURE, Lifecycle.stable());
+        var temple = sampling.lookup.getWrapperOrThrow(RegistryKeys.STRUCTURE).getOrThrow(StructureKeys.DESERT_PYRAMID).value();
+        var monument = sampling.lookup.getWrapperOrThrow(RegistryKeys.STRUCTURE).getOrThrow(StructureKeys.MONUMENT).value();
+        Registry.register(registry, StructureKeys.DESERT_PYRAMID, temple); Registry.register(registry, StructureKeys.MONUMENT, monument);
+        var structures = new StructureContext(null, new DynamicRegistryManager.ImmutableImpl(List.of(registry)), null);
+        for (var stage : List.of(ChunkStatus.CARVERS, ChunkStatus.FEATURES)) {
+            var height = sampling.logical.generationBand(); var upgrade = new NbtCompound(); var indices = new NbtCompound();
+            indices.putIntArray("0", new int[]{1, 2, 3}); upgrade.put("Indices", indices); upgrade.putInt("Sides", 1);
+            var source = new ProtoChunk(new ChunkPos(2, -3), new UpgradeData(upgrade, height), height, biomes, null);
+            source.setStatus(stage); var pos = source.getPos().getBlockPos(3, 70, 5); var pendingPos = pos.east();
+            source.setBlockState(pos, Blocks.CHEST.getDefaultState(), false);
+            var chest = new ChestBlockEntity(pos, Blocks.CHEST.getDefaultState());
+            chest.setStack(0, new ItemStack(Items.DIAMOND, 7)); source.setBlockEntity(chest);
+            var pending = new NbtCompound(); pending.putString("id", "DUMMY");
+            pending.putInt("x", pendingPos.getX()); pending.putInt("y", pendingPos.getY()); pending.putInt("z", pendingPos.getZ());
+            pending.putString("fixture", "pending"); source.addPendingBlockEntityNbt(pending);
+            source.setBlockState(pos.up(), Blocks.GLOWSTONE.getDefaultState(), false);
+            source.setBlockState(pos.down(), Blocks.WATER.getDefaultState(), false);
+            mutableBiomes(source).swapUnsafe(1, 1, 1, biomes.entryOf(BiomeKeys.DESERT));
+            source.setStructureStart(temple, new StructureStart(temple, source.getPos(), 3,
+                    new StructurePiecesList(List.of(new DesertTempleGenerator(Random.create(7), source.getPos().getStartX(), source.getPos().getStartZ())))));
+            var base = GenerationMonumentCloneTest.nativeBase(context, source.getPos());
+            source.setStructureStart(monument, new StructureStart(monument, source.getPos(), 5, new StructurePiecesList(List.of(base))));
+            source.addStructureReference(temple, new ChunkPos(-4, 9).toLong()); source.addStructureReference(monument, source.getPos().toLong());
+            source.getOrCreateCarvingMask(GenerationStep.Carver.AIR).set(2, 70, 3);
+            for (int i = 0; i < 3; i++) {
+                var entity = new NbtCompound(); entity.putString("id", "minecraft:pig"); entity.putInt("fixture", i); source.addEntity(entity);
+                var at = pos.add(i, 2, 0);
+                source.getBlockTickScheduler().scheduleTick(new OrderedTick<>(Blocks.STONE, at, 31 - i, 5 + i));
+                source.getFluidTickScheduler().scheduleTick(new OrderedTick<>(Fluids.WATER, at, 29 - i, 7 + i));
+                source.markBlockForPostProcessing(at);
+            }
+            net.minecraft.world.chunk.Chunk.getList(source.getPostProcessingLists(), 0);
+            Heightmap.populateHeightmaps(source, java.util.EnumSet.allOf(Heightmap.Type.class));
+            source.setInhabitedTime(1234567); source.setNeedsSaving(false);
+            var snapshot = context.call(() -> GenerationChunkSnapshot.capture(source, biomes, structures));
+            var scope = UUID.randomUUID(); var encoded = snapshot.stageNbt(scope); var original = encoded.copy();
+            var bytes = new ByteArrayOutputStream(); NbtIo.write(encoded, new DataOutputStream(bytes));
+            var read = NbtIo.read(new DataInputStream(new ByteArrayInputStream(bytes.toByteArray())));
+            var restored = unrelated.call(() -> GenerationChunkSnapshot.fromStageNbt(read, scope, source.getPos(), stage, context, biomes, structures));
+            assertEquals(original, restored.stageNbt(scope), "every snapshot field survives actual NBT bytes");
+            read.getList("entities", NbtElement.COMPOUND_TYPE).getCompound(0).putInt("fixture", 99);
+            read.getCompound("upgrade").putString("fixture", "changed input");
+            var first = restored.instantiate(); var second = unrelated.call(restored::instantiate);
+            assertEquals(original, restored.stageNbt(scope), "decoded data never borrows mutable input NBT");
+            assertSame(stage, first.getStatus()); assertEquals(1234567, first.getInhabitedTime()); assertFalse(first.needsSaving());
+            assertEquals(source.getUpgradeData().toNbt(), first.getUpgradeData().toNbt());
+            for (int i = 0; i < source.countVerticalSections(); i++) {
+                for (int x = 0; x < 16; x++) for (int y = 0; y < 16; y++) for (int z = 0; z < 16; z++)
+                    assertSame(source.getSection(i).getBlockState(x, y, z), first.getSection(i).getBlockState(x, y, z));
+                for (int x = 0; x < 4; x++) for (int y = 0; y < 4; y++) for (int z = 0; z < 4; z++)
+                    assertEquals(source.getSection(i).getBiome(x, y, z), first.getSection(i).getBiome(x, y, z));
+                assertEquals(source.getPostProcessingLists()[i] == null, first.getPostProcessingLists()[i] == null);
+                if (source.getPostProcessingLists()[i] != null) assertArrayEquals(source.getPostProcessingLists()[i].toShortArray(), first.getPostProcessingLists()[i].toShortArray());
+            }
+            for (var entry : source.getHeightmaps()) assertArrayEquals(entry.getValue().asLongArray(), first.getHeightmap(entry.getKey()).asLongArray());
+            assertArrayEquals(source.getCarvingMask(GenerationStep.Carver.AIR).getMask(), first.getCarvingMask(GenerationStep.Carver.AIR).getMask());
+            assertEquals(source.getEntities(), first.getEntities()); assertEquals(pending, first.getPackedBlockEntityNbt(pendingPos));
+            assertEquals(chest.createNbtWithIdentifyingData(), first.getBlockEntity(pos).createNbtWithIdentifyingData());
+            assertEquals(source.getTickSchedulers().blocks().toNbt(0, block -> Registries.BLOCK.getId(block).toString()), first.getTickSchedulers().blocks().toNbt(0, block -> Registries.BLOCK.getId(block).toString()));
+            assertEquals(source.getTickSchedulers().fluids().toNbt(0, fluid -> Registries.FLUID.getId(fluid).toString()), first.getTickSchedulers().fluids().toNbt(0, fluid -> Registries.FLUID.getId(fluid).toString()));
+            for (var structure : List.of(temple, monument)) {
+                assertEquals(source.getStructureStart(structure).toNbt(structures, source.getPos()), first.getStructureStart(structure).toNbt(structures, source.getPos()));
+                assertEquals(source.getStructureReferences(structure), first.getStructureReferences(structure));
+            }
+            assertEquals(GenerationMonumentCloneTest.rooms(base, structures), GenerationMonumentCloneTest.rooms(GenerationMonumentCloneTest.base(first, monument), structures),
+                    "monument room regeneration uses the explicitly supplied context outside its original thread scope");
+            first.setBlockState(pos.up(), Blocks.GOLD_BLOCK.getDefaultState(), false);
+            ((ChestBlockEntity)first.getBlockEntity(pos)).setStack(0, ItemStack.EMPTY); first.getEntities().clear();
+            first.getStructureStart(temple).getChildren().get(0).translate(100, 0, 0); first.getStructureReferences(temple).clear();
+            assertTrue(second.getBlockState(pos.up()).isOf(Blocks.GLOWSTONE)); assertEquals(7, ((ChestBlockEntity)second.getBlockEntity(pos)).getStack(0).getCount());
+            assertEquals(3, second.getEntities().size()); assertEquals(1, second.getStructureReferences(temple).size());
+            assertEquals(original, restored.stageNbt(scope));
+        }
+    }
+
+    @Test void derivedStageCodecRejectsWrongOwnersStagesBoundsAndPartialPalettes() {
+        var sampling = new WorldgenSampling(37); var context = sampling.logical.context(dev.kyoki.unbound.frame.FrameState.zero(WorldgenSampling.SPACE));
+        var biomes = biomes(); var structures = new StructureContext(null, DynamicRegistryManager.EMPTY, null);
+        var source = empty(biomes); var snapshot = context.call(() -> GenerationChunkSnapshot.capture(source, biomes, structures));
+        var scope = UUID.randomUUID(); var encoded = snapshot.stageNbt(scope);
+        assertThrows(IllegalArgumentException.class, () -> GenerationChunkSnapshot.fromStageNbt(encoded, UUID.randomUUID(), source.getPos(), ChunkStatus.CARVERS, context, biomes, structures));
+        assertThrows(IllegalArgumentException.class, () -> GenerationChunkSnapshot.fromStageNbt(encoded, scope, new ChunkPos(1, 0), ChunkStatus.CARVERS, context, biomes, structures));
+        assertThrows(IllegalArgumentException.class, () -> GenerationChunkSnapshot.fromStageNbt(encoded, scope, source.getPos(), ChunkStatus.FEATURES, context, biomes, structures));
+        assertThrows(IllegalArgumentException.class, () -> GenerationChunkSnapshot.fromStageNbt(encoded, scope, source.getPos(), ChunkStatus.FULL, context, biomes, structures));
+        for (String key : List.of("format", "generator_version", "bottom", "height", "seed", "dimension", "profile", "sections", "block_ticks", "post")) {
+            var missing = encoded.copy(); missing.remove(key);
+            assertThrows(RuntimeException.class, () -> GenerationChunkSnapshot.fromStageNbt(missing, scope, source.getPos(), ChunkStatus.CARVERS, context, biomes, structures), key);
+        }
+        var badHeight = encoded.copy(); badHeight.getCompound("heightmaps").putLongArray(Heightmap.Type.WORLD_SURFACE_WG.name(), new long[]{1});
+        assertThrows(IllegalArgumentException.class, () -> GenerationChunkSnapshot.fromStageNbt(badHeight, scope, source.getPos(), ChunkStatus.CARVERS, context, biomes, structures));
+        var badPalette = encoded.copy(); var blockPalette = badPalette.getList("sections", NbtElement.COMPOUND_TYPE).getCompound(0).getCompound("blocks");
+        blockPalette.getList("palette", NbtElement.COMPOUND_TYPE).getCompound(0).putString("Name", "unbound:no_such_block");
+        assertThrows(RuntimeException.class, () -> GenerationChunkSnapshot.fromStageNbt(badPalette, scope, source.getPos(), ChunkStatus.CARVERS, context, biomes, structures));
+        var otherSeed = new WorldgenSampling(38).logical.context(dev.kyoki.unbound.frame.FrameState.zero(WorldgenSampling.SPACE));
+        assertThrows(IllegalArgumentException.class, () -> GenerationChunkSnapshot.fromStageNbt(encoded, scope, source.getPos(), ChunkStatus.CARVERS, otherSeed, biomes, structures));
+    }
+
     private static Registry<Biome> biomes() {
         var lookup = WorldgenSampling.registries().getWrapperOrThrow(RegistryKeys.BIOME);
         var registry = new SimpleRegistry<Biome>(RegistryKeys.BIOME, Lifecycle.stable());

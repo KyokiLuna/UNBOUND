@@ -6,12 +6,18 @@ import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
+import com.mojang.serialization.Codec;
+import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.entity.BlockEntity;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtList;
+import net.minecraft.nbt.NbtElement;
+import net.minecraft.nbt.NbtOps;
 import net.minecraft.registry.Registries;
 import net.minecraft.registry.Registry;
+import net.minecraft.registry.RegistryKeys;
 import net.minecraft.registry.entry.RegistryEntry;
 import net.minecraft.structure.StructureContext;
 import net.minecraft.structure.StructurePiecesList;
@@ -41,6 +47,11 @@ import net.minecraft.world.tick.SimpleTickScheduler;
  * Copies follow ProtoChunk:59-66, ChunkSection:32-35, SimpleTickScheduler:63-66 and StructurePiecesList:58-78.
  */
 public final class GenerationChunkSnapshot {
+    private static final int STAGE_FORMAT = 1;
+    private static final class StagePalettes {
+        private static final Codec<PalettedContainer<BlockState>> BLOCKS = PalettedContainer.createPalettedContainerCodec(
+                Block.STATE_IDS, BlockState.CODEC, PalettedContainer.PaletteProvider.BLOCK_STATE, net.minecraft.block.Blocks.AIR.getDefaultState());
+    }
     private final ChunkPos pos;
     private final ChunkStatus status;
     private final HeightLimitView height;
@@ -109,6 +120,173 @@ public final class GenerationChunkSnapshot {
     }
 
     public ChunkPos pos() { return pos; }
+    ChunkStatus status() { return status; }
+    GenerationContext sourceContext() { return captured; }
+
+    /** Disposable repository data, never a live-world chunk serialization or persistent save format. */
+    NbtCompound stageNbt(UUID scope) {
+        requireSourceContext(captured);
+        var band = captured.generator().generationBand();
+        if (height.getBottomY() != band.getBottomY() || height.getHeight() != band.getHeight())
+            throw new IllegalArgumentException("Derived source snapshot differs from its native generation band");
+        var nbt = new NbtCompound();
+        nbt.putInt("format", STAGE_FORMAT); nbt.putUuid("scope", scope);
+        nbt.putInt("generator_version", LogicalChunkGenerator.WORLDGEN_VERSION);
+        nbt.putLong("seed", captured.worldSeed()); nbt.putString("dimension", captured.generator().logicalDimension().toString());
+        nbt.putString("profile", captured.generator().verticalProfile().name());
+        nbt.putInt("x", pos.x); nbt.putInt("z", pos.z); nbt.putString("status", status.toString());
+        nbt.putInt("bottom", height.getBottomY()); nbt.putInt("height", height.getHeight());
+        nbt.putLong("inhabited", inhabitedTime); nbt.putBoolean("needs_saving", needsSaving);
+        var biomeCodec = biomeCodec(biomes); var sectionData = new NbtList();
+        for (var section : sections) {
+            // Native codec serialization locks its palette. Concurrent immutable readers must encode private copies.
+            var data = new NbtCompound();
+            var blocks = ((GenerationPaletteAccess<BlockState>)section.getBlockStateContainer()).unbound$independentCopy();
+            data.put("blocks", StagePalettes.BLOCKS.encodeStart(NbtOps.INSTANCE, blocks).getOrThrow(false, message -> { }));
+            data.put("biomes", biomeCodec.encodeStart(NbtOps.INSTANCE, copyBiomes(section.getBiomeContainer())).getOrThrow(false, message -> { }));
+            sectionData.add(data);
+        }
+        nbt.put("sections", sectionData);
+        var maps = new NbtCompound(); heightmaps.forEach((type, data) -> maps.putLongArray(type.name(), data.clone())); nbt.put("heightmaps", maps);
+        var carving = new NbtCompound(); masks.forEach((step, data) -> carving.putLongArray(step.name(), data.clone())); nbt.put("masks", carving);
+        Registry<Structure> registry = starts.isEmpty() && references.isEmpty() ? null : structures.registryManager().get(RegistryKeys.STRUCTURE);
+        var startData = new NbtCompound();
+        starts.forEach((structure, start) -> {
+            var data = new NbtCompound(); data.putInt("x", start.pos().x); data.putInt("z", start.pos().z);
+            data.putInt("references", start.references()); data.putBoolean("valid", start.valid()); data.put("children", start.children().copy());
+            startData.put(structureId(registry, structure), data);
+        });
+        nbt.put("starts", startData);
+        var referenceData = new NbtCompound(); references.forEach((structure, data) -> referenceData.putLongArray(structureId(registry, structure), data.clone()));
+        nbt.put("references", referenceData);
+        var beData = new NbtList();
+        for (var state : blockEntities) {
+            var data = new NbtCompound(); data.putIntArray("pos", new int[]{state.pos().getX(), state.pos().getY(), state.pos().getZ()});
+            data.putBoolean("live", state.live()); data.put("nbt", state.nbt().copy()); beData.add(data);
+        }
+        nbt.put("block_entities", beData);
+        var entityData = new NbtList(); entities.forEach(entity -> entityData.add(entity.copy())); nbt.put("entities", entityData);
+        nbt.put("block_ticks", blockTicks.copy()); nbt.put("fluid_ticks", fluidTicks.copy()); nbt.put("upgrade", upgrade.copy());
+        var posts = new NbtList();
+        for (short[] queue : postprocessing) {
+            var data = new NbtCompound(); data.putBoolean("present", queue != null);
+            if (queue != null) { var values = new int[queue.length]; for (int i = 0; i < queue.length; i++) values[i] = queue[i]; data.putIntArray("values", values); }
+            posts.add(data);
+        }
+        nbt.put("post", posts);
+        return nbt;
+    }
+
+    static GenerationChunkSnapshot fromStageNbt(NbtCompound nbt, UUID scope, ChunkPos expected, ChunkStatus expectedStatus,
+            GenerationContext context, Registry<Biome> biomes, StructureContext structures) {
+        return new GenerationChunkSnapshot(nbt, scope, expected, expectedStatus, context, biomes, structures);
+    }
+
+    private GenerationChunkSnapshot(NbtCompound nbt, UUID scope, ChunkPos expected, ChunkStatus expectedStatus,
+            GenerationContext context, Registry<Biome> biomes, StructureContext structures) {
+        requireSourceContext(context);
+        var band = context.generator().generationBand();
+        require(nbt, "format", NbtElement.INT_TYPE); require(nbt, "scope", NbtElement.INT_ARRAY_TYPE);
+        require(nbt, "generator_version", NbtElement.INT_TYPE); require(nbt, "seed", NbtElement.LONG_TYPE);
+        require(nbt, "dimension", NbtElement.STRING_TYPE); require(nbt, "profile", NbtElement.STRING_TYPE);
+        require(nbt, "x", NbtElement.INT_TYPE); require(nbt, "z", NbtElement.INT_TYPE); require(nbt, "status", NbtElement.STRING_TYPE);
+        require(nbt, "bottom", NbtElement.INT_TYPE); require(nbt, "height", NbtElement.INT_TYPE);
+        if ((expectedStatus != ChunkStatus.CARVERS && expectedStatus != ChunkStatus.FEATURES)
+                || nbt.getInt("format") != STAGE_FORMAT || !scope.equals(nbt.getUuid("scope"))
+                || nbt.getInt("generator_version") != LogicalChunkGenerator.WORLDGEN_VERSION || nbt.getLong("seed") != context.worldSeed()
+                || !nbt.getString("dimension").equals(context.generator().logicalDimension().toString())
+                || !nbt.getString("profile").equals(context.generator().verticalProfile().name())
+                || nbt.getInt("x") != expected.x || nbt.getInt("z") != expected.z || !nbt.getString("status").equals(expectedStatus.toString())
+                || nbt.getInt("bottom") != band.getBottomY() || nbt.getInt("height") != band.getHeight())
+            throw new IllegalArgumentException("Derived generation snapshot belongs to another scope, input or stage");
+        this.pos = expected; this.status = expectedStatus; this.height = HeightLimitView.create(band.getBottomY(), band.getHeight());
+        this.biomes = biomes; this.structures = structures; this.captured = context;
+        require(nbt, "inhabited", NbtElement.LONG_TYPE); require(nbt, "needs_saving", NbtElement.BYTE_TYPE);
+        this.inhabitedTime = nbt.getLong("inhabited"); this.needsSaving = nbt.getBoolean("needs_saving");
+        var sectionData = compounds(nbt, "sections");
+        if (sectionData.size() != height.countVerticalSections()) throw new IllegalArgumentException("Derived section count differs from its native band");
+        this.sections = new ChunkSection[sectionData.size()]; var biomeCodec = biomeCodec(biomes);
+        for (int i = 0; i < sections.length; i++) {
+            var data = sectionData.getCompound(i); require(data, "blocks", NbtElement.COMPOUND_TYPE); require(data, "biomes", NbtElement.COMPOUND_TYPE);
+            // The defaulted native block registry otherwise decodes an unknown name as AIR successfully.
+            for (var entry : compounds(data.getCompound("blocks"), "palette")) {
+                var state = (NbtCompound)entry; require(state, "Name", NbtElement.STRING_TYPE);
+                if (Registries.BLOCK.getOrEmpty(new Identifier(state.getString("Name"))).isEmpty())
+                    throw new IllegalArgumentException("Unknown derived block state");
+                var decoded = BlockState.CODEC.parse(NbtOps.INSTANCE, state).getOrThrow(false, message -> { });
+                if (!state.equals(BlockState.CODEC.encodeStart(NbtOps.INSTANCE, decoded).getOrThrow(false, message -> { })))
+                    throw new IllegalArgumentException("Noncanonical derived block state");
+            }
+            var blocks = StagePalettes.BLOCKS.parse(NbtOps.INSTANCE, data.getCompound("blocks")).getOrThrow(false, message -> { });
+            var palette = biomeCodec.parse(NbtOps.INSTANCE, data.getCompound("biomes")).getOrThrow(false, message -> { });
+            sections[i] = new ChunkSection(blocks, palette);
+        }
+        require(nbt, "heightmaps", NbtElement.COMPOUND_TYPE); var maps = nbt.getCompound("heightmaps");
+        int bits = net.minecraft.util.math.MathHelper.ceilLog2(height.getHeight() + 1), perWord = 64 / bits;
+        int mapWords = (256 + perWord - 1) / perWord;
+        for (String key : maps.getKeys()) {
+            require(maps, key, NbtElement.LONG_ARRAY_TYPE); long[] data = maps.getLongArray(key).clone();
+            if (data.length != mapWords) throw new IllegalArgumentException("Invalid derived heightmap length");
+            heightmaps.put(Heightmap.Type.valueOf(key), data);
+        }
+        require(nbt, "masks", NbtElement.COMPOUND_TYPE); var carving = nbt.getCompound("masks");
+        for (String key : carving.getKeys()) { require(carving, key, NbtElement.LONG_ARRAY_TYPE); masks.put(GenerationStep.Carver.valueOf(key), carving.getLongArray(key).clone()); }
+        require(nbt, "starts", NbtElement.COMPOUND_TYPE); var startData = nbt.getCompound("starts");
+        require(nbt, "references", NbtElement.COMPOUND_TYPE); var referenceData = nbt.getCompound("references");
+        Registry<Structure> registry = startData.isEmpty() && referenceData.isEmpty() ? null : structures.registryManager().get(RegistryKeys.STRUCTURE);
+        for (String key : startData.getKeys()) {
+            require(startData, key, NbtElement.COMPOUND_TYPE); var data = startData.getCompound(key);
+            require(data, "x", NbtElement.INT_TYPE); require(data, "z", NbtElement.INT_TYPE);
+            require(data, "references", NbtElement.INT_TYPE); require(data, "valid", NbtElement.BYTE_TYPE);
+            starts.put(structure(registry, key), new Start(new ChunkPos(data.getInt("x"), data.getInt("z")), data.getInt("references"), compounds(data, "children").copy(), data.getBoolean("valid")));
+        }
+        for (String key : referenceData.getKeys()) { require(referenceData, key, NbtElement.LONG_ARRAY_TYPE); references.put(structure(registry, key), referenceData.getLongArray(key).clone()); }
+        var beData = compounds(nbt, "block_entities");
+        for (var element : beData) {
+            var data = (NbtCompound)element; require(data, "pos", NbtElement.INT_ARRAY_TYPE); require(data, "live", NbtElement.BYTE_TYPE); require(data, "nbt", NbtElement.COMPOUND_TYPE);
+            int[] at = data.getIntArray("pos"); if (at.length != 3) throw new IllegalArgumentException("Invalid derived block entity position");
+            blockEntities.add(new BlockEntityState(new BlockPos(at[0], at[1], at[2]), data.getCompound("nbt").copy(), data.getBoolean("live")));
+        }
+        for (var entity : compounds(nbt, "entities")) entities.add(((NbtCompound)entity).copy());
+        this.blockTicks = compounds(nbt, "block_ticks").copy(); this.fluidTicks = compounds(nbt, "fluid_ticks").copy();
+        require(nbt, "upgrade", NbtElement.COMPOUND_TYPE); this.upgrade = nbt.getCompound("upgrade").copy();
+        var posts = compounds(nbt, "post"); if (posts.size() != sections.length) throw new IllegalArgumentException("Invalid derived postprocessing section count");
+        this.postprocessing = new short[posts.size()][];
+        for (int i = 0; i < posts.size(); i++) {
+            var data = posts.getCompound(i); require(data, "present", NbtElement.BYTE_TYPE);
+            if (!data.getBoolean("present")) continue;
+            require(data, "values", NbtElement.INT_ARRAY_TYPE); int[] values = data.getIntArray("values"); short[] queue = postprocessing[i] = new short[values.length];
+            for (int j = 0; j < values.length; j++) { if (values[j] < Short.MIN_VALUE || values[j] > Short.MAX_VALUE) throw new IllegalArgumentException("Invalid derived postprocessing value"); queue[j] = (short)values[j]; }
+        }
+    }
+
+    private static void requireSourceContext(GenerationContext context) {
+        if (context == null || context.frame().originYBlocks().signum() != 0
+                || context.samplingIdentity() != context.generator().samplingIdentity())
+            throw new IllegalArgumentException("Derived source snapshots require their repository's native-Y context");
+    }
+
+    private static Codec<ReadableContainer<RegistryEntry<Biome>>> biomeCodec(Registry<Biome> biomes) {
+        return PalettedContainer.createReadableContainerCodec(biomes.getIndexedEntries(), biomes.createEntryCodec(), PalettedContainer.PaletteProvider.BIOME, biomes.entryOf(BiomeKeys.PLAINS));
+    }
+
+    private static String structureId(Registry<Structure> registry, Structure structure) {
+        var id = registry.getId(structure); if (id == null) throw new IllegalArgumentException("Unregistered derived structure"); return id.toString();
+    }
+
+    private static Structure structure(Registry<Structure> registry, String id) {
+        return registry.getOrEmpty(new Identifier(id)).orElseThrow(() -> new IllegalArgumentException("Unknown derived structure " + id));
+    }
+
+    private static void require(NbtCompound nbt, String key, int type) {
+        if (!nbt.contains(key, type)) throw new IllegalArgumentException("Missing or invalid derived snapshot field " + key);
+    }
+
+    private static NbtList compounds(NbtCompound nbt, String key) {
+        require(nbt, key, NbtElement.LIST_TYPE); var list = (NbtList)nbt.get(key);
+        if (!list.isEmpty() && list.getHeldType() != NbtElement.COMPOUND_TYPE) throw new IllegalArgumentException("Invalid derived snapshot list " + key);
+        return list;
+    }
 
     /**
      * A lower-stage view of completed native CARVERS data. Native terrain stages do not alter

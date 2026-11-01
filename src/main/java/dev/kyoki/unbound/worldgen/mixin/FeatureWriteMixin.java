@@ -15,6 +15,7 @@ public abstract class FeatureWriteMixin implements GenerationWrites.Section {
     @Unique private boolean unbound$featureWrites;
 
     @Override public void unbound$enableFeatureWrites() { unbound$featureWrites = true; }
+    @Override public boolean unbound$hasFeatureWrites() { return unbound$featureWrites; }
 
     @Inject(method = "setBlockState(IIILnet/minecraft/block/BlockState;Z)Lnet/minecraft/block/BlockState;", at = @At("HEAD"))
     private void unbound$record(int x, int y, int z, BlockState state, boolean lock, CallbackInfoReturnable<BlockState> cir) {

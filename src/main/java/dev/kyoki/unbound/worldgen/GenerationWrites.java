@@ -18,6 +18,7 @@ public final class GenerationWrites {
     /** Non-owning eligibility bit: unregistered terrain writes need no recorder TLS lookup. */
     public interface Section {
         void unbound$enableFeatureWrites();
+        boolean unbound$hasFeatureWrites();
     }
     private static final ThreadLocal<GenerationWrites> CURRENT = new ThreadLocal<>();
     private final Map<ChunkSection, Location> locations = new IdentityHashMap<>();

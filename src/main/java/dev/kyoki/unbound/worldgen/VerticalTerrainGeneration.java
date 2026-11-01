@@ -1,13 +1,20 @@
 package dev.kyoki.unbound.worldgen;
 
 import dev.kyoki.unbound.spatial.VerticalTerrain;
+import it.unimi.dsi.fastutil.objects.Reference2IntOpenHashMap;
+import java.util.ArrayList;
 import java.util.EnumSet;
+import java.util.List;
+import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
 import net.minecraft.registry.Registry;
 import net.minecraft.registry.RegistryKeys;
 import net.minecraft.registry.entry.RegistryEntry;
+import net.minecraft.util.collection.EmptyPaletteStorage;
+import net.minecraft.util.collection.PackedIntegerArray;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.MathHelper;
 import net.minecraft.world.HeightLimitView;
 import net.minecraft.world.Heightmap;
 import net.minecraft.world.biome.Biome;
@@ -15,6 +22,9 @@ import net.minecraft.world.biome.BiomeKeys;
 import net.minecraft.world.biome.source.util.MultiNoiseUtil;
 import net.minecraft.world.chunk.Chunk;
 import net.minecraft.world.chunk.ChunkSection;
+import net.minecraft.world.chunk.ChunkStatus;
+import net.minecraft.world.chunk.PalettedContainer;
+import net.minecraft.world.chunk.ProtoChunk;
 import net.minecraft.world.gen.chunk.VerticalBlockSample;
 
 /** Adds bounded three-dimensional extension terrain after immutable native FEATURES are projected. */
@@ -33,6 +43,7 @@ public final class VerticalTerrainGeneration {
         var band = generator.nativeStratum().physicalBand(context.frame().verticalOrigin(), bottom, chunk.getTopY());
         int nativeBottom = band.map(b -> b.minY()).orElse(bottom), nativeTop = band.map(b -> b.maxYExclusive()).orElse(bottom);
         BlockState replacement = bedrockReplacement(profile);
+        SectionPalette palette = null;
         for (int section = 0; section < chunk.getSectionArray().length; section++) {
             var target = chunk.getSection(section);
             int baseY = bottom + section * 16;
@@ -41,6 +52,22 @@ public final class VerticalTerrainGeneration {
             boolean visit = extensionSection || bedrock;
             if (extensionSection && !bedrock && !target.hasAny(state -> state != Blocks.AIR.getDefaultState())
                     && field.airOnly(profile, window, baseY, baseY - bottom)) visit = false;
+            if (visit && !bedrock && ownsSection(chunk, target, window, baseY, nativeBottom, nativeTop)) {
+                if (palette == null) palette = new SectionPalette();
+                palette.reset();
+                // Preserve scalar field evaluation order, but every previous voxel is irrelevant here.
+                for (int y = 0; y < 16; y++) {
+                    int physicalY = baseY + y;
+                    boolean below = window.below(physicalY);
+                    double join = window.join(physicalY);
+                    for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++)
+                        palette.add((y << 8) | (z << 4) | x,
+                                block(profile, field, x, physicalY - bottom, z, below, join));
+                }
+                target = new ChunkSection(palette.build(), target.getBiomeContainer());
+                chunk.getSectionArray()[section] = target;
+                visit = false;
+            }
             for (int y = 0; visit && y < 16; y++) {
                 int physicalY = baseY + y;
                 boolean extension = window.terrain(physicalY);
@@ -63,6 +90,47 @@ public final class VerticalTerrainGeneration {
             chunk.setHeightmap(type, new long[chunk.getHeightmap(type).asLongArray().length]);
         Heightmap.populateHeightmaps(chunk, EnumSet.allOf(Heightmap.Type.class));
         chunk.setNeedsSaving(true);
+    }
+
+    private static boolean ownsSection(Chunk chunk, ChunkSection section, VerticalTerrain.Window window,
+            int baseY, int nativeBottom, int nativeTop) {
+        // Never replace live/custom sections or lose a registered native feature-write identity.
+        return chunk.getClass() == ProtoChunk.class && !chunk.getStatus().isAtLeast(ChunkStatus.INITIALIZE_LIGHT)
+                && section.getClass() == ChunkSection.class
+                && section.getBlockStateContainer().getClass() == PalettedContainer.class
+                && !((GenerationWrites.Section)section).unbound$hasFeatureWrites()
+                && window.terrain(baseY) && window.terrain(baseY + 15)
+                && (baseY + 16 <= nativeBottom || baseY >= nativeTop);
+    }
+
+    /** One apply-local scratch buffer; the native packed constructor copies its indices. */
+    private static final class SectionPalette {
+        private final int[] indices = new int[4096];
+        private final Reference2IntOpenHashMap<BlockState> ids = new Reference2IntOpenHashMap<>();
+        private final List<BlockState> entries = new ArrayList<>();
+
+        SectionPalette() { ids.defaultReturnValue(-1); }
+        void reset() { ids.clear(); entries.clear(); }
+        void add(int index, BlockState state) {
+            int id = ids.getInt(state);
+            if (id == -1) {
+                id = entries.size();
+                ids.put(state, id);
+                entries.add(state);
+            }
+            indices[index] = id;
+        }
+        PalettedContainer<BlockState> build() {
+            var provider = PalettedContainer.PaletteProvider.BLOCK_STATE;
+            int bits = MathHelper.ceilLog2(entries.size());
+            var configuration = provider.createDataProvider(Block.STATE_IDS, bits);
+            // The native BLOCK_STATE policy uses global registry IDs above its eight-bit local palette.
+            if (bits > 8) for (int i = 0; i < indices.length; i++)
+                indices[i] = Block.STATE_IDS.getRawId(entries.get(indices[i]));
+            var storage = configuration.bits() == 0 ? new EmptyPaletteStorage(indices.length)
+                    : new PackedIntegerArray(configuration.bits(), indices.length, indices);
+            return new PalettedContainer<>(Block.STATE_IDS, provider, configuration, storage, entries);
+        }
     }
 
     /** Projection may defer its derived maps only when this exact vertical pass reaches the final rebuild. */

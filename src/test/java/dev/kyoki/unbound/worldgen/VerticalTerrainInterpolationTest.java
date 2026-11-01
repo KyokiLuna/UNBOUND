@@ -6,11 +6,15 @@ import com.mojang.serialization.Lifecycle;
 import dev.kyoki.unbound.frame.FrameState;
 import dev.kyoki.unbound.spatial.SpaceId;
 import dev.kyoki.unbound.spatial.VerticalTerrain;
+import io.netty.buffer.Unpooled;
 import java.math.BigInteger;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
+import net.minecraft.network.PacketByteBuf;
 import net.minecraft.registry.Registry;
 import net.minecraft.registry.RegistryKeys;
 import net.minecraft.registry.SimpleRegistry;
@@ -19,6 +23,7 @@ import net.minecraft.world.Heightmap;
 import net.minecraft.world.biome.Biome;
 import net.minecraft.world.biome.BiomeKeys;
 import net.minecraft.world.chunk.ChunkSection;
+import net.minecraft.world.chunk.PalettedContainer;
 import net.minecraft.world.chunk.ProtoChunk;
 import net.minecraft.world.chunk.UpgradeData;
 import net.minecraft.util.math.ChunkPos;
@@ -41,6 +46,7 @@ class VerticalTerrainInterpolationTest {
                     VerticalTerrainGeneration.apply(context, actual, biomes, sampler);
                     for (int section = 0; section < actual.getSectionArray().length; section++) {
                         var a = actual.getSection(section); var e = expected.getSection(section);
+                        assertSectionCounts(e, a);
                         for (int y = 0; y < 16; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++)
                             assertEquals(e.getBlockState(x, y, z), a.getBlockState(x, y, z), "complete scalar block field for " + dimension);
                         for (int y = 0; y < 4; y++) for (int z = 0; z < 4; z++) for (int x = 0; x < 4; x++)
@@ -50,6 +56,105 @@ class VerticalTerrainInterpolationTest {
                         assertArrayEquals(expected.getHeightmap(type).asLongArray(), actual.getHeightmap(type).asLongArray(), dimension + " " + type);
                 }
             }
+        }
+    }
+
+    @Test void whollyOwnedSectionsOverwriteNonBedrockMarkersWithoutAliasingTheirOldPalette() {
+        var biomes = biomes(); var generator = generator("overworld");
+        var context = generator.context(FrameState.zero(new SpaceId("unbound:overworld")));
+        var sampler = generator.noise(context).getMultiNoiseSampler();
+        var actual = source(biomes, false); var expected = source(biomes, false);
+        for (var chunk : new ProtoChunk[]{actual, expected})
+            for (int y = chunk.getBottomY(); y < chunk.getTopY(); y += 16) {
+                chunk.setBlockState(chunk.getPos().getBlockPos(3, y + 1, 4), Blocks.STONE.getDefaultState(), false);
+                chunk.setBlockState(chunk.getPos().getBlockPos(4, y + 2, 5), Blocks.DIAMOND_BLOCK.getDefaultState(), false);
+                chunk.setBlockState(chunk.getPos().getBlockPos(5, y + 3, 6), Blocks.CAVE_AIR.getDefaultState(), false);
+                chunk.setBlockState(chunk.getPos().getBlockPos(6, y + 4, 7), Blocks.GLASS.getDefaultState(), false);
+                chunk.setBlockState(chunk.getPos().getBlockPos(7, y + 5, 8), Blocks.WATER.getDefaultState(), false);
+            }
+        var original = actual.getSection(0);
+        referenceApply(context, expected, biomes, sampler);
+        VerticalTerrainGeneration.apply(context, actual, biomes, sampler);
+        var result = actual.getSection(0);
+        assertNotSame(original, result, "an unregistered native section wholly owned by extension terrain has a private packed replacement");
+        assertEquals(Blocks.WATER.getDefaultState(), original.getBlockState(7, 5, 8), "old palette stays independent");
+        for (int section = 0; section < actual.getSectionArray().length; section++) {
+            var a = actual.getSection(section); var e = expected.getSection(section);
+            assertSectionCounts(e, a);
+            for (int y = 0; y < 16; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++)
+                assertEquals(e.getBlockState(x, y, z), a.getBlockState(x, y, z));
+            for (int y = 0; y < 4; y++) for (int z = 0; z < 4; z++) for (int x = 0; x < 4; x++)
+                assertEquals(e.getBiome(x, y, z), a.getBiome(x, y, z));
+        }
+        for (Heightmap.Type type : Heightmap.Type.values())
+            assertArrayEquals(expected.getHeightmap(type).asLongArray(), actual.getHeightmap(type).asLongArray());
+        // Exercise the new palette's native resize listener, with enough additional distinct states.
+        BlockState saved = expected.getSection(0).getBlockState(0, 0, 0);
+        int x = 0;
+        for (var block : new Block[]{Blocks.WHITE_WOOL, Blocks.ORANGE_WOOL, Blocks.MAGENTA_WOOL, Blocks.LIGHT_BLUE_WOOL,
+                Blocks.YELLOW_WOOL, Blocks.LIME_WOOL, Blocks.PINK_WOOL, Blocks.GRAY_WOOL, Blocks.LIGHT_GRAY_WOOL,
+                Blocks.CYAN_WOOL, Blocks.PURPLE_WOOL, Blocks.BLUE_WOOL, Blocks.BROWN_WOOL, Blocks.GREEN_WOOL,
+                Blocks.RED_WOOL, Blocks.BLACK_WOOL}) result.setBlockState(x++, 0, 0, block.getDefaultState(), false);
+        assertEquals(Blocks.WHITE_WOOL.getDefaultState(), result.getBlockState(0, 0, 0));
+        assertEquals(Blocks.BLACK_WOOL.getDefaultState(), result.getBlockState(15, 0, 0));
+        assertEquals(saved, expected.getSection(0).getBlockState(0, 0, 0));
+        assertEquals(Blocks.WATER.getDefaultState(), original.getBlockState(7, 5, 8));
+    }
+
+    @Test void registeredFeatureSectionsKeepNativeIdentityAndEveryOrderedWrite() {
+        var biomes = biomes(); var generator = generator("overworld");
+        var context = generator.context(FrameState.zero(new SpaceId("unbound:overworld")));
+        var sampler = generator.noise(context).getMultiNoiseSampler();
+        var actual = source(biomes, false); var expected = source(biomes, false);
+        var original = actual.getSectionArray().clone();
+        var actualWrites = new GenerationWrites(); var expectedWrites = new GenerationWrites();
+        assertFalse(((GenerationWrites.Section)original[0]).unbound$hasFeatureWrites());
+        actualWrites.register(actual); expectedWrites.register(expected);
+        assertTrue(((GenerationWrites.Section)original[0]).unbound$hasFeatureWrites());
+        expectedWrites.call(() -> { referenceApply(context, expected, biomes, sampler); return null; });
+        actualWrites.call(() -> { VerticalTerrainGeneration.apply(context, actual, biomes, sampler); return null; });
+        var expectedIntents = expectedWrites.intents(expected.getPos().toLong());
+        assertFalse(expectedIntents.isEmpty(), "the scalar oracle actually records extension writes");
+        assertEquals(List.copyOf(expectedIntents.entrySet()), List.copyOf(actualWrites.intents(actual.getPos().toLong()).entrySet()));
+        for (int i = 0; i < original.length; i++) {
+            assertSame(original[i], actual.getSection(i));
+            assertSectionCounts(expected.getSection(i), actual.getSection(i));
+        }
+    }
+
+    @Test void customBlockContainersRetainTheirNativeMutationCallbacks() {
+        var biomes = biomes(); var generator = generator("overworld");
+        var context = generator.context(FrameState.zero(new SpaceId("unbound:overworld")));
+        var palette = new CountingPalette();
+        var section = new ChunkSection(palette, new ChunkSection(biomes).getBiomeContainer());
+        var chunk = new ProtoChunk(new ChunkPos(-3, 2), UpgradeData.NO_UPGRADE_DATA, new ChunkSection[]{section},
+                new net.minecraft.world.tick.SimpleTickScheduler<>(), new net.minecraft.world.tick.SimpleTickScheduler<>(),
+                HeightLimitView.create(-128, 16), biomes, null);
+        VerticalTerrainGeneration.apply(context, chunk, biomes, generator.noise(context).getMultiNoiseSampler());
+        assertSame(section, chunk.getSection(0));
+        assertSame(palette, section.getBlockStateContainer());
+        assertTrue(palette.writes > 0, "an unknown native container keeps its original voxel mutation path");
+        assertFalse(section.isEmpty());
+    }
+
+    private static void assertSectionCounts(ChunkSection expected, ChunkSection actual) {
+        assertEquals(expected.isEmpty(), actual.isEmpty());
+        assertEquals(expected.hasRandomBlockTicks(), actual.hasRandomBlockTicks());
+        assertEquals(expected.hasRandomFluidTicks(), actual.hasRandomFluidTicks());
+        var expectedPacket = new PacketByteBuf(Unpooled.buffer());
+        var actualPacket = new PacketByteBuf(Unpooled.buffer());
+        try {
+            expected.toPacket(expectedPacket); actual.toPacket(actualPacket);
+            assertEquals(expectedPacket.getShort(0), actualPacket.getShort(0), "native serialized nonempty-block count");
+        } finally { expectedPacket.release(); actualPacket.release(); }
+    }
+
+    private static final class CountingPalette extends PalettedContainer<BlockState> {
+        int writes;
+        CountingPalette() { super(Block.STATE_IDS, Blocks.AIR.getDefaultState(), PalettedContainer.PaletteProvider.BLOCK_STATE); }
+        @Override public BlockState swapUnsafe(int x, int y, int z, BlockState state) {
+            writes++;
+            return super.swapUnsafe(x, y, z, state);
         }
     }
 

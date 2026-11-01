@@ -34,7 +34,8 @@ Stop after Phase 6 machine checks with a fresh rendered paused client; leave its
 - FEATURES counter now proves cold857executions/624owners/max3; adjacent34/34,25/25,25/25,23/23.
   Projected recipes now release redundant CARVERS centers; native-height fallback remains.
   Trusted native interpolated leaf values reuse existing32KiB table;31 focused units/all source
-  sets/JAR pass in `recipe-center-interpolated-focused/`. Native regressions, then timing, are next.
+  sets/JAR pass in `recipe-center-interpolated-focused/`. Native8actual PASS in
+  `recipe-center-interpolated-native/`, drift empty; fresh paired timing next.
 - Current CPU captures `phase5/visible-profile-{unbound-wbmbbe4f,vanilla-sfpazu0k}/` both
   runtime0/source/runtime drift empty. LIGHT is small; terrain/surface/features/biomes dominate.
 - Complete known native bands now use native LIGHT without private solve/import/edge repair

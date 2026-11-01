@@ -132,6 +132,28 @@ final class CanonicalWindowStorage implements AutoCloseable {
         return java.util.Optional.of(bodyGeometry(page).copy());
     }
 
+    /** The SKY index locates candidates only; native beacon opacity decides the actual obstruction. */
+    CanonicalBeacon.Page beaconStep(FrameState frame, ChunkPos pos, int localX, int localZ,
+            int topSection, ExactInteger maxExclusive) throws IOException {
+        if (kind != StorageTranslation.Kind.REGION) throw new IOException("Only terrain owns beacon geometry");
+        if (localX < 0 || localX >= 16 || localZ < 0 || localZ >= 16) throw new IllegalArgumentException("Outside column");
+        var first = key(frame, pos, topSection);
+        ExactInteger[] heights = maxExclusive == null ? columns.highestAll(first.space(), first.x(), first.z())
+                : columns.highestAll(first.space(), first.x(), first.z(), first.y(), maxExclusive);
+        var height = heights[localX + 16 * localZ];
+        if (height == null) return new CanonicalBeacon.Page(CanonicalBeacon.Result.OPEN, null);
+        var sectionY = dev.kyoki.unbound.spatial.GridMath.split(height.subtract(ExactInteger.ONE), 16).index();
+        if (sectionY.compareTo(first.y()) < 0) return new CanonicalBeacon.Page(CanonicalBeacon.Result.OPEN, null);
+        var owner = new LogicalSectionKey(first.space(), first.x(), sectionY, first.z());
+        var stored = columns.readBody(owner);
+        if (stored.isEmpty()) return new CanonicalBeacon.Page(CanonicalBeacon.Result.UNKNOWN, sectionY);
+        var page = NbtPayload.decode(stored.orElseThrow().payload());
+        if (!page.getBoolean("body")) return new CanonicalBeacon.Page(CanonicalBeacon.Result.UNKNOWN, sectionY);
+        var blocks = decodeBlocks(bodyGeometry(page).getCompound("block_states"));
+        var result = CanonicalBeacon.testPage(blocks, localX, localZ);
+        return new CanonicalBeacon.Page(result, sectionY);
+    }
+
     private static NbtCompound bodyGeometry(NbtCompound page) throws IOException {
         var section = page.getCompound("section");
         if (!"minecraft:full".equals(page.getCompound("metadata").getString("Status"))

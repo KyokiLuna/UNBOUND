@@ -28,16 +28,18 @@ public final class CanonicalIo {
     private record Enqueue(FrameState frame, ChunkPos pos, String stamp, Object segment) { }
     private static final class Pending {
         final Enqueue key;
+        final LogicalChunkKey ingressOwner;
         NbtCompound nbt;
         FrameState source;
         LogicalChunkKey owner;
         final CompletableFuture<Void> done = new CompletableFuture<>();
-        Pending(Enqueue key, NbtCompound nbt) { this.key = key; this.nbt = nbt; }
+        Pending(Enqueue key, NbtCompound nbt, LogicalChunkKey ingressOwner) { this.key = key; this.nbt = nbt; this.ingressOwner = ingressOwner; }
     }
     private static final class Revision {
         Object token = new Object();
         final Set<Snapshot> readers = Collections.newSetFromMap(new IdentityHashMap<>());
         final Set<CanonicalSavedLight.Lease> lightReaders = Collections.newSetFromMap(new IdentityHashMap<>());
+        final Set<CanonicalBeacon.Lease> beaconReaders = Collections.newSetFromMap(new IdentityHashMap<>());
     }
     public static final class Snapshot {
         private final UnboundStorage.WindowRead read;
@@ -69,13 +71,19 @@ public final class CanonicalIo {
         this.storage = storage;
         dependencyRadius = StorageTranslation.Kind.ofDirectory(storage.root().getFileName().toString()) == StorageTranslation.Kind.REGION ? 1 : 0;
     }
+    private final Set<CanonicalBeacon.Lease> beaconLeases = java.util.concurrent.ConcurrentHashMap.newKeySet();
     public FrameState capture() { return storage.captureFrame(); }
 
     public CompletableFuture<Void> enqueueWrite(FrameState frame, ChunkPos pos, NbtCompound nbt,
             Function<Callable<Void>, CompletableFuture<Void>> nativeRun) {
+        FrameState ingressFrame = CanonicalIngressStamp.source(frame, nbt);
+        LogicalChunkKey ingressOwner = ingressFrame == null ? null : owner(ingressFrame, pos);
         Pending entry;
         Enqueue key;
         synchronized (pending) {
+            // Register the captured input and close matching authority atomically with
+            // query lease admission. Only an unreceipted external paged stamp is unknown.
+            for (var lease : beaconLeases) if (ingressOwner == null || lease.owner.equals(ingressOwner)) lease.invalidate();
             key = new Enqueue(frame, pos, nbt != null && nbt.contains(CanonicalTickMetadata.STORAGE_FRAME, net.minecraft.nbt.NbtElement.STRING_TYPE)
                     ? nbt.getString(CanonicalTickMetadata.STORAGE_FRAME) : null, segment);
             entry = pending.get(key);
@@ -83,7 +91,7 @@ public final class CanonicalIo {
             // Different capture/stamp keys can resolve to the same exact logical owner.
             // Do not move a newer replacement ahead of an intervening native admission.
             if (entry != null && entry == lastEnqueued) { entry.nbt = snapshot; return entry.done; }
-            entry = new Pending(key, snapshot); pending.put(key, entry);
+            entry = new Pending(key, snapshot, ingressOwner); pending.put(key, entry);
             lastEnqueued = entry;
         }
         Pending captured = entry;
@@ -99,6 +107,7 @@ public final class CanonicalIo {
                     // A serializer may have captured an older frame before this caller enqueued it.
                     captured.source = storage.sourceFrame(frame, snapshot);
                     captured.owner = owner(captured.source, pos);
+                    invalidateBeacons(captured.source, pos);
                     Pending previous = captured.owner == null ? null : lastPendingByOwner.get(captured.owner);
                     if (previous != null && previous.source.equals(captured.source) && previous.key.pos().equals(pos)
                             && java.util.Objects.equals(previous.key.stamp(), key.stamp())) {
@@ -193,6 +202,7 @@ public final class CanonicalIo {
         Set<CanonicalSavedLight.Lease> lightReaders = Set.of(); boolean completed = false;
         try {
             if (!sourceResolved) source = storage.sourceFrame(captured, snapshot);
+            invalidateBeacons(source, pos);
             lightReaders = beginLightWrite(source, pos);
             storage.writeCaptured(source, pos, snapshot);
             failedWrites.remove(new Write(source, pos));
@@ -212,6 +222,39 @@ public final class CanonicalIo {
     public UnboundStorage.WindowRead inspect(FrameState captured, ChunkPos pos) throws IOException {
         materialize(captured, pos); requireWrites(); return storage.inspect(captured, pos);
     }
+    public CanonicalBeacon.Read beaconStep(FrameState frame, ChunkPos pos, int localX, int localZ,
+            int topSection, dev.kyoki.unbound.spatial.ExactInteger cursor, CanonicalBeacon.Lease previous,
+            Consumer<CanonicalBeacon.Lease> release) throws IOException {
+        materialize(frame, pos); requireWrites();
+        if (previous != null && !previous.usable(frame, pos))
+            return new CanonicalBeacon.Read(new CanonicalBeacon.Page(CanonicalBeacon.Result.UNKNOWN, null), previous);
+        var lease = previous;
+        synchronized (pending) {
+            if (lease == null) {
+                lease = new CanonicalBeacon.Lease(frame, pos, column(frame, pos), release);
+                revisions.computeIfAbsent(lease.owner, ignored -> new Revision()).beaconReaders.add(lease);
+                beaconLeases.add(lease);
+            }
+            // An enqueue may precede this actor query but its foreground admission may
+            // still be behind it. Its exact immutable ingress owner must fence this lease.
+            for (var input : pending.values()) if (input.ingressOwner == null || input.ingressOwner.equals(lease.owner)) lease.invalidate();
+        }
+        try { return new CanonicalBeacon.Read(storage.beaconStep(frame, pos, localX, localZ, topSection, cursor), lease); }
+        catch (IOException | RuntimeException failure) { lease.invalidate(); lease.close(); throw failure; }
+    }
+    public void release(CanonicalBeacon.Lease lease) {
+        beaconLeases.remove(lease);
+        var revision = revisions.get(lease.owner);
+        if (revision == null) return;
+        revision.beaconReaders.remove(lease);
+        if (revision.readers.isEmpty() && revision.lightReaders.isEmpty() && revision.beaconReaders.isEmpty()) revisions.remove(lease.owner);
+    }
+    private void invalidateBeacons(FrameState frame, ChunkPos pos) {
+        var key = owner(frame, pos);
+        var revision = key == null ? null : revisions.get(key);
+        if (revision != null) for (var lease : revision.beaconReaders) lease.invalidate();
+    }
+
     public NbtCompound captureSkyWitnesses(FrameState captured, ChunkPos pos) throws IOException {
         materialize(captured, pos); requireWrites(); return storage.captureSkyWitnesses(captured, pos);
     }
@@ -254,7 +297,7 @@ public final class CanonicalIo {
             var revision = revisions.get(key);
             if (revision == null) continue;
             revision.lightReaders.remove(lease);
-            if (revision.readers.isEmpty() && revision.lightReaders.isEmpty()) revisions.remove(key);
+            if (revision.readers.isEmpty() && revision.lightReaders.isEmpty() && revision.beaconReaders.isEmpty()) revisions.remove(key);
         }
     }
     public boolean publish(Snapshot snapshot, FrameState frame, ChunkPos pos, NbtCompound completed) throws IOException {
@@ -270,6 +313,7 @@ public final class CanonicalIo {
             if (!storage.validateSkyWitnesses(frame, pos, completed.getCompound(CanonicalSkyLight.TAG).getCompound("witnesses")))
                 return false;
             writing = true;
+            invalidateBeacons(frame, pos);
             lightReaders = beginLightWrite(frame, pos);
             storage.publishPrepared(frame, pos, completed);
             changed(frame, pos);
@@ -287,7 +331,7 @@ public final class CanonicalIo {
         for (var key : snapshot.revisions.keySet()) {
             Revision revision = revisions.get(key);
             revision.readers.remove(snapshot);
-            if (revision.readers.isEmpty() && revision.lightReaders.isEmpty()) revisions.remove(key);
+            if (revision.readers.isEmpty() && revision.lightReaders.isEmpty() && revision.beaconReaders.isEmpty()) revisions.remove(key);
         }
     }
     private Set<CanonicalSavedLight.Lease> beginLightWrite(FrameState frame, ChunkPos pos) {

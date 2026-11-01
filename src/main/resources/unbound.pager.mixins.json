@@ -13,6 +13,7 @@
     "CanonicalStorageBootstrapMixin",
     "CanonicalChunkAdmissionMixin",
     "CanonicalIoWorkerMixin",
+    "CanonicalBeaconMixin",
     "CanonicalSkyBoundaryStateMixin",
     "CanonicalSkyBoundaryWorldChunkMixin",
     "CanonicalSkyBoundarySerializerMixin",

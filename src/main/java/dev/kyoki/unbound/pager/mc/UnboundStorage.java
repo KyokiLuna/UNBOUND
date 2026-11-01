@@ -199,6 +199,11 @@ public final class UnboundStorage implements AutoCloseable {
         requireCanonical(target); return sections.bodyGeometry(target, pos, physicalSectionY);
     }
 
+    CanonicalBeacon.Page beaconStep(FrameState target, ChunkPos pos, int localX, int localZ,
+            int topSection, dev.kyoki.unbound.spatial.ExactInteger maxExclusive) throws IOException {
+        requireCanonical(target); return sections.beaconStep(target, pos, localX, localZ, topSection, maxExclusive);
+    }
+
     public dev.kyoki.unbound.pager.CanonicalSkyRoofIndex.Revisions columnRevisions(FrameState target, ChunkPos pos) throws IOException {
         requireCanonical(target); return sections.revisions(target, pos);
     }

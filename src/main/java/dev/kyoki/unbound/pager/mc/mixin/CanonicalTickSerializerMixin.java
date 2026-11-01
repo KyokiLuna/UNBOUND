@@ -1,5 +1,6 @@
 package dev.kyoki.unbound.pager.mc.mixin;
 
+import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import dev.kyoki.unbound.frame.RebaseEngine;
 import dev.kyoki.unbound.pager.mc.CanonicalTickMetadata;
 import dev.kyoki.unbound.pager.mc.UnboundStorage;
@@ -9,18 +10,21 @@ import net.minecraft.world.ChunkSerializer;
 import net.minecraft.world.chunk.Chunk;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-@Mixin(ChunkSerializer.class)
+/** Run after the existing priority-1000 serializer hooks; never cancel or bypass their return injections. */
+@Mixin(value = ChunkSerializer.class, priority = 900)
 public abstract class CanonicalTickSerializerMixin {
-    @Inject(method = "serialize", at = @At("RETURN"))
-    private static void unbound$captureTickIdentity(ServerWorld world, Chunk chunk, CallbackInfoReturnable<NbtCompound> cir) {
+    @ModifyReturnValue(method = "serialize", at = @At("RETURN"))
+    private static NbtCompound unbound$captureTickIdentity(NbtCompound result, ServerWorld world, Chunk chunk) {
         var directory = RebaseEngine.dimensionDir(world.getServer(), world.getRegistryKey());
-        if (!UnboundStorage.canonicalSections(directory)) return;
+        if (!UnboundStorage.canonicalSections(directory)) return result;
         var frame = RebaseEngine.of(world.getServer()).frameOf(world).state();
-        CanonicalTickMetadata.capture(chunk, cir.getReturnValue());
-        try { cir.getReturnValue().putString(CanonicalTickMetadata.STORAGE_FRAME, frame.toJson(directory)); }
-        catch (java.io.IOException failure) { throw new java.io.UncheckedIOException("Could not persist the immutable storage frame", failure); }
+        CanonicalTickMetadata.capture(chunk, result);
+        try {
+            result.putString(CanonicalTickMetadata.STORAGE_FRAME, frame.toJson(directory));
+            return dev.kyoki.unbound.pager.mc.CanonicalIngressStamp.capture(result, frame);
+        } catch (java.io.IOException failure) {
+            throw new java.io.UncheckedIOException("Could not persist the immutable storage frame", failure);
+        }
     }
 }

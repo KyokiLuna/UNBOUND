@@ -35,7 +35,6 @@ public final class FeatureIsolation {
     private final ServerWorld world;
     private final GenerationContext context;
     private final GenerationRawSource source;
-    private final GenerationStageWork stages;
     private final RecipeCache recipes;
     private final CompletedCache completed;
     private final Map<Chunk, CompletableFuture<Void>> finalized = new java.util.WeakHashMap<>();
@@ -44,7 +43,7 @@ public final class FeatureIsolation {
         this.generator = generator; this.world = world; this.context = context;
         var repository = generator.sourceRepository(context);
         repository.requireCompatible(context);
-        stages = repository.stages(); recipes = repository.recipes(); completed = repository.completed();
+        recipes = repository.recipes(); completed = repository.completed();
         source = repository.source(world);
     }
 
@@ -167,9 +166,8 @@ public final class FeatureIsolation {
     }
 
     List<NbtCompound> population(int cx, int cz) {
-        List<NbtCompound> generated = stages.get(GenerationStageWork.Stage.POPULATION, ChunkPos.toLong(cx, cz),
+        return completed.population(ChunkPos.toLong(cx, cz),
                 () -> CanonicalPopulation.generate(generator, world, source.context(), completedLight(cx, cz)));
-        return generated.stream().map(NbtCompound::copy).toList();
     }
 
     CanonicalLighting.Snapshot lighting(int cx, int cz) { return completedLight(cx, cz).projection(); }
@@ -296,8 +294,23 @@ public final class FeatureIsolation {
      * Only map access holds this cache's monitor; stage work and dependencies run outside it.
      */
     static final class CompletedCache {
-        private record Key(long chunk, boolean light) { }
+        private record Key(long chunk, GenerationStageWork.Stage stage) { }
         private record Cached(Object value, long bytes) { }
+        /** Entity NBT is mutable natively; only this private owned copy may be retained. */
+        private static final class Population {
+            private final List<NbtCompound> entities;
+            private final long retainedBytes;
+
+            Population(List<NbtCompound> generated) {
+                entities = generated.stream().map(NbtCompound::copy).toList();
+                long bytes = 64 + 8L * entities.size();
+                for (var entity : entities)
+                    bytes = StructureMetadata.retainedSum(bytes, StructureMetadata.retainedNbtBytes(entity));
+                retainedBytes = bytes;
+            }
+
+            List<NbtCompound> independentCopies() { return entities.stream().map(NbtCompound::copy).toList(); }
+        }
         private final int maximumEntries;
         private final long maximumBytes;
         private final GenerationStageWork stages;
@@ -315,7 +328,7 @@ public final class FeatureIsolation {
         }
 
         GenerationChunkSnapshot column(long key, Supplier<GenerationChunkSnapshot> build) {
-            var stage = new Key(key, false);
+            var stage = new Key(key, GenerationStageWork.Stage.MERGED);
             var cached = get(stage);
             if (cached != null) return (GenerationChunkSnapshot)cached.value();
             return stages.get(GenerationStageWork.Stage.MERGED, key, () -> {
@@ -326,7 +339,7 @@ public final class FeatureIsolation {
         }
 
         CanonicalLighting.Completed light(long key, Supplier<CanonicalLighting.Completed> build) {
-            var stage = new Key(key, true);
+            var stage = new Key(key, GenerationStageWork.Stage.LIGHT);
             var cached = get(stage);
             if (cached != null) return (CanonicalLighting.Completed)cached.value();
             return stages.get(GenerationStageWork.Stage.LIGHT, key, () -> {
@@ -334,6 +347,21 @@ public final class FeatureIsolation {
                 if (present != null) return (CanonicalLighting.Completed)present.value();
                 var result = build.get(); put(stage, result, result.retainedBytes()); return result;
             });
+        }
+
+        List<NbtCompound> population(long key, Supplier<List<NbtCompound>> build) {
+            var stage = new Key(key, GenerationStageWork.Stage.POPULATION);
+            var cached = get(stage);
+            Population result;
+            if (cached != null) result = (Population)cached.value();
+            else result = stages.get(GenerationStageWork.Stage.POPULATION, key, () -> {
+                var present = get(stage);
+                if (present != null) return (Population)present.value();
+                var generated = new Population(build.get());
+                put(stage, generated, generated.retainedBytes);
+                return generated;
+            });
+            return result.independentCopies();
         }
 
         private synchronized Cached get(Key key) { return values.get(key); }
@@ -344,6 +372,8 @@ public final class FeatureIsolation {
         }
 
         private void putWeighted(Key key, Object value, long bytes) {
+            var previous = values.remove(key);
+            if (previous != null) retained -= previous.bytes();
             if (bytes > maximumBytes) return;
             var eldest = values.entrySet().iterator();
             while (!values.isEmpty() && (values.size() >= maximumEntries || retained > maximumBytes - bytes)) {

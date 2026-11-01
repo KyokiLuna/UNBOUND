@@ -3,7 +3,9 @@ package dev.kyoki.unbound.worldgen;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.mojang.serialization.Lifecycle;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -129,6 +131,108 @@ class CanonicalSourceReuseTest {
             assertEquals(completed.populationLighting().get(type).getLightLevel(at), rebuilt.populationLighting().get(type).getLightLevel(at));
         }
         assertTrue(one.retainedBytes() <= 128 + completed.retainedBytes());
+    }
+
+    @Test void completedPopulationSingleFlightsAndEveryRecipientOwnsDeepEntityCopies() throws Exception {
+        var cache = new FeatureIsolation.CompletedCache(32, 32L << 20);
+        var entity = populationEntity("first");
+        var generated = new ArrayList<>(List.of(entity, populationEntity("second")));
+        var builds = new AtomicInteger();
+        var started = new CountDownLatch(1); var release = new CountDownLatch(1);
+        var secondEntered = new CountDownLatch(1);
+        var workers = Executors.newFixedThreadPool(2);
+        long key = ChunkPos.toLong(-7, 9);
+        try {
+            var first = CompletableFuture.supplyAsync(() -> cache.population(key, () -> {
+                builds.incrementAndGet(); started.countDown(); await(release); return generated;
+            }), workers);
+            assertTrue(started.await(5, TimeUnit.SECONDS));
+            var second = CompletableFuture.supplyAsync(() -> {
+                secondEntered.countDown();
+                return cache.population(key, () -> { builds.incrementAndGet(); return generated; });
+            }, workers);
+            assertTrue(secondEntered.await(5, TimeUnit.SECONDS));
+            release.countDown();
+            var recipient = first.get(5, TimeUnit.SECONDS);
+            var other = second.get(5, TimeUnit.SECONDS);
+            assertEquals(1, builds.get());
+            assertNotSame(recipient, other); assertNotSame(recipient.get(0), other.get(0));
+            assertEquals(List.of("first", "second"), recipient.stream().map(nbt -> nbt.getCompound("data").getString("name")).toList());
+            entity.getCompound("data").putString("name", "changed producer");
+            generated.clear();
+            recipient.get(0).getCompound("data").putString("name", "changed recipient");
+            assertThrows(UnsupportedOperationException.class, () -> recipient.add(new NbtCompound()));
+            var retained = cache.population(key, () -> { throw new AssertionError("completed population repeated"); });
+            assertEquals("first", retained.get(0).getCompound("data").getString("name"));
+            assertEquals("first", other.get(0).getCompound("data").getString("name"));
+            other.get(1).getCompound("data").putString("name", "changed second recipient");
+            assertEquals("second", retained.get(1).getCompound("data").getString("name"));
+            assertTrue(cache.retainedBytes() <= 32L << 20);
+        } finally {
+            release.countDown(); workers.shutdownNow();
+            assertTrue(workers.awaitTermination(5, TimeUnit.SECONDS));
+        }
+    }
+
+    @Test void completedPopulationKeysRemainSeparateFromTerrainLightAndOtherSourceOwners() {
+        var fixture = fixture();
+        long key = new ChunkPos(0, 0).toLong();
+        var cache = new FeatureIsolation.CompletedCache(32, 32L << 20);
+        var builds = new AtomicInteger();
+        var population = cache.population(key, () -> {
+            builds.incrementAndGet();
+            var completed = cache.light(key, () -> {
+                assertSame(fixture.terrain().get(key), cache.column(key, () -> fixture.terrain().get(key)));
+                return CanonicalLighting.complete(new ChunkPos(0, 0), fixture.terrain(), true);
+            });
+            assertEquals(new ChunkPos(0, 0), completed.center());
+            return List.of(populationEntity("first source"));
+        });
+        assertEquals("first source", population.get(0).getCompound("data").getString("name"));
+        assertEquals(3, cache.size(), "MERGED, LIGHT and POPULATION at the same column have independent keys");
+        assertSame(fixture.terrain().get(key), cache.column(key, () -> { throw new AssertionError("lost merged stage"); }));
+        cache.light(key, () -> { throw new AssertionError("lost LIGHT stage"); });
+        cache.population(key, () -> { throw new AssertionError("lost POPULATION stage"); });
+        assertEquals(1, builds.get());
+
+        var otherSource = new FeatureIsolation.CompletedCache(32, 32L << 20);
+        var other = otherSource.population(key, () -> List.of(populationEntity("other source")));
+        assertEquals("other source", other.get(0).getCompound("data").getString("name"));
+        assertEquals("first source", cache.population(key, () -> { throw new AssertionError(); }).get(0).getCompound("data").getString("name"));
+    }
+
+    @Test void completedPopulationSharesTheByteBudgetAndOversizedEntitiesBypassRetention() {
+        var small = List.of(populationEntity("same footprint"));
+        var measured = new FeatureIsolation.CompletedCache(32, 32L << 20);
+        measured.population(0, () -> small);
+        long onePopulation = measured.retainedBytes();
+        assertTrue(onePopulation > 128, "the entity payload and cache entry are byte accounted");
+        var cache = new FeatureIsolation.CompletedCache(32, onePopulation);
+        var builds = new AtomicInteger();
+        java.util.function.Supplier<List<NbtCompound>> build = () -> { builds.incrementAndGet(); return small; };
+        cache.population(0, build);
+        cache.population(1, build);
+        assertEquals(1, cache.size()); assertEquals(onePopulation, cache.retainedBytes());
+        cache.population(0, build);
+        assertEquals(3, builds.get(), "an evicted population is regenerated rather than retained outside the byte budget");
+
+        var oversized = populationEntity("large");
+        oversized.putByteArray("payload", new byte[(int)onePopulation]);
+        var largeBuilds = new AtomicInteger();
+        java.util.function.Supplier<List<NbtCompound>> large = () -> { largeBuilds.incrementAndGet(); return List.of(oversized); };
+        var first = cache.population(2, large);
+        first.get(0).getByteArray("payload")[0] = 1;
+        var second = cache.population(2, large);
+        assertEquals(2, largeBuilds.get());
+        assertEquals(0, second.get(0).getByteArray("payload")[0]);
+        cache.population(0, () -> { throw new AssertionError("oversized population evicted a hot population"); });
+        assertEquals(1, cache.size()); assertEquals(onePopulation, cache.retainedBytes());
+    }
+
+    private static NbtCompound populationEntity(String name) {
+        var data = new NbtCompound(); data.putString("name", name);
+        var entity = new NbtCompound(); entity.putString("id", "minecraft:pig"); entity.put("data", data);
+        return entity;
     }
 
     private record Fixture(Map<Long, ProtoChunk> geometry, Map<Long, GenerationChunkSnapshot> terrain) { }

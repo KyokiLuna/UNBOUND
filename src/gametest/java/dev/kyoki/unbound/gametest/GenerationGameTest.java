@@ -74,6 +74,85 @@ public class GenerationGameTest implements FabricGameTest {
     }
 
     @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, tickLimit = 2000000)
+    public void genProjectedNoisePreparesOnlyOwnNativeSource(TestContext c) {
+        if (skip(c, "genProjectedNoisePreparesOnlyOwnNativeSource", "single", "verify")) return;
+        ServerWorld world = world(c, key("testgenstartszero"));
+        var generator = (LogicalChunkGenerator)world.getChunkManager().getChunkGenerator();
+        var live = generator.context().frame();
+        // A captured chart different from the live frame must survive asynchronous native admission.
+        var captured = generator.context(new FrameState(new SimulationOrigin(live.origin().space(),
+                live.origin().sectorX().add(BigInteger.ONE), live.origin().sectorZ()), BigInteger.ZERO));
+        var extension = generator.context(new FrameState(captured.frame().origin(), BigInteger.TEN.pow(100).negate()));
+        var biomes = world.getRegistryManager().get(RegistryKeys.BIOME);
+        var pos = new ChunkPos(1710, -1720);
+        var projected = new ProtoChunk(pos, UpgradeData.NO_UPGRADE_DATA, HeightLimitView.create(-768, 1536), biomes, null);
+        projected.setStatus(ChunkStatus.BIOMES);
+        projected.setBlockState(pos.getBlockPos(1, 330, 1), net.minecraft.block.Blocks.GOLD_BLOCK.getDefaultState(), false);
+        var extensionOnly = new ProtoChunk(new ChunkPos(pos.x + 1, pos.z), UpgradeData.NO_UPGRADE_DATA,
+                HeightLimitView.create(-768, 1536), biomes, null);
+        extensionOnly.setStatus(ChunkStatus.BIOMES);
+        var nativeBand = new ProtoChunk(new ChunkPos(pos.x + 2, pos.z), UpgradeData.NO_UPGRADE_DATA,
+                generator.generationBand(), biomes, null);
+        nativeBand.setStatus(ChunkStatus.BIOMES);
+        CompletableFuture<?>[] task = new CompletableFuture<?>[1];
+        NativeGenerationProbe.Measurement[] measurement = new NativeGenerationProbe.Measurement[1];
+        net.minecraft.nbt.NbtList[] originalSections = new net.minecraft.nbt.NbtList[1];
+        java.util.function.BiConsumer<dev.kyoki.unbound.worldgen.GenerationContext, ProtoChunk> start = (context, chunk) -> {
+            measurement[0] = NativeGenerationProbe.begin(world, chunk.getPos().x, chunk.getPos().z);
+            task[0] = context.call(() -> ChunkStatus.NOISE.runGenerationTask(Runnable::run, world, generator,
+                    world.getStructureTemplateManager(), world.getChunkManager().getLightingProvider(),
+                    result -> CompletableFuture.completedFuture(com.mojang.datafixers.util.Either.left(result)), List.<Chunk>of(chunk)))
+                    .whenComplete((result, failure) -> NativeGenerationProbe.end(measurement[0]));
+        };
+        run(c, List.of(
+                once(() -> {
+                    calm(world.getServer());
+                    c.assertTrue(generator.projectedBiomes(captured, projected), "fixture must use a fresh projected native-band recipient");
+                    originalSections[0] = ChunkSerializer.serialize(world, projected).getList("sections", 10).copy();
+                    start.accept(captured, projected);
+                }),
+                until(() -> task[0].isDone()),
+                once(() -> {
+                    task[0].join();
+                    var counts = measurement[0].result().getAsJsonObject("private_noise_chunk_calls");
+                    c.assertTrue(counts.size() == 1 && counts.has(pos.x + "," + pos.z)
+                                    && counts.get(pos.x + "," + pos.z).getAsInt() == 1,
+                            "native NOISE must complete only its own private source, without warming a CARVERS halo: " + measurement[0].result());
+                    c.assertTrue(projected.getStatus() == ChunkStatus.NOISE, "the native future still publishes the actual NOISE status");
+                    c.assertTrue(originalSections[0].equals(ChunkSerializer.serialize(world, projected).getList("sections", 10)),
+                            "preparing immutable source terrain must not mutate the public recipient's blocks or biomes");
+                    start.accept(captured, projected);
+                }),
+                until(() -> task[0].isDone()),
+                once(() -> {
+                    task[0].join();
+                    c.assertTrue(!measurement[0].stages.containsKey("private_noise"),
+                            "the completed native NOISE future must leave its own CARVERS stage ready for reuse");
+                    c.assertTrue(generator.projectedBiomes(extension, extensionOnly)
+                                    && generator.nativeStratum().physicalBand(extension.frame().verticalOrigin(),
+                                            extensionOnly.getBottomY(), extensionOnly.getTopY()).isEmpty(),
+                            "the symbolic negative-Y control must be extension terrain with no native band");
+                    start.accept(extension, extensionOnly);
+                }),
+                until(() -> task[0].isDone()),
+                once(() -> {
+                    task[0].join();
+                    c.assertTrue(!measurement[0].stages.containsKey("private_noise")
+                                    && java.util.Arrays.stream(extensionOnly.getSectionArray()).allMatch(section -> section.isEmpty()),
+                            "extension-only NOISE must not generate an excluded native source band");
+                    c.assertTrue(!generator.projectedBiomes(captured, nativeBand), "the native-height control must retain ordinary generation");
+                    start.accept(captured, nativeBand);
+                }),
+                until(() -> task[0].isDone()),
+                once(() -> {
+                    task[0].join();
+                    c.assertTrue(!measurement[0].stages.containsKey("private_noise")
+                                    && java.util.Arrays.stream(nativeBand.getSectionArray()).anyMatch(section -> !section.isEmpty()),
+                            "ordinary native NOISE must still populate its recipient directly");
+                })));
+    }
+
+    @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, tickLimit = 2000000)
     public void genProjectedFeaturesDeferUntilMerge(TestContext c) {
         if (skip(c, "genProjectedFeaturesDeferUntilMerge", "single", "verify")) return;
         // A detached recipient avoids a native FEATURES ticket rounding up to INITIALIZE_LIGHT.

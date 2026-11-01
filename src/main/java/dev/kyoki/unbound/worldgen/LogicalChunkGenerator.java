@@ -31,6 +31,7 @@ import net.minecraft.server.world.ServerWorld;
 import net.minecraft.structure.StructureSet;
 import net.minecraft.structure.StructureTemplateManager;
 import net.minecraft.util.Identifier;
+import net.minecraft.util.Util;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.noise.DoublePerlinNoiseSampler;
 import net.minecraft.world.ChunkRegion;
@@ -328,6 +329,18 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
 
     @Override public CompletableFuture<Chunk> populateNoise(Executor executor, Blender blender, NoiseConfig ignored, StructureAccessor structures, Chunk chunk) {
         GenerationContext context = capture();
+        if (projectedBiomes(context, chunk) && nativeStratum.physicalBand(context.frame().verticalOrigin(),
+                chunk.getBottomY(), chunk.getTopY()).isPresent()) {
+            // Admit this source at its real native NOISE barrier instead of first discovering it
+            // inside another owner's feature reads. Only this root is queued; private dependencies
+            // descend inline on the same native worker and retain their existing single-flight keys.
+            GenerationRawSource source = sourceRepository(context).source(requireWorld());
+            var pos = chunk.getPos();
+            return CompletableFuture.supplyAsync(() -> {
+                source.snapshot(pos.x, pos.z);
+                return chunk;
+            }, context.executor(Util.getMainWorkerExecutor()));
+        }
         if (voidStratum(context) || sourceProjection(context, chunk) || projectedBiomes(context, chunk)) return CompletableFuture.completedFuture(chunk);
         return context.call(() -> delegate(context).populateNoise(context.executor(executor), blender, noise(context), structures, chunk));
     }

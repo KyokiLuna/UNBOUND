@@ -23,9 +23,9 @@ Stop after Phase 6 machine checks with a fresh rendered paused client; leave its
 
 - **P5.8 FAIL/INCOMPLETE:** actual vanilla latency/throughput parity, all four profiles,
   cold/contiguous/reload/request-to-visible, 200 alternating samples at 8/5 and 12/12.
-- Latest matched diagnostic: `build/gates/phase5/visible-focused-zukcqvl6/` at c5b06d4.
+- Latest matched diagnostic: `build/gates/phase5/visible-focused-jv3azeg8/` at44ec5b4.
   Five paired visible requests complete; both clients retired; source/user drift empty.
-  Cold logical62.790953115s/native21.934400985s; adjacent medians2.032894556s/1.061006483s.
+  Cold logical56.076681782s/native23.234856885s; adjacent medians1.606277601s/0.999946411s.
   Three measured samples are diagnostic only. Every endpoint has313 columns/two GPU-complete frames.
 - Complete Normal native-band LIGHT now avoids private
   solve/import/edge repair only for fresh ProtoChunks with full halos and a real sealed floor.
@@ -38,7 +38,7 @@ Stop after Phase 6 machine checks with a fresh rendered paused client; leave its
   Initial fixture wrongly expected a durable certificate beside unsaved edits; retained red corrected.
   `complete-native-light-regressions/`:9 actual cases PASS/source/runtime drift empty: strict FULL/
   entities, original Nether replay, Amplified/End/symbolic generation, fresh/restored light and edited
-  canonical page overlap/return. Fresh paired Normal timing is next; parity is still OPEN.
+  canonical page overlap/return. Fresh paired Normal timing above still FAILS; parity is OPEN.
 - No unchanged expensive reruns. Diagnose one failure, repair, run focused checks, then benchmark.
   Run the complete Phase 5 gate after relevant changes settle and parity passes, before Phase 6.
 

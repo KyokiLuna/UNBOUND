@@ -83,6 +83,9 @@ public final class GenerationDensityHashes {
             finally { CURRENT.set(previous); }
         }
 
+        /** Other native sampler kernels may reuse this captured, weak source authority only on its owner. */
+        public boolean nativeOwner() { return Thread.currentThread() == owner && router.get() != null; }
+
         long retainedBytes() { return RETAINED_BYTES; }
     }
 }

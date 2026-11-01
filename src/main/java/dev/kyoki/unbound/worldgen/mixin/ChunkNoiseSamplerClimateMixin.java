@@ -1,5 +1,6 @@
 package dev.kyoki.unbound.worldgen.mixin;
 
+import dev.kyoki.unbound.worldgen.AquiferNeighborhood;
 import dev.kyoki.unbound.worldgen.GenerationBiomeSampler;
 import dev.kyoki.unbound.worldgen.GenerationDensityHashes;
 import java.util.List;
@@ -13,8 +14,12 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
 @Mixin(ChunkNoiseSampler.class)
-public abstract class ChunkNoiseSamplerClimateMixin {
+public abstract class ChunkNoiseSamplerClimateMixin implements AquiferNeighborhood.Source {
     @Unique private GenerationDensityHashes.Memo unbound$densityHashes;
+
+    @Override public boolean unbound$nativeAquiferOwner() {
+        return unbound$densityHashes != null && unbound$densityHashes.nativeOwner();
+    }
 
     @Redirect(method = "<init>", at = @At(value = "INVOKE", target =
             "Lnet/minecraft/world/gen/noise/NoiseRouter;apply(Lnet/minecraft/world/gen/densityfunction/DensityFunction$DensityFunctionVisitor;)Lnet/minecraft/world/gen/noise/NoiseRouter;"))

@@ -28,6 +28,8 @@
     "TemplateEntityGeometryMixin",
     "ChunkRegionRandomMixin",
     "AquiferSeedMixin",
+    "AquiferNeighborhoodAccess",
+    "AquiferNeighborhoodMixin",
     "BiomeAccessMixin",
     "ServerBiomeQueryMixin",
     "StrongholdLocateMixin",

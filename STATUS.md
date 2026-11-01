@@ -36,7 +36,9 @@ Stop after Phase 6 machine checks with a fresh rendered paused client; leave its
   2 actual native cases PASS/source/runtime drift empty; full1536-row BLOCK/SKY and actual serialized
   nibbles match an independent native oracle with unsaved underground donor/floor-opening edits.
   Initial fixture wrongly expected a durable certificate beside unsaved edits; retained red corrected.
-  Related FULL/frame/Nether/vertical/page regressions, then a fresh timing pair, are next.
+  `complete-native-light-regressions/`:9 actual cases PASS/source/runtime drift empty: strict FULL/
+  entities, original Nether replay, Amplified/End/symbolic generation, fresh/restored light and edited
+  canonical page overlap/return. Fresh paired Normal timing is next; parity is still OPEN.
 - No unchanged expensive reruns. Diagnose one failure, repair, run focused checks, then benchmark.
   Run the complete Phase 5 gate after relevant changes settle and parity passes, before Phase 6.
 
@@ -54,7 +56,7 @@ Stop after Phase 6 machine checks with a fresh rendered paused client; leave its
 | Shared native template cache | Natural parallel ocean-ruin CME reproduced; per-palette lazy publication fixed. Four focused native concurrency/semantics units +5 native integration cases pass; failed natural client workload now completes in zukcqvl6 |
 | Exact climate reuse | Native quart whole-leaf cache, unchanged atlas blend/order;24 related units/5 native cases, then4 sampling-lifetime guard tests pass. Final guard also runs in completed zukcqvl6 |
 | Generation allocation/ownership | Shared immutable stages, private ordered feature writes, COW palettes, own-CARVERS admission, completed LIGHT/population spill, coalesced background canonical IO and final-tree publication; targeted evidence/history in WALL_OF_SHAME.md |
-| Vertical packed sections | `vertical-palette-focused/`:22/23 PASS (bad marker setup); corrected6 scalar/count/identity cases PASS in `vertical-palette-fixture-corrected/`. Native integration pending; no timing claim |
+| Vertical packed sections | `vertical-palette-focused/`:22/23 PASS (bad marker setup); corrected6 scalar/count/identity cases PASS in `vertical-palette-fixture-corrected/`. Related nine-case native integration passes below; no timing claim |
 | Population LIGHT on demand | `population-demand-native/`:2 actual PASS/source/runtime drift empty; native empty pool asks for no LIGHT, real animals ask once and match eager native NBT. Existing completed provider reused; original eager API retained |
 | Native lighting | `light-notification-native/`10 actual PASS; `fresh-light-final-native/`10 actual PASS, independent BLOCK/SKY/restored/fresh/serialization oracles. FULL33/INIT34 fixture residency is explicit; no sleeps/retry-based pass |
 | Header/seed allocations | `allocation-removals-focused/`50 units and `allocation-removals-native/`2+8 native cases over2 JVMs PASS;9 saved FULL owners regenerate zero stages, all vertical profiles and symbolic equality retained |

@@ -474,7 +474,7 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
             if (sourceProjection(context, chunk)) isolation(context).projectStructureStarts(chunk);
             else {
                 StructurePlacementCalculator logical = placements(context);
-                super.setStructureStarts(registries, logical, structures, chunk, templates);
+                GenerationHeightMemo.run(context, () -> super.setStructureStarts(registries, logical, structures, chunk, templates));
             }
         });
     }
@@ -494,7 +494,10 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
             GenerationShapeConfig shape = settings.value().generationShapeConfig();
             int bottom = GenerationProjection.physicalY(captured.frame().verticalOrigin(), shape.minimumY());
             HeightLimitView fullSourceBand = HeightLimitView.create(bottom, shape.height());
-            return delegate(captured).getHeight(x, z, type, fullSourceBand, noise(captured));
+            var nativeGenerator = delegate(captured);
+            var actualNoise = noise(captured);
+            return GenerationHeightMemo.height(captured, x, z, type, view, fullSourceBand, ignored, actualNoise,
+                    () -> nativeGenerator.getHeight(x, z, type, fullSourceBand, actualNoise));
         });
     }
 
@@ -503,7 +506,14 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
         if (context == null) context = capture();
         GenerationContext captured = context;
         VerticalBlockSample nativeColumn = voidStratum(context, view) ? null
-                : captured.call(() -> delegate(captured).getColumnSample(x, z, view, noise(captured)));
+                : captured.call(() -> {
+                    var nativeGenerator = delegate(captured);
+                    var actualNoise = noise(captured);
+                    if (!GenerationHeightMemo.active(captured)) return nativeGenerator.getColumnSample(x, z, view, actualNoise);
+                    var shape = nativeGenerator.getSettings().value().generationShapeConfig().trimHeight(view);
+                    return GenerationHeightMemo.column(captured, x, z, view, shape.minimumY(), shape.height(), ignored, actualNoise,
+                            () -> nativeGenerator.getColumnSample(x, z, view, actualNoise));
+                });
         if (!GenerationRawSource.active()) return VerticalTerrainGeneration.column(context, x, z, view, nativeColumn);
         if (nativeColumn != null) return nativeColumn;
         BlockState[] air = new BlockState[view.getHeight()];

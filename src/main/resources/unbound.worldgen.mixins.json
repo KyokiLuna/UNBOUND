@@ -5,6 +5,7 @@
   "compatibilityLevel": "JAVA_17",
   "mixins": [
     "NoiseExecutorMixin",
+    "FeatureBiomeEnumerationMixin",
     "NoiseSamplerMixin",
     "RawOffsetShiftAMixin",
     "RawOffsetShiftBMixin",

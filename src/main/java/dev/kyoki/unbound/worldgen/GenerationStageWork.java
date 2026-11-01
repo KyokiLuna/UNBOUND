@@ -38,7 +38,6 @@ final class GenerationStageWork {
             if (owner) { result = new CompletableFuture<>(); active.put(key, result); }
         }
         if (!owner) {
-            if (path.isEmpty()) stack.remove();
             return await(result);
         }
         path.push(key);
@@ -51,7 +50,8 @@ final class GenerationStageWork {
             throw failure;
         } finally {
             path.pop();
-            if (path.isEmpty()) stack.remove();
+            // An empty deque owns no stage or world. Retain it for this worker rather
+            // than recreate/remove a thread-local for every independent stage.
             synchronized (active) { active.remove(key, result); }
         }
     }

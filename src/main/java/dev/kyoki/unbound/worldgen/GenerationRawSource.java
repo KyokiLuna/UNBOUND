@@ -104,7 +104,9 @@ public final class GenerationRawSource {
         int previous = DEPTH.get();
         DEPTH.set(Math.incrementExact(previous));
         try { return action.get(); }
-        finally { if (previous == 0) DEPTH.remove(); else DEPTH.set(previous); }
+        // Keep the worker's empty slot. Repeated remove/get cycles resize and clean the
+        // thread-local map while native density samplers query their own scopes.
+        finally { DEPTH.set(previous); }
     }
 
     private <T> T scoped(Supplier<T> action) {

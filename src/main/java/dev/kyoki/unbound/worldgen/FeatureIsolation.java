@@ -463,7 +463,7 @@ public final class FeatureIsolation {
     }
 
     /** The constructor retains native bounds/seed metadata; every state lookup returns a private deterministic input. */
-    private final class IsolatedRegion extends ChunkRegion {
+    private final class IsolatedRegion extends ChunkRegion implements FeatureBiomeView {
         private final int centerX, centerZ;
         private final Map<Long, ProtoChunk> chunks = new HashMap<>();
         private final Map<Long, Contribution.Before> before = new HashMap<>();
@@ -477,6 +477,19 @@ public final class FeatureIsolation {
         @Override public int getHeight() { return generator.generationBand().getHeight(); }
         @Override public net.minecraft.world.LocalDifficulty getLocalDifficulty(BlockPos pos) { return GenerationEnvironment.difficulty(getDifficulty()); }
         @Override public float getMoonSize() { return GenerationEnvironment.moonSize(); }
+        @Override public Chunk featureBiomes(int x, int z) {
+            if (!isChunkLoaded(x, z)) throw new IllegalStateException("Feature biome lookup is outside the native region");
+            ProtoChunk ready = chunks.get(ChunkPos.toLong(x, z));
+            if (ready != null) return ready;
+            // ChunkGenerator.method_39787 only enumerates biome palettes. Noise, surfaces and carvers
+            // leave these palettes unchanged; actual feature reads still use raw() below.
+            var biomes = FeatureIsolation.this.world.getRegistryManager().get(net.minecraft.registry.RegistryKeys.BIOME);
+            var view = new ProtoChunk(new ChunkPos(x, z), net.minecraft.world.chunk.UpgradeData.NO_UPGRADE_DATA,
+                    generator.generationBand(), biomes, null);
+            source.populateBiomes(source.context(), view);
+            view.setStatus(ChunkStatus.BIOMES);
+            return view; // Short-lived private palettes; no mutable chunk enters a stage cache.
+        }
         ProtoChunk raw(int x, int z) {
             return chunks.computeIfAbsent(ChunkPos.toLong(x, z), ignored -> {
                 ProtoChunk chunk = source.snapshot(x, z).featureView();

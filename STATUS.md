@@ -57,7 +57,7 @@ Stop after Phase 6 machine checks with a fresh rendered paused client; leave its
 | Exact climate reuse | Native quart whole-leaf cache, unchanged atlas blend/order;24 related units/5 native cases, then4 sampling-lifetime guard tests pass. Final guard also runs in completed zukcqvl6 |
 | Generation allocation/ownership | Shared immutable stages, private ordered feature writes, COW palettes, own-CARVERS admission, completed LIGHT/population spill, coalesced background canonical IO and final-tree publication; targeted evidence/history in WALL_OF_SHAME.md |
 | Vertical packed sections | `vertical-palette-focused/`:22/23 PASS (bad marker setup); corrected6 scalar/count/identity cases PASS in `vertical-palette-fixture-corrected/`. Related nine-case native integration passes below; no timing claim |
-| Population LIGHT on demand | `population-demand-native/`:2 actual PASS/source/runtime drift empty; native empty pool asks for no LIGHT, real animals ask once and match eager native NBT. Existing completed provider reused; original eager API retained |
+| Population LIGHT on demand | `population-direct-sky-native/`:4 actual PASS/source/runtime drift empty. Real sunlit animals match eager native NBT/order with zero private solves; shaded animals use one exact fallback. Generic/eager APIs unchanged; translated/symbolic FULL entities retained |
 | Native lighting | `light-notification-native/`10 actual PASS; `fresh-light-final-native/`10 actual PASS, independent BLOCK/SKY/restored/fresh/serialization oracles. FULL33/INIT34 fixture residency is explicit; no sleeps/retry-based pass |
 | Header/seed allocations | `allocation-removals-focused/`50 units and `allocation-removals-native/`2+8 native cases over2 JVMs PASS;9 saved FULL owners regenerate zero stages, all vertical profiles and symbolic equality retained |
 
@@ -101,6 +101,8 @@ Stop after Phase 6 machine checks with a fresh rendered paused client; leave its
   holders/entities/passengers/containers/tickets/light/ticks/POIs/tracking/registered state retain
   identities and exact state. Async incoming preparation and old-job fences; one server commit,
   no movement limbo, teleport, unload/reload or synchronous whole-world save; crash old-or-new.
+- Audit `build/source-reads/runtime-height-gameplay-audit/`: live Phantom targets and Drowned Y plane
+  need generic in-place bindings; saved NBT is insufficient. Client precipitation needs owning chart.
 - Ordered transaction/predecessor/ack protocol, bounded deltas, stale/duplicate/order tests and
   movement/interaction fences. Client translates current/previous positions, meshes/chunks,
   particles/sounds/projectiles/leashes without mesh-clearing origin setters.

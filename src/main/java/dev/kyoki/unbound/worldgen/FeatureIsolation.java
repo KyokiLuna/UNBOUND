@@ -204,7 +204,7 @@ public final class FeatureIsolation {
             Map<Long, ProtoChunk> terrain = new LinkedHashMap<>();
             for (int z = cz - 1; z <= cz + 1; z++) for (int x = cx - 1; x <= cx + 1; x++)
                 terrain.put(ChunkPos.toLong(x, z), merged(x, z).featureView());
-            return CanonicalPopulation.generate(generator, world, source.context(), terrain, new ChunkPos(cx, cz),
+            return CanonicalPopulation.generateNativeSource(generator, world, source.context(), terrain, new ChunkPos(cx, cz),
                     () -> completedLight(cx, cz).populationLighting());
         })));
     }

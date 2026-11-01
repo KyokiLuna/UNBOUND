@@ -110,10 +110,46 @@ public class GenerationGameTest implements FabricGameTest {
                     control, center);
             c.assertTrue(!actual.isEmpty(), "the source fixture must exercise actual native animal creation");
             c.assertTrue(expected.equals(actual), "native animal NBT and ordering must match eager source LIGHT exactly");
+
+            var sunny = populationTerrain(world, center, net.minecraft.world.biome.BiomeKeys.PLAINS);
+            var sunnyRequests = new java.util.concurrent.atomic.AtomicInteger();
+            var direct = dev.kyoki.unbound.worldgen.CanonicalPopulation.generateNativeSource(generator, world, source,
+                    sunny, center, () -> {
+                        sunnyRequests.incrementAndGet();
+                        throw new AssertionError("direct native SKY15 must not demand the private three-by-three LIGHT solve");
+                    });
+            c.assertTrue(!direct.isEmpty() && direct.equals(expected) && sunnyRequests.get() == 0,
+                    "actual sunlit animals preserve eager native NBT/order with zero fallback light solves");
+
+            var shaded = populationCanopy(world, center);
+            var shadedControl = populationCanopy(world, center);
+            var expectedShade = dev.kyoki.unbound.worldgen.CanonicalPopulation.generate(generator, world, source, shadedControl, center);
+            var shadeRequests = new java.util.concurrent.atomic.AtomicInteger();
+            net.minecraft.world.chunk.light.LightingProvider[] shadeLight = new net.minecraft.world.chunk.light.LightingProvider[1];
+            var actualShade = dev.kyoki.unbound.worldgen.CanonicalPopulation.generateNativeSource(generator, world, source,
+                    shaded, center, () -> {
+                        shadeRequests.incrementAndGet();
+                        shadeLight[0] = dev.kyoki.unbound.worldgen.CanonicalLighting.solveProvider(center, shaded, generator.hasSkyLight());
+                        return shadeLight[0];
+                    });
+            c.assertTrue(shadeRequests.get() == 1 && shadeLight[0] != null,
+                    "actual native animal predicates beneath leaves retain exactly one lazy fallback LIGHT solve");
+            c.assertTrue(shadeLight[0].getLight(center.getBlockPos(8, 32, 8), 0) <= 8,
+                    "the independent native canopy field is actually too dark for ordinary animal spawning");
+            c.assertTrue(actualShade.equals(expectedShade), "shadowed native animal NBT/order remains identical to the eager light oracle");
             lightRead = true;
         }
         c.assertTrue(lightRead, "bounded native population seeds must exercise the animal light predicate");
         c.complete();
+    }
+
+    private static java.util.Map<Long, ProtoChunk> populationCanopy(ServerWorld world, ChunkPos center) {
+        var result = populationTerrain(world, center, net.minecraft.world.biome.BiomeKeys.PLAINS);
+        var leaves = net.minecraft.block.Blocks.OAK_LEAVES.getDefaultState().with(net.minecraft.state.property.Properties.PERSISTENT, true);
+        for (var chunk : result.values()) for (int y = 40; y <= 46; y++)
+            for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++)
+                chunk.setBlockState(chunk.getPos().getBlockPos(x, y, z), leaves, false);
+        return result;
     }
 
     private static java.util.Map<Long, ProtoChunk> populationTerrain(ServerWorld world, ChunkPos center,

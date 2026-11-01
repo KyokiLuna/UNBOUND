@@ -38,6 +38,13 @@ public final class CanonicalPopulation {
         return source.call(() -> source.withPhysicalY(() -> generateWithLight(generator, world, source, merged, center, lighting)));
     }
 
+    /** Exact native source geometry can prove direct SKY15 without constructing its fallback engine. */
+    public static List<NbtCompound> generateNativeSource(LogicalChunkGenerator generator, ServerWorld world, GenerationContext source,
+            Map<Long, ProtoChunk> merged, ChunkPos center, Supplier<LightingProvider> lighting) {
+        Objects.requireNonNull(lighting);
+        return source.call(() -> source.withPhysicalY(() -> generateWithLight(generator, world, source, merged, center, lighting, true)));
+    }
+
     static List<NbtCompound> generate(LogicalChunkGenerator generator, ServerWorld world, GenerationContext source,
                                       CanonicalLighting.Completed completed) {
         return source.call(() -> source.withPhysicalY(() -> generateWithLight(generator, world, source,
@@ -46,6 +53,11 @@ public final class CanonicalPopulation {
 
     private static List<NbtCompound> generateWithLight(LogicalChunkGenerator generator, ServerWorld world, GenerationContext source,
             Map<Long, ProtoChunk> merged, ChunkPos center, Supplier<LightingProvider> lighting) {
+        return generateWithLight(generator, world, source, merged, center, lighting, false);
+    }
+
+    private static List<NbtCompound> generateWithLight(LogicalChunkGenerator generator, ServerWorld world, GenerationContext source,
+            Map<Long, ProtoChunk> merged, ChunkPos center, Supplier<LightingProvider> lighting, boolean nativeSource) {
         if (source.generator() != generator || source.frame().originYBlocks().signum() != 0)
             throw new IllegalArgumentException("Canonical population requires the generator's source-Y-zero context");
         return source.call(() -> source.withPhysicalY(() -> {
@@ -68,6 +80,28 @@ public final class CanonicalPopulation {
                 @Override public int getBottomY() { return middle.getBottomY(); }
                 @Override public int getHeight() { return middle.getHeight(); }
                 private LightingProvider demandedLight;
+                private java.util.Set<ProtoChunk> refreshedSky;
+                @Override public int getBaseLightLevel(BlockPos pos, int ambientDarkness) {
+                    if (nativeSource && demandedLight == null && ambientDarkness == 0
+                            && generator.hasSkyLight() && world.getDimension().hasSkyLight()) {
+                        ProtoChunk owner = merged.get(ChunkPos.toLong(pos));
+                        if (owner != null && owner.getClass() == ProtoChunk.class && !owner.isOutOfHeightLimit(pos)
+                                && owner.getBlendingData() == null && !owner.hasBelowZeroRetrogen()
+                                && owner.getChunkSkyLight().getClass() == net.minecraft.world.chunk.light.ChunkSkyLight.class
+                                && dev.kyoki.unbound.pager.mc.CanonicalSkyDomain.of(owner.getChunkSkyLight()) == null
+                                && dev.kyoki.unbound.pager.mc.CanonicalSkyBoundary.attached(owner) == null) {
+                            if (refreshedSky == null) refreshedSky = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+                            if (!refreshedSky.contains(owner)) {
+                                owner.refreshSurfaceY();
+                                refreshedSky.add(owner);
+                            }
+                            // Native propagateLight supplies15 at/above this actual column cutoff.
+                            // max(SKY - 0, BLOCK[0..15]) is therefore exactly15, regardless of neighbors.
+                            if (pos.getY() >= owner.getChunkSkyLight().get(pos.getX() & 15, pos.getZ() & 15)) return 15;
+                        }
+                    }
+                    return getLightingProvider().getLight(pos, ambientDarkness);
+                }
                 @Override public LightingProvider getLightingProvider() {
                     if (demandedLight == null) demandedLight = Objects.requireNonNull(lighting.get(), "Population LIGHT cannot be null");
                     return demandedLight;

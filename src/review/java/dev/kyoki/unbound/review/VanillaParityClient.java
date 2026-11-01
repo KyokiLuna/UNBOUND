@@ -6,6 +6,8 @@ import com.google.gson.JsonObject;
 import dev.kyoki.unbound.frame.RebaseEngine;
 import dev.kyoki.unbound.gameplay.TeleportService;
 import dev.kyoki.unbound.perf.NativeGenerationProbe;
+import dev.kyoki.unbound.perf.ParityPresentation;
+import dev.kyoki.unbound.perf.ParityRuntimeControl;
 import dev.kyoki.unbound.review.mixin.RenderChunkPerformanceAccess;
 import dev.kyoki.unbound.review.mixin.WorldRendererPerformanceAccess;
 import dev.kyoki.unbound.spatial.GameplayPosition;
@@ -54,16 +56,29 @@ final class VanillaParityClient {
     private final int samples = Integer.getInteger("unbound.perf.samples", 200);
     private final int warmups = Integer.getInteger("unbound.perf.warmups", 16);
     private final long timeoutNanos = Long.getLong("unbound.perf.timeoutSeconds", 600L) * 1_000_000_000L;
+    private final boolean nativeControl;
     private final JsonObject result = new JsonObject();
     private final List<Group> groups = new ArrayList<>();
     private volatile MinecraftServer server;
     private volatile boolean admitted;
     private volatile Request request;
+    private Request pendingAck;
+    private int pendingAckSample;
     private CompletableFuture<Void> afterRequest;
     private Path output;
+    private ParityRuntimeControl control;
     private boolean started, finished, originalPause, finalSaveRequested;
     private int groupIndex, sample, side;
     private long joinedTick = -1;
+
+    VanillaParityClient() { this(false); }
+
+    private VanillaParityClient(boolean nativeControl) { this.nativeControl = nativeControl; }
+
+    public static void registerNativeControl() {
+        require(enabled(), "Native parity client requires an explicit client benchmark mode");
+        new VanillaParityClient(true).register();
+    }
 
     private static final class Group {
         final String profile, mode;
@@ -92,7 +107,8 @@ final class VanillaParityClient {
         volatile Arrival arrival;
         volatile NativeGenerationProbe.Measurement probe;
         volatile String failure;
-        int readyFrames;
+        int readyFrames, requiredColumns, renderCandidates;
+        boolean readyToPresent;
         Request(Group group, String side, int x, int z, JsonObject measured) {
             this.group = group; this.side = side; this.logicalX = x; this.logicalZ = z; this.measured = measured;
         }
@@ -104,6 +120,7 @@ final class VanillaParityClient {
         ClientTickEvents.END_CLIENT_TICK.register(this::clientTick);
         ServerTickEvents.END_SERVER_TICK.register(this::serverTick);
         WorldRenderEvents.END.register(this::rendered);
+        ParityPresentation.register(this::presented);
     }
 
     private void clientTick(MinecraftClient client) {
@@ -114,6 +131,9 @@ final class VanillaParityClient {
                 require(samples > 0 && warmups >= 0, "Invalid benchmark sample counts");
                 output = Path.of(System.getProperty("unbound.perf.output",
                         client.runDirectory.toPath().resolve("gen-vanilla-parity-client-" + (reload ? "reload" : "write") + ".json").toString())).toAbsolutePath();
+                control = ParityRuntimeControl.create("client", output);
+                require(!nativeControl || control.single() && control.side().equals("vanilla"),
+                        "Clean native initializer requires the single vanilla control side");
                 initializeResult();
                 originalPause = client.options.pauseOnLostFocus;
                 client.options.pauseOnLostFocus = false;
@@ -128,6 +148,7 @@ final class VanillaParityClient {
                         new GeneratorOptions(0L, true, false), WorldPresets::createDemoOptions);
             }
             if (!admitted || client.player == null || client.world == null) return;
+            if (pendingAck != null) return;
             Request current = request;
             if (current != null) {
                 if (current.failure != null) throw new IllegalStateException(current.failure);
@@ -159,8 +180,9 @@ final class VanillaParityClient {
         if (!started || finished || admitted || currentServer.getPlayerManager().getPlayerList().isEmpty()) return;
         ServerPlayerEntity player = currentServer.getPlayerManager().getPlayerList().get(0);
         if (joinedTick < 0) joinedTick = currentServer.getTicks();
-        if (currentServer.getTicks() <= joinedTick + 1 || RebaseEngine.of(currentServer).anyBusy()
-                || TeleportService.hasPending(player) || !player.getServerWorld().getPlayers().contains(player)) return;
+        if (currentServer.getTicks() <= joinedTick + 1
+                || !player.getServerWorld().getPlayers().contains(player)) return;
+        if (!nativeControl && (RebaseEngine.of(currentServer).anyBusy() || TeleportService.hasPending(player))) return;
         player.changeGameMode(GameMode.CREATIVE); player.setNoGravity(true);
         player.getAbilities().flying = true; player.sendAbilitiesUpdate();
         currentServer.getGameRules().get(GameRules.DO_MOB_SPAWNING).set(false, currentServer);
@@ -178,14 +200,22 @@ final class VanillaParityClient {
         result.addProperty("framebuffer_width", MinecraftClient.getInstance().getWindow().getFramebufferWidth());
         result.addProperty("framebuffer_height", MinecraftClient.getInstance().getWindow().getFramebufferHeight());
         result.addProperty("samples", samples); result.addProperty("warmup_pairs", warmups);
-        result.addProperty("endpoint", "WorldRenderEvents.END: full native watch halo received and all actual post-frustum render candidates published for two rendered frames");
+        result.add("runtime_control", control.describe());
+        result.addProperty("endpoint", "Window.swapBuffers RETURN plus glFinish: full native watch halo received and all actual post-frustum render candidates published for two presented, GPU-complete frames");
         result.addProperty("request", "native player dimension/position request; logical side uses the production TeleportService including window preparation");
         result.addProperty("sample_scope", "200 contiguous center advances through one fresh corridor; each request includes all watched chunks and actual visible sections");
         result.addProperty("throughput_definition", "completed target visible requests per sum of request-to-render durations; combined alternating-pair batch wall time retained separately");
         result.addProperty("reload_fixture", "nonzero inhabited time retained for every requested native watch-halo column before real save/stop/restart");
+        String selectedProfile = System.getProperty("unbound.perf.profile", "");
+        int selectedView = Integer.getInteger("unbound.perf.view", 0);
+        require(selectedProfile.isEmpty() || List.of(PROFILES).contains(selectedProfile), "Diagnostic client profile must exist");
+        require(selectedView == 0 || selectedView == 8 || selectedView == 12, "Diagnostic client settings must exist");
+        result.addProperty("diagnostic_profile", selectedProfile); result.addProperty("diagnostic_view", selectedView);
         JsonArray groupData = new JsonArray(); result.add("groups", groupData);
         for (int setting = 0; setting < SETTINGS.length; setting++) for (String profile : PROFILES)
             for (String mode : reload ? new String[]{"visible_reload"} : new String[]{"visible"}) {
+                if (selectedView != 0 && selectedView != SETTINGS[setting][0]
+                        || !selectedProfile.isEmpty() && !selectedProfile.equals(profile)) continue;
                 Group group = new Group(profile, mode, setting); groups.add(group); groupData.add(group.data);
             }
         checkpoint();
@@ -193,12 +223,16 @@ final class VanillaParityClient {
 
     private void startRequest(MinecraftClient client) {
         Group group = groups.get(groupIndex);
+        // acquire parks this render thread at initial admission; no GPU work may precede its grant.
+        if (control.single()) org.lwjgl.opengl.GL11.glFinish();
+        if (!control.acquire(group.profile, group.mode, group.view, group.simulation, sample)) return;
         if (sample == warmups && side == 0) group.batchStarted = System.nanoTime();
         client.options.getViewDistance().setValue(group.view);
         client.options.getSimulationDistance().setValue(group.simulation);
         int[] coordinate = coordinate(group, sample);
         String first = sample % 2 == 0 ? "vanilla" : "unbound";
-        String which = side == 0 ? first : first.equals("vanilla") ? "unbound" : "vanilla";
+        String which = control.single() ? control.side()
+                : side == 0 ? first : first.equals("vanilla") ? "unbound" : "vanilla";
         JsonArray pairs = sample < warmups ? group.warm : group.pairs;
         JsonObject pair;
         if (side == 0) {
@@ -224,7 +258,7 @@ final class VanillaParityClient {
                                 && world.getBottomY() == -768 && world.getHeight() == 1536,
                         "Actual client parity requires production logical generator and 1536-block window [-768,768)");
                 else require(world.getChunkManager().getChunkGenerator().getClass() == NoiseChunkGenerator.class
-                                && !RebaseEngine.isUnbound(key), "Vanilla client control must use native generator and storage");
+                                && !key.getValue().getNamespace().equals("unbound"), "Vanilla client control must use native generator and storage");
                 String settings = group.profile.equals("normal") ? "minecraft:overworld" : "minecraft:" + group.profile;
                 var settingsKey = world.getChunkManager().getChunkGenerator() instanceof LogicalChunkGenerator logical
                         ? logical.settings().getKey().orElseThrow() : ((NoiseChunkGenerator)world.getChunkManager().getChunkGenerator()).getSettings().getKey().orElseThrow();
@@ -256,9 +290,10 @@ final class VanillaParityClient {
     }
 
     private void rendered(WorldRenderContext render) {
+        MinecraftClient client = MinecraftClient.getInstance();
         Request current = request;
         if (finished || current == null || current.arrival == null) return;
-        MinecraftClient client = MinecraftClient.getInstance();
+        current.readyToPresent = false;
         try {
             Arrival arrival = current.arrival;
             if (client.world == null || client.player == null || !client.world.getRegistryKey().equals(arrival.dimension())
@@ -271,7 +306,7 @@ final class VanillaParityClient {
                     int x = arrival.x() + dx, z = arrival.z() + dz;
                     if (!ThreadedAnvilChunkStorage.isWithinDistance(x, z, arrival.x(), arrival.z(), current.group.view)) continue;
                     required++;
-                    if (client.world.getChunkManager().getChunk(x, z, ChunkStatus.FULL, false) == null) { current.readyFrames = 0; return; }
+                    if (client.world.getChunkManager().getChunk(x, z, ChunkStatus.FULL, false) == null) return;
                 }
             int candidates = 0;
             for (Object visible : ((WorldRendererPerformanceAccess)render.worldRenderer()).unbound$visibleRenderChunks()) {
@@ -279,12 +314,48 @@ final class VanillaParityClient {
                 int x = built.getOrigin().getX() >> 4, z = built.getOrigin().getZ() >> 4;
                 if (!ThreadedAnvilChunkStorage.isWithinDistance(x, z, arrival.x(), arrival.z(), current.group.view)) continue;
                 candidates++;
-                if (built.getData() == ChunkBuilder.ChunkData.EMPTY) { current.readyFrames = 0; return; }
+                if (built.getData() == ChunkBuilder.ChunkData.EMPTY) return;
             }
-            if (candidates == 0 || ++current.readyFrames < 2) return;
+            if (candidates == 0) return;
+            current.requiredColumns = required; current.renderCandidates = candidates;
+            current.readyToPresent = true;
+        } catch (RuntimeException failure) { fail(client, failure); }
+    }
+
+    /** Called after native buffer presentation; each swap consumes one actual world-render token. */
+    private void presented() {
+        MinecraftClient client = MinecraftClient.getInstance();
+        if (finished) return;
+        if (pendingAck != null) {
+            if (!afterRequest.isDone()) return;
+            try {
+                afterRequest.join(); afterRequest = null;
+                checkpoint();
+                // This callback stays parked in completed until the driver's next grant.
+                // Drain all later frames too before publishing the acknowledgement.
+                org.lwjgl.opengl.GL11.glFinish();
+                control.completed(pendingAck.group.profile, pendingAck.group.mode, pendingAck.group.view,
+                        pendingAck.group.simulation, pendingAckSample);
+                pendingAck = null;
+            } catch (RuntimeException failure) { fail(client, failure); }
+            return;
+        }
+        Request current = request;
+        if (current == null || current.arrival == null) return;
+        if (!current.readyToPresent) { current.readyFrames = 0; return; }
+        current.readyToPresent = false;
+        try {
+            Arrival arrival = current.arrival;
+            if (client.world == null || client.player == null || !client.world.getRegistryKey().equals(arrival.dimension())
+                    || client.player.getChunkPos().x != arrival.x() || client.player.getChunkPos().z != arrival.z()
+                    || client.options.getClampedViewDistance() != current.group.view
+                    || client.world.getSimulationDistance() != current.group.simulation) { current.readyFrames = 0; return; }
+            if (++current.readyFrames < 2) return;
+            org.lwjgl.opengl.GL11.glFinish();
+            long duration = System.nanoTime() - current.started;
             NativeGenerationProbe.end(current.probe);
             JsonObject measured = current.measured;
-            measured.addProperty("ns", System.nanoTime() - current.started);
+            measured.addProperty("ns", duration);
             measured.addProperty("server_ready_ns", arrival.serverReadyNanos());
             measured.addProperty("view_distance", client.options.getClampedViewDistance());
             measured.addProperty("simulation_distance", client.world.getSimulationDistance());
@@ -292,8 +363,9 @@ final class VanillaParityClient {
             measured.addProperty("server_simulation_distance", arrival.simulation());
             measured.addProperty("framebuffer_width", client.getWindow().getFramebufferWidth());
             measured.addProperty("framebuffer_height", client.getWindow().getFramebufferHeight());
-            measured.addProperty("required_columns", required); measured.addProperty("received_columns", required);
-            measured.addProperty("render_candidate_sections", candidates); measured.addProperty("ready_rendered_frames", current.readyFrames);
+            measured.addProperty("required_columns", current.requiredColumns); measured.addProperty("received_columns", current.requiredColumns);
+            measured.addProperty("render_candidate_sections", current.renderCandidates); measured.addProperty("ready_rendered_frames", current.readyFrames);
+            measured.addProperty("ready_presented_frames", current.readyFrames); measured.addProperty("gpu_completed", true);
             measured.addProperty("physical_chunk_x", arrival.x()); measured.addProperty("physical_chunk_z", arrival.z());
             measured.add("native_pipeline", current.probe.result());
             require(!reload || current.probe.stages.isEmpty(), "Saved visible reload executed generation stages: " + current.probe.result());
@@ -303,13 +375,15 @@ final class VanillaParityClient {
             description.addProperty("generator_class", arrival.generatorClass()); current.group.data.add(current.side, description);
             afterRequest = preserveForReload(current, arrival);
             request = null;
-            if (++side == 2) {
+            int completedSample = sample;
+            if (++side == (control.single() ? 1 : 2)) {
                 side = 0; sample++;
                 if (sample == samples + warmups)
                     current.group.data.addProperty("measured_pair_batch_elapsed_ns", System.nanoTime() - current.group.batchStarted);
-                checkpoint();
                 if (sample == samples + warmups) { sample = 0; groupIndex++; }
             }
+            checkpoint();
+            if (control.single()) { pendingAck = current; pendingAckSample = completedSample; }
         } catch (RuntimeException failure) { fail(client, failure); }
     }
 
@@ -337,10 +411,13 @@ final class VanillaParityClient {
         CompletableFuture<Void> done = new CompletableFuture<>();
         server.execute(() -> {
             try {
-                for (String profile : PROFILES) for (String which : new String[]{"unbound", "vanilla"}) {
+                for (String profile : groups.stream().map(group -> group.profile).distinct().toList())
+                    for (String which : control.single() ? new String[]{control.side()} : new String[]{"unbound", "vanilla"}) {
                     var key = RegistryKey.of(RegistryKeys.WORLD, new Identifier(which.equals("unbound") ? "unbound" : "unbound_vanilla_perf",
                             which.equals("unbound") ? "perf_" + profile : profile));
-                    server.getWorld(key).save(null, true, false);
+                    ServerWorld world = server.getWorld(key);
+                    require(world != null, "Selected performance dimension missing during save: " + key.getValue());
+                    world.save(null, true, false);
                 }
                 server.getPlayerManager().saveAllPlayerData();
                 done.complete(null);
@@ -374,7 +451,7 @@ final class VanillaParityClient {
         result.addProperty("failure", failure.toString());
         try { if (output != null) checkpoint(); }
         finally { finished = true; client.options.pauseOnLostFocus = originalPause; client.scheduleStop(); }
-        dev.kyoki.unbound.Unbound.LOGGER.error("P5.8 actual client benchmark failed", failure);
+        org.slf4j.LoggerFactory.getLogger("unbound-parity-client").error("P5.8 actual client benchmark failed", failure);
     }
 
     private static void require(boolean valid, String message) { if (!valid) throw new IllegalStateException(message); }

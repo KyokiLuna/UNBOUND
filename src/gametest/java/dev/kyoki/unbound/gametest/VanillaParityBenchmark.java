@@ -5,8 +5,8 @@ import static dev.kyoki.unbound.gametest.RebaseHarness.*;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
-import dev.kyoki.unbound.frame.RebaseEngine;
 import dev.kyoki.unbound.perf.NativeGenerationProbe;
+import dev.kyoki.unbound.perf.ParityRuntimeControl;
 import dev.kyoki.unbound.worldgen.GenerationContext;
 import dev.kyoki.unbound.worldgen.LogicalChunkGenerator;
 import java.lang.management.ManagementFactory;
@@ -62,11 +62,18 @@ final class VanillaParityBenchmark {
         result.addProperty("reload_fixture", "identical nonzero inhabited time forces both sides to retain saved FULL simulation state");
         result.addProperty("throughput_definition", "completed target chunks per sum of serial FULL request durations; combined alternating-pair batch wall time retained separately");
         result.add("groups", groups);
-        Path output = Path.of("gen-vanilla-parity-" + (reload ? "reload" : "write") + ".json").toAbsolutePath();
+        Path output = Path.of(System.getProperty("unbound.perf.output", "gen-vanilla-parity-" + (reload ? "reload" : "write") + ".json")).toAbsolutePath();
+        var control = ParityRuntimeControl.create("server", output);
+        result.add("runtime_control", control.describe());
         int[] previous = new int[2];
         List<Step> steps = new ArrayList<>();
         steps.add(once(() -> {
-            calm(server);
+            var rules = server.getGameRules();
+            rules.get(net.minecraft.world.GameRules.RANDOM_TICK_SPEED).set(0, server);
+            rules.get(net.minecraft.world.GameRules.DO_MOB_SPAWNING).set(false, server);
+            rules.get(net.minecraft.world.GameRules.DO_FIRE_TICK).set(false, server);
+            rules.get(net.minecraft.world.GameRules.DO_WEATHER_CYCLE).set(false, server);
+            rules.get(net.minecraft.world.GameRules.DO_DAYLIGHT_CYCLE).set(false, server);
             previous[0] = server.getPlayerManager().getViewDistance();
             previous[1] = server.getPlayerManager().getSimulationDistance();
         }));
@@ -75,8 +82,9 @@ final class VanillaParityBenchmark {
             if (selectedView != 0 && selectedView != view) continue;
             for (String profile : PROFILES) {
                 if (!selectedProfile.isEmpty() && !selectedProfile.equals(profile)) continue;
-                ServerWorld unbound = world(context, "unbound", "perf_" + profile);
-                ServerWorld vanilla = world(context, "unbound_vanilla_perf", profile);
+                ServerWorld unbound = control.single() && control.side().equals("vanilla") ? null : world(context, "unbound", "perf_" + profile);
+                ServerWorld vanilla = control.single() && control.side().equals("unbound") ? null : world(context, "unbound_vanilla_perf", profile);
+                List<ServerWorld> worlds = unbound == null ? List.of(vanilla) : vanilla == null ? List.of(unbound) : List.of(unbound, vanilla);
                 for (String mode : reload ? new String[]{"reload"} : new String[]{"cold", "contiguous"}) {
                     if (!selectedMode.isEmpty() && !selectedMode.equals(mode)) continue;
                     JsonObject group = new JsonObject();
@@ -87,10 +95,13 @@ final class VanillaParityBenchmark {
                     steps.add(once(() -> {
                         server.getPlayerManager().setViewDistance(view);
                         server.getPlayerManager().setSimulationDistance(simulation);
-                        validateWorlds(context, profile, unbound, vanilla);
+                        if (unbound != null) validateWorld(context, profile, unbound, true);
+                        if (vanilla != null) validateWorld(context, profile, vanilla, false);
+                        if (unbound != null && vanilla != null) context.assertTrue(unbound.getSeed() == vanilla.getSeed(), "native seeds match");
                         group.addProperty("profile", profile); group.addProperty("mode", mode);
                         group.addProperty("view_distance", view); group.addProperty("simulation_distance", simulation);
-                        group.add("unbound", describe(unbound)); group.add("vanilla", describe(vanilla));
+                        if (unbound != null) group.add("unbound", describe(unbound));
+                        if (vanilla != null) group.add("vanilla", describe(vanilla));
                         group.add("warmup_pairs", warmPairs); group.add("pairs", pairs);
                         groups.add(group);
                         checkpoint(output, result);
@@ -98,6 +109,7 @@ final class VanillaParityBenchmark {
                     steps.add(() -> {
                         int sample = completed[0], index = sample - warmups;
                         if (sample == warmups + samples) return true;
+                        if (!control.acquire(profile, mode, view, simulation, sample)) return false;
                         if (sample == warmups) batchStarted[0] = System.nanoTime();
                         int[] coordinate = coordinate(mode, settingIndex, sample);
                         boolean vanillaFirst = (sample & 1) == 0;
@@ -105,10 +117,13 @@ final class VanillaParityBenchmark {
                         pair.addProperty("index", index);
                         pair.addProperty("chunk_x", coordinate[0]); pair.addProperty("chunk_z", coordinate[1]);
                         pair.addProperty("first", vanillaFirst ? "vanilla" : "unbound");
-                        pair.add("vanilla", new JsonObject()); pair.add("unbound", new JsonObject());
+                        if (vanilla != null) pair.add("vanilla", new JsonObject());
+                        if (unbound != null) pair.add("unbound", new JsonObject());
                         (index < 0 ? warmPairs : pairs).add(pair);
                         checkpoint(output, result);
-                        if (vanillaFirst) {
+                        if (control.single()) {
+                            full(context, worlds.get(0), coordinate, mode, pair.getAsJsonObject(control.side()));
+                        } else if (vanillaFirst) {
                             full(context, vanilla, coordinate, mode, pair.getAsJsonObject("vanilla"));
                             checkpoint(output, result);
                             full(context, unbound, coordinate, mode, pair.getAsJsonObject("unbound"));
@@ -119,24 +134,25 @@ final class VanillaParityBenchmark {
                         }
                         if (sample == warmups + samples - 1)
                             group.addProperty("measured_pair_batch_elapsed_ns", System.nanoTime() - batchStarted[0]);
-                        if (!reload) for (ServerWorld world : List.of(vanilla, unbound)) {
+                        if (!reload) for (ServerWorld world : worlds) {
                             var chunk = world.getChunk(coordinate[0], coordinate[1]);
                             chunk.setInhabitedTime(Math.max(1, chunk.getInhabitedTime()));
                             chunk.setNeedsSaving(true);
                         }
                         completed[0]++;
                         checkpoint(output, result);
+                        control.completed(profile, mode, view, simulation, sample);
                         if (completed[0] % 16 == 0)
-                            dev.kyoki.unbound.Unbound.LOGGER.info("P5.8 {} {}/{} {}: {} measured pairs", profile, view, simulation, mode, pairs.size());
+                            org.slf4j.LoggerFactory.getLogger("unbound-parity").info("P5.8 {} {}/{} {}: {} measured pairs", profile, view, simulation, mode, pairs.size());
                         return false;
                     });
                     steps.add(once(() -> {
-                        unbound.save(null, true, false); vanilla.save(null, true, false);
+                        worlds.forEach(world -> world.save(null, true, false));
                         drainStarted[0] = context.getTick();
                     }));
                     steps.add(() -> {
                         boolean empty = true;
-                        for (ServerWorld world : List.of(unbound, vanilla)) {
+                        for (ServerWorld world : worlds) {
                             empty &= world.getChunkManager().getLoadedChunkCount() == 0
                                     && !world.getChunkManager().threadedAnvilChunkStorage.shouldDelayShutdown();
                         }
@@ -169,7 +185,8 @@ final class VanillaParityBenchmark {
         int x = coordinate[0], z = coordinate[1];
         if (!mode.equals("contiguous")) context.assertTrue(world.getChunkManager().getWorldChunk(x, z) == null,
                 "cold/reload target must not already be a resident FULL chunk");
-        context.assertTrue(GenerationContext.current() == null, "benchmark enters the genuine native request without a foreign generation context");
+        if (!Boolean.getBoolean("unbound.perf.nativeControl"))
+            context.assertTrue(GenerationContext.current() == null, "benchmark enters the genuine native request without a foreign generation context");
         var probe = NativeGenerationProbe.begin(world, x, z);
         long start = System.nanoTime();
         net.minecraft.world.chunk.WorldChunk chunk;
@@ -215,23 +232,23 @@ final class VanillaParityBenchmark {
         return world;
     }
 
-    private static void validateWorlds(TestContext context, String profile, ServerWorld unbound, ServerWorld vanilla) {
-        context.assertTrue(unbound.getSeed() == vanilla.getSeed(), "both generators use the same actual native world seed");
-        context.assertTrue(unbound.getChunkManager().getChunkGenerator() instanceof LogicalChunkGenerator,
-                "UNBOUND side uses the production logical generator");
-        context.assertTrue(vanilla.getChunkManager().getChunkGenerator().getClass() == NoiseChunkGenerator.class
-                        && !RebaseEngine.isUnbound(vanilla.getRegistryKey()),
-                "vanilla control is the exact native noise generator outside UNBOUND storage/frame routing");
-        context.assertTrue(unbound.getBottomY() == -768 && unbound.getHeight() == 1536,
-                "parity must use the approved production 1536-block window [-768,768)");
-        context.assertTrue(state(unbound).isZero(), "server benchmark starts in an exact zero logical frame");
+    private static void validateWorld(TestContext context, String profile, ServerWorld world, boolean logicalSide) {
         String expected = profile.equals("normal") ? "minecraft:overworld" : "minecraft:" + profile;
-        var logical = (LogicalChunkGenerator)unbound.getChunkManager().getChunkGenerator();
-        context.assertTrue(logical.pagedSections(), "parity exercises canonical section ownership, not legacy overlapping slabs");
-        var nativeGenerator = (NoiseChunkGenerator)vanilla.getChunkManager().getChunkGenerator();
-        context.assertTrue(logical.settings().getKey().orElseThrow().getValue().toString().equals(expected)
-                        && nativeGenerator.getSettings().getKey().orElseThrow().getValue().toString().equals(expected),
-                "native and logical sides use the matched actual generator settings");
+        if (logicalSide) {
+            context.assertTrue(world.getChunkManager().getChunkGenerator() instanceof LogicalChunkGenerator,
+                    "UNBOUND side uses the production logical generator");
+            context.assertTrue(world.getBottomY() == -768 && world.getHeight() == 1536,
+                    "parity must use the approved production 1536-block window [-768,768)");
+            context.assertTrue(state(world).isZero(), "server benchmark starts in an exact zero logical frame");
+            var logical = (LogicalChunkGenerator)world.getChunkManager().getChunkGenerator();
+            context.assertTrue(logical.pagedSections(), "parity exercises canonical section ownership");
+            context.assertTrue(logical.settings().getKey().orElseThrow().getValue().toString().equals(expected), "logical generator settings match");
+        } else {
+            context.assertTrue(world.getChunkManager().getChunkGenerator().getClass() == NoiseChunkGenerator.class
+                    && !world.getRegistryKey().getValue().getNamespace().equals("unbound"), "native control keeps native generator/storage");
+            var nativeGenerator = (NoiseChunkGenerator)world.getChunkManager().getChunkGenerator();
+            context.assertTrue(nativeGenerator.getSettings().getKey().orElseThrow().getValue().toString().equals(expected), "native generator settings match");
+        }
     }
 
     private static JsonObject describe(ServerWorld world) {
@@ -246,6 +263,7 @@ final class VanillaParityBenchmark {
     private static void checkpoint(Path output, JsonObject result) {
         try {
             result.addProperty("finished_epoch_ms", System.currentTimeMillis());
+            Files.createDirectories(output.getParent());
             Path temporary = output.resolveSibling(output.getFileName() + ".tmp");
             Files.writeString(temporary, new GsonBuilder().setPrettyPrinting().create().toJson(result));
             Files.move(temporary, output, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);

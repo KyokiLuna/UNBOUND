@@ -4,5 +4,6 @@
   "package": "dev.kyoki.unbound.perf.mixin",
   "compatibilityLevel": "JAVA_17",
   "mixins": ["NativeGenerationProbeMixin", "PrivateGenerationProbeMixin"],
+  "client": ["NativePresentationProbeMixin"],
   "injectors": {"defaultRequire": 1}
 }

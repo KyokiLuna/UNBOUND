@@ -1,0 +1,19 @@
+// Export Loom's resolved JavaExec launch without holding a Gradle run/build lock during measurements.
+// Gradle8.8 JavaExec applies jvmArguments only inside exec(); normalize them with the public fork API.
+if (project.hasProperty('unboundPerfLaunchFile')) {
+    def options = tasks.create('unboundParityForkOptions', JavaExec)
+    tasks.matching { it.name in ['runGametest', 'runReviewClient'] }.configureEach { launch ->
+        doFirst {
+            options.setAllJvmArgs(launch.allJvmArgs + launch.jvmArguments.getOrElse([]))
+            def output = file(project.property('unboundPerfLaunchFile'))
+            def directory = launch.name == 'runGametest' ? (project.findProperty('unboundPerfRunDir') ?: 'build/gametest') : project.property('unboundReviewDir')
+            def plan = [format: 1, executable: launch.javaLauncher.get().executablePath.asFile.absolutePath,
+                        jvm_args: options.allJvmArgs, classpath: launch.classpath.files.collect { it.absolutePath },
+                        main_class: launch.mainClass.get(), args: (launch.args ?: []) + launch.argumentProviders.collectMany { it.asArguments().collect { it.toString() } },
+                        working_dir: file(directory).absolutePath, native_control: project.hasProperty('unboundNativeParity')]
+            output.parentFile.mkdirs()
+            output.text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(plan)) + '\n'
+            throw new org.gradle.api.tasks.StopExecutionException('Parity launch exported; no Minecraft process started')
+        }
+    }
+}

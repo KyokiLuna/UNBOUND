@@ -8,6 +8,7 @@ base { archivesName = project.archives_base_name }
 
 repositories { mavenCentral() }
 def reviewRunDir = project.findProperty('unboundReviewDir') ?: "build/review-client-${new Date().format('yyyyMMdd-HHmmss')}"
+def nativeParityControl = project.hasProperty('unboundNativeParity')
 
 sourceSets {
     // Test-only mod. It must never appear in the production JAR (checked by scripts/checks.py jar-clean).
@@ -23,6 +24,12 @@ sourceSets {
         compileClasspath += sourceSets.main.compileClasspath + sourceSets.main.output
         runtimeClasspath += sourceSets.main.runtimeClasspath + sourceSets.main.output
     }
+    nativeParity {
+        compileClasspath += sourceSets.main.compileClasspath + sourceSets.main.output + sourceSets.gametest.output + sourceSets.review.output
+        // Reuse compiled timers/helpers, excluding every production/test mod descriptor and datapack.
+        runtimeClasspath += (sourceSets.main.runtimeClasspath - sourceSets.main.output) + sourceSets.main.output.classesDirs + sourceSets.gametest.output.classesDirs + sourceSets.review.output.classesDirs
+    }
+    test.java.srcDir 'src/perf/java'
 }
 
 dependencies {
@@ -37,32 +44,37 @@ dependencies {
 }
 
 loom {
-    accessWidenerPath = file('src/main/resources/unbound.accesswidener')
+    if (!nativeParityControl) accessWidenerPath = file('src/main/resources/unbound.accesswidener')
     mods {
-        unbound { sourceSet sourceSets.main }
-        unbound_test { sourceSet sourceSets.gametest }
-        unbound_review { sourceSet sourceSets.review }
+        if (nativeParityControl) { unbound_native_perf { sourceSet sourceSets.nativeParity } }
+        else {
+            unbound { sourceSet sourceSets.main }
+            unbound_test { sourceSet sourceSets.gametest }
+            unbound_review { sourceSet sourceSets.review }
+        }
     }
     runs {
         gametest {
             inherit server
             name 'UNBOUND GameTest'
-            source sourceSets.gametest
+            source nativeParityControl ? sourceSets.nativeParity : sourceSets.gametest
             vmArg '-Dfabric-api.gametest'
             vmArg '-Xmx3g'
             vmArg "-Dunbound.test.phase=${project.findProperty('unboundPhase') ?: 'single'}"
             if (project.hasProperty('unboundHalt')) vmArg "-Dunbound.haltAt=${project.property('unboundHalt')}"
             vmArg "-Dunbound.test.only=${project.findProperty('unboundOnly') ?: ''}"
-            vmArg "-Dfabric-api.gametest.report-file=${layout.buildDirectory.get().asFile}/gametest/junit.xml"
+            vmArg "-Dfabric-api.gametest.report-file=${project.findProperty('unboundPerfReport') ?: "${layout.buildDirectory.get().asFile}/gametest/junit.xml"}"
             project.properties.findAll { key, value -> key.startsWith('unbound.perf.') }.each { key, value -> vmArg "-D${key}=${value}" }
-            runDir 'build/gametest'
+            if (nativeParityControl) vmArg '-Dunbound.perf.nativeControl=true'
+            runDir project.findProperty('unboundPerfRunDir') ?: 'build/gametest'
         }
         reviewClient {
             inherit client
             name 'UNBOUND Phase 5 review'
-            source sourceSets.review
-            vmArg '-Xmx6g'
+            source nativeParityControl ? sourceSets.nativeParity : sourceSets.review
+            vmArg project.hasProperty('unbound.perf.side') ? '-Xmx3g' : '-Xmx6g'
             project.properties.findAll { key, value -> key.startsWith('unbound.perf.') }.each { key, value -> vmArg "-D${key}=${value}" }
+            if (nativeParityControl) vmArg '-Dunbound.perf.nativeControl=true'
             runDir reviewRunDir
         }
     }
@@ -71,6 +83,10 @@ loom {
 processResources {
     inputs.property 'version', project.version
     filesMatching('fabric.mod.json') { expand 'version': project.version }
+}
+tasks.named('processNativeParityResources') {
+    from('src/perf/resources') { include 'data/unbound_vanilla_perf/**' }
+    from('src/review/resources') { include 'unbound_review.mixins.json' }
 }
 
 java {
@@ -102,10 +118,12 @@ tasks.register('slowTest', Test) {
     testLogging { events 'passed', 'failed'; showStandardStreams = true }
 }
 
+apply from: 'scripts/parity_launch.gradle'
+
 // The dedicated server refuses to start without an accepted EULA; the gametest run dir is build output.
 tasks.matching { it.name == 'runGametest' }.configureEach {
     doFirst {
-        def dir = file('build/gametest')
+        def dir = file(project.findProperty('unboundPerfRunDir') ?: 'build/gametest')
         dir.mkdirs()
         new File(dir, 'eula.txt').text = 'eula=true\n'
     }

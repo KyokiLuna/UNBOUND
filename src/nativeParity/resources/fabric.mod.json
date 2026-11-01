@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "id": "unbound_native_perf",
+  "version": "0.0.0",
+  "name": "UNBOUND native-only parity control",
+  "description": "Test-only native Minecraft implementation with identical benchmark probes and no production transforms or initializers.",
+  "environment": "*",
+  "mixins": ["unbound_native_perf.mixins.json", "unbound_review.mixins.json"],
+  "entrypoints": {
+    "fabric-gametest": ["dev.kyoki.unbound.gametest.NativeParityGameTest"],
+    "client": ["dev.kyoki.unbound.review.NativeVanillaParityClient"]
+  },
+  "depends": {"fabric-api": "*"}
+}

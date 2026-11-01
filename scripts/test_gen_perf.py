@@ -6,6 +6,7 @@ import io
 import json
 from pathlib import Path
 import tempfile
+import signal
 import unittest
 from unittest.mock import patch
 
@@ -56,18 +57,159 @@ def parity_result(*, client=False, reload=False, factor=.9):
                                         'framebuffer_width': 1280, 'framebuffer_height': 720,
                                         'required_columns': gen_perf.native_watch_halo_columns(view),
                                         'received_columns': gen_perf.native_watch_halo_columns(view),
-                                        'ready_rendered_frames': 2, 'render_candidate_sections': 1}
+                                        'ready_rendered_frames': 2, 'ready_presented_frames': 2, 'gpu_completed': True, 'render_candidate_sections': 1}
                         pair[side] = measured
                     group['warmup_pairs' if sample < 16 else 'pairs'].append(pair)
                 group['measured_pair_batch_elapsed_ns'] = sum(pair[side]['ns'] for pair in group['pairs'] for side in ('vanilla', 'unbound')) * 2
                 groups.append(group)
-    return {'format': 2, 'suite': 'vanilla-parity-client' if client else 'vanilla-parity',
+    data = {'format': 2, 'suite': 'vanilla-parity-client' if client else 'vanilla-parity',
             'lifetime': 'reload' if reload else 'write', 'complete': True, 'samples': 200, 'warmup_pairs': 16,
             'pid': 123, 'started_epoch_ms': 2000, 'finished_epoch_ms': 5000, 'heap_max_bytes': 3 << 30,
-            'framebuffer_width': 1280, 'framebuffer_height': 720, 'groups': groups}
+            'java_version': '17-test', 'framebuffer_width': 1280, 'framebuffer_height': 720, 'groups': groups}
+    runtimes = {}
+    for side, pid in (('unbound', 123), ('vanilla', 124)):
+        production = side == 'unbound'
+        mods = {'minecraft': '1.20.1', 'fabricloader': '0.15.11', 'java': '17', 'fabric-api': 'fixture'}
+        mods['unbound' if production else 'unbound_native_perf'] = 'fixture'
+        runtimes[side] = {'role': 'client' if client else 'server', 'side': side, 'pid': pid,
+                          'heap_max_bytes': 3 << 30, 'java_version': '17-test', 'processors': 8, 'loaded_mods': mods,
+                          **{field: production for field in ('production_mod_loaded', 'production_mixins', 'production_initializers', 'production_access_widener')}}
+    requests = []
+    for profile, mode, view, simulation, sample in gen_perf.request_plan(client=client, reload=reload, samples=200, warmups=16):
+        for side in gen_perf.SIDES if sample % 2 == 0 else tuple(reversed(gen_perf.SIDES)):
+            requests.append({'key': gen_perf.request_key(profile, mode, view, simulation, sample), 'side': side,
+                             'pid': runtimes[side]['pid'], 'peer_quiescent': True, 'peer_state': 'stopped',
+                             'started_monotonic_ns': len(requests) * 2 + 1, 'finished_monotonic_ns': len(requests) * 2 + 2})
+    data['runtime_control'] = {'mode': 'isolated-two-runtime', 'runtimes': runtimes, 'requests': requests}
+    return data
 
 
 class VanillaParityValidationTest(unittest.TestCase):
+    def test_in_mod_or_contaminated_native_controls_fail_closed(self):
+        for mutate in (lambda d: d.pop('runtime_control'),
+                       lambda d: d['runtime_control']['runtimes']['vanilla'].update(production_mixins=True),
+                       lambda d: d['runtime_control']['runtimes']['vanilla'].update(production_access_widener=True),
+                       lambda d: d['runtime_control']['runtimes']['vanilla']['loaded_mods'].update(unbound='leaked'),
+                       lambda d: d['runtime_control']['runtimes']['vanilla'].update(heap_max_bytes=6 << 30),
+                       lambda d: d['runtime_control']['runtimes']['vanilla'].update(pid=123)):
+            data = parity_result()
+            mutate(data)
+            with self.assertRaises(ValueError):
+                gen_perf.validate_parity(data, client=False, reload=False, started_epoch_ms=1000)
+
+    def test_actual_grant_order_and_peer_quiescence_are_required(self):
+        for mutate in (lambda d: d['runtime_control']['requests'].pop(),
+                       lambda d: d['runtime_control']['requests'][0].update(side='unbound'),
+                       lambda d: d['runtime_control']['requests'][0].update(peer_quiescent=False),
+                       lambda d: d['runtime_control']['requests'][0].update(finished_monotonic_ns=0)):
+            data = parity_result()
+            mutate(data)
+            with self.assertRaises(ValueError):
+                gen_perf.validate_parity(data, client=False, reload=False, started_epoch_ms=1000)
+
+    def test_isolated_raw_sides_merge_only_when_every_request_identity_matches(self):
+        original = parity_result()
+        raws = {}
+        batches = {}
+        for group in original['groups']:
+            key = (group['profile'], group['mode'], group['view_distance'], group['simulation_distance'])
+            batches[key] = {'started': 100, 'finished': 100 + group['measured_pair_batch_elapsed_ns']}
+        for side in gen_perf.SIDES:
+            raw = copy.deepcopy(original)
+            raw['runtime_control'] = original['runtime_control']['runtimes'][side]
+            raw['pid'] = raw['runtime_control']['pid']
+            other = 'unbound' if side == 'vanilla' else 'vanilla'
+            for group in raw['groups']:
+                group.pop(other)
+                for pair in group['warmup_pairs'] + group['pairs']:
+                    pair.pop(other)
+            raws[side] = raw
+        merged = gen_perf.merge_isolated_results(raws, original['runtime_control']['requests'], batches)
+        self.assertTrue(gen_perf.validate_parity(merged, client=False, reload=False, started_epoch_ms=1000)['passed'])
+        self.assertEqual(original['groups'][0]['pairs'][0], merged['groups'][0]['pairs'][0])
+        raws['vanilla']['groups'][0]['pairs'][0]['chunk_x'] += 1
+        with self.assertRaises(ValueError):
+            gen_perf.merge_isolated_results(raws, original['runtime_control']['requests'], batches)
+
+    def test_driver_never_signals_an_unverified_pid(self):
+        runtime = {'pid': 123456, 'nonce': 'fresh', 'side': 'vanilla', 'control': Path('/fixture/control')}
+        with patch.object(Path, 'read_bytes', return_value=b'java\0-Dunbound.perf.nonce=another-run\0'), \
+                patch.object(gen_perf.os, 'kill') as signal_pid:
+            with self.assertRaises(ValueError):
+                gen_perf.pause_runtime(runtime)
+            signal_pid.assert_not_called()
+        self.assertNotIn('owned_pid', runtime)
+
+    def test_direct_java_launch_freezes_all_mutable_loom_pointer_files(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            original = root / 'mutable'; original.mkdir()
+            remap = original / 'remapClasspath.txt'; remap.write_text('native-original')
+            log4j = original / 'log4j.xml'; log4j.write_text('<original/>')
+            config = original / 'launch.cfg'
+            config.write_text(f'commonProperties\n\tfabric.remapClasspathFile={remap}\n\tlog4j.configurationFile={log4j}\n')
+            argfile = original / 'classpath.args'; argfile.write_text('-classpath\n/fixed/native.jar')
+            path = root / 'launch.json'
+            gen_perf.atomic_json(path, {'format': 1, 'executable': '/java17', 'jvm_args': ['@' + str(argfile), '-Dfabric.dli.config=' + str(config), '-Xmx3g'],
+                                       'classpath': ['/fixed/native.jar'], 'main_class': 'net.fabricmc.devlaunchinjector.Main',
+                                       'args': [], 'working_dir': str(root), 'native_control': True})
+            with patch.object(gen_perf, 'ROOT', root):
+                plan = gen_perf.freeze_java_launch(path)
+            for source in (remap, log4j, config, argfile): source.write_text('overwritten by peer preparation')
+            inputs = root / 'launch-inputs'
+            self.assertEqual('native-original', (inputs / 'remapClasspath.txt').read_text())
+            self.assertEqual('<original/>', (inputs / 'log4j.xml').read_text())
+            self.assertIn(str(inputs / 'remapClasspath.txt'), (inputs / 'launch.cfg').read_text())
+            self.assertEqual('-classpath\n/fixed/native.jar', (inputs / 'jvm-0.args').read_text())
+            self.assertEqual('/java17', plan['command'][0])
+            self.assertEqual('net.fabricmc.devlaunchinjector.Main', plan['command'][-1])
+            self.assertNotIn('-classpath', plan['command'], 'Loom argfile already supplies the complete actual classpath')
+
+    def test_native_java_launch_rejects_production_resources_before_boot(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory); path = root / 'launch.json'
+            gen_perf.atomic_json(path, {'format': 1, 'executable': '/java17', 'jvm_args': [],
+                                       'classpath': [str(root / 'build/resources/main')], 'main_class': 'net.fabricmc.devlaunchinjector.Main',
+                                       'args': [], 'working_dir': str(root), 'native_control': True})
+            with patch.object(gen_perf, 'ROOT', root), self.assertRaisesRegex(ValueError, 'resource directory leaked'):
+                gen_perf.freeze_java_launch(path)
+
+    def test_failed_second_boot_resumes_stopped_peer_before_termination(self):
+        class Launcher:
+            count = 0
+            def __init__(self):
+                self.done = False; Launcher.count += 1; self.pid = 1000 + Launcher.count
+            def poll(self): return 0 if self.done else None
+            def terminate(self): self.done = True
+            def wait(self, timeout=None): self.done = True; return 0
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory); archive = root / 'archive'; archive.mkdir()
+            states = [{'pid': 1001, 'runtime_control': {}}, RuntimeError('second boot failed')]
+            order = []
+            def pause(runtime):
+                runtime.update(paused=True, owned_pid=True)
+            def export(command, **kwargs):
+                order.append('prepare')
+                path = Path(next(value.split('=', 1)[1] for value in command if value.startswith('-PunboundPerfLaunchFile=')))
+                path.write_text('{}')
+                return type('Completed', (), {'returncode': 0})()
+            def launch(*args, **kwargs):
+                order.append('launch')
+                self.assertEqual(['java'], args[0], 'measurements launch prepared Java, never Gradle')
+                return Launcher()
+            with patch.object(gen_perf, 'ROOT', root), patch.object(gen_perf.subprocess, 'Popen', side_effect=launch), \
+                    patch.object(gen_perf, 'await_control', side_effect=states), patch.object(gen_perf, 'pause_runtime', side_effect=pause), \
+                    patch.object(gen_perf.subprocess, 'run', side_effect=export), \
+                    patch.object(gen_perf, 'freeze_java_launch', return_value={'command': ['java'], 'working_dir': str(root)}), \
+                    patch.object(gen_perf, 'owns_runtime_pid', side_effect=lambda runtime, pid: runtime.get('pid') == pid), \
+                    patch.object(gen_perf.os, 'killpg'), patch.object(gen_perf.os, 'kill') as signal_pid, contextlib.redirect_stdout(io.StringIO()):
+                with self.assertRaisesRegex(RuntimeError, 'second boot failed'):
+                    gen_perf.run_isolated_lifetime(archive, 'server-write', client=False, reload=False, common=[], samples=1, warmups=0)
+            self.assertEqual((1001, signal.SIGCONT), signal_pid.call_args_list[0].args)
+            self.assertIn((1001, signal.SIGTERM), [call.args for call in signal_pid.call_args_list[1:]])
+            self.assertTrue((archive / 'server-write-failure.json').exists())
+            self.assertEqual(['prepare', 'prepare'], order[:2], 'both launch plans are frozen before either JVM starts')
+
     def test_all_required_native_and_client_groups_are_validated(self):
         for client in (False, True):
             for reload in (False, True):
@@ -117,7 +259,7 @@ class VanillaParityValidationTest(unittest.TestCase):
 
     def test_server_future_or_partial_halo_cannot_stand_in_for_rendered_client(self):
         for field, wrong in (('required_columns', 1), ('received_columns', 1), ('ready_rendered_frames', 0),
-                             ('render_candidate_sections', 0), ('server_ready_ns', 10**12)):
+                             ('ready_presented_frames', 0), ('gpu_completed', False), ('render_candidate_sections', 0), ('server_ready_ns', 10**12)):
             data = parity_result(client=True)
             data['groups'][0]['pairs'][0]['unbound'][field] = wrong
             with self.subTest(field=field), self.assertRaises(ValueError):
@@ -146,32 +288,24 @@ class VanillaParityValidationTest(unittest.TestCase):
                 now[0] += 10
                 return now[0] * 1_000_000
 
-            def minecraft(command, **kwargs):
-                client = 'runReviewClient' in command
-                reload = any(argument.endswith('=client-reload') or argument.endswith('=perf-reload') for argument in command)
+            def minecraft(archive, label, *, client, reload, **kwargs):
                 raw = parity_result(client=client, reload=reload, factor=1.1)
-                raw.update(pid=100 + len(launched), started_epoch_ms=now[0] + 1, finished_epoch_ms=now[0] + 2)
+                offset = len(launched) * 2
+                raw['runtime_control']['runtimes']['unbound']['pid'] += offset
+                raw['runtime_control']['runtimes']['vanilla']['pid'] += offset
+                for event in raw['runtime_control']['requests']:
+                    event['pid'] += offset
+                raw.update(pid=123 + offset, started_epoch_ms=now[0] + 1, finished_epoch_ms=now[0] + 2)
                 now[0] += 3
                 launched.append((client, reload))
-                if client:
-                    relative = Path(next(argument.split('=', 1)[1] for argument in command if argument.startswith('-PunboundReviewDir=')))
-                    self.assertFalse(relative.is_absolute(), 'Loom runDir must be project-relative, as in the native review launch')
-                    target = Path(kwargs['cwd']) / relative
-                    filename = f'gen-vanilla-parity-client-{"reload" if reload else "write"}.json'
-                else:
-                    target = run
-                    filename = f'gen-vanilla-parity-{"reload" if reload else "write"}.json'
-                    name = 'genvanillaparityreload' if reload else 'genvanillaparitywrite'
-                    (run / 'junit.xml').write_text(f'<testsuite><testcase name="generationperformancegametest.{name}"/></testsuite>')
-                target.mkdir(parents=True, exist_ok=True)
-                (target / filename).write_text(json.dumps(raw))
-                return type('Completed', (), {'returncode': 0})()
+                return raw, {'name': label, 'exit_code': 0, 'started_epoch_ms': raw['started_epoch_ms'] - 1,
+                              'finished_epoch_ms': raw['finished_epoch_ms'] + 1}
 
             with patch.object(gen_perf, 'ROOT', root), patch.object(gen_perf, 'RUN', run), \
                     patch.object(gen_perf, 'source_manifest', return_value={}), \
-                    patch.object(gen_perf, 'archive_runtime_inputs', return_value={}), \
+                    patch.object(gen_perf, 'prepare_isolated_classes', return_value={}), \
                     patch.object(gen_perf.subprocess, 'check_output', return_value='fixture-sha'), \
-                    patch.object(gen_perf.subprocess, 'run', side_effect=minecraft), \
+                    patch.object(gen_perf, 'run_isolated_lifetime', side_effect=minecraft), \
                     patch.object(gen_perf.time, 'time_ns', side_effect=clock), contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(1, gen_perf.parity_main(['--vanilla-parity']))
             self.assertEqual([(False, False), (False, True), (True, False), (True, True)], launched)
@@ -181,6 +315,17 @@ class VanillaParityValidationTest(unittest.TestCase):
 
 
 class GenerationPerformanceValidationTest(unittest.TestCase):
+    def test_legacy_help_and_unknown_arguments_never_delete_scratch_or_launch(self):
+        for args, code in ((['--help'], 0), (['--not-a-benchmark-option'], 2)):
+            with self.subTest(args=args), patch.object(gen_perf.shutil, 'rmtree') as remove, \
+                    patch.object(gen_perf.subprocess, 'run') as launch, \
+                    contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                with self.assertRaises(SystemExit) as stopped:
+                    gen_perf.main(args)
+                self.assertEqual(code, stopped.exception.code)
+                remove.assert_not_called()
+                launch.assert_not_called()
+
     def test_valid_raw_samples_determine_the_median(self):
         summary = gen_perf.validate(result(), started_epoch_ms=1000)
         self.assertAlmostEqual(1.05, summary['ratio'], places=7)
@@ -241,7 +386,7 @@ class GenerationPerformanceValidationTest(unittest.TestCase):
             with patch.object(gen_perf, 'ROOT', root), patch.object(gen_perf, 'RUN', run):
                 with patch.object(gen_perf.subprocess, 'run', side_effect=minecraft) as launch, patch.object(gen_perf.time, 'time_ns', return_value=1_000_000_000):
                     with contextlib.redirect_stdout(io.StringIO()):
-                        self.assertEqual(1, gen_perf.main())
+                        self.assertEqual(1, gen_perf.main([]))
                     self.assertEqual(1, launch.call_count)
             evidence = list((root / 'build' / 'gates').glob('genperf-*/gen-performance.json'))
             self.assertEqual(1, len(evidence))
@@ -258,7 +403,7 @@ class GenerationPerformanceValidationTest(unittest.TestCase):
                 with patch.object(gen_perf, 'ROOT', root), patch.object(gen_perf, 'RUN', run):
                     with patch.object(gen_perf.shutil, 'rmtree', side_effect=failure), patch.object(gen_perf.subprocess, 'run') as launch:
                         with contextlib.redirect_stdout(io.StringIO()):
-                            self.assertEqual(1, gen_perf.main())
+                            self.assertEqual(1, gen_perf.main([]))
                         launch.assert_not_called()
                 self.assertEqual('previous benchmark terrain', (world / 'old-chunk').read_text())
 

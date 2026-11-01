@@ -173,6 +173,7 @@ final class RebaseHarness {
 
     /** {@code manual}: the automatic rebase trigger is off while this test holds the lock, so only the test's own rebases happen. */
     static void run(TestContext context, List<Step> steps, boolean manual) {
+        boolean rebaseFixture = !Boolean.getBoolean("unbound.perf.nativeControl");
         boolean[] started = {false};
         List<Step> queue = new ArrayList<>(steps);
         int[] index = {0};
@@ -181,7 +182,7 @@ final class RebaseHarness {
         tick[0] = () -> {
             try {
                 if (!acquire(me)) { context.runAtTick(context.getTick() + 1, () -> tick[0].run()); return; }
-                if (!started[0]) { started[0] = true; RebaseEngine.of(context.getWorld().getServer()).setAutoEnabled(!manual); }
+                if (!started[0]) { started[0] = true; if (rebaseFixture) RebaseEngine.of(context.getWorld().getServer()).setAutoEnabled(!manual); }
                 touch(me);
                 while (index[0] < queue.size()) {
                     // A fresh Runnable each time: the runner keys tasks by identity and drops a re-added one.
@@ -189,16 +190,18 @@ final class RebaseHarness {
                     index[0]++;
                 }
             } catch (RuntimeException e) {
-                RebaseEngine.of(context.getWorld().getServer()).setAutoEnabled(true);
-                cleanup(context.getWorld().getServer());
+                if (rebaseFixture) {
+                    RebaseEngine.of(context.getWorld().getServer()).setAutoEnabled(true);
+                    cleanup(context.getWorld().getServer());
+                }
                 release(me);
                 throw e;
             } catch (Exception e) {
-                RebaseEngine.of(context.getWorld().getServer()).setAutoEnabled(true);
+                if (rebaseFixture) RebaseEngine.of(context.getWorld().getServer()).setAutoEnabled(true);
                 release(me);
                 throw new RuntimeException(e);
             }
-            RebaseEngine.of(context.getWorld().getServer()).setAutoEnabled(true);
+            if (rebaseFixture) RebaseEngine.of(context.getWorld().getServer()).setAutoEnabled(true);
             release(me);
             context.complete();
         };

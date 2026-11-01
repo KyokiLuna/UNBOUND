@@ -37,6 +37,7 @@ public final class FeatureIsolation {
     private final ServerWorld world;
     private final GenerationContext context;
     private final GenerationRawSource source;
+    private final boolean retainNativeCenters;
     private final RecipeCache recipes;
     private final CompletedCache completed;
     private final boolean metadataPrefix;
@@ -48,6 +49,9 @@ public final class FeatureIsolation {
         repository.requireCompatible(context);
         recipes = repository.recipes(); completed = repository.completed();
         source = repository.source(world);
+        var band = generator.generationBand();
+        // Native-height carve admission can remember unspilled inputs; projected sources always spill first.
+        retainNativeCenters = world.getBottomY() == band.getBottomY() && world.getHeight() == band.getHeight();
         metadataPrefix = NativeStructureMetadata.supports(world.getRegistryManager());
     }
 
@@ -666,7 +670,7 @@ public final class FeatureIsolation {
         ProtoChunk raw(int x, int z) {
             return chunks.computeIfAbsent(ChunkPos.toLong(x, z), ignored -> {
                 GenerationChunkSnapshot snapshot = source.snapshot(x, z);
-                if (x == centerX && z == centerZ) centerSource = snapshot;
+                if (retainNativeCenters && x == centerX && z == centerZ) centerSource = snapshot;
                 ProtoChunk chunk = snapshot.featureView();
                 ProtoChunk header = structures.get(ChunkPos.toLong(x, z));
                 if (header != null) chunk.setStructureStarts(header.getStructureStarts());

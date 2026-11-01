@@ -218,19 +218,28 @@ public final class GenerationRawSource {
     private Biomes buildBiomes(int cx, int cz, long key, BiomeHandoff handoff) {
         Biomes cached = biomeData.get(key);
         if (cached != null) return cached;
-        ProtoChunk chunk = starts(cx, cz).instantiate();
-        RawRegion region = region(chunk, ChunkStatus.STRUCTURE_REFERENCES, -1, false);
-        var access = world.getStructureAccessor().forRegion(region);
-        generator.addStructureReferences(region, access, chunk);
-        chunk.setStatus(ChunkStatus.STRUCTURE_REFERENCES);
-        generator.populateBiomes(Runnable::run, generator.noise(context), Blender.getNoBlending(), access, chunk).join();
-        chunk.setStatus(ChunkStatus.BIOMES);
+        GenerationChunkSnapshot knownRaw = raw.get(key);
+        ProtoChunk chunk = biomeInput(knownRaw, () -> {
+            ProtoChunk fresh = starts(cx, cz).instantiate();
+            RawRegion region = region(fresh, ChunkStatus.STRUCTURE_REFERENCES, -1, false);
+            var access = world.getStructureAccessor().forRegion(region);
+            generator.addStructureReferences(region, access, fresh);
+            fresh.setStatus(ChunkStatus.STRUCTURE_REFERENCES);
+            generator.populateBiomes(Runnable::run, generator.noise(context), Blender.getNoBlending(), access, fresh).join();
+            fresh.setStatus(ChunkStatus.BIOMES);
+            return fresh;
+        });
         cached = new Biomes(chunk);
         biomeData.put(key, cached);
         // Only the inline CARVERS owner may retain its just-built native sampler. The published BIOMES
         // view is already independent; cache hits and another worker's stage always instantiate it privately.
-        if (handoff != null) handoff.offer(chunk);
+        if (handoff != null && knownRaw == null) handoff.offer(chunk);
         return cached;
+    }
+
+    /** A retained higher stage can satisfy BIOMES, but a missing value never promotes generation. */
+    static ProtoChunk biomeInput(GenerationChunkSnapshot completedCarvers, Supplier<ProtoChunk> nativeBiomes) {
+        return completedCarvers == null ? nativeBiomes.get() : completedCarvers.biomesView();
     }
 
     private RawRegion region(ProtoChunk center, ChunkStatus status, int placementRadius, boolean withBiomes) {

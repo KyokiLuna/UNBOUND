@@ -110,6 +110,19 @@ public final class GenerationChunkSnapshot {
 
     public ChunkPos pos() { return pos; }
 
+    /**
+     * A lower-stage view of completed native CARVERS data. Native terrain stages do not alter
+     * BIOMES or structure metadata; private neighbors need those values, never completed blocks.
+     */
+    ProtoChunk biomesView() {
+        if (status != ChunkStatus.CARVERS) throw new IllegalArgumentException("Biome reuse requires a CARVERS source");
+        var chunk = new ProtoChunk(pos, UpgradeData.NO_UPGRADE_DATA, height, biomes, null);
+        projectBiomesTo(chunk, 0);
+        copyStructuresInto(chunk);
+        chunk.setStatus(ChunkStatus.BIOMES);
+        return chunk;
+    }
+
     /** Native terrain stages leave BIOMES unchanged; project only their owned immutable palettes. */
     void projectBiomesTo(Chunk target, int dy) {
         if (status != ChunkStatus.CARVERS) throw new IllegalArgumentException("Biome reuse requires a CARVERS source");
@@ -178,14 +191,7 @@ public final class GenerationChunkSnapshot {
         chunk.setInhabitedTime(inhabitedTime);
         heightmaps.forEach((type, data) -> chunk.setHeightmap(type, data.clone()));
         masks.forEach((step, data) -> chunk.setCarvingMask(step, new CarvingMask(data.clone(), height.getBottomY())));
-        starts.forEach((structure, start) -> {
-            if (!start.valid()) { chunk.setStructureStart(structure, StructureStart.DEFAULT); return; }
-            StructurePiecesList children = GenerationStructureClone.pieces(structure, start.pos(), start.children(), structures, captured);
-            chunk.setStructureStart(structure, new StructureStart(structure, start.pos(), start.references(), children));
-        });
-        Map<Structure, it.unimi.dsi.fastutil.longs.LongSet> copiedReferences = new HashMap<>();
-        references.forEach((structure, refs) -> copiedReferences.put(structure, new LongOpenHashSet(refs)));
-        chunk.setStructureReferences(copiedReferences);
+        copyStructuresInto(chunk);
         for (BlockEntityState state : blockEntities) {
             NbtCompound nbt = state.nbt().copy();
             if (state.live()) {
@@ -203,6 +209,17 @@ public final class GenerationChunkSnapshot {
         }
         chunk.setNeedsSaving(needsSaving);
         return chunk;
+    }
+
+    private void copyStructuresInto(ProtoChunk chunk) {
+        starts.forEach((structure, start) -> {
+            if (!start.valid()) { chunk.setStructureStart(structure, StructureStart.DEFAULT); return; }
+            StructurePiecesList children = GenerationStructureClone.pieces(structure, start.pos(), start.children(), structures, captured);
+            chunk.setStructureStart(structure, new StructureStart(structure, start.pos(), start.references(), children));
+        });
+        Map<Structure, it.unimi.dsi.fastutil.longs.LongSet> copiedReferences = new HashMap<>();
+        references.forEach((structure, refs) -> copiedReferences.put(structure, new LongOpenHashSet(refs)));
+        chunk.setStructureReferences(copiedReferences);
     }
 
     /**

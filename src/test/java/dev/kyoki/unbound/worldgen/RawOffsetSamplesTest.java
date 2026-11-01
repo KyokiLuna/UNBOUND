@@ -1,0 +1,150 @@
+package dev.kyoki.unbound.worldgen;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import dev.kyoki.unbound.frame.FrameState;
+import dev.kyoki.unbound.spatial.ExactInteger;
+import dev.kyoki.unbound.spatial.SimulationOrigin;
+import java.lang.ref.WeakReference;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import net.minecraft.registry.RegistryKeys;
+import net.minecraft.world.gen.densityfunction.DensityFunction;
+import net.minecraft.world.gen.densityfunction.DensityFunctionTypes;
+import net.minecraft.world.gen.noise.NoiseParametersKeys;
+import org.junit.jupiter.api.Test;
+
+class RawOffsetSamplesTest {
+    @Test void installedNativeOffsetHooksReuseExactTranslatedSamplesOnlyInsideRawLeafScope() throws Exception {
+        var sampling = new WorldgenSampling(71);
+        var source = noise(sampling);
+        var parameter = sampling.lookup.getWrapperOrThrow(RegistryKeys.NOISE_PARAMETERS).getOrThrow(NoiseParametersKeys.OFFSET);
+        DensityFunction[] offsets = {DensityFunctionTypes.shiftA(parameter), DensityFunctionTypes.shiftB(parameter), DensityFunctionTypes.shift(parameter)};
+        for (int i = 0; i < offsets.length; i++) offsets[i] = offsets[i].apply(new DensityFunction.DensityFunctionVisitor() {
+            @Override public DensityFunction apply(DensityFunction function) { return function; }
+            @Override public DensityFunction.Noise apply(DensityFunction.Noise ignored) { return source; }
+        });
+        var calls = new AtomicInteger();
+        var cache = new RawOffsetSamples.WorkerCache(32 << 10, (noise, x, y, z) -> {
+            calls.incrementAndGet(); return noise.sample(x, y, z);
+        });
+        var worker = worker(); var previous = worker.get(); worker.set(cache);
+        try {
+            var huge = ExactInteger.parse("2^(10^100)");
+            var symbolic = new FrameState(new SimulationOrigin(WorldgenSampling.SPACE, huge.negate(), huge), huge.negate()).movedPages(-3);
+            for (var frame : new FrameState[]{FrameState.zero(WorldgenSampling.SPACE), symbolic}) {
+                var context = sampling.logical.context(frame);
+                for (int[] point : new int[][]{{-2049,-37,-2049},{-2048,0,0},{-1,-1,0},{0,17,0},{17,70,-31},{2048,-37,2048}}) {
+                    for (int kind = 0; kind < offsets.length; kind++) {
+                        final int type = kind; DensityFunction offset = offsets[kind];
+                        double expected = 0;
+                        for (var chart : context.address().samples(point[0], point[2]))
+                            expected += chart.weight() * reference(source, type, chart.noiseX(), point[1], chart.noiseZ());
+                        double actual = context.call(() -> {
+                            double value = RawOffsetSamples.blend(context, point[0], point[1], point[2], (x, y, z) -> {
+                                assertNull(GenerationContext.current());
+                                var pos = new DensityFunction.UnblendedNoisePos(x, y, z);
+                                double first = offset.sample(pos); int afterFirst = calls.get();
+                                assertBits(reference(source, type, x, y, z), first);
+                                assertBits(first, offset.sample(pos));
+                                assertEquals(afterFirst, calls.get(), "installed native redirect must hit the same raw point");
+                                return first;
+                            });
+                            assertSame(context, GenerationContext.current());
+                            return value;
+                        });
+                        assertBits(expected, actual);
+                    }
+                }
+            }
+            assertTrue(calls.get() > 0, "the installed native redirects must actually enter the memo");
+            int outside = calls.get();
+            for (var offset : offsets) { offset.sample(new DensityFunction.UnblendedNoisePos(3, -7, 11)); offset.sample(new DensityFunction.UnblendedNoisePos(3, -7, 11)); }
+            assertEquals(outside + 6, calls.get(), "outside an explicit leaf scope every call retains native evaluation");
+        } finally { worker.set(previous); }
+        assertNull(GenerationContext.current());
+    }
+
+    @Test void collisionsSourceIdentityAndNestedOwnersNeverReturnAnotherExactSample() {
+        var sampling = new WorldgenSampling(71); var changed = new WorldgenSampling(72);
+        var first = noise(sampling); var second = noise(changed);
+        var a = sampling.logical.context(FrameState.zero(WorldgenSampling.SPACE));
+        var b = sampling.logical.context(FrameState.zero(WorldgenSampling.SPACE).movedPages(-1));
+        var calls = new AtomicInteger();
+        var memo = new RawOffsetSamples.WorkerCache(553, (noise, x, y, z) -> { calls.incrementAndGet(); return noise.sample(x,y,z); });
+        for (var context : new GenerationContext[]{a, b, a}) {
+            var previous = memo.enter(context);
+            try {
+                for (var source : new DensityFunction.Noise[]{first, second, first}) {
+                    for (double[] xyz : new double[][]{{-17.25,0,31.5},{-17,0,31.5},{-17,-.25,31.5},{-17,-.25,31.75},{-0.0,0,0},{0,0,0}}) {
+                        int before = calls.get();
+                        double expected = source.sample(xyz[0],xyz[1],xyz[2]);
+                        assertBits(expected, memo.sample(source,xyz[0],xyz[1],xyz[2]));
+                        assertBits(expected, memo.sample(source,xyz[0],xyz[1],xyz[2]));
+                        assertEquals(before + 1, calls.get(), "one slot forces full-key collision fallback, including signed zero");
+                    }
+                }
+            } finally { memo.leave(previous); }
+        }
+        var outer = memo.enter(a);
+        try {
+            assertBits(first.sample(1,2,3), memo.sample(first,1,2,3));
+            var nested = memo.enter(b);
+            try { assertBits(second.sample(1,2,3), memo.sample(second,1,2,3)); throw new IllegalStateException("scope fixture"); }
+            catch (IllegalStateException expected) { assertEquals("scope fixture", expected.getMessage()); }
+            finally { memo.leave(nested); }
+            int before = calls.get();
+            assertBits(first.sample(1,2,3), memo.sample(first,1,2,3));
+            assertBits(first.sample(1,2,3), memo.sample(first,1,2,3));
+            assertEquals(before + 1, calls.get(), "the restored outer owner must revalidate its own cache");
+        } finally { memo.leave(outer); }
+        assertEquals(553, memo.retainedBytes());
+    }
+
+    @Test void memoIsByteBoundedWorkerConfinedAndDoesNotStronglyRetainItsContext() throws Exception {
+        var sampling = new WorldgenSampling(71); var source = noise(sampling);
+        var context = sampling.logical.context(FrameState.zero(WorldgenSampling.SPACE));
+        var memo = new RawOffsetSamples.WorkerCache(32 << 10, DensityFunction.Noise::sample);
+        int retained = memo.retainedBytes(); assertTrue(retained <= 32 << 10);
+        var previous = memo.enter(context);
+        try {
+            for (int i = 0; i < 4096; i++) {
+                double x = i * 17.25 - 32_768, y = i * -.25, z = i * 29.5 + 65_536;
+                assertBits(source.sample(x,y,z), memo.sample(source,x,y,z));
+            }
+            assertEquals(retained, memo.retainedBytes());
+            CompletableFuture.runAsync(() -> {
+                assertThrows(IllegalStateException.class, () -> memo.sample(source,1,2,3));
+                assertThrows(IllegalStateException.class, () -> memo.enter(context));
+            }).get(5, TimeUnit.SECONDS);
+            var field = RawOffsetSamples.WorkerCache.class.getDeclaredField("owner"); field.setAccessible(true);
+            var owner = assertInstanceOf(WeakReference.class, field.get(memo));
+            assertSame(context, owner.get()); owner.clear();
+            assertBits(source.sample(1,2,3), memo.sample(source,1,2,3));
+        } finally { memo.leave(previous); }
+        assertThrows(IllegalArgumentException.class, () -> new RawOffsetSamples.WorkerCache(552, DensityFunction.Noise::sample));
+    }
+
+    private static DensityFunction.Noise noise(WorldgenSampling sampling) {
+        var key = NoiseParametersKeys.OFFSET;
+        return new DensityFunction.Noise(sampling.lookup.getWrapperOrThrow(RegistryKeys.NOISE_PARAMETERS).getOrThrow(key),
+                sampling.vanillaNoise.getOrCreateSampler(key));
+    }
+
+    private static double reference(DensityFunction.Noise noise, int type, int x, int y, int z) {
+        return switch (type) {
+            case 0 -> noise.sample(x * .25, 0.0 * .25, z * .25) * 4.0;
+            case 1 -> noise.sample(z * .25, x * .25, 0.0 * .25) * 4.0;
+            case 2 -> noise.sample(x * .25, y * .25, z * .25) * 4.0;
+            default -> throw new AssertionError(type);
+        };
+    }
+
+    private static void assertBits(double expected, double actual) { assertEquals(Double.doubleToRawLongBits(expected), Double.doubleToRawLongBits(actual)); }
+
+    @SuppressWarnings("unchecked") private static ThreadLocal<RawOffsetSamples.WorkerCache> worker() throws Exception {
+        var field = RawOffsetSamples.class.getDeclaredField("WORKER"); field.setAccessible(true);
+        return (ThreadLocal<RawOffsetSamples.WorkerCache>)field.get(null);
+    }
+}

@@ -6,6 +6,9 @@
   "mixins": [
     "NoiseExecutorMixin",
     "NoiseSamplerMixin",
+    "RawOffsetShiftAMixin",
+    "RawOffsetShiftBMixin",
+    "RawOffsetShiftMixin",
     "DoublePerlinSamplerMixin",
     "ChunkRandomMixin",
     "CheckedSplitterMixin",

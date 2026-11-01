@@ -71,7 +71,7 @@ final class LogicalNoise {
             int x = Math.multiplyExact(pos.blockX(), xzUnit), z = Math.multiplyExact(pos.blockZ(), xzUnit);
             // Each chart still translates the same native world-seed graph. This leaf is the callback;
             // only the existing raw scope and native immutable NoisePos need per-call state.
-            return GenerationContext.raw(() -> context.address().blend(x, logicalY, z, this));
+            return RawOffsetSamples.blend(context, x, logicalY, z, this);
         }
         @Override public double sample(int x, int y, int z) {
             return source.sample(new UnblendedNoisePos(Math.floorDiv(x, xzUnit), y, Math.floorDiv(z, xzUnit)));

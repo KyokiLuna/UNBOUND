@@ -1,13 +1,20 @@
 package dev.kyoki.unbound.gameplay;
 
 import dev.kyoki.unbound.frame.RebaseEngine;
+import net.minecraft.registry.RegistryKey;
 import net.minecraft.item.map.MapState;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.world.World;
 
 /** Native maps retain their fixed logical chart; vanilla samples only the currently addressable local slice. */
 public final class LogicalMaps {
     private LogicalMaps() { }
+
+    /** Only addIcon's native Nether-rotation comparison uses this view; stored dimension keys stay exact. */
+    public static RegistryKey<World> iconDimension(RegistryKey<World> dimension) {
+        return PortalTravel.NETHER.equals(dimension) ? World.NETHER : dimension;
+    }
 
     /** Native MapState.fromNbt runs without a World; the owning ServerWorld supplies it on return. */
     public static void loaded(ServerWorld owner,MapState map){if(map!=null){((LogicalMap)map).unbound$owner(owner.getServer());LogicalMapMarkers.owner(map,owner.getServer());}}

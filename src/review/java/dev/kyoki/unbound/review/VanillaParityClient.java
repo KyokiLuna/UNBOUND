@@ -37,14 +37,19 @@ import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.server.world.ThreadedAnvilChunkStorage;
 import net.minecraft.util.Identifier;
+import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.GameMode;
 import net.minecraft.world.GameRules;
 import net.minecraft.world.World;
+import net.minecraft.world.biome.source.MultiNoiseBiomeSource;
+import net.minecraft.world.biome.source.MultiNoiseBiomeSourceParameterLists;
 import net.minecraft.world.chunk.ChunkStatus;
+import net.minecraft.world.dimension.DimensionTypes;
 import net.minecraft.world.gen.GeneratorOptions;
 import net.minecraft.world.gen.WorldPresets;
 import net.minecraft.world.gen.chunk.NoiseChunkGenerator;
+import net.minecraft.world.gen.chunk.ChunkGeneratorSettings;
 import net.minecraft.world.level.LevelInfo;
 
 /** Opt-in P5.8 mode of the existing disposable review launch; completion is an actual rendered frame. */
@@ -68,6 +73,8 @@ final class VanillaParityClient {
     private Path output;
     private ParityRuntimeControl control;
     private boolean started, finished, originalPause, finalSaveRequested;
+    private boolean staged;
+    private volatile BlockPos stagingPosition;
     private int groupIndex, sample, side;
     private long joinedTick = -1;
 
@@ -145,7 +152,10 @@ final class VanillaParityClient {
                 else client.createIntegratedServerLoader().createAndStart(FOLDER,
                         new LevelInfo("UNBOUND vanilla parity", GameMode.CREATIVE, false, Difficulty.NORMAL, true,
                                 new GameRules(), DataConfiguration.SAFE_MODE),
-                        new GeneratorOptions(0L, true, false), WorldPresets::createDemoOptions);
+                        new GeneratorOptions(0L, true, false), registries -> WorldPresets.createDemoOptions(registries).with(registries,
+                                new NoiseChunkGenerator(MultiNoiseBiomeSource.create(registries.getWrapperOrThrow(
+                                        RegistryKeys.MULTI_NOISE_BIOME_SOURCE_PARAMETER_LIST).getOrThrow(MultiNoiseBiomeSourceParameterLists.OVERWORLD)),
+                                        registries.getWrapperOrThrow(RegistryKeys.CHUNK_GENERATOR_SETTINGS).getOrThrow(ChunkGeneratorSettings.OVERWORLD))));
             }
             if (!admitted || client.player == null || client.world == null) return;
             if (pendingAck != null) return;
@@ -183,11 +193,51 @@ final class VanillaParityClient {
         if (currentServer.getTicks() <= joinedTick + 1
                 || !player.getServerWorld().getPlayers().contains(player)) return;
         if (!nativeControl && (RebaseEngine.of(currentServer).anyBusy() || TeleportService.hasPending(player))) return;
+        if (!staged) {
+            ServerWorld source = currentServer.getOverworld();
+            requireNativeStaging(source);
+            var spawn = source.getSpawnPos();
+            stagingPosition = new BlockPos(spawn.getX(), 160, spawn.getZ());
+            placeInStaging(player, source);
+            staged = true;
+            return;
+        }
+        require(player.getServerWorld() == currentServer.getOverworld(), "Parity admission must start in the matched native staging world");
+        requireNativeStaging(player.getServerWorld());
+        require(player.getBlockPos().equals(stagingPosition), "Parity staging position changed before admission");
         player.changeGameMode(GameMode.CREATIVE); player.setNoGravity(true);
         player.getAbilities().flying = true; player.sendAbilitiesUpdate();
         currentServer.getGameRules().get(GameRules.DO_MOB_SPAWNING).set(false, currentServer);
         currentServer.getGameRules().get(GameRules.RANDOM_TICK_SPEED).set(0, currentServer);
+        var source = new JsonObject();
+        source.addProperty("dimension", World.OVERWORLD.getValue().toString());
+        source.addProperty("seed", currentServer.getOverworld().getSeed());
+        source.addProperty("generator_class", currentServer.getOverworld().getChunkManager().getChunkGenerator().getClass().getName());
+        source.addProperty("settings", ChunkGeneratorSettings.OVERWORLD.getValue().toString());
+        source.addProperty("min_y", currentServer.getOverworld().getBottomY()); source.addProperty("height", currentServer.getOverworld().getHeight());
+        source.addProperty("block_x", stagingPosition.getX()); source.addProperty("block_y", stagingPosition.getY()); source.addProperty("block_z", stagingPosition.getZ());
+        result.add("staging_source", source);
         this.server = currentServer; admitted = true;
+    }
+
+    private static void requireNativeStaging(ServerWorld world) {
+        require(world.getRegistryKey().equals(World.OVERWORLD) && world.getSeed() == 0
+                        && world.getDimensionKey().equals(DimensionTypes.OVERWORLD) && world.getBottomY() == -64 && world.getHeight() == 384,
+                "Parity source must be native Normal Overworld, seed0, height384");
+        require(world.getChunkManager().getChunkGenerator().getClass() == NoiseChunkGenerator.class,
+                "Parity source must use the exact native NoiseChunkGenerator");
+        var generator = (NoiseChunkGenerator)world.getChunkManager().getChunkGenerator();
+        require(generator.matchesSettings(ChunkGeneratorSettings.OVERWORLD)
+                        && generator.getBiomeSource() instanceof MultiNoiseBiomeSource biomes
+                        && biomes.matchesInstance(MultiNoiseBiomeSourceParameterLists.OVERWORLD),
+                "Parity source must retain native Normal settings and biomes");
+    }
+
+    private void placeInStaging(ServerPlayerEntity player, ServerWorld source) {
+        requireNativeStaging(source);
+        player.teleport(source, stagingPosition.getX() + 0.5, stagingPosition.getY(), stagingPosition.getZ() + 0.5, 0, 25);
+        player.setNoGravity(true); player.getAbilities().flying = true; player.sendAbilitiesUpdate();
+        player.setVelocity(0, 0, 0); player.fallDistance = 0;
     }
 
     private void initializeResult() {
@@ -223,6 +273,13 @@ final class VanillaParityClient {
 
     private void startRequest(MinecraftClient client) {
         Group group = groups.get(groupIndex);
+        if (groupIndex == 0 && sample == 0 && side == 0) {
+            // The source world must already be identical before the driver grants a timed request.
+            // Await the ordinary native staging teleport packet rather than measuring it.
+            if (!client.world.getRegistryKey().equals(World.OVERWORLD)
+                    || !client.player.getBlockPos().equals(stagingPosition)) return;
+            require(result.has("staging_source"), "Parity source provenance is missing before first grant");
+        }
         // acquire parks this render thread at initial admission; no GPU work may precede its grant.
         if (control.single()) org.lwjgl.opengl.GL11.glFinish();
         if (!control.acquire(group.profile, group.mode, group.view, group.simulation, sample)) return;
@@ -411,6 +468,10 @@ final class VanillaParityClient {
         CompletableFuture<Void> done = new CompletableFuture<>();
         server.execute(() -> {
             try {
+                // Save the player outside every target window, so the reload JVM cannot warm
+                // a target watch halo during login before its controlled timed request.
+                ServerPlayerEntity player = server.getPlayerManager().getPlayerList().get(0);
+                placeInStaging(player, server.getOverworld());
                 for (String profile : groups.stream().map(group -> group.profile).distinct().toList())
                     for (String which : control.single() ? new String[]{control.side()} : new String[]{"unbound", "vanilla"}) {
                     var key = RegistryKey.of(RegistryKeys.WORLD, new Identifier(which.equals("unbound") ? "unbound" : "unbound_vanilla_perf",
@@ -420,6 +481,8 @@ final class VanillaParityClient {
                     world.save(null, true, false);
                 }
                 server.getPlayerManager().saveAllPlayerData();
+                require(player.getServerWorld() == server.getOverworld() && player.getBlockPos().equals(stagingPosition),
+                        "Parity final player save must retain the matched native staging source");
                 done.complete(null);
             } catch (RuntimeException failure) { done.completeExceptionally(failure); }
         });

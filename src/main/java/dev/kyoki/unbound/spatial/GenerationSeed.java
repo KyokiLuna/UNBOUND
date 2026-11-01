@@ -8,7 +8,7 @@ import java.security.NoSuchAlgorithmException;
 
 /** Length-framed, signed, canonical seed derivation. The digest is a seed, never a narrowed logical coordinate. */
 final class GenerationSeed {
-    private static final ThreadLocal<MessageDigest> WORKER = ThreadLocal.withInitial(GenerationSeed::sha256);
+    private static final ThreadLocal<Worker> WORKER = ThreadLocal.withInitial(Worker::new);
     private GenerationSeed() { }
 
     /** Captures the invariant position-stream header; each worker owns its mutable digest. */
@@ -27,11 +27,11 @@ final class GenerationSeed {
         }
 
         long hash(long sourceSeed, long salt, ExactInteger x, ExactInteger y, ExactInteger z) {
-            MessageDigest hash = WORKER.get();
-            hash.reset(); hash.update(header);
-            updateLong(hash, sourceSeed); updateLong(hash, salt);
-            updateInteger(hash, x); updateInteger(hash, y); updateInteger(hash, z);
-            return ByteBuffer.wrap(hash.digest()).getLong();
+            Worker worker = WORKER.get();
+            worker.hash.reset(); worker.hash.update(header);
+            worker.updateLong(sourceSeed); worker.updateLong(salt);
+            worker.updateInteger(x); worker.updateInteger(y); worker.updateInteger(z);
+            return ByteBuffer.wrap(worker.hash.digest()).getLong();
         }
     }
 
@@ -65,22 +65,40 @@ final class GenerationSeed {
         hash.update(value);
     }
 
-    private static void updateInteger(MessageDigest hash, ExactInteger value) {
-        if (value.isDense()) update(hash, value.denseBytes());
-        else { updateInt(hash, -1); hash.update(value.canonicalDigest()); }
-    }
+    /** The same worker owns digest and scratch; no caller-controlled callback occurs during encoding. */
+    private static final class Worker {
+        private final MessageDigest hash = sha256();
+        private final byte[] field = new byte[Integer.BYTES + Long.BYTES];
 
-    /** Bounded seed bits, encoded exactly like BigInteger.valueOf(value).toByteArray(). */
-    private static void updateLong(MessageDigest hash, long value) {
-        int bytes = Long.BYTES;
-        while (bytes > 1) {
-            int top = (int)(value >> ((bytes - 1) * 8)) & 255;
-            int next = (int)(value >> ((bytes - 2) * 8)) & 255;
-            if (top == 0 && (next & 128) == 0 || top == 255 && (next & 128) != 0) bytes--;
-            else break;
+        private void updateInteger(ExactInteger value) {
+            if (value.isDense()) {
+                byte[] bytes = value.denseBytes();
+                updateInt(bytes.length); hash.update(bytes);
+            } else { updateInt(-1); hash.update(value.canonicalDigest()); }
         }
-        updateInt(hash, bytes);
-        for (int i = bytes - 1; i >= 0; i--) hash.update((byte)(value >> (i * 8)));
+
+        /** Bounded seed bits, encoded exactly like BigInteger.valueOf(value).toByteArray(). */
+        private void updateLong(long value) {
+            int bytes = Long.BYTES;
+            while (bytes > 1) {
+                int top = (int)(value >> ((bytes - 1) * 8)) & 255;
+                int next = (int)(value >> ((bytes - 2) * 8)) & 255;
+                if (top == 0 && (next & 128) == 0 || top == 255 && (next & 128) != 0) bytes--;
+                else break;
+            }
+            putInt(bytes);
+            for (int i = 0; i < bytes; i++) field[Integer.BYTES + i] = (byte)(value >> ((bytes - 1 - i) * 8));
+            hash.update(field, 0, Integer.BYTES + bytes);
+        }
+
+        private void updateInt(int value) {
+            putInt(value); hash.update(field, 0, Integer.BYTES);
+        }
+
+        private void putInt(int value) {
+            field[0] = (byte)(value >>> 24); field[1] = (byte)(value >>> 16);
+            field[2] = (byte)(value >>> 8); field[3] = (byte)value;
+        }
     }
 
     private static void updateInt(MessageDigest hash, int value) {

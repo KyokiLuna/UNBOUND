@@ -50,7 +50,9 @@ Stop after Phase 6 machine checks with a fresh rendered paused client; leave its
   Existing exact biome invocation counters now separate from NOISE addresses. Earlier full native
   regression evidence remains in `complete-source-native-regressions/`; parity timing is still OPEN.
 - Exact native1/2 sampler-chain traversal:20units/all source sets/JAR pass in
-  `phase6/native-chain-focused/`; installed native hook verification next. No timing gain claimed.
+  `phase6/native-chain-focused/`; native8actual PASS in `native-chain-native/`, drift empty.
+- Aquifer selection13units and identical seed-byte batching21units/all source sets/JAR pass in
+  `aquifer-packed-nearest-focused/` and `seed-field-batch-focused/`; broader native checks pending.
 - No unchanged expensive reruns. Diagnose one failure, repair, run focused checks, then benchmark.
   Run the complete Phase 5 gate after relevant changes settle and parity passes, before Phase 6.
 

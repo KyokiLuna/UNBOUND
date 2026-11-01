@@ -3,6 +3,14 @@ package dev.kyoki.unbound.spatial;
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.math.BigInteger;
+import java.io.ByteArrayOutputStream;
+import java.io.DataOutputStream;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Callable;
+import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -104,6 +112,48 @@ class GenerationAtlasTest {
         }
         assertThrows(IllegalArgumentException.class, () -> atlas.positionSeeds(
                 SimulationOrigin.zero(new SpaceId("unbound:other")), ExactInteger.ZERO));
+    }
+
+    @Test void capturedPositionSeedFieldBatchesKeepIndependentCanonicalBytesAcrossWorkers() throws Exception {
+        var positions = new GenerationSeed.Positions(731, SPACE, 2);
+        // Independent Python hashlib/struct goldens, preserving signed minimal BigInteger fields.
+        assertEquals(-1463207997153481164L, positions.hash(Long.MIN_VALUE, Long.MAX_VALUE, ExactInteger.of(123), ExactInteger.of(-37), ExactInteger.of(-5)));
+        assertEquals(-2982787915213805526L, positions.hash(-129, 128, ExactInteger.ZERO, ExactInteger.ZERO, ExactInteger.ZERO));
+        long[] boundaries = {Long.MIN_VALUE, -32769, -32768, -129, -128, -1, 0, 1, 127, 128, 255, 256, 32767, 32768, Long.MAX_VALUE};
+        var huge = ExactInteger.parse("2^(10^100)");
+        ExactInteger[][] coordinates = {
+                {ExactInteger.of(-129), ExactInteger.of(128), ExactInteger.of(BigInteger.TEN.pow(100))},
+                {huge.add(ExactInteger.of(37)), huge.negate(), ExactInteger.ZERO}
+        };
+        var workers = Executors.newFixedThreadPool(4);
+        try {
+            var tasks = new ArrayList<Callable<Void>>();
+            for (int worker = 0; worker < 4; worker++) tasks.add(() -> {
+                for (long sourceSeed : boundaries) for (long salt : boundaries) for (var xyz : coordinates)
+                    assertEquals(canonicalPositionSeedReference(731, sourceSeed, salt, xyz),
+                            positions.hash(sourceSeed, salt, xyz[0], xyz[1], xyz[2]));
+                return null;
+            });
+            for (var result : workers.invokeAll(tasks)) result.get();
+        } finally { workers.shutdownNow(); }
+    }
+
+    /** Independent former-stream oracle: DataOutputStream framing and BigInteger signed fields. */
+    private static long canonicalPositionSeedReference(long worldSeed, long sourceSeed, long salt, ExactInteger[] xyz) throws Exception {
+        var bytes = new ByteArrayOutputStream(); var output = new DataOutputStream(bytes);
+        byte[] domain = "unbound-position-v1".getBytes(StandardCharsets.UTF_8);
+        output.writeInt(domain.length); output.write(domain); output.writeLong(worldSeed); output.writeInt(2);
+        byte[] dimension = SPACE.value().getBytes(StandardCharsets.UTF_8);
+        output.writeInt(dimension.length); output.write(dimension); output.writeInt(5);
+        for (long value : new long[]{sourceSeed, salt}) {
+            byte[] encoded = BigInteger.valueOf(value).toByteArray(); output.writeInt(encoded.length); output.write(encoded);
+        }
+        for (var value : xyz) {
+            if (value.isDense()) { byte[] encoded = value.denseBytes(); output.writeInt(encoded.length); output.write(encoded); }
+            else { output.writeInt(-1); output.write(value.canonicalDigest()); }
+        }
+        output.flush();
+        return ByteBuffer.wrap(MessageDigest.getInstance("SHA-256").digest(bytes.toByteArray())).getLong();
     }
 
     @Test void sparsePositionSeedCachesEvictWithoutRestrictingOffsetsOrChangingTheirSeeds() {

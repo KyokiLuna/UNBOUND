@@ -53,7 +53,8 @@
       "dev.kyoki.unbound.gametest.ScreenHandlerContextGameTest",
       "dev.kyoki.unbound.gametest.RaidOwnershipGameTest",
       "dev.kyoki.unbound.gametest.WorldSpawnGameTest",
-      "dev.kyoki.unbound.gametest.ProjectedBlenderGameTest"
+      "dev.kyoki.unbound.gametest.ProjectedBlenderGameTest",
+      "dev.kyoki.unbound.gametest.LogicalOverworldGameTest"
     ]
   },
   "depends": {

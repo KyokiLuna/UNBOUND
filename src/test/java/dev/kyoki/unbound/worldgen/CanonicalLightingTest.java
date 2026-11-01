@@ -253,12 +253,17 @@ class CanonicalLightingTest {
                     "an obsolete native field remains at the removed source inside LIGHT_ONLY air");
             return provider;
         };
-        java.util.function.Consumer<Boolean> exercise = freshProjection -> {
+        java.util.function.IntConsumer exercise = mode -> {
             var restored = restoreQueuedNeighbors.get();
-            if (freshProjection) snapshot.projectTo(restored, context, target);
+            if (mode == 2) GenerationLightBatch.scoped(restored, () -> {
+                snapshot.projectTo(restored, context, target);
+                GenerationLightRestore.reconcileProjectedBlockLight(restored, donor);
+                GenerationLightBatch.flush(restored);
+            });
+            else if (mode == 1) snapshot.projectTo(restored, context, target);
             else GenerationLightRestore.reconcileEdgesOnLightThread(restored, target);
             drain(restored);
-            assertAll(freshProjection ? "fresh projection beside obsolete neighbor light" : "saved restoration beside obsolete neighbor light",
+            assertAll("restored obsolete neighbor mode=" + mode,
                     () -> assertArrayEquals(expected, blockLightValues(restored, target), "obsolete incoming light must not reseed the complete correct dark target"),
                     () -> assertEquals(15, restored.get(LightType.BLOCK).getLightLevel(emitter), "the real enclosed source remains active"),
                     () -> { for (BlockPos wall : cage) assertEquals(0, restored.get(LightType.BLOCK).getLightLevel(wall), "the closed source wall must lose obsolete light at " + wall); },
@@ -267,7 +272,7 @@ class CanonicalLightingTest {
                     () -> geometry.forEach((key, source) -> assertArrayEquals(unchanged.get(key), blockStates(source), "reconciliation changed geometry in " + source.getPos())));
         };
         assertAll("both native entry paths reconcile the same queued obsolete neighbor fields",
-                () -> exercise.accept(false), () -> exercise.accept(true));
+                () -> exercise.accept(0), () -> exercise.accept(1), () -> exercise.accept(2));
     }
 
     @Test void newlyProjectedBlockEmissionReachesAnAlreadyLitNeighbor() {
@@ -474,7 +479,7 @@ class CanonicalLightingTest {
         assertEquals(14, source.light(LightType.SKY, 0, -17, 8), "lateral skylight from a real adjacent-chunk opening");
         assertEquals(14, source.light(LightType.BLOCK, 0, 16, 7), "light crosses the lower clip from its excluded source");
         assertEquals(14, source.light(LightType.BLOCK, 15, -17, 8), "light crosses the upper clip from its excluded source");
-        for (int sector : new int[]{-1, 1}) for (boolean neighborFirst : new boolean[]{false, true}) {
+        for (int sector : new int[]{-1, 1}) for (boolean neighborFirst : new boolean[]{false, true}) for (boolean batch : new boolean[]{false, true}) {
             var context = sampling.logical.context(new FrameState(FrameState.zero(WorldgenSampling.SPACE).origin(), BigInteger.valueOf(sector)));
             ProtoChunk target = chunk(biomes, 0, 0, -2032, 4064);
             ProtoChunk west = chunk(biomes, -1, 0, -2032, 4064);
@@ -494,9 +499,13 @@ class CanonicalLightingTest {
                 if (!physical.getSectionArray()[i].isEmpty())
                     projected.setSectionStatus(ChunkSectionPos.from(physical.getPos(), physical.sectionIndexToCoord(i)), false);
             drain(projected);
-            if (neighborFirst) projectNeighbor(sourceProvider, projected, west, offset, context.frame());
-            source.projectTo(projected, context, target);
-            if (!neighborFirst) projectNeighbor(sourceProvider, projected, west, offset, context.frame());
+            Runnable imports = () -> {
+                if (neighborFirst) projectNeighbor(sourceProvider, projected, west, offset, context.frame());
+                source.projectTo(projected, context, target);
+                if (!neighborFirst) projectNeighbor(sourceProvider, projected, west, offset, context.frame());
+                if (batch) GenerationLightBatch.flush(projected);
+            };
+            if (batch) GenerationLightBatch.scoped(projected, imports); else imports.run();
             drain(projected);
             var pos = new BlockPos.Mutable();
             for (int pass = 0; pass < 2; pass++) {
@@ -526,6 +535,47 @@ class CanonicalLightingTest {
                     }
                 }
         }
+    }
+
+    @Test void freshBatchScopesRestoreNestingAbortFailuresAndKeepFullImportsImmediate() {
+        var biomes = new SimpleRegistry<Biome>(RegistryKeys.BIOME, Lifecycle.stable());
+        Registry.register(biomes, BiomeKeys.PLAINS, WorldgenSampling.registries().getWrapperOrThrow(RegistryKeys.BIOME).getOrThrow(BiomeKeys.PLAINS).value());
+        var visits = new java.util.concurrent.atomic.AtomicInteger();
+        var target = new ProtoChunk(new ChunkPos(0, 0), UpgradeData.NO_UPGRADE_DATA, HeightLimitView.create(0, 32), biomes, null) {
+            @Override public void forEachBlockMatchingPredicate(java.util.function.Predicate<BlockState> predicate,
+                    java.util.function.BiConsumer<BlockPos, BlockState> consumer) {
+                visits.incrementAndGet(); super.forEachBlockMatchingPredicate(predicate, consumer);
+            }
+        };
+        target.setBlockState(new BlockPos(8, 8, 8), Blocks.GLOWSTONE.getDefaultState(), false);
+        target.setStatus(ChunkStatus.INITIALIZE_LIGHT);
+        var provider = new LightingProvider(new View(target), true, false);
+        provider.setSectionStatus(ChunkSectionPos.from(target.getPos(), 0), false); drain(provider);
+        var setup = new java.util.ArrayList<Integer>();
+        GenerationLightBatch.scoped(provider, () -> {
+            GenerationLightRestore.reconcileProjectedBlockLight(provider, target, () -> setup.add(1));
+            assertEquals(java.util.List.of(1), setup, "source setup executes at its original PRE position");
+            assertEquals(0, visits.get(), "the fresh scan waits for the native update barrier");
+            GenerationLightBatch.scoped(provider, () -> {
+                GenerationLightRestore.reconcileProjectedBlockLight(provider, target, () -> setup.add(2));
+                GenerationLightBatch.flush(provider);
+            });
+            assertEquals(1, visits.get());
+            GenerationLightBatch.flush(provider);
+            assertEquals(2, visits.get(), "the nested invocation restores its caller's independent pending group");
+            assertThrows(IllegalStateException.class, () -> GenerationLightBatch.scoped(provider, () -> {
+                GenerationLightRestore.reconcileProjectedBlockLight(provider, target, () -> { });
+                throw new IllegalStateException("native PRE failure");
+            }));
+            GenerationLightBatch.flush(provider);
+            assertEquals(2, visits.get(), "failed PRE bounds cannot leak into the restored caller");
+            GenerationLightRestore.reconcileProjectedBlockLight(provider, target, () -> { });
+            target.setStatus(ChunkStatus.FULL);
+            GenerationLightRestore.reconcileProjectedBlockLight(provider, target, () -> setup.add(3));
+            assertEquals(4, visits.get(), "a mutable FULL import flushes the fresh group and repairs immediately");
+        });
+        GenerationLightBatch.flush(provider); assertEquals(4, visits.get(), "completed scopes retain no provider or pending work");
+        drain(provider); assertEquals(15, provider.get(LightType.BLOCK).getLightLevel(new BlockPos(8, 8, 8)));
     }
 
     private static void projectNeighbor(LightingProvider source, LightingProvider target, ProtoChunk chunk, int offset, FrameState frame) {

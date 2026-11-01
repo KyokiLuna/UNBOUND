@@ -124,6 +124,7 @@ public final class CanonicalSavedLight {
                 return nativeLight.get().whenComplete((ready, failure) -> release(lighting, owner, lease));
             }
             GenerationLightRestore.enqueuePreUpdate(lighting, chunk.getPos(), chunk.getBottomY(), () -> {
+                dev.kyoki.unbound.worldgen.GenerationLightBatch.flush(lighting);
                 // Native queued arrays become the effective field before deciding whether any repair is redundant.
                 for (LightType type : LightType.values()) if (lighting.get(type) instanceof ChunkLightProvider<?, ?> provider) provider.doLightUpdates();
                 boolean reusable = world != null && lease.usable(RebaseEngine.of(world.getServer()).frameOf(world).state(), chunk.getPos())

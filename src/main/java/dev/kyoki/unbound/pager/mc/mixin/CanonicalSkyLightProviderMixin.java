@@ -22,6 +22,7 @@ public abstract class CanonicalSkyLightProviderMixin extends LightingProvider im
     @Redirect(method = "updateChunkStatus", at = @At(value = "INVOKE", target = "Lnet/minecraft/util/Util;debugRunnable(Ljava/lang/Runnable;Ljava/util/function/Supplier;)Ljava/lang/Runnable;"))
     private Runnable unbound$retireExtraGuard(Runnable nativeTask, Supplier<String> name, ChunkPos position) {
         return Util.debugRunnable(() -> {
+            dev.kyoki.unbound.worldgen.GenerationLightBatch.flush((LightingProvider)(Object)this);
             nativeTask.run();
             CanonicalSkyLight.unloaded((LightingProvider)(Object)this, position);
         }, name);

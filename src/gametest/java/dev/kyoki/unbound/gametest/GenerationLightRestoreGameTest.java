@@ -31,6 +31,8 @@ import net.minecraft.world.chunk.WrapperProtoChunk;
 /** Restoring an already-lit FULL cache must retain emission arriving through an existing neighbor halo. */
 public final class GenerationLightRestoreGameTest implements FabricGameTest {
     private static final int CX = 17, CZ = 23, Y = 27;
+    private static final net.minecraft.server.world.ChunkTicketType<ChunkPos> RESTORE_RESIDENCY =
+            net.minecraft.server.world.ChunkTicketType.create("unbound_light_restore_fixture", java.util.Comparator.comparingLong(ChunkPos::toLong));
 
     @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, tickLimit = 2000000)
     public void genRestoredLightRetainsNeighborEmission(TestContext c) {
@@ -40,11 +42,26 @@ public final class GenerationLightRestoreGameTest implements FabricGameTest {
         NbtCompound[] saved = new NbtCompound[1], immutableInput = new NbtCompound[1];
         @SuppressWarnings("unchecked") CompletableFuture<Chunk>[] restored = new CompletableFuture[1];
         @SuppressWarnings("unchecked") Map<BlockPos, BlockState>[] geometry = new Map[1];
-        run(c, List.of(
+        var pins = new java.util.ArrayList<ChunkPos>();
+        var owners = new LinkedHashMap<Long, net.minecraft.world.chunk.WorldChunk>();
+        Runnable release = () -> {
+            for (var pos : pins) world.getChunkManager().removeTicket(RESTORE_RESIDENCY, pos, 0, pos);
+            pins.clear();
+        };
+        releaseOnCompletion(c, release);
+        var steps = new java.util.ArrayList<Step>(List.of(
                 once(() -> {
                     calm(world.getServer());
+                    // getChunk's UNKNOWN ticket expires after one native tick. This fixture
+                    // intentionally retains the installed block-world across its async restore.
+                    for (int z = CZ - 1; z <= CZ + 1; z++) for (int x = CX - 2; x <= CX + 1; x++) {
+                        var pos = new ChunkPos(x, z); pins.add(pos);
+                        world.getChunkManager().addTicket(RESTORE_RESIDENCY, pos, 0, pos);
+                    }
                     GenerationGameTest.generated(world, CX, CZ);
                     GenerationGameTest.generated(world, CX - 1, CZ);
+                    for (var pos : pins) owners.put(pos.toLong(), world.getChunk(pos.x, pos.z));
+                    assertRestoreOwners(c, world, owners);
                     // Remove other emitters only inside the maximum incoming light radius. Carve
                     // the two-source corridor so this native fixture has a known exact 7→4/1 field.
                     for (BlockPos at : influence(edge).keySet())
@@ -86,21 +103,313 @@ public final class GenerationLightRestoreGameTest implements FabricGameTest {
                             .thenApply(result -> result.left().orElseThrow());
                 }),
                 until(() -> {
+                    assertRestoreOwners(c, world, owners);
                     world.getChunkManager().getLightingProvider().tick();
                     world.getChunkManager().executeQueuedTasks();
                     return restored[0].isDone();
                 }),
                 once(() -> {
                     restored[0].join();
+                    assertRestoreOwners(c, world, owners);
                     GenerationLightBarrier.awaitNeighborhood(world, CX, CZ);
+                    assertRestoreOwners(c, world, owners);
                     for (var entry : geometry[0].entrySet())
                         c.assertTrue(world.getBlockState(entry.getKey()) == entry.getValue(), "light restoration changed block geometry at " + entry.getKey());
                     c.assertTrue(saved[0].equals(immutableInput[0]), "native restoration must not mutate saved input");
                     c.assertTrue(light(world, centerSource) == 7 && light(world, westSource) == 7,
-                            "both actual emitters must remain lit after initialization");
+                            "both actual emitters must remain lit after initialization: center=" + light(world, centerSource)
+                                    + ", west=" + light(world, westSource) + ", edge=" + light(world, edge));
                     c.assertTrue(light(world, edge) == 4,
                             "already-lit FULL restoration lost incoming west emission: expected4 actual=" + light(world, edge));
                 })));
+        steps.add(once(release));
+        var guarded = new java.util.ArrayList<Step>();
+        for (var step : steps) guarded.add(() -> {
+            try { return step.run(); }
+            catch (Exception | Error failure) { release.run(); throw failure; }
+        });
+        run(c, guarded);
+    }
+
+    private static void assertRestoreOwners(TestContext c, ServerWorld world, Map<Long, net.minecraft.world.chunk.WorldChunk> owners) {
+        for (var owner : owners.values()) {
+            var position = owner.getPos();
+            c.assertTrue(world.getChunkManager().getWorldChunk(position.x, position.z) == owner,
+                    "restore fixture lost its installed FULL owner at " + position);
+            c.assertTrue(owner.getLevelType() == net.minecraft.server.world.ChunkLevelType.FULL,
+                    "restore fixture retains FULL33 without block ticking at " + position + ": " + owner.getLevelType());
+        }
+    }
+
+    @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, tickLimit = 2000000)
+    public void genFreshLightBatchRetainsMixedNativeNeighbors(TestContext c) {
+        if (skip(c, "genFreshLightBatchRetainsMixedNativeNeighbors", "single", "verify")) return;
+        var world = GenerationGameTest.world(c, GenerationGameTest.key("testgenlightrestoresky"));
+        final int ax = -47, az = 31;
+        var aPos = new ChunkPos(ax, az); var bPos = new ChunkPos(ax + 1, az);
+        @SuppressWarnings("unchecked") CompletableFuture<Chunk>[] lit = new CompletableFuture[2];
+        @SuppressWarnings("unchecked") CompletableFuture<?>[] loading = new CompletableFuture<?>[1];
+        @SuppressWarnings("unchecked") CompletableFuture<dev.kyoki.unbound.frame.RebaseEngine.Result>[] move = new CompletableFuture[1];
+        var inputs = new LinkedHashMap<Long, Chunk>();
+        net.minecraft.world.chunk.ProtoChunk[] recipients = new net.minecraft.world.chunk.ProtoChunk[2];
+        net.minecraft.world.chunk.light.LightingProvider[] before = new net.minecraft.world.chunk.light.LightingProvider[1];
+        net.minecraft.world.chunk.light.LightingProvider[] expected = new net.minecraft.world.chunk.light.LightingProvider[1];
+        var admitted = new CompletableFuture<Void>(); var setups = new java.util.concurrent.atomic.AtomicInteger();
+        var oldEmitter = new BlockPos(ax * 16 - 1, 52, az * 16 + 8);
+        var newEmitter = new BlockPos(ax * 16 - 16, 52, az * 16 + 8);
+        var oldHole = new BlockPos(ax * 16 - 1, 80, az * 16 + 8);
+        var newHole = new BlockPos(ax * 16 - 1, 80, az * 16 + 10);
+        var probe = oldEmitter.east();
+        var pins = new LinkedHashMap<ChunkPos, Integer>();
+        Runnable release = () -> {
+            pins.forEach((pos, radius) -> world.getChunkManager().removeTicket(RESTORE_RESIDENCY, pos, radius, pos));
+            pins.clear();
+        };
+        releaseOnCompletion(c, release);
+        var steps = new java.util.ArrayList<Step>(List.of(
+                once(() -> {
+                    calm(world.getServer());
+                    move[0] = engine(world).requestUnoccupied(world,
+                            new dev.kyoki.unbound.frame.FrameState(state(world).origin(), java.math.BigInteger.valueOf(488)));
+                }),
+                until(() -> move[0].isDone()),
+                once(() -> {
+                    c.assertTrue(move[0].join().ok(), "select empty fresh-light fixture");
+                    // Preserve each requested native status across asynchronous PRE/POST work.
+                    // addTicket computes FULL level minus radius; the derived negative radius
+                    // retains INITIALIZE_LIGHT without promoting these fresh Proto holders to FULL.
+                    int initRadius = net.minecraft.server.world.ChunkLevels.getLevelFromStatus(ChunkStatus.FULL)
+                            - net.minecraft.server.world.ChunkLevels.getLevelFromStatus(ChunkStatus.INITIALIZE_LIGHT);
+                    for (int z = az - 1; z <= az + 1; z++) for (int x = ax - 1; x <= ax + 2; x++) {
+                        var pos = new ChunkPos(x, z);
+                        int radius = x == ax - 1 && z == az ? 0 : initRadius;
+                        pins.put(pos, radius);
+                        world.getChunkManager().addTicket(RESTORE_RESIDENCY, pos, radius, pos);
+                    }
+                    var futures = new java.util.ArrayList<CompletableFuture<?>>();
+                    futures.add(world.getChunkManager().getChunkFutureSyncOnMainThread(ax - 1, az, ChunkStatus.FULL, true));
+                    for (int z = az - 1; z <= az + 1; z++) for (int x = ax - 1; x <= ax + 2; x++)
+                        futures.add(world.getChunkManager().getChunkFutureSyncOnMainThread(x, z, ChunkStatus.INITIALIZE_LIGHT, true));
+                    loading[0] = CompletableFuture.allOf(futures.toArray(CompletableFuture[]::new));
+                }),
+                until(() -> loading[0].isDone()),
+                once(() -> {
+                    loading[0].join();
+                    for (int z = az - 1; z <= az + 1; z++) for (int x = ax - 1; x <= ax + 2; x++) {
+                        Chunk chunk = world.getChunkManager().getChunk(x, z, ChunkStatus.INITIALIZE_LIGHT, false);
+                        if (chunk instanceof WrapperProtoChunk wrapper) chunk = wrapper.getWrappedChunk();
+                        inputs.put(ChunkPos.toLong(x, z), chunk);
+                        for (var section : chunk.getSectionArray()) c.assertTrue(section.isEmpty(), "fresh fixture must be pristine logical upper void");
+                        for (int dz = 0; dz < 16; dz++) for (int dx = 0; dx < 16; dx++) {
+                            batchSet(world, chunk, new BlockPos(x * 16 + dx, 0, z * 16 + dz), Blocks.STONE.getDefaultState());
+                            batchSet(world, chunk, new BlockPos(x * 16 + dx, 80, z * 16 + dz), Blocks.STONE.getDefaultState());
+                        }
+                    }
+                    assertMixedOwners(c, world, inputs, new ChunkPos(ax - 1, az));
+                    for (int i = 0; i < 2; i++) {
+                        var chunk = inputs.get((i == 0 ? aPos : bPos).toLong());
+                        c.assertTrue(chunk instanceof net.minecraft.world.chunk.ProtoChunk && !(chunk instanceof WrapperProtoChunk)
+                                && chunk.getStatus() == ChunkStatus.INITIALIZE_LIGHT, "native holders must retain actual unfinished Proto recipients");
+                        recipients[i] = (net.minecraft.world.chunk.ProtoChunk)chunk;
+                    }
+                    var donor = inputs.get(new ChunkPos(ax - 1, az).toLong());
+                    batchSet(world, donor, oldEmitter, Blocks.GLOWSTONE.getDefaultState());
+                    batchSet(world, donor, oldHole, Blocks.AIR.getDefaultState());
+                    // These real Proto recipients were edited after INITIALIZE_LIGHT solely
+                    // to build this fixture; establish their new native surface cutoff explicitly.
+                    for (var chunk : inputs.values()) if (chunk instanceof net.minecraft.world.chunk.ProtoChunk) chunk.refreshSurfaceY();
+                    before[0] = batchOracle(world, inputs);
+                    c.assertTrue(before[0].get(LightType.BLOCK).getLightLevel(probe) == 14, "obsolete imported field really reaches the fresh recipient");
+                    var provider = world.getChunkManager().getLightingProvider();
+                    for (var chunk : inputs.values()) {
+                        for (int index = 0; index < chunk.countVerticalSections(); index++) if (!chunk.getSection(index).isEmpty())
+                            provider.setSectionStatus(net.minecraft.util.math.ChunkSectionPos.from(chunk.getPos(), chunk.sectionIndexToCoord(index)), false);
+                        provider.propagateLight(chunk.getPos());
+                    }
+                    GenerationLightBarrier.awaitNeighborhood(world, ax, az);
+                    assertMixedOwners(c, world, inputs, new ChunkPos(ax - 1, az));
+                    // These are actual mutable FULL-neighbor edits and their normal native checks.
+                    batchSet(world, donor, oldEmitter, Blocks.AIR.getDefaultState());
+                    batchSet(world, donor, newEmitter, Blocks.GLOWSTONE.getDefaultState());
+                    batchSet(world, donor, oldHole, Blocks.STONE.getDefaultState());
+                    batchSet(world, donor, newHole, Blocks.AIR.getDefaultState());
+                    expected[0] = batchOracle(world, inputs);
+                    GenerationLightBarrier.awaitNeighborhood(world, ax, az);
+                    assertMixedOwners(c, world, inputs, new ChunkPos(ax - 1, az));
+                    var direct = new BlockPos(newHole.getX(), 1, newHole.getZ());
+                    var incoming = new BlockPos(ax * 16 - 1, 1, az * 16);
+                    c.assertTrue(provider.get(LightType.SKY).getLightLevel(direct) == 15,
+                            "fixture new-hole donor must already be a real direct native source before any import: actual="
+                                    + provider.get(LightType.SKY).getLightLevel(direct) + ", cutoff=" + donor.getChunkSkyLight().get(direct.getX() & 15, direct.getZ() & 15));
+                    c.assertTrue(provider.get(LightType.SKY).getLightLevel(oldHole) == 0,
+                            "fixture closed old-hole stone must be dark before any import: actual=" + provider.get(LightType.SKY).getLightLevel(oldHole));
+                    c.assertTrue(provider.get(LightType.SKY).getLightLevel(incoming) == expected[0].get(LightType.SKY).getLightLevel(incoming),
+                            "fixture incoming donor field must match independent native solve before any import: expected="
+                                    + expected[0].get(LightType.SKY).getLightLevel(incoming) + ", actual=" + provider.get(LightType.SKY).getLightLevel(incoming));
+                    for (var chunk : recipients) for (int y = provider.getBottomY(); y < provider.getTopY(); y++) for (LightType type : LightType.values())
+                        provider.enqueueSectionData(type, net.minecraft.util.math.ChunkSectionPos.from(chunk.getPos(), y),
+                                new net.minecraft.world.chunk.ChunkNibbleArray(new byte[2048]));
+                    GenerationLightBarrier.awaitNeighborhood(world, ax, az);
+                    assertMixedOwners(c, world, inputs, new ChunkPos(ax - 1, az));
+                    Runnable setupA = () -> {
+                        if (setups.incrementAndGet() != 1) throw new AssertionError("A source setup lost native PRE order");
+                    };
+                    Runnable setupB = () -> {
+                        if (setups.incrementAndGet() != 2) throw new AssertionError("B source setup lost native PRE order");
+                    };
+                    Runnable a = dev.kyoki.unbound.worldgen.GenerationLightRestore.projectedTask(provider, recipients[0], setupA);
+                    Runnable b = dev.kyoki.unbound.worldgen.GenerationLightRestore.projectedTask(provider, recipients[1], setupB);
+                    GenerationLightBarrier.beforeUpdates(world, ax, az, () -> {
+                        try {
+                            queueDirect(provider, before[0], recipients[0]); a.run();
+                            if (provider.get(LightType.BLOCK).getLightLevel(probe) != 0)
+                                throw new AssertionError("fresh repair must wait for the actual native PRE/update barrier");
+                            // Same operation as an ordinary checkBlock PRE, between A and B imports.
+                            provider.get(LightType.BLOCK).checkBlock(oldEmitter);
+                            provider.get(LightType.BLOCK).checkBlock(newEmitter);
+                            provider.get(LightType.SKY).checkBlock(oldHole);
+                            provider.get(LightType.SKY).checkBlock(newHole);
+                            queueDirect(provider, before[0], recipients[1]); b.run();
+                            lit[0] = provider.light(recipients[0], true); lit[1] = provider.light(recipients[1], true);
+                            admitted.complete(null);
+                        } catch (Throwable failure) { admitted.completeExceptionally(failure); }
+                    });
+                }),
+                until(() -> {
+                    assertMixedOwners(c, world, inputs, new ChunkPos(ax - 1, az));
+                    world.getChunkManager().getLightingProvider().tick(); world.getChunkManager().executeQueuedTasks();
+                    return admitted.isDone() && (admitted.isCompletedExceptionally() || lit[0].isDone() && lit[1].isDone());
+                }),
+                once(() -> {
+                    admitted.join();
+                    assertMixedOwners(c, world, inputs, new ChunkPos(ax - 1, az));
+                    c.assertTrue(lit[0].join() == recipients[0] && lit[1].join() == recipients[1]
+                            && recipients[0].isLightOn() && recipients[1].isLightOn(), "original native LIGHT futures/POST retain the exact recipients");
+                    GenerationLightBarrier.awaitNeighborhood(world, ax, az);
+                    assertMixedOwners(c, world, inputs, new ChunkPos(ax - 1, az));
+                    var provider = world.getChunkManager().getLightingProvider(); var at = new BlockPos.Mutable();
+                    for (var target : recipients) for (LightType type : LightType.values())
+                        for (int y = target.getBottomY(); y < target.getTopY(); y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
+                            at.set(target.getPos().getStartX() + x, y, target.getPos().getStartZ() + z);
+                            c.assertTrue(provider.get(type).getLightLevel(at) == expected[0].get(type).getLightLevel(at),
+                                    "mixed fresh batch differs from actual native final geometry at " + at + " " + type
+                                            + ": expected=" + expected[0].get(type).getLightLevel(at) + ", actual=" + provider.get(type).getLightLevel(at)
+                                            + ", cutoff=" + target.getChunkSkyLight().get(x, z)
+                                            + ", domain=" + dev.kyoki.unbound.pager.mc.CanonicalSkyDomain.of(provider.get(type)));
+                        }
+                    // A real loaded Wrapper import must retain its immediate repair path.
+                    var full = inputs.get(new ChunkPos(ax - 1, az).toLong());
+                    var wrapper = new WrapperProtoChunk((net.minecraft.world.chunk.WorldChunk)full, false);
+                    var done = new CompletableFuture<Void>();
+                    GenerationLightBarrier.beforeUpdates(world, ax - 1, az, () -> {
+                        try {
+                            var raw = (net.minecraft.world.chunk.light.ChunkLightProvider<?, ?>)provider.get(LightType.BLOCK);
+                            raw.enqueueSectionData(net.minecraft.util.math.ChunkSectionPos.from(newEmitter).asLong(),
+                                    new net.minecraft.world.chunk.ChunkNibbleArray(new byte[2048]));
+                            dev.kyoki.unbound.worldgen.GenerationLightRestore.projectedTask(provider, wrapper, () -> { }).run();
+                            if (raw.getLightLevel(newEmitter) != 0)
+                                throw new AssertionError("a real FULL Wrapper must install its queued import in the immediate callback");
+                            done.complete(null);
+                        } catch (Throwable failure) { done.completeExceptionally(failure); }
+                    });
+                    GenerationLightBarrier.awaitNeighborhood(world, ax, az); done.join();
+                    assertMixedOwners(c, world, inputs, new ChunkPos(ax - 1, az));
+                    c.assertTrue(provider.get(LightType.BLOCK).getLightLevel(newEmitter) == 15, "Wrapper immediate repair retains the actual emitter after native solve");
+                })));
+        steps.add(once(release));
+        var guarded = new java.util.ArrayList<Step>();
+        for (var step : steps) guarded.add(() -> {
+            try { return step.run(); }
+            catch (Exception | Error failure) { release.run(); throw failure; }
+        });
+        run(c, guarded);
+    }
+
+    private static void assertMixedOwners(TestContext c, ServerWorld world, Map<Long, Chunk> owners, ChunkPos donor) {
+        for (var owner : owners.values()) {
+            var pos = owner.getPos();
+            // This two-argument LightSourceView lookup reads the most advanced already
+            // published holder future. It neither requests a new status nor reloads an owner.
+            var actual = world.getChunkManager().getChunk(pos.x, pos.z);
+            if (actual instanceof WrapperProtoChunk wrapper) actual = wrapper.getWrappedChunk();
+            c.assertTrue(actual == owner, "mixed fixture lost its installed native owner at " + pos
+                    + ": expected=" + owner + ", actual=" + actual);
+            if (pos.equals(donor)) {
+                c.assertTrue(owner instanceof net.minecraft.world.chunk.WorldChunk full
+                                && full.getLevelType() == net.minecraft.server.world.ChunkLevelType.FULL,
+                        "mixed donor must retain its original non-ticking FULL33 owner at " + pos);
+            } else {
+                c.assertTrue(owner instanceof net.minecraft.world.chunk.ProtoChunk && !(owner instanceof WrapperProtoChunk)
+                                && owner.getStatus() == ChunkStatus.INITIALIZE_LIGHT,
+                        "mixed halo must retain INITIALIZE_LIGHT without FULL promotion at " + pos + ": " + owner.getStatus());
+            }
+        }
+    }
+
+    private static void releaseOnCompletion(TestContext context, Runnable release) {
+        try {
+            // Unlike addInstantFinalTask (a success clause), a native listener also sees
+            // tick-limit failures. Match RebaseHarness's pinned TestContext owner access.
+            var field = TestContext.class.getDeclaredField("test"); field.setAccessible(true);
+            var state = (net.minecraft.test.GameTestState)field.get(context);
+            state.addListener(new net.minecraft.test.TestListener() {
+                @Override public void onStarted(net.minecraft.test.GameTestState test) { }
+                @Override public void onPassed(net.minecraft.test.GameTestState test) { release.run(); }
+                @Override public void onFailed(net.minecraft.test.GameTestState test) { release.run(); }
+            });
+        } catch (ReflectiveOperationException failure) { throw new IllegalStateException(failure); }
+    }
+
+    private static void batchSet(ServerWorld world, Chunk owner, BlockPos at, BlockState value) {
+        if (owner instanceof net.minecraft.world.chunk.WorldChunk) set(world, at, value);
+        else owner.setBlockState(at, value, false);
+    }
+    private static net.minecraft.world.chunk.light.LightingProvider batchOracle(ServerWorld world, Map<Long, Chunk> sourceChunks) {
+        // The oracle owns every block palette and surface map. Solving it must never
+        // rewrite the real holders' cutoffs while native checks are still queued.
+        var chunks = new LinkedHashMap<Long, Chunk>();
+        var biomes = world.getRegistryManager().get(net.minecraft.registry.RegistryKeys.BIOME);
+        for (var source : sourceChunks.values()) {
+            var copy = new net.minecraft.world.chunk.ProtoChunk(source.getPos(), net.minecraft.world.chunk.UpgradeData.NO_UPGRADE_DATA,
+                    net.minecraft.world.HeightLimitView.create(source.getBottomY(), source.getHeight()), biomes, null);
+            for (int i = 0; i < copy.countVerticalSections(); i++) {
+                var original = source.getSection(i).getBlockStateContainer();
+                var blocks = ((dev.kyoki.unbound.worldgen.GenerationPaletteAccess<BlockState>)original).unbound$independentCopy();
+                copy.getSectionArray()[i] = new net.minecraft.world.chunk.ChunkSection(blocks, copy.getSection(i).getBiomeContainer());
+            }
+            copy.refreshSurfaceY(); chunks.put(copy.getPos().toLong(), copy);
+        }
+        var first = chunks.values().iterator().next();
+        var view = new net.minecraft.world.BlockView() {
+            @Override public int getBottomY() { return first.getBottomY(); }
+            @Override public int getHeight() { return first.getHeight(); }
+            @Override public net.minecraft.block.entity.BlockEntity getBlockEntity(BlockPos pos) { return null; }
+            @Override public BlockState getBlockState(BlockPos pos) {
+                var owner = chunks.get(ChunkPos.toLong(pos.getX() >> 4, pos.getZ() >> 4));
+                return owner == null ? Blocks.BEDROCK.getDefaultState() : owner.getBlockState(pos);
+            }
+            @Override public net.minecraft.fluid.FluidState getFluidState(BlockPos pos) { return getBlockState(pos).getFluidState(); }
+        };
+        var source = new net.minecraft.world.chunk.ChunkProvider() {
+            @Override public net.minecraft.world.chunk.light.LightSourceView getChunk(int x, int z) { return chunks.get(ChunkPos.toLong(x, z)); }
+            @Override public net.minecraft.world.BlockView getWorld() { return view; }
+        };
+        var provider = new net.minecraft.world.chunk.light.LightingProvider(source, true, true);
+        for (var chunk : chunks.values()) for (int i = 0; i < chunk.countVerticalSections(); i++) if (!chunk.getSection(i).isEmpty())
+            provider.setSectionStatus(net.minecraft.util.math.ChunkSectionPos.from(chunk.getPos(), chunk.sectionIndexToCoord(i)), false);
+        while (provider.hasUpdates()) provider.doLightUpdates();
+        for (var chunk : chunks.values()) provider.propagateLight(chunk.getPos());
+        provider.doLightUpdates(); while (provider.hasUpdates()) provider.doLightUpdates();
+        return provider;
+    }
+    private static void queueDirect(net.minecraft.world.chunk.light.LightingProvider to,
+            net.minecraft.world.chunk.light.LightingProvider from, Chunk chunk) {
+        for (int y = to.getBottomY(); y < to.getTopY(); y++) for (LightType type : LightType.values()) {
+            var section = net.minecraft.util.math.ChunkSectionPos.from(chunk.getPos(), y);
+            var data = new net.minecraft.world.chunk.ChunkNibbleArray(
+                    dev.kyoki.unbound.worldgen.GenerationLightSerialization.effectiveSection(from.get(type), type, chunk.getPos(), y));
+            ((net.minecraft.world.chunk.light.ChunkLightProvider<?, ?>)to.get(type)).enqueueSectionData(section.asLong(), data);
+        }
     }
 
     private static BlockState lichen() {

@@ -1,6 +1,9 @@
 package dev.kyoki.unbound.worldgen;
 
 import java.util.function.Supplier;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 import net.minecraft.server.world.ServerLightingProvider;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.ChunkSectionPos;
@@ -52,11 +55,14 @@ public final class GenerationLightRestore {
     }
 
     public static void reconcileProjectedBlockLight(LightingProvider lighting, Chunk target, Runnable sourceSetup) {
+        enqueuePreUpdate(lighting, target.getPos(), target.getBottomY(), projectedTask(lighting, target, sourceSetup));
+    }
+
+    /** Captures the original bounds before the existing native PRE_UPDATE admission. */
+    public static Runnable projectedTask(LightingProvider lighting, Chunk target, Runnable sourceSetup) {
         var bounds = new Bounds(target.getPos(), target.getBottomSectionCoord(), target.getTopSectionCoord());
-        enqueuePreUpdate(lighting, bounds.chunk(), target.getBottomY(), () -> {
-            sourceSetup.run();
-            reconcileEdgesOnLightThread(lighting, bounds, true);
-        });
+        return () -> GenerationLightBatch.projected(lighting, target, bounds, sourceSetup,
+                () -> reconcileEdgesOnLightThread(lighting, bounds, true));
     }
 
     public static void enqueuePreUpdate(LightingProvider lighting, net.minecraft.util.math.ChunkPos chunk, int y, Runnable work) {
@@ -78,13 +84,32 @@ public final class GenerationLightRestore {
     }
 
     private static int reconcileEdgesOnLightThread(LightingProvider lighting, Bounds bounds, boolean restoreSky) {
+        GenerationLightBatch.flush(lighting);
+        return reconcileEdgesOnLightThread(lighting, bounds, restoreSky, null);
+    }
+
+    /** The native PRE batch has already installed every incoming geometry/array command. */
+    static void reconcileProjectedBatch(LightingProvider lighting, List<Bounds> pending) {
+        var scan = new BatchScan();
+        for (Bounds bounds : pending) reconcileEdgesOnLightThread(lighting, bounds, true, scan);
+    }
+
+    private static final class BatchScan {
+        boolean blockInstalled, skyInstalled;
+        final Set<Bounds> columns = new HashSet<>();
+        final Set<Face> faces = new HashSet<>();
+    }
+    private record Face(int x, int section, int z, Direction.Axis axis) { }
+
+    private static int reconcileEdgesOnLightThread(LightingProvider lighting, Bounds bounds, boolean restoreSky, BatchScan scan) {
         var block = lighting.get(LightType.BLOCK);
         var blockEngine = block instanceof ChunkLightProvider<?, ?> provider ? provider : null;
         // Native checks/increases precede queued-array installation. Finish that BLOCK
         // batch first, so checks read the installed imports and no later target import
         // overwrites their repair. This PRE callback is outside the engine update loop.
         // One update leaves queued, unallocated sections parked for their native owner.
-        if (blockEngine != null) blockEngine.doLightUpdates();
+        if (blockEngine != null && (scan == null || !scan.blockInstalled)) blockEngine.doLightUpdates();
+        if (scan != null) scan.blockInstalled = true;
         var sky = restoreSky && lighting.get(LightType.SKY) instanceof ChunkLightProvider<?, ?> provider ? provider : null;
         var chunk = bounds.chunk();
         if (blockEngine != null) {
@@ -106,6 +131,7 @@ public final class GenerationLightRestore {
                 for (int section = bounds.bottom(); !ready && section < bounds.top(); section++)
                     ready = blockEngine.getStatus(ChunkSectionPos.asLong(column.x, section, column.z)) == LightStorage.Status.LIGHT_AND_DATA;
                 if (!ready) continue;
+                if (scan != null && !scan.columns.add(new Bounds(column, bounds.bottom(), bounds.top()))) continue;
                 blockEngine.setColumnEnabled(column, true);
                 for (int section = bounds.bottom(); section < bounds.top(); section++) {
                     var sectionPos = ChunkSectionPos.from(column, section);
@@ -126,7 +152,8 @@ public final class GenerationLightRestore {
         }
         if (sky == null) return 0;
         // Checks must see the completed imports, not queued arrays that could overwrite repair.
-        sky.doLightUpdates();
+        if (scan == null || !scan.skyInstalled) sky.doLightUpdates();
+        if (scan != null) scan.skyInstalled = true;
         var ownGeometry = initializedGeometry(sky, chunk, bounds);
         if (ownGeometry == null) return 0;
         var position = new BlockPos.Mutable();
@@ -141,6 +168,8 @@ public final class GenerationLightRestore {
                 if (!skyNeighbor) continue;
                 var neighborGeometry = initializedGeometry(sky, neighbor, bounds);
                 if (neighborGeometry == null) continue;
+                if (scan != null && !scan.faces.add(new Face(Math.min(chunk.x, neighbor.x), section,
+                        Math.min(chunk.z, neighbor.z), face.getAxis()))) continue;
                 for (int y = 0; y < 16; y++) for (int along = 0; along < 16; along++) {
                     int x = face == Direction.WEST ? 0 : face == Direction.EAST ? 15 : along;
                     int z = face == Direction.NORTH ? 0 : face == Direction.SOUTH ? 15 : along;
@@ -184,5 +213,5 @@ public final class GenerationLightRestore {
         return null;
     }
 
-    private record Bounds(net.minecraft.util.math.ChunkPos chunk, int bottom, int top) { }
+    record Bounds(net.minecraft.util.math.ChunkPos chunk, int bottom, int top) { }
 }

@@ -55,6 +55,9 @@ public final class NativeStructureMetadata {
         // Actual instances matter too. Native factories do not prove an inline custom decorator,
         // provider, predicate or nested PlacedFeature; inspect their finite captured data graph.
         if (!nativeGraph(registries.get(RegistryKeys.STRUCTURE), seen)) return false;
+        // Template jigsaw NBT can name any registered pool, beyond the root/fallback
+        // graph reachable from the Structure object itself.
+        if (!nativeGraph(registries.get(RegistryKeys.TEMPLATE_POOL), seen)) return false;
         for (var biome : registries.get(RegistryKeys.BIOME))
             if (!nativeClass(biome) || !nativeGraph(biome.getGenerationSettings().getFeatures(), seen)) return false;
         return nativeGraph(registries.get(RegistryKeys.PLACED_FEATURE), seen);
@@ -74,6 +77,10 @@ public final class NativeStructureMetadata {
 
     static boolean supportsStructures(Iterable<net.minecraft.world.gen.structure.Structure> structures) {
         return nativeGraph(structures, new IdentityHashMap<>());
+    }
+
+    static boolean supportsPools(Iterable<net.minecraft.structure.pool.StructurePool> pools) {
+        return nativeGraph(pools, new IdentityHashMap<>());
     }
 
     private static boolean nativeGraph(Object value, IdentityHashMap<Object, Boolean> seen) {

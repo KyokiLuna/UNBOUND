@@ -7,11 +7,15 @@ import net.minecraft.nbt.NbtCompound;
 import net.minecraft.registry.DynamicRegistryManager;
 import net.minecraft.registry.RegistryKeys;
 import net.minecraft.structure.MineshaftGenerator;
+import net.minecraft.structure.PoolStructurePiece;
 import net.minecraft.structure.StructureContext;
 import net.minecraft.structure.StructurePiece;
 import net.minecraft.structure.StructurePiecesList;
 import net.minecraft.structure.StructureStart;
+import net.minecraft.structure.pool.EmptyPoolElement;
+import net.minecraft.util.BlockRotation;
 import net.minecraft.util.math.BlockBox;
+import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.ChunkPos;
 import net.minecraft.util.math.Direction;
 import net.minecraft.util.math.random.Random;
@@ -44,6 +48,23 @@ class NativeStructureMetadataOwnersTest {
     @Test void nativeMineshaftWithoutAnUnplacedSpawnerNeedsNoExtraMetadataOwner() {
         var start = start(mineshaft(), corridor(-32, 12, -16, false, false), corridor(32, 12, 16, true, true));
         assertTrue(NativeStructureMetadataOwners.boxes(start, true, CONTEXT).isEmpty());
+    }
+
+    @Test void exactNativeJigsawPiecesNeedNoMetadataOwnerAndUnknownPiecesStillKeepTheirRange() {
+        var jigsaw = structure(StructureKeys.VILLAGE_PLAINS);
+        var piece = new PoolStructurePiece(null, EmptyPoolElement.INSTANCE, new BlockPos(32, 70, -48), 1,
+                BlockRotation.NONE, new BlockBox(32, 70, -48, 47, 85, -33));
+        var start = start(jigsaw, piece);
+        var before = piece.toNbt(CONTEXT).copy();
+        assertTrue(NativeStructureMetadataOwners.boxes(start, true, CONTEXT).isEmpty());
+        assertEquals(before, piece.toNbt(CONTEXT), "selection cannot alter position, bounds, junctions or serialized pool data");
+        assertEquals(List.of(start.getBoundingBox()), NativeStructureMetadataOwners.boxes(start, false, CONTEXT));
+        var subclass = new PoolStructurePiece(null, EmptyPoolElement.INSTANCE, BlockPos.ORIGIN, 1,
+                BlockRotation.NONE, new BlockBox(0, 70, 0, 15, 85, 15)) { };
+        var custom = start(jigsaw, piece, subclass);
+        assertEquals(List.of(custom.getBoundingBox()), NativeStructureMetadataOwners.boxes(custom, true, CONTEXT));
+        var otherPiece = start(jigsaw, piece, corridor(0, 20, 0, false, false));
+        assertEquals(List.of(otherPiece.getBoundingBox()), NativeStructureMetadataOwners.boxes(otherPiece, true, CONTEXT));
     }
 
     @Test void unprovenCallbacksForeignStructuresAndPieceSubclassesKeepTheWholeRange() {

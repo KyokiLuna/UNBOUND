@@ -3,6 +3,8 @@ package dev.kyoki.unbound.worldgen;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.mojang.serialization.Lifecycle;
+import com.mojang.datafixers.util.Either;
+import com.mojang.datafixers.util.Pair;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Proxy;
@@ -20,6 +22,10 @@ import net.minecraft.registry.entry.RegistryEntryList;
 import net.minecraft.structure.StructurePiecesList;
 import net.minecraft.structure.StructureStart;
 import net.minecraft.structure.MineshaftGenerator;
+import net.minecraft.structure.pool.SinglePoolElement;
+import net.minecraft.structure.pool.StructurePool;
+import net.minecraft.structure.pool.StructurePoolElement;
+import net.minecraft.structure.processor.StructureProcessorList;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockBox;
 import net.minecraft.util.math.BlockPos;
@@ -66,6 +72,16 @@ class NativeStructureMetadataTest {
         assertTrue(NativeStructureMetadata.supportsFeatures(placed), "the installed vanilla graph must remain eligible");
         var structures = lookup.getWrapperOrThrow(RegistryKeys.STRUCTURE).streamEntries().map(RegistryEntry::value).toList();
         assertTrue(NativeStructureMetadata.supportsStructures(structures));
+        var pools = lookup.getWrapperOrThrow(RegistryKeys.TEMPLATE_POOL).streamEntries().map(RegistryEntry::value).toList();
+        assertTrue(NativeStructureMetadata.supportsPools(pools), "all vanilla pools, including non-root template references, must remain eligible");
+        var processors = RegistryEntry.of(new StructureProcessorList(List.of()));
+        var customPoolElement = new SinglePoolElement(Either.left(new Identifier("minecraft", "village/plains/houses/plains_small_house_1")),
+                processors, StructurePool.Projection.RIGID) { };
+        var foreignPool = new StructurePool(RegistryEntry.of(pools.get(0)),
+                List.of(Pair.<StructurePoolElement, Integer>of(customPoolElement, 1)));
+        var allPools = new ArrayList<>(pools); allPools.add(foreignPool);
+        assertFalse(NativeStructureMetadata.supportsPools(allPools),
+                "an inline pool callback can use an existing native element type without belonging to a structure's root pool graph");
 
         var tree = (TreeFeatureConfig)placed.stream().flatMap(PlacedFeature::getDecoratedFeatures)
                 .filter(feature -> feature.feature() == Feature.TREE).findFirst().orElseThrow().config();

@@ -3,10 +3,12 @@ package dev.kyoki.unbound.worldgen;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.structure.MineshaftGenerator;
+import net.minecraft.structure.PoolStructurePiece;
 import net.minecraft.structure.StructureContext;
 import net.minecraft.structure.StructureStart;
 import net.minecraft.util.math.BlockBox;
 import net.minecraft.world.gen.structure.MineshaftStructure;
+import net.minecraft.world.gen.structure.JigsawStructure;
 
 /** Native metadata callbacks that can require a decoration owner outside the ordinary feature halo. */
 final class NativeStructureMetadataOwners {
@@ -15,7 +17,17 @@ final class NativeStructureMetadataOwners {
     static List<BlockBox> boxes(StructureStart start, boolean nativeFeatureGraph, StructureContext context) {
         // An unknown feature/decorator/processor may mutate any referenced start. Retain the
         // complete original owner range unless the caller has proved the whole native graph.
-        if (!nativeFeatureGraph || start.getStructure().getClass() != MineshaftStructure.class)
+        if (!nativeFeatureGraph)
+            return List.of(start.getBoundingBox());
+        if (start.getStructure().getClass() == JigsawStructure.class) {
+            for (var piece : start.getChildren()) if (piece.getClass() != PoolStructurePiece.class)
+                return List.of(start.getBoundingBox());
+            // Exact native pool pieces only delegate placement. Their position, bounds,
+            // junctions and serialized pool data never change; JigsawStructure inherits the
+            // empty postPlace. The graph proof includes every template pool and callback.
+            return List.of();
+        }
+        if (start.getStructure().getClass() != MineshaftStructure.class)
             return List.of(start.getBoundingBox());
         var selected = new ArrayList<BlockBox>();
         for (var piece : start.getChildren()) {

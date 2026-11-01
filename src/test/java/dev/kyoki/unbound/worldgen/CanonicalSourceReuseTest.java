@@ -104,6 +104,37 @@ class CanonicalSourceReuseTest {
         assertTrue(completed.populationTerrain().get(ChunkPos.toLong(1, 0)).getBlockState(emitter).isOf(Blocks.GLOWSTONE));
     }
 
+    @Test void nativePopulationGeometryReadsCopyNoSectionsAndFirstWriteKeepsOtherRecipientsPrivate() throws Exception {
+        var fixture = fixture(); var center = new ChunkPos(0, 0);
+        var completed = CanonicalLighting.complete(center, fixture.terrain(), true);
+        var first = completed.populationTerrain(); var second = completed.populationTerrain();
+        var mutable = GenerationFeatureSection.class.getDeclaredField("mutable"); mutable.setAccessible(true);
+        for (var entry : first.entrySet()) {
+            var view = entry.getValue(); var original = fixture.geometry().get(entry.getKey());
+            for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
+                assertEquals(original.sampleHeightmap(net.minecraft.world.Heightmap.Type.WORLD_SURFACE, x, z),
+                        view.sampleHeightmap(net.minecraft.world.Heightmap.Type.WORLD_SURFACE, x, z));
+                for (int y : new int[]{0, 28, 48, 63}) {
+                    var at = new BlockPos(view.getPos().getStartX() + x, y, view.getPos().getStartZ() + z);
+                    assertSame(original.getBlockState(at), view.getBlockState(at));
+                    assertSame(original.getFluidState(at), view.getFluidState(at));
+                    assertEquals(original.getBiomeForNoiseGen(Math.floorDiv(at.getX(), 4), y / 4, Math.floorDiv(at.getZ(), 4)),
+                            view.getBiomeForNoiseGen(Math.floorDiv(at.getX(), 4), y / 4, Math.floorDiv(at.getZ(), 4)));
+                }
+            }
+            for (var section : view.getSectionArray()) {
+                assertInstanceOf(GenerationFeatureSection.class, section);
+                assertNull(mutable.get(section), "actual native population reads must not clone a completed terrain section");
+            }
+        }
+        var emitter = new BlockPos(18, 28, 8); long key = ChunkPos.toLong(1, 0);
+        first.get(key).setBlockState(emitter, Blocks.AIR.getDefaultState(), false);
+        assertNotNull(mutable.get(first.get(key).getSection(first.get(key).getSectionIndex(emitter.getY()))));
+        assertTrue(second.get(key).getBlockState(emitter).isOf(Blocks.GLOWSTONE));
+        assertTrue(completed.populationTerrain().get(key).getBlockState(emitter).isOf(Blocks.GLOWSTONE));
+        assertEquals(15, completed.populationLighting().get(LightType.BLOCK).getLightLevel(emitter));
+    }
+
     @Test void oneByteBudgetCoversBothCompletedStageKindsAndOversizedResultsDoNotEvictHotColumns() {
         var fixture = fixture(); var center = new ChunkPos(0, 0);
         var completed = CanonicalLighting.complete(center, fixture.terrain(), true);

@@ -132,7 +132,7 @@ public final class CanonicalLighting {
             var snapshot = terrain.get(key);
             if (snapshot == null || !snapshot.pos().equals(new ChunkPos(x, z)))
                 throw new IllegalArgumentException("Completed source lighting has another neighborhood");
-            result.put(key, privateMutable ? snapshot.instantiate() : snapshot.lightingView());
+            result.put(key, privateMutable ? snapshot.featureView() : snapshot.lightingView());
         }
         return result;
     }

@@ -24,6 +24,7 @@
     "ChunkRegionRandomMixin",
     "AquiferSeedMixin",
     "BiomeAccessMixin",
+    "ServerBiomeQueryMixin",
     "StrongholdLocateMixin",
     "PositionHashMixin",
     "FoliageThresholdMixin",

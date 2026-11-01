@@ -78,6 +78,17 @@ public final class VerticalTerrainGeneration {
             populateBiomes(profile, window, field, chunk.getSection(section), biomes, sampler, x0, bottom + section * 16, z0, bottom);
     }
 
+    /** A runtime quart-cell lookup uses the same aligned eight-corner field as generated palettes. */
+    static RegistryEntry<Biome> extensionBiome(GenerationContext context, int x, int y, int z, Registry<Biome> biomes) {
+        var generator = context.generator();
+        var profile = generator.verticalProfile();
+        var window = VerticalTerrain.window(profile, context.frame().verticalOrigin(), y, Math.addExact(y, 1));
+        if (!window.terrain(y)) return null;
+        int baseX = Math.floorDiv(x, STEP) * STEP, baseY = Math.floorDiv(y, STEP) * STEP, baseZ = Math.floorDiv(z, STEP) * STEP;
+        var field = new Field(generator.verticalTerrain().map(context.frame().origin(), context.frame().verticalOrigin(), baseX, baseY, baseZ), STEP);
+        return biome(profile, field.material(x - baseX, y - baseY, z - baseZ), biomes);
+    }
+
     private static void populateBiomes(VerticalTerrain.Profile profile, VerticalTerrain.Window window, Field field, ChunkSection target,
             Registry<Biome> biomes, MultiNoiseUtil.MultiNoiseSampler sampler, int x0, int baseY, int z0, int bottom) {
         if (!window.terrain(baseY) && !window.terrain(baseY + 15)) return;

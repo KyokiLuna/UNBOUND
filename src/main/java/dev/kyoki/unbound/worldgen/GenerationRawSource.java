@@ -245,7 +245,10 @@ public final class GenerationRawSource {
             var access = world.getStructureAccessor().forRegion(region);
             generator.addStructureReferences(region, access, fresh);
             fresh.setStatus(ChunkStatus.STRUCTURE_REFERENCES);
-            generator.populateBiomes(Runnable::run, generator.noise(context), Blender.getNoBlending(), access, fresh).join();
+            var noise = generator.noise(context);
+            Supplier<Chunk> populate = () -> generator.populateBiomes(Runnable::run, noise, Blender.getNoBlending(), access, fresh).join();
+            if (handoff == null) GenerationBiomeSampler.immutableBiomes(context, fresh, noise, populate);
+            else populate.get();
             fresh.setStatus(ChunkStatus.BIOMES);
             return fresh;
         });

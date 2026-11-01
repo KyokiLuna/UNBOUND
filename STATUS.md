@@ -63,8 +63,9 @@ Stop after Phase 6 machine checks with a fresh rendered paused client; leave its
   `population-biomes-native/`:9actual PASS/drift empty. Paired timing red; halo extent unchanged.
 - Native staging flight/ground race diagnosed; packet order alone failed. Untimed START_CLIENT_TICK
   motion hold releases before first grant. `staging-motion-compile/`:both client sets compile0; one-pair `visible-focused-ej1mjzev/` complete/drift empty.
-- Next focused existing server run:Normal8/5,16cold warmups/6measured plus saved reload; diagnose
-  steady owner cost/C2 before more kernel edits. This cannot replace the required200-sample gate.
+- `phase5/vanilla-parity-nzbk0r9_/`:Normal8/5,16warm/6measured+real reload complete/drift empty.
+  Generation medians1.8963s/4.4038s favor logical; reload741.0ms/141.3ms FAIL, all generation calls0.
+  Focus saved-load reconstruction/light;200-sample/all-profile/client parity still required.
 - No unchanged expensive reruns. Diagnose one failure, repair, run focused checks, then benchmark.
   Run the complete Phase 5 gate after relevant changes settle and parity passes, before Phase 6.
 

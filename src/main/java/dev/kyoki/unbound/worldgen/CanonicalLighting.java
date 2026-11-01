@@ -160,17 +160,7 @@ public final class CanonicalLighting {
     private static void drain(LightingProvider provider) { while (provider.hasUpdates()) provider.doLightUpdates(); }
 
     private static ChunkNibbleArray section(LightingProvider provider, LightType type, ChunkPos chunk, int section) {
-        var view = provider.get(type);
-        var existing = view.getLightSection(ChunkSectionPos.from(chunk, section));
-        if (existing != null) return existing.copy();
-        // SkyLightStorage has an implicit upper-column rule and a sparse-array fallback. Materialize its actual answer.
-        var result = new ChunkNibbleArray();
-        var pos = new BlockPos.Mutable();
-        for (int y = 0; y < 16; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
-            pos.set(chunk.getStartX() + x, section * 16 + y, chunk.getStartZ() + z);
-            result.set(x, y, z, view.getLightLevel(pos));
-        }
-        return result;
+        return new ChunkNibbleArray(GenerationLightSerialization.effectiveSection(provider.get(type), type, chunk, section));
     }
 
     static final class Completed {

@@ -332,6 +332,11 @@ final class CanonicalWindowStorage implements AutoCloseable {
             var owner = key(frame, pos, window.topSection());
             header.getCompound(CanonicalSkyBoundary.TAG).putByteArray(CanonicalSkyBoundary.OWNER,
                     GameplayAddressPersistence.encode(coordinates, GameplayPosition.blocks(owner.space(), owner.x(), owner.y(), owner.z())));
+            if (header.getCompound(CanonicalSkyBoundary.TAG).contains(CanonicalSkyBoundary.LOWER_BLOCKS, NbtElement.COMPOUND_TYPE)) {
+                var lower = key(frame, pos, window.bottomSection() - 1);
+                header.getCompound(CanonicalSkyBoundary.TAG).putByteArray(CanonicalSkyBoundary.LOWER_OWNER,
+                        GameplayAddressPersistence.encode(coordinates, GameplayPosition.blocks(lower.space(), lower.x(), lower.y(), lower.z())));
+            }
         }
         NbtCompound pageHeader = header.copy(); pageHeader.remove(CanonicalSkyBoundary.TAG); pageHeader.remove(CanonicalSkyLight.TAG);
         var pages = new LinkedHashMap<Integer, NbtCompound>();
@@ -571,24 +576,39 @@ final class CanonicalWindowStorage implements AutoCloseable {
         var boundary = header.getCompound(CanonicalSkyBoundary.TAG);
         if (boundary.getInt("Y") != window.topSection() || !boundary.contains("block_states", NbtElement.COMPOUND_TYPE))
             throw new IOException("Prepared upper geometry does not match the native window");
+        if (boundary.contains(CanonicalSkyBoundary.LOWER_BLOCKS)
+                && (!boundary.contains(CanonicalSkyBoundary.LOWER_Y, NbtElement.INT_TYPE)
+                || boundary.getInt(CanonicalSkyBoundary.LOWER_Y) != window.bottomSection() - 1
+                || !boundary.contains(CanonicalSkyBoundary.LOWER_BLOCKS, NbtElement.COMPOUND_TYPE)))
+            throw new IOException("Prepared lower geometry does not match the native window");
     }
 
-    /** A serialized proof is reused only for the exact upper section selected by this logical frame. */
+    /** Each excluded row is selected by exact identity; a missing lower palette requires preparation. */
     private NbtCompound boundary(FrameState frame, ChunkPos pos, NbtCompound header) throws IOException {
-        var owned = bodyGeometry(frame, pos, window.topSection());
-        if (owned.isPresent()) return CanonicalSkyBoundary.encode(window.topSection(), owned.orElseThrow().getCompound("block_states"));
+        var upper = boundaryBlocks(frame, pos, header, window.topSection(), false);
+        var lower = boundaryBlocks(frame, pos, header, window.bottomSection() - 1, true);
+        if (upper == null || lower == null) return null;
+        return CanonicalSkyBoundary.encode(window.topSection(), upper, window.bottomSection() - 1, lower);
+    }
+
+    private NbtCompound boundaryBlocks(FrameState frame, ChunkPos pos, NbtCompound header, int sectionY, boolean lower) throws IOException {
+        var owned = bodyGeometry(frame, pos, sectionY);
+        if (owned.isPresent()) return owned.orElseThrow().getCompound("block_states").copy();
         if (!header.contains(CanonicalSkyBoundary.TAG, NbtElement.COMPOUND_TYPE)) return null;
         var boundary = header.getCompound(CanonicalSkyBoundary.TAG);
-        if (!boundary.contains(CanonicalSkyBoundary.OWNER, NbtElement.BYTE_ARRAY_TYPE)) throw new IOException("Stored boundary has no exact owner");
+        String ownerField = lower ? CanonicalSkyBoundary.LOWER_OWNER : CanonicalSkyBoundary.OWNER;
+        String blocksField = lower ? CanonicalSkyBoundary.LOWER_BLOCKS : "block_states";
+        if (!boundary.contains(ownerField, NbtElement.BYTE_ARRAY_TYPE)
+                || !boundary.contains(blocksField, NbtElement.COMPOUND_TYPE)) return null;
         GameplayPosition owner;
-        try { owner = GameplayAddressPersistence.decode(coordinates, boundary.getByteArray(CanonicalSkyBoundary.OWNER)); }
+        try { owner = GameplayAddressPersistence.decode(coordinates, boundary.getByteArray(ownerField)); }
         catch (RuntimeException invalid) { throw new IOException("Invalid exact boundary owner", invalid); }
-        var expected = key(frame, pos, window.topSection());
+        var expected = key(frame, pos, sectionY);
         if (!owner.space().equals(expected.space()) || owner.x().fraction().signum() != 0 || owner.y().fraction().signum() != 0 || owner.z().fraction().signum() != 0)
             throw new IOException("Invalid exact boundary identity");
         if (!owner.x().absoluteBlock().equals(expected.x()) || !owner.y().absoluteBlock().equals(expected.y()) || !owner.z().absoluteBlock().equals(expected.z())) return null;
         requireBoundary(header);
-        return CanonicalSkyBoundary.encode(window.topSection(), boundary.getCompound("block_states"));
+        return boundary.getCompound(blocksField).copy();
     }
 
     private final class SummaryGeometry implements BlockView {

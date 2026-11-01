@@ -88,14 +88,17 @@ public final class CanonicalSkyDomain {
 
     /** Native calculateSurfaceY's face predicate and empty-section skip, over only the accepted geometry. */
     public static void refresh(ChunkSkyLight sky, Chunk chunk, Domain domain) {
-        BlockView view = geometry(chunk, domain);
-        int bottom = Math.max(chunk.getBottomSectionCoord(), Math.floorDiv(domain.geometryBottom(), 16));
-        int top = domain.geometryTop() == Integer.MAX_VALUE ? chunk.getTopSectionCoord() - 1
+        BlockView view = CanonicalSkyBoundary.geometry(chunk, domain);
+        int bottom = domain == null ? chunk.getBottomSectionCoord() : Math.max(chunk.getBottomSectionCoord(), Math.floorDiv(domain.geometryBottom(), 16));
+        int top = domain == null || domain.geometryTop() == Integer.MAX_VALUE ? chunk.getTopSectionCoord() - 1
                 : Math.min(chunk.getTopSectionCoord() - 1, Math.floorDiv(domain.geometryTop() - 1, 16));
         var upperPos = new BlockPos.Mutable(); var lowerPos = new BlockPos.Mutable();
         for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
             int cutoff = chunk.getBottomY() - 1;
-            BlockState upper = Blocks.AIR.getDefaultState();
+            // A physical clip inside the native source must retain its actual upper face.
+            // At D26's source edge the masked view deliberately supplies canonical AIR.
+            BlockState upper = top == chunk.getTopSectionCoord() - 1
+                    ? view.getBlockState(upperPos.set(x, chunk.getTopY(), z)) : Blocks.AIR.getDefaultState();
             search: for (int sectionY = top; sectionY >= bottom; sectionY--) {
                 var section = chunk.getSection(chunk.sectionCoordToIndex(sectionY));
                 if (section.isEmpty()) { upper = Blocks.AIR.getDefaultState(); continue; }

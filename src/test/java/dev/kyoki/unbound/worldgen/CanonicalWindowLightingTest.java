@@ -189,6 +189,56 @@ class CanonicalWindowLightingTest {
         assertEquals(0, actual.get(LightType.SKY).getLightLevel(new BlockPos(8, -40, 8)), "default underground extension still has no sky source");
     }
 
+    @Test void importedSkyReconcilesBothUnsavedNeighborClosureAndOpeningThroughNativeQueues() {
+        var biomes = biomes(); var closed = chunks(biomes, -16, 112);
+        for (var chunk : closed.values()) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++)
+            for (int y : new int[]{0, 32}) chunk.setBlockState(new BlockPos(chunk.getPos().getStartX() + x, y, chunk.getPos().getStartZ() + z), Blocks.STONE.getDefaultState(), false);
+        var opened = cropByBlocks(closed, biomes, -16, 112);
+        opened.get(ChunkPos.toLong(-1, 0)).setBlockState(new BlockPos(-1, 32, 8), Blocks.AIR.getDefaultState(), false);
+        var oldClosed = nativeSolve(cropByBlocks(closed, biomes, 0, 64), true);
+        var oldOpened = nativeSolve(cropByBlocks(opened, biomes, 0, 64), true);
+        var at = new BlockPos(0, 16, 8);
+        assertEquals(0, oldClosed.get(LightType.SKY).getLightLevel(at));
+        assertEquals(14, oldOpened.get(LightType.SKY).getLightLevel(at));
+        for (boolean opening : new boolean[]{false, true}) for (boolean fresh : new boolean[]{false, true}) {
+            var actualGeometry = cropByBlocks(opening ? opened : closed, biomes, -16, 112);
+            var actual = domainSolve(actualGeometry, CanonicalSkyDomain.Domain.amplified(0, 64));
+            LightingProvider stale = opening ? oldClosed : oldOpened, expected = opening ? oldOpened : oldClosed;
+            for (int y = -1; y <= 4; y++) {
+                var section = ChunkSectionPos.from(0, y, 0); var data = stale.get(LightType.SKY).getLightSection(section);
+                if (data == null) {
+                    data = new net.minecraft.world.chunk.ChunkNibbleArray(); var position = new BlockPos.Mutable();
+                    for (int dy = 0; dy < 16; dy++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++)
+                        data.set(x, dy, z, stale.get(LightType.SKY).getLightLevel(position.set(x, y * 16 + dy, z)));
+                }
+                actual.enqueueSectionData(LightType.SKY, section, data.copy());
+            }
+            // A fresh target imports its old private chart while its real neighbor is already edited.
+            // These imports intentionally remain queued until the production reconciliation callback.
+            if (fresh) GenerationLightRestore.reconcileProjectedBlockLight(actual, actualGeometry.get(0L));
+            else GenerationLightRestore.reconcileEdgesOnLightThread(actual, actualGeometry.get(0L));
+            publish(actual);
+            assertSourceSky(expected, actual, -16, 80);
+            assertEquals(opening ? 14 : 0, actual.get(LightType.SKY).getLightLevel(at), "native SKY must repair both directions beside an unsaved neighbor");
+        }
+    }
+
+    @Test void extensionOnlyZeroImportsRetainNativeBlockLightFromAnAlreadyLoadedEmitter() {
+        var biomes = biomes(); var geometry = chunks(biomes, 0, 32);
+        geometry.get(ChunkPos.toLong(-1, 0)).setBlockState(new BlockPos(-1, 16, 8), Blocks.SHROOMLIGHT.getDefaultState(), false);
+        var lighting = nativeSolve(geometry, false); var target = geometry.get(0L); var edge = new BlockPos(0, 16, 8);
+        assertEquals(14, lighting.get(LightType.BLOCK).getLightLevel(edge));
+        var sampling = new WorldgenSampling(1234);
+        var frame = FrameState.zero(WorldgenSampling.SPACE).movedPages(-8);
+        var context = sampling.logical.context(frame);
+        assertTrue(CanonicalLighting.extensionOnly(context, target));
+        CanonicalLighting.prepareExtensions(lighting, context, target); publish(lighting);
+        assertEquals(0, lighting.get(LightType.BLOCK).getLightLevel(edge), "the fresh extension import really overwrites the old boundary field");
+        GenerationLightRestore.reconcileProjectedBlockLight(lighting, target); publish(lighting);
+        assertEquals(14, lighting.get(LightType.BLOCK).getLightLevel(edge), "the extension-only caller must run the existing generic native repair");
+        assertEquals(15, lighting.get(LightType.BLOCK).getLightLevel(edge.west()));
+    }
+
     private static LightingProvider domainSolve(Map<Long, ProtoChunk> chunks, CanonicalSkyDomain.Domain domain) {
         var lighting = new LightingProvider(new View(chunks), true, true);
         for (var chunk : chunks.values()) {

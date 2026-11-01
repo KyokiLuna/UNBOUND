@@ -2,6 +2,7 @@ package dev.kyoki.unbound.pager.mc.mixin;
 
 import dev.kyoki.unbound.pager.mc.NativeSkyCutoff;
 import dev.kyoki.unbound.pager.mc.CanonicalSkyDomain;
+import dev.kyoki.unbound.pager.mc.CanonicalSkyBoundary;
 import net.minecraft.world.BlockView;
 import net.minecraft.world.chunk.Chunk;
 import net.minecraft.world.chunk.light.ChunkSkyLight;
@@ -23,7 +24,7 @@ public abstract class NativeSkyCutoffMixin implements NativeSkyCutoff.Tracked {
     @Override public void unbound$skyDomain(CanonicalSkyDomain.Domain domain) { unbound$domain = domain; }
     @Inject(method = "refreshSurfaceY", at = @At("HEAD"), cancellable = true)
     private void unbound$refreshSourceDomain(Chunk chunk, CallbackInfo ci) {
-        if (unbound$domain == null) return;
+        if (unbound$domain == null && CanonicalSkyBoundary.attached(chunk) == null) return;
         CanonicalSkyDomain.refresh((ChunkSkyLight)(Object)this, chunk, unbound$domain); ci.cancel();
     }
     @Inject(method = "refreshSurfaceY", at = @At("RETURN"))
@@ -33,5 +34,5 @@ public abstract class NativeSkyCutoffMixin implements NativeSkyCutoff.Tracked {
         if (unbound$domain != null && !unbound$domain.light(y) || NativeSkyCutoff.excludes((ChunkSkyLight)(Object)this, x, y, z)) cir.setReturnValue(false);
     }
     @ModifyVariable(method = "isSkyLightAccessible(Lnet/minecraft/world/BlockView;III)Z", at = @At("HEAD"), argsOnly = true)
-    private BlockView unbound$sourceGeometry(BlockView view) { return CanonicalSkyDomain.geometry(view, unbound$domain); }
+    private BlockView unbound$sourceGeometry(BlockView view) { return CanonicalSkyBoundary.geometry(view, unbound$domain); }
 }

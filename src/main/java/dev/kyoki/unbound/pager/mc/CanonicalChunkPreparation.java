@@ -68,11 +68,18 @@ public final class CanonicalChunkPreparation {
         var windows = new LinkedHashMap<Long, UnboundStorage.WindowRead>();
         for (int z = center.z - 1; z <= center.z + 1; z++) for (int x = center.x - 1; x <= center.x + 1; x++) {
             var pos = new ChunkPos(x, z);
-            ProtoChunk fresh = generator.unpublishedWindow(target, pos, world);
-            NbtCompound candidate = context.call(() -> ChunkSerializer.serialize(world, fresh));
-            candidate.putString("Status", "minecraft:full"); candidate.putBoolean("isLightOn", false);
-            ensureHalos(candidate, world.getBottomSectionCoord(), world.getTopSectionCoord());
-            var merged = storage.prepareMerge(target, pos, candidate);
+            var merged = storage.inspect(target, pos);
+            // Light or clock invalidation does not invalidate authoritative terrain. In particular,
+            // reloading a saved edit must not generate nine replacement columns and populations
+            // just to discard all their bodies in prepareMerge.
+            if (merged.nbt() == null || !merged.missingSections().isEmpty()
+                    || !"minecraft:full".equals(merged.nbt().getString("Status"))) {
+                ProtoChunk fresh = generator.unpublishedWindow(target, pos, world);
+                NbtCompound candidate = context.call(() -> ChunkSerializer.serialize(world, fresh));
+                candidate.putString("Status", "minecraft:full"); candidate.putBoolean("isLightOn", false);
+                ensureHalos(candidate, world.getBottomSectionCoord(), world.getTopSectionCoord());
+                merged = storage.prepareMerge(target, pos, candidate);
+            }
             windows.put(pos.toLong(), merged);
             var visible = geometry(world, pos, merged.nbt(), decoder);
             geometry.put(pos.toLong(), expandedGeometry(storage, generator, target, visible, height, decoder));
@@ -86,9 +93,11 @@ public final class CanonicalChunkPreparation {
         var light = CanonicalWindowLighting.solve(center, geometry, biomes, sourceBand, vertical, world.getDimension().hasSkyLight(), target, roofCutoffs);
         NbtCompound completed = result.nbt();
         var expandedCenter = geometry.get(center.toLong());
-        var upper = CanonicalSkyBoundary.fromSection(target, center, world.getTopSectionCoord(),
-                expandedCenter.getSection(expandedCenter.sectionCoordToIndex(world.getTopSectionCoord())));
-        completed.put(CanonicalSkyBoundary.TAG, CanonicalSkyBoundary.encode(world.getTopSectionCoord(), upper.blocks()));
+        var boundary = CanonicalSkyBoundary.fromPalettes(target, center, world.getBottomSectionCoord() - 1,
+                expandedCenter.getSection(expandedCenter.sectionCoordToIndex(world.getBottomSectionCoord() - 1)).getBlockStateContainer(),
+                world.getTopSectionCoord(), expandedCenter.getSection(expandedCenter.sectionCoordToIndex(world.getTopSectionCoord())).getBlockStateContainer());
+        completed.put(CanonicalSkyBoundary.TAG, CanonicalSkyBoundary.encode(world.getTopSectionCoord(), boundary.blocks(),
+                world.getBottomSectionCoord() - 1, boundary.lowerBlocks()));
         for (NbtElement value : completed.getList("sections", NbtElement.COMPOUND_TYPE)) {
             var section = (NbtCompound)value;
             var pos = ChunkSectionPos.from(center, section.getByte("Y"));

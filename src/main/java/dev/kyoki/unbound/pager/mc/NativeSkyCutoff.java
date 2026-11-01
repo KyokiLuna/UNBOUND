@@ -16,7 +16,15 @@ public final class NativeSkyCutoff {
     }
     public static void clear(ChunkSkyLight sky) { ((Tracked)sky).unbound$externalSkyFloors(null); }
     public static void replace(Chunk chunk, int[] floors) {
-        clear(chunk.getChunkSkyLight()); chunk.refreshSurfaceY(); install(chunk.getChunkSkyLight(), floors);
+        clear(chunk.getChunkSkyLight()); chunk.refreshSurfaceY();
+        // ChunkSkyLight packs offsets in ceilLog2(height+2) bits. The legacy4064 chart
+        // has fewer than33 spare entries, so a virtual excluded floor must fit that
+        // actual native representation. This checked local bound never changes its owner.
+        int capacity = net.minecraft.util.math.MathHelper.smallestEncompassingPowerOfTwo(Math.addExact(chunk.getHeight(), 2));
+        int maximum = Math.addExact(chunk.getBottomY(), capacity - 2);
+        int[] checked = floors.clone();
+        for (int cell = 0; cell < checked.length; cell++) checked[cell] = Math.min(checked[cell], maximum);
+        install(chunk.getChunkSkyLight(), checked);
     }
     public static void apply(ChunkSkyLight sky) {
         int[] floors = ((Tracked)sky).unbound$externalSkyFloors();

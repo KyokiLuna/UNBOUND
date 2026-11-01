@@ -71,6 +71,7 @@ public abstract class ChunkStatusFeatureBarrierMixin {
         }
         if (CanonicalLighting.extensionOnly(context, chunk)) {
             CanonicalLighting.prepareExtensions(lighting, context, chunk);
+            GenerationLightRestore.reconcileProjectedBlockLight(lighting, chunk);
             return lighting.light(chunk, true);
         }
         if (!CanonicalLighting.needsProjection(context, chunk) && !CanonicalLighting.extensionTerrain(context, chunk)) return lighting.light(chunk, excludeBlocks);

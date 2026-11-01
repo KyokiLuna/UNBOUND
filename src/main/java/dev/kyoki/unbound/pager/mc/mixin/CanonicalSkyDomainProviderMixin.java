@@ -1,6 +1,7 @@
 package dev.kyoki.unbound.pager.mc.mixin;
 
 import dev.kyoki.unbound.pager.mc.CanonicalSkyDomain;
+import dev.kyoki.unbound.pager.mc.CanonicalSkyBoundary;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
 import net.minecraft.util.math.BlockPos;
@@ -72,6 +73,7 @@ public abstract class CanonicalSkyDomainProviderMixin extends ChunkLightProvider
     @Redirect(method = "method_51531", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/world/chunk/light/ChunkSkyLightProvider;getStateForLighting(Lnet/minecraft/util/math/BlockPos;)Lnet/minecraft/block/BlockState;"))
     private BlockState unbound$airSourceHalo(ChunkSkyLightProvider provider, BlockPos position) {
-        return unbound$domain != null && !unbound$domain.geometry(position.getY()) ? Blocks.AIR.getDefaultState() : super.getStateForLighting(position);
+        return unbound$domain != null && !unbound$domain.geometry(position.getY()) ? Blocks.AIR.getDefaultState()
+                : CanonicalSkyBoundary.state(super.getChunk(position.getX() >> 4, position.getZ() >> 4), position);
     }
 }

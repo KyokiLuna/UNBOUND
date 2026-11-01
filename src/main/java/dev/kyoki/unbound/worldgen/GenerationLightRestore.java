@@ -12,6 +12,8 @@ import net.minecraft.world.chunk.WrapperProtoChunk;
 import net.minecraft.world.chunk.light.LightingProvider;
 import net.minecraft.world.chunk.light.ChunkLightProvider;
 import net.minecraft.world.chunk.light.LightStorage;
+import net.minecraft.world.chunk.light.LightSourceView;
+import dev.kyoki.unbound.pager.mc.CanonicalSkyDomain;
 
 /** Revalidate imported light through the native solver and the currently installed geometry. */
 public final class GenerationLightRestore {
@@ -46,9 +48,15 @@ public final class GenerationLightRestore {
 
     /** Fresh imports also revalidate adjoining light against real initialized geometry. */
     public static void reconcileProjectedBlockLight(LightingProvider lighting, Chunk target) {
+        reconcileProjectedBlockLight(lighting, target, () -> { });
+    }
+
+    public static void reconcileProjectedBlockLight(LightingProvider lighting, Chunk target, Runnable sourceSetup) {
         var bounds = new Bounds(target.getPos(), target.getBottomSectionCoord(), target.getTopSectionCoord());
-        enqueuePreUpdate(lighting, bounds.chunk(), target.getBottomY(),
-                () -> reconcileEdgesOnLightThread(lighting, bounds, false));
+        enqueuePreUpdate(lighting, bounds.chunk(), target.getBottomY(), () -> {
+            sourceSetup.run();
+            reconcileEdgesOnLightThread(lighting, bounds, true);
+        });
     }
 
     public static void enqueuePreUpdate(LightingProvider lighting, net.minecraft.util.math.ChunkPos chunk, int y, Runnable work) {
@@ -117,32 +125,63 @@ public final class GenerationLightRestore {
             }
         }
         if (sky == null) return 0;
+        // Checks must see the completed imports, not queued arrays that could overwrite repair.
+        sky.doLightUpdates();
+        var ownGeometry = initializedGeometry(sky, chunk, bounds);
+        if (ownGeometry == null) return 0;
         var position = new BlockPos.Mutable();
         var source = new BlockPos.Mutable();
         int skyEdges = 0;
         for (int section = bounds.bottom(); section < bounds.top(); section++) {
-            boolean skyReady = sky != null && sky.getStatus(ChunkSectionPos.from(chunk, section).asLong()) != LightStorage.Status.EMPTY;
+            if (!CanonicalSkyDomain.allowsSection(sky, ChunkSectionPos.from(chunk, section).asLong())) continue;
+            boolean skyReady = sky.getStatus(ChunkSectionPos.from(chunk, section).asLong()) != LightStorage.Status.EMPTY;
             for (Direction face : FACES) {
-                boolean skyNeighbor = skyReady && sky.getStatus(ChunkSectionPos.asLong(chunk.x + face.getOffsetX(), section, chunk.z + face.getOffsetZ())) != LightStorage.Status.EMPTY;
+                var neighbor = new net.minecraft.util.math.ChunkPos(chunk.x + face.getOffsetX(), chunk.z + face.getOffsetZ());
+                boolean skyNeighbor = skyReady && sky.getStatus(ChunkSectionPos.from(neighbor, section).asLong()) != LightStorage.Status.EMPTY;
                 if (!skyNeighbor) continue;
+                var neighborGeometry = initializedGeometry(sky, neighbor, bounds);
+                if (neighborGeometry == null) continue;
                 for (int y = 0; y < 16; y++) for (int along = 0; along < 16; along++) {
                     int x = face == Direction.WEST ? 0 : face == Direction.EAST ? 15 : along;
                     int z = face == Direction.NORTH ? 0 : face == Direction.SOUTH ? 15 : along;
                     position.set(chunk.getStartX() + x, section * 16 + y, chunk.getStartZ() + z);
                     source.set(position.getX() + face.getOffsetX(), position.getY(), position.getZ() + face.getOffsetZ());
+                    int outgoing = sky.getLightLevel(position);
                     int incoming = sky.getLightLevel(source);
-                    if (incoming <= sky.getLightLevel(position) + 1) continue;
-                    // Native SKY.checkBlock also rebuilds the column's direct-sky sources from its heightmap,
-                    // which cannot see an excluded slab roof. Queue only the native directional increase instead.
-                    // The source flag brings an allocated but hidden stale nibble up to its already-effective level
-                    // (SkyLightStorage's upper-column override may return 15 despite an existing raw value of 14).
-                    long flags = ChunkLightProvider.class_8531.method_51579(incoming, false, face.getOpposite()) | SOURCE_FLAG;
-                    sky.method_51566(source.asLong(), flags);
-                    skyEdges++;
+                    boolean directOwn = directSky(ownGeometry, position, outgoing);
+                    boolean directNeighbor = directSky(neighborGeometry, source, incoming);
+                    // Imported indirect light is not a source. Native decreases must run before
+                    // surviving direct columns refill it through the actual neighboring geometry.
+                    if (outgoing > 0 && !directOwn) { sky.checkBlock(position); skyEdges++; }
+                    if (incoming > 0 && !directNeighbor) { sky.checkBlock(source); skyEdges++; }
+                    if (incoming > outgoing + 1 && directNeighbor) {
+                        // A real direct source may have effective15 above a raw stale array. The
+                        // native source flag publishes that valid source before its directional increase.
+                        long flags = ChunkLightProvider.class_8531.method_51579(incoming, false, face.getOpposite()) | SOURCE_FLAG;
+                        sky.method_51566(source.asLong(), flags); skyEdges++;
+                    }
+                    if (outgoing > incoming + 1 && directOwn) {
+                        long flags = ChunkLightProvider.class_8531.method_51579(outgoing, false, face) | SOURCE_FLAG;
+                        sky.method_51566(position.asLong(), flags); skyEdges++;
+                    }
                 }
             }
         }
         return skyEdges;
+    }
+
+    private static boolean directSky(LightSourceView geometry, BlockPos position, int value) {
+        return value == 15 && position.getY() >= geometry.getChunkSkyLight().get(position.getX() & 15, position.getZ() & 15);
+    }
+
+    private static LightSourceView initializedGeometry(ChunkLightProvider<?, ?> light, net.minecraft.util.math.ChunkPos column, Bounds bounds) {
+        var geometry = light.getChunk(column.x, column.z);
+        if (geometry instanceof WrapperProtoChunk wrapper) geometry = wrapper.getWrappedChunk();
+        if (!(geometry instanceof Chunk owner)) return null;
+        if (owner.getStatus().isAtLeast(ChunkStatus.INITIALIZE_LIGHT)) return geometry;
+        for (int section = bounds.bottom(); section < bounds.top(); section++)
+            if (light.getStatus(ChunkSectionPos.from(column, section).asLong()) == LightStorage.Status.LIGHT_AND_DATA) return geometry;
+        return null;
     }
 
     private record Bounds(net.minecraft.util.math.ChunkPos chunk, int bottom, int top) { }

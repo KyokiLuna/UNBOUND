@@ -5,6 +5,8 @@ import java.math.BigInteger;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.List;
+import java.util.ArrayList;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
 import net.minecraft.block.entity.BlockEntity;
@@ -19,6 +21,7 @@ import net.minecraft.world.chunk.Chunk;
 import net.minecraft.world.chunk.ChunkNibbleArray;
 import net.minecraft.world.chunk.ChunkProvider;
 import net.minecraft.world.chunk.ProtoChunk;
+import net.minecraft.world.chunk.PalettedContainer;
 import net.minecraft.world.chunk.light.LightSourceView;
 import net.minecraft.world.chunk.light.LightingProvider;
 
@@ -91,7 +94,7 @@ public final class CanonicalLighting {
     public static Snapshot solve(ChunkPos center, Map<Long, ProtoChunk> neighbors, boolean hasSkyLight) {
         LightingProvider lighting = solveProvider(center, neighbors, hasSkyLight);
         ProtoChunk middle = neighbors.get(center.toLong());
-        return snapshot(center, middle.getBottomY(), middle.getHeight(), lighting, hasSkyLight, cutoffs(middle));
+        return snapshot(center, middle, lighting, hasSkyLight, cutoffs(middle), true);
     }
 
     /** One completed private solve supplies both LIGHT projection and later creature population. */
@@ -117,7 +120,7 @@ public final class CanonicalLighting {
                 }
             }
         drain(retained);
-        Snapshot projection = snapshot(center, middle.getBottomY(), middle.getHeight(), retained, hasSkyLight, cutoffs(middle));
+        Snapshot projection = snapshot(center, middle, retained, hasSkyLight, cutoffs(middle), false);
         return new Completed(center, Map.copyOf(terrain), retained, projection, hasSkyLight);
     }
 
@@ -140,13 +143,18 @@ public final class CanonicalLighting {
         return cutoffs;
     }
 
-    private static Snapshot snapshot(ChunkPos center, int bottom, int height, LightingProvider lighting, boolean hasSkyLight, int[] cutoffs) {
+    private static Snapshot snapshot(ChunkPos center, Chunk middle, LightingProvider lighting, boolean hasSkyLight, int[] cutoffs, boolean copyGeometry) {
         Map<Integer, ChunkNibbleArray> sky = new HashMap<>(), block = new HashMap<>();
         for (int section = lighting.getBottomY(); section < lighting.getTopY(); section++) {
             sky.put(section, hasSkyLight ? section(lighting, LightType.SKY, center, section) : new ChunkNibbleArray());
             block.put(section, section(lighting, LightType.BLOCK, center, section));
         }
-        return new Snapshot(center, bottom, height, Map.copyOf(sky), Map.copyOf(block), cutoffs);
+        var geometry = new ArrayList<PalettedContainer<BlockState>>();
+        if (hasSkyLight) for (var section : middle.getSectionArray()) {
+            var states = section.getBlockStateContainer();
+            geometry.add(copyGeometry ? ((GenerationPaletteAccess<BlockState>)states).unbound$independentCopy() : states);
+        }
+        return new Snapshot(center, middle.getBottomY(), middle.getHeight(), Map.copyOf(sky), Map.copyOf(block), cutoffs, List.copyOf(geometry), copyGeometry);
     }
 
     private static void drain(LightingProvider provider) { while (provider.hasUpdates()) provider.doLightUpdates(); }
@@ -204,8 +212,12 @@ public final class CanonicalLighting {
         private final int bottom, height;
         private final Map<Integer, ChunkNibbleArray> sky, block;
         private final int[] cutoffs;
-        private Snapshot(ChunkPos center, int bottom, int height, Map<Integer, ChunkNibbleArray> sky, Map<Integer, ChunkNibbleArray> block, int[] cutoffs) {
+        private final List<PalettedContainer<BlockState>> geometry;
+        private final boolean ownsGeometry;
+        private Snapshot(ChunkPos center, int bottom, int height, Map<Integer, ChunkNibbleArray> sky, Map<Integer, ChunkNibbleArray> block, int[] cutoffs,
+                List<PalettedContainer<BlockState>> geometry, boolean ownsGeometry) {
             this.center = center; this.bottom = bottom; this.height = height; this.sky = sky; this.block = block; this.cutoffs = cutoffs.clone();
+            this.geometry = geometry; this.ownsGeometry = ownsGeometry;
         }
 
         public int light(LightType type, int x, int sourceY, int z) {
@@ -242,10 +254,27 @@ public final class CanonicalLighting {
         }
 
         long retainedBytes() {
-            long bytes = 128L + 4L * cutoffs.length + 64L * (sky.size() + block.size());
+            long bytes = 160L + 4L * cutoffs.length + 64L * (sky.size() + block.size()) + 8L * geometry.size();
             for (var data : sky.values()) bytes = StructureMetadata.retainedSum(bytes, nibbleBytes(data));
             for (var data : block.values()) bytes = StructureMetadata.retainedSum(bytes, nibbleBytes(data));
+            // Production borrows its immutable completed center, already counted among the nine terrain inputs.
+            if (ownsGeometry) for (var states : geometry) bytes = StructureMetadata.retainedSum(bytes, 256L + 4L * states.getPacketSize());
             return bytes;
+        }
+
+        private PalettedContainer<BlockState> geometry(int sourceSection) {
+            int index = sourceSection - Math.floorDiv(bottom, 16);
+            return index >= 0 && index < geometry.size() ? geometry.get(index)
+                    : new PalettedContainer<BlockState>(net.minecraft.block.Block.STATE_IDS, Blocks.AIR.getDefaultState(), PalettedContainer.PaletteProvider.BLOCK_STATE);
+        }
+
+        private void bindBoundaryGeometry(GenerationContext context, Chunk target) {
+            var existing = dev.kyoki.unbound.pager.mc.CanonicalSkyBoundary.attached(target);
+            if (existing != null && existing.matchesWindow(context.frame(), target.getPos(), target.getBottomSectionCoord(), target.getTopSectionCoord())) return;
+            int shift = context.yOffset() / 16;
+            dev.kyoki.unbound.pager.mc.CanonicalSkyBoundary.attach(target, dev.kyoki.unbound.pager.mc.CanonicalSkyBoundary.fromPalettes(
+                    context.frame(), target.getPos(), target.getBottomSectionCoord() - 1, geometry(target.getBottomSectionCoord() - 1 + shift),
+                    target.getTopSectionCoord(), geometry(target.getTopSectionCoord() + shift)));
         }
 
         /** Called after native INITIALIZE_LIGHT; native LIGHT must then retain these results by excluding propagation. */
@@ -271,9 +300,12 @@ public final class CanonicalLighting {
                 if (hasSkyLight) lighting.enqueueSectionData(LightType.SKY, pos, sky.get(source).copy());
                 lighting.enqueueSectionData(LightType.BLOCK, pos, block.get(source).copy());
             }
-            // Install BLOCK imports, anchor initialized sources and reconcile outward edges.
-            // SKY must retain its full-source projection rather than a clipped heightmap rebuild.
-            GenerationLightRestore.reconcileProjectedBlockLight(lighting, target);
+            // Bind the completed source cutoff before native SKY checks; a clipped physical
+            // heightmap alone cannot represent a roof above this native window.
+            int[] floors = externalFloors(context, target);
+            if (hasSkyLight) bindBoundaryGeometry(context, target);
+            GenerationLightRestore.reconcileProjectedBlockLight(lighting, target,
+                    () -> { if (hasSkyLight) dev.kyoki.unbound.pager.mc.NativeSkyCutoff.replace(target, floors); });
         }
     }
 

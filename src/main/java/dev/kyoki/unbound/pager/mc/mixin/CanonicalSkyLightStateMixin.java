@@ -8,6 +8,9 @@ import org.spongepowered.asm.mixin.Unique;
 @Mixin(Chunk.class)
 public abstract class CanonicalSkyLightStateMixin implements CanonicalSkyLight.Tracked {
     @Unique private volatile CanonicalSkyLight.Proof unbound$skyLight;
+    @Unique private volatile Object unbound$geometryToken = new Object();
     @Override public CanonicalSkyLight.Proof unbound$skyLight() { return unbound$skyLight; }
     @Override public void unbound$skyLight(CanonicalSkyLight.Proof proof) { unbound$skyLight = proof; }
+    @Override public Object unbound$geometryToken() { return unbound$geometryToken; }
+    @Override public void unbound$geometryToken(Object token) { unbound$geometryToken = token; }
 }

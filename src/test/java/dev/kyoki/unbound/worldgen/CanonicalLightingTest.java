@@ -26,6 +26,8 @@ import net.minecraft.world.chunk.ChunkProvider;
 import net.minecraft.world.chunk.ChunkNibbleArray;
 import net.minecraft.world.chunk.ChunkStatus;
 import net.minecraft.world.chunk.ProtoChunk;
+import net.minecraft.world.chunk.Chunk;
+import net.minecraft.world.chunk.PalettedContainer;
 import net.minecraft.world.chunk.UpgradeData;
 import net.minecraft.world.chunk.light.LightSourceView;
 import net.minecraft.world.chunk.light.ChunkLightProvider;
@@ -472,7 +474,7 @@ class CanonicalLightingTest {
         assertEquals(14, source.light(LightType.SKY, 0, -17, 8), "lateral skylight from a real adjacent-chunk opening");
         assertEquals(14, source.light(LightType.BLOCK, 0, 16, 7), "light crosses the lower clip from its excluded source");
         assertEquals(14, source.light(LightType.BLOCK, 15, -17, 8), "light crosses the upper clip from its excluded source");
-        for (int sector : new int[]{-1, 1}) {
+        for (int sector : new int[]{-1, 1}) for (boolean neighborFirst : new boolean[]{false, true}) {
             var context = sampling.logical.context(new FrameState(FrameState.zero(WorldgenSampling.SPACE).origin(), BigInteger.valueOf(sector)));
             ProtoChunk target = chunk(biomes, 0, 0, -2032, 4064);
             ProtoChunk west = chunk(biomes, -1, 0, -2032, 4064);
@@ -492,8 +494,9 @@ class CanonicalLightingTest {
                 if (!physical.getSectionArray()[i].isEmpty())
                     projected.setSectionStatus(ChunkSectionPos.from(physical.getPos(), physical.sectionIndexToCoord(i)), false);
             drain(projected);
+            if (neighborFirst) projectNeighbor(sourceProvider, projected, west, offset, context.frame());
             source.projectTo(projected, context, target);
-            projectNeighbor(sourceProvider, projected, west, offset);
+            if (!neighborFirst) projectNeighbor(sourceProvider, projected, west, offset, context.frame());
             drain(projected);
             var pos = new BlockPos.Mutable();
             for (int pass = 0; pass < 2; pass++) {
@@ -511,21 +514,39 @@ class CanonicalLightingTest {
                     assertTrue(selected > 0, "the new native SKY brightening path must actually enqueue a boundary source");
                     drain(projected);
                 }
-                // Include both actual neighbors and the projected one-section halos, including the excluded roof
-                // and both outside-cut glowstones. A SKY.checkBlock heightmap rebuild would corrupt this field.
+                // Include both completed neighbors and the projected one-section halos, including
+                // the excluded roof and both outside-cut glowstones, in either completion order.
                 for (ProtoChunk physical : visible.values()) for (LightType type : LightType.values())
                     for (int y = lo - 16; y < hi + 16; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
                         int bx = physical.getPos().getStartX() + x;
                         pos.set(bx, y, z); int expected = sourceProvider.get(type).getLightLevel(pos);
                         pos.setY(y - offset);
                         assertEquals(expected, projected.get(type).getLightLevel(pos),
-                                type + " source=" + bx + "," + y + "," + z + " frame=" + sector + " restored=" + (pass == 1));
+                                type + " source=" + bx + "," + y + "," + z + " frame=" + sector + " restored=" + (pass == 1) + " neighborFirst=" + neighborFirst);
                     }
                 }
         }
     }
 
-    private static void projectNeighbor(LightingProvider source, LightingProvider target, ProtoChunk chunk, int offset) {
+    private static void projectNeighbor(LightingProvider source, LightingProvider target, ProtoChunk chunk, int offset, FrameState frame) {
+        // The production cached-source import now binds its completed cutoff before native
+        // checks. This independent oracle neighbor supplies the same native prerequisite.
+        if (source.get(LightType.SKY) instanceof ChunkLightProvider<?, ?> engine) {
+            var geometry = engine.getChunk(chunk.getPos().x, chunk.getPos().z);
+            if (geometry != null) {
+                if (geometry instanceof Chunk actual) dev.kyoki.unbound.pager.mc.CanonicalSkyBoundary.attach(chunk,
+                        dev.kyoki.unbound.pager.mc.CanonicalSkyBoundary.fromPalettes(frame, chunk.getPos(), chunk.getBottomSectionCoord() - 1,
+                                projectedGeometry(actual, chunk.getBottomSectionCoord() - 1 + offset / 16), chunk.getTopSectionCoord(),
+                                projectedGeometry(actual, chunk.getTopSectionCoord() + offset / 16)));
+                int[] floors = new int[256]; java.util.Arrays.fill(floors, Integer.MIN_VALUE);
+                for (int cell = 0; cell < 256; cell++) {
+                    int cutoff = geometry.getChunkSkyLight().get(cell & 15, cell >> 4);
+                    if (cutoff != Integer.MIN_VALUE && Math.subtractExact(cutoff, offset) > chunk.getTopY())
+                        floors[cell] = Math.min(Math.subtractExact(cutoff, offset), chunk.getTopY() + 33);
+                }
+                dev.kyoki.unbound.pager.mc.NativeSkyCutoff.replace(chunk, floors);
+            }
+        }
         int shift = offset / 16;
         for (int section = -4; section < 20; section++) {
             int physical = section - shift;
@@ -546,6 +567,16 @@ class CanonicalLightingTest {
                 target.enqueueSectionData(type, ChunkSectionPos.from(chunk.getPos(), physical), data);
             }
         }
+        // A real neighboring Snapshot.projectTo always queues its own PRE_UPDATE repair after
+        // importing its completed field. The standalone provider runs that callback immediately;
+        // omitting it would leave the earlier target repair with no completed neighbor to refill it.
+        GenerationLightRestore.reconcileProjectedBlockLight(target, chunk);
+    }
+
+    private static PalettedContainer<BlockState> projectedGeometry(Chunk source, int section) {
+        if (section >= source.getBottomSectionCoord() && section < source.getTopSectionCoord())
+            return source.getSection(source.sectionCoordToIndex(section)).getBlockStateContainer();
+        return new PalettedContainer<BlockState>(net.minecraft.block.Block.STATE_IDS, Blocks.AIR.getDefaultState(), PalettedContainer.PaletteProvider.BLOCK_STATE);
     }
 
     private static ProtoChunk chunk(Registry<Biome> biomes, int x, int z, int bottom, int height) {

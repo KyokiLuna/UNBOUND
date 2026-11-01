@@ -5,6 +5,7 @@ import static dev.kyoki.unbound.gametest.RebaseHarness.*;
 import dev.kyoki.unbound.frame.FrameState;
 import dev.kyoki.unbound.frame.RebaseEngine;
 import dev.kyoki.unbound.pager.mc.CanonicalSkyLight;
+import dev.kyoki.unbound.pager.mc.CanonicalIoAccess;
 import dev.kyoki.unbound.pager.mc.UnboundStorage;
 import dev.kyoki.unbound.perf.NativeGenerationProbe;
 import java.util.ArrayList;
@@ -28,8 +29,10 @@ import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.ChunkPos;
 import net.minecraft.world.World;
+import net.minecraft.world.LightType;
 import net.minecraft.world.chunk.ChunkStatus;
 import net.minecraft.world.chunk.WorldChunk;
+import net.minecraft.world.storage.VersionedChunkStorage;
 
 /** Actual native FULL admission and a durable edit through two overlapping 256-block destination windows. */
 public final class CanonicalSectionWindowGameTest implements FabricGameTest {
@@ -138,6 +141,90 @@ public final class CanonicalSectionWindowGameTest implements FabricGameTest {
                                     && !saved.getCompound(CanonicalSkyLight.TAG).contains(CanonicalSkyLight.FRESH_BASELINE),
                             "first native save keeps validated authority and strips only its temporary baseline: " + pos);
                 }
+            }));
+        }
+        if (reload) {
+            ChunkPos editedColumn = columns.get(4);
+            BlockPos roof = new BlockPos(editedColumn.getStartX() + 8, 400, editedColumn.getStartZ() + 8);
+            CompletableFuture<?>[] editLight = new CompletableFuture<?>[1];
+            List<ChunkPos> lightGeometry = new ArrayList<>();
+            for (int z = editedColumn.z - 2; z <= editedColumn.z + 2; z++)
+                for (int x = editedColumn.x - 2; x <= editedColumn.x + 2; x++) lightGeometry.add(new ChunkPos(x, z));
+            List<CompletableFuture<UnboundStorage.WindowRead>> savedGeometry = new ArrayList<>();
+            steps.add(once(() -> {
+                // Relighting each of the original nine consumes its own native3x3. Their
+                // union is5x5; the earlier nine-only JVM restart assertion stays unchanged.
+                for (int index = 0; index < lightGeometry.size(); index++) {
+                    ChunkPos pos = lightGeometry.get(index);
+                    if (!retained.contains(pos)) {
+                        world.getChunkManager().addTicket(FRESH_RESIDENCY, pos, 0, pos); retained.add(pos);
+                    }
+                    WorldChunk chunk = world.getChunk(pos.x, pos.z);
+                    c.assertTrue(chunk.getStatus() == ChunkStatus.FULL && chunk.isLightOn(),
+                            "edited-light geometry is actual native FULL before saving: " + pos);
+                    if (!columns.contains(pos)) chunk.setInhabitedTime(2000000L + index);
+                    chunk.setNeedsSaving(true);
+                }
+                world.save(null, true, false);
+                var worker = ((VersionedChunkStorage)(Object)world.getChunkManager().threadedAnvilChunkStorage).worker;
+                var io = (CanonicalIoAccess)(Object)worker;
+                for (ChunkPos pos : lightGeometry) savedGeometry.add(io.unbound$inspectCaptured(state(world), pos));
+            }));
+            steps.add(until(() -> savedGeometry.stream().allMatch(CompletableFuture::isDone)));
+            steps.add(once(() -> {
+                for (int index = 0; index < lightGeometry.size(); index++) {
+                    var saved = savedGeometry.get(index).join(); ChunkPos pos = lightGeometry.get(index);
+                    c.assertTrue(saved.nbt() != null && saved.missingSections().isEmpty()
+                                    && "minecraft:full".equals(saved.nbt().getString("Status"))
+                                    && saved.pageMetadata().size() == world.countVerticalSections(),
+                            "all25 saved light inputs have96 authoritative FULL bodies: " + pos);
+                    for (int section = world.getBottomSectionCoord(); section < world.getTopSectionCoord(); section++)
+                        c.assertTrue(saved.pageMetadata().containsKey(section)
+                                        && "minecraft:full".equals(saved.pageMetadata().get(section).getString("Status")),
+                                "saved native light input owns every exact visible section: " + pos + " section=" + section);
+                }
+                savedGeometry.clear();
+            }));
+            steps.add(once(() -> {
+                c.assertTrue(world.getBlockState(roof).isAir(), "saved native source has upper-void space for a real roof edit");
+                world.setBlockState(roof, Blocks.STONE.getDefaultState());
+                editLight[0] = world.getChunkManager().getLightingProvider().light(world.getChunk(editedColumn.x, editedColumn.z), true);
+            }));
+            steps.add(until(() -> editLight[0].isDone()));
+            steps.add(once(() -> {
+                editLight[0].join();
+                c.assertTrue(world.getLightLevel(LightType.SKY, roof.down()) == 14,
+                        "actual native upper-void roof casts the expected shadow before saving");
+                world.save(null, true, false);
+                release.run(); drainStarted[0] = c.getTick();
+            }));
+            steps.add(() -> {
+                boolean empty = world.getChunkManager().getLoadedChunkCount() == 0
+                        && !world.getChunkManager().threadedAnvilChunkStorage.shouldDelayShutdown();
+                c.assertTrue(empty || c.getTick() - drainStarted[0] <= 1200,
+                        "edited native source retires without extending the existing unload deadline");
+                return empty;
+            });
+            steps.add(once(() -> {
+                for (ChunkPos pos : columns) {
+                    world.getChunkManager().addTicket(FRESH_RESIDENCY, pos, 0, pos); retained.add(pos);
+                }
+                var probe = NativeGenerationProbe.begin(world, editedColumn.x, editedColumn.z);
+                try {
+                    for (int index = 0; index < columns.size(); index++) {
+                        ChunkPos pos = columns.get(index); WorldChunk chunk = world.getChunk(pos.x, pos.z);
+                        c.assertTrue(chunk.isLightOn() && chunk.getInhabitedTime() == freshMarker(index),
+                                "saved bodies and clocks survive relighting an edited source: " + pos);
+                    }
+                } finally {
+                    NativeGenerationProbe.end(probe);
+                    System.out.println("UNBOUND_CANONICAL_EDITED_LIGHT_RELOAD:" + probe.result());
+                }
+                c.assertTrue(probe.stages.isEmpty(),
+                        "complete saved geometry needs no public/private generation during relighting: " + probe.result());
+                c.assertTrue(world.getBlockState(roof).isOf(Blocks.STONE)
+                                && world.getLightLevel(LightType.SKY, roof.down()) == 14,
+                        "real edited roof and native shadow survive saved-body relighting");
             }));
         }
         steps.add(once(() -> { release.run(); drainStarted[0] = c.getTick(); }));

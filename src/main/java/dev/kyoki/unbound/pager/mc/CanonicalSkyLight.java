@@ -35,6 +35,7 @@ import net.minecraft.world.chunk.Chunk;
 import net.minecraft.world.chunk.ChunkNibbleArray;
 import net.minecraft.world.chunk.ChunkStatus;
 import net.minecraft.world.chunk.WrapperProtoChunk;
+import net.minecraft.world.chunk.WorldChunk;
 import net.minecraft.world.storage.VersionedChunkStorage;
 import net.minecraft.world.chunk.light.ChunkLightProvider;
 import net.minecraft.world.chunk.light.LightingProvider;
@@ -48,6 +49,8 @@ public final class CanonicalSkyLight {
     public interface Tracked {
         Proof unbound$skyLight();
         void unbound$skyLight(Proof proof);
+        Object unbound$geometryToken();
+        void unbound$geometryToken(Object token);
     }
     public interface GuardTracked {
         Guards unbound$skyGuards();
@@ -133,6 +136,27 @@ public final class CanonicalSkyLight {
     public static void transfer(Chunk from, Chunk to) { attach(to, attached(from)); }
     private static Chunk unwrap(Chunk chunk) { return chunk instanceof WrapperProtoChunk wrapper ? wrapper.getWrappedChunk() : chunk; }
 
+    private static CanonicalLightInputs.State liveInput(ServerWorld world, int x, int z) {
+        // This is vanilla's non-loading light-source query, unlike getWorldChunk which returns
+        // null off the server thread. Its published holder futures are also used by native light.
+        var source = world.getChunkManager().getChunk(x, z);
+        if (!(source instanceof Chunk chunk) || !(unwrap(chunk) instanceof WorldChunk owner)) return null;
+        var tracked = (Tracked)owner;
+        return new CanonicalLightInputs.State(tracked.unbound$geometryToken(), tracked.unbound$skyLight() != null);
+    }
+
+    /** Called immediately after a real WorldChunk palette swap, before its native light check is queued. */
+    public static void geometryChanged(WorldChunk chunk) {
+        if (!(chunk.getWorld() instanceof ServerWorld world) || !enabled(world)) return;
+        ((Tracked)chunk).unbound$geometryToken(new Object());
+        attach(chunk, null);
+        var center = chunk.getPos();
+        for (int z = center.z - 1; z <= center.z + 1; z++) for (int x = center.x - 1; x <= center.x + 1; x++) {
+            var source = world.getChunkManager().getChunk(x, z);
+            if (source instanceof Chunk nearby) attach(nearby, null);
+        }
+    }
+
     private static boolean enabled(ServerWorld world) {
         return UnboundStorage.canonicalSections(RebaseEngine.dimensionDir(world.getServer(), world.getRegistryKey()));
     }
@@ -150,6 +174,8 @@ public final class CanonicalSkyLight {
         var worker = ((VersionedChunkStorage)(Object)world.getChunkManager().threadedAnvilChunkStorage).worker;
         var io = (CanonicalIoAccess)(Object)worker;
         FrameState captured = context.frame();
+        CanonicalLightInputs.Source live = (x, z) -> liveInput(world, x, z);
+        var liveInputs = CanonicalLightInputs.capture(chunk.getPos(), live);
         return io.unbound$captureSkyWitnesses(captured, chunk.getPos()).thenComposeAsync(witnesses -> {
             boolean projected = !CanonicalLighting.extensionOnly(context, chunk)
                     && (CanonicalLighting.needsProjection(context, chunk) || CanonicalLighting.extensionTerrain(context, chunk));
@@ -173,7 +199,14 @@ public final class CanonicalSkyLight {
                     NbtCompound data = initial.nbt(); data.put(FRESH_BASELINE, captureFreshBaseline(ready, captured));
                     Proof proof = new Proof(initial.owner, initial.bottom, initial.top, initial.floors, initial.guard, data);
                     return guardFuture(lighting, ready, proof).thenCompose(unused -> io.unbound$validateSkyWitnesses(captured, ready.getPos(), witnesses))
-                            .thenApply(valid -> { attach(ready, valid && current(world, captured) ? proof : null); return ready; });
+                            .thenApply(valid -> {
+                                boolean trusted = valid && current(world, captured) && liveInputs.unchanged(live);
+                                attach(ready, trusted ? proof : null);
+                                // Publish before the second validation: a concurrent real edit either
+                                // changes a token here or sees this attached proof and invalidates it.
+                                if (trusted && !liveInputs.unchanged(live)) attach(ready, null);
+                                return ready;
+                            });
                 } catch (IOException failure) {
                     return CompletableFuture.failedFuture(new UncheckedIOException("Could not bind fresh LIGHT authority", failure));
                 }
@@ -230,7 +263,8 @@ public final class CanonicalSkyLight {
     public static void serialize(ServerWorld world, Chunk chunk, NbtCompound nbt) {
         if (!enabled(world)) return;
         Proof proof = attached(chunk);
-        if (proof == null) {
+        if (proof == null || !CanonicalLightInputs.capture(chunk.getPos(), (x, z) -> liveInput(world, x, z))
+                .unchanged((x, z) -> liveInput(world, x, z))) {
             if (chunk.getStatus() == ChunkStatus.FULL) nbt.putBoolean("isLightOn", false);
             nbt.remove(TAG);
             return;

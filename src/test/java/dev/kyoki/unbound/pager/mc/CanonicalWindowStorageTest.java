@@ -329,6 +329,23 @@ class CanonicalWindowStorageTest {
         }
     }
 
+    @Test void completeBodiesWithAnUnknownExcludedLowerPaletteRequirePreparationAfterReopen() throws Exception {
+        Path dimension = fresh("missing-lower-boundary"); var pos = new ChunkPos(2, -3); var frame = FrameState.zero(SPACE);
+        try (var store = open(dimension, "region")) {
+            var saved = terrain(pos, "minecraft:stone", 100);
+            saved.getCompound(CanonicalSkyBoundary.TAG).remove(CanonicalSkyBoundary.LOWER_Y);
+            saved.getCompound(CanonicalSkyBoundary.TAG).remove(CanonicalSkyBoundary.LOWER_BLOCKS);
+            completeLayoutAuthority(store, frame, pos, saved); store.writeCaptured(frame, pos, saved); store.sync();
+        }
+        try (var store = open(dimension, "region")) {
+            var read = store.inspect(frame, pos);
+            assertTrue(read.missingSections().isEmpty(), "the body remains authoritative and complete");
+            assertTrue(read.needsLighting(), "unknown lower geometry cannot become an AIR light boundary");
+            assertFalse(read.nbt().getBoolean("isLightOn"));
+            assertFalse(read.nbt().contains(CanonicalSkyBoundary.TAG), "admission must prepare the missing geometry before native light");
+        }
+    }
+
     @Test void excludedEditedBodyRetainsItsExactOwnerWhenTheVisibleWindowIsIncomplete() throws Exception {
         Path dimension = fresh("excluded-body"); var pos = new ChunkPos(2, -3);
         var source = FrameState.zero(SPACE); var target = source.movedPages(1);
@@ -499,7 +516,7 @@ class CanonicalWindowStorageTest {
         root.put("sections", sections); root.put("PostProcessing", post);
         var above = new NbtCompound(); var airPalette = new NbtList(); var air = new NbtCompound();
         air.putString("Name", "minecraft:air"); airPalette.add(air); above.put("palette", airPalette);
-        root.put(CanonicalSkyBoundary.TAG, CanonicalSkyBoundary.encode((BOTTOM + HEIGHT) / 16, above));
+        root.put(CanonicalSkyBoundary.TAG, CanonicalSkyBoundary.encode((BOTTOM + HEIGHT) / 16, above, BOTTOM / 16 - 1, above));
         for (String key : new String[]{"block_entities", "entities", "block_ticks", "fluid_ticks"}) root.put(key, new NbtList());
         var structures = new NbtCompound(); structures.put("starts", new NbtCompound()); structures.put("References", new NbtCompound()); root.put("structures", structures);
         return root;

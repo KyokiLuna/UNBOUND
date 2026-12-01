@@ -69,8 +69,8 @@ The earlier `build/` archive was deleted. Older paths below are historical refer
   coordinates with zero generation. All target leases rejected because 6–7 neighbors are partial;
   no missing owner observed. SKY edge repair shares published section reads, with 4 units and
   6 actual native cases PASS in `phase5/saved-edge-section-{focused,native}/`. Remapped JAR passes M4.
-- Latest `phase5/vanilla-parity-52jp15wz/`:16 warmups/6 measured Normal8/5 contiguous and restart.
-  Generation medians307.0ms/99.6ms, reload64.6ms/1.4ms, zero reload generation. P5.8 remains open.
+- Latest `phase5/vanilla-parity-mh59o5d_/`:16 warmups/6 measured Normal8/5 contiguous and restart.
+  Generation medians282.1ms/101.5ms, reload85.6ms/1.6ms, zero reload generation. P5.8 remains open.
 - Immutable saves batch before index publication; `phase5/unpublished-roof-records-*/` 65 units/both JVMs green.
 - Single-copy projection and dense palette counts: `phase5/owned-projection-*/` 29 units/9 native,
   `phase5/local-palette-counts-*/` 16 units/5 native green.

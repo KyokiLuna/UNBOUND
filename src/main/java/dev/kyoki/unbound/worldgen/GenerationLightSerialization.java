@@ -1,5 +1,6 @@
 package dev.kyoki.unbound.worldgen;
 
+import java.util.Arrays;
 import java.util.TreeMap;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtElement;
@@ -18,7 +19,20 @@ import net.minecraft.world.chunk.ChunkNibbleArray;
 
 /** Persist native effective light independently of sparse section allocation. Does not change live light storage. */
 public final class GenerationLightSerialization {
+    private static final byte[] DARK_BYTES = new byte[ChunkNibbleArray.BYTES_LENGTH];
+    private static final byte[] FULL_BYTES = new byte[ChunkNibbleArray.BYTES_LENGTH];
+    static { Arrays.fill(FULL_BYTES, (byte)0xff); }
+
     private GenerationLightSerialization() { }
+
+    /** Queue the same layer in vanilla's uniform format, including zeros replacing older light. */
+    public static ChunkNibbleArray compactImported(ChunkNibbleArray layer) {
+        if (layer.getClass() != ChunkNibbleArray.class || layer.isArrayUninitialized()) return layer;
+        byte[] bytes = layer.asByteArray();
+        if (bytes[0] == 0 && Arrays.equals(bytes, DARK_BYTES)) return new ChunkNibbleArray();
+        if (bytes[0] == (byte)0xff && Arrays.equals(bytes, FULL_BYTES)) return new ChunkNibbleArray(15);
+        return layer;
+    }
 
     public static void canonicalize(boolean logical, boolean hasSkyLight, LightingProvider lighting, Chunk chunk, NbtCompound nbt) {
         if (!logical || !chunk.isLightOn() || !nbt.getBoolean("isLightOn")) return;
@@ -77,6 +91,10 @@ public final class GenerationLightSerialization {
 
         int get(int x, int y, int z) {
             return layer.get(x, repeatedBottom ? 0 : y, z);
+        }
+
+        boolean uniform(int level) {
+            return layer.getClass() == ChunkNibbleArray.class && layer.isUninitialized(level);
         }
 
         byte[] copyBytes() {

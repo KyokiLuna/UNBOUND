@@ -14,6 +14,7 @@ import net.minecraft.world.chunk.ChunkStatus;
 import net.minecraft.world.chunk.WrapperProtoChunk;
 import net.minecraft.world.chunk.light.LightingProvider;
 import net.minecraft.world.chunk.light.ChunkLightProvider;
+import net.minecraft.world.chunk.light.ChunkSkyLight;
 import net.minecraft.world.chunk.light.LightStorage;
 import net.minecraft.world.chunk.light.LightSourceView;
 import net.minecraft.world.chunk.light.ChunkSkyLightProvider;
@@ -181,6 +182,8 @@ public final class GenerationLightRestore {
                 if (nativeSky != null && ownField == null)
                     ownField = GenerationLightSerialization.publishedSky(nativeSky, chunk, section);
                 var neighborField = nativeSky == null ? null : GenerationLightSerialization.publishedSky(nativeSky, neighbor, section);
+                if (ownField != null && stableUniformFace(ownField, neighborField, ownGeometry.getChunkSkyLight(),
+                        neighborGeometry.getChunkSkyLight(), section * 16, face)) continue;
                 for (int y = 0; y < 16; y++) for (int along = 0; along < 16; along++) {
                     int x = face == Direction.WEST ? 0 : face == Direction.EAST ? 15 : along;
                     int z = face == Direction.NORTH ? 0 : face == Direction.SOUTH ? 15 : along;
@@ -209,6 +212,20 @@ public final class GenerationLightRestore {
             }
         }
         return skyEdges;
+    }
+
+    static boolean stableUniformFace(GenerationLightSerialization.PublishedSky own, GenerationLightSerialization.PublishedSky neighbor,
+            ChunkSkyLight ownSky, ChunkSkyLight neighborSky, int bottomY, Direction face) {
+        // Zero/zero queues nothing. Equal full light is stable only if neither side's 15 is indirect.
+        if (own.uniform(0) && neighbor.uniform(0)) return true;
+        if (!own.uniform(15) || !neighbor.uniform(15)) return false;
+        for (int along = 0; along < 16; along++) {
+            int x = face == Direction.WEST ? 0 : face == Direction.EAST ? 15 : along;
+            int z = face == Direction.NORTH ? 0 : face == Direction.SOUTH ? 15 : along;
+            if (bottomY < ownSky.get(x, z) || bottomY < neighborSky.get(
+                    (x + face.getOffsetX()) & 15, (z + face.getOffsetZ()) & 15)) return false;
+        }
+        return true;
     }
 
     private static boolean directSky(LightSourceView geometry, BlockPos position, int value) {

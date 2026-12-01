@@ -145,6 +145,9 @@ public final class GenerationLightSerializationGameTest implements FabricGameTes
         var decoded = ChunkSerializer.deserialize(world, world.getPointOfInterestStorage(), new ChunkPos(CX, CZ), input.copy());
         c.assertTrue(decoded instanceof WrapperProtoChunk && ((WrapperProtoChunk) decoded).getWrappedChunk().isLightOn(),
                 "both records must follow the real already-lit FULL decoder path");
+        GenerationLightBarrier.awaitNeighborhood(world, CX, CZ);
+        assertUniformImport(c, provider, input, LightType.BLOCK, "BlockLight", 0);
+        assertUniformImport(c, provider, input, LightType.SKY, "SkyLight", 15);
         assertGeometry(c, decoded, geometry);
         Function<Chunk, CompletableFuture<Either<Chunk, ChunkHolder.Unloaded>>> converter =
                 chunk -> CompletableFuture.completedFuture(Either.left(chunk));
@@ -161,6 +164,23 @@ public final class GenerationLightSerializationGameTest implements FabricGameTes
         GenerationLightBarrier.awaitNeighborhood(world, CX, CZ);
         field.assertEqual(c, world, "native FULL round-trip");
         assertGeometry(c, world.getChunk(CX, CZ), geometry);
+    }
+
+    private static void assertUniformImport(TestContext c, ServerLightingProvider provider, NbtCompound input,
+            LightType type, String key, int level) {
+        var sections = input.getList("sections", NbtElement.COMPOUND_TYPE);
+        var expected = new byte[net.minecraft.world.chunk.ChunkNibbleArray.BYTES_LENGTH];
+        java.util.Arrays.fill(expected, (byte)(level | level << 4));
+        for (int i = sections.size() - 1; i >= 0; i--) {
+            var section = sections.getCompound(i);
+            if (!java.util.Arrays.equals(expected, section.getByteArray(key))) continue;
+            var pos = ChunkSectionPos.from(CX, section.getByte("Y"), CZ);
+            var imported = provider.get(type).getLightSection(pos);
+            c.assertTrue(imported != null && imported.isUninitialized(level),
+                    "native deserialization must queue a uniform " + type + " layer at " + pos);
+            return;
+        }
+        throw new IllegalStateException("Saved fixture has no uniform " + type + " layer at level " + level);
     }
 
     private static void set(ServerWorld world, BlockPos pos, BlockState state) {

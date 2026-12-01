@@ -14,6 +14,7 @@ import net.minecraft.registry.SimpleRegistry;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.ChunkPos;
 import net.minecraft.util.math.ChunkSectionPos;
+import net.minecraft.util.math.Direction;
 import net.minecraft.world.BlockView;
 import net.minecraft.world.HeightLimitView;
 import net.minecraft.world.LightType;
@@ -24,6 +25,7 @@ import net.minecraft.world.chunk.ChunkProvider;
 import net.minecraft.world.chunk.ProtoChunk;
 import net.minecraft.world.chunk.UpgradeData;
 import net.minecraft.world.chunk.light.ChunkLightingView;
+import net.minecraft.world.chunk.light.ChunkSkyLight;
 import net.minecraft.world.chunk.light.ChunkSkyLightProvider;
 import net.minecraft.world.chunk.light.LightSourceView;
 import net.minecraft.world.chunk.light.LightingProvider;
@@ -31,6 +33,43 @@ import net.minecraft.world.chunk.light.SkyLightStorage;
 import org.junit.jupiter.api.Test;
 
 class GenerationLightSerializationTest {
+    @Test void uniformEdgeShortcutRequiresDirectFullLightOnBothMatchingFaces() {
+        WorldgenSampling.registries();
+        ChunkProvider source = new ChunkProvider() {
+            @Override public LightSourceView getChunk(int x, int z) { return null; }
+            @Override public BlockView getWorld() { return new BlockView() {
+                @Override public int getBottomY() { return -64; }
+                @Override public int getHeight() { return 384; }
+                @Override public BlockState getBlockState(BlockPos pos) { return Blocks.AIR.getDefaultState(); }
+                @Override public BlockEntity getBlockEntity(BlockPos pos) { return null; }
+                @Override public net.minecraft.fluid.FluidState getFluidState(BlockPos pos) { return Blocks.AIR.getDefaultState().getFluidState(); }
+            }; }
+        };
+        var sky = new ChunkSkyLightProvider(source);
+        var pos = new ChunkPos(-2, 3);
+        var lit = GenerationLightSerialization.publishedSky(sky, pos, 0);
+        var section = ChunkSectionPos.from(pos, 0);
+        sky.setSectionStatus(section, false);
+        sky.enqueueSectionData(section.asLong(), new ChunkNibbleArray());
+        while (sky.hasUpdates()) sky.doLightUpdates();
+        var dark = GenerationLightSerialization.publishedSky(sky, pos, 0);
+        assertTrue(lit.uniform(15)); assertTrue(dark.uniform(0));
+
+        var height = HeightLimitView.create(-64, 384);
+        var own = new ChunkSkyLight(height); var neighbor = new ChunkSkyLight(height);
+        neighbor.set(15 + 7 * 16, 10);
+        assertTrue(GenerationLightRestore.stableUniformFace(lit, lit, own, neighbor, 0, Direction.EAST),
+                "the roof on the outer edge does not affect the shared east-west face");
+        neighbor.set(7 * 16, 1);
+        assertFalse(GenerationLightRestore.stableUniformFace(lit, lit, own, neighbor, 0, Direction.EAST),
+                "a covered cell at the bottom row can require a decrease even with equally bright arrays");
+        assertTrue(GenerationLightRestore.stableUniformFace(dark, dark, own, neighbor, 0, Direction.EAST));
+        assertFalse(GenerationLightRestore.stableUniformFace(lit, dark, own, neighbor, 0, Direction.EAST));
+        own.set(15 + 15 * 16, 1);
+        assertFalse(GenerationLightRestore.stableUniformFace(lit, lit, own, neighbor, 0, Direction.SOUTH),
+                "the shared south face includes its corner");
+    }
+
     @Test void blockSectionsCopyPublishedValuesRatherThanQueuedImports() {
         WorldgenSampling.registries();
         ChunkProvider source = new ChunkProvider() {

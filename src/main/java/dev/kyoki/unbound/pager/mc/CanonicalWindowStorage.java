@@ -6,7 +6,6 @@ import dev.kyoki.unbound.gameplay.PagedValueStore;
 import dev.kyoki.unbound.gameplay.GameplayAddressPersistence;
 import dev.kyoki.unbound.pager.CanonicalSkyRoofIndex;
 import dev.kyoki.unbound.pager.SectionStore;
-import dev.kyoki.unbound.pager.StoredChunk;
 import dev.kyoki.unbound.simulation.SimulationCatchUp;
 import dev.kyoki.unbound.simulation.CanonicalPageSimulation;
 import dev.kyoki.unbound.spatial.ExactInteger;
@@ -74,33 +73,19 @@ final class CanonicalWindowStorage implements AutoCloseable {
             // excluded records can require preparation of this otherwise fresh column.
             return new UnboundStorage.WindowRead(null, missing, Map.of(), externalAuthorityNearby(frame, pos), false, false, false);
         }
-        var pages = new LinkedHashMap<Integer, NbtCompound>();
+        var pages = readPages(frame, pos);
         var missing = new ArrayList<Integer>();
-        boolean any = !header.isEmpty();
-        var owned = bodies(frame, pos);
-        for (int y = window.bottomSection() - 1; y <= window.topSection(); y++) {
-            var saved = page(frame, pos, y, owned);
-            if (saved.isPresent()) {
-                NbtCompound page = NbtPayload.decode(saved.orElseThrow().payload());
-                pages.put(y, page); any |= page.getBoolean("body");
-            }
-            if (y >= window.bottomSection() && y < window.topSection() && !pages.getOrDefault(y, new NbtCompound()).getBoolean("body")) missing.add(y);
+        for (int y = window.bottomSection(); y < window.topSection(); y++) {
+            var page = pages.get(y);
+            if (page == null || !page.getBoolean("body")) missing.add(y);
         }
         if (kind != StorageTranslation.Kind.REGION) {
-            if (!any) return new UnboundStorage.WindowRead(null, List.of(), Map.of(), false, false, false, false);
             // Absence in entity/POI persistence means no saved records, rather than ungenerated terrain.
             for (int y : missing) pages.put(y, emptyPage(header));
             missing.clear();
         }
-        if (kind == StorageTranslation.Kind.REGION && !any) {
-            var proto = scratch(frame, pos);
-            if (proto != null) return new UnboundStorage.WindowRead(proto, List.of(), Map.of(), true, false, false, false);
-            // A fresh visible column can still receive light from saved excluded owners nearby.
-            // Do not send it down native's pristine generation path before that authority is merged.
-            any = externalAuthorityNearby(frame, pos);
-        }
-        if (!missing.isEmpty()) return new UnboundStorage.WindowRead(null, missing, metadata(pages), any, false, false, false);
-        return assemble(frame, pos, header, pages, any, false, null, kind == StorageTranslation.Kind.REGION ? column.catalog() : null);
+        if (!missing.isEmpty()) return new UnboundStorage.WindowRead(null, missing, metadata(pages), true, false, false, false);
+        return assemble(frame, pos, header, pages, true, false, null, kind == StorageTranslation.Kind.REGION ? column.catalog() : null);
     }
 
     UnboundStorage.WindowRead prepare(FrameState frame, ChunkPos pos, NbtCompound fresh) throws IOException {
@@ -108,16 +93,15 @@ final class CanonicalWindowStorage implements AutoCloseable {
         Parts candidate = split(frame, pos, fresh);
         var pages = new LinkedHashMap<>(candidate.pages());
         boolean replaced = false, generated = false;
-        var owned = bodies(frame, pos);
+        var stored = readPages(frame, pos);
         for (int y = window.bottomSection() - 1; y <= window.topSection(); y++) {
-            var stored = page(frame, pos, y, owned);
-            if (stored.isPresent()) {
-                var page = NbtPayload.decode(stored.orElseThrow().payload());
-                if (page.getBoolean("body") || y < window.bottomSection() || y >= window.topSection()) {
-                    pages.put(y, page); replaced = true; continue;
-                }
+            var page = stored.get(y);
+            boolean interior = y >= window.bottomSection() && y < window.topSection();
+            if (page != null && (page.getBoolean("body") || !interior)) {
+                pages.put(y, page); replaced = true;
+            } else if (interior) {
+                generated = true;
             }
-            if (y >= window.bottomSection() && y < window.topSection()) generated = true;
         }
         return assemble(frame, pos, candidate.header(), pages, replaced, replaced && generated, fresh.getCompound("structures"), catalog(frame, pos));
     }
@@ -538,11 +522,13 @@ final class CanonicalWindowStorage implements AutoCloseable {
         for (int y = window.bottomSection() - 1; y <= window.topSection(); y++) {
             var page = pages.get(y);
             if (page == null || !page.contains("section")) { relight = true; continue; }
-            NbtCompound section = page.getCompound("section").copy();
+            // readPages and split give this assembly independently owned NBT. Move the
+            // native geometry and post-processing into the one recipient snapshot.
+            NbtCompound section = page.getCompound("section");
             if (y < window.bottomSection() || y >= window.topSection()) { section.remove("block_states"); section.remove("biomes"); }
             section.putByte("Y", (byte)y); sections.add(section);
             if (y < window.bottomSection() || y >= window.topSection()) continue;
-            post.add(page.contains("post") ? page.get("post").copy() : new NbtList());
+            post.add(page.contains("post") ? page.get("post") : new NbtList());
             for (String carver : page.getCompound("carves").getKeys()) {
                 long[] joined = masks.contains(carver) ? masks.getLongArray(carver) : new long[window.height() / 16 * 64];
                 long[] slice = page.getCompound("carves").getLongArray(carver);
@@ -647,23 +633,28 @@ final class CanonicalWindowStorage implements AutoCloseable {
         }
     }
 
-    private Map<ExactInteger, StoredChunk> bodies(FrameState frame, ChunkPos pos) throws IOException {
-        var bottom = key(frame, pos, window.bottomSection() - 1);
-        var top = key(frame, pos, window.topSection() + 1);
-        return columns.readBodies(frame.space(), bottom.x(), bottom.z(), bottom.y(), top.y());
-    }
-
-    private java.util.Optional<StoredChunk> page(FrameState frame, ChunkPos pos, int sectionY,
-            Map<ExactInteger, StoredChunk> bodies) throws IOException {
-        var owned = bodies.get(key(frame, pos, sectionY).y());
-        if (owned != null) return java.util.Optional.of(owned);
-        // A nonauthoritative halo can complete only one of the two light-only rows. Missing
-        // body pages remain explicitly ungenerated; probing their halo keys cannot make FULL.
-        if (sectionY >= window.bottomSection() && sectionY < window.topSection()) return java.util.Optional.empty();
-        var halo = store.peek(key(frame, pos, sectionY));
-        if (halo.isPresent() && NbtPayload.decode(halo.orElseThrow().payload()).getBoolean("body"))
-            throw new IOException("Version2 body has no authoritative column root");
-        return halo;
+    private Map<Integer, NbtCompound> readPages(FrameState frame, ChunkPos pos) throws IOException {
+        int first = window.bottomSection() - 1, end = window.topSection() + 1;
+        var bottom = key(frame, pos, first);
+        var bodies = columns.readBodies(frame.space(), bottom.x(), bottom.z(), bottom.y(), bottom.y().add(ExactInteger.of(end - first)));
+        var pages = new LinkedHashMap<Integer, NbtCompound>();
+        try (var reader = new NbtPayload.Reader()) {
+            var row = bottom.y();
+            for (int y = first; y < end; y++, row = row.add(ExactInteger.ONE)) {
+                var owned = bodies.get(row);
+                if (owned != null) {
+                    pages.put(y, reader.decode(owned.payload()));
+                } else if (y == first || y == end - 1) {
+                    // Missing interior bodies stay missing. Only the two light-only halo rows can use unrooted records.
+                    var halo = store.peek(new LogicalSectionKey(bottom.space(), bottom.x(), row, bottom.z()));
+                    if (halo.isEmpty()) continue;
+                    var page = reader.decode(halo.orElseThrow().payload());
+                    if (page.getBoolean("body")) throw new IOException("Version2 body has no authoritative column root");
+                    pages.put(y, page);
+                }
+            }
+        }
+        return pages;
     }
 
     private boolean externalAuthorityNearby(FrameState frame, ChunkPos pos) throws IOException {

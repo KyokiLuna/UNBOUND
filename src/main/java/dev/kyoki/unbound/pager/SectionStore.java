@@ -50,7 +50,15 @@ public final class SectionStore implements Closeable {
     private final ThreadLocal<PlaneReads> planeReads = new ThreadLocal<>();
     private boolean closed;
 
-    private record Plane(UUID id, UUID next, LogicalSectionKey identity) { }
+    private record Plane(UUID id, UUID next, LogicalSectionKey identity, SpaceId values) {
+        Plane(UUID id, UUID next, LogicalSectionKey identity) {
+            this(id, next, identity, new SpaceId("unbound:section_values/" + id));
+        }
+
+        boolean ownsPlane(LogicalSectionKey key) {
+            return identity.space().equals(key.space()) && identity.y().equals(key.y());
+        }
+    }
     private record Value(byte[] descriptor, byte[] payload, int version) { }
 
     private static final class PlaneReads {
@@ -91,7 +99,7 @@ public final class SectionStore implements Closeable {
         requireOpen();
         Plane plane = findPlane(key, route(key));
         if (plane == null) return Optional.empty();
-        Value value = readValue(key, plane.id());
+        Value value = readValue(key, plane);
         return value == null ? Optional.empty() : Optional.of(new StoredChunk(value.payload(), value.version()));
     }
 
@@ -115,9 +123,9 @@ public final class SectionStore implements Closeable {
             plane = new Plane(id, head(route), new LogicalSectionKey(key.space(), ExactInteger.ZERO, key.y(), ExactInteger.ZERO));
             pager.store(planeKey(id), encodePlane(plane));
         }
-        Value previous = readValue(key, plane.id());
+        Value previous = readValue(key, plane);
         byte[] descriptor = previous == null ? descriptor(key) : previous.descriptor();
-        var valueKey = valueKey(plane.id(), key);
+        var valueKey = valueKey(plane, key);
         byte[] encoded = encodeValue(descriptor, payload);
         if (unpublished) pager.storeUnpublished(valueKey, encoded);
         else pager.store(valueKey, encoded);
@@ -127,7 +135,7 @@ public final class SectionStore implements Closeable {
     public synchronized void erase(LogicalSectionKey key) throws IOException {
         requireOpen();
         Plane plane = findPlane(key, route(key));
-        if (plane != null && readValue(key, plane.id()) != null) pager.erase(valueKey(plane.id(), key));
+        if (plane != null && readValue(key, plane) != null) pager.erase(valueKey(plane, key));
     }
 
     public synchronized void flush() throws IOException {
@@ -144,10 +152,14 @@ public final class SectionStore implements Closeable {
     }
 
     private Plane findPlane(LogicalSectionKey wanted, LogicalChunkKey route) throws IOException {
+        PlaneReads reads = planeReads.get();
+        // Collision buckets only prepend new, distinct plane identities. A verified
+        // positive owner remains linked even when another writer publishes a new head.
+        if (reads != null && reads.plane != null && reads.plane.ownsPlane(wanted)) return reads.plane;
         UUID cursor = head(route), slow = cursor, fast = cursor;
         while (cursor != null) {
             Plane plane = readPlane(cursor);
-            if (plane.identity().space().equals(wanted.space()) && plane.identity().y().equals(wanted.y())) return plane;
+            if (plane.ownsPlane(wanted)) return plane;
             cursor = plane.next();
             slow = next(slow); fast = next(next(fast));
             if (slow != null && slow.equals(fast)) throw new IOException("Section-plane collision bucket contains a cycle");
@@ -185,7 +197,7 @@ public final class SectionStore implements Closeable {
         }
     }
 
-    private Value readValue(LogicalSectionKey wanted, UUID plane) throws IOException {
+    private Value readValue(LogicalSectionKey wanted, Plane plane) throws IOException {
         var stored = pager.peek(valueKey(plane, wanted));
         if (stored.isEmpty()) return null;
         var value = stored.orElseThrow();
@@ -268,8 +280,8 @@ public final class SectionStore implements Closeable {
         return new LogicalChunkKey(PLANES, ExactInteger.of(id.getMostSignificantBits()), ExactInteger.of(id.getLeastSignificantBits()));
     }
 
-    private static LogicalChunkKey valueKey(UUID plane, LogicalSectionKey key) {
-        return new LogicalChunkKey(new SpaceId("unbound:section_values/" + plane), key.x(), key.z());
+    private static LogicalChunkKey valueKey(Plane plane, LogicalSectionKey key) {
+        return new LogicalChunkKey(plane.values(), key.x(), key.z());
     }
 
     private static byte[] digest(SpaceId space, ExactInteger y) {

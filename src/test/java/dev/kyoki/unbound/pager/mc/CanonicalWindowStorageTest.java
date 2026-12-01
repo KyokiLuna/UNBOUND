@@ -30,6 +30,20 @@ class CanonicalWindowStorageTest {
     @TempDir Path directory;
     @BeforeAll static void gameVersion() { SharedConstants.createGameVersion(); Bootstrap.initialize(); }
 
+    @Test void independentPageStreamsShareAnInflaterEvenAfterMalformedInput() throws Exception {
+        var first = new NbtCompound(); first.putByteArray("SkyLight", new byte[2048]);
+        var second = new NbtCompound(); second.putString("owner", "another section");
+        byte[] firstRecord = NbtPayload.encode(first), secondRecord = NbtPayload.encode(second);
+        try (var reader = new NbtPayload.Reader()) {
+            var decoded = reader.decode(firstRecord);
+            assertEquals(first, decoded);
+            decoded.getByteArray("SkyLight")[0] = 1;
+            assertThrows(IOException.class, () -> reader.decode(new byte[]{1, 2, 3, 4}));
+            assertEquals(second, reader.decode(secondRecord));
+            assertEquals(first, reader.decode(firstRecord));
+        }
+    }
+
     @Test void headerCopiesRetainedMetadataIndependentlyWithoutCopyingDiscardedSectionContainersOrReceipts() throws Exception {
         Path dimension = fresh("retained-header"); var frame = FrameState.zero(SPACE); var pos = new ChunkPos(2, -3);
         var root = terrain(pos, "minecraft:stone", 100);

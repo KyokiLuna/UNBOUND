@@ -133,6 +133,27 @@ class SectionStoreTest {
         }
     }
 
+    @Test void canonicalWindowReadResolvesOneRouteForAllBodiesFromTheSameEpoch() throws Exception {
+        var config = new PagerConfig(0, 16, PagerConfig.Durability.BATCH, 4);
+        var backing = new PlaneBacking(new RegionColdStore(directory.resolve("pager"), config));
+        try (var store = new SectionStore(new Pager(backing, config), new PagedValueStore(directory.resolve("coordinates")))) {
+            var roofs = new CanonicalSkyRoofIndex(store, new PagedValueStore(directory.resolve("coordinates")));
+            var updates = new java.util.ArrayList<CanonicalSkyRoofIndex.BodyUpdate>();
+            for (int y = -48; y < 48; y++) updates.add(new CanonicalSkyRoofIndex.BodyUpdate(key(2, y, -3),
+                    new byte[]{(byte)y}, new byte[]{1}, new byte[256]));
+            var column = key(2, 0, -3).column();
+            roofs.replaceColumn(SPACE, column.x(), column.z(), updates, null);
+            roofs.flush();
+            backing.routeReads = 0; backing.valueReads = 0;
+
+            var actual = roofs.readBodies(SPACE, column.x(), column.z(), ExactInteger.of(-48), ExactInteger.of(48));
+            assertEquals(96, actual.size());
+            for (int y = -48; y < 48; y++) assertArrayEquals(new byte[]{(byte)y}, actual.get(ExactInteger.of(y)).payload());
+            assertEquals(104, backing.valueReads, "one head, seven nodes and all 96 per-owner bodies are still read");
+            assertEquals(3, backing.routeReads, "head, nodes and bodies each resolve their immutable storage plane once");
+        }
+    }
+
     @Test void scopedPlaneReadsObserveNewCollidingHeadsAndNeverMemoizeAbsence() throws Exception {
         try (var store = open(4, true)) {
             var a = key(2, 0, -3);
@@ -200,13 +221,14 @@ class SectionStoreTest {
     /** A real write-through pager, counting only the metadata/value fetches relevant to reuse. */
     private static final class PlaneBacking implements ColdBacking {
         private final ColdBacking cold;
-        private int planeReads, valueReads;
+        private int planeReads, routeReads, valueReads;
         private LogicalChunkKey lastPlaneKey, lastValueKey;
         private byte[] lastPlane, lastValue;
         private UUID head;
         PlaneBacking(ColdBacking cold) { this.cold = cold; }
         @Override public Optional<StoredChunk> read(LogicalChunkKey key) throws IOException {
             if (key.space().value().equals("unbound:section_planes")) planeReads++;
+            if (key.space().value().equals("unbound:section_routes")) routeReads++;
             if (key.space().value().startsWith("unbound:section_values/")) valueReads++;
             return cold.read(key);
         }

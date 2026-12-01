@@ -227,13 +227,19 @@ public final class CanonicalSkyRoofIndex {
         if (order > 0) throw new IllegalArgumentException("Reversed body section interval");
         if (order == 0) return Map.of();
         var column = new Column(space, chunkX, chunkZ);
+        var result = new LinkedHashMap<ExactInteger, StoredChunk>();
+        store.withPlaneReads(() -> collectBodies(column, minSectionInclusive, maxSectionExclusive, result));
+        return java.util.Collections.unmodifiableMap(result);
+    }
+
+    private void collectBodies(Column column, ExactInteger minSectionInclusive, ExactInteger maxSectionExclusive,
+            Map<ExactInteger, StoredChunk> result) throws IOException {
         RecordId selected = root(column).tree();
-        if (selected == null) return Map.of();
+        if (selected == null) return;
         var visited = new HashSet<RecordId>();
         Node first = read(selected, column, visited);
-        if (first.max().compareTo(minSectionInclusive) < 0) return Map.of();
+        if (first.max().compareTo(minSectionInclusive) < 0) return;
         var search = new ArrayDeque<Node>(); search.push(first);
-        var result = new LinkedHashMap<ExactInteger, StoredChunk>();
         while (!search.isEmpty()) {
             Node node = search.pop();
             if (node.leaf()) {
@@ -241,7 +247,7 @@ public final class CanonicalSkyRoofIndex {
                     if (entry.y().compareTo(minSectionInclusive) < 0) continue;
                     if (entry.y().compareTo(maxSectionExclusive) >= 0) break;
                     if (entry.body() != null) {
-                        var section = new LogicalSectionKey(space, chunkX, entry.y(), chunkZ);
+                        var section = new LogicalSectionKey(column.space(), column.x(), entry.y(), column.z());
                         result.put(entry.y(), body(section, entry.body()).stored());
                     }
                 }
@@ -255,7 +261,6 @@ public final class CanonicalSkyRoofIndex {
                 }
             }
         }
-        return java.util.Collections.unmodifiableMap(result);
     }
 
     /** Missing owners remain unknown; a known all-AIR body has a present all-zero summary. */

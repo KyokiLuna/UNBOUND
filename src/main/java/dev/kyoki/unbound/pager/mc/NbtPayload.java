@@ -6,6 +6,7 @@ import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.util.zip.DeflaterOutputStream;
+import java.util.zip.Inflater;
 import java.util.zip.InflaterInputStream;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtIo;
@@ -27,6 +28,20 @@ final class NbtPayload {
         try (var in = new DataInputStream(new InflaterInputStream(new ByteArrayInputStream(payload)))) {
             return NbtIo.read(in);
         }
+    }
+
+    /** Consecutive independent streams in one synchronous column read share one native inflater. */
+    static final class Reader implements AutoCloseable {
+        private final Inflater inflater = new Inflater();
+
+        NbtCompound decode(byte[] payload) throws IOException {
+            inflater.reset();
+            try (var input = new DataInputStream(new InflaterInputStream(new ByteArrayInputStream(payload), inflater))) {
+                return NbtIo.read(input);
+            }
+        }
+
+        @Override public void close() { inflater.end(); }
     }
 
     static void scan(byte[] payload, NbtScanner scanner) throws IOException {

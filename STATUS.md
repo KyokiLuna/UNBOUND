@@ -71,7 +71,7 @@ The earlier `build/` archive was deleted. Older paths below are historical refer
   6 actual native cases PASS in `phase5/saved-edge-section-{focused,native}/`. Remapped JAR passes M4.
 - Latest `phase5/vanilla-parity-mh59o5d_/`:16 warmups/6 measured Normal8/5 contiguous and restart.
   Generation medians282.1ms/101.5ms, reload85.6ms/1.6ms, zero reload generation. P5.8 remains open.
-- Immutable saves batch before index publication; `phase5/unpublished-roof-records-*/` 65 units/both JVMs green.
+- Shared column reads: `phase5/shared-column-read-*/` 61 unit and both native lifetimes PASS; 104 route reads reduced to 3.
 - Single-copy projection and palette counts: `phase5/owned-projection-*/` 29/9 and `phase5/local-palette-counts-*/` 16/5 unit/native PASS.
 - Uniform native light: `phase5/uniform-light-import-*/` 13 unit/6 native PASS. Matched restart median 65.6ms/1.35ms, p95 99.2ms/2.76ms.
 - Required 200-sample/all-profile/client parity and complete Phase 5 gate precede Phase 6.

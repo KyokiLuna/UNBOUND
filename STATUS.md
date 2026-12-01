@@ -55,7 +55,7 @@ The earlier `build/` archive was deleted. Older paths below are historical refer
   `native-interpolation-focused/`. Lazy population native2actual PASS in
   `population-lazy-native/`; FULL/interpolation8actual PASS in `population-lazy-full-native/`,
   source/runtime drift empty. Fresh paired timing still red; no isolated elapsed gain established. Rollback installed3actual PASS in `aquifer-selection-rollback-native/`, drift empty; paired timing next.
-- Post-cap audit:132production mixins registered/required, no active count checker or new P5 omission.
+- Post-cap audit found no active count checker or additional omitted Phase 5 hooks.
 - Population BIOMES-only demand uses full native raw/feature callback proof; unknown graphs retain
   merged reads. `population-biomes-focused/`:7actual PASS/all source sets/JAR; installed
   `population-biomes-native/`:9actual PASS/drift empty. Paired timing red; halo extent unchanged.
@@ -72,8 +72,8 @@ The earlier `build/` archive was deleted. Older paths below are historical refer
 - Latest `phase5/vanilla-parity-mh59o5d_/`:16 warmups/6 measured Normal8/5 contiguous and restart.
   Generation medians282.1ms/101.5ms, reload85.6ms/1.6ms, zero reload generation. P5.8 remains open.
 - Immutable saves batch before index publication; `phase5/unpublished-roof-records-*/` 65 units/both JVMs green.
-- Single-copy projection and dense palette counts: `phase5/owned-projection-*/` 29 units/9 native,
-  `phase5/local-palette-counts-*/` 16 units/5 native green.
+- Single-copy projection and dense palette counts pass 29/9 and 16/5 unit/native cases respectively.
+- Packed disposable stage palettes: `phase5/packed-stage-spill-*/` 30 focused units/7 native PASS, JAR clean.
 - Required 200-sample/all-profile/client parity and complete Phase 5 gate precede Phase 6.
 
 ## Current repairs and evidence

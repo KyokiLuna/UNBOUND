@@ -1,7 +1,6 @@
 package dev.kyoki.unbound.worldgen;
 
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
-import com.mojang.serialization.Codec;
 import dev.kyoki.unbound.frame.FrameState;
 import java.math.BigInteger;
 import java.util.ArrayList;
@@ -20,7 +19,6 @@ import net.minecraft.entity.Entity;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtList;
 import net.minecraft.nbt.NbtElement;
-import net.minecraft.nbt.NbtOps;
 import net.minecraft.registry.Registry;
 import net.minecraft.registry.RegistryKeys;
 import net.minecraft.registry.entry.RegistryEntry;
@@ -380,7 +378,7 @@ public final class GenerationRawSource {
     }
 
     static final class Biomes {
-        private static final int FORMAT = 1;
+        private static final int FORMAT = 2;
         final Starts headers;
         final BiomeSnapshot data;
         final Map<Structure, long[]> references = new HashMap<>();
@@ -413,6 +411,7 @@ public final class GenerationRawSource {
 
         GenerationContext sourceContext() { return headers.captured; }
         ChunkPos pos() { return headers.pos; }
+        Registry<Biome> biomeRegistry() { return headers.biomes; }
 
         /** Compact immutable BIOMES only: no blocks, native sampler, ticks or live header objects. */
         NbtCompound stageNbt(UUID scope) {
@@ -425,9 +424,8 @@ public final class GenerationRawSource {
             nbt.putString("dimension", context.generator().logicalDimension().toString());
             nbt.putString("profile", context.generator().verticalProfile().name()); nbt.putString("status", ChunkStatus.BIOMES.toString());
             nbt.putInt("x", headers.pos.x); nbt.putInt("z", headers.pos.z); nbt.putInt("bottom", data.bottom); nbt.putInt("height", data.height);
-            var palettes = new NbtList(); var codec = codec(headers.biomes);
-            for (var section : data.sections)
-                palettes.add(codec.encodeStart(NbtOps.INSTANCE, BiomeSnapshot.copy(section)).getOrThrow(false, message -> { }));
+            var palettes = new NbtList();
+            for (var section : data.sections) palettes.add(GenerationStagePalette.encode(section));
             nbt.put("sections", palettes);
             Registry<Structure> registry = headers.data.isEmpty() && references.isEmpty() ? null : headers.structures.registryManager().get(RegistryKeys.STRUCTURE);
             var starts = new NbtCompound();
@@ -462,10 +460,8 @@ public final class GenerationRawSource {
                 throw new IllegalArgumentException("Derived BIOMES belong to another scope, input or stage");
             var encoded = compounds(nbt, "sections");
             if (encoded.size() != band.countVerticalSections()) throw new IllegalArgumentException("Derived biome section count differs from its native band");
-            var palettes = new ArrayList<ReadableContainer<RegistryEntry<Biome>>>(encoded.size()); var codec = codec(biomes);
-            // Native palette decoding checks storage length but not every small-palette index.
-            // Resolve all 64 values before this immutable stage can enter its cache/future.
-            for (var section : encoded) palettes.add(BiomeSnapshot.copy(codec.parse(NbtOps.INSTANCE, section).getOrThrow(false, message -> { })));
+            var palettes = new ArrayList<ReadableContainer<RegistryEntry<Biome>>>(encoded.size()); var biomeIds = biomes.getIndexedEntries();
+            for (var section : encoded) palettes.add(GenerationStagePalette.decode((NbtCompound)section, biomeIds, PalettedContainer.PaletteProvider.BIOME));
             data = new BiomeSnapshot(expected, band.getBottomY(), band.getHeight(), palettes);
             require(nbt, "starts", NbtElement.COMPOUND_TYPE); require(nbt, "references", NbtElement.COMPOUND_TYPE);
             var starts = nbt.getCompound("starts"); var refs = nbt.getCompound("references");
@@ -488,10 +484,6 @@ public final class GenerationRawSource {
             bytes = StructureMetadata.retainedSum(bytes, data.retainedBytes());
             for (long[] values : references.values()) bytes = StructureMetadata.retainedSum(bytes, 24L + 8L * values.length);
             retainedBytes = bytes;
-        }
-
-        private static Codec<ReadableContainer<RegistryEntry<Biome>>> codec(Registry<Biome> biomes) {
-            return PalettedContainer.createReadableContainerCodec(biomes.getIndexedEntries(), biomes.createEntryCodec(), PalettedContainer.PaletteProvider.BIOME, biomes.entryOf(BiomeKeys.PLAINS));
         }
 
         private static String structureId(Registry<Structure> registry, Structure structure) {

@@ -2,7 +2,9 @@ package dev.kyoki.unbound.worldgen.mixin;
 
 import dev.kyoki.unbound.worldgen.GenerationPaletteAccess;
 import dev.kyoki.unbound.worldgen.GenerationPaletteCopies;
+import dev.kyoki.unbound.worldgen.GenerationStagePalette;
 import dev.kyoki.unbound.worldgen.LocalPaletteCounts;
+import net.minecraft.nbt.NbtCompound;
 import net.minecraft.util.collection.IndexedIterable;
 import net.minecraft.world.chunk.PalettedContainer;
 import org.spongepowered.asm.mixin.Final;
@@ -23,5 +25,8 @@ public abstract class GenerationPaletteMixin<T> implements GenerationPaletteAcce
     }
     @Override public boolean unbound$countLocal(PalettedContainer.Counter<T> counter) {
         return LocalPaletteCounts.count(data, counter);
+    }
+    @Override public NbtCompound unbound$encodeStagePalette() {
+        return GenerationStagePalette.encode(idList, data);
     }
 }

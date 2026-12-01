@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.mojang.serialization.Lifecycle;
 import java.util.HashMap;
+import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -15,9 +16,11 @@ import net.minecraft.block.Blocks;
 import net.minecraft.registry.Registry;
 import net.minecraft.registry.RegistryKeys;
 import net.minecraft.registry.SimpleRegistry;
+import net.minecraft.util.collection.PackedIntegerArray;
 import net.minecraft.world.biome.Biome;
 import net.minecraft.world.chunk.ChunkSection;
 import net.minecraft.world.chunk.PalettedContainer;
+import net.minecraft.world.chunk.ReadableContainer;
 import org.junit.jupiter.api.Test;
 
 class GenerationPaletteCopyTest {
@@ -66,6 +69,88 @@ class GenerationPaletteCopyTest {
             assertEquals(size > 1 && size <= 256, counted, "palette size " + size);
             if (counted) assertEquals(expected, actual, "palette size " + size);
             else assertTrue(actual.isEmpty());
+        }
+    }
+
+    @Test void serializingUniformBlockSectionsDoesNotAllocateAVoxelIndexArray() {
+        WorldgenSampling.registries();
+        var management = java.lang.management.ManagementFactory.getThreadMXBean();
+        if (!(management instanceof com.sun.management.ThreadMXBean allocation) || !allocation.isThreadAllocatedMemoryEnabled()) return;
+        var provider = PalettedContainer.PaletteProvider.BLOCK_STATE;
+        var state = Blocks.AIR.getDefaultState();
+        var blocks = new PalettedContainer<>(Block.STATE_IDS, state, provider);
+        int size = 0;
+        for (int i = 0; i < 64; i++) size += blocks.serialize(Block.STATE_IDS, provider).paletteEntries().size();
+        long thread = Thread.currentThread().getId(), before = allocation.getThreadAllocatedBytes(thread);
+        for (int i = 0; i < 64; i++) size += blocks.serialize(Block.STATE_IDS, provider).paletteEntries().size();
+        long bytes = allocation.getThreadAllocatedBytes(thread) - before;
+        assertEquals(128, size);
+        assertTrue(bytes < 64L * 4096 * Integer.BYTES, "uniform native serialization allocated " + bytes + " bytes");
+    }
+
+    @Test void nativeLocalEncodingMatchesVanillaAcrossWidthsAndPaletteCompaction() {
+        WorldgenSampling.registries();
+        var states = StreamSupport.stream(Block.STATE_IDS.spliterator(), false)
+                .filter(state -> state != Blocks.AIR.getDefaultState()).limit(256).toList();
+        for (var provider : List.of(PalettedContainer.PaletteProvider.BLOCK_STATE, PalettedContainer.PaletteProvider.BIOME)) {
+            int[] widths = provider == PalettedContainer.PaletteProvider.BLOCK_STATE
+                    ? new int[]{1, 2, 16, 17, 33, 65, 129, 256, 257} : new int[]{1, 2, 3, 5, 8, 9};
+            int edge = provider == PalettedContainer.PaletteProvider.BLOCK_STATE ? 16 : 4;
+            for (int size : widths) {
+                var actual = new PalettedContainer<>(Block.STATE_IDS, Blocks.AIR.getDefaultState(), provider);
+                var nativeOracle = new NativeEncodingOracle(provider);
+                // Allocate palette IDs in reverse cell order, which is different from vanilla's serialized order.
+                for (int i = size - 2; i >= 0; i--) {
+                    int x = i % edge, z = (i / edge) % edge, y = i / (edge * edge);
+                    actual.swapUnsafe(x, y, z, states.get(i));
+                    nativeOracle.swapUnsafe(x, y, z, states.get(i));
+                }
+                assertNativeEncoding(nativeOracle, actual, provider);
+                for (int i = 0; i < size - 1; i++) {
+                    int x = i % edge, z = (i / edge) % edge, y = i / (edge * edge);
+                    actual.swapUnsafe(x, y, z, Blocks.AIR.getDefaultState());
+                    nativeOracle.swapUnsafe(x, y, z, Blocks.AIR.getDefaultState());
+                }
+                assertNativeEncoding(nativeOracle, actual, provider);
+            }
+        }
+    }
+
+    @Test void packedSerializationRemapsDuplicateEntriesAndDropsNativePadding() {
+        WorldgenSampling.registries();
+        var provider = PalettedContainer.PaletteProvider.BLOCK_STATE;
+        var states = StreamSupport.stream(Block.STATE_IDS.spliterator(), false).limit(20).toList();
+        var config = provider.createDataProvider(Block.STATE_IDS, 5);
+        var entries = new java.util.ArrayList<>(states);
+        entries.add(states.get(0));
+        var storage = new PackedIntegerArray(5, provider.getContainerSize());
+        for (int i = 0; i < storage.getSize(); i++) storage.set(i, i % entries.size());
+        for (int i = 0; i < storage.getData().length; i++) storage.getData()[i] |= 0xf000000000000000L;
+        var nativeOracle = new NativeEncodingOracle(provider, config, storage.copy(), entries);
+        var actual = new PalettedContainer<>(Block.STATE_IDS, provider, config, storage, entries);
+        assertNativeEncoding(nativeOracle, actual, provider);
+        var serialized = actual.serialize(Block.STATE_IDS, provider);
+        var expected = nativeOracle.serialize(Block.STATE_IDS, provider);
+        storage.set(0, 10);
+        assertArrayEquals(expected.storage().orElseThrow().toArray(), serialized.storage().orElseThrow().toArray(),
+                "the completed encoding owns its packed words");
+    }
+
+    private static void assertNativeEncoding(PalettedContainer<BlockState> expected, PalettedContainer<BlockState> actual,
+            PalettedContainer.PaletteProvider provider) {
+        ReadableContainer.Serialized<BlockState> nativeEncoding = expected.serialize(Block.STATE_IDS, provider);
+        var encoded = actual.serialize(Block.STATE_IDS, provider);
+        assertEquals(nativeEncoding.paletteEntries(), encoded.paletteEntries());
+        assertEquals(nativeEncoding.storage().isPresent(), encoded.storage().isPresent());
+        if (nativeEncoding.storage().isPresent())
+            assertArrayEquals(nativeEncoding.storage().orElseThrow().toArray(), encoded.storage().orElseThrow().toArray());
+    }
+
+    private static final class NativeEncodingOracle extends PalettedContainer<BlockState> {
+        NativeEncodingOracle(PaletteProvider provider) { super(Block.STATE_IDS, Blocks.AIR.getDefaultState(), provider); }
+        NativeEncodingOracle(PaletteProvider provider, DataProvider<BlockState> config,
+                net.minecraft.util.collection.PaletteStorage storage, List<BlockState> entries) {
+            super(Block.STATE_IDS, provider, config, storage, entries);
         }
     }
 

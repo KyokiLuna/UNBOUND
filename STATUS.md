@@ -73,7 +73,7 @@ The earlier `build/` archive was deleted. Older paths below are historical refer
   Generation medians282.1ms/101.5ms, reload85.6ms/1.6ms, zero reload generation. P5.8 remains open.
 - Shared column reads: 104 routes reduced to 3, 61 unit/both native lifetimes PASS in `phase5/shared-column-read-*/`.
 - Latest matched restart `phase5/shared-column-read-parity/`: median 64.7ms/1.35ms, p95 79.4ms/1.78ms, zero generation.
-- Native palette encoding: `phase5/native-palette-encoding-*/` 46 unit/8 native PASS; matched generation timing pending.
+- Uniform palette encoding retained, 23 unit/3 native PASS; mixed rewrite removed after slower `phase5/native-palette-encoding-parity/` run.
 - Required 200-sample/all-profile/client parity and complete Phase 5 gate precede Phase 6.
 
 ## Current repairs and evidence

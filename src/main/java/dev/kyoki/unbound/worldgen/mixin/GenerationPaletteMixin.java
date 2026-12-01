@@ -24,13 +24,13 @@ public abstract class GenerationPaletteMixin<T> implements GenerationPaletteAcce
     @Shadow public abstract void unlock();
 
     @Inject(method = "serialize", at = @At("HEAD"), cancellable = true)
-    private void unbound$encodeNativeLocalPalette(IndexedIterable<T> ids, PalettedContainer.PaletteProvider provider,
+    private void unbound$encodeUniformPalette(IndexedIterable<T> ids, PalettedContainer.PaletteProvider provider,
             CallbackInfoReturnable<ReadableContainer.Serialized<T>> result) {
         if (!PalettedContainer.class.equals(getClass()) || provider != paletteProvider || !NativePaletteEncoding.supports(provider, data)) return;
         lock();
         try {
             var captured = data;
-            if (NativePaletteEncoding.supports(provider, captured)) result.setReturnValue(NativePaletteEncoding.encode(ids, provider, captured));
+            if (NativePaletteEncoding.supports(provider, captured)) result.setReturnValue(NativePaletteEncoding.encodeUniform(captured));
         } finally { unlock(); }
     }
 

@@ -527,7 +527,9 @@ public final class CanonicalSkyRoofIndex {
     }
 
     private void save(LogicalSectionKey key, byte[] payload) throws IOException {
-        store.store(key, payload);
+        // These unique body, node and metadata records are unreachable from the durable
+        // head. The first store.flush() makes them durable before the head can change.
+        store.storeUnpublished(key, payload);
         if (created.add(key) && journal != null) journal.created.add(key);
     }
 

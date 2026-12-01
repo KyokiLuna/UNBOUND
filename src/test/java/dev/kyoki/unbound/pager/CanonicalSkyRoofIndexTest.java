@@ -4,14 +4,19 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import dev.kyoki.unbound.gameplay.PagedValueStore;
 import dev.kyoki.unbound.spatial.ExactInteger;
+import dev.kyoki.unbound.spatial.LogicalChunkKey;
 import dev.kyoki.unbound.spatial.LogicalSectionKey;
 import dev.kyoki.unbound.spatial.SpaceId;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.nio.file.Files;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -167,6 +172,54 @@ class CanonicalSkyRoofIndexTest {
             var roofs = index(store);
             assertArrayEquals(new byte[]{21}, roofs.readBody(section).orElseThrow().payload());
             assertArrayEquals(new byte[]{24}, roofs.readColumnMetadata(SPACE, section.x(), section.z()).orElseThrow().structures());
+        }
+    }
+
+    @Test void unpublishedRecordsMustSyncBeforeTheColumnHeadCanChange() throws Exception {
+        var config = new PagerConfig(1L << 20, 16, PagerConfig.Durability.SYNC, 4);
+        var cold = new RegionColdStore(directory.resolve("pager"), config);
+        var events = new ArrayList<String>();
+        class RecordedBacking implements ColdBacking {
+            boolean failSync;
+            @Override public Optional<StoredChunk> read(LogicalChunkKey key) throws IOException { return cold.read(key); }
+            @Override public boolean contains(LogicalChunkKey key) throws IOException { return cold.contains(key); }
+            @Override public void write(LogicalChunkKey key, byte[] payload, int version) throws IOException {
+                events.add("publish"); cold.write(key, payload, version);
+            }
+            @Override public void writeUnpublished(LogicalChunkKey key, byte[] payload, int version) throws IOException {
+                events.add("stage"); cold.write(key, payload, version);
+            }
+            @Override public void delete(LogicalChunkKey key) throws IOException { cold.delete(key); }
+            @Override public void sync() throws IOException {
+                events.add("sync");
+                if (failSync) throw new IOException("injected record sync failure");
+                cold.sync();
+            }
+            @Override public void close() throws IOException { cold.close(); }
+        }
+        var backing = new RecordedBacking();
+        var section = key(ExactInteger.of(3));
+        try (var store = new SectionStore(new Pager(backing, config), new PagedValueStore(directory.resolve("coordinates")))) {
+            var roofs = index(store); var shape = new byte[256];
+            roofs.replaceColumn(SPACE, section.x(), section.z(),
+                    List.of(new CanonicalSkyRoofIndex.BodyUpdate(section, new byte[]{1}, new byte[]{2}, shape)),
+                    new CanonicalSkyRoofIndex.ColumnMetadata(new byte[]{3}, new byte[]{4}));
+            roofs.flush();
+            events.clear();
+            roofs.replaceColumn(SPACE, section.x(), section.z(),
+                    List.of(new CanonicalSkyRoofIndex.BodyUpdate(section, new byte[]{11}, new byte[]{12}, shape)),
+                    new CanonicalSkyRoofIndex.ColumnMetadata(new byte[]{13}, new byte[]{14}));
+            assertEquals(List.of("stage", "stage", "stage"), events, "replacement body, metadata and tree node are unpublished");
+            backing.failSync = true;
+            assertThrows(UncheckedIOException.class, roofs::flush);
+            assertEquals(List.of("stage", "stage", "stage", "sync"), events, "failed sync must prevent head publication");
+            var committed = index(store);
+            assertArrayEquals(new byte[]{1}, committed.readBody(section).orElseThrow().payload());
+            assertArrayEquals(new byte[]{4}, committed.readColumnMetadata(SPACE, section.x(), section.z()).orElseThrow().structures());
+            backing.failSync = false;
+            roofs.flush();
+            assertArrayEquals(new byte[]{11}, committed.readBody(section).orElseThrow().payload());
+            assertArrayEquals(new byte[]{14}, committed.readColumnMetadata(SPACE, section.x(), section.z()).orElseThrow().structures());
         }
     }
 

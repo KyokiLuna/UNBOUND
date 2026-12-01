@@ -96,6 +96,14 @@ public final class SectionStore implements Closeable {
     }
 
     public synchronized void store(LogicalSectionKey key, byte[] payload) throws IOException {
+        store(key, payload, false);
+    }
+
+    synchronized void storeUnpublished(LogicalSectionKey key, byte[] payload) throws IOException {
+        store(key, payload, true);
+    }
+
+    private void store(LogicalSectionKey key, byte[] payload, boolean unpublished) throws IOException {
         requireOpen();
         Objects.requireNonNull(payload, "payload");
         var route = route(key);
@@ -109,7 +117,10 @@ public final class SectionStore implements Closeable {
         }
         Value previous = readValue(key, plane.id());
         byte[] descriptor = previous == null ? descriptor(key) : previous.descriptor();
-        pager.store(valueKey(plane.id(), key), encodeValue(descriptor, payload));
+        var valueKey = valueKey(plane.id(), key);
+        byte[] encoded = encodeValue(descriptor, payload);
+        if (unpublished) pager.storeUnpublished(valueKey, encoded);
+        else pager.store(valueKey, encoded);
         if (fresh) pendingHeads.put(route, plane.id());
     }
 

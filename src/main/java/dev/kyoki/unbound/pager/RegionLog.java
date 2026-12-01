@@ -202,6 +202,12 @@ final class RegionLog {
         append(slot, PUT, version, payload, sync);
     }
 
+    void putUnpublished(int slot, byte[] payload, int version) throws IOException {
+        // Appending an unreachable value may wait for the publication barrier. File
+        // replacement still needs its original durability because it affects older live records.
+        append(slot, PUT, version, payload, false, true);
+    }
+
     void delete(int slot, boolean sync) throws IOException {
         if (!index.containsKey(slot)) return;
         if (index.size() == 1) { // last live chunk: remove the file so disk use tracks edited chunks only
@@ -215,15 +221,19 @@ final class RegionLog {
     }
 
     private void append(int slot, int kind, int version, byte[] payload, boolean sync) throws IOException {
+        append(slot, kind, version, payload, sync, sync);
+    }
+
+    private void append(int slot, int kind, int version, byte[] payload, boolean syncAppend, boolean syncReplacement) throws IOException {
         byte[] record = encode(slot, kind, version, payload);
-        if (!exists) { createWith(record, slot, kind, version, payload, sync); return; }
-        if (salvaged) { rewriteCompacted(sync); }
+        if (!exists) { createWith(record, slot, kind, version, payload, syncReplacement); return; }
+        if (salvaged) { rewriteCompacted(syncReplacement); }
         try (var ch = FileChannel.open(path, StandardOpenOption.READ, StandardOpenOption.WRITE)) {
             if (ch.size() > validEnd) { ch.truncate(validEnd); } // drop a torn tail before appending behind it
             ch.position(validEnd);
             ByteBuffer buf = ByteBuffer.wrap(record);
             while (buf.hasRemaining()) ch.write(buf);
-            if (sync) ch.force(false);
+            if (syncAppend) ch.force(false);
         }
         long recordStart = validEnd;
         validEnd += record.length;
@@ -231,7 +241,7 @@ final class RegionLog {
         if (old != null) garbageBytes += RECORD_HEADER_BYTES + BODY_META_BYTES + old.payloadLength;
         if (kind == PUT) index.put(slot, new Entry(recordStart + RECORD_HEADER_BYTES, payload.length, version));
         else garbageBytes += record.length;
-        if (garbageBytes > 64 * 1024 && garbageBytes * 2 > validEnd) rewriteCompacted(sync);
+        if (garbageBytes > 64 * 1024 && garbageBytes * 2 > validEnd) rewriteCompacted(syncReplacement);
     }
 
     private void createWith(byte[] record, int slot, int kind, int version, byte[] payload, boolean sync) throws IOException {

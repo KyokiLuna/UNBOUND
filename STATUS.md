@@ -24,10 +24,8 @@ The earlier `build/` archive was deleted. Older paths below are historical refer
 
 - **P5.8 FAIL/INCOMPLETE:** actual vanilla latency/throughput parity, all four profiles,
   cold/contiguous/reload/request-to-visible, 200 alternating samples at 8/5 and 12/12.
-- Latest matched diagnostic: `build/gates/phase5/visible-focused-wtv1r60l/` at872b048.
-  Five paired requests complete; clients retired; source/user drift empty;313columns/two GPU frames.
-  Cold logical51.685850556s/native23.624980995s; adjacent medians1.927973393/1.030650133s.
-  Three measured samples are diagnostic only; actual vanilla parity remains FAIL/INCOMPLETE.
+- Historical visible diagnostic `phase5/visible-focused-wtv1r60l/` at872b048 used 313 columns/two GPU frames.
+  Cold logical51.685850556s/native23.624980995s; adjacent medians1.927973393/1.030650133s (3 samples).
 - BIOMES spill fixed replay: cold845 evaluations/845addresses/max1; all adjacent requests unique.
   `phase6/biomes-eviction-native-{red,green}/`: reproduced9replays, then zero/one necessary NOISE.
   Related17units/all source sets/JAR pass; `biomes-spill-full-native/`:4actual PASS, translated
@@ -74,6 +72,8 @@ The earlier `build/` archive was deleted. Older paths below are historical refer
   6 actual native cases PASS in `phase5/saved-edge-section-{focused,native}/`. Remapped JAR passes M4.
 - Latest `phase5/vanilla-parity-52jp15wz/`:16 warmups/6 measured Normal8/5 contiguous and restart.
   Generation medians307.0ms/99.6ms, reload64.6ms/1.4ms, zero reload generation. P5.8 remains open.
+- Canonical immutable appends use the existing pre-publication flush. `phase5/unpublished-roof-records-*/`:
+  65 unit cases and both native lifetimes PASS; write/edited restart fixture 9.938s/43.919s.
 - Required 200-sample/all-profile/client parity and complete Phase 5 gate precede Phase 6.
 
 ## Current repairs and evidence

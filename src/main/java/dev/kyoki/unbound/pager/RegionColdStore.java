@@ -74,6 +74,17 @@ public final class RegionColdStore implements ColdBacking {
         if (!sync) dirty.add(log.path);
     }
 
+    @Override public synchronized void writeUnpublished(LogicalChunkKey key, byte[] payload, int worldgenVersion) throws IOException {
+        requireOpen();
+        var log = region(LogicalAnvilAddress.of(key));
+        if (config.durability() == PagerConfig.Durability.SYNC) {
+            log.putUnpublished(slot(key), payload, worldgenVersion);
+        } else {
+            log.put(slot(key), payload, worldgenVersion, false);
+        }
+        dirty.add(log.path);
+    }
+
     @Override public synchronized void delete(LogicalChunkKey key) throws IOException {
         requireOpen();
         var addr = LogicalAnvilAddress.of(key);

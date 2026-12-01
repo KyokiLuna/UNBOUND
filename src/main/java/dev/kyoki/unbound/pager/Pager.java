@@ -122,9 +122,19 @@ public final class Pager implements Closeable {
 
     /** Write-through: durable in the cold tier before this returns (per the store's durability), and cached warm (clean). */
     public synchronized void store(LogicalChunkKey key, byte[] payload) {
+        store(key, payload, false);
+    }
+
+    /** Callers publish references only after flush has made this record durable. */
+    synchronized void storeUnpublished(LogicalChunkKey key, byte[] payload) {
+        store(key, payload, true);
+    }
+
+    private void store(LogicalChunkKey key, byte[] payload, boolean unpublished) {
         requireOpen();
         try {
-            cold.write(key, payload, config.worldgenVersion());
+            if (unpublished) cold.writeUnpublished(key, payload, config.worldgenVersion());
+            else cold.write(key, payload, config.worldgenVersion());
             putWarm(key, new Warm(payload.clone(), config.worldgenVersion(), false));
             evictToBudget();
         } catch (IOException e) {

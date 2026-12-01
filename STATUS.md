@@ -73,7 +73,7 @@ The earlier `build/` archive was deleted. Older paths below are historical refer
   Generation medians282.1ms/101.5ms, reload85.6ms/1.6ms, zero reload generation. P5.8 remains open.
 - Immutable saves batch before index publication; `phase5/unpublished-roof-records-*/` 65 units/both JVMs green.
 - Single-copy projection and palette counts: `phase5/owned-projection-*/` 29/9 and `phase5/local-palette-counts-*/` 16/5 unit/native PASS.
-- Uniform native light import and stable SKY face bypass: `phase5/uniform-light-import-*/` 13 unit/6 native PASS, reload timing pending.
+- Uniform native light: `phase5/uniform-light-import-*/` 13 unit/6 native PASS. Matched restart median 65.6ms/1.35ms, p95 99.2ms/2.76ms.
 - Required 200-sample/all-profile/client parity and complete Phase 5 gate precede Phase 6.
 
 ## Current repairs and evidence

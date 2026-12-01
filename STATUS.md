@@ -67,14 +67,14 @@ The earlier `build/` archive was deleted. Older paths below are historical refer
 - `phase5/vanilla-parity-nzbk0r9_/`:Normal8/5,16warm/6measured+real reload complete/drift empty.
   Generation medians1.8963s/4.4038s favor logical; reload741.0ms/141.3ms FAIL, all generation calls0.
   Reload profile `phase5/server-reload-profile-unbound-yxsjxuu3/`:native LIGHT/edge repair119/308 CPU
-  samples across17requests, no private preparation/solve; dispatch fallback sampled. Checking the rejection reason.
+  samples across17requests, no private preparation/solve; dispatch fallback sampled.
   `phase5/vanilla-parity-qwlrlxa8/`:3 diagnostic contiguous targets reload from their writer's exact
   coordinates with zero generation. All target leases rejected because 6–7 neighbors are partial;
-  no missing owner observed. SKY edge repair now shares published section reads (4 units and
-  6 actual native cases PASS in `phase5/saved-edge-section-{focused,native}/`). Timing still open.
-  200-sample/all-profile/client parity still required.
-- No unchanged expensive reruns. Diagnose one failure, repair, run focused checks, then benchmark.
-  Run the complete Phase 5 gate after relevant changes settle and parity passes, before Phase 6.
+  no missing owner observed. SKY edge repair shares published section reads, with 4 units and
+  6 actual native cases PASS in `phase5/saved-edge-section-{focused,native}/`. Remapped JAR passes M4.
+- Latest `phase5/vanilla-parity-52jp15wz/`:16 warmups/6 measured Normal8/5 contiguous and restart.
+  Generation medians307.0ms/99.6ms, reload64.6ms/1.4ms, zero reload generation. P5.8 remains open.
+- Required 200-sample/all-profile/client parity and complete Phase 5 gate precede Phase 6.
 
 ## Current repairs and evidence
 

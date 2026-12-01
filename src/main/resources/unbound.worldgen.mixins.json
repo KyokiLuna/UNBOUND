@@ -69,6 +69,7 @@
     "ChunkStatusFeatureBarrierMixin",
     "FeatureWriteMixin",
     "GenerationPaletteMixin",
+    "LocalPaletteCountsMixin",
     "EndFeatureMixin",
     "WorldSeaLevelMixin",
     "WorldSeaSkyViewMixin",

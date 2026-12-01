@@ -2,6 +2,7 @@ package dev.kyoki.unbound.worldgen.mixin;
 
 import dev.kyoki.unbound.worldgen.GenerationPaletteAccess;
 import dev.kyoki.unbound.worldgen.GenerationPaletteCopies;
+import dev.kyoki.unbound.worldgen.LocalPaletteCounts;
 import net.minecraft.util.collection.IndexedIterable;
 import net.minecraft.world.chunk.PalettedContainer;
 import org.spongepowered.asm.mixin.Final;
@@ -19,5 +20,8 @@ public abstract class GenerationPaletteMixin<T> implements GenerationPaletteAcce
         // snapshots legitimately have several readers; each copies the same safely published data.
         PalettedContainer.Data<T> captured = data;
         return GenerationPaletteCopies.copy(idList, paletteProvider, captured);
+    }
+    @Override public boolean unbound$countLocal(PalettedContainer.Counter<T> counter) {
+        return LocalPaletteCounts.count(data, counter);
     }
 }

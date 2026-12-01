@@ -3,6 +3,7 @@ package dev.kyoki.unbound.worldgen;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.mojang.serialization.Lifecycle;
+import java.util.HashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -43,6 +44,28 @@ class GenerationPaletteCopyTest {
             @SuppressWarnings("unchecked") var firstBiomes = (PalettedContainer<net.minecraft.registry.entry.RegistryEntry<Biome>>)first.getBiomeContainer();
             for (int i = 0; i < entries.size(); i++) firstBiomes.swapUnsafe(i & 3, i >>> 4, (i >>> 2) & 3, entries.get(i));
             assertEquals(original.getBiome(0, 0, 1), second.getBiome(0, 0, 1));
+        }
+    }
+
+    @Test void denseLocalCountsMatchNativeForEveryLocalWidthAndLeaveGlobalOrUniformToNative() {
+        WorldgenSampling.registries();
+        var values = StreamSupport.stream(Block.STATE_IDS.spliterator(), false)
+                .filter(state -> state != Blocks.AIR.getDefaultState()).limit(256).toList();
+        for (int size : new int[]{1, 2, 16, 17, 33, 65, 129, 256, 257}) {
+            var blocks = new PalettedContainer<>(Block.STATE_IDS, Blocks.AIR.getDefaultState(),
+                    PalettedContainer.PaletteProvider.BLOCK_STATE);
+            for (int i = 0; i < 4095 && size > 1; i++) {
+                blocks.swapUnsafe(i & 15, i >>> 8, (i >>> 4) & 15, values.get(i % (size - 1)));
+            }
+            var expected = new HashMap<BlockState, Integer>();
+            var actual = new HashMap<BlockState, Integer>();
+            blocks.count(expected::put);
+            @SuppressWarnings("unchecked")
+            var access = (GenerationPaletteAccess<BlockState>)blocks;
+            boolean counted = access.unbound$countLocal(actual::put);
+            assertEquals(size > 1 && size <= 256, counted, "palette size " + size);
+            if (counted) assertEquals(expected, actual, "palette size " + size);
+            else assertTrue(actual.isEmpty());
         }
     }
 

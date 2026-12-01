@@ -25,9 +25,8 @@ The earlier `build/` archive was deleted. Older paths below are historical refer
 - **P5.8 FAIL/INCOMPLETE:** actual vanilla latency/throughput parity, all four profiles,
   cold/contiguous/reload/request-to-visible, 200 alternating samples at 8/5 and 12/12.
 - Historical visible diagnostic `phase5/visible-focused-wtv1r60l/` at872b048 used 313 columns/two GPU frames.
-  Cold logical51.685850556s/native23.624980995s; adjacent medians1.927973393/1.030650133s (3 samples).
+  Cold 51.686s/23.625s; adjacent 1.928s/1.031s (3 samples).
 - BIOMES spill fixed replay: cold845 evaluations/845addresses/max1; all adjacent requests unique.
-  `phase6/biomes-eviction-native-{red,green}/`: reproduced9replays, then zero/one necessary NOISE.
   Related17units/all source sets/JAR pass; `biomes-spill-full-native/`:4actual PASS, translated
   FULL/entities, straddling structures and symbolic FULL; source/runtime drift empty throughout.
 - FEATURES replay removed: cold625/625owners/max1; adjacent24/24,25/25,25/25,23/23.
@@ -73,7 +72,8 @@ The earlier `build/` archive was deleted. Older paths below are historical refer
 - Latest `phase5/vanilla-parity-52jp15wz/`:16 warmups/6 measured Normal8/5 contiguous and restart.
   Generation medians307.0ms/99.6ms, reload64.6ms/1.4ms, zero reload generation. P5.8 remains open.
 - Immutable saves batch before index publication; `phase5/unpublished-roof-records-*/` 65 units/both JVMs green.
-- Window projection copies each installed palette once; `phase5/owned-projection-*/` 29 units/9 native cases green.
+- Single-copy projection and dense palette counts: `phase5/owned-projection-*/` 29 units/9 native,
+  `phase5/local-palette-counts-*/` 16 units/5 native green.
 - Required 200-sample/all-profile/client parity and complete Phase 5 gate precede Phase 6.
 
 ## Current repairs and evidence

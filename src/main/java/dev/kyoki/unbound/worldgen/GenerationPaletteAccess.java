@@ -8,4 +8,5 @@ import net.minecraft.world.chunk.PalettedContainer;
  */
 public interface GenerationPaletteAccess<T> {
     PalettedContainer<T> unbound$independentCopy();
+    boolean unbound$countLocal(PalettedContainer.Counter<T> counter);
 }

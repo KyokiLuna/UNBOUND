@@ -262,12 +262,12 @@ class DerivedGenerationStoreTest {
                     case "scope" -> malformed.putUuid("scope", UUID.randomUUID());
                     case "status" -> malformed.putString("status", ChunkStatus.CARVERS.toString());
                     case "sections" -> malformed.getList("sections", NbtElement.COMPOUND_TYPE).remove(0);
-                    case "palette" -> malformed.getList("sections", NbtElement.COMPOUND_TYPE).getCompound(0).remove("entries");
+                    case "palette" -> malformed.getList("sections", NbtElement.COMPOUND_TYPE).getCompound(0).remove("palette");
                     case "palette_index" -> {
                         var encodedPalette = malformed.getList("sections", NbtElement.COMPOUND_TYPE).getCompound(0);
-                        assertEquals(3, encodedPalette.getIntArray("entries").length);
-                        var storage = encodedPalette.getLongArray("words").clone(); storage[0] = (storage[0] & ~3L) | 3L;
-                        encodedPalette.putLongArray("words", storage);
+                        assertEquals(3, encodedPalette.getList("palette", NbtElement.STRING_TYPE).size());
+                        var storage = encodedPalette.getLongArray("data").clone(); storage[0] = (storage[0] & ~3L) | 3L;
+                        encodedPalette.putLongArray("data", storage);
                     }
                     case "references" -> malformed.remove("references");
                 }

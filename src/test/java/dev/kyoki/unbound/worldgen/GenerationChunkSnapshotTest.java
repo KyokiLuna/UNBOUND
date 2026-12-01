@@ -10,8 +10,6 @@ import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.math.BigInteger;
-import net.minecraft.block.Block;
-import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
 import net.minecraft.block.entity.ChestBlockEntity;
 import net.minecraft.fluid.Fluids;
@@ -25,21 +23,18 @@ import net.minecraft.registry.Registry;
 import net.minecraft.registry.Registries;
 import net.minecraft.registry.RegistryKeys;
 import net.minecraft.registry.SimpleRegistry;
-import net.minecraft.registry.entry.RegistryEntry;
 import net.minecraft.structure.DesertTempleGenerator;
 import net.minecraft.structure.StructureContext;
 import net.minecraft.structure.StructurePiecesList;
 import net.minecraft.structure.StructureStart;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.ChunkPos;
-import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.random.Random;
 import net.minecraft.world.HeightLimitView;
 import net.minecraft.world.Heightmap;
 import net.minecraft.world.biome.Biome;
 import net.minecraft.world.biome.BiomeKeys;
 import net.minecraft.world.chunk.ChunkStatus;
-import net.minecraft.world.chunk.PalettedContainer;
 import net.minecraft.world.chunk.ProtoChunk;
 import net.minecraft.world.chunk.UpgradeData;
 import net.minecraft.world.gen.GenerationStep;
@@ -129,53 +124,6 @@ class GenerationChunkSnapshotTest {
         }
     }
 
-    @Test void derivedStageSpillsNativePaletteWidthsAndRebuildsIndependentOwners() {
-        var sampling = new WorldgenSampling(42);
-        var context = sampling.logical.context(dev.kyoki.unbound.frame.FrameState.zero(WorldgenSampling.SPACE));
-        var biomes = biomes(); var structures = new StructureContext(null, DynamicRegistryManager.EMPTY, null);
-        var source = empty(biomes);
-        var states = new java.util.ArrayList<BlockState>();
-        for (var state : Block.STATE_IDS) states.add(state);
-        int[] counts = {1, 2, 17, 129, 257};
-        int[] expectedBits = {0, 4, 5, 8, MathHelper.ceilLog2(states.size())};
-        int bottom = source.getBottomY();
-        for (int section = 1; section < counts.length; section++) {
-            for (int i = 0; i < counts[section]; i++) {
-                var pos = new BlockPos(i & 15, bottom + section * 16 + (i >> 8), (i >> 4) & 15);
-                source.setBlockState(pos, states.get(i), false);
-            }
-        }
-        var biomeEntries = biomes.getIndexedEntries();
-        var biomePalette = (PalettedContainer<RegistryEntry<Biome>>)source.getSection(1).getBiomeContainer();
-        for (int i = 0; i < biomeEntries.size(); i++) biomePalette.swapUnsafe(i & 3, 0, i >> 2, biomeEntries.get(i));
-
-        var snapshot = context.call(() -> GenerationChunkSnapshot.capture(source, biomes, structures));
-        var scope = UUID.randomUUID(); var encoded = snapshot.stageNbt(scope);
-        var sections = encoded.getList("sections", NbtElement.COMPOUND_TYPE);
-        for (int i = 0; i < counts.length; i++) {
-            var blocks = sections.getCompound(i).getCompound("blocks");
-            assertEquals(expectedBits[i], blocks.getInt("bits"));
-            assertEquals(i == counts.length - 1 ? 0 : counts[i], blocks.getIntArray("entries").length);
-        }
-
-        var restored = GenerationChunkSnapshot.fromStageNbt(encoded, scope, source.getPos(), ChunkStatus.CARVERS, context, biomes, structures);
-        sections.getCompound(4).getCompound("blocks").getLongArray("words")[0] = 0;
-        sections.getCompound(1).getCompound("blocks").getIntArray("entries")[0] = -1;
-        var first = restored.instantiate(); var second = restored.instantiate();
-        for (int section = 0; section < counts.length; section++) for (int i = 0; i < 4096; i++) {
-            int x = i & 15, y = i >> 8, z = (i >> 4) & 15;
-            assertSame(source.getSection(section).getBlockState(x, y, z), first.getSection(section).getBlockState(x, y, z));
-        }
-        for (int i = 0; i < 64; i++) {
-            int x = i & 3, y = i >> 4, z = (i >> 2) & 3;
-            assertSame(source.getSection(1).getBiome(x, y, z), first.getSection(1).getBiome(x, y, z));
-        }
-        var change = new BlockPos(0, bottom, 0);
-        first.setBlockState(change, Blocks.DIAMOND_BLOCK.getDefaultState(), false);
-        assertTrue(first.getBlockState(change).isOf(Blocks.DIAMOND_BLOCK));
-        assertTrue(second.getBlockState(change).isAir());
-    }
-
     @Test void derivedStageCodecRejectsWrongOwnersStagesBoundsAndPartialPalettes() {
         var sampling = new WorldgenSampling(37); var context = sampling.logical.context(dev.kyoki.unbound.frame.FrameState.zero(WorldgenSampling.SPACE));
         var biomes = biomes(); var structures = new StructureContext(null, DynamicRegistryManager.EMPTY, null);
@@ -191,21 +139,9 @@ class GenerationChunkSnapshotTest {
         }
         var badHeight = encoded.copy(); badHeight.getCompound("heightmaps").putLongArray(Heightmap.Type.WORLD_SURFACE_WG.name(), new long[]{1});
         assertThrows(IllegalArgumentException.class, () -> GenerationChunkSnapshot.fromStageNbt(badHeight, scope, source.getPos(), ChunkStatus.CARVERS, context, biomes, structures));
-        for (String field : List.of("bits", "entries", "words", "index")) {
-            var badPalette = encoded.copy();
-            var blocks = badPalette.getList("sections", NbtElement.COMPOUND_TYPE).getCompound(0).getCompound("blocks");
-            switch (field) {
-                case "bits" -> blocks.putInt("bits", 31);
-                case "entries" -> blocks.putIntArray("entries", new int[]{Block.STATE_IDS.size()});
-                case "words" -> blocks.putLongArray("words", new long[]{1});
-                case "index" -> {
-                    blocks.putInt("bits", 4);
-                    var words = new long[256]; words[255] = 1L << 60;
-                    blocks.putLongArray("words", words);
-                }
-            }
-            assertThrows(IllegalArgumentException.class, () -> GenerationChunkSnapshot.fromStageNbt(badPalette, scope, source.getPos(), ChunkStatus.CARVERS, context, biomes, structures), field);
-        }
+        var badPalette = encoded.copy(); var blockPalette = badPalette.getList("sections", NbtElement.COMPOUND_TYPE).getCompound(0).getCompound("blocks");
+        blockPalette.getList("palette", NbtElement.COMPOUND_TYPE).getCompound(0).putString("Name", "unbound:no_such_block");
+        assertThrows(RuntimeException.class, () -> GenerationChunkSnapshot.fromStageNbt(badPalette, scope, source.getPos(), ChunkStatus.CARVERS, context, biomes, structures));
         var otherSeed = new WorldgenSampling(38).logical.context(dev.kyoki.unbound.frame.FrameState.zero(WorldgenSampling.SPACE));
         assertThrows(IllegalArgumentException.class, () -> GenerationChunkSnapshot.fromStageNbt(encoded, scope, source.getPos(), ChunkStatus.CARVERS, otherSeed, biomes, structures));
     }

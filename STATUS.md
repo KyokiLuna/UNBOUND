@@ -72,8 +72,8 @@ The earlier `build/` archive was deleted. Older paths below are historical refer
 - Latest `phase5/vanilla-parity-mh59o5d_/`:16 warmups/6 measured Normal8/5 contiguous and restart.
   Generation medians282.1ms/101.5ms, reload85.6ms/1.6ms, zero reload generation. P5.8 remains open.
 - Immutable saves batch before index publication; `phase5/unpublished-roof-records-*/` 65 units/both JVMs green.
-- Single-copy projection and dense palette counts pass 29/9 and 16/5 unit/native cases respectively.
-- Packed disposable stage palettes: `phase5/packed-stage-spill-*/` 30 focused units/7 native PASS, JAR clean.
+- Single-copy projection and palette counts: `phase5/owned-projection-*/` 29/9 and `phase5/local-palette-counts-*/` 16/5 unit/native PASS.
+- Packed spill candidate removed after paired generation ran slower. `phase5/vanilla-parity-2kjnnmyr/` retains both workloads.
 - Required 200-sample/all-profile/client parity and complete Phase 5 gate precede Phase 6.
 
 ## Current repairs and evidence

@@ -137,7 +137,7 @@ final class DerivedGenerationStore implements Closeable {
             if (snapshot.status() != stage) throw new IllegalArgumentException("Derived generation stage differs from snapshot status");
             var owner = snapshot.sourceContext();
             if (owner == null || owner.generator() != context.generator() || owner.samplingIdentity() != context.samplingIdentity()
-                    || !owner.frame().equals(context.frame()) || snapshot.biomeRegistry() != biomes)
+                    || !owner.frame().equals(context.frame()))
                 throw new IllegalArgumentException("Derived generation snapshot belongs to another captured source");
             byte[] payload;
             try (var bytes = new ByteArrayOutputStream(); var output = new DataOutputStream(bytes)) {
@@ -177,7 +177,6 @@ final class DerivedGenerationStore implements Closeable {
         lifetime.readLock().lock();
         try {
             requireOpen(); Objects.requireNonNull(snapshot); requirePopulationOwner(snapshot.sourceContext());
-            if (snapshot.biomeRegistry() != biomes) throw new IllegalArgumentException("Derived BIOMES snapshot belongs to another registry");
             byte[] payload;
             try (var bytes = new ByteArrayOutputStream(); var output = new DataOutputStream(bytes)) {
                 NbtIo.write(snapshot.stageNbt(scope), output); output.flush(); payload = bytes.toByteArray();

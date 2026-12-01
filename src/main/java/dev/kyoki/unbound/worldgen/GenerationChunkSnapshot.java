@@ -7,12 +7,14 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import com.mojang.serialization.Codec;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.entity.BlockEntity;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtList;
 import net.minecraft.nbt.NbtElement;
+import net.minecraft.nbt.NbtOps;
 import net.minecraft.registry.Registries;
 import net.minecraft.registry.Registry;
 import net.minecraft.registry.RegistryKeys;
@@ -45,7 +47,11 @@ import net.minecraft.world.tick.SimpleTickScheduler;
  * Copies follow ProtoChunk:59-66, ChunkSection:32-35, SimpleTickScheduler:63-66 and StructurePiecesList:58-78.
  */
 public final class GenerationChunkSnapshot {
-    private static final int STAGE_FORMAT = 2;
+    private static final int STAGE_FORMAT = 1;
+    private static final class StagePalettes {
+        private static final Codec<PalettedContainer<BlockState>> BLOCKS = PalettedContainer.createPalettedContainerCodec(
+                Block.STATE_IDS, BlockState.CODEC, PalettedContainer.PaletteProvider.BLOCK_STATE, net.minecraft.block.Blocks.AIR.getDefaultState());
+    }
     private final ChunkPos pos;
     private final ChunkStatus status;
     private final HeightLimitView height;
@@ -116,7 +122,6 @@ public final class GenerationChunkSnapshot {
     public ChunkPos pos() { return pos; }
     ChunkStatus status() { return status; }
     GenerationContext sourceContext() { return captured; }
-    Registry<Biome> biomeRegistry() { return biomes; }
 
     /** Disposable repository data, never a live-world chunk serialization or persistent save format. */
     NbtCompound stageNbt(UUID scope) {
@@ -132,11 +137,13 @@ public final class GenerationChunkSnapshot {
         nbt.putInt("x", pos.x); nbt.putInt("z", pos.z); nbt.putString("status", status.toString());
         nbt.putInt("bottom", height.getBottomY()); nbt.putInt("height", height.getHeight());
         nbt.putLong("inhabited", inhabitedTime); nbt.putBoolean("needs_saving", needsSaving);
-        var sectionData = new NbtList();
+        var biomeCodec = biomeCodec(biomes); var sectionData = new NbtList();
         for (var section : sections) {
+            // Native codec serialization locks its palette. Concurrent immutable readers must encode private copies.
             var data = new NbtCompound();
-            data.put("blocks", GenerationStagePalette.encode(section.getBlockStateContainer()));
-            data.put("biomes", GenerationStagePalette.encode(section.getBiomeContainer()));
+            var blocks = ((GenerationPaletteAccess<BlockState>)section.getBlockStateContainer()).unbound$independentCopy();
+            data.put("blocks", StagePalettes.BLOCKS.encodeStart(NbtOps.INSTANCE, blocks).getOrThrow(false, message -> { }));
+            data.put("biomes", biomeCodec.encodeStart(NbtOps.INSTANCE, copyBiomes(section.getBiomeContainer())).getOrThrow(false, message -> { }));
             sectionData.add(data);
         }
         nbt.put("sections", sectionData);
@@ -198,11 +205,20 @@ public final class GenerationChunkSnapshot {
         this.inhabitedTime = nbt.getLong("inhabited"); this.needsSaving = nbt.getBoolean("needs_saving");
         var sectionData = compounds(nbt, "sections");
         if (sectionData.size() != height.countVerticalSections()) throw new IllegalArgumentException("Derived section count differs from its native band");
-        this.sections = new ChunkSection[sectionData.size()]; var biomeIds = biomes.getIndexedEntries();
+        this.sections = new ChunkSection[sectionData.size()]; var biomeCodec = biomeCodec(biomes);
         for (int i = 0; i < sections.length; i++) {
             var data = sectionData.getCompound(i); require(data, "blocks", NbtElement.COMPOUND_TYPE); require(data, "biomes", NbtElement.COMPOUND_TYPE);
-            var blocks = GenerationStagePalette.decode(data.getCompound("blocks"), Block.STATE_IDS, PalettedContainer.PaletteProvider.BLOCK_STATE);
-            var palette = GenerationStagePalette.decode(data.getCompound("biomes"), biomeIds, PalettedContainer.PaletteProvider.BIOME);
+            // The defaulted native block registry otherwise decodes an unknown name as AIR successfully.
+            for (var entry : compounds(data.getCompound("blocks"), "palette")) {
+                var state = (NbtCompound)entry; require(state, "Name", NbtElement.STRING_TYPE);
+                if (Registries.BLOCK.getOrEmpty(new Identifier(state.getString("Name"))).isEmpty())
+                    throw new IllegalArgumentException("Unknown derived block state");
+                var decoded = BlockState.CODEC.parse(NbtOps.INSTANCE, state).getOrThrow(false, message -> { });
+                if (!state.equals(BlockState.CODEC.encodeStart(NbtOps.INSTANCE, decoded).getOrThrow(false, message -> { })))
+                    throw new IllegalArgumentException("Noncanonical derived block state");
+            }
+            var blocks = StagePalettes.BLOCKS.parse(NbtOps.INSTANCE, data.getCompound("blocks")).getOrThrow(false, message -> { });
+            var palette = biomeCodec.parse(NbtOps.INSTANCE, data.getCompound("biomes")).getOrThrow(false, message -> { });
             sections[i] = new ChunkSection(blocks, palette);
         }
         require(nbt, "heightmaps", NbtElement.COMPOUND_TYPE); var maps = nbt.getCompound("heightmaps");
@@ -248,6 +264,10 @@ public final class GenerationChunkSnapshot {
         if (context == null || context.frame().originYBlocks().signum() != 0
                 || context.samplingIdentity() != context.generator().samplingIdentity())
             throw new IllegalArgumentException("Derived source snapshots require their repository's native-Y context");
+    }
+
+    private static Codec<ReadableContainer<RegistryEntry<Biome>>> biomeCodec(Registry<Biome> biomes) {
+        return PalettedContainer.createReadableContainerCodec(biomes.getIndexedEntries(), biomes.createEntryCodec(), PalettedContainer.PaletteProvider.BIOME, biomes.entryOf(BiomeKeys.PLAINS));
     }
 
     private static String structureId(Registry<Structure> registry, Structure structure) {

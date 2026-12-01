@@ -179,7 +179,14 @@ public final class FeatureIsolation {
 
     /** A private incoming window reuses completed immutable recipes without publishing POI or recipient state. */
     void finishUnpublished(ProtoChunk target) {
-        GenerationChunkProjection.applyUnpublishedBeforeTerrain(world, context, canonical(target.getPos().x, target.getPos().z), target);
+        project(target, null);
+    }
+
+    private void project(ProtoChunk target, GenerationChunkProjection.BlockChange publishPoi) {
+        var band = generator.generationBand();
+        merged(target.getPos().x, target.getPos().z).project(
+                Math.negateExact(context.yOffset()), band.getBottomY(), band.getTopY(), target, publishPoi,
+                !VerticalTerrainGeneration.rebuildsHeightmaps(context, target));
     }
 
     private void finishRecipient(Chunk target) {
@@ -187,7 +194,7 @@ public final class FeatureIsolation {
                 || target.getBottomY() != generator.generationBand().getBottomY()
                 || target.getHeight() != generator.generationBand().getHeight()) {
             if (!(target instanceof ProtoChunk proto)) throw new IllegalStateException("Source projection must precede FULL");
-            GenerationChunkProjection.applyBeforeTerrain(world, context, canonical(target.getPos().x, target.getPos().z), proto);
+            project(proto, world::onBlockChanged);
             return;
         }
         ChunkPos pos = target.getPos();

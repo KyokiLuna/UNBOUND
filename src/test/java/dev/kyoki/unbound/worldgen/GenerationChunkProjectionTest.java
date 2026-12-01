@@ -101,6 +101,31 @@ class GenerationChunkProjectionTest {
         }
     }
 
+    @Test void snapshotProjectionOwnsItsPalettesAndRecordsAcrossRecipients() {
+        var biomes = biomes();
+        var structures = new StructureContext(null, DynamicRegistryManager.EMPTY, null);
+        var source = chunk(biomes, 0, 32);
+        var block = new BlockPos(2, 18, 3);
+        source.setBlockState(block, Blocks.GOLD_BLOCK.getDefaultState(), false);
+        source.getBlockTickScheduler().scheduleTick(new OrderedTick<>(Blocks.GOLD_BLOCK, block, 0, 1));
+        source.markBlockForPostProcessing(block);
+        source.addEntity(entity(19.5));
+        source.setStatus(ChunkStatus.FEATURES);
+        var snapshot = GenerationChunkSnapshot.capture(source, biomes, structures);
+        var first = chunk(biomes, -16, 48);
+        var second = chunk(biomes, -16, 48);
+        snapshot.project(-16, 0, 32, first, null, true);
+        snapshot.project(-16, 0, 32, second, null, true);
+        var projected = block.down(16);
+        first.setBlockState(projected, Blocks.DIRT.getDefaultState(), false);
+        first.getEntities().get(0).putBoolean("recipient-only", true);
+        assertTrue(second.getBlockState(projected).isOf(Blocks.GOLD_BLOCK));
+        assertFalse(second.getEntities().get(0).contains("recipient-only"));
+        assertTrue(second.getBlockTickScheduler().isQueued(projected, Blocks.GOLD_BLOCK));
+        assertEquals(3.5, second.getEntities().get(0).getList("Pos", 6).getDouble(1));
+        assertTrue(snapshot.instantiate().getBlockState(block).isOf(Blocks.GOLD_BLOCK));
+    }
+
     @Test void shorterSettingsBandStillRequiresItsCompleteSourceBeforeMutation() {
         var biomes = biomes();
         var incomplete = chunk(biomes, 0, 112); incomplete.setStatus(ChunkStatus.FEATURES);

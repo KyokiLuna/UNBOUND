@@ -121,13 +121,12 @@ public final class GenerationChunkProjection {
 
         ChunkSection[] destination = target.getSectionArray();
         ChunkSection[] replacement = new ChunkSection[destination.length];
-        for (int i = 0; i < replacement.length; i++) replacement[i] = voidSection(biomes);
         for (int y = sourceBottom; y < sourceTop; y += 16) {
             int projected = Math.addExact(y, dy);
             if (target.isOutOfHeightLimit(projected)) continue;
-            replacement[target.getSectionIndex(projected)] = GenerationChunkSnapshot.copySections(
-                    new ChunkSection[]{source.getSection(source.getSectionIndex(y))})[0];
+            replacement[target.getSectionIndex(projected)] = GenerationChunkSnapshot.copySection(source.getSection(source.getSectionIndex(y)));
         }
+        for (int i = 0; i < replacement.length; i++) if (replacement[i] == null) replacement[i] = voidSection(biomes);
         if (publishPoi != null) publishPoiChanges(target, destination, replacement, publishPoi);
         System.arraycopy(replacement, 0, destination, 0, replacement.length);
         Arrays.fill(target.getPostProcessingLists(), null);

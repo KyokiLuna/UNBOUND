@@ -333,10 +333,19 @@ public final class GenerationChunkSnapshot {
     }
 
     /** Every caller gets independent sections, palettes, BEs, queues, masks, references and structure pieces. */
-    public ProtoChunk instantiate() { return instantiate(false); }
+    public ProtoChunk instantiate() { return instantiate(SectionAccess.OWNED); }
 
     /** Private feature metadata with section terrain copied only when that owner actually writes it. */
-    ProtoChunk featureView() { return instantiate(true); }
+    ProtoChunk featureView() { return instantiate(SectionAccess.COPY_ON_WRITE); }
+
+    private enum SectionAccess { OWNED, COPY_ON_WRITE, PROJECTION_INPUT }
+
+    /** Projection reads private snapshot sections and copies only those installed in its recipient. */
+    void project(int dy, int sourceBottom, int sourceTop, ProtoChunk target,
+            GenerationChunkProjection.BlockChange publishPoi, boolean completeHeightmaps) {
+        ProtoChunk input = instantiate(SectionAccess.PROJECTION_INPUT);
+        GenerationChunkProjection.apply(dy, sourceBottom, sourceTop, biomes, structures, input, target, publishPoi, completeHeightmaps);
+    }
 
     /**
      * Confined to the native lighting pass, which reads section blocks and writes only
@@ -359,22 +368,28 @@ public final class GenerationChunkSnapshot {
         return chunk;
     }
 
-    private ProtoChunk instantiate(boolean featureCopyOnWrite) {
+    private ProtoChunk instantiate(SectionAccess access) {
         var blocks = SimpleTickScheduler.tick(blockTicks.copy(), id -> Registries.BLOCK.getOrEmpty(new Identifier(id)), pos);
         var fluids = SimpleTickScheduler.tick(fluidTicks.copy(), id -> Registries.FLUID.getOrEmpty(new Identifier(id)), pos);
         if (blocks.getTickCount() != blockTicks.size() || fluids.getTickCount() != fluidTicks.size())
             throw new IllegalStateException("A configured tick could not be cloned without loss");
         var copiedUpgrade = new UpgradeData(upgrade.copy(), height);
         ChunkSection[] mutableSections;
-        if (featureCopyOnWrite) {
+        if (access == SectionAccess.COPY_ON_WRITE) {
             mutableSections = new ChunkSection[sections.length];
             for (int i = 0; i < sections.length; i++) mutableSections[i] = new GenerationFeatureSection(sections[i], biomes);
+        } else if (access == SectionAccess.PROJECTION_INPUT) {
+            // Native Chunk copies the array of section references. The projection never
+            // mutates its input and never publishes one of the borrowed sections.
+            mutableSections = sections;
         } else mutableSections = copySections(sections);
         var chunk = new ProtoChunk(pos, copiedUpgrade, mutableSections, blocks, fluids, height, biomes, null);
         chunk.setStatus(status);
         chunk.setInhabitedTime(inhabitedTime);
-        heightmaps.forEach((type, data) -> chunk.setHeightmap(type, data.clone()));
-        masks.forEach((step, data) -> chunk.setCarvingMask(step, new CarvingMask(data.clone(), height.getBottomY())));
+        if (access != SectionAccess.PROJECTION_INPUT) {
+            heightmaps.forEach((type, data) -> chunk.setHeightmap(type, data.clone()));
+            masks.forEach((step, data) -> chunk.setCarvingMask(step, new CarvingMask(data.clone(), height.getBottomY())));
+        }
         copyStructuresInto(chunk);
         copyBlockEntitiesInto(chunk);
         for (NbtCompound entity : entities) chunk.addEntity(entity.copy());
@@ -416,12 +431,13 @@ public final class GenerationChunkSnapshot {
      */
     public static ChunkSection[] copySections(ChunkSection[] source) {
         ChunkSection[] copy = new ChunkSection[source.length];
-        for (int i = 0; i < source.length; i++) {
-            var original = source[i].getBlockStateContainer();
-            var blocks = ((GenerationPaletteAccess<BlockState>)original).unbound$independentCopy();
-            copy[i] = new ChunkSection(blocks, copyBiomes(source[i].getBiomeContainer()));
-        }
+        for (int i = 0; i < source.length; i++) copy[i] = copySection(source[i]);
         return copy;
+    }
+
+    static ChunkSection copySection(ChunkSection source) {
+        var blocks = ((GenerationPaletteAccess<BlockState>)source.getBlockStateContainer()).unbound$independentCopy();
+        return new ChunkSection(blocks, copyBiomes(source.getBiomeContainer()));
     }
 
     private static ReadableContainer<RegistryEntry<Biome>> copyBiomes(ReadableContainer<RegistryEntry<Biome>> source) {

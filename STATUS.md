@@ -72,8 +72,8 @@ The earlier `build/` archive was deleted. Older paths below are historical refer
   6 actual native cases PASS in `phase5/saved-edge-section-{focused,native}/`. Remapped JAR passes M4.
 - Latest `phase5/vanilla-parity-52jp15wz/`:16 warmups/6 measured Normal8/5 contiguous and restart.
   Generation medians307.0ms/99.6ms, reload64.6ms/1.4ms, zero reload generation. P5.8 remains open.
-- Canonical immutable appends use the existing pre-publication flush. `phase5/unpublished-roof-records-*/`:
-  65 unit cases and both native lifetimes PASS; write/edited restart fixture 9.938s/43.919s.
+- Immutable saves batch before index publication; `phase5/unpublished-roof-records-*/` 65 units/both JVMs green.
+- Window projection copies each installed palette once; `phase5/owned-projection-*/` 29 units/9 native cases green.
 - Required 200-sample/all-profile/client parity and complete Phase 5 gate precede Phase 6.
 
 ## Current repairs and evidence

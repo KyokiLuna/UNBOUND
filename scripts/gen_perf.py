@@ -98,7 +98,7 @@ def request_plan(*, client, reload, samples, warmups, profile='', view=0, mode='
             if profile and name != profile:
                 continue
             for kind in modes:
-                if mode and kind != mode:
+                if mode and kind != mode and not (reload and not client):
                     continue
                 for sample in range(sample_start, sample_start + samples + warmups):
                     yield name, kind, distance, simulation, sample
@@ -418,7 +418,7 @@ def await_control(runtime, path, predicate, timeout=600):
 def merge_isolated_results(raws, requests, batches):
     """Combine only the two fixed raw sides; never relabel an in-mod world as pristine vanilla."""
     logical, native = raws['unbound'], raws['vanilla']
-    for field in ('format', 'suite', 'lifetime', 'samples', 'warmup_pairs', 'sample_start', 'heap_max_bytes', 'java_version'):
+    for field in ('format', 'suite', 'lifetime', 'samples', 'warmup_pairs', 'sample_start', 'reload_source_mode', 'heap_max_bytes', 'java_version'):
         if logical.get(field) != native.get(field):
             raise ValueError(f'isolated runtime input/output mismatch: {field}')
     if any(raw.get('complete') is not True for raw in raws.values()):
@@ -547,7 +547,9 @@ def run_isolated_lifetime(archive, label, *, client, reload, common, samples, wa
             else:
                 command += [f'-PunboundPerfRunDir={directory.relative_to(ROOT)}', f'-PunboundPerfReport={report}',
                             f'-PunboundPhase={phase}', f'-PunboundOnly={test}']
-            for property_name, value in (('profile', profile), ('view', view), ('modeFilter', mode)):
+            for property_name, value in (('profile', profile), ('view', view),
+                                         ('modeFilter', mode if not reload or client else ''),
+                                         ('reloadSourceMode', mode if reload and not client else '')):
                 if value:
                     command.append(f'-Punbound.perf.{property_name}={value}')
             log_path = archive / f'{label}-{side}.log'
@@ -652,7 +654,7 @@ def parity_main(argv):
     parser.add_argument('--sample-start', type=int, default=0, help='server-only diagnostic coordinate/request ordinal offset; never a P5.8 pass')
     parser.add_argument('--profile', choices=PROFILES, default='', help='diagnostic profile only')
     parser.add_argument('--view', type=int, choices=(8, 12), default=0, help='diagnostic settings only')
-    parser.add_argument('--mode', choices=('cold', 'contiguous'), default='', help='diagnostic writer mode only')
+    parser.add_argument('--mode', choices=('cold', 'contiguous'), default='', help='diagnostic writer mode and its saved server-reload coordinate source')
     args = parser.parse_args(argv)
     if args.samples <= 0 or args.warmups < 0 or args.sample_start < 0:
         parser.error('sample counts must be positive/nonnegative')
@@ -695,7 +697,7 @@ def parity_main(argv):
             try:
                 raw, invocation = run_isolated_lifetime(archive, label, client=client, reload=reload, common=common,
                         samples=args.samples, warmups=args.warmups, profile=args.profile, view=args.view,
-                        mode='' if reload or client else args.mode, sample_start=args.sample_start)
+                        mode='' if client else args.mode, sample_start=args.sample_start)
             except (OSError, ValueError, RuntimeError, TimeoutError, ET.ParseError) as failure:
                 atomic_json(archive / 'validation-failure.json', {'failure': str(failure), 'lifetime': label})
                 print(f'FAIL: P5.8 {label}: {failure}; evidence: {archive}', flush=True)

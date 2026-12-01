@@ -38,9 +38,11 @@ final class VanillaParityBenchmark {
         Math.addExact(sampleStart, Math.addExact(samples, warmups));
         String selectedProfile = System.getProperty("unbound.perf.profile", "");
         String selectedMode = System.getProperty("unbound.perf.modeFilter", "");
+        String reloadSourceMode = System.getProperty("unbound.perf.reloadSourceMode", "cold");
         int selectedView = Integer.getInteger("unbound.perf.view", 0);
         context.assertTrue(selectedProfile.isEmpty() || List.of(PROFILES).contains(selectedProfile), "diagnostic profile must exist");
         context.assertTrue(selectedMode.isEmpty() || List.of(reload ? new String[]{"reload"} : new String[]{"cold", "contiguous"}).contains(selectedMode), "diagnostic mode must exist in this lifetime");
+        context.assertTrue(!reload || List.of("cold", "contiguous").contains(reloadSourceMode), "saved reload must name its writer coordinate mode");
         context.assertTrue(selectedView == 0 || selectedView == 8 || selectedView == 12, "diagnostic settings must exist");
         var server = context.getWorld().getServer();
         JsonObject result = new JsonObject();
@@ -59,6 +61,7 @@ final class VanillaParityBenchmark {
         result.addProperty("sample_start", sampleStart);
         result.addProperty("diagnostic_profile", selectedProfile);
         result.addProperty("diagnostic_mode", selectedMode);
+        if (reload) result.addProperty("reload_source_mode", reloadSourceMode);
         result.addProperty("diagnostic_view", selectedView);
         result.addProperty("pipeline", "FULL target chunk including all native dependency work");
         result.addProperty("server_workload", "200 matched target chunks per mode; native dependencies stay inside each timer; actual client watched-halo/render work is measured separately");
@@ -114,7 +117,7 @@ final class VanillaParityBenchmark {
                         if (ordinal == warmups + samples) return true;
                         if (!control.acquire(profile, mode, view, simulation, sample)) return false;
                         if (ordinal == warmups) batchStarted[0] = System.nanoTime();
-                        int[] coordinate = coordinate(mode, settingIndex, sample);
+                        int[] coordinate = coordinate(reload ? reloadSourceMode : mode, settingIndex, sample);
                         boolean vanillaFirst = (sample & 1) == 0;
                         JsonObject pair = new JsonObject();
                         pair.addProperty("index", index);

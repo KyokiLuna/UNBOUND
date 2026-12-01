@@ -96,6 +96,61 @@ class VanillaParityValidationTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'sample start0'):
             gen_perf.validate_parity(data, client=False, reload=False, started_epoch_ms=1000)
 
+    def test_server_reload_targets_are_selected_from_the_actual_writer_subset(self):
+        for mode in ('', 'cold', 'contiguous'):
+            for profile in ('', 'normal', 'end'):
+                for view in (0, 8, 12):
+                    for start in (0, 19):
+                        options = dict(client=False, samples=6, warmups=16, profile=profile,
+                                       view=view, mode=mode, sample_start=start)
+                        written = set()
+                        for name, kind, distance, simulation, sample in gen_perf.request_plan(reload=False, **options):
+                            setting = gen_perf.SETTINGS.index((distance, simulation))
+                            written.add((name, distance, simulation, *gen_perf.parity_coordinate(kind, setting, sample)))
+                        reloaded = list(gen_perf.request_plan(reload=True, **options))
+                        with self.subTest(mode=mode, profile=profile, view=view, start=start):
+                            self.assertTrue(reloaded, 'a writer mode filter must not discard every reload request')
+                            groups = {}
+                            for name, kind, distance, simulation, sample in reloaded:
+                                setting = gen_perf.SETTINGS.index((distance, simulation))
+                                coordinate = gen_perf.parity_coordinate(mode or 'cold', setting, sample)
+                                self.assertIn((name, distance, simulation, *coordinate), written,
+                                              'saved reload must not generate a different cold/contiguous grid')
+                                groups.setdefault((name, distance, simulation), []).append(sample)
+                            for samples in groups.values():
+                                self.assertEqual(list(range(start, start + 22)), samples)
+                                self.assertEqual(list(range(start + 16, start + 22)), samples[16:],
+                                                 'six measured requests follow sixteen separate warmups')
+
+    def test_contiguous_filter_reaches_reload_coordinate_selection_without_filtering_reload_status(self):
+        class PreparedOnly(Exception): pass
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory); archive = root / 'archive'; archive.mkdir()
+            with patch.object(gen_perf, 'ROOT', root), \
+                    patch.object(gen_perf.subprocess, 'run', side_effect=PreparedOnly) as prepare, \
+                    patch.object(gen_perf.subprocess, 'Popen') as launch:
+                with self.assertRaises(PreparedOnly):
+                    gen_perf.run_isolated_lifetime(archive, 'server-reload', client=False, reload=True,
+                            common=[], samples=6, warmups=16, profile='normal', view=8, mode='contiguous', sample_start=19)
+            command = prepare.call_args.args[0]
+            self.assertIn('-Punbound.perf.reloadSourceMode=contiguous', command)
+            self.assertNotIn('-Punbound.perf.modeFilter=contiguous', command)
+            self.assertIn('-Punbound.perf.sampleStart=19', command)
+            launch.assert_not_called()
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            with patch.object(gen_perf, 'ROOT', root), patch.object(gen_perf, 'source_manifest', return_value={}), \
+                    patch.object(gen_perf, 'prepare_isolated_classes', return_value={}), \
+                    patch.object(gen_perf.subprocess, 'check_output', return_value='fixture-sha'), \
+                    patch.object(gen_perf, 'run_isolated_lifetime', side_effect=lambda archive, label, **kw:
+                            ({'complete': True}, {'name': label, 'exit_code': 0})) as run, \
+                    contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(2, gen_perf.parity_main(['--vanilla-parity', '--server-only', '--samples', '6',
+                        '--warmups', '16', '--sample-start', '19', '--profile', 'normal', '--view', '8', '--mode', 'contiguous']))
+            self.assertEqual(['server-write', 'server-reload'], [call.args[1] for call in run.call_args_list])
+            self.assertEqual(['contiguous', 'contiguous'], [call.kwargs['mode'] for call in run.call_args_list])
+
     def test_in_mod_or_contaminated_native_controls_fail_closed(self):
         for mutate in (lambda d: d.pop('runtime_control'),
                        lambda d: d['runtime_control']['runtimes']['vanilla'].update(production_mixins=True),

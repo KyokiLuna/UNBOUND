@@ -4,6 +4,7 @@
 Kyoki accepted Phase 5 human review on 2026-10-31, reporting broken portal ignition,
 severe Normal/Amplified generation waits and visible rebases. Parity remains a blocker.
 Stop after Phase 6 machine checks with a fresh rendered paused client; leave its human gate pending.
+The earlier `build/` archive was deleted. Older paths below are historical references; fresh evidence is labelled.
 
 ## Phase table
 
@@ -66,7 +67,10 @@ Stop after Phase 6 machine checks with a fresh rendered paused client; leave its
 - `phase5/vanilla-parity-nzbk0r9_/`:Normal8/5,16warm/6measured+real reload complete/drift empty.
   Generation medians1.8963s/4.4038s favor logical; reload741.0ms/141.3ms FAIL, all generation calls0.
   Reload profile `phase5/server-reload-profile-unbound-yxsjxuu3/`:native LIGHT/edge repair119/308 CPU
-  samples across17requests, no private preparation/solve; dispatch fallback sampled. Reuse admission under repair.
+  samples across17requests, no private preparation/solve; dispatch fallback sampled. Checking the rejection reason.
+  `phase5/vanilla-parity-qwlrlxa8/`:3 diagnostic contiguous targets reload from their writer's exact
+  coordinates with zero generation. All target leases rejected because 6–7 neighbors are partial;
+  no missing owner observed. Keep the ownership fence and reduce necessary edge repair work.
   200-sample/all-profile/client parity still required.
 - No unchanged expensive reruns. Diagnose one failure, repair, run focused checks, then benchmark.
   Run the complete Phase 5 gate after relevant changes settle and parity passes, before Phase 6.

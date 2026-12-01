@@ -70,7 +70,8 @@ The earlier `build/` archive was deleted. Older paths below are historical refer
   samples across17requests, no private preparation/solve; dispatch fallback sampled. Checking the rejection reason.
   `phase5/vanilla-parity-qwlrlxa8/`:3 diagnostic contiguous targets reload from their writer's exact
   coordinates with zero generation. All target leases rejected because 6–7 neighbors are partial;
-  no missing owner observed. Keep the ownership fence and reduce necessary edge repair work.
+  no missing owner observed. SKY edge repair now shares published section reads (4 units and
+  6 actual native cases PASS in `phase5/saved-edge-section-{focused,native}/`). Timing still open.
   200-sample/all-profile/client parity still required.
 - No unchanged expensive reruns. Diagnose one failure, repair, run focused checks, then benchmark.
   Run the complete Phase 5 gate after relevant changes settle and parity passes, before Phase 6.

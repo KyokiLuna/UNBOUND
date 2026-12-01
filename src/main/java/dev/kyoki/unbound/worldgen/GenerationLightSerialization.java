@@ -1,7 +1,6 @@
 package dev.kyoki.unbound.worldgen;
 
 import java.util.TreeMap;
-import java.util.Arrays;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtElement;
 import net.minecraft.nbt.NbtList;
@@ -15,7 +14,7 @@ import net.minecraft.world.chunk.light.LightingProvider;
 import net.minecraft.world.chunk.light.ChunkSkyLightProvider;
 import net.minecraft.world.chunk.light.ChunkBlockLightProvider;
 import net.minecraft.world.chunk.ChunkToNibbleArrayMap;
-import net.minecraft.world.chunk.light.SkyLightStorage;
+import net.minecraft.world.chunk.ChunkNibbleArray;
 
 /** Persist native effective light independently of sparse section allocation. Does not change live light storage. */
 public final class GenerationLightSerialization {
@@ -58,27 +57,52 @@ public final class GenerationLightSerialization {
     }
 
     private static byte[] effectiveSky(ChunkLightingView sky, ChunkPos chunk, int section) {
-        if (sky instanceof ChunkSkyLightProvider nativeSky) {
-            long at = ChunkSectionPos.asLong(chunk.x, section, chunk.z);
-            if (!dev.kyoki.unbound.pager.mc.CanonicalSkyDomain.allowsSection(nativeSky.lightStorage, at)) return new byte[2048];
-            // SkyLightStorage:28-50 reads this published map, never queued getLightSection data.
-            var published = nativeSky.lightStorage.uncachedStorage;
-            int top = published.columnToTopSection.get(ChunkSectionPos.withZeroY(at));
-            if (top == published.minSectionY || section >= top) return fullSky();
-            var layer = published.get(at);
-            if (layer != null) return layer.copy().asByteArray();
-            // Missing sections inherit only the first Y row of the first published layer above.
-            while (++section < top) {
-                layer = published.get(ChunkSectionPos.asLong(chunk.x, section, chunk.z));
-                if (layer != null) {
-                    byte[] row = layer.copy().asByteArray(), result = new byte[2048];
-                    for (int y = 0; y < 16; y++) System.arraycopy(row, 0, result, y * 128, 128);
-                    return result;
-                }
-            }
-            return fullSky();
+        return sky instanceof ChunkSkyLightProvider nativeSky
+                ? publishedSky(nativeSky, chunk, section).copyBytes()
+                : sampled(sky, chunk, section);
+    }
+
+    private static final PublishedSky FULL_SKY = new PublishedSky(new ChunkNibbleArray(15), false);
+    private static final PublishedSky DARK_SKY = new PublishedSky(new ChunkNibbleArray(), false);
+
+    /** A borrowed read view of one published section, independent of native queued imports. */
+    static final class PublishedSky {
+        private final ChunkNibbleArray layer;
+        private final boolean repeatedBottom;
+
+        private PublishedSky(ChunkNibbleArray layer, boolean repeatedBottom) {
+            this.layer = layer;
+            this.repeatedBottom = repeatedBottom;
         }
-        return sampled(sky, chunk, section);
+
+        int get(int x, int y, int z) {
+            return layer.get(x, repeatedBottom ? 0 : y, z);
+        }
+
+        byte[] copyBytes() {
+            byte[] owned = layer.copy().asByteArray();
+            if (repeatedBottom) {
+                for (int y = 1; y < 16; y++) System.arraycopy(owned, 0, owned, y * 128, 128);
+            }
+            return owned;
+        }
+    }
+
+    static PublishedSky publishedSky(ChunkSkyLightProvider sky, ChunkPos chunk, int section) {
+        long at = ChunkSectionPos.asLong(chunk.x, section, chunk.z);
+        if (!dev.kyoki.unbound.pager.mc.CanonicalSkyDomain.allowsSection(sky.lightStorage, at)) return DARK_SKY;
+        // Resolve the effective native field once. SkyLightStorage#getLight checks its upper
+        // column override before the array and inherits the first Y row across sparse gaps.
+        var published = sky.lightStorage.uncachedStorage;
+        int top = published.columnToTopSection.get(ChunkSectionPos.withZeroY(at));
+        if (top == published.minSectionY || section >= top) return FULL_SKY;
+        var layer = published.get(at);
+        if (layer != null) return new PublishedSky(layer, false);
+        while (++section < top) {
+            layer = published.get(ChunkSectionPos.asLong(chunk.x, section, chunk.z));
+            if (layer != null) return new PublishedSky(layer, true);
+        }
+        return FULL_SKY;
     }
 
     private static byte[] sampled(ChunkLightingView light, ChunkPos chunk, int section) {
@@ -91,12 +115,6 @@ public final class GenerationLightSerialization {
             int value = light.getLightLevel(position), index = y * 256 + z * 16 + x;
             result[index / 2] |= (byte) (value << ((index & 1) * 4));
         }
-        return result;
-    }
-
-    private static byte[] fullSky() {
-        byte[] result = new byte[2048];
-        Arrays.fill(result, (byte)0xff);
         return result;
     }
 }

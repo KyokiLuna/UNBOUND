@@ -124,9 +124,24 @@ class GenerationLightSerializationTest {
         GenerationLightSerialization.canonicalize(true, true, lighting, chunk, nbt);
         for (var element : nbt.getList("sections", NbtElement.COMPOUND_TYPE)) {
             var section = (NbtCompound)element;
-            assertArrayEquals(expected[section.getByte("Y") - lighting.getBottomY()], section.getByteArray("SkyLight"));
+            int ySection = section.getByte("Y");
+            var expectedSection = expected[ySection - lighting.getBottomY()];
+            assertArrayEquals(expectedSection, section.getByteArray("SkyLight"));
+            // Edge repair borrows the same section without copying and reads only the four faces.
+            var borrowed = GenerationLightSerialization.publishedSky(sky, chunk.getPos(), ySection);
+            for (int y = 0; y < 16; y++) for (int lateral = 0; lateral < 16; lateral++) {
+                assertBorrowedLight(expectedSection, borrowed, 0, y, lateral);
+                assertBorrowedLight(expectedSection, borrowed, 15, y, lateral);
+                assertBorrowedLight(expectedSection, borrowed, lateral, y, 0);
+                assertBorrowedLight(expectedSection, borrowed, lateral, y, 15);
+            }
         }
         assertEquals(0, storage.queries, "native published section semantics must replace per-voxel SKY lookups");
+    }
+
+    private static void assertBorrowedLight(byte[] expected, GenerationLightSerialization.PublishedSky light, int x, int y, int z) {
+        int index = y * 256 + z * 16 + x;
+        assertEquals((expected[index / 2] >>> ((index & 1) * 4)) & 15, light.get(x, y, z));
     }
 
     private static final class CountingSkyStorage extends SkyLightStorage {

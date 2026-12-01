@@ -16,6 +16,8 @@ import net.minecraft.world.chunk.light.LightingProvider;
 import net.minecraft.world.chunk.light.ChunkLightProvider;
 import net.minecraft.world.chunk.light.LightStorage;
 import net.minecraft.world.chunk.light.LightSourceView;
+import net.minecraft.world.chunk.light.ChunkSkyLightProvider;
+import net.minecraft.world.chunk.light.SkyLightStorage;
 import dev.kyoki.unbound.pager.mc.CanonicalSkyDomain;
 
 /** Revalidate imported light through the native solver and the currently installed geometry. */
@@ -156,12 +158,16 @@ public final class GenerationLightRestore {
         if (scan != null) scan.skyInstalled = true;
         var ownGeometry = initializedGeometry(sky, chunk, bounds);
         if (ownGeometry == null) return 0;
+        ChunkSkyLightProvider nativeSky = sky instanceof ChunkSkyLightProvider provider
+                && provider.getClass() == ChunkSkyLightProvider.class && provider.lightStorage.getClass() == SkyLightStorage.class
+                ? provider : null;
         var position = new BlockPos.Mutable();
         var source = new BlockPos.Mutable();
         int skyEdges = 0;
         for (int section = bounds.bottom(); section < bounds.top(); section++) {
             if (!CanonicalSkyDomain.allowsSection(sky, ChunkSectionPos.from(chunk, section).asLong())) continue;
             boolean skyReady = sky.getStatus(ChunkSectionPos.from(chunk, section).asLong()) != LightStorage.Status.EMPTY;
+            GenerationLightSerialization.PublishedSky ownField = null;
             for (Direction face : FACES) {
                 var neighbor = new net.minecraft.util.math.ChunkPos(chunk.x + face.getOffsetX(), chunk.z + face.getOffsetZ());
                 boolean skyNeighbor = skyReady && sky.getStatus(ChunkSectionPos.from(neighbor, section).asLong()) != LightStorage.Status.EMPTY;
@@ -170,13 +176,19 @@ public final class GenerationLightRestore {
                 if (neighborGeometry == null) continue;
                 if (scan != null && !scan.faces.add(new Face(Math.min(chunk.x, neighbor.x), section,
                         Math.min(chunk.z, neighbor.z), face.getAxis()))) continue;
+                // The loop queues checks/increases. The published arrays stay fixed until
+                // the native update after this PRE task, so section resolution can be shared.
+                if (nativeSky != null && ownField == null)
+                    ownField = GenerationLightSerialization.publishedSky(nativeSky, chunk, section);
+                var neighborField = nativeSky == null ? null : GenerationLightSerialization.publishedSky(nativeSky, neighbor, section);
                 for (int y = 0; y < 16; y++) for (int along = 0; along < 16; along++) {
                     int x = face == Direction.WEST ? 0 : face == Direction.EAST ? 15 : along;
                     int z = face == Direction.NORTH ? 0 : face == Direction.SOUTH ? 15 : along;
                     position.set(chunk.getStartX() + x, section * 16 + y, chunk.getStartZ() + z);
                     source.set(position.getX() + face.getOffsetX(), position.getY(), position.getZ() + face.getOffsetZ());
-                    int outgoing = sky.getLightLevel(position);
-                    int incoming = sky.getLightLevel(source);
+                    int outgoing = ownField == null ? sky.getLightLevel(position) : ownField.get(x, y, z);
+                    int incoming = neighborField == null ? sky.getLightLevel(source)
+                            : neighborField.get(source.getX() & 15, y, source.getZ() & 15);
                     boolean directOwn = directSky(ownGeometry, position, outgoing);
                     boolean directNeighbor = directSky(neighborGeometry, source, incoming);
                     // Imported indirect light is not a source. Native decreases must run before

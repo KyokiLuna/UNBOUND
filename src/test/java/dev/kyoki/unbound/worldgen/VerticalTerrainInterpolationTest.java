@@ -30,6 +30,15 @@ import net.minecraft.util.math.ChunkPos;
 import org.junit.jupiter.api.Test;
 
 class VerticalTerrainInterpolationTest {
+    @Test void cellProofAllowsClearThresholdsAndRejectsRoundingAmbiguity() {
+        for (double threshold : new double[]{0, 0.54, -0.58, 0.68, 0.50, -0.60, 0.28, -0.28, 0.30, -0.30}) {
+            assertTrue(VerticalTerrainGeneration.InterpolationBounds.enclose(threshold + 0.01, threshold + 0.02).avoids(threshold));
+            assertTrue(VerticalTerrainGeneration.InterpolationBounds.enclose(threshold - 0.02, threshold - 0.01).avoids(threshold));
+            assertFalse(VerticalTerrainGeneration.InterpolationBounds.enclose(Math.nextUp(threshold), threshold + 0.02).avoids(threshold));
+            assertFalse(VerticalTerrainGeneration.InterpolationBounds.enclose(threshold - 0.02, Math.nextDown(threshold)).avoids(threshold));
+        }
+    }
+
     @Test void completeBlocksBiomesAndHeightmapsMatchTheAcceptedScalarPassAcrossJoinsAndPages() {
         var biomes = biomes();
         for (String dimension : new String[]{"overworld", "amplified", "nether", "end"}) {
@@ -47,6 +56,12 @@ class VerticalTerrainInterpolationTest {
                     for (int section = 0; section < actual.getSectionArray().length; section++) {
                         var a = actual.getSection(section); var e = expected.getSection(section);
                         assertSectionCounts(e, a);
+                        var provider = PalettedContainer.PaletteProvider.BLOCK_STATE;
+                        var expectedPalette = e.getBlockStateContainer().serialize(Block.STATE_IDS, provider);
+                        var actualPalette = a.getBlockStateContainer().serialize(Block.STATE_IDS, provider);
+                        assertEquals(expectedPalette.paletteEntries(), actualPalette.paletteEntries());
+                        assertArrayEquals(expectedPalette.storage().map(java.util.stream.LongStream::toArray).orElseGet(() -> new long[0]),
+                                actualPalette.storage().map(java.util.stream.LongStream::toArray).orElseGet(() -> new long[0]));
                         for (int y = 0; y < 16; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++)
                             assertEquals(e.getBlockState(x, y, z), a.getBlockState(x, y, z), "complete scalar block field for " + dimension);
                         for (int y = 0; y < 4; y++) for (int z = 0; z < 4; z++) for (int x = 0; x < 4; x++)

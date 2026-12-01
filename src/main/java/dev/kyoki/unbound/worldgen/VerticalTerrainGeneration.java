@@ -3,8 +3,10 @@ package dev.kyoki.unbound.worldgen;
 import dev.kyoki.unbound.spatial.VerticalTerrain;
 import it.unimi.dsi.fastutil.objects.Reference2IntOpenHashMap;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.function.ToDoubleFunction;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
@@ -55,15 +57,7 @@ public final class VerticalTerrainGeneration {
             if (visit && !bedrock && ownsSection(chunk, target, window, baseY, nativeBottom, nativeTop)) {
                 if (palette == null) palette = new SectionPalette();
                 palette.reset();
-                // Preserve scalar field evaluation order, but every previous voxel is irrelevant here.
-                for (int y = 0; y < 16; y++) {
-                    int physicalY = baseY + y;
-                    boolean below = window.below(physicalY);
-                    double join = window.join(physicalY);
-                    for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++)
-                        palette.add((y << 8) | (z << 4) | x,
-                                block(profile, field, x, physicalY - bottom, z, below, join));
-                }
+                fillOwnedSection(profile, window, field, baseY, bottom, palette);
                 target = new ChunkSection(palette.build(), target.getBiomeContainer());
                 chunk.getSectionArray()[section] = target;
                 visit = false;
@@ -103,6 +97,30 @@ public final class VerticalTerrainGeneration {
                 && (baseY + 16 <= nativeBottom || baseY >= nativeTop);
     }
 
+    private static void fillOwnedSection(VerticalTerrain.Profile profile, VerticalTerrain.Window window, Field field,
+            int baseY, int bottom, SectionPalette palette) {
+        for (int startY = 0; startY < 16; startY += STEP) {
+            int firstY = baseY + startY, lastY = firstY + STEP - 1;
+            boolean below = window.below(firstY);
+            // Each join is monotone inside its extension strip and equals one at or beyond its plateau.
+            boolean fullJoin = below == window.below(lastY) && window.join(firstY) == 1 && window.join(lastY) == 1;
+            for (int startZ = 0; startZ < 16; startZ += STEP) for (int startX = 0; startX < 16; startX += STEP) {
+                BlockState uniform = fullJoin ? field.uniformBlock(profile, below, startX, firstY - bottom, startZ) : null;
+                if (uniform != null) {
+                    palette.fillCell(startX, startY, startZ, uniform);
+                    continue;
+                }
+                for (int dy = startY; dy < startY + STEP; dy++) {
+                    int y = baseY + dy;
+                    boolean rowBelow = window.below(y);
+                    double join = fullJoin ? 1 : window.join(y);
+                    for (int z = startZ; z < startZ + STEP; z++) for (int x = startX; x < startX + STEP; x++)
+                        palette.add((dy << 8) | (z << 4) | x, block(profile, field, x, y - bottom, z, rowBelow, join));
+                }
+            }
+        }
+    }
+
     /** One apply-local scratch buffer; the native packed constructor copies its indices. */
     private static final class SectionPalette {
         private final int[] indices = new int[4096];
@@ -111,14 +129,22 @@ public final class VerticalTerrainGeneration {
 
         SectionPalette() { ids.defaultReturnValue(-1); }
         void reset() { ids.clear(); entries.clear(); }
-        void add(int index, BlockState state) {
+        void add(int index, BlockState state) { indices[index] = id(state); }
+        void fillCell(int x, int y, int z, BlockState state) {
+            int id = id(state);
+            for (int dy = y; dy < y + STEP; dy++) for (int dz = z; dz < z + STEP; dz++) {
+                int start = (dy << 8) | (dz << 4) | x;
+                Arrays.fill(indices, start, start + STEP, id);
+            }
+        }
+        private int id(BlockState state) {
             int id = ids.getInt(state);
             if (id == -1) {
                 id = entries.size();
                 ids.put(state, id);
                 entries.add(state);
             }
-            indices[index] = id;
+            return id;
         }
         PalettedContainer<BlockState> build() {
             var provider = PalettedContainer.PaletteProvider.BLOCK_STATE;
@@ -224,7 +250,10 @@ public final class VerticalTerrainGeneration {
         // AIR and exposed soil need no mineral/material interpolation. Restore the
         // original cell after the surface probes before evaluating these components.
         field.evaluate(x, y, z, Field.MATERIAL | Field.MINERAL);
-        double material = field.material, mineral = field.mineral;
+        return solidBlock(profile, below, field.material, field.mineral);
+    }
+
+    private static BlockState solidBlock(VerticalTerrain.Profile profile, boolean below, double material, double mineral) {
         if (profile == VerticalTerrain.Profile.NETHER) {
             if (mineral > 0.54) return Blocks.NETHER_QUARTZ_ORE.getDefaultState();
             if (mineral < -0.58) return Blocks.NETHER_GOLD_ORE.getDefaultState();
@@ -234,6 +263,17 @@ public final class VerticalTerrainGeneration {
         if (mineral > 0.50) return (below ? Blocks.DEEPSLATE_IRON_ORE : Blocks.IRON_ORE).getDefaultState();
         if (mineral < -0.60) return (below ? Blocks.DEEPSLATE_GOLD_ORE : Blocks.COAL_ORE).getDefaultState();
         return (material > 0.30 ? Blocks.TUFF : material < -0.30 ? Blocks.CALCITE : below ? Blocks.DEEPSLATE : Blocks.STONE).getDefaultState();
+    }
+
+    record InterpolationBounds(double min, double max) {
+        static InterpolationBounds enclose(double min, double max) {
+            // The eight stored weights are exact nonnegative dyadics summing to one. Widen their
+            // convex hull for the eight products and eight additions in the native scalar order.
+            double error = 16 * Math.ulp(Math.max(Math.abs(min), Math.abs(max)));
+            return new InterpolationBounds(Math.nextDown(min - error), Math.nextUp(max + error));
+        }
+
+        boolean avoids(double threshold) { return min > threshold || max < threshold; }
     }
 
     /** An aligned density grid, shared by all blocks in a chunk and independent of the physical chart. */
@@ -258,7 +298,7 @@ public final class VerticalTerrainGeneration {
         double landmass(int x, int y, int z) { evaluate(x, y, z, LANDMASS); return landmass; }
         double material(int x, int y, int z) { evaluate(x, y, z, MATERIAL); return material; }
 
-        private void evaluate(int x, int y, int z, int components) {
+        private void selectCell(int x, int y, int z) {
             int ix = x >> 3, iy = y >> 3, iz = z >> 3;
             if (ix != cellX || iy != cellY || iz != cellZ) {
                 p0 = point(ix, iy, iz); p1 = point(ix + 1, iy, iz);
@@ -267,6 +307,39 @@ public final class VerticalTerrainGeneration {
                 p6 = point(ix, iy + 1, iz + 1); p7 = point(ix + 1, iy + 1, iz + 1);
                 cellX = ix; cellY = iy; cellZ = iz;
             }
+        }
+
+        private InterpolationBounds bounds(ToDoubleFunction<VerticalTerrain.Sample> component) {
+            double a = component.applyAsDouble(p0), b = component.applyAsDouble(p1), c = component.applyAsDouble(p2), d = component.applyAsDouble(p3);
+            double e = component.applyAsDouble(p4), f = component.applyAsDouble(p5), g = component.applyAsDouble(p6), h = component.applyAsDouble(p7);
+            return InterpolationBounds.enclose(Math.min(Math.min(Math.min(a, b), Math.min(c, d)), Math.min(Math.min(e, f), Math.min(g, h))),
+                    Math.max(Math.max(Math.max(a, b), Math.max(c, d)), Math.max(Math.max(e, f), Math.max(g, h))));
+        }
+
+        BlockState uniformBlock(VerticalTerrain.Profile profile, boolean below, int x, int y, int z) {
+            selectCell(x, y, z);
+            boolean nether = profile == VerticalTerrain.Profile.NETHER;
+            var density = below || nether ? bounds(VerticalTerrain.Sample::undergroundDensity) : bounds(VerticalTerrain.Sample::landmassDensity);
+            if (density.max() <= 0) return Blocks.AIR.getDefaultState();
+            if (!(density.min() > 0)) return null;
+            if (!below && !nether) {
+                // Upper terrain looks three blocks ahead for exposed soil. The next cell must
+                // prove those samples solid as well, even at the top of the destination window.
+                selectCell(x, y + STEP, z);
+                if (!(bounds(VerticalTerrain.Sample::landmassDensity).min() > 0)) return null;
+                selectCell(x, y, z);
+            }
+            var mineral = bounds(VerticalTerrain.Sample::mineral);
+            if (nether ? !mineral.avoids(0.54) || !mineral.avoids(-0.58)
+                    : !mineral.avoids(0.68) || !mineral.avoids(0.50) || !mineral.avoids(-0.60)) return null;
+            var material = bounds(VerticalTerrain.Sample::material);
+            double cutoff = nether ? 0.28 : 0.30;
+            if (!material.avoids(cutoff) || !material.avoids(-cutoff)) return null;
+            return solidBlock(profile, below, material.min(), mineral.min());
+        }
+
+        private void evaluate(int x, int y, int z, int components) {
+            selectCell(x, y, z);
             int offset = (((y & 7) * STEP + (z & 7)) * STEP + (x & 7)) * 8;
             if ((components & UNDERGROUND) != 0) underground = blend(offset, p0.undergroundDensity(), p1.undergroundDensity(), p2.undergroundDensity(), p3.undergroundDensity(), p4.undergroundDensity(), p5.undergroundDensity(), p6.undergroundDensity(), p7.undergroundDensity());
             if ((components & LANDMASS) != 0) landmass = blend(offset, p0.landmassDensity(), p1.landmassDensity(), p2.landmassDensity(), p3.landmassDensity(), p4.landmassDensity(), p5.landmassDensity(), p6.landmassDensity(), p7.landmassDensity());

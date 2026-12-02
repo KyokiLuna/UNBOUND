@@ -491,7 +491,7 @@ public final class FeatureIsolation {
 
         private Population populationValue(long key, GenerationContext owner, Supplier<List<NbtCompound>> build) {
             var disk = store.get();
-            if (disk != null) disk.requireOwner(owner);
+            if (disk != null) disk.requirePopulationOwner(owner);
             var stage = new Key(key, GenerationStageWork.Stage.POPULATION);
             var cached = get(stage);
             Population result;

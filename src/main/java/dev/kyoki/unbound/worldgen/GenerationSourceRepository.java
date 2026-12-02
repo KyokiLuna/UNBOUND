@@ -64,7 +64,7 @@ final class GenerationSourceRepository {
                     var band = generator.generationBand();
                     boolean rememberedNativeInputs = world.getBottomY() == band.getBottomY() && world.getHeight() == band.getHeight();
                     // Native-height carve admission can remember unspilled inputs. Projected source snapshots
-                    // own their cache/spill lifetime without promoting feature recipes on CARVERS cache misses.
+                    // already own exact spills and must not promote feature recipes on CARVERS cache misses.
                     source = present = new GenerationRawSource(generator, world, context, stages,
                             rememberedNativeInputs ? recipes::center : ignored -> null, created);
                 } catch (IOException failed) { throw new UncheckedIOException("Cannot create private generation stage store", failed); }

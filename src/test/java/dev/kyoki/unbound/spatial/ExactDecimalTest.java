@@ -84,6 +84,20 @@ class ExactDecimalTest {
         equal(new BigDecimal(".33"),third.setScale(2,RoundingMode.DOWN));
     }
 
+    @Test void exportWritesCompletePagedDigitsSparseFractionsAndNamedChartOffsets() throws Exception {
+        var integer = java.math.BigInteger.ONE.shiftLeft(6900).subtract(java.math.BigInteger.valueOf(37));
+        var coordinate = ExactDecimal.of(integer.negate()).subtract(ExactDecimal.parse("1e-8300"));
+        var out = new java.io.StringWriter();
+        coordinate.writeExactText(out);
+        assertEquals("-" + integer + "." + "0".repeat(8299) + "1", out.toString());
+        out.getBuffer().setLength(0);
+        ExactDecimal.ONE.divide(ExactDecimal.of(3)).writeExactText(out);
+        assertEquals("1/3", out.toString());
+        out.getBuffer().setLength(0);
+        ExactDecimal.of(ExactInteger.parse("TREE(3)-37")).add(ExactDecimal.parse("0.5")).writeExactText(out);
+        assertEquals("TREE(3)-36.5", out.toString());
+    }
+
     private static void equal(BigDecimal expected,ExactDecimal actual) {
         assertEquals(0,expected.compareTo(actual.toBigDecimalExact()),()->expected+" vs "+actual);
     }

@@ -4,6 +4,7 @@ import java.io.DataInput;
 import java.io.DataOutput;
 import java.io.IOException;
 import java.io.Reader;
+import java.io.Writer;
 import java.math.BigInteger;
 import java.util.HashMap;
 import java.lang.ref.Reference;
@@ -211,7 +212,9 @@ public final class ExactInteger extends Number implements Comparable<ExactIntege
         if(other.named!=null)return other.multiply(this);
         if(dense!=null&&other.dense!=null)return of(dense.multiply(other.dense));
         ExactInteger a=abs(),b=other.abs(),out;
-        if(a.isPowerOfTwo())out=b.shiftLeft(a.getLowestSetBit());
+        if(a.dense != null && a.dense.bitLength() < Integer.SIZE) out=multiplySmall(b, a.dense.intValueExact());
+        else if(b.dense != null && b.dense.bitLength() < Integer.SIZE) out=multiplySmall(a, b.dense.intValueExact());
+        else if(a.isPowerOfTwo())out=b.shiftLeft(a.getLowestSetBit());
         else if(b.isPowerOfTwo())out=a.shiftLeft(b.getLowestSetBit());
         else if(a.tree!=null&&a.tree.kind==1)out=b.shiftLeft(a.bitLength()).subtract(b);
         else if(b.tree!=null&&b.tree.kind==1)out=a.shiftLeft(b.bitLength()).subtract(a);
@@ -224,6 +227,38 @@ public final class ExactInteger extends Number implements Comparable<ExactIntege
         }
         return sign==other.sign?out:out.negate();
     }
+    private static ExactInteger multiplySmall(ExactInteger value, int factor) {
+        if (factor == 1) return value;
+        BigInteger limb = BigInteger.valueOf(factor);
+        ExactInteger width = value.bitLength().add(of(limb.bitLength()));
+        return fromNode(1, multiplySmall(resize(value.magnitude(), width), 0, limb, new HashMap<>()).value());
+    }
+
+    /** Carry across the existing shared pages, without realigning a whole periodic dyadic value. */
+    private static Add multiplySmall(Node source, int carry, BigInteger factor, Map<SmallKey, Add> cache) {
+        var key = new SmallKey(source, carry);
+        var known = cache.get(key);
+        if (known != null) return known;
+        BigInteger incoming = BigInteger.valueOf(carry);
+        Add result;
+        if (source.length.compareTo(of(PAGE_BITS)) <= 0) {
+            int width = source.length.intValueExact();
+            BigInteger product = collect(source).multiply(factor).add(incoming);
+            var mask = BigInteger.ONE.shiftLeft(width).subtract(BigInteger.ONE);
+            result = new Add(leaf(source.length, product.and(mask)), product.shiftRight(width).intValueExact());
+        } else if (source.kind == 0) {
+            result = new Add(extendOffset(source.length, incoming, false), 0);
+        } else if (source.kind == 1) {
+            result = new Add(extendOffset(source.length, factor.subtract(incoming).subtract(BigInteger.ONE), true), factor.intValueExact() - 1);
+        } else {
+            var low = multiplySmall(source.low, carry, factor, cache);
+            var high = multiplySmall(source.high, low.carry, factor, cache);
+            result = new Add(branch(low.value, high.value), high.carry);
+        }
+        cache.put(key, result);
+        return result;
+    }
+
     private static ExactInteger multiplyDense(ExactInteger value,BigInteger factor) {
         ExactInteger out=ZERO;
         for(int i=0;i<factor.bitLength();i++)if(factor.testBit(i))out=out.add(value.shiftLeft(i));
@@ -432,6 +467,72 @@ public final class ExactInteger extends Number implements Comparable<ExactIntege
         return text.length()<=maxChars?text:text.substring(0,Math.max(0,maxChars-1))+"…";
     }
     @Override public String toString(){return summary(256);}
+
+    ExactInteger textSizeBound() {
+        if (named == null) return bitLength().add(TWO);
+        return named.numerator().textSizeBound().add(named.denominator().textSizeBound())
+                .add(named.offset().textSizeBound()).add(of(12));
+    }
+
+    ExactInteger minimumTextSize() {
+        if (named != null) return named.numerator().minimumTextSize().add(named.denominator().minimumTextSize())
+                .add(named.offset().minimumTextSize());
+        // A rational lower bound on log10(2) avoids estimating magnitude with floating point.
+        return bitLength().multiply(of(30102)).divide(of(100000));
+    }
+
+    void writeChartOrigin(Writer out) throws IOException {
+        if (named.numerator().signum() < 0) out.write('-');
+        if (!named.numerator().abs().equals(ONE)) {
+            writeMagnitude(out, named.numerator().abs(), ZERO);
+            out.write('*');
+        }
+        out.write(TreeAddress.NAME);
+        if (!named.denominator().equals(ONE)) {
+            out.write('/');
+            writeMagnitude(out, named.denominator(), ZERO);
+        }
+    }
+
+    void writeExactText(Writer out) throws IOException {
+        if (named != null) {
+            writeChartOrigin(out);
+            if (named.offset().signum() > 0) out.write('+');
+            if (named.offset().signum() != 0) named.offset().writeExactText(out);
+        } else {
+            if (sign < 0) out.write('-');
+            writeMagnitude(out, abs(), ZERO);
+        }
+    }
+
+    private static void writeMagnitude(Writer out, ExactInteger value, ExactInteger width) throws IOException {
+        var bits = value.bitLength();
+        if (bits.compareTo(of(1 << 20)) <= 0) {
+            // Use native decimal conversion for bounded leaves. Large output is split into decimal
+            // intervals, so neither token length nor logical magnitude has to fit a Java array.
+            String digits = value.toBigIntegerExact().toString();
+            writeDigits(out, '0', width.subtract(of(digits.length())).max(ZERO));
+            out.write(digits);
+            return;
+        }
+        ExactInteger lowWidth = bits.divide(of(6));
+        var parts = value.divideAndRemainder(TEN.pow(lowWidth));
+        writeMagnitude(out, parts[0], width.subtract(lowWidth).max(ZERO));
+        writeMagnitude(out, parts[1], lowWidth);
+    }
+
+    static void writeDigits(Writer out, char digit, ExactInteger count) throws IOException {
+        if (count.signum() <= 0) return;
+        var buffer = new char[count.min(of(4096)).intValueExact()];
+        java.util.Arrays.fill(buffer, digit);
+        var page = of(buffer.length);
+        while (count.compareTo(page) >= 0) {
+            if (Thread.currentThread().isInterrupted()) throw new java.io.InterruptedIOException();
+            out.write(buffer);
+            count = count.subtract(page);
+        }
+        out.write(buffer, 0, count.intValueExact());
+    }
 
     /** Canonical compact DAG stream; bounded leaf sizes never bound the total coordinate. */
     public void writeTo(DataOutput out)throws IOException {

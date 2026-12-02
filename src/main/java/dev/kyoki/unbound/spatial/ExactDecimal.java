@@ -5,6 +5,7 @@ import java.io.DataOutput;
 import java.io.IOException;
 import java.io.Reader;
 import java.io.StringReader;
+import java.io.Writer;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.math.RoundingMode;
@@ -341,6 +342,42 @@ public final class ExactDecimal extends Number implements Comparable<ExactDecima
         return result.length()<=maxChars?result:result.substring(0,Math.max(0,maxChars-1))+"…";
     }
     @Override public String toString(){return summary(256);}
+
+    /** Text export uses exact decimals, reduced fractions, or named origins with exact offsets. */
+    public void writeExactText(Writer out) throws IOException {
+        if (rational != null) {
+            rational.numerator.writeExactText(out);
+            out.write('/');
+            rational.denominator.writeExactText(out);
+        } else if (integer.isNamed()) {
+            integer.writeChartOrigin(out);
+            var offset = new ExactDecimal(integer.chartOffset(), runs);
+            if (offset.signum() > 0) out.write('+');
+            if (offset.signum() != 0) offset.writeExactText(out);
+        } else {
+            if (signum() < 0) out.write('-');
+            var magnitude = abs();
+            magnitude.integer.writeExactText(out);
+            if (magnitude.runs.isEmpty()) return;
+            out.write('.');
+            var at = IONE;
+            for (var run : magnitude.runs) {
+                ExactInteger.writeDigits(out, '0', run.start.subtract(at));
+                ExactInteger.writeDigits(out, (char)('0' + run.digit), run.end.subtract(run.start));
+                at = run.end;
+            }
+        }
+    }
+
+    public ExactInteger textSizeBound() {
+        return rational != null ? rational.numerator.textSizeBound().add(rational.denominator.textSizeBound()).add(IONE)
+                : integer.textSizeBound().add(scaleExact()).add(ExactInteger.of(4));
+    }
+
+    public ExactInteger minimumTextSize() {
+        return rational != null ? rational.numerator.minimumTextSize().add(rational.denominator.minimumTextSize())
+                : integer.minimumTextSize().add(scaleExact());
+    }
 
     public void writeTo(DataOutput out)throws IOException {
         out.writeByte(rational==null?0:1);

@@ -86,6 +86,8 @@ The earlier `build/` archive was deleted. Older paths below are historical refer
   Native forest and mushroom terrain admitted cows, zombies, and mooshrooms.
   Balanced terrain sampled 12.1% land coverage and 288-block median substantial island width.
   The same survey measured 144 blocks in 5.6 and 368 in 5.7. See `build/gates/phase5/island-balance/`.
+- Phase 5.7.2 fixes premature symbolic travel rollback and runs the legacy login case in its own
+  native batch. See `build/gates/phase5/travel-drain/`. The full dimension and timing gate is pending.
 
 ## Current repairs and evidence
 

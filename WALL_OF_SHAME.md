@@ -672,3 +672,19 @@ The six shipped default preset selections now embed logical dimensions and use t
   land coverage and 299 substantial components in the same sampled region,
   compared with 109 in Phase 5.7. The Phase 5.7 full gate was stopped during M1
   after the requested generator change. Its partial logs stay in `run-qihq5a5m/`.
+
+- The full Phase 5.7.1 attempt `run-1hpgmiho/` passed M1 (797 tests) and M2,
+  M4–M8. Native verification reported two failing slots. An expedited native
+  server consumed the 1,200-tick drain deadline in about four seconds while
+  hundreds of source chunks were still retiring during the named-chart leg of
+  `bigTeleportExact`. A focused two-lifetime replay reproduced that exact
+  assertion and passed the void and anchor cases. Its XML is in
+  `build/gates/phase5/travel-drain/focused-red/`. A monotonic deadline preserves
+  the nominal 60-second drain window. The interrupted full invocation never ran
+  the timing matrix and its partial output supplies no full gate verdict.
+
+- The follow-up in `build/gates/phase5/travel-drain/gameplay-recheck/` executed
+  three writer cases and 39 verifier cases. `bigTeleportExact` passed. The only
+  remaining failure was `legacyPlayerReturnedVehicleUsesCurrentFrame`, whose
+  2,000 ticks elapsed waiting for the shared fixture. Run it in its own native
+  batch so the original deadline and data-fix assertions apply to the case.

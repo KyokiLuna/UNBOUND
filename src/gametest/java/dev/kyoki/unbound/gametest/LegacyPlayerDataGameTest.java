@@ -30,7 +30,8 @@ import net.minecraft.world.level.storage.LevelStorage;
 
 /** Native file loading must translate the original returned NBT before a data fix makes a copy. */
 public class LegacyPlayerDataGameTest implements FabricGameTest {
-    @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, tickLimit = 2000)
+    // This short fixture must start its native deadline after the shared rebase batch releases the world.
+    @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, batchId = "legacyPlayerData", tickLimit = 2000)
     public void legacyPlayerReturnedVehicleUsesCurrentFrame(TestContext c) {
         if (skip(c, "legacyPlayerReturnedVehicleUsesCurrentFrame", "single", "verify")) return;
         var world = flat(c);

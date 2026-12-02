@@ -16,6 +16,7 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
 import net.minecraft.client.MinecraftClient;
@@ -37,6 +38,7 @@ public final class UnboundClient implements ClientModInitializer {
     private static UUID originId;
     private static HudPageTransport.Local localPosition;
     private static HudPageReceiverWorker pages;
+    private static UnboundClientSettings settings;
     private static KeyBinding unstick;
     private static KeyBinding inspect;
     private static int heldTicks;
@@ -44,7 +46,21 @@ public final class UnboundClient implements ClientModInitializer {
 
     public static LogicalHudPacket logicalPosition() { return logicalPosition; }
 
+    public static boolean showLogicalF3(MinecraftClient client) {
+        return settings != null && settings.logicalF3() && client.world != null && !client.hasReducedDebugInfo()
+                && "unbound".equals(client.world.getRegistryKey().getValue().getNamespace());
+    }
+
+    public static GameplayPosition debugOrigin(MinecraftClient client) {
+        if (originPosition == null || localPosition == null || !localPosition.origin().equals(originId) || client.world == null)
+            return null;
+        var origin = originPosition.position();
+        return origin.space().value().equals(client.world.getRegistryKey().getValue().toString()) ? origin : null;
+    }
+
     @Override public void onInitializeClient() {
+        settings = new UnboundClientSettings(FabricLoader.getInstance().getConfigDir().resolve("unbound-client.properties"));
+        UnboundSettingsScreen.register(settings);
         pages=new HudPageReceiverWorker(new HudPageTransport.Receiver(new PagedValueStore(MinecraftClient.getInstance().runDirectory.toPath().resolve("unbound-hud-pages"))), net.minecraft.util.Util.getIoWorkerExecutor());
         ClientPlayNetworking.registerGlobalReceiver(LogicalHudNetworking.CHANNEL, (client, handler, buffer, response) -> {
             var received=HudPageTransport.Local.read(buffer);
@@ -105,7 +121,8 @@ public final class UnboundClient implements ClientModInitializer {
         MinecraftClient client = MinecraftClient.getInstance();
         if (client.player == null || client.world == null || client.options.hudHidden) return;
         List<String> lines = new ArrayList<>();
-        if (logicalPosition != null && logicalPosition.position().space().value().equals(client.world.getRegistryKey().getValue().toString())) {
+        if (settings.coordinateOverlay() && logicalPosition != null
+                && logicalPosition.position().space().value().equals(client.world.getRegistryKey().getValue().toString())) {
             int characters=Math.max(12,(context.getScaledWindowWidth()-12)/Math.max(1,client.textRenderer.getWidth("0")));
             for(String line:logicalPosition.displayLines(characters))lines.add(client.textRenderer.trimToWidth(line,context.getScaledWindowWidth()-12));
         }

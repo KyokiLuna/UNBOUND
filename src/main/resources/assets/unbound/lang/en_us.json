@@ -1,5 +1,9 @@
 {
   "category.unbound": "UNBOUND",
   "key.unbound.unstick": "Hold to unstick (2 seconds)",
-  "key.unbound.coordinates": "Inspect exact logical coordinates"
+  "key.unbound.coordinates": "Inspect exact logical coordinates",
+  "unbound.options.title": "UNBOUND Settings",
+  "unbound.options.logical_f3": "Logical F3 Coordinates",
+  "unbound.options.coordinate_overlay": "Coordinate Overlay",
+  "unbound.debug.waiting": "Waiting for logical coordinates"
 }

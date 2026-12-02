@@ -22,3 +22,10 @@ STATUS: ACCEPTED
 - Reported working: redstone, entity AI, bows, doors and beds; other mechanics behaved correctly once loading/transitions finished.
 - Open defects: Nether portals cannot be lit, so Nether exploration was blocked; Normal and Amplified generation/waits were far slower than vanilla. These remain Phase 5 repair blockers before Phase 6.
 - Next review: ordinary movement/rebases must be seamless; deliberate travel may retain vanilla-style transitions and comparable waits. Kyoki approved vertical paging and removed the mixin count restriction.
+
+## Prerelease review on 2026-12-01
+
+- Kyoki accepted Phase 5 after playing the packaged prerelease with Iris 1.7.6 and Sodium 0.5.13. Kyoki reported that the extra generation wait felt consistent with vanilla given the asynchronous generation and GPU offload.
+- Kyoki tested at X 40,000,000 and Y −4,000, built at Y 355, and confirmed mob AI, arrows, redstone, water and ore generation.
+- The installed `minecraft-unbound-0.0.1-phase5.jar` matches the packaged build by SHA-256 `b58528f7a08855d81e59bf00a7c68f2d20e570844ea8638cbfef046c05df4012`. The production client log confirms the two renderer versions and Vulkan terrain computation on the AMD GPU.
+- Kyoki declared Phase 5 done for the prerelease and authorized work to continue into Phase 6. The full machine timing matrix remains a separate record under D28.

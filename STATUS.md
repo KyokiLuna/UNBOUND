@@ -1,8 +1,8 @@
 # STATUS
 
-**Phase: 5 repairs, before Phase 6 live implementation. Goal active.**
-Kyoki accepted Phase 5 human review on 2026-10-31, reporting broken portal ignition,
-severe Normal/Amplified generation waits and visible rebases. Parity remains a blocker.
+**Phase: 6 implementation. Goal active.**
+Kyoki accepted Phase 5 again on 2026-12-01 after playing the packaged Iris/Sodium prerelease.
+Portal ignition is repaired. D28 applies across Phase 5. Full machine timing data remains outstanding.
 Stop after Phase 6 machine checks with a fresh rendered paused client; leave its human gate pending.
 The earlier `build/` archive was deleted. Older paths below are historical references; fresh evidence is labelled.
 
@@ -15,15 +15,15 @@ The earlier `build/` archive was deleted. Older paths below are historical refer
 | 2 Pager | PASS, 15/0/0 | n/a | gates/results/phase2.json |
 | 3 Frame/rebase | recorded PASS, 16/0/0; limits below | ACCEPTED | acceptance/phase3.md |
 | 4 Logical generation | PASS, 16/0/0 | n/a | gates/results/phase4.json; build/gates/phase4/run-ceq_2hc6/ |
-| 5 Gameplay | historical PASS; repairs/new P5.8 OPEN | ACCEPTED | acceptance/phase5.md; current evidence below |
-| 6 Seamless client | prerequisites only; no live translation/protocol yet | PENDING | build/source-reads/live-rebase-inventory/inventory.md |
+| 5 Gameplay | historical PASS; full current P5.8 matrix outstanding | ACCEPTED | acceptance/phase5.md; current evidence below |
+| 6 Seamless client | first horizontal retained translation in progress | PENDING | P6.1–P6.5 in GATES.md |
 | 7 Multiplayer | not started | pending | stop before this phase |
 | 8 Soak/release | not started | pending | — |
 
 ## Current blocker and next slice
 
-- **P5.8 FAIL/INCOMPLETE:** actual vanilla latency/throughput parity, all four profiles,
-  cold/contiguous/reload/request-to-visible, 200 alternating samples at 8/5 and 12/12.
+- **P5.8 measurement matrix outstanding:** actual vanilla cold, contiguous, reload and visible results
+  across four profiles, 200 alternating samples at 8/5 and 12/12. Kyoki approved the v1 exception.
 - Historical visible diagnostic `phase5/visible-focused-wtv1r60l/` at872b048 used 313 columns/two GPU frames.
   Cold 51.686s/23.625s; adjacent 1.928s/1.031s (3 samples).
 - BIOMES spill fixed replay: cold845 evaluations/845addresses/max1; all adjacent requests unique.
@@ -73,8 +73,8 @@ The earlier `build/` archive was deleted. Older paths below are historical refer
   Generation medians282.1ms/101.5ms, reload85.6ms/1.6ms, zero reload generation. P5.8 remains open.
 - Shared column reads: 104 routes reduced to 3, 61 unit/both native lifetimes PASS in `phase5/shared-column-read-*/`.
 - Latest matched restart `phase5/shared-column-read-parity/`: median 64.7ms/1.35ms, p95 79.4ms/1.78ms, zero generation.
-- D28 execution proofs: native Vulkan grid, 23 unit/8 native PASS, plus one fresh Amplified client and two adjacent moves. Seven active generation workers. `phase5/gpu-vertical-grid-*`. Unprofiled current timing pending.
-- Required 200-sample/all-profile/client parity and complete Phase 5 gate precede Phase 6.
+- D28: 23 unit/8 native PASS; Amplified client cold and two adjacent GPU terrain requests, seven workers. Unprofiled cold 59.115s/22.929s, both runtimes exit 0.
+- Packaged client: user accepted at X40,000,000/Y−4,000 with Iris/Sodium, including build at Y355. Artifact fingerprint in `acceptance/phase5.md`.
 
 ## Current repairs and evidence
 
@@ -130,7 +130,7 @@ The earlier `build/` archive was deleted. Older paths below are historical refer
 - Pristine elision stays conservative; uncertain/default aquifer terrain persists. ARCHIVE/HOT loader
   integration and outside-envelope cases retain D14/D15 limits. No broadened completion claims.
 
-## Phase 6 work after the Phase 5 gate
+## Phase 6 work
 
 - First one real horizontal retained-working-set transaction, then signed XYZ/diagonals: chunks,
   holders/entities/passengers/containers/tickets/light/ticks/POIs/tracking/registered state retain

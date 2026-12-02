@@ -81,6 +81,31 @@ class GenerationPayloadCacheTest {
         } finally { release.countDown(); workers.shutdownNow(); assertTrue(workers.awaitTermination(5, TimeUnit.SECONDS)); }
     }
 
+    @Test void independentEvictionsLeaveBothOwnersReadableUntilTheirSpillsFinish() throws Exception {
+        var writing = new CountDownLatch(2); var release = new CountDownLatch(1);
+        var first = new Payload("first", 16); var second = new Payload("second", 16);
+        var third = new Payload("third", 16); var fourth = new Payload("fourth", 16);
+        long budget = 2 * GenerationPayloadCache.entryBytes(16);
+        var cache = new GenerationPayloadCache<Payload>(2, budget, Payload::bytes);
+        cache.put(1, first, value -> { assertSame(first, value); writing.countDown(); await(release); });
+        cache.put(2, second, value -> { assertSame(second, value); writing.countDown(); await(release); });
+        assertEquals(2, writing.getCount(), "resident stages need no disk write");
+        var workers = Executors.newFixedThreadPool(2);
+        try {
+            var a = CompletableFuture.runAsync(() -> cache.put(3, third), workers);
+            var b = CompletableFuture.runAsync(() -> cache.put(4, fourth), workers);
+            assertTrue(writing.await(5, TimeUnit.SECONDS), "independent owners may spill concurrently");
+            assertSame(first, cache.get(1)); assertSame(second, cache.get(2));
+            assertNull(cache.get(3)); assertNull(cache.get(4));
+            assertEquals(budget, cache.retainedBytes());
+            release.countDown();
+            a.get(5, TimeUnit.SECONDS); b.get(5, TimeUnit.SECONDS);
+            assertNull(cache.get(1)); assertNull(cache.get(2));
+            assertSame(third, cache.get(3)); assertSame(fourth, cache.get(4));
+            assertEquals(budget, cache.retainedBytes());
+        } finally { release.countDown(); workers.shutdownNow(); assertTrue(workers.awaitTermination(5, TimeUnit.SECONDS)); }
+    }
+
     @Test void startsWeightOwnsTheActualNativePieceNbtAndNeverChangesWithTheOriginalPiece() {
         var sampling = new WorldgenSampling(17); var biomes = biomes();
         var source = chunk(biomes, new CountedBiomes(biomes)); source.setStatus(ChunkStatus.STRUCTURE_STARTS);

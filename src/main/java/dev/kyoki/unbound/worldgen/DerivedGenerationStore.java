@@ -135,10 +135,7 @@ final class DerivedGenerationStore implements Closeable {
             requireOpen(); Objects.requireNonNull(snapshot);
             var key = key(stage, snapshot.pos());
             if (snapshot.status() != stage) throw new IllegalArgumentException("Derived generation stage differs from snapshot status");
-            var owner = snapshot.sourceContext();
-            if (owner == null || owner.generator() != context.generator() || owner.samplingIdentity() != context.samplingIdentity()
-                    || !owner.frame().equals(context.frame()))
-                throw new IllegalArgumentException("Derived generation snapshot belongs to another captured source");
+            requireOwner(snapshot.sourceContext());
             byte[] payload;
             try (var bytes = new ByteArrayOutputStream(); var output = new DataOutputStream(bytes)) {
                 NbtIo.write(snapshot.stageNbt(scope), output); output.flush(); payload = bytes.toByteArray();
@@ -172,34 +169,41 @@ final class DerivedGenerationStore implements Closeable {
         finally { lifetime.readLock().unlock(); Reference.reachabilityFence(this); }
     }
 
-    /** Finish the worker's spill before its stage future and decoded cache are published. */
+    /** Commit a BIOMES copy before releasing the decoded cache's ownership. */
     void writeBiomes(GenerationRawSource.Biomes snapshot) {
         lifetime.readLock().lock();
         try {
-            requireOpen(); Objects.requireNonNull(snapshot); requirePopulationOwner(snapshot.sourceContext());
+            requireOpen(); Objects.requireNonNull(snapshot); requireOwner(snapshot.sourceContext());
             byte[] payload;
             try (var bytes = new ByteArrayOutputStream(); var output = new DataOutputStream(bytes)) {
                 NbtIo.write(snapshot.stageNbt(scope), output); output.flush(); payload = bytes.toByteArray();
             }
-            requirePopulationOwner(snapshot.sourceContext());
+            requireOwner(snapshot.sourceContext());
             pager.store(key(BIOMES, snapshot.pos()), payload);
-            requirePopulationOwner(snapshot.sourceContext());
+            requireOwner(snapshot.sourceContext());
         } catch (IOException failure) { throw new UncheckedIOException("Could not write derived BIOMES", failure); }
         finally { lifetime.readLock().unlock(); Reference.reachabilityFence(this); }
     }
 
-    void requirePopulationOwner(GenerationContext owner) {
+    /** A not-yet-spilled cache entry must belong to the same open store and sampling lifetime. */
+    void requireCachedOwner(GenerationContext owner) {
+        lifetime.readLock().lock();
+        try { requireOpen(); requireOwner(owner); }
+        finally { lifetime.readLock().unlock(); Reference.reachabilityFence(this); }
+    }
+
+    void requireOwner(GenerationContext owner) {
         requireCurrent(context);
         if (owner == null || owner.generator() != context.generator() || owner.samplingIdentity() != context.samplingIdentity()
                 || !owner.frame().equals(context.frame()))
-            throw new IllegalArgumentException("Derived population belongs to another captured source");
+            throw new IllegalArgumentException("Derived generation belongs to another captured source");
     }
 
     /** A completed empty list differs from a miss; callers always own the decoded entity compounds. */
     List<NbtCompound> readPopulation(GenerationContext owner, int chunkX, int chunkZ) {
         lifetime.readLock().lock();
         try {
-            requireOpen(); requirePopulationOwner(owner);
+            requireOpen(); requireOwner(owner);
             var pos = new ChunkPos(chunkX, chunkZ);
             var stored = pager.peek(key(POPULATION, pos));
             if (stored.isEmpty()) return null;
@@ -218,7 +222,7 @@ final class DerivedGenerationStore implements Closeable {
                 throw new IllegalArgumentException("Derived population entities are not compounds");
             var entities = new ArrayList<NbtCompound>(list.size());
             for (var entity : list) entities.add(((NbtCompound) entity).copy());
-            requirePopulationOwner(owner);
+            requireOwner(owner);
             return List.copyOf(entities);
         } catch (IOException failure) { throw new UncheckedIOException("Could not read derived population", failure); }
         finally { lifetime.readLock().unlock(); Reference.reachabilityFence(this); }
@@ -228,7 +232,7 @@ final class DerivedGenerationStore implements Closeable {
     void writePopulation(GenerationContext owner, int chunkX, int chunkZ, List<NbtCompound> entities) {
         lifetime.readLock().lock();
         try {
-            requireOpen(); requirePopulationOwner(owner);
+            requireOpen(); requireOwner(owner);
             var pos = new ChunkPos(chunkX, chunkZ); var band = context.generator().generationBand();
             var nbt = new NbtCompound(); nbt.putInt("format", POPULATION_FORMAT); nbt.putUuid("scope", scope);
             nbt.putInt("generator_version", LogicalChunkGenerator.WORLDGEN_VERSION);
@@ -241,9 +245,9 @@ final class DerivedGenerationStore implements Closeable {
             try (var bytes = new ByteArrayOutputStream(); var output = new DataOutputStream(bytes)) {
                 NbtIo.write(nbt, output); output.flush(); payload = bytes.toByteArray();
             }
-            requirePopulationOwner(owner);
+            requireOwner(owner);
             pager.store(key(POPULATION, pos), payload);
-            requirePopulationOwner(owner);
+            requireOwner(owner);
         } catch (IOException failure) { throw new UncheckedIOException("Could not write derived population", failure); }
         finally { lifetime.readLock().unlock(); Reference.reachabilityFence(this); }
     }

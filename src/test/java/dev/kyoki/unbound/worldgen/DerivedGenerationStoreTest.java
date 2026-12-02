@@ -244,15 +244,23 @@ class DerivedGenerationStoreTest {
         palette.swapUnsafe(0, 0, 0, fixture.biomes().entryOf(BiomeKeys.DESERT));
         palette.swapUnsafe(1, 0, 0, fixture.biomes().entryOf(BiomeKeys.FOREST));
         var captured = fixture.context().call(() -> new GenerationRawSource.Biomes(source, fixture.biomes(), fixture.structures()));
+        var adjacent = new ProtoChunk(new ChunkPos(1, 0), UpgradeData.NO_UPGRADE_DATA, fixture.context().generator().generationBand(), fixture.biomes(), null);
+        adjacent.setStatus(ChunkStatus.BIOMES);
+        var incoming = fixture.context().call(() -> new GenerationRawSource.Biomes(adjacent, fixture.biomes(), fixture.structures()));
+        long adjacentKey = adjacent.getPos().toLong();
         var cache = new GenerationPayloadCache<GenerationRawSource.Biomes>(1, 32L << 20, GenerationRawSource.Biomes::retainedBytes);
         var stages = new GenerationStageWork(); var factories = new AtomicInteger();
         try (var store = new DerivedGenerationStore(fixture.context(), fixture.biomes(), fixture.structures(), UUID.randomUUID(), new Pager(backing, config), null)) {
             backing.failWrite = true;
-            assertThrows(UncheckedIOException.class, () -> GenerationRawSource.completedBiomes(cache, stages, store, 0L, () -> { factories.incrementAndGet(); return captured; }));
-            assertNull(cache.get(0L), "failed spill must not publish completed BIOMES into the decoded cache");
-            assertEquals(0, stages.inFlightCount()); backing.failWrite = false;
             assertSame(captured, GenerationRawSource.completedBiomes(cache, stages, store, 0L, () -> { factories.incrementAndGet(); return captured; }));
-            assertEquals(2, factories.get());
+            assertTrue(backing.values.isEmpty());
+            assertThrows(UncheckedIOException.class, () -> GenerationRawSource.completedBiomes(cache, stages, store, adjacentKey,
+                    () -> { factories.incrementAndGet(); return incoming; }));
+            assertSame(captured, cache.get(0L), "failed spill must retain the only completed copy");
+            assertNull(cache.get(adjacentKey), "failed spill must not publish the incoming BIOMES owner");
+            assertEquals(0, stages.inFlightCount()); backing.failWrite = false;
+            assertSame(incoming, GenerationRawSource.completedBiomes(cache, stages, store, adjacentKey, () -> { factories.incrementAndGet(); return incoming; }));
+            assertNull(cache.get(0L)); assertEquals(1, backing.values.size()); assertEquals(3, factories.get());
             var key = backing.values.keySet().iterator().next(); var original = backing.values.get(key);
             NbtCompound envelope;
             try (var input = new DataInputStream(new ByteArrayInputStream(original.payload()))) { envelope = NbtIo.read(input); }
@@ -319,8 +327,10 @@ class DerivedGenerationStoreTest {
             owned = store.directory();
             var carvers = fixture.snapshot(new ChunkPos(-2, 3), ChunkStatus.CARVERS, Blocks.STONE);
             var features = fixture.snapshot(new ChunkPos(-2, 3), ChunkStatus.FEATURES, Blocks.DIAMOND_BLOCK);
-            store.write(ChunkStatus.CARVERS, carvers); store.write(ChunkStatus.FEATURES, features);
-            raw.put(carvers.pos().toLong(), carvers);
+            store.write(ChunkStatus.FEATURES, features);
+            store.requireCachedOwner(carvers.sourceContext());
+            raw.put(carvers.pos().toLong(), carvers, evicted -> store.write(ChunkStatus.CARVERS, evicted));
+            assertNull(store.read(ChunkStatus.CARVERS, -2, 3), "a resident CARVERS owner needs no duplicate disk copy");
             raw.put(0L, fixture.snapshot(new ChunkPos(0, 0), ChunkStatus.CARVERS, Blocks.AIR));
             merged.column(features.pos().toLong(), () -> features);
             merged.column(0L, () -> fixture.snapshot(new ChunkPos(0, 0), ChunkStatus.FEATURES, Blocks.AIR));

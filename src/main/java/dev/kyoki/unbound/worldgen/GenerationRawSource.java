@@ -196,8 +196,14 @@ public final class GenerationRawSource {
             generator.carve(region, world.getSeed(), noise, region.getBiomeAccess(), access, chunk, GenerationStep.Carver.AIR);
             chunk.setStatus(ChunkStatus.CARVERS);
             GenerationChunkSnapshot result = GenerationChunkSnapshot.capture(chunk, biomes, structures);
-            if (store != null) store.write(ChunkStatus.CARVERS, result);
-            raw.put(key, result);
+            if (store == null || rememberNative) {
+                // A native-height recipient may replace this cache entry via remember().
+                if (store != null) store.write(ChunkStatus.CARVERS, result);
+                raw.put(key, result);
+            } else {
+                store.requireCachedOwner(result.sourceContext());
+                raw.put(key, result, evicted -> store.write(ChunkStatus.CARVERS, evicted));
+            }
             return result;
         }));
     }
@@ -249,7 +255,7 @@ public final class GenerationRawSource {
         return completedBiomes(biomeData, stages, store, key, () -> buildBiomes(cx, cz, key, handoff));
     }
 
-    /** Spill before the existing BIOMES single-flight publishes; no mutable public recipient is an input. */
+    /** Publish an immutable BIOMES owner, retaining it in memory until the bounded cache needs its space. */
     static Biomes completedBiomes(GenerationPayloadCache<Biomes> cache, GenerationStageWork stages,
                                  DerivedGenerationStore store, long key, Supplier<Biomes> build) {
         Biomes cached = cache.get(key);
@@ -258,13 +264,18 @@ public final class GenerationRawSource {
             Biomes existing = cache.get(key);
             if (existing != null) return existing;
             if (store != null) existing = store.readBiomes(ChunkPos.getPackedX(key), ChunkPos.getPackedZ(key));
-            if (existing == null) {
-                existing = build.get();
-                if (existing.headers.pos.toLong() != key) throw new IllegalArgumentException("Biome stage belongs to another column");
-                if (store != null) store.writeBiomes(existing);
+            if (existing != null) {
+                cache.put(key, existing);
+                return existing;
             }
-            cache.put(key, existing);
-            return existing;
+            var result = build.get();
+            if (result.pos().toLong() != key) throw new IllegalArgumentException("Biome stage belongs to another column");
+            if (store == null) cache.put(key, result);
+            else {
+                store.requireCachedOwner(result.sourceContext());
+                cache.put(key, result, store::writeBiomes);
+            }
+            return result;
         });
     }
 

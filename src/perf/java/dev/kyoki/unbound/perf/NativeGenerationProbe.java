@@ -23,12 +23,14 @@ public final class NativeGenerationProbe {
         private final ConcurrentHashMap<Long, AtomicLong> privateNoiseChunks = new ConcurrentHashMap<>();
         private final ConcurrentHashMap<Long, AtomicLong> privateBiomeChunks = new ConcurrentHashMap<>();
         private final ConcurrentHashMap<Long, AtomicLong> privateFeatureChunks = new ConcurrentHashMap<>();
+        private final java.util.Set<Long> privateGenerationWorkers = ConcurrentHashMap.newKeySet();
         Measurement(ServerWorld world, int x, int z) { this.world = world; this.x = x; this.z = z; }
         public JsonObject result() {
             JsonObject result = new JsonObject(), counts = new JsonObject();
             result.addProperty("target_noise_calls", targetNoise.get());
             stages.forEach((stage, count) -> counts.addProperty(stage, count.get()));
             result.add("generation_stage_calls", counts);
+            result.addProperty("private_generation_workers", privateGenerationWorkers.size());
             result.add("public_noise_chunk_calls", addresses(publicNoiseChunks));
             result.add("private_noise_chunk_calls", addresses(privateNoiseChunks));
             result.add("private_biomes_chunk_calls", addresses(privateBiomeChunks));
@@ -79,7 +81,11 @@ public final class NativeGenerationProbe {
                     case "private_features" -> measurement.privateFeatureChunks;
                     default -> null;
                 };
-                if (addresses != null) addresses.computeIfAbsent(chunk.getPos().toLong(), ignored -> new AtomicLong()).incrementAndGet();
+                if (addresses != null) {
+                    addresses.computeIfAbsent(chunk.getPos().toLong(), ignored -> new AtomicLong()).incrementAndGet();
+                    Thread worker = Thread.currentThread();
+                    if (worker.getName().startsWith("Worker-Main-")) measurement.privateGenerationWorkers.add(worker.getId());
+                }
             }
         }
     }

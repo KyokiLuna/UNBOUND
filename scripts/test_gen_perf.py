@@ -85,6 +85,31 @@ def parity_result(*, client=False, reload=False, factor=.9):
 
 
 class VanillaParityValidationTest(unittest.TestCase):
+    def test_v1_exception_keeps_strict_results_and_requires_actual_terrain_compute_and_workers(self):
+        data = parity_result(client=True, factor=2)
+        for group in data['groups']:
+            if group['profile'] != 'end':
+                probe = group['pairs'][0]['unbound']['native_pipeline']
+                probe['generation_stage_calls']['gpu_terrain'] = 4
+                probe['private_generation_workers'] = 3
+        summarize = lambda: {'client-write': gen_perf.validate_parity(data, client=True, reload=False, started_epoch_ms=1000)}
+        verdict = gen_perf.parity_verdict(summarize(), v1_timing_exception=True)
+        self.assertTrue(verdict['passed'])
+        self.assertFalse(verdict['strict_passed'])
+        self.assertFalse(gen_perf.parity_verdict(summarize(), v1_timing_exception=False)['passed'])
+
+        normal = next(group for group in data['groups'] if group['profile'] == 'normal')
+        probe = normal['pairs'][0]['unbound']['native_pipeline']
+        probe['generation_stage_calls'].pop('gpu_terrain')
+        self.assertFalse(gen_perf.parity_verdict(summarize(), v1_timing_exception=True)['passed'],
+                         'GPU-completed rendered frames are not terrain generation evidence')
+        probe['generation_stage_calls']['gpu_terrain'] = 4
+        probe['private_generation_workers'] = 2
+        self.assertFalse(gen_perf.parity_verdict(summarize(), v1_timing_exception=True)['passed'])
+        normal['pairs'].pop()
+        with self.assertRaisesRegex(ValueError, 'missing measured or warm-up pairs'):
+            summarize()
+
     def test_server_offset_replays_original_coordinate_order_but_cannot_pass_full_gate(self):
         request, = gen_perf.request_plan(client=False, reload=False, samples=1, warmups=0,
                                         profile='normal', view=8, mode='cold', sample_start=19)

@@ -83,7 +83,7 @@ PHASES = {
         ("P5.5", "Void policy", f"{C} gametest-passed voidPolicy"),
         ("P5.6", "All three dimensions meet earlier baselines", f"{C} gametest-passed presetDefaultsDecode genSymbolicMagnitudeFull genEntityLogicalDimension genTemplateEntityFrameIndependent genDeepOverworldFull genUpperNetherFull genAmplifiedUpperFull genEndVerticalVoidFull endBreakableFountainLifecycle activeFixtureLeaseDoesNotExpire idleDimensionUnloadsRetire allDimensionsBaseline genNativePopulationRequestsLightOnlyOnDemand genNativeCompleteBandRetainsUnsavedLowerHalo genAmplifiedCompleteBandUsesNativeInitialization genProjectedBiomesSurviveCacheEvictionBeforeNoise"),
         ("P5.7", "Simulation catch-up after reload", f"{C} gametest-passed furnaceCatchUpMatchesNative cropCatchUpMatchesNativeDistribution catchUpAfterReload pendingPistonEventFollowsLogicalWindow"),
-        ("P5.8", "Generation and waits meet vanilla parity", "python3 scripts/gen_perf.py --vanilla-parity"),
+        ("P5.8", "Matched generation and wait measurements under the v1 policy", "python3 scripts/gen_perf.py --vanilla-parity --v1-timing-exception"),
         ("P5.H", "Human gate", f"{C} human-gate 5"),
     ],
     6: [

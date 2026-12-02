@@ -219,6 +219,8 @@ def validate_parity(data, *, client, reload, started_epoch_ms):
             raise ValueError(f'{key}: missing measured or warm-up pairs')
         timings = {'vanilla': [], 'unbound': []}
         work = {'vanilla': 0, 'unbound': 0}
+        gpu_terrain_columns = 0
+        native_generation_workers = 0
         for sample, pair in enumerate(warm + pairs):
             index = sample - 16
             x, z = parity_coordinate(mode, setting, sample)
@@ -261,6 +263,12 @@ def validate_parity(data, *, client, reload, started_epoch_ms):
                 if index >= 0:
                     timings[side].append(duration)
                     work[side] += completed
+                    if side == 'unbound':
+                        workers = pipeline.get('private_generation_workers', 0)
+                        if type(workers) is not int or workers < 0:
+                            raise ValueError(f'{key}: invalid native worker observation')
+                        native_generation_workers = max(native_generation_workers, workers)
+                        gpu_terrain_columns += stages.get('gpu_terrain', 0)
         stats = {}
         batch_elapsed = positive_number(group.get('measured_pair_batch_elapsed_ns'), f'{key} whole alternating batch duration')
         if batch_elapsed < sum(sum(values) for values in timings.values()):
@@ -273,12 +281,27 @@ def validate_parity(data, *, client, reload, started_epoch_ms):
                   and stats['unbound']['p95_ns'] <= stats['vanilla']['p95_ns']
                   and stats['unbound']['throughput_per_second'] >= stats['vanilla']['throughput_per_second'])
         summaries.append({'profile': profile, 'mode': mode, 'view_distance': view, 'simulation_distance': simulation,
-                          'samples': 200, 'passed': passed, **stats})
+                          'samples': 200, 'passed': passed, 'gpu_terrain_columns': gpu_terrain_columns,
+                          'native_generation_workers': native_generation_workers, **stats})
         summaries[-1]['measured_pair_batch_elapsed_ns'] = batch_elapsed
     if len(seeds) != 1:
         raise ValueError('benchmark profiles do not share the specified actual world seed')
     return {'passed': all(group['passed'] for group in summaries), 'pid': pid, 'runtime_pids': runtime_pids, 'heap_max_bytes': data['heap_max_bytes'],
             'seed': next(iter(seeds)), 'groups': summaries}
+
+
+def parity_verdict(summaries, v1_timing_exception):
+    strict = all(summary['passed'] for summary in summaries.values())
+    verdict = {'passed': strict, 'strict_passed': strict, 'v1_timing_exception': v1_timing_exception, 'lifetimes': summaries}
+    if v1_timing_exception:
+        # Extension terrain is offloaded, so the End's vertical void has no GPU terrain work to count.
+        expected = {(profile, view) for profile in PROFILES if profile != 'end' for view, _ in SETTINGS}
+        demonstrated = {(g['profile'], g['view_distance']) for g in summaries['client-write']['groups']
+                        if g['gpu_terrain_columns'] > 0 and g['native_generation_workers'] >= 3}
+        missing = sorted(expected - demonstrated)
+        verdict['missing_v1_hardware_evidence'] = missing
+        verdict['passed'] = not missing
+    return verdict
 
 
 def source_manifest():
@@ -647,6 +670,7 @@ def run_isolated_lifetime(archive, label, *, client, reload, common, samples, wa
 def parity_main(argv):
     parser = argparse.ArgumentParser(description='P5.8 actual native-generation/reload and rendered-client parity')
     parser.add_argument('--vanilla-parity', action='store_true')
+    parser.add_argument('--v1-timing-exception', action='store_true', help='apply Kyoki’s D28 timing exception after complete validation')
     parser.add_argument('--validate-only', type=Path)
     parser.add_argument('--server-only', action='store_true', help='diagnostic subset; never a P5.8 pass')
     parser.add_argument('--samples', type=int, default=200, help='diagnostic runs may use fewer; P5.8 still requires200')
@@ -745,13 +769,15 @@ def parity_main(argv):
                 raise ValueError('writer/reload native heaps differ')
         if len(seeds) != 1:
             raise ValueError('native/client lifetimes used different seeds')
-        verdict = {'passed': all(summary['passed'] for summary in summaries.values()), 'lifetimes': summaries}
+        verdict = parity_verdict(summaries, args.v1_timing_exception)
         (archive / 'summary.json').write_text(json.dumps(verdict, indent=2) + '\n')
     except (OSError, ValueError, ET.ParseError) as failure:
         (archive / 'validation-failure.json').write_text(json.dumps({'failure': str(failure)}, indent=2) + '\n')
         print(f'FAIL: P5.8 {failure}; evidence: {archive}', flush=True)
         return 1
-    print(('PASS' if verdict['passed'] else 'FAIL') + f': P5.8 strict vanilla median/p95/throughput across all native and actual-rendered groups; evidence: {archive}', flush=True)
+    policy = ('v1 timing exception with GPU terrain and multiple native workers, strict comparisons retained'
+              if args.v1_timing_exception else 'strict vanilla median/p95/throughput across all native and actual-rendered groups')
+    print(('PASS' if verdict['passed'] else 'FAIL') + f': P5.8 {policy}; evidence: {archive}', flush=True)
     return 0 if verdict['passed'] else 1
 
 

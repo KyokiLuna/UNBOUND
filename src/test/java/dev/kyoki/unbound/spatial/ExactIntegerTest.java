@@ -118,6 +118,27 @@ class ExactIntegerTest {
         assertTrue(a.summary(80).length()<=80);
     }
 
+    @Test void integerExpressionsPreservePrecedenceAndRequireExactRootsAndQuotients() {
+        var power = ExactInteger.parse("2^(10^100)");
+        assertEquals(power, ExactInteger.parse("sqrt(2^(2*10^100))"));
+        assertEquals(power, ExactInteger.parse("(2^(10^100)*37)/37"));
+        assertEquals(ExactInteger.of(4), ExactInteger.parse("2 + 3*4 / 2 - (-6 % 5)"));
+        assertEquals(ExactInteger.of(3), ExactInteger.parse("isqrt(15)"));
+        assertThrows(ArithmeticException.class, () -> ExactInteger.parse("7/3"));
+        assertThrows(ArithmeticException.class, () -> ExactInteger.parse("sqrt(2^(2*10^100+1))"));
+        assertThrows(ArithmeticException.class, () -> ExactInteger.parse("TREE(3) % 16"));
+        assertEquals(ExactInteger.of(13), ExactInteger.parse("(TREE(3)-24 - TREE(3)) % 37"));
+    }
+
+    @Test void modulusOfVeryWideRadixValuesAgreesWithIndependentModularExponentiation() {
+        var exponent = BigInteger.TEN.pow(100);
+        var modulus = new BigInteger("100000000000000000000000000000000000000000000000000000000003");
+        var value = ExactInteger.pow2(ExactInteger.of(exponent)).subtract(ExactInteger.of(61_402));
+        var expected = BigInteger.TWO.modPow(exponent, modulus).subtract(BigInteger.valueOf(61_402)).mod(modulus);
+        assertEquals(ExactInteger.of(expected), value.mod(modulus));
+        assertEquals(ExactInteger.of(expected.negate().mod(modulus)), value.negate().mod(modulus));
+    }
+
     private static byte[] encoded(ExactInteger value)throws Exception {
         var bytes=new ByteArrayOutputStream();value.writeTo(new DataOutputStream(bytes));return bytes.toByteArray();
     }

@@ -59,21 +59,32 @@ public final class ExactInteger extends Number implements Comparable<ExactIntege
     }
     public static ExactInteger parse(String text) {
         String s=Objects.requireNonNull(text).trim();
+        while(s.startsWith("(")&&matchingOuter(s))s=s.substring(1,s.length()-1).trim();
         if(s.isEmpty())throw new NumberFormatException("Empty integer");
-        while(s.startsWith("(")&&matchingOuter(s))s=s.substring(1,s.length()-1);
-        int depth=0;
-        for(int i=s.length()-1;i>0;i--) {
-            char c=s.charAt(i); if(c==')')depth++;else if(c=='(')depth--;
-            else if(depth==0&&(c=='+'||c=='-'))return c=='+'?parse(s.substring(0,i)).add(parse(s.substring(i+1))):parse(s.substring(0,i)).subtract(parse(s.substring(i+1)));
+        int operator = lastBinary(s, "+-");
+        if (operator < 0) operator = lastBinary(s, "*/%");
+        if (operator >= 0) {
+            var left = parse(s.substring(0, operator));
+            var right = parse(s.substring(operator + 1));
+            return switch (s.charAt(operator)) {
+                case '+' -> left.add(right);
+                case '-' -> left.subtract(right);
+                case '*' -> left.multiply(right);
+                case '/' -> left.exactQuotient(right);
+                case '%' -> left.mod(right);
+                default -> throw new AssertionError();
+            };
         }
         if(s.charAt(0)=='-')return parse(s.substring(1)).negate();
         if(s.charAt(0)=='+')return parse(s.substring(1));
-        if(s.contains(TreeAddress.NAME))return TreeAddress.parse(s);
-        depth=0;
+        if(s.equals(TreeAddress.NAME))return TreeAddress.of(ONE,ONE,ZERO);
+        int depth=0;
         for(int i=0;i<s.length();i++) {
             char c=s.charAt(i);if(c=='(')depth++;else if(c==')')depth--;
             else if(c=='^'&&depth==0)return parse(s.substring(0,i)).pow(parse(s.substring(i+1)));
         }
+        if (s.startsWith("sqrt(") && matchingOuter(s.substring(4))) return parse(s.substring(5, s.length() - 1)).exactRoot();
+        if (s.startsWith("isqrt(") && matchingOuter(s.substring(5))) return parse(s.substring(6, s.length() - 1)).sqrt();
         ExactInteger out=ZERO;
         // Stream-sized digit groups avoid a single BigInteger constructor/string-size contract.
         for(int at=0;at<s.length();) {
@@ -82,6 +93,38 @@ public final class ExactInteger extends Number implements Comparable<ExactIntege
             out=out.multiply(of(BigInteger.TEN.pow(end-at))).add(of(part));at=end;
         }
         return out;
+    }
+
+    private static int lastBinary(String expression, String operators) {
+        int depth = 0;
+        for (int i = expression.length() - 1; i > 0; i--) {
+            char value = expression.charAt(i);
+            if (value == ')') depth++;
+            else if (value == '(') depth--;
+            else if (depth == 0 && operators.indexOf(value) >= 0) {
+                int previous = i - 1;
+                while (previous >= 0 && Character.isWhitespace(expression.charAt(previous))) previous--;
+                if (previous >= 0 && "(+-*/%^".indexOf(expression.charAt(previous)) < 0) return i;
+            }
+        }
+        return -1;
+    }
+
+    private ExactInteger exactQuotient(ExactInteger divisor) {
+        var parts = divideAndRemainder(divisor);
+        if (parts[1].signum() != 0) throw new ArithmeticException("Division requires an exact whole-block quotient");
+        return parts[0];
+    }
+
+    private ExactInteger exactRoot() {
+        if (isPowerOfTwo()) {
+            ExactInteger exponent = getLowestSetBit();
+            if (exponent.testBit(0)) throw new ArithmeticException("Square root is not an integer");
+            return pow2(exponent.shiftRight(1));
+        }
+        ExactInteger root = sqrt();
+        if (!root.multiply(root).equals(this)) throw new ArithmeticException("Square root is not an integer");
+        return root;
     }
     public static ExactInteger parse(Reader input) throws IOException {
         ExactInteger out=ZERO;int sign=1,c=input.read();
@@ -233,8 +276,36 @@ public final class ExactInteger extends Number implements Comparable<ExactIntege
     }
     public ExactInteger[] divideAndRemainder(BigInteger divisor){return divideAndRemainder(of(divisor));}
     public ExactInteger divide(ExactInteger divisor){return divideAndRemainder(divisor)[0];}
-    public ExactInteger remainder(ExactInteger divisor){return divideAndRemainder(divisor)[1];}
-    public ExactInteger mod(ExactInteger positive){if(positive.sign<=0)throw new ArithmeticException("Nonpositive modulus");ExactInteger r=remainder(positive);return r.sign<0?r.add(positive):r;}
+    public ExactInteger remainder(ExactInteger divisor) {
+        if (tree != null && tree.length.dense != null && divisor.dense != null && divisor.sign != 0) {
+            // Compose each distinct radix span modulo the divisor without allocating a quotient.
+            BigInteger modulus = divisor.dense.abs();
+            BigInteger residue = residue(tree, modulus, new HashMap<>());
+            return of(sign < 0 ? residue.negate() : residue);
+        }
+        return divideAndRemainder(divisor)[1];
+    }
+    public ExactInteger mod(ExactInteger positive) {
+        requireDigits();
+        positive.requireDigits();
+        if(positive.sign<=0)throw new ArithmeticException("Nonpositive modulus");
+        ExactInteger r=remainder(positive);
+        return r.sign<0?r.add(positive):r;
+    }
+    private static BigInteger residue(Node node, BigInteger modulus, Map<Node, BigInteger> memo) {
+        if (node.kind == 0) return BigInteger.ZERO;
+        BigInteger known = memo.get(node);
+        if (known != null) return known;
+        BigInteger value = switch (node.kind) {
+            case 1 -> BigInteger.TWO.modPow(node.length.dense, modulus).subtract(BigInteger.ONE).mod(modulus);
+            case 2 -> node.leaf.mod(modulus);
+            case 3 -> residue(node.high, modulus, memo).multiply(BigInteger.TWO.modPow(node.low.length.dense, modulus))
+                    .add(residue(node.low, modulus, memo)).mod(modulus);
+            default -> throw new AssertionError("Unexpected radix kind");
+        };
+        memo.put(node, value);
+        return value;
+    }
     public ExactInteger mod(BigInteger positive){return mod(of(positive));}
     public ExactInteger[] floorDivRem(int positive) {
         if(positive<=0)throw new ArithmeticException("Nonpositive grid size");

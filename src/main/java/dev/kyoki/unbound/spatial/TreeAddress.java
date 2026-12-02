@@ -15,20 +15,6 @@ record TreeAddress(ExactInteger numerator, ExactInteger denominator, ExactIntege
         return new ExactInteger(new TreeAddress(numerator, denominator, offset));
     }
 
-    static ExactInteger parse(String text) {
-        int at = text.indexOf(NAME);
-        String coefficient = text.substring(0, at).strip();
-        String divisor = text.substring(at + NAME.length()).strip();
-        if (!coefficient.isEmpty() && !coefficient.endsWith("*") || !divisor.isEmpty() && !divisor.startsWith("/")) {
-            throw new NumberFormatException("Use TREE(3), coefficient*TREE(3)/divisor, or a signed offset");
-        }
-        ExactInteger top = coefficient.isEmpty() ? ExactInteger.ONE
-                : ExactInteger.parse(coefficient.substring(0, coefficient.length() - 1));
-        ExactInteger bottom = divisor.isEmpty() ? ExactInteger.ONE : ExactInteger.parse(divisor.substring(1));
-        if (top.isNamed() || bottom.isNamed()) throw new NumberFormatException("Chart scale requires concrete integers");
-        return of(top, bottom, ExactInteger.ZERO);
-    }
-
     ExactInteger add(TreeAddress other) {
         ExactInteger local = offset.add(other.offset);
         if (denominator.equals(other.denominator)) return of(numerator.add(other.numerator), denominator, local);

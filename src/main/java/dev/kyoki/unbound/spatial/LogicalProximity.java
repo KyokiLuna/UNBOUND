@@ -21,6 +21,28 @@ public final class LogicalProximity {
         return within(center, position, radius);
     }
 
+    /** Fence remote spawn checks in sector units before constructing any exact decimal positions. */
+    public static boolean withinBlockCenter(GameplayPosition block, SimulationOrigin horizontal,
+                                             VerticalOrigin vertical, double x, double y, double z, double radius) {
+        if (!block.space().equals(horizontal.space())) return false;
+        if (radius >= 0 && radius < Integer.MAX_VALUE) {
+            if (!sectorsMayOverlap(block.x().sector(), horizontal.sectorX(), x, radius, LogicalAxis.SECTOR_BLOCKS)
+                    || !sectorsMayOverlap(block.z().sector(), horizontal.sectorZ(), z, radius, LogicalAxis.SECTOR_BLOCKS)
+                    || !sectorsMayOverlap(block.y().sector(), vertical.sector(),
+                            y + vertical.pageOffset() * VerticalOrigin.PAGE_BLOCKS, radius, FrameConstants.Y_SECTOR_BLOCKS)) {
+                return false;
+            }
+        }
+        return withinBlockCenter(block,
+                GameplayPosition.capture(horizontal.space(), horizontal.sectorX(), vertical, horizontal.sectorZ(), x, y, z), radius);
+    }
+
+    private static boolean sectorsMayOverlap(ExactInteger target, ExactInteger origin, double axis, double radius, int unit) {
+        int minimum = (int) Math.floor((axis - radius) / unit);
+        int maximum = (int) Math.floor((axis + radius) / unit);
+        return target.hasBoundedDifference(origin, minimum, maximum);
+    }
+
     /** Matches the strict sphere boundary used by vanilla's native position-distance predicate. */
     public static boolean within(GameplayPosition first, GameplayPosition second, double radius) {
         if (!Double.isFinite(radius) || radius < 0) throw new IllegalArgumentException("Invalid proximity radius");

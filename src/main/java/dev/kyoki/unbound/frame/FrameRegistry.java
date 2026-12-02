@@ -26,7 +26,9 @@ public final class FrameRegistry {
         }
     }
 
-    public static LiveFrame existing(Path dimensionDir) { return FRAMES.get(dimensionDir.toAbsolutePath().normalize()); }
+    public static LiveFrame existing(Path dimensionDir) { return existingCanonical(dimensionDir.toAbsolutePath().normalize()); }
+
+    static LiveFrame existingCanonical(Path normalizedAbsolutePath) { return FRAMES.get(normalizedAbsolutePath); }
 
     /** Forget all in-memory frames (server stop, or a simulated restart in tests). The next open re-reads disk and runs recovery. */
     public static void reset() { FRAMES.clear(); }

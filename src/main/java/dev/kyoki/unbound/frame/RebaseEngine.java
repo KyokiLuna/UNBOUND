@@ -55,10 +55,12 @@ public final class RebaseEngine {
     private static final Map<MinecraftServer, RebaseEngine> ENGINES = new java.util.WeakHashMap<>();
 
     public static synchronized RebaseEngine of(MinecraftServer server) { return ENGINES.computeIfAbsent(server, RebaseEngine::new); }
+    static synchronized void close(MinecraftServer server) { ENGINES.remove(server); }
 
     private final MinecraftServer server;
     private final Map<RegistryKey<World>, Job> jobs = new HashMap<>();
     private final Map<RegistryKey<World>, RebasePolicy> policies = new HashMap<>();
+    private final Map<RegistryKey<World>, Path> framePaths = new java.util.concurrent.ConcurrentHashMap<>();
     private long rebases;
     private boolean autoEnabled = true;
 
@@ -98,7 +100,10 @@ public final class RebaseEngine {
     public static boolean isUnbound(RegistryKey<World> key) { return key.getValue().getNamespace().equals("unbound"); }
 
     public LiveFrame frameOf(ServerWorld world) {
-        return FrameRegistry.existing(dimensionDir(server, world.getRegistryKey()));
+        var key = world.getRegistryKey();
+        var path = framePaths.get(key);
+        if (path == null) path = framePaths.computeIfAbsent(key, id -> dimensionDir(server, id));
+        return FrameRegistry.existingCanonical(path);
     }
 
     /** Move the origin by whole sectors. Positive sectors move the window toward +logical (physical coordinates shrink). */

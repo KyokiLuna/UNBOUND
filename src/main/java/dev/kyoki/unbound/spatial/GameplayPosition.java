@@ -52,22 +52,25 @@ public record GameplayPosition(SpaceId space, LogicalAxis x, LogicalVerticalAxis
         var dx = ExactDecimal.of(local.x()).add(x.fraction());
         var dy = ExactDecimal.of(local.y()).add(y.fraction());
         var dz = ExactDecimal.of(local.z()).add(z.fraction());
+        var xCell = GridMath.split(dx.floor().add(ExactInteger.of(x.block())), LogicalAxis.SECTOR_BLOCKS);
+        var yCell = GridMath.split(dy.floor().add(ExactInteger.of(y.block())), LogicalVerticalAxis.SECTOR_BLOCKS);
+        var zCell = GridMath.split(dz.floor().add(ExactInteger.of(z.block())), LogicalAxis.SECTOR_BLOCKS);
         return new GameplayPosition(space,
-                LogicalAxis.ofBlock(x.absoluteBlock().add(dx.floor()), dx.subtract(ExactDecimal.of(dx.floor()))),
-                LogicalVerticalAxis.ofBlock(y.absoluteBlock().add(dy.floor()), dy.subtract(ExactDecimal.of(dy.floor()))),
-                LogicalAxis.ofBlock(z.absoluteBlock().add(dz.floor()), dz.subtract(ExactDecimal.of(dz.floor()))));
+                new LogicalAxis(x.sector().add(xCell.index()), xCell.offset(), dx.subtract(ExactDecimal.of(dx.floor()))),
+                new LogicalVerticalAxis(y.sector().add(yCell.index()), yCell.offset(), dy.subtract(ExactDecimal.of(dy.floor()))),
+                new LogicalAxis(z.sector().add(zCell.index()), zCell.offset(), dz.subtract(ExactDecimal.of(dz.floor()))));
     }
 
     /** Centered sector choice keeps an arriving player below automatic-rebase thresholds. */
-    public ExactInteger centeredSectorX() { return centered(x.absoluteBlock(), LogicalAxis.SECTOR_BLOCKS); }
-    public ExactInteger centeredSectorY() { return centered(y.absoluteBlock(), LogicalVerticalAxis.SECTOR_BLOCKS); }
-    public ExactInteger centeredSectorZ() { return centered(z.absoluteBlock(), LogicalAxis.SECTOR_BLOCKS); }
+    public ExactInteger centeredSectorX() { return centered(x.sector(), x.block(), LogicalAxis.SECTOR_BLOCKS); }
+    public ExactInteger centeredSectorY() { return centered(y.sector(), y.block(), LogicalVerticalAxis.SECTOR_BLOCKS); }
+    public ExactInteger centeredSectorZ() { return centered(z.sector(), z.block(), LogicalAxis.SECTOR_BLOCKS); }
     public VerticalOrigin centeredVerticalPage() {
-        return VerticalOrigin.zero().shiftedPages(centered(y.absoluteBlock(), VerticalOrigin.PAGE_BLOCKS));
+        return new VerticalOrigin(y.sector(), (y.block() + VerticalOrigin.PAGE_BLOCKS / 2) / VerticalOrigin.PAGE_BLOCKS);
     }
 
-    private static ExactInteger centered(ExactInteger block, int size) {
-        return GridMath.split(block.add(ExactInteger.of(size / 2)), size).index();
+    private static ExactInteger centered(ExactInteger sector, int block, int size) {
+        return block >= size / 2 ? sector.add(ExactInteger.ONE) : sector;
     }
 
     public String displayX() { return decimal(x.absoluteBlock(), x.fraction()).summary(256); }

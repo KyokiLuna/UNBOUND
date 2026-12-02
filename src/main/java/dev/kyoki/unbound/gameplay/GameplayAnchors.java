@@ -141,14 +141,17 @@ public final class GameplayAnchors {
 
     public static Anchor worldSpawn(ServerWorld world) {
         if (!RebaseEngine.isUnbound(world.getRegistryKey())) return null;
-        var state = world.getPersistentStateManager().getOrCreate(nbt->SpawnState.read(world.getServer(),nbt), () -> {
+        return spawnState(world).anchor;
+    }
+
+    static SpawnState spawnState(ServerWorld world) {
+        return world.getPersistentStateManager().getOrCreate(nbt->SpawnState.read(world.getServer(),nbt), () -> {
             // Native getters now expose this logical state; initialize from raw native properties
             // once so first access cannot recursively request the state being created.
             var properties = world.getLevelProperties();
             return new SpawnState(world.getServer(), new Anchor(position(world,
                     new BlockPos(properties.getSpawnX(), properties.getSpawnY(), properties.getSpawnZ())), properties.getSpawnAngle(), true));
         }, "unbound_spawn");
-        return state.anchor;
     }
 
     /** End return uses native observational bed/anchor validation and a safe native offset, without consuming a charge. */
@@ -267,9 +270,10 @@ public final class GameplayAnchors {
     public static GameplayPosition decode(byte[] bytes) { return GameplayAddressPersistence.decode(bytes); }
     public static GameplayPosition decode(MinecraftServer server,byte[] bytes) { return GameplayAddressPersistence.decode(server,bytes); }
 
-    private static final class SpawnState extends PersistentState {
+    static final class SpawnState extends PersistentState {
         final MinecraftServer server;
         Anchor anchor;
+        LogicalWorldSpawn.Projection projection;
         SpawnState(MinecraftServer server,Anchor anchor) { this.server=server;this.anchor = anchor; markDirty(); }
         static SpawnState read(MinecraftServer server,NbtCompound nbt) { return new SpawnState(server,new Anchor(decode(server,nbt.getByteArray("position")), nbt.getFloat("angle"), true)); }
         @Override public NbtCompound writeNbt(NbtCompound nbt) {

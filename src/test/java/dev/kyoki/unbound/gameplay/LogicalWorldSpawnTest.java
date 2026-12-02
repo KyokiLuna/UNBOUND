@@ -70,4 +70,17 @@ class LogicalWorldSpawnTest {
             }
         }
     }
+
+    @Test void spawnHotPathRejectsRemoteSectorsAndKeepsAnAdjacentSectorInRange() {
+        var sector = ExactInteger.pow2(ExactInteger.of(2147483630L));
+        var far = new FrameState(new SimulationOrigin(SPACE, sector, sector.negate()), ExactInteger.ZERO, 7);
+        var remote = FrameState.zero(SPACE).capture(0, 0, 0);
+        assertFalse(LogicalProximity.withinBlockCenter(remote, far.origin(), far.verticalOrigin(),
+                -61_402.5, 81, 175.5, 24));
+        var acrossBoundary = far.capture(131073, 260, -1);
+        assertTrue(LogicalProximity.withinBlockCenter(acrossBoundary, far.origin(), far.verticalOrigin(),
+                131071.5, 256.5, 0.5, 24));
+        assertFalse(LogicalProximity.withinBlockCenter(acrossBoundary, far.origin(), far.verticalOrigin(),
+                131049.5, 260.5, -0.5, 24));
+    }
 }

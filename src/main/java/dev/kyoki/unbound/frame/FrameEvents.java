@@ -36,6 +36,7 @@ public final class FrameEvents {
             FrameRegistry.reset();
             dev.kyoki.unbound.gameplay.TeleportService.reset();
             dev.kyoki.unbound.gameplay.PortalTravel.reset();
+            RebaseEngine.close(server);
         });
     }
 

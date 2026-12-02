@@ -18,6 +18,9 @@ public final class LogicalWorldSpawn {
     /** The bounded placeholder is for native player construction/world-info packets, never logical travel. */
     public record NativeView(BlockPos position, float angle, boolean exact) { }
 
+    /** One derived view per resident frame and spawn anchor. Empty is also a valid projection result. */
+    record Projection(FrameState frame, GameplayAnchors.Anchor anchor, Optional<BlockPos> position) { }
+
     public static boolean handles(World world) {
         return world instanceof ServerWorld server && server.getServer() != null
                 && RebaseEngine.isUnbound(world.getRegistryKey())
@@ -25,27 +28,39 @@ public final class LogicalWorldSpawn {
     }
 
     public static NativeView view(ServerWorld world) {
-        var frame = RebaseEngine.of(world.getServer()).frameOf(world).state();
+        var projection = projection(world);
+        if (projection.position().isPresent()) {
+            return new NativeView(projection.position().get(), projection.anchor().angle(), true);
+        }
         var properties = world.getLevelProperties();
         var fallback = new BlockPos(properties.getSpawnX(), properties.getSpawnY(), properties.getSpawnZ());
         // Logical worlds deliberately have no START tickets. A distant logical spawn must neither
         // pin terrain nor force a remote frame change while vanilla constructs a player object.
-        return view(frame, GameplayAnchors.worldSpawn(world), fallback, world.getBottomY(), world.getTopY());
+        return fallback(projection.anchor(), fallback, world.getBottomY(), world.getTopY());
     }
 
     public static Optional<BlockPos> projected(ServerWorld world) {
         if (!handles(world)) return Optional.empty();
-        var frame = RebaseEngine.of(world.getServer()).frameOf(world).state();
-        return project(frame, GameplayAnchors.worldSpawn(world), world.getBottomY(), world.getTopY());
+        return projection(world).position();
     }
 
     /** Natural spawning must not apply its exclusion radius around an unrelated native placeholder. */
     public static boolean isNear(ServerWorld world, Position position, double distance) {
-        var local = projected(world);
-        if (local.isPresent()) return local.get().isWithinDistance(position, distance);
+        var projection = projection(world);
+        if (projection.position().isPresent()) return projection.position().get().isWithinDistance(position, distance);
+        return LogicalProximity.withinBlockCenter(projection.anchor().position(),
+                projection.frame().origin(), projection.frame().verticalOrigin(),
+                position.getX(), position.getY(), position.getZ(), distance);
+    }
+
+    private static Projection projection(ServerWorld world) {
         var frame = RebaseEngine.of(world.getServer()).frameOf(world).state();
-        return LogicalProximity.withinBlockCenter(GameplayAnchors.worldSpawn(world).position(),
-                frame.capture(position.getX(), position.getY(), position.getZ()), distance);
+        var spawn = GameplayAnchors.spawnState(world);
+        var existing = spawn.projection;
+        if (existing != null && existing.frame() == frame && existing.anchor() == spawn.anchor) return existing;
+        var projected = new Projection(frame, spawn.anchor, project(frame, spawn.anchor, world.getBottomY(), world.getTopY()));
+        spawn.projection = projected;
+        return projected;
     }
 
     public static boolean set(ServerWorld world, BlockPos position, float angle) {
@@ -77,6 +92,10 @@ public final class LogicalWorldSpawn {
     static NativeView view(FrameState frame, GameplayAnchors.Anchor anchor, BlockPos fallback, int bottom, int top) {
         var exact = project(frame, anchor, bottom, top);
         if (exact.isPresent()) return new NativeView(exact.get(), anchor.angle(), true);
+        return fallback(anchor, fallback, bottom, top);
+    }
+
+    private static NativeView fallback(GameplayAnchors.Anchor anchor, BlockPos fallback, int bottom, int top) {
         int limit = PhysicalPosition.HORIZONTAL_LIMIT;
         // These are already primitive native properties, not logical axes. Keep the constructor's
         // explicitly inexact placeholder inside the packet/build envelope even for old properties.

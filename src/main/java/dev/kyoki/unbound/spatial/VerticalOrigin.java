@@ -36,18 +36,23 @@ public record VerticalOrigin(ExactInteger sector, int pageOffset) {
         if (!Double.isFinite(physicalY) || physicalY < -WINDOW_BLOCKS || physicalY >= WINDOW_BLOCKS) {
             throw new IllegalArgumentException("Physical Y outside the vertical window");
         }
-        long floor = (long) Math.floor(physicalY); // UNBOUND-ALLOW: physical input, range-checked above
-        return LogicalVerticalAxis.ofBlock(originBlock().add(ExactInteger.of(floor)),
+        int floor = (int) Math.floor(physicalY); // UNBOUND-ALLOW: physical input, range-checked above
+        int offset = pageOffset * PAGE_BLOCKS + floor;
+        var containing = sector.add(ExactInteger.of(Math.floorDiv(offset, WINDOW_BLOCKS)));
+        return new LogicalVerticalAxis(containing, Math.floorMod(offset, WINDOW_BLOCKS),
                 ExactDecimal.of(physicalY).subtract(ExactDecimal.of(ExactInteger.of(floor))));
     }
 
     public double toPhysical(LogicalVerticalAxis logical) {
         Objects.requireNonNull(logical, "logical");
-        ExactInteger delta = logical.absoluteBlock().subtract(originBlock());
-        if (delta.compareTo(ExactInteger.of(-WINDOW_BLOCKS)) < 0 || delta.compareTo(ExactInteger.of(WINDOW_BLOCKS)) >= 0) {
+        final int sectorDelta;
+        try { sectorDelta = logical.sector().boundedDifference(sector, -1, 1); }
+        catch (ArithmeticException outside) { throw new IllegalArgumentException("Logical Y is outside this vertical window", outside); }
+        int delta = sectorDelta * WINDOW_BLOCKS + logical.block() - pageOffset * PAGE_BLOCKS;
+        if (delta < -WINDOW_BLOCKS || delta >= WINDOW_BLOCKS) {
             throw new IllegalArgumentException("Logical Y is outside this vertical window");
         }
-        return ExactDecimal.of(delta).add(logical.fraction()).doubleValue(); // UNBOUND-ALLOW: range-checked to +-window
+        return ExactDecimal.of(ExactInteger.of(delta)).add(logical.fraction()).doubleValue(); // UNBOUND-ALLOW: range-checked to +-window
     }
 
     public VerticalOrigin shifted(int blockDelta) {

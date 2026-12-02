@@ -75,17 +75,22 @@ public record SimulationOrigin(SpaceId space, ExactInteger sectorX, ExactInteger
 
     private static LogicalAxis axis(ExactInteger originSector, double physical) {
         long floor = (long) Math.floor(physical);
-        return LogicalAxis.ofBlock(originSector.multiply(SIZE).add(ExactInteger.of(floor)), ExactDecimal.of(physical).subtract(ExactDecimal.of(ExactInteger.of(floor))));
+        var containing = originSector.add(ExactInteger.of(Math.floorDiv(floor, LogicalAxis.SECTOR_BLOCKS)));
+        return new LogicalAxis(containing, Math.floorMod(floor, LogicalAxis.SECTOR_BLOCKS),
+                ExactDecimal.of(physical).subtract(ExactDecimal.of(ExactInteger.of(floor))));
     }
 
     private static double local(ExactInteger originSector, LogicalAxis logical) {
-        ExactInteger delta = logical.absoluteBlock().subtract(originSector.multiply(SIZE));
-        // Check before conversion: a distant logical coordinate must not round or wrap into this frame.
-        if (delta.compareTo(ExactInteger.of(-PhysicalPosition.HORIZONTAL_LIMIT)) < 0
-                || delta.compareTo(ExactInteger.of(PhysicalPosition.HORIZONTAL_LIMIT)) >= 0) {
+        int limit = PhysicalPosition.HORIZONTAL_LIMIT;
+        int sectorLimit = limit / LogicalAxis.SECTOR_BLOCKS + 1;
+        final int sectorDelta;
+        try { sectorDelta = logical.sector().boundedDifference(originSector, -sectorLimit, sectorLimit); }
+        catch (ArithmeticException outside) { throw new IllegalArgumentException("Logical position is outside this simulation window", outside); }
+        int delta = sectorDelta * LogicalAxis.SECTOR_BLOCKS + logical.block();
+        if (delta < -limit || delta >= limit) {
             throw new IllegalArgumentException("Logical position is outside this simulation window");
         }
-        return ExactDecimal.of(delta).add(logical.fraction()).doubleValue(); // UNBOUND-ALLOW: logical->physical boundary; delta range-checked to the +-30M window above
+        return ExactDecimal.of(ExactInteger.of(delta)).add(logical.fraction()).doubleValue(); // UNBOUND-ALLOW: logical->physical boundary; delta range-checked to the +-30M window above
     }
 
     private void requireSpace(SpaceId other) {

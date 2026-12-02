@@ -60,6 +60,33 @@ class ExactIntegerTest {
         assertTrue(encoded(qr[0]).length<1048576,"periodic quotient pages must share repeated subtrees");
     }
 
+    @Test void localOffsetPatchesRetainCanonicalIdentityThroughBorrowAndCarry() throws Exception {
+        var random = new java.util.Random(4);
+        for (int i = 0; i < 96; i++) {
+            var pivot = BigInteger.ONE.shiftLeft(4096 + i * 13);
+            var partial = new BigInteger(256, random);
+            var address = i % 2 == 0 ? pivot.subtract(partial) : pivot.add(partial);
+            if (i % 3 == 0) address = address.negate();
+            long offset = i % 4 == 0 ? Long.MIN_VALUE : random.nextLong();
+            var change = ExactInteger.of(offset);
+            var base = ExactInteger.of(address);
+            var expected = ExactInteger.of(address.add(BigInteger.valueOf(offset)));
+            assertEquals(expected, base.add(change));
+            assertEquals(expected, change.add(base));
+            assertArrayEquals(encoded(expected), encoded(base.add(change)));
+            assertArrayEquals(expected.canonicalDigest(), base.add(change).canonicalDigest());
+        }
+        var huge = ExactInteger.pow2(ExactInteger.of(2147483647L));
+        var west = huge.subtract(ExactInteger.of(61_402));
+        assertEquals(huge, west.add(ExactInteger.of(61_402)));
+        assertEquals(west.negate(), huge.negate().add(ExactInteger.of(61_402)));
+        var cell = GridMath.split(west, 16);
+        assertEquals(6, cell.offset());
+        assertEquals(west, cell.index().shiftLeft(4).add(ExactInteger.of(6)));
+        assertThrows(ArithmeticException.class,
+                () -> west.add(ExactInteger.of((1L << 32) + 6)).boundedDifference(west, -100, 100));
+    }
+
     @Test void generalDivisionAndSquareRootDoNotFallBackToBigIntegerLimits() {
         ExactInteger divisor=ExactInteger.pow2(ExactInteger.of(4200)).add(ExactInteger.of(3));
         ExactInteger n=divisor.multiply(ExactInteger.of(9)).add(ExactInteger.of(7));

@@ -2,7 +2,6 @@ package dev.kyoki.unbound.worldgen;
 
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
-import dev.kyoki.unbound.frame.FrameRegistry;
 import dev.kyoki.unbound.frame.FrameState;
 import dev.kyoki.unbound.frame.RebaseEngine;
 import dev.kyoki.unbound.spatial.GenerationProjection;
@@ -144,7 +143,7 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
         if (this.world != null && this.world != world) throw new IllegalStateException("Generator shared by different live worlds");
         this.world = world;
         initializeSampling(world.getRegistryManager().getWrapperOrThrow(RegistryKeys.NOISE_PARAMETERS), world.getSeed());
-        PristineVoidChunk.registerGenerator(FrameRegistry.existing(RebaseEngine.dimensionDir(world.getServer(), world.getRegistryKey())),
+        PristineVoidChunk.registerGenerator(RebaseEngine.of(world.getServer()).frameOf(world),
                 WORLDGEN_VERSION, world.getBottomY(), world.getTopY(), stratum);
     }
 
@@ -194,7 +193,7 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
         GenerationContext active = GenerationContext.current();
         if (active != null && active.generator() == this) return active;
         ServerWorld w = requireWorld();
-        var frame = FrameRegistry.existing(RebaseEngine.dimensionDir(w.getServer(), w.getRegistryKey()));
+        var frame = RebaseEngine.of(w.getServer()).frameOf(w);
         if (frame == null) throw new IllegalStateException("Logical generation started before frame recovery");
         return context(frame.state());
     }

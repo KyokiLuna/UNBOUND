@@ -25,6 +25,7 @@ public final class ExactInteger extends Number implements Comparable<ExactIntege
     private static final long serialVersionUID = 1L;
     private static final int DENSE_BITS = 4096;
     private static final int PAGE_BITS = 256;
+    private static final BigInteger WORD_MASK = BigInteger.ONE.shiftLeft(Integer.SIZE).subtract(BigInteger.ONE);
     public static final ExactInteger ZERO = new ExactInteger(BigInteger.ZERO);
     public static final ExactInteger ONE = new ExactInteger(BigInteger.ONE);
     public static final ExactInteger TWO = new ExactInteger(BigInteger.TWO);
@@ -47,6 +48,9 @@ public final class ExactInteger extends Number implements Comparable<ExactIntege
     }
     public static ExactInteger pow2(ExactInteger exponent) {
         if(exponent.signum()<0)throw new ArithmeticException("Negative integer power");
+        if (exponent.dense != null && exponent.dense.compareTo(BigInteger.valueOf(DENSE_BITS)) < 0) {
+            return of(BigInteger.ONE.shiftLeft(exponent.intValueExact()));
+        }
         ExactInteger length=exponent.add(ONE);
         return fromNode(1,point(length,exponent));
     }
@@ -96,10 +100,51 @@ public final class ExactInteger extends Number implements Comparable<ExactIntege
     public ExactInteger add(ExactInteger other) {
         if(sign==0)return other;if(other.sign==0)return this;
         if(dense!=null&&other.dense!=null)return of(dense.add(other.dense));
+        if (tree != null && smallOffset(other.dense)) {
+            var adjusted = addOffset(tree, sign > 0 ? other.dense : other.dense.negate());
+            if (adjusted.carry == 0) return fromNode(sign, adjusted.value);
+        } else if (other.tree != null && smallOffset(dense)) {
+            return other.add(this);
+        }
         if(sign!=other.sign)return sign>0?subtractMagnitude(this,other.abs()):subtractMagnitude(other,abs());
         ExactInteger width=bitLength().max(other.bitLength()).add(ONE);
         Add result=addNodes(resize(magnitude(),width),resize(other.magnitude(),width),0,new HashMap<>());
         return fromNode(sign,result.value);
+    }
+
+    private static boolean smallOffset(BigInteger value) { return value != null && value.bitLength() <= Long.SIZE; }
+
+    /** Patch the low limb and follow only the actual carry or borrow. Untouched subtrees stay shared. */
+    private static Add addOffset(Node node, BigInteger offset) {
+        if (node.length.compareTo(of(PAGE_BITS)) <= 0) {
+            int width = node.length.intValueExact();
+            BigInteger value = collect(node).add(offset);
+            BigInteger mask = BigInteger.ONE.shiftLeft(width).subtract(BigInteger.ONE);
+            return new Add(leaf(node.length, value.and(mask)), value.shiftRight(width).intValueExact());
+        }
+        if (node.kind == 0) {
+            if (offset.signum() > 0) return new Add(extendOffset(node.length, offset, false), 0);
+            return new Add(extendOffset(node.length, offset.negate().subtract(BigInteger.ONE), true), -1);
+        }
+        if (node.kind == 1) {
+            if (offset.signum() > 0) return new Add(extendOffset(node.length, offset.subtract(BigInteger.ONE), false), 1);
+            return new Add(extendOffset(node.length, offset.negate(), true), 0);
+        }
+        var low = addOffset(node.low, offset);
+        if (low.carry == 0) return new Add(branch(low.value, node.high), 0);
+        var high = addOffset(node.high, BigInteger.valueOf(low.carry));
+        return new Add(branch(low.value, high.value), high.carry);
+    }
+
+    /** Pad a small value inside a canonical dyadic span with uniform high limbs. */
+    private static Node extendOffset(ExactInteger length, BigInteger value, boolean complement) {
+        if (value.signum() == 0) return fill(length, complement);
+        if (length.compareTo(of(PAGE_BITS)) <= 0) {
+            BigInteger bits = complement ? BigInteger.ONE.shiftLeft(length.intValueExact()).subtract(BigInteger.ONE).xor(value) : value;
+            return leaf(length, bits);
+        }
+        ExactInteger low = splitLength(length);
+        return branch(extendOffset(low, value, complement), fill(length.subtract(low), complement));
     }
     public ExactInteger subtract(ExactInteger other){return add(other.negate());}
     private static ExactInteger subtractMagnitude(ExactInteger a,ExactInteger b) {
@@ -204,7 +249,26 @@ public final class ExactInteger extends Number implements Comparable<ExactIntege
     public boolean testBit(int bit){return testBit(of(bit));}
     public boolean testBit(ExactInteger bit){if(bit.sign<0)throw new ArithmeticException("Negative bit index");if(sign<0)return !negate().subtract(ONE).testBit(bit);return sign!=0&&bit.compareTo(bitLength())<0&&bit(magnitude(),bit);}
     public int boundedDifference(ExactInteger other,int minInclusive,int maxInclusive) {
-        ExactInteger delta=subtract(other);if(delta.compareTo(of(minInclusive))<0||delta.compareTo(of(maxInclusive))>0)throw new ArithmeticException("Difference outside checked local interval");return delta.intValueExact();
+        int candidate = lowWord() - other.lowWord();
+        if (!matchesDifference(other, candidate, minInclusive, maxInclusive)) {
+            throw new ArithmeticException("Difference outside checked local interval");
+        }
+        return candidate;
+    }
+
+    public boolean hasBoundedDifference(ExactInteger other, int minInclusive, int maxInclusive) {
+        return matchesDifference(other, lowWord() - other.lowWord(), minInclusive, maxInclusive);
+    }
+
+    private boolean matchesDifference(ExactInteger other, int candidate, int min, int max) {
+        return candidate >= min && candidate <= max && equals(other.add(of(candidate)));
+    }
+
+    /** Only a residue fits in the word. A caller must establish equality before treating it as a displacement. */
+    private int lowWord() {
+        if (dense != null) return dense.bitLength() < Integer.SIZE
+                ? dense.intValueExact() : (int)dense.and(WORD_MASK).longValueExact();
+        return sign * tree.lowWord();
     }
     @Override public int compareTo(ExactInteger other){if(sign!=other.sign)return Integer.compare(sign,other.sign);if(sign==0)return 0;if(dense!=null&&other.dense!=null)return dense.compareTo(other.dense);int length=bitLength().compareTo(other.bitLength());return sign*(length!=0?length:compareNodes(magnitude(),other.magnitude()));}
     @Override public boolean equals(Object other){return this==other||other instanceof ExactInteger value&&compareTo(value)==0;}
@@ -265,6 +329,10 @@ public final class ExactInteger extends Number implements Comparable<ExactIntege
     private static Node point(ExactInteger length,ExactInteger index){if(length.compareTo(of(PAGE_BITS))<=0)return leaf(length,BigInteger.ONE.shiftLeft(index.intValueExact()));ExactInteger low=splitLength(length),high=length.subtract(low);return index.compareTo(low)<0?branch(point(low,index),fill(high,false)):branch(fill(low,false),point(high,index.subtract(low)));}
     /** Canonical dyadic spans preserve aligned pages when local offsets shift a huge value. */
     private static ExactInteger splitLength(ExactInteger length) {
+        if (length.dense != null) {
+            int bit = length.dense.subtract(BigInteger.ONE).bitLength() - 1;
+            return of(BigInteger.ONE.shiftLeft(bit));
+        }
         return pow2(length.subtract(ONE).bitLength().subtract(ONE));
     }
     private static Node fill(ExactInteger length,boolean ones){return intern(ones?1:0,length,null,null,null);}
@@ -377,7 +445,16 @@ public final class ExactInteger extends Number implements Comparable<ExactIntege
     }
     private static final class Node {
         final int kind;final ExactInteger length;final BigInteger leaf;final Node low,high;private final int hash;private volatile ExactInteger bits,lowest,zeroBits,lowestZero;private volatile byte[] digest;
+        private volatile long cachedWord;
         Node(int kind,ExactInteger length,BigInteger leaf,Node low,Node high){this.kind=kind;this.length=length;this.leaf=leaf;this.low=low;this.high=high;hash=Objects.hash(kind,length,leaf,low,high);}
+        int lowWord() {
+            long encoded = cachedWord;
+            if (encoded == 0) {
+                encoded = extract(this, ZERO, Integer.SIZE).longValueExact() + 1;
+                cachedWord = encoded;
+            }
+            return (int)(encoded - 1);
+        }
         ExactInteger bits(){if(bits==null)bits=kind==0?ZERO:kind==1?length:kind==2?of(leaf.bitLength()):high.bits().sign==0?low.bits():low.length.add(high.bits());return bits;}
         ExactInteger lowest(){if(lowest==null){if(kind==0)lowest=of(-1);else if(kind==1)lowest=ZERO;else if(kind==2)lowest=of(leaf.getLowestSetBit());else{ExactInteger lower=low.lowest();lowest=lower.sign>=0?lower:low.length.add(high.lowest());}}return lowest;}
         // Occupancy of the complement within this span. A small borrow often

@@ -80,11 +80,12 @@ The earlier `build/` archive was deleted. Older paths below are historical refer
 - Kyoki's Phase 5.6 review found the islands too uniform and too small for exploration.
   D31 calls for varied terrain landmasses, rare large islands, separated elevations,
   and upper variants of Overworld biomes including taiga and mushroom fields.
-- Content version 8 uses overlapping noisy coastline lobes, interior relief, and biome
+- Content version 9 uses overlapping noisy coastline lobes, interior relief, and biome
   surfaces with native plants and spawn entries. The full initial altitude group above
   the original Overworld is open. Focused 23 units and seven native cases plus boot passed.
-  Native forest and mushroom terrain admitted rabbits, creepers, and mooshrooms.
-  See `build/gates/phase5/island-terrain/`.
+  Native forest and mushroom terrain admitted cows, zombies, and mooshrooms.
+  Balanced terrain sampled 12.1% land coverage and 288-block median substantial island width.
+  The same survey measured 144 blocks in 5.6 and 368 in 5.7. See `build/gates/phase5/island-balance/`.
 
 ## Current repairs and evidence
 

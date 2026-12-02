@@ -7,9 +7,9 @@ import java.util.Map;
 public final class SkyIslands {
     public static final int CELL_BLOCKS = 256;
     public static final int BASE_Y = 320;
-    private static final int HORIZONTAL_CELL = 1024;
+    private static final int HORIZONTAL_CELL = 512;
     private static final int PLACEMENT_BAND = 2 * CELL_BLOCKS;
-    private static final int MAX_REACH = 832;
+    private static final int MAX_REACH = 448;
     private static final ExactInteger SECTOR = ExactInteger.of(FrameConstants.SECTOR_BLOCKS);
     private static final ExactInteger BASE = ExactInteger.of(BASE_Y);
 
@@ -42,7 +42,7 @@ public final class SkyIslands {
         }
     }
     private record Island(long seed, int x, int z, int layer, int elevation, int relief, int depth,
-                          Lobe mainland, Lobe arm, Lobe satellite, boolean fungal, double temperature) { }
+                          Lobe mainland, Lobe arm, Lobe satellite, Lobe secondSatellite, boolean fungal, double temperature) { }
 
     public static final class Context {
         private final long seed;
@@ -92,8 +92,8 @@ public final class SkyIslands {
             long key = GenerationSeed.hash("unbound-amplified-sky-terrain-v2", seed, space, 1,
                     x.index().add(ExactInteger.of(cell.x())), band, z.index().add(ExactInteger.of(cell.z())));
             int size = part(key, 0, 16);
-            int radius = size < 3 ? 88 + part(key, 4, 82)
-                    : size == 15 ? 352 + part(key, 4, 82) : 180 + part(key, 4, 146);
+            int radius = size < 3 ? 64 + part(key, 4, 40)
+                    : size == 15 ? 173 + part(key, 4, 46) : 112 + part(key, 4, 54);
             int rx = radius * (75 + part(key, 12, 26)) / 100;
             int rz = radius * (75 + part(key, 17, 26)) / 100;
             int directionX = (key & (1L << 22)) == 0 ? -1 : 1;
@@ -101,13 +101,16 @@ public final class SkyIslands {
             var mainland = new Lobe(0, 0, rx, rz);
             var arm = new Lobe(directionX * rx * (49 + part(key, 24, 57)) / 100,
                     directionZ * rz * (28 + part(key, 30, 53)) / 100, rx / 2, rz * 2 / 3);
-            var satellite = new Lobe(-directionX * (rx + 56 + part(key, 36, 84)),
-                    directionZ * rz / 2, 25 + part(key, 43, 57), 25 + part(key, 49, 53));
+            var satellite = new Lobe(-directionX * (rx + 52 + part(key, 36, 47)),
+                    directionZ * rz / 2, 20 + part(key, 43, 31), 19 + part(key, 49, 30));
+            var secondSatellite = (key & (1L << 56)) == 0 ? null
+                    : new Lobe(directionX * rx / 3, -directionZ * (rz + 57 + part(key, 41, 38)),
+                            18 + part(key, 50, 26), 20 + part(key, 10, 25));
             int layer = band.signum() < 0 ? -1 : band.signum() == 0 ? 1 : part(key, 55, 2);
             double temperature = VerticalTerrain.noise(key ^ 0x763d22ab38f0fa13L, 0, 0, 0, 1);
-            return new Island(key, 160 + part(key, 10, 704), 160 + part(key, 29, 704), layer,
+            return new Island(key, 88 + part(key, 10, 336), 88 + part(key, 29, 336), layer,
                     92 + part(key, 51, 40), 20 + part(key, 32, 53), 30 + part(key, 21, 27),
-                    mainland, arm, satellite, size != 15 && part(key, 40, 24) == 0, temperature);
+                    mainland, arm, satellite, secondSatellite, size != 15 && part(key, 40, 24) == 0, temperature);
         }
     }
 
@@ -115,6 +118,7 @@ public final class SkyIslands {
         // This bounds the lobes even after all coastline noise terms have been applied.
         if (Math.abs(x) > MAX_REACH || Math.abs(z) > MAX_REACH) return AIR;
         double outline = Math.min(island.mainland().distance(x, z), Math.min(island.arm().distance(x, z), island.satellite().distance(x, z)));
+        if (island.secondSatellite() != null) outline = Math.min(outline, island.secondSatellite().distance(x, z));
         if (outline >= 1.36) return AIR;
         long key = island.seed();
         double coast = outline + 0.22 * VerticalTerrain.noise2D(key ^ 0x5ae23a8151c4db79L, x, z, 94)

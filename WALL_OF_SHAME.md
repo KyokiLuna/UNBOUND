@@ -665,3 +665,10 @@ The six shipped default preset selections now embed logical dimensions and use t
   landmass shape. The follow-up replaces the common ellipse footprint with
   independently varied coastlines, larger traversable terrain and smaller islets.
   Biomes own the surface composition. See D31 and the Phase 5.6 review bundle.
+
+- Phase 5.7 increased median sampled substantial island width to 368 blocks. Kyoki
+  found the area too large and neighboring islands too uncommon. The earlier
+  Phase 5.6 sample was 144 blocks. The balanced sample is 288 blocks with 12.1%
+  land coverage and 299 substantial components in the same sampled region,
+  compared with 109 in Phase 5.7. The Phase 5.7 full gate was stopped during M1
+  after the requested generator change. Its partial logs stay in `run-qihq5a5m/`.

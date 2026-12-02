@@ -1,0 +1,112 @@
+#version 450
+#extension GL_ARB_gpu_shader_int64 : require
+#extension GL_EXT_spirv_intrinsics : require
+
+// Vulkan float controls for the same rounding and signed zeros as Java 17.
+spirv_execution_mode(capabilities = [4467], 4462, 64); // RoundingModeRTE
+spirv_execution_mode(capabilities = [4466], 4461, 64); // SignedZeroInfNanPreserve
+
+// One invocation samples a vertex of the native column's eight-block density grid.
+// Logical tile indices stay in Java. Only their seeds and bounded offsets reach this kernel.
+layout(local_size_x = 64) in;
+layout(std430, binding = 0) buffer TerrainGrid {
+    ivec4 origin; // bounded X/Y/Z offsets and first grid row
+    uvec4 extent; // grid row count
+    uint64_t tileSeeds[27];
+    double fields[];
+};
+
+const int TILE = 1 << 20;
+const int BORDER = 2048;
+
+precise double quintic(double t) {
+    return t * t * t * (10.0LF + t * (-15.0LF + 6.0LF * t));
+}
+
+struct Axis {
+    int tile;
+    int local;
+    double weight;
+};
+
+int axes(int total, out Axis first, out Axis second) {
+    int tile = total >> 20;
+    int local = total & (TILE - 1);
+    if (local < BORDER) {
+        precise double weight = quintic(double(local + BORDER) * 0.000244140625LF);
+        first = Axis(tile - 1, local + TILE, 1.0LF - weight);
+        second = Axis(tile, local, weight);
+        return 2;
+    }
+    if (local > TILE - BORDER) {
+        precise double weight = quintic(double(local - TILE + BORDER) * 0.000244140625LF);
+        first = Axis(tile, local, 1.0LF - weight);
+        second = Axis(tile + 1, local - TILE, weight);
+        return 2;
+    }
+    first = Axis(tile, local, 1.0LF);
+    return 1;
+}
+
+precise double latticeValue(uint64_t seed, ivec3 cell) {
+    uint64_t bits = seed ^ (uint64_t(int64_t(cell.x)) * 0x632be59bd9b4e019UL)
+        ^ (uint64_t(int64_t(cell.y)) * 0x9e3779b97f4a7c15UL)
+        ^ (uint64_t(int64_t(cell.z)) * 0x85157af5d66d2797UL);
+    bits = (bits ^ (bits >> 30)) * 0xbf58476d1ce4e5b9UL;
+    bits = (bits ^ (bits >> 27)) * 0x94d049bb133111ebUL;
+    bits ^= bits >> 31;
+    return double(bits >> 11) * 2.220446049250313080847263336181640625e-16LF - 1.0LF;
+}
+
+precise double lerp(double t, double a, double b) {
+    return a + t * (b - a);
+}
+
+precise double noise(uint64_t seed, ivec3 local, int shift) {
+    ivec3 cell = local >> shift;
+    int scale = 1 << shift;
+    ivec3 offset = local & (scale - 1);
+    precise double inverseScale = double(1 << (8 - shift)) * 0.00390625LF;
+    precise double fx = quintic(double(offset.x) * inverseScale);
+    precise double fy = quintic(double(offset.y) * inverseScale);
+    precise double fz = quintic(double(offset.z) * inverseScale);
+    precise double a = lerp(fx, latticeValue(seed, cell), latticeValue(seed, cell + ivec3(1, 0, 0)));
+    precise double b = lerp(fx, latticeValue(seed, cell + ivec3(0, 1, 0)), latticeValue(seed, cell + ivec3(1, 1, 0)));
+    precise double c = lerp(fx, latticeValue(seed, cell + ivec3(0, 0, 1)), latticeValue(seed, cell + ivec3(1, 0, 1)));
+    precise double d = lerp(fx, latticeValue(seed, cell + ivec3(0, 1, 1)), latticeValue(seed, cell + ivec3(1, 1, 1)));
+    return lerp(fz, lerp(fy, a, b), lerp(fy, c, d));
+}
+
+void main() {
+    uint point = gl_GlobalInvocationID.x;
+    if (point >= extent.x * 9u) return;
+    ivec3 grid = ivec3(int(point % 3u), origin.w + int(point / 9u), int((point / 3u) % 3u));
+    ivec3 p = origin.xyz + grid * 8;
+    Axis xs[2], ys[2], zs[2];
+    int nx = axes(p.x, xs[0], xs[1]);
+    int ny = axes(p.y, ys[0], ys[1]);
+    int nz = axes(p.z, zs[0], zs[1]);
+    precise double coarse = 0.0LF, detail = 0.0LF, tunnelA = 0.0LF, tunnelB = 0.0LF;
+    precise double material = 0.0LF, mineral = 0.0LF, weightSquares = 0.0LF;
+    for (int x = 0; x < nx; x++) for (int y = 0; y < ny; y++) for (int z = 0; z < nz; z++) {
+        Axis ax = xs[x], ay = ys[y], az = zs[z];
+        uint64_t seed = tileSeeds[(ax.tile + 1) * 9 + (ay.tile + 1) * 3 + az.tile + 1];
+        ivec3 local = ivec3(ax.local, ay.local, az.local);
+        precise double weight = ax.weight * ay.weight * az.weight;
+        coarse += weight * noise(seed, local, 8);
+        detail += weight * noise(seed ^ 0x643681d75a6e59a1UL, local, 6);
+        tunnelA += weight * noise(seed ^ 0x139dbaa3476b2c31UL, local, 5);
+        tunnelB += weight * noise(seed ^ 0x71aba7f3b45b213dUL, local, 6);
+        weightSquares += weight * weight;
+        material += weight * noise(seed ^ 0x781a826fdc41c4efUL, local, 7);
+        mineral += weight * noise(seed ^ 0x22ab71d95fa24c77UL, local, 4);
+    }
+    uint offset = point * 7u;
+    fields[offset] = coarse;
+    fields[offset + 1u] = detail;
+    fields[offset + 2u] = tunnelA;
+    fields[offset + 3u] = tunnelB;
+    fields[offset + 4u] = material;
+    fields[offset + 5u] = mineral;
+    fields[offset + 6u] = weightSquares;
+}

@@ -1,0 +1,243 @@
+package dev.kyoki.unbound.worldgen;
+
+import static org.lwjgl.vulkan.VK10.*;
+import static org.lwjgl.vulkan.VK11.vkGetPhysicalDeviceProperties2;
+import static org.lwjgl.vulkan.VK12.VK_API_VERSION_1_2;
+
+import dev.kyoki.unbound.spatial.VerticalTerrain;
+import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import org.lwjgl.PointerBuffer;
+import org.lwjgl.system.MemoryStack;
+import org.lwjgl.system.MemoryUtil;
+import org.lwjgl.vulkan.*;
+
+/** Headless device and queue owned by the terrain compute worker, independent of the client renderer. */
+final class GpuTerrainDevice implements AutoCloseable {
+    private static final int HEADER_BYTES = 32 + 27 * Long.BYTES;
+    private static final int COMPONENTS = 7;
+    private static final int WORKGROUP_SIZE = 64;
+    private VkInstance instance;
+    private VkPhysicalDevice physical;
+    private VkDevice device;
+    private VkQueue queue;
+    private VkCommandBuffer command;
+    private long layout, pipelineLayout, pipeline, descriptors, set, pool, fence, buffer, memory;
+    private ByteBuffer mapped;
+    private String name;
+
+    static GpuTerrainDevice open() throws IOException {
+        var result = new GpuTerrainDevice();
+        try {
+            result.initialize();
+            return result;
+        } catch (IOException | RuntimeException | Error failure) {
+            result.close();
+            throw failure;
+        }
+    }
+
+    String name() { return name; }
+
+    private void initialize() throws IOException {
+        try (var stack = MemoryStack.stackPush()) {
+            var application = VkApplicationInfo.calloc(stack).sType$Default().apiVersion(VK_API_VERSION_1_2)
+                    .pApplicationName(stack.UTF8("UNBOUND terrain"));
+            var instanceInfo = VkInstanceCreateInfo.calloc(stack).sType$Default().pApplicationInfo(application);
+            var pointer = stack.mallocPointer(1);
+            check(vkCreateInstance(instanceInfo, null, pointer), "create terrain instance");
+            instance = new VkInstance(pointer.get(0), instanceInfo);
+            int family = selectDevice(stack);
+            var queueInfo = VkDeviceQueueCreateInfo.calloc(1, stack);
+            queueInfo.get(0).sType$Default().queueFamilyIndex(family).pQueuePriorities(stack.floats(1f));
+            var features = VkPhysicalDeviceFeatures.calloc(stack).shaderInt64(true).shaderFloat64(true);
+            var deviceInfo = VkDeviceCreateInfo.calloc(stack).sType$Default().pQueueCreateInfos(queueInfo).pEnabledFeatures(features);
+            check(vkCreateDevice(physical, deviceInfo, null, pointer), "create terrain device");
+            device = new VkDevice(pointer.get(0), physical, deviceInfo);
+            vkGetDeviceQueue(device, family, 0, pointer);
+            queue = new VkQueue(pointer.get(0), device);
+            makePipeline(stack);
+
+            var out = stack.mallocLong(1);
+            var sizes = VkDescriptorPoolSize.calloc(1, stack);
+            sizes.get(0).type(VK_DESCRIPTOR_TYPE_STORAGE_BUFFER).descriptorCount(1);
+            var descriptorsInfo = VkDescriptorPoolCreateInfo.calloc(stack).sType$Default().maxSets(1).pPoolSizes(sizes);
+            check(vkCreateDescriptorPool(device, descriptorsInfo, null, out), "create terrain descriptor pool");
+            descriptors = out.get(0);
+            var setInfo = VkDescriptorSetAllocateInfo.calloc(stack).sType$Default().descriptorPool(descriptors).pSetLayouts(stack.longs(layout));
+            check(vkAllocateDescriptorSets(device, setInfo, out), "allocate terrain descriptor");
+            set = out.get(0);
+
+            var poolInfo = VkCommandPoolCreateInfo.calloc(stack).sType$Default().queueFamilyIndex(family)
+                    .flags(VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT);
+            check(vkCreateCommandPool(device, poolInfo, null, out), "create terrain command pool");
+            pool = out.get(0);
+            var commandInfo = VkCommandBufferAllocateInfo.calloc(stack).sType$Default().commandPool(pool)
+                    .level(VK_COMMAND_BUFFER_LEVEL_PRIMARY).commandBufferCount(1);
+            check(vkAllocateCommandBuffers(device, commandInfo, pointer), "allocate terrain command buffer");
+            command = new VkCommandBuffer(pointer.get(0), device);
+            check(vkCreateFence(device, VkFenceCreateInfo.calloc(stack).sType$Default(), null, out), "create terrain completion fence");
+            fence = out.get(0);
+        }
+    }
+
+    private int selectDevice(MemoryStack stack) {
+        var count = stack.mallocInt(1);
+        check(vkEnumeratePhysicalDevices(instance, count, null), "enumerate terrain devices");
+        PointerBuffer devices = stack.mallocPointer(count.get(0));
+        check(vkEnumeratePhysicalDevices(instance, count, devices), "read terrain devices");
+        for (int i = 0; i < count.get(0); i++) {
+            var candidate = new VkPhysicalDevice(devices.get(i), instance);
+            try (var candidateStack = MemoryStack.stackPush()) {
+                var precision = VkPhysicalDeviceFloatControlsProperties.calloc(candidateStack).sType$Default();
+                var properties = VkPhysicalDeviceProperties2.calloc(candidateStack).sType$Default().pNext(precision.address());
+                vkGetPhysicalDeviceProperties2(candidate, properties);
+                var details = properties.properties();
+                int type = details.deviceType();
+                if ((type != VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU && type != VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU)
+                        || details.apiVersion() < VK_API_VERSION_1_2 || !precision.shaderRoundingModeRTEFloat64()
+                        || !precision.shaderSignedZeroInfNanPreserveFloat64()) continue;
+                var features = VkPhysicalDeviceFeatures.calloc(candidateStack);
+                vkGetPhysicalDeviceFeatures(candidate, features);
+                if (!features.shaderInt64() || !features.shaderFloat64()) continue;
+                var familyCount = candidateStack.mallocInt(1);
+                vkGetPhysicalDeviceQueueFamilyProperties(candidate, familyCount, null);
+                var families = VkQueueFamilyProperties.calloc(familyCount.get(0), candidateStack);
+                vkGetPhysicalDeviceQueueFamilyProperties(candidate, familyCount, families);
+                for (int family = 0; family < families.capacity(); family++) {
+                    if ((families.get(family).queueFlags() & VK_QUEUE_COMPUTE_BIT) == 0) continue;
+                    physical = candidate;
+                    name = details.deviceNameString();
+                    return family;
+                }
+            }
+        }
+        throw new IllegalStateException("No physical Vulkan GPU supports exact 64-bit terrain compute");
+    }
+
+    private void makePipeline(MemoryStack stack) throws IOException {
+        var out = stack.mallocLong(1);
+        var bindings = VkDescriptorSetLayoutBinding.calloc(1, stack);
+        bindings.get(0).binding(0).descriptorType(VK_DESCRIPTOR_TYPE_STORAGE_BUFFER).descriptorCount(1).stageFlags(VK_SHADER_STAGE_COMPUTE_BIT);
+        var layoutInfo = VkDescriptorSetLayoutCreateInfo.calloc(stack).sType$Default().pBindings(bindings);
+        check(vkCreateDescriptorSetLayout(device, layoutInfo, null, out), "create terrain descriptor layout");
+        layout = out.get(0);
+        var pipelineLayoutInfo = VkPipelineLayoutCreateInfo.calloc(stack).sType$Default().pSetLayouts(stack.longs(layout));
+        check(vkCreatePipelineLayout(device, pipelineLayoutInfo, null, out), "create terrain pipeline layout");
+        pipelineLayout = out.get(0);
+
+        byte[] spirv;
+        try (var resource = GpuTerrainDevice.class.getResourceAsStream("/assets/unbound/shaders/compute/vertical_terrain.spv")) {
+            if (resource == null) throw new IOException("Missing vertical terrain SPIR-V");
+            spirv = resource.readAllBytes();
+        }
+        var code = MemoryUtil.memAlloc(spirv.length);
+        try {
+            code.put(spirv).flip();
+            var shaderInfo = VkShaderModuleCreateInfo.calloc(stack).sType$Default().pCode(code);
+            check(vkCreateShaderModule(device, shaderInfo, null, out), "load terrain shader");
+        } finally { MemoryUtil.memFree(code); }
+        long shader = out.get(0);
+        try {
+            var pipelineInfo = VkComputePipelineCreateInfo.calloc(1, stack);
+            pipelineInfo.get(0).sType$Default().layout(pipelineLayout).stage(stage -> stage.sType$Default()
+                    .stage(VK_SHADER_STAGE_COMPUTE_BIT).module(shader).pName(stack.UTF8("main")));
+            check(vkCreateComputePipelines(device, VK_NULL_HANDLE, pipelineInfo, null, out), "create terrain compute pipeline");
+            pipeline = out.get(0);
+        } finally { vkDestroyShaderModule(device, shader, null); }
+    }
+
+    VerticalTerrain.Sample[] sample(VerticalTerrain.Grid grid) {
+        int points = grid.points();
+        int bytes = Math.addExact(HEADER_BYTES, Math.multiplyExact(points, COMPONENTS * Double.BYTES));
+        try (var stack = MemoryStack.stackPush()) {
+            ensureBuffer(bytes, stack);
+            mapped.putInt(0, grid.x()).putInt(4, grid.y()).putInt(8, grid.z()).putInt(12, grid.firstRow()).putInt(16, grid.rows());
+            for (int seed = 0; seed < grid.seedCount(); seed++) mapped.putLong(32 + seed * Long.BYTES, grid.seed(seed));
+            check(vkResetCommandBuffer(command, 0), "reset terrain commands");
+            check(vkBeginCommandBuffer(command, VkCommandBufferBeginInfo.calloc(stack).sType$Default()
+                    .flags(VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT)), "begin terrain commands");
+            vkCmdBindPipeline(command, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
+            vkCmdBindDescriptorSets(command, VK_PIPELINE_BIND_POINT_COMPUTE, pipelineLayout, 0, stack.longs(set), null);
+            vkCmdDispatch(command, (points + WORKGROUP_SIZE - 1) / WORKGROUP_SIZE, 1, 1);
+            var barrier = VkMemoryBarrier.calloc(1, stack);
+            barrier.get(0).sType$Default().srcAccessMask(VK_ACCESS_SHADER_WRITE_BIT).dstAccessMask(VK_ACCESS_HOST_READ_BIT);
+            vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_HOST_BIT, 0, barrier, null, null);
+            check(vkEndCommandBuffer(command), "finish terrain commands");
+            check(vkResetFences(device, fence), "reset terrain completion fence");
+            var submit = VkSubmitInfo.calloc(stack).sType$Default().pCommandBuffers(stack.pointers(command.address()));
+            check(vkQueueSubmit(queue, submit, fence), "submit terrain shader");
+            check(vkWaitForFences(device, fence, true, Long.MAX_VALUE), "wait for terrain shader");
+
+            var values = new VerticalTerrain.Sample[points];
+            var computed = mapped.asDoubleBuffer();
+            for (int i = 0; i < points; i++) {
+                int offset = HEADER_BYTES / Double.BYTES + i * COMPONENTS;
+                values[i] = VerticalTerrain.normalize(computed.get(offset), computed.get(offset + 1), computed.get(offset + 2),
+                        computed.get(offset + 3), computed.get(offset + 4), computed.get(offset + 5), computed.get(offset + 6));
+            }
+            return values;
+        }
+    }
+
+    private void ensureBuffer(int bytes, MemoryStack stack) {
+        if (mapped != null && mapped.capacity() >= bytes) return;
+        releaseBuffer();
+        var out = stack.mallocLong(1);
+        var info = VkBufferCreateInfo.calloc(stack).sType$Default().size(bytes).usage(VK_BUFFER_USAGE_STORAGE_BUFFER_BIT)
+                .sharingMode(VK_SHARING_MODE_EXCLUSIVE);
+        check(vkCreateBuffer(device, info, null, out), "create terrain buffer");
+        buffer = out.get(0);
+        var needs = VkMemoryRequirements.calloc(stack);
+        vkGetBufferMemoryRequirements(device, buffer, needs);
+        var properties = VkPhysicalDeviceMemoryProperties.calloc(stack);
+        vkGetPhysicalDeviceMemoryProperties(physical, properties);
+        int required = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
+        int type;
+        for (type = 0; type < properties.memoryTypeCount(); type++) {
+            if ((needs.memoryTypeBits() & (1 << type)) != 0 && (properties.memoryTypes(type).propertyFlags() & required) == required) break;
+        }
+        if (type == properties.memoryTypeCount()) throw new IllegalStateException("GPU has no coherent terrain staging memory");
+        var allocation = VkMemoryAllocateInfo.calloc(stack).sType$Default().allocationSize(needs.size()).memoryTypeIndex(type);
+        check(vkAllocateMemory(device, allocation, null, out), "allocate terrain buffer");
+        memory = out.get(0);
+        check(vkBindBufferMemory(device, buffer, memory, 0), "bind terrain buffer");
+        var pointer = stack.mallocPointer(1);
+        check(vkMapMemory(device, memory, 0, bytes, 0, pointer), "map terrain buffer");
+        mapped = MemoryUtil.memByteBuffer(pointer.get(0), bytes).order(ByteOrder.nativeOrder());
+        var storage = VkDescriptorBufferInfo.calloc(1, stack);
+        storage.get(0).buffer(buffer).offset(0).range(bytes);
+        var writes = VkWriteDescriptorSet.calloc(1, stack);
+        writes.get(0).sType$Default().dstSet(set).dstBinding(0).descriptorType(VK_DESCRIPTOR_TYPE_STORAGE_BUFFER)
+                .descriptorCount(1).pBufferInfo(storage);
+        vkUpdateDescriptorSets(device, writes, null);
+    }
+
+    private void releaseBuffer() {
+        if (mapped != null) vkUnmapMemory(device, memory);
+        if (buffer != VK_NULL_HANDLE) vkDestroyBuffer(device, buffer, null);
+        if (memory != VK_NULL_HANDLE) vkFreeMemory(device, memory, null);
+        mapped = null; buffer = VK_NULL_HANDLE; memory = VK_NULL_HANDLE;
+    }
+
+    @Override public void close() {
+        if (device != null) {
+            vkDeviceWaitIdle(device);
+            releaseBuffer();
+            if (fence != VK_NULL_HANDLE) vkDestroyFence(device, fence, null);
+            if (pool != VK_NULL_HANDLE) vkDestroyCommandPool(device, pool, null);
+            if (descriptors != VK_NULL_HANDLE) vkDestroyDescriptorPool(device, descriptors, null);
+            if (pipeline != VK_NULL_HANDLE) vkDestroyPipeline(device, pipeline, null);
+            if (pipelineLayout != VK_NULL_HANDLE) vkDestroyPipelineLayout(device, pipelineLayout, null);
+            if (layout != VK_NULL_HANDLE) vkDestroyDescriptorSetLayout(device, layout, null);
+            vkDestroyDevice(device, null);
+            device = null;
+        }
+        if (instance != null) { vkDestroyInstance(instance, null); instance = null; }
+    }
+
+    private static void check(int result, String action) {
+        if (result != VK_SUCCESS) throw new IllegalStateException("Could not " + action + " (VkResult " + result + ")");
+    }
+}

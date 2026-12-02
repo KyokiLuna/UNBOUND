@@ -37,6 +37,14 @@ dependencies {
     mappings "net.fabricmc:yarn:${project.yarn_mappings}:v2"
     modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
     modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+    ['lwjgl', 'lwjgl-vulkan'].each { library ->
+        implementation "org.lwjgl:$library:3.3.1"
+        include "org.lwjgl:$library:3.3.1"
+    }
+    ['linux', 'linux-arm64', 'macos', 'macos-arm64', 'windows', 'windows-arm64', 'windows-x86'].each { platform ->
+        runtimeOnly "org.lwjgl:lwjgl:3.3.1:natives-$platform"
+        include "org.lwjgl:lwjgl:3.3.1:natives-$platform"
+    }
 
     testImplementation "net.fabricmc:fabric-loader-junit:${project.loader_version}"
     testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
@@ -101,7 +109,9 @@ tasks.withType(JavaCompile).configureEach {
 }
 
 test {
-    useJUnitPlatform { excludeTags 'slow' }
+    def physicalGpu = System.getenv('UNBOUND_REQUIRE_GPU') == '1'
+    inputs.property('physicalGpu', physicalGpu)
+    useJUnitPlatform { excludeTags 'slow'; if (!physicalGpu) excludeTags 'physical-gpu' }
     // Phase 4 checks load real vanilla registries and structure templates, not stubbed samplers.
     maxHeapSize = '2g'
     testLogging { events 'failed'; showStandardStreams = true }
@@ -122,6 +132,8 @@ apply from: 'scripts/parity_launch.gradle'
 
 // The dedicated server refuses to start without an accepted EULA; the gametest run dir is build output.
 tasks.matching { it.name == 'runGametest' }.configureEach {
+    // Loom filters vanilla's client-side LWJGL core out of headless development launches.
+    classpath(configurations.runtimeClasspath.filter { it.name == 'lwjgl-3.3.1.jar' })
     doFirst {
         def dir = file(project.findProperty('unboundPerfRunDir') ?: 'build/gametest')
         dir.mkdirs()

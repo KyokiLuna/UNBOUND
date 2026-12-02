@@ -32,6 +32,8 @@ The earlier `build/` archive was deleted. Older paths below are historical refer
   See `build/gates/phase5/symbolic-release/native-package/` and `build/gates/phase5/run-pwnq_qcd/`.
 - The Phase 5.1 build passed 782 tests with zero failures or skips. Focused P5.1, P5.2, and P5.4
   passed. See `build/gates/phase5/symbolic-release/` and `build/gates/phase5/run-y03qezhy/`.
+- Phase 5.2 fixes the mixed-chart safe-ground crash in Kyoki’s client. P5.5 now verifies recording
+  and recall across a named-chart arrival. See `build/gates/phase5/recall-repair/p5.5.log`.
 
 - **P5.8 measurement matrix outstanding:** actual vanilla cold, contiguous, reload and visible results
   across four profiles, 200 alternating samples at 8/5 and 12/12. Kyoki approved the v1 exception.

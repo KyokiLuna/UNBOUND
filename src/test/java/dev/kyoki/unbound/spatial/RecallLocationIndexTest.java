@@ -23,4 +23,23 @@ class RecallLocationIndexTest {
         assertEquals(p(BigInteger.valueOf(9900)),index.nearest(other).orElseThrow());
         assertFalse(index.add(p(BigInteger.valueOf(9901))),"nearby grounded ticks must not churn disk");
     }
+
+    @Test void mixedChartHistoryRemembersEachSafeSpotAndRanksOffsetsInTheCurrentChart() {
+        var tree = ExactInteger.parse("TREE(3)");
+        var index = new RecallLocationIndex();
+        var ordinary = p(BigInteger.ZERO);
+        var left = GameplayPosition.blocks(SPACE, tree.subtract(ExactInteger.of(37)), tree.negate(), ExactInteger.ZERO);
+        var right = left.offset(new PhysicalPosition(19, 0, 0));
+        var scaled = GameplayPosition.blocks(SPACE, tree.shiftRight(3), tree.negate(), ExactInteger.ZERO);
+        assertTrue(index.add(ordinary));
+        assertTrue(index.add(left));
+        assertFalse(index.add(left.offset(new PhysicalPosition(4, 0, 0))));
+        assertTrue(index.add(right));
+        assertTrue(index.add(scaled));
+        assertEquals(ordinary, index.nearest(p(BigInteger.ONE)).orElseThrow());
+        assertEquals(right, index.nearest(left.offset(new PhysicalPosition(12, 0, 0))).orElseThrow());
+        assertEquals(scaled, index.nearest(scaled.offset(new PhysicalPosition(0, -50, 0))).orElseThrow());
+        assertEquals(scaled, index.nearest(GameplayPosition.blocks(SPACE, tree.negate(), tree, ExactInteger.ZERO)).orElseThrow());
+        assertEquals(List.of(ordinary, left, right, scaled), index.locations());
+    }
 }

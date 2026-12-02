@@ -18,10 +18,18 @@ public final class ExactPredicateRanges {
         return java.util.OptionalDouble.of(displacement.doubleValue()); // UNBOUND-ALLOW: checked difference within two native30M windows, never an absolute logical axis
     }
     public static boolean norm(ExactDecimal x, ExactDecimal y, ExactDecimal z, Double min, Double max) {
-        if (min == null && max == null) return true;
+        if (min != null && Double.isInfinite(min)) return false;
+        boolean hasMin = min != null && Double.isFinite(min);
+        boolean hasMax = max != null && Double.isFinite(max);
+        if (!hasMin && !hasMax) return true;
+        // One axis can decide a finite bound, even when the displacement is between
+        // named charts and its square cannot be expressed as a local offset.
+        var largest = x.abs().max(y.abs()).max(z.abs());
+        if (hasMax && largest.compareTo(ExactDecimal.of(Math.abs(max))) > 0) return false;
+        if (!hasMax && largest.compareTo(ExactDecimal.of(Math.abs(min))) >= 0) return true;
         var squared = x.multiply(x).add(y.multiply(y)).add(z.multiply(z));
-        return (min == null || Double.isNaN(min) || Double.isFinite(min) && squared.compareTo(square(min)) >= 0)
-                && (max == null || Double.isNaN(max) || Double.isInfinite(max) || squared.compareTo(square(max)) <= 0);
+        return (!hasMin || squared.compareTo(square(min)) >= 0)
+                && (!hasMax || squared.compareTo(square(max)) <= 0);
     }
     private static ExactDecimal square(double bound) { var value = ExactDecimal.of(bound); return value.multiply(value); }
     private static boolean lower(ExactDecimal value, Double bound) {

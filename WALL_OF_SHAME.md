@@ -601,3 +601,12 @@ The six shipped default preset selections now embed logical dimensions and use t
   The initial cold reopen waited at the native experimental-world prompt. The disposable
   probe confirmed the prompt, then verified the stored named address and rendered floor.
   Failed setup logs are under `build/gates/phase5/symbolic-release/native-package/`.
+
+- **2026-12-02 · P5.5 · Mixed-chart grounded tick crashed in Phase 5.1.** Kyoki’s Prism
+  report at 07:03:47 runs through `SafetyEvents.remember`, `RecallLocationIndex.add`
+  and a square of a named displacement. A separate finite travel-criterion norm had
+  the same failure. `phase5/recall-repair/red/` reproduces both. Use finite axis bounds
+  before squaring, rank recall distances within the current chart, and fall back to
+  the latest safe spot in the same dimension, then the latest safe spot overall.
+  Focused P5.5 passes with a live ordinary-to-TREE(3) arrival, a native grounded tick,
+  both addresses in the recall file, and exact return after a fall.

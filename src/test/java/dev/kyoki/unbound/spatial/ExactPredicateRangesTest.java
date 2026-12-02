@@ -25,4 +25,12 @@ class ExactPredicateRangesTest {
         var small = huge.add(ExactDecimal.of(3)).subtract(huge);
         assertTrue(ExactPredicateRanges.norm(small, ExactDecimal.ZERO, ExactDecimal.of(4), 5.0, 5.0));
     }
+
+    @Test void finiteTravelBoundsResolveDisplacementsBetweenNamedAndOrdinaryCharts() {
+        var named = ExactDecimal.of(ExactInteger.parse("TREE(3)-37"));
+        assertTrue(ExactPredicateRanges.norm(named, ExactDecimal.ZERO, ExactDecimal.ONE, 7000.0, null));
+        assertFalse(ExactPredicateRanges.norm(ExactDecimal.ONE, named.negate(), ExactDecimal.ZERO, null, Double.MAX_VALUE));
+        assertTrue(ExactPredicateRanges.norm(named, named, named, null, Double.POSITIVE_INFINITY));
+        assertFalse(ExactPredicateRanges.norm(named, named, named, Double.NEGATIVE_INFINITY, null));
+    }
 }

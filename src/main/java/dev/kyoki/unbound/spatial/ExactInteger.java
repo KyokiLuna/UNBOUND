@@ -318,6 +318,12 @@ public final class ExactInteger extends Number implements Comparable<ExactIntege
     /** Dense storage is a bounded optimization; callers must use the stream beyond it. */
     public boolean isDense(){return dense!=null;}
     public boolean isNamed(){return named!=null;}
+    /** Offsets in a shared chart can be subtracted without leaving a named origin term. */
+    boolean sharesChart(ExactInteger other) {
+        if (named == null) return other.named == null;
+        return other.named != null && named.numerator().equals(other.named.numerator())
+                && named.denominator().equals(other.named.denominator());
+    }
     public ExactInteger chartOffset(){return named==null?this:named.offset();}
     String chartLabel(int budget){return named.label(budget);}
     private void requireDigits(){if(named!=null)throw new ArithmeticException("TREE(3) digits are unavailable; use the exact chart offset");}

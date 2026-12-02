@@ -45,18 +45,31 @@ public final class LogicalProximity {
 
     /** Matches the strict sphere boundary used by vanilla's native position-distance predicate. */
     public static boolean within(GameplayPosition first, GameplayPosition second, double radius) {
+        return within(first, second, radius, false);
+    }
+
+    static boolean withinInclusive(GameplayPosition first, GameplayPosition second, double radius) {
+        return within(first, second, radius, true);
+    }
+
+    private static boolean within(GameplayPosition first, GameplayPosition second, double radius, boolean inclusive) {
         if (!Double.isFinite(radius) || radius < 0) throw new IllegalArgumentException("Invalid proximity radius");
-        if (!first.space().equals(second.space()) || radius == 0) return false;
+        if (!first.space().equals(second.space()) || radius == 0 && !inclusive) return false;
         var limit = ExactDecimal.of(radius);
         var x = ExactDecimal.of(first.x().absoluteBlock().subtract(second.x().absoluteBlock()))
                 .add(first.x().fraction()).subtract(second.x().fraction());
-        if (x.abs().compareTo(limit) >= 0) return false;
+        if (outside(x.abs(), limit, inclusive)) return false;
         var y = ExactDecimal.of(first.y().absoluteBlock().subtract(second.y().absoluteBlock()))
                 .add(first.y().fraction()).subtract(second.y().fraction());
-        if (y.abs().compareTo(limit) >= 0) return false;
+        if (outside(y.abs(), limit, inclusive)) return false;
         var z = ExactDecimal.of(first.z().absoluteBlock().subtract(second.z().absoluteBlock()))
                 .add(first.z().fraction()).subtract(second.z().fraction());
-        if (z.abs().compareTo(limit) >= 0) return false;
-        return x.multiply(x).add(y.multiply(y)).add(z.multiply(z)).compareTo(limit.multiply(limit)) < 0;
+        if (outside(z.abs(), limit, inclusive)) return false;
+        return !outside(x.multiply(x).add(y.multiply(y)).add(z.multiply(z)), limit.multiply(limit), inclusive);
+    }
+
+    private static boolean outside(ExactDecimal value, ExactDecimal limit, boolean inclusive) {
+        int order = value.compareTo(limit);
+        return order > 0 || order == 0 && !inclusive;
     }
 }

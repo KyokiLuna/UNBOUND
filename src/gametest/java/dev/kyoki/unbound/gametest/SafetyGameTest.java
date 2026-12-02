@@ -2,8 +2,11 @@ package dev.kyoki.unbound.gametest;
 
 import static dev.kyoki.unbound.gametest.RebaseHarness.*;
 import dev.kyoki.unbound.gameplay.TeleportService;
+import dev.kyoki.unbound.gameplay.GameplayAddresses;
 import dev.kyoki.unbound.safety.SafetyEvents;
+import dev.kyoki.unbound.spatial.ExactInteger;
 import dev.kyoki.unbound.spatial.GameplayPosition;
+import java.nio.file.Files;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
@@ -16,6 +19,7 @@ import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.test.GameTest;
 import net.minecraft.test.TestContext;
+import net.minecraft.util.WorldSavePath;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
 
@@ -82,5 +86,57 @@ public final class SafetyGameTest implements FabricGameTest {
                 })
         ));
     }
+
+    @GameTest(templateName=FabricGameTest.EMPTY_STRUCTURE,tickLimit=2000000)
+    public void namedChartSafeGroundAndRecall(TestContext c) {
+        if (skip(c, "namedChartSafeGroundAndRecall", "single", "verify")) return;
+        var world = flat(c);
+        var server = world.getServer();
+        var space = state(world).space();
+        var ordinary = GameplayPosition.blocks(space, ExactInteger.of(48), ExactInteger.of(100), ExactInteger.of(48));
+        var named = GameplayPosition.blocks(space, ExactInteger.parse("TREE(3)-37"), ExactInteger.of(100), ExactInteger.of(48));
+        var connected = new ServerPlayerEntity[1];
+        @SuppressWarnings("unchecked") CompletableFuture<TeleportService.Result>[] travel = new CompletableFuture[1];
+        run(c, List.of(
+                once(() -> {
+                    connected[0] = player(server, world, "NamedRecall", 48, 100, 48);
+                    connected[0].setNoGravity(true);
+                    SafetyEvents.remember(connected[0], ordinary);
+                    travel[0] = TeleportService.teleport(connected[0], named);
+                }),
+                awaitFuture(travel),
+                once(() -> {
+                    c.assertTrue(travel[0].join().ok() && named.equals(TeleportService.position(connected[0])),
+                            "native travel must reach the named chart before checking safe ground");
+                    world.setBlockState(connected[0].getBlockPos().down(), Blocks.STONE.getDefaultState());
+                }),
+                until(() -> server.getTicks() % 20 == 0),
+                () -> {
+                    var player = connected[0];
+                    player.setOnGround(true);
+                    SafetyEvents.tick(player);
+                    var file = server.getSavePath(WorldSavePath.ROOT).resolve("unbound-recall").resolve(player.getUuid() + ".json");
+                    var places = com.google.gson.JsonParser.parseString(Files.readString(file)).getAsJsonArray();
+                    c.assertTrue(places.size() == 2, "the grounded server tick must persist both safe spots");
+                    c.assertTrue(ordinary.equals(GameplayAddresses.decode(server, places.get(0).getAsJsonObject()))
+                                    && named.equals(GameplayAddresses.decode(server, places.get(1).getAsJsonObject())),
+                            "the recall file must retain both exact chart identities");
+                    player.setNoGravity(false);
+                    player.teleport(world, player.getX(), world.getBottomY() - 80, player.getZ(), 0, 0);
+                    player.setOnGround(false);
+                    player.setVelocity(0, -1, 0);
+                    return true;
+                },
+                until(() -> SafetyEvents.offers(connected[0].getUuid()) > 0),
+                once(() -> travel[0] = SafetyEvents.recall(connected[0])),
+                awaitFuture(travel),
+                once(() -> {
+                    c.assertTrue(travel[0].join().ok() && named.equals(TeleportService.position(connected[0])),
+                            "recall from the named chart must select its own exact safe spot");
+                    disconnect(server, connected[0]);
+                })
+        ));
+    }
+
     private static Step awaitFuture(CompletableFuture<?>[] value){return ()->value[0]!=null&&value[0].isDone();}
 }

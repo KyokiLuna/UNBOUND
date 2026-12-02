@@ -29,7 +29,7 @@ public final class TeleportCommand {
                                                     else source.sendError(Text.literal(result.message()));
                                                 });
                                                 return 1;
-                                            } catch (IllegalArgumentException invalid) {
+                                            } catch (IllegalArgumentException | ArithmeticException invalid) {
                                                 source.sendError(Text.literal("Use three integer logical coordinates (quote symbolic expressions): " + invalid.getMessage()));
                                                 return 0;
                                             }

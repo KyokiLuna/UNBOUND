@@ -72,36 +72,39 @@ public class GameplayTeleportGameTest implements FabricGameTest {
         }
         // Exercise the actual command, frame commit, native block placement and player save
         // past BigInteger's bit-index ceiling, without expanding the symbolic address.
-        ExactInteger huge = ExactInteger.pow2(ExactInteger.TEN.pow(100));
-        GameplayPosition expected = GameplayPosition.blocks(state(w).space(), huge.negate().subtract(ExactInteger.of(37)),
-                huge.add(ExactInteger.of(83)), huge.add(ExactInteger.of(19)));
-        steps.add(once(() -> {
-            int result = w.getServer().getCommandManager().executeWithPrefix(player[0].getCommandSource().withLevel(4),
-                    "unbound tp \"-2^(10^100)-37\" \"2^(10^100)+83\" \"2^(10^100)+19\"");
-            c.assertTrue(result == 1, "symbolic command accepted beyond Java's maximum bit index");
-        }));
-        steps.add(until(() -> player[0].getWorld() == w && !engine(w).busy(w)));
-        steps.add(once(() -> {
-            c.assertTrue(expected.equals(TeleportService.position(player[0])), "exact symbolic native arrival");
-            var block = player[0].getBlockPos().east(2);
-            w.setBlockState(block.down(), Blocks.STONE.getDefaultState());
-            w.setBlockState(block, Blocks.AIR.getDefaultState());
-            player[0].changeGameMode(net.minecraft.world.GameMode.SURVIVAL);
-            player[0].setStackInHand(net.minecraft.util.Hand.MAIN_HAND, new ItemStack(Items.DIAMOND_BLOCK, 2));
-            var hit = new net.minecraft.util.hit.BlockHitResult(net.minecraft.util.math.Vec3d.ofCenter(block.down()).add(0, .5, 0),
-                    net.minecraft.util.math.Direction.UP, block.down(), false);
-            var placed = player[0].interactionManager.interactBlock(player[0], w, player[0].getMainHandStack(), net.minecraft.util.Hand.MAIN_HAND, hit);
-            c.assertTrue(placed.isAccepted() && w.getBlockState(block).isOf(Blocks.DIAMOND_BLOCK), "actual survival placement at enormous logical Y");
-            c.assertTrue(player[0].getMainHandStack().getCount() == 1, "native survival placement consumes one item");
-            NbtCompound saved = new NbtCompound(); player[0].writeNbt(saved);
-            c.assertTrue(expected.equals(GameplayAnchors.decode(w.getServer(), saved.getCompound(GameplayAnchors.KEY).getByteArray("position"))),
-                    "authoritative symbolic player save round trip");
-            try {
-                var live = engine(w).frameOf(w);
-                c.assertTrue(live.state().equals(FrameState.fromJson(java.nio.file.Files.readString(live.dir().resolve("unbound-frame.json")), live.dir())),
-                        "durable symbolic frame commit reload");
-            } catch (java.io.IOException error) { throw new RuntimeException(error); }
-        }));
+        record Coordinates(String x, String y, String z) { }
+        for (var address : List.of(new Coordinates("-2^(10^100)-37", "2^(10^100)+83", "2^(10^100)+19"),
+                new Coordinates("TREE(3)-37", "-TREE(3)+83", "TREE(3)/8+19"))) {
+            GameplayPosition expected = GameplayPosition.blocks(state(w).space(), ExactInteger.parse(address.x()),
+                    ExactInteger.parse(address.y()), ExactInteger.parse(address.z()));
+            steps.add(once(() -> {
+                int result = w.getServer().getCommandManager().executeWithPrefix(player[0].getCommandSource().withLevel(4),
+                        "unbound tp \"" + address.x() + "\" \"" + address.y() + "\" \"" + address.z() + "\"");
+                c.assertTrue(result == 1, "the native command accepts the exact address " + address);
+            }));
+            steps.add(until(() -> player[0].getWorld() == w && !engine(w).busy(w)));
+            steps.add(once(() -> {
+                c.assertTrue(expected.equals(TeleportService.position(player[0])), "exact symbolic native arrival");
+                var block = player[0].getBlockPos().east(2);
+                w.setBlockState(block.down(), Blocks.STONE.getDefaultState());
+                w.setBlockState(block, Blocks.AIR.getDefaultState());
+                player[0].changeGameMode(net.minecraft.world.GameMode.SURVIVAL);
+                player[0].setStackInHand(net.minecraft.util.Hand.MAIN_HAND, new ItemStack(Items.DIAMOND_BLOCK, 2));
+                var hit = new net.minecraft.util.hit.BlockHitResult(net.minecraft.util.math.Vec3d.ofCenter(block.down()).add(0, .5, 0),
+                        net.minecraft.util.math.Direction.UP, block.down(), false);
+                var placed = player[0].interactionManager.interactBlock(player[0], w, player[0].getMainHandStack(), net.minecraft.util.Hand.MAIN_HAND, hit);
+                c.assertTrue(placed.isAccepted() && w.getBlockState(block).isOf(Blocks.DIAMOND_BLOCK), "actual survival placement at enormous logical Y");
+                c.assertTrue(player[0].getMainHandStack().getCount() == 1, "native survival placement consumes one item");
+                NbtCompound saved = new NbtCompound(); player[0].writeNbt(saved);
+                c.assertTrue(expected.equals(GameplayAnchors.decode(w.getServer(), saved.getCompound(GameplayAnchors.KEY).getByteArray("position"))),
+                        "authoritative symbolic player save round trip");
+                try {
+                    var live = engine(w).frameOf(w);
+                    c.assertTrue(live.state().equals(FrameState.fromJson(java.nio.file.Files.readString(live.dir().resolve("unbound-frame.json")), live.dir())),
+                            "durable symbolic frame commit reload");
+                } catch (java.io.IOException error) { throw new RuntimeException(error); }
+            }));
+        }
         steps.add(once(() -> { disconnect(w.getServer(), player[0]); restoreDistances.run(); }));
         run(c, steps.stream().<Step>map(step -> () -> {
             try { return step.run(); }

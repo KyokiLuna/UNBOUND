@@ -28,3 +28,17 @@ python3 scripts/gate.py --list
 ```
 
 Never use the system `gradle`: Loom 1.6.12 does not load on Gradle 8.14 (see `WALL_OF_SHAME.md`).
+
+## Travelling to extreme coordinates
+
+`/unbound tp "2^(2147483648)-37" 81 175` uses exact paged binary arithmetic.
+Quote each expression. Ordinary numbers and exact powers share the same coordinate grid.
+
+`/unbound tp "TREE(3)-37" 81 175` travels to the named TREE(3) origin with an exact
+signed offset. This chart has its own block alignment, with zero at its origin.
+Offsets can themselves be paged integers. The game can display and inspect their
+bits. TREE(3)'s actual digits and residues are unavailable.
+
+Use **Options → UNBOUND Settings** to choose logical coordinates in F3 and
+toggle the coordinate overlay independently. Press **I** to inspect exact
+bits or the offset bits for a named origin.

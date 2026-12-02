@@ -61,6 +61,7 @@ public final class ExactDecimal extends Number implements Comparable<ExactDecima
     }
     public static ExactDecimal parse(String value) {
         Objects.requireNonNull(value);
+        if (value.contains(TreeAddress.NAME)) return of(ExactInteger.parse(value));
         int e = Math.max(value.indexOf('e'),value.indexOf('E'));
         // Compact symbolic exponents use the same exact integer grammar as logical commands.
         if (e >= 0 && (value.substring(e+1).indexOf('^')>=0 || value.substring(e+1).indexOf('(')>=0))
@@ -196,9 +197,14 @@ public final class ExactDecimal extends Number implements Comparable<ExactDecima
     }
 
     public ExactDecimal scaleByPowerOfTen(ExactInteger exponent) {
+        if(exponent.isNamed())throw new ArithmeticException("Decimal exponents require concrete digits");
         if(exponent.signum()==0||signum()==0)return this;
         if(signum()<0)return negate().scaleByPowerOfTen(exponent).negate();
         if(rational!=null)return exponent.signum()>0?rational(rational.numerator.multiply(ExactInteger.TEN.pow(exponent)),rational.denominator):rational(rational.numerator,rational.denominator.multiply(ExactInteger.TEN.pow(exponent.negate())));
+        if(integer.isNamed()&&exponent.signum()<0) {
+            Rational value=ratio();
+            return rational(value.numerator,value.denominator.multiply(ExactInteger.TEN.pow(exponent.negate())));
+        }
         // Decimal fractions shift by exact run positions; enormous zero spans are never materialized.
         if(exponent.signum()<0) {
             ExactInteger shift=exponent.negate();var out=new ArrayList<Run>();
@@ -236,13 +242,13 @@ public final class ExactDecimal extends Number implements Comparable<ExactDecima
         for(var run:runs)if(run.start.compareTo(end)<0)append(kept,run.start,run.end.min(end),run.digit);
         ExactDecimal truncated=new ExactDecimal(integer,kept),discarded=subtract(truncated);
         if(discarded.signum()==0)return this;
-        boolean up=switch(rounding){case FLOOR->false;case CEILING->true;case DOWN->signum()<0;case UP->signum()>0;case UNNECESSARY->throw new ArithmeticException("Rounding necessary");default->{ExactDecimal half=new ExactDecimal(ExactInteger.ZERO,List.of(new Run(end,end.add(IONE),5)));int cmp=discarded.compareTo(half);yield cmp>0||cmp==0&&(rounding==RoundingMode.HALF_UP?signum()>0:rounding==RoundingMode.HALF_DOWN?signum()<0:truncated.scaleByPowerOfTen(ExactInteger.of(scale)).integer.testBit(0));}};
+        boolean up=switch(rounding){case FLOOR->false;case CEILING->true;case DOWN->signum()<0;case UP->signum()>0;case UNNECESSARY->throw new ArithmeticException("Rounding necessary");default->{ExactDecimal half=new ExactDecimal(ExactInteger.ZERO,List.of(new Run(end,end.add(IONE),5)));int cmp=discarded.compareTo(half);yield cmp>0||cmp==0&&(rounding==RoundingMode.HALF_UP?signum()>0:rounding==RoundingMode.HALF_DOWN?signum()<0:truncated.scaleByPowerOfTen(ExactInteger.of(scale)).integer.chartOffset().testBit(0));}};
         return up?truncated.add(of(IONE).scaleByPowerOfTen(ExactInteger.of(scale).negate())):truncated;
     }
     private static ExactInteger roundedQuotient(ExactInteger q,ExactInteger remainder,ExactInteger denominator,RoundingMode mode) {
         if(remainder.signum()==0)return q;
         int sign=remainder.signum(),half=remainder.abs().multiply(ExactInteger.TWO).compareTo(denominator);
-        boolean add=switch(mode){case DOWN->false;case UP->true;case FLOOR->sign<0;case CEILING->sign>0;case UNNECESSARY->throw new ArithmeticException("Rounding necessary");case HALF_UP->half>=0;case HALF_DOWN->half>0;case HALF_EVEN->half>0||half==0&&q.testBit(0);};
+        boolean add=switch(mode){case DOWN->false;case UP->true;case FLOOR->sign<0;case CEILING->sign>0;case UNNECESSARY->throw new ArithmeticException("Rounding necessary");case HALF_UP->half>=0;case HALF_DOWN->half>0;case HALF_EVEN->half>0||half==0&&q.chartOffset().testBit(0);};
         return add?q.add(ExactInteger.of(sign)):q;
     }
 
@@ -325,6 +331,11 @@ public final class ExactDecimal extends Number implements Comparable<ExactDecima
         String result;
         if(rational!=null)result="("+rational.numerator.summary(Math.max(1,maxChars/2))+"/"+rational.denominator.summary(Math.max(1,maxChars/2))+")";
         else if(runs.isEmpty())return integer.summary(maxChars);
+        else if(integer.isNamed()) {
+            String origin=integer.chartLabel(maxChars);
+            ExactDecimal offset=new ExactDecimal(integer.chartOffset(),runs);
+            result=origin+(offset.signum()>0?"+":"")+offset.summary(Math.max(1,maxChars-origin.length()));
+        }
         else if(scaleExact().compareTo(ExactInteger.of(Math.min(maxChars,120)))<=0&&integer.bitLength().compareTo(ExactInteger.of(maxChars*4L))<=0)result=toBigDecimalExact().toPlainString();
         else result=integer.summary(Math.max(1,maxChars/2))+"+fraction[scale="+scaleExact().summary(Math.max(1,maxChars/3))+"]";
         return result.length()<=maxChars?result:result.substring(0,Math.max(0,maxChars-1))+"…";
@@ -343,7 +354,7 @@ public final class ExactDecimal extends Number implements Comparable<ExactDecima
         ExactInteger integer=ExactInteger.readFrom(in);var runs=new ArrayList<Run>();Run previous=null;
         while(in.readBoolean()) {
             Run run=new Run(ExactInteger.readFrom(in),ExactInteger.readFrom(in),in.readUnsignedByte());
-            if(run.start.signum()<=0||run.start.compareTo(run.end)>=0||run.digit<1||run.digit>9
+            if(run.start.isNamed()||run.end.isNamed()||run.start.signum()<=0||run.start.compareTo(run.end)>=0||run.digit<1||run.digit>9
                     ||previous!=null&&(previous.end.compareTo(run.start)>0||previous.end.equals(run.start)&&previous.digit==run.digit))throw new IOException("Noncanonical decimal run");
             runs.add(run);previous=run;
         }

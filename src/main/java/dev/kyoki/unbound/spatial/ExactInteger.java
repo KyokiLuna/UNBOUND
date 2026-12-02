@@ -32,11 +32,13 @@ public final class ExactInteger extends Number implements Comparable<ExactIntege
     public static final ExactInteger TEN = new ExactInteger(BigInteger.TEN);
     private final BigInteger dense;
     private final Node tree;
+    private final TreeAddress named;
     private final int sign;
     private volatile byte[] digest;
 
-    private ExactInteger(BigInteger dense) { this.dense=dense; tree=null; sign=dense.signum(); }
-    private ExactInteger(int sign,Node tree) { dense=null; this.tree=tree; this.sign=sign; }
+    private ExactInteger(BigInteger dense) { this.dense=dense; tree=null; named=null; sign=dense.signum(); }
+    private ExactInteger(int sign,Node tree) { dense=null; this.tree=tree; named=null; this.sign=sign; }
+    ExactInteger(TreeAddress named) { dense=null; tree=null; this.named=named; sign=named.numerator().signum(); }
     public static ExactInteger of(long value) { return of(BigInteger.valueOf(value)); }
     public static ExactInteger valueOf(long value) { return of(value); }
     public static ExactInteger of(BigInteger value) {
@@ -47,6 +49,7 @@ public final class ExactInteger extends Number implements Comparable<ExactIntege
         return new ExactInteger(value.signum(),fromDense(value.abs(),of(value.abs().bitLength())));
     }
     public static ExactInteger pow2(ExactInteger exponent) {
+        exponent.requireDigits();
         if(exponent.signum()<0)throw new ArithmeticException("Negative integer power");
         if (exponent.dense != null && exponent.dense.compareTo(BigInteger.valueOf(DENSE_BITS)) < 0) {
             return of(BigInteger.ONE.shiftLeft(exponent.intValueExact()));
@@ -65,6 +68,7 @@ public final class ExactInteger extends Number implements Comparable<ExactIntege
         }
         if(s.charAt(0)=='-')return parse(s.substring(1)).negate();
         if(s.charAt(0)=='+')return parse(s.substring(1));
+        if(s.contains(TreeAddress.NAME))return TreeAddress.parse(s);
         depth=0;
         for(int i=0;i<s.length();i++) {
             char c=s.charAt(i);if(c=='(')depth++;else if(c==')')depth--;
@@ -89,7 +93,7 @@ public final class ExactInteger extends Number implements Comparable<ExactIntege
     private static boolean matchingOuter(String s){int n=0;for(int i=0;i<s.length();i++){if(s.charAt(i)=='(')n++;if(s.charAt(i)==')'&&--n==0&&i<s.length()-1)return false;}return n==0;}
     public int signum(){return sign;}
     public ExactInteger abs(){return sign<0?negate():this;}
-    public ExactInteger negate(){return sign==0?this:dense!=null?of(dense.negate()):new ExactInteger(-sign,tree);}
+    public ExactInteger negate(){return sign==0?this:dense!=null?of(dense.negate()):named!=null?named.negate():new ExactInteger(-sign,tree);}
     public ExactInteger min(ExactInteger other){return compareTo(other)<=0?this:other;}
     public ExactInteger max(ExactInteger other){return compareTo(other)>=0?this:other;}
     public ExactInteger add(BigInteger other){return add(of(other));}
@@ -99,6 +103,8 @@ public final class ExactInteger extends Number implements Comparable<ExactIntege
     public int compareTo(BigInteger other){return compareTo(of(other));}
     public ExactInteger add(ExactInteger other) {
         if(sign==0)return other;if(other.sign==0)return this;
+        if(named!=null)return other.named==null?named.addOffset(other):named.add(other.named);
+        if(other.named!=null)return other.named.addOffset(this);
         if(dense!=null&&other.dense!=null)return of(dense.add(other.dense));
         if (tree != null && smallOffset(other.dense)) {
             var adjusted = addOffset(tree, sign > 0 ? other.dense : other.dense.negate());
@@ -155,6 +161,11 @@ public final class ExactInteger extends Number implements Comparable<ExactIntege
     }
     public ExactInteger multiply(ExactInteger other) {
         if(sign==0||other.sign==0)return ZERO;
+        if(named!=null) {
+            other.requireDigits();
+            return TreeAddress.of(named.numerator().multiply(other), named.denominator(), named.offset().multiply(other));
+        }
+        if(other.named!=null)return other.multiply(this);
         if(dense!=null&&other.dense!=null)return of(dense.multiply(other.dense));
         ExactInteger a=abs(),b=other.abs(),out;
         if(a.isPowerOfTwo())out=b.shiftLeft(a.getLowestSetBit());
@@ -178,6 +189,8 @@ public final class ExactInteger extends Number implements Comparable<ExactIntege
     public ExactInteger[] divideAndRemainder(ExactInteger divisor) {
         if(divisor.sign==0)throw new ArithmeticException("Division by zero");
         if(sign==0)return new ExactInteger[]{ZERO,ZERO};
+        if(divisor.named!=null)return divideByChart(divisor);
+        if(named!=null)return named.divide(divisor);
         if(dense!=null&&divisor.dense!=null){BigInteger[] qr=dense.divideAndRemainder(divisor.dense);return new ExactInteger[]{of(qr[0]),of(qr[1])};}
         ExactInteger d=divisor.abs();int comparison=abs().compareTo(d);
         if(comparison<0)return new ExactInteger[]{ZERO,this};
@@ -206,6 +219,18 @@ public final class ExactInteger extends Number implements Comparable<ExactIntege
         else {Division qr=divideNode(magnitude(),ZERO,d,new HashMap<>());quotient=qr.value;remainder=qr.remainder;}
         return new ExactInteger[]{fromNode(sign==divisor.sign?1:-1,quotient),sign<0?remainder.negate():remainder};
     }
+
+    private ExactInteger[] divideByChart(ExactInteger divisor) {
+        if (named == null) return new ExactInteger[]{ZERO, this};
+        ExactInteger quotient = named.numerator().abs().multiply(divisor.named.denominator())
+                .divide(divisor.named.numerator().abs().multiply(named.denominator()));
+        ExactInteger residual = abs().subtract(divisor.abs().multiply(quotient));
+        if (residual.signum() < 0) {
+            quotient = quotient.subtract(ONE);
+            residual = residual.add(divisor.abs());
+        }
+        return new ExactInteger[]{sign == divisor.sign ? quotient : quotient.negate(), sign > 0 ? residual : residual.negate()};
+    }
     public ExactInteger[] divideAndRemainder(BigInteger divisor){return divideAndRemainder(of(divisor));}
     public ExactInteger divide(ExactInteger divisor){return divideAndRemainder(divisor)[0];}
     public ExactInteger remainder(ExactInteger divisor){return divideAndRemainder(divisor)[1];}
@@ -218,13 +243,20 @@ public final class ExactInteger extends Number implements Comparable<ExactIntege
     }
     public ExactInteger shiftLeft(int count){return shiftLeft(of(count));}
     public ExactInteger shiftLeft(ExactInteger count) {
+        count.requireDigits();
         if(count.sign<0)return shiftRight(count.negate());if(sign==0||count.sign==0)return this;
+        if(named!=null)return multiply(pow2(count));
         if(dense!=null&&count.compareTo(of(DENSE_BITS))<=0&&bitLength().add(count).compareTo(of(DENSE_BITS))<=0)return of(dense.shiftLeft(count.intValueExact()));
         return fromNode(sign,range(magnitude(),count.negate(),bitLength().add(count)));
     }
     public ExactInteger shiftRight(int count){return shiftRight(of(count));}
     public ExactInteger shiftRight(ExactInteger count) {
+        count.requireDigits();
         if(count.sign<0)return shiftLeft(count.negate());if(sign==0||count.sign==0)return this;
+        if(named!=null) {
+            var qr = named.divide(pow2(count));
+            return qr[1].signum() < 0 ? qr[0].subtract(ONE) : qr[0];
+        }
         if(count.compareTo(bitLength())>=0)return sign<0?ONE.negate():ZERO;
         if(dense!=null)return of(dense.shiftRight(count.intValueExact()));
         ExactInteger q=fromNode(1,range(tree,count,bitLength().subtract(count)));
@@ -232,22 +264,24 @@ public final class ExactInteger extends Number implements Comparable<ExactIntege
     }
     public ExactInteger pow(int exponent){return pow(of(exponent));}
     public ExactInteger pow(ExactInteger exponent) {
+        exponent.requireDigits();
         if(exponent.sign<0)throw new ArithmeticException("Negative integer exponent");
         if(equals(TWO))return pow2(exponent);
         ExactInteger out=ONE,base=this,remaining=exponent;
         while(remaining.sign!=0){if(remaining.testBit(0))out=out.multiply(base);remaining=remaining.shiftRight(1);if(remaining.sign!=0)base=base.multiply(base);}return out;
     }
     public ExactInteger sqrt() {
+        requireDigits();
         if(sign<0)throw new ArithmeticException("Square root of negative integer");if(dense!=null)return of(dense.sqrt());
         if(isPowerOfTwo()&&!getLowestSetBit().testBit(0))return pow2(getLowestSetBit().shiftRight(1));
         ExactInteger x=pow2(bitLength().add(ONE).shiftRight(1));
         while(true){ExactInteger next=x.add(divide(x)).shiftRight(1);if(next.compareTo(x)>=0)return x;x=next;}
     }
-    public ExactInteger bitLength(){return dense!=null?of(dense.abs().bitLength()):tree.length;}
-    public ExactInteger getLowestSetBit(){return sign==0?of(-1):dense!=null?of(dense.abs().getLowestSetBit()):lowest(tree);}
-    public boolean isPowerOfTwo(){return sign>0&&getLowestSetBit().equals(bitLength().subtract(ONE));}
+    public ExactInteger bitLength(){requireDigits();return dense!=null?of(dense.abs().bitLength()):tree.length;}
+    public ExactInteger getLowestSetBit(){requireDigits();return sign==0?of(-1):dense!=null?of(dense.abs().getLowestSetBit()):lowest(tree);}
+    public boolean isPowerOfTwo(){return named==null&&sign>0&&getLowestSetBit().equals(bitLength().subtract(ONE));}
     public boolean testBit(int bit){return testBit(of(bit));}
-    public boolean testBit(ExactInteger bit){if(bit.sign<0)throw new ArithmeticException("Negative bit index");if(sign<0)return !negate().subtract(ONE).testBit(bit);return sign!=0&&bit.compareTo(bitLength())<0&&bit(magnitude(),bit);}
+    public boolean testBit(ExactInteger bit){requireDigits();bit.requireDigits();if(bit.sign<0)throw new ArithmeticException("Negative bit index");if(sign<0)return !negate().subtract(ONE).testBit(bit);return sign!=0&&bit.compareTo(bitLength())<0&&bit(magnitude(),bit);}
     public int boundedDifference(ExactInteger other,int minInclusive,int maxInclusive) {
         int candidate = lowWord() - other.lowWord();
         if (!matchesDifference(other, candidate, minInclusive, maxInclusive)) {
@@ -266,24 +300,39 @@ public final class ExactInteger extends Number implements Comparable<ExactIntege
 
     /** Only a residue fits in the word. A caller must establish equality before treating it as a displacement. */
     private int lowWord() {
+        if (named != null) return named.offset().lowWord();
         if (dense != null) return dense.bitLength() < Integer.SIZE
                 ? dense.intValueExact() : (int)dense.and(WORD_MASK).longValueExact();
         return sign * tree.lowWord();
     }
-    @Override public int compareTo(ExactInteger other){if(sign!=other.sign)return Integer.compare(sign,other.sign);if(sign==0)return 0;if(dense!=null&&other.dense!=null)return dense.compareTo(other.dense);int length=bitLength().compareTo(other.bitLength());return sign*(length!=0?length:compareNodes(magnitude(),other.magnitude()));}
+    @Override public int compareTo(ExactInteger other){
+        if (this == other) return 0;
+        if (named != null) return other.named == null ? sign : named.compare(other.named);
+        if (other.named != null) return -other.sign;
+        if(sign!=other.sign)return Integer.compare(sign,other.sign);if(sign==0)return 0;if(dense!=null&&other.dense!=null)return dense.compareTo(other.dense);int length=bitLength().compareTo(other.bitLength());return sign*(length!=0?length:compareNodes(magnitude(),other.magnitude()));
+    }
     @Override public boolean equals(Object other){return this==other||other instanceof ExactInteger value&&compareTo(value)==0;}
-    @Override public int hashCode(){return dense!=null?dense.hashCode():31*tree.hashCode()+sign;}
+    @Override public int hashCode(){return named!=null?named.hashCode():dense!=null?dense.hashCode():31*tree.hashCode()+sign;}
     public int intValueExact(){if(dense!=null)return dense.intValueExact();throw new ArithmeticException("Integer is outside checked int adapter");}
     public long longValueExact(){if(dense!=null)return dense.longValueExact();throw new ArithmeticException("Integer is outside checked long adapter");}
     /** Dense storage is a bounded optimization; callers must use the stream beyond it. */
     public boolean isDense(){return dense!=null;}
+    public boolean isNamed(){return named!=null;}
+    public ExactInteger chartOffset(){return named==null?this:named.offset();}
+    String chartLabel(int budget){return named.label(budget);}
+    private void requireDigits(){if(named!=null)throw new ArithmeticException("TREE(3) digits are unavailable; use the exact chart offset");}
     public byte[] denseBytes(){if(dense==null)throw new ArithmeticException("Use canonical digest or paged integer stream");return dense.toByteArray();}
     /** Cached canonical value identity for routing/seeding, never an equality proof. */
     public byte[] canonicalDigest(){
         byte[] value=digest;
         if(value==null){MessageDigest hash=sha256();hash.update("UNBOUND exact integer 1\0".getBytes(StandardCharsets.UTF_8));
             if(dense!=null){hash.update((byte)0);hash.update(dense.toByteArray());}
-            else {hash.update((byte)(sign>0?1:2));hash.update(tree.canonicalDigest());}
+            else if(named!=null) {
+                hash.update((byte)3);
+                hash.update(named.numerator().canonicalDigest());
+                hash.update(named.denominator().canonicalDigest());
+                hash.update(named.offset().canonicalDigest());
+            } else {hash.update((byte)(sign>0?1:2));hash.update(tree.canonicalDigest());}
             value=hash.digest();digest=value;
         }
         return value.clone();
@@ -294,16 +343,37 @@ public final class ExactInteger extends Number implements Comparable<ExactIntege
     @Override public long longValue(){return longValueExact();}
     @Override public float floatValue(){throw new ArithmeticException("Project a checked local difference before floating conversion");}
     @Override public double doubleValue(){throw new ArithmeticException("Project a checked local difference before floating conversion");}
-    public String summary(int maxChars){if(maxChars<1)return "";String text;if(dense!=null)text=dense.toString();else if(isPowerOfTwo())text="2^("+getLowestSetBit().summary(Math.max(1,maxChars-6))+")";else text=(sign<0?"-":"")+"integer[bits="+bitLength().summary(Math.max(1,maxChars-17))+"]";return text.length()<=maxChars?text:text.substring(0,Math.max(0,maxChars-1))+"…";}
+    public String summary(int maxChars){
+        if(maxChars<1)return "";
+        String text;
+        if(named!=null) {
+            String label = named.label(maxChars);
+            ExactInteger offset = named.offset();
+            text = offset.signum() == 0 ? label : label + (offset.signum() > 0 ? "+" : "")
+                    + offset.summary(Math.max(1, maxChars - label.length()));
+        } else if(dense!=null)text=dense.toString();else if(isPowerOfTwo())text="2^("+getLowestSetBit().summary(Math.max(1,maxChars-6))+")";else text=(sign<0?"-":"")+"integer[bits="+bitLength().summary(Math.max(1,maxChars-17))+"]";
+        return text.length()<=maxChars?text:text.substring(0,Math.max(0,maxChars-1))+"…";
+    }
     @Override public String toString(){return summary(256);}
 
     /** Canonical compact DAG stream; bounded leaf sizes never bound the total coordinate. */
     public void writeTo(DataOutput out)throws IOException {
+        if(named!=null){out.writeByte(3);named.numerator().writeTo(out);named.denominator().writeTo(out);named.offset().writeTo(out);return;}
         if(dense!=null){out.writeByte(0);byte[] bytes=dense.toByteArray();out.writeShort(bytes.length);out.write(bytes);return;}
         out.writeByte(sign>0?1:2);writeNode(out,tree,new HashMap<>(),new ExactInteger[]{ZERO});
     }
     public static ExactInteger readFrom(DataInput in)throws IOException {
+        return readFrom(in, true);
+    }
+    private static ExactInteger readFrom(DataInput in, boolean allowNamed)throws IOException {
         int kind=in.readUnsignedByte();if(kind==0){int length=in.readUnsignedShort();if(length==0||length>(DENSE_BITS+8)/8)throw new IOException("Invalid dense leaf");byte[] bytes=new byte[length];in.readFully(bytes);BigInteger n=new BigInteger(bytes);if(!java.util.Arrays.equals(bytes,n.toByteArray())||n.abs().bitLength()>DENSE_BITS)throw new IOException("Noncanonical dense leaf");return of(n);}
+        if(kind==3&&allowNamed) {
+            var numerator=readFrom(in,false);var denominator=readFrom(in,false);var offset=readFrom(in,false);
+            if(numerator.signum()==0||denominator.signum()<=0)throw new IOException("Invalid named chart scale");
+            var value=TreeAddress.of(numerator,denominator,offset);
+            if(!value.named.denominator().equals(denominator))throw new IOException("Noncanonical named chart scale");
+            return value;
+        }
         if(kind!=1&&kind!=2)throw new IOException("Unknown exact integer tag");
         Node n=readNode(in,new HashMap<>(),new HashMap<>(),new ExactInteger[]{ZERO});ExactInteger value=fromNode(kind==1?1:-1,n);if(value.dense!=null||!value.tree.equals(n))throw new IOException("Noncanonical radix integer");return value;
     }
@@ -314,8 +384,8 @@ public final class ExactInteger extends Number implements Comparable<ExactIntege
         else if(node.kind==3){writeNode(out,node.low,seen,next);writeNode(out,node.high,seen,next);}
     }
     private static Node readNode(DataInput in,Map<ExactInteger,Node> seen,Map<Node,ExactInteger> canonical,ExactInteger[] next)throws IOException {
-        int kind=in.readUnsignedByte();if(kind==4){Node n=seen.get(readFrom(in));if(n==null)throw new IOException("Forward or missing radix reference");return n;}
-        ExactInteger id=next[0];next[0]=next[0].add(ONE);ExactInteger length=readFrom(in);if(length.sign<=0)throw new IOException("Nonpositive radix span");Node node;
+        int kind=in.readUnsignedByte();if(kind==4){Node n=seen.get(readFrom(in,false));if(n==null)throw new IOException("Forward or missing radix reference");return n;}
+        ExactInteger id=next[0];next[0]=next[0].add(ONE);ExactInteger length=readFrom(in,false);if(length.sign<=0)throw new IOException("Nonpositive radix span");Node node;
         if(kind==0||kind==1)node=fill(length,kind==1);
         else if(kind==2){int n=in.readUnsignedByte();if(n==0||n>PAGE_BITS/8+1||length.compareTo(of(PAGE_BITS))>0)throw new IOException("Invalid bit page");byte[] bytes=new byte[n];in.readFully(bytes);BigInteger b=new BigInteger(bytes);if(b.signum()<0||b.bitLength()>length.intValueExact()||!java.util.Arrays.equals(bytes,b.toByteArray()))throw new IOException("Invalid unsigned bit page");node=leaf(length,b);if(node.kind!=2)throw new IOException("Redundant bit page");}
         else if(kind==3){Node low=readNode(in,seen,canonical,next),high=readNode(in,seen,canonical,next);if(!low.length.equals(splitLength(length))||!high.length.equals(length.subtract(low.length))||length.compareTo(of(PAGE_BITS))<=0)throw new IOException("Invalid radix split");node=branch(low,high);if(node.kind!=3)throw new IOException("Redundant radix branch");}

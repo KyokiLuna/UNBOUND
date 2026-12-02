@@ -47,4 +47,13 @@ class DebugCoordinateTextTest {
         DebugCoordinateText.target(right, "Targeted Fluid", null, 24);
         assertEquals(List.of("Targeted Fluid", "minecraft:water"), right);
     }
+
+    @Test void namedChartRowsShowExactOffsetsThroughFractionalRounding() {
+        var point = GameplayPosition.blocks(SPACE, ExactInteger.parse("TREE(3)-37"), ExactInteger.of(81),
+                ExactInteger.parse("-TREE(3)+1")).offset(new PhysicalPosition(-0.50002, 0, 0.25));
+        var rows = DebugCoordinateText.coordinates(VANILLA, point, 36, "waiting");
+        assertEquals("XYZ: TREE(3)-37.50002 / 81 / -TREE(3)+1.25", rows.get(0));
+        assertTrue(rows.get(1).startsWith("Block: TREE(3)-38 81 -TREE(3)+1"));
+        assertTrue(rows.get(2).startsWith("Chunk: TREE(3)/16-3 5 -TREE(3)/16"));
+    }
 }

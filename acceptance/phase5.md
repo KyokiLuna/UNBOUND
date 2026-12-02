@@ -29,3 +29,9 @@ STATUS: ACCEPTED
 - Kyoki tested at X 40,000,000 and Y −4,000, built at Y 355, and confirmed mob AI, arrows, redstone, water and ore generation.
 - The installed `minecraft-unbound-0.0.1-phase5.jar` matches the packaged build by SHA-256 `b58528f7a08855d81e59bf00a7c68f2d20e570844ea8638cbfef046c05df4012`. The production client log confirms the two renderer versions and Vulkan terrain computation on the AMD GPU.
 - Kyoki declared Phase 5 done for the prerelease and authorized work to continue into Phase 6. The full machine timing matrix remains a separate record under D28.
+
+## Skylands follow-up on 2026-12-02
+
+- In the packaged Phase 5.3 client, Kyoki approved the skylands appearance and confirmed clouds worked.
+- Kyoki reported finding lapis, coal, copper and redstone. Kyoki asked for the final ore touch-up and continuation into the next phase.
+- Phase 5.4 preserves the Overworld ore output and makes extension Nether debris rarer. This balance change has focused machine evidence. The full P5.8 timing matrix remains open.

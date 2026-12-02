@@ -311,10 +311,13 @@ class VerticalTerrainInterpolationTest {
             else density *= join;
             if (density <= 0) return Blocks.AIR.getDefaultState();
             if (profile == VerticalTerrain.Profile.NETHER) {
-                if (sample.mineral() > 0.86) return Blocks.ANCIENT_DEBRIS.getDefaultState();
+                if (sample.mineral() > 0.90 && Math.abs(sample.material()) < 0.035)
+                    return Blocks.ANCIENT_DEBRIS.getDefaultState();
+                if (sample.material() > 0.28) return Blocks.BASALT.getDefaultState();
+                if (sample.material() < -0.28) return Blocks.BLACKSTONE.getDefaultState();
                 if (sample.mineral() > 0.54) return Blocks.NETHER_QUARTZ_ORE.getDefaultState();
                 if (sample.mineral() < -0.58) return Blocks.NETHER_GOLD_ORE.getDefaultState();
-                return (sample.material() > 0.28 ? Blocks.BASALT : sample.material() < -0.28 ? Blocks.BLACKSTONE : Blocks.NETHERRACK).getDefaultState();
+                return Blocks.NETHERRACK.getDefaultState();
             }
             if (!below) {
                 if (sample(x, y + 1, z).landmassDensity() <= 0) return Blocks.GRASS_BLOCK.getDefaultState();

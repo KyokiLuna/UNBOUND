@@ -1,6 +1,6 @@
 # STATUS
 
-**Phase: 5 release repair. Phase 6 paused at Kyoki’s request.**
+**Phase: 5.4 release checkpoint. Kyoki approved advancing after the ore touch-up.**
 Kyoki accepted Phase 5 again on 2026-12-01 after playing the packaged Iris/Sodium prerelease.
 Portal ignition is repaired. D28 applies across Phase 5. Full machine timing data remains outstanding.
 The release branch is isolated from the Phase 6 implementation.
@@ -53,12 +53,16 @@ The earlier `build/` archive was deleted. Older paths below are historical refer
 - Initial spawn searches from the exact anchor on native chunk futures. Extension GPU jobs share
   bounded batch submissions. Coordinate inspection exports exact digits or a named chart expression.
 - The packaged Sodium/Iris review rendered at X320/Y2050/Z299999872 with an open sky
-  horizon. The client is paused for Kyoki. The diagnostic arrival recorded 45.7 s,
+  horizon. Kyoki approved the skylands and clouds in that client. The diagnostic arrival recorded 45.7 s,
   median 22.6 ms and p95 51.3 ms for 180 ticks alongside a gate run. P5.8 remains open.
 - Focused 67 units, physical GPU parity and M4 passed. First P5.6 attempt failed on
   Nether edge lighting and an unload fixture. The corrected 64-pair Nether replay passed.
   Evidence is retained in `build/gates/phase5/skylands/` and the Phase 5.3 review bundle.
-- Multi-envelope authority and seamless rebasing remain paused pending this review.
+- Phase 5.4 keeps the confirmed Overworld deposits and uses netherrack hosts for Nether
+  gold and quartz. The same fresh-chunk cohort reduced lower Nether debris from 5,848
+  to 125 and upper Nether debris from 4,399 to 43. See `build/gates/phase5/ores/`.
+- Kyoki authorized the next slice. Multi-envelope ownership precedes resuming seamless
+  movement. The Phase 5.4 JAR is separate from Phase 6 work.
 
 ## Current repairs and evidence
 

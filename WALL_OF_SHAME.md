@@ -639,3 +639,9 @@ The six shipped default preset selections now embed logical dimensions and use t
   sky because vanilla compared physical Y with sea level. Redirecting a renderer call
   failed packaged mixin injection. Project the logical horizon at the client world
   property boundary, preserving the renderer's existing caller.
+
+- The first actual extension ore cohort found all stock families, but its lower Nether
+  sample contained 5,848 ancient debris for 42,100 gold. A narrow second geology band
+  now controls debris, and common Nether ores require netherrack host material.
+  The identical cohort retained all families in version 6. Evidence in Phase 5 ores
+  baseline and focused logs. Frequency checks do not establish vanilla distribution parity.

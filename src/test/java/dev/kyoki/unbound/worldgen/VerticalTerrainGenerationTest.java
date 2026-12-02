@@ -54,6 +54,48 @@ class VerticalTerrainGenerationTest {
                 .isOf(Blocks.ANCIENT_DEBRIS));
     }
 
+    @Test void freshExtensionPalettesActuallyContainAllOreFamilies() {
+        var upper = ores("amplified", 1);
+        var lower = ores("overworld", -1);
+        var netherAbove = ores("nether", 1);
+        var netherBelow = ores("nether", -1);
+        var overworld = java.util.Set.of(Blocks.COAL_ORE, Blocks.COPPER_ORE, Blocks.IRON_ORE, Blocks.GOLD_ORE,
+                Blocks.REDSTONE_ORE, Blocks.LAPIS_ORE, Blocks.DIAMOND_ORE, Blocks.EMERALD_ORE);
+        var deepslate = java.util.Set.of(Blocks.DEEPSLATE_COAL_ORE, Blocks.DEEPSLATE_COPPER_ORE, Blocks.DEEPSLATE_IRON_ORE,
+                Blocks.DEEPSLATE_GOLD_ORE, Blocks.DEEPSLATE_REDSTONE_ORE, Blocks.DEEPSLATE_LAPIS_ORE,
+                Blocks.DEEPSLATE_DIAMOND_ORE, Blocks.DEEPSLATE_EMERALD_ORE);
+        var nether = java.util.Set.of(Blocks.NETHER_GOLD_ORE, Blocks.NETHER_QUARTZ_ORE, Blocks.ANCIENT_DEBRIS);
+        assertEquals(overworld, upper.keySet(), "upper Amplified deposits");
+        assertEquals(deepslate, lower.keySet(), "deep Overworld deposits");
+        for (var counts : java.util.List.of(netherAbove, netherBelow)) {
+            assertEquals(nether, counts.keySet(), "Nether deposits extend in both directions");
+            assertTrue(counts.get(Blocks.ANCIENT_DEBRIS) < Math.min(counts.get(Blocks.NETHER_GOLD_ORE), counts.get(Blocks.NETHER_QUARTZ_ORE)) / 32,
+                    "ancient debris must remain markedly rarer than Nether gold: " + counts);
+        }
+    }
+
+    private static java.util.Map<net.minecraft.block.Block, Integer> ores(String profile, int direction) {
+        var generator = DimensionGenerationProfileTest.generator(profile);
+        var space = new SpaceId(generator.logicalDimension().toString());
+        var frame = new FrameState(SimulationOrigin.zero(space), BigInteger.TEN.pow(30).multiply(BigInteger.valueOf(direction)));
+        var context = generator.context(frame);
+        var registry = biomes();
+        var sampler = generator.noise(generator.context(FrameState.zero(space))).getMultiNoiseSampler();
+        var counts = new java.util.HashMap<net.minecraft.block.Block, Integer>();
+        for (int i = 0; i < 12; i++) {
+            var pos = new ChunkPos(8 + i * 16, 8 + (i * 23 & 3) * 16);
+            var chunk = new ProtoChunk(pos, UpgradeData.NO_UPGRADE_DATA, HeightLimitView.create(-256, 512), registry, null);
+            VerticalTerrainGeneration.apply(context, chunk, registry, sampler);
+            for (var section : chunk.getSectionArray()) section.getBlockStateContainer().count((state, count) -> {
+                var block = state.getBlock();
+                if (net.minecraft.registry.Registries.BLOCK.getId(block).getPath().endsWith("_ore") || block == Blocks.ANCIENT_DEBRIS)
+                    counts.merge(block, count, Integer::sum);
+            });
+        }
+        System.out.println("UNBOUND_ORE_SAMPLE " + profile + "/" + direction + " " + counts);
+        return counts;
+    }
+
     @Test void realProtoChunksContainDeepRockCavesAndOresAtHugeYAndAgreeAcrossCharts() {
         var generator = DimensionGenerationProfileTest.generator("overworld");
         var space = new SpaceId("unbound:overworld");

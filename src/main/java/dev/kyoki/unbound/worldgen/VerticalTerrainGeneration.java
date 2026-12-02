@@ -38,7 +38,10 @@ import net.minecraft.world.gen.chunk.VerticalBlockSample;
 /** Adds bounded three-dimensional extension terrain after immutable native FEATURES are projected. */
 public final class VerticalTerrainGeneration {
     private static final int STEP = VerticalTerrain.GRID_STEP;
-    private static final double[] NETHER_ORE_THRESHOLDS = {-0.58, 0.54, 0.86};
+    private static final double NETHER_GOLD = -0.58, NETHER_QUARTZ = 0.54;
+    private static final double DEBRIS_RICHNESS = 0.90, DEBRIS_HOST_BAND = 0.035;
+    private static final double NETHER_HOST_CUTOFF = 0.28;
+    private static final double[] NETHER_ORE_THRESHOLDS = {NETHER_GOLD, NETHER_QUARTZ, DEBRIS_RICHNESS};
     private static final double[] OVERWORLD_ORE_THRESHOLDS = {-0.83, -0.75, -0.68, -0.60, 0.62, 0.70, 0.77, 0.85};
     private VerticalTerrainGeneration() { }
 
@@ -397,10 +400,14 @@ public final class VerticalTerrainGeneration {
 
     static BlockState solidBlock(VerticalTerrain.Profile profile, boolean below, double material, double mineral) {
         if (profile == VerticalTerrain.Profile.NETHER) {
-            if (mineral > 0.86) return Blocks.ANCIENT_DEBRIS.getDefaultState();
-            if (mineral > 0.54) return Blocks.NETHER_QUARTZ_ORE.getDefaultState();
-            if (mineral < -0.58) return Blocks.NETHER_GOLD_ORE.getDefaultState();
-            return (material > 0.28 ? Blocks.BASALT : material < -0.28 ? Blocks.BLACKSTONE : Blocks.NETHERRACK).getDefaultState();
+            // Independent geology and mineral bands intersect in narrow debris deposits.
+            if (mineral > DEBRIS_RICHNESS && Math.abs(material) < DEBRIS_HOST_BAND)
+                return Blocks.ANCIENT_DEBRIS.getDefaultState();
+            if (material > NETHER_HOST_CUTOFF) return Blocks.BASALT.getDefaultState();
+            if (material < -NETHER_HOST_CUTOFF) return Blocks.BLACKSTONE.getDefaultState();
+            if (mineral > NETHER_QUARTZ) return Blocks.NETHER_QUARTZ_ORE.getDefaultState();
+            if (mineral < NETHER_GOLD) return Blocks.NETHER_GOLD_ORE.getDefaultState();
+            return Blocks.NETHERRACK.getDefaultState();
         }
         if (mineral > OVERWORLD_ORE_THRESHOLDS[7]) return (below ? Blocks.DEEPSLATE_DIAMOND_ORE : Blocks.DIAMOND_ORE).getDefaultState();
         if (mineral > OVERWORLD_ORE_THRESHOLDS[6]) return (below ? Blocks.DEEPSLATE_EMERALD_ORE : Blocks.EMERALD_ORE).getDefaultState();
@@ -487,7 +494,9 @@ public final class VerticalTerrainGeneration {
             for (double threshold : nether ? NETHER_ORE_THRESHOLDS : OVERWORLD_ORE_THRESHOLDS)
                 if (!mineral.avoids(threshold)) return null;
             var material = bounds(VerticalTerrain.Sample::material);
-            double cutoff = nether ? 0.28 : 0.30;
+            double cutoff = nether ? NETHER_HOST_CUTOFF : 0.30;
+            if (nether && mineral.max() > DEBRIS_RICHNESS
+                    && (!material.avoids(DEBRIS_HOST_BAND) || !material.avoids(-DEBRIS_HOST_BAND))) return null;
             if (!material.avoids(cutoff) || !material.avoids(-cutoff)) return null;
             return solidBlock(profile, below, material.min(), mineral.min());
         }

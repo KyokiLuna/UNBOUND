@@ -588,3 +588,16 @@ The six shipped default preset selections now embed logical dimensions and use t
 - **P5.8 offload extension terrain to Vulkan:** the GPU evaluates the six lattice fields and chart blends on a headless compute queue. Java retains exact logical addresses and the shared density normalization. Independent native workers merge features while the GPU runs, and resume terrain publication and native lighting once its result is ready. Saturated or unsupported devices use the same CPU sampler. The physical GPU test compares all components at 3,834 signed and far grid points bit for bit. The shader builds with `glslangValidator --target-env vulkan1.2 -V vertical_terrain.comp -o vertical_terrain.spv` and passes `spirv-val`. `phase5/gpu-vertical-grid/`:23 executed focused units pass, including the pending-GPU continuation regression. All source sets compile, remapJar, M4 and M8 pass. The hardware test is selected explicitly with `UNBOUND_REQUIRE_GPU=1` and its executed report is retained. The first two dedicated runs in `gpu-vertical-grid-native-{missing,filtered}-lwjgl/` complete eight native cases using CPU fallback because Loom excluded LWJGL core from the headless classpath. The corrected export includes the core, natives and Vulkan binding. `gpu-vertical-grid-native/`:8 actual passing cases, 91 filtered completions excluded, exit 0 and source drift empty, with actual AMD RADV GPU terrain execution.
 
 - **P5.8 actual Amplified client run with GPU terrain:** `phase5/gpu-vertical-grid-client/` records a fresh integrated world at 8/5 and two moves to adjacent columns. All three requests received the complete 313-column watch halo and presented two GPU-complete frames. The live terrain barrier applied GPU grids to 529, 21 and 23 columns respectively. The client exited 0 with no source or runtime drift. JFR records 11,209 world-generation samples across seven native workers, and native worker CPU time peaks at 4.41 logical CPUs' capacity. The profiled times were 84.436s cold and 2.334s/2.565s adjacent. These demonstrate the D28 execution conditions in this live Amplified client. Collect unprofiled timings separately before evaluating the wait against the earlier accepted differential.
+
+- **2026-12-02 · P5.1 · Tick stalls near the BigInteger bit-index ceiling.** Two early
+  4 GiB client runs exited 137 before steady tick sampling. The second retained an arrival
+  JFR. A matched 3 GiB baseline completed on the third run. A live stack traced repeated
+  distant-world-spawn projection to natural mob spawning. The repair keeps exact spawn
+  exclusion and rejects remote sectors using bounded differences. The comparable rendered
+  client samples and profiles are archived under `build/gates/phase5/symbolic-release/ticks/`.
+- **Release verification setup:** the packaged JAR trips Fabric Loader 0.15.11's
+  intermediary-to-named development remapper on an existing descriptor-free fluid hook.
+  The same JAR boots under the native Minecraft/Fabric loader with Iris and Sodium.
+  The initial cold reopen waited at the native experimental-world prompt. The disposable
+  probe confirmed the prompt, then verified the stored named address and rendered floor.
+  Failed setup logs are under `build/gates/phase5/symbolic-release/native-package/`.

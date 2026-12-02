@@ -1,9 +1,9 @@
 # STATUS
 
-**Phase: 6 implementation. Goal active.**
+**Phase: 5 release repair. Phase 6 paused at Kyoki’s request.**
 Kyoki accepted Phase 5 again on 2026-12-01 after playing the packaged Iris/Sodium prerelease.
 Portal ignition is repaired. D28 applies across Phase 5. Full machine timing data remains outstanding.
-Stop after Phase 6 machine checks with a fresh rendered paused client; leave its human gate pending.
+The release branch is isolated from the Phase 6 implementation.
 The earlier `build/` archive was deleted. Older paths below are historical references; fresh evidence is labelled.
 
 ## Phase table
@@ -20,7 +20,18 @@ The earlier `build/` archive was deleted. Older paths below are historical refer
 | 7 Multiplayer | not started | pending | stop before this phase |
 | 8 Soak/release | not started | pending | — |
 
-## Current blocker and next slice
+## Phase 5 release repair and outstanding evidence
+
+- Remote spawn checks and local projection avoid rebuilding enormous absolute differences.
+  Matched 180-tick clients at X=`2^(2147483647)-61402` recorded median/p95 of 408/624 ms before
+  and 41/70 ms after the first repair. See `build/gates/phase5/symbolic-release/ticks/`.
+- P5.1 passed with authoritative command travel, survival placement and frame saves on signed
+  named axes. The packaged Sodium/Iris client restored the exact TREE(3) address and floor
+  after restart. Its arrival used Vulkan terrain work and seven native generation workers.
+  The packaged trial at the reported scale recorded 30.6 ms median and 56.8 ms p95.
+  See `build/gates/phase5/symbolic-release/native-package/` and `build/gates/phase5/run-pwnq_qcd/`.
+- The Phase 5.1 build passed 782 tests with zero failures or skips. Focused P5.1, P5.2, and P5.4
+  passed. See `build/gates/phase5/symbolic-release/` and `build/gates/phase5/run-y03qezhy/`.
 
 - **P5.8 measurement matrix outstanding:** actual vanilla cold, contiguous, reload and visible results
   across four profiles, 200 alternating samples at 8/5 and 12/12. Kyoki approved the v1 exception.
@@ -130,20 +141,6 @@ The earlier `build/` archive was deleted. Older paths below are historical refer
 - Pristine elision stays conservative; uncertain/default aquifer terrain persists. ARCHIVE/HOT loader
   integration and outside-envelope cases retain D14/D15 limits. No broadened completion claims.
 
-## Phase 6 work
+## Phase 6
 
-- First one real horizontal retained-working-set transaction, then signed XYZ/diagonals: chunks,
-  holders/entities/passengers/containers/tickets/light/ticks/POIs/tracking/registered state retain
-  identities and exact state. Async incoming preparation and old-job fences; one server commit,
-  no movement limbo, teleport, unload/reload or synchronous whole-world save; crash old-or-new.
-- Audit `build/source-reads/runtime-height-gameplay-audit/`: live Phantom targets and Drowned Y plane
-  need generic in-place bindings; saved NBT is insufficient. Client precipitation needs owning chart.
-  Native sky-darkness and cloud-plane/phase hooks also need authoritative client-frame coordinates.
-- Ordered transaction/predecessor/ack protocol, bounded deltas, stale/duplicate/order tests and
-  movement/interaction fences. Client translates current/previous positions, meshes/chunks,
-  particles/sounds/projectiles/leashes without mesh-clearing origin setters.
-- Twenty real scripted transactions plus automatic crossings, camera residual<=0.001, visible
-  coverage/no entity pops, all approved gameplay/movement modes, vertical edits/restart recovery.
-  Actual vanilla renderer, Sodium0.5.13, Sodium+Iris1.7.6 remain pending; final rendered paused review.
-- Full failure history and detailed evidence: `WALL_OF_SHAME.md`. Never substitute this summary
-  or focused replays for complete gates and required human acceptance.
+- Implementation remains paused. See `GATES.md` for the pending machine checks.

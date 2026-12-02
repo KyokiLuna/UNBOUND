@@ -4,7 +4,7 @@
   "package": "dev.kyoki.unbound.mixin",
   "compatibilityLevel": "JAVA_17",
   "mixins": [],
-  "client": ["client.DebugHudMixin"],
+  "client": ["client.DebugHudMixin", "client.LogicalSkyHorizonMixin"],
   "server": [],
   "injectors": { "defaultRequire": 1 }
 }

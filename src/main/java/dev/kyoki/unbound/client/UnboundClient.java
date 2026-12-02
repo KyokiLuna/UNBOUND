@@ -6,6 +6,7 @@ import dev.kyoki.unbound.gameplay.LogicalCompasses;
 import dev.kyoki.unbound.gameplay.PagedValueStore;
 import dev.kyoki.unbound.network.HudPageTransport;
 import dev.kyoki.unbound.network.HudPageReceiverWorker;
+import dev.kyoki.unbound.spatial.ExactInteger;
 import dev.kyoki.unbound.spatial.GameplayPosition;
 import java.io.IOException;
 import java.util.UUID;
@@ -27,6 +28,7 @@ import net.minecraft.client.item.ModelPredicateProviderRegistry;
 import net.minecraft.item.CompassItem;
 import net.minecraft.item.Items;
 import net.minecraft.util.Identifier;
+import net.minecraft.world.HeightLimitView;
 import net.minecraft.client.util.InputUtil;
 import org.lwjgl.glfw.GLFW;
 
@@ -41,6 +43,8 @@ public final class UnboundClient implements ClientModInitializer {
     private static UnboundClientSettings settings;
     private static KeyBinding unstick;
     private static KeyBinding inspect;
+    private static LogicalHudPacket horizonOwner;
+    private static int skyHorizon;
     private static int heldTicks;
     private static boolean sentUnstick;
 
@@ -56,6 +60,19 @@ public final class UnboundClient implements ClientModInitializer {
             return null;
         var origin = originPosition.position();
         return origin.space().value().equals(client.world.getRegistryKey().getValue().toString()) ? origin : null;
+    }
+
+    /** Vanilla draws a black lower sky below sea level. The horizon follows the same logical Y in every frame. */
+    public static double skyHorizon(HeightLimitView world, double vanilla) {
+        var client = MinecraftClient.getInstance();
+        var origin = debugOrigin(client);
+        if (world != client.world || origin == null || vanilla == world.getBottomY()) return vanilla;
+        if (horizonOwner != originPosition) {
+            skyHorizon = ExactInteger.of((int)vanilla).subtract(origin.y().absoluteBlock())
+                    .max(ExactInteger.of(world.getBottomY() - 1)).min(ExactInteger.of(world.getTopY() + 1)).intValueExact();
+            horizonOwner = originPosition;
+        }
+        return skyHorizon;
     }
 
     @Override public void onInitializeClient() {
@@ -80,7 +97,7 @@ public final class UnboundClient implements ClientModInitializer {
         });
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
             logicalPosition = null;
-            originPosition=null;originId=null;localPosition=null;
+            originPosition=null;originId=null;localPosition=null;horizonOwner=null;
             pages.reset().exceptionally(failure->{dev.kyoki.unbound.Unbound.LOGGER.warn("Could not remove temporary logical HUD pages",failure);return null;});
             resetHold();
         });

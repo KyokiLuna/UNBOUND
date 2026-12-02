@@ -39,55 +39,26 @@ The earlier `build/` archive was deleted. Older paths below are historical refer
   across four profiles, 200 alternating samples at 8/5 and 12/12. Kyoki approved the v1 exception.
 - Historical visible diagnostic `phase5/visible-focused-wtv1r60l/` at872b048 used 313 columns/two GPU frames.
   Cold 51.686s/23.625s; adjacent 1.928s/1.031s (3 samples).
-- BIOMES spill fixed replay: cold845 evaluations/845addresses/max1; all adjacent requests unique.
-  Related17units/all source sets/JAR pass; `biomes-spill-full-native/`:4actual PASS, translated
-  FULL/entities, straddling structures and symbolic FULL; source/runtime drift empty throughout.
-- FEATURES replay removed: cold625/625owners/max1; adjacent24/24,25/25,25/25,23/23.
-  Projected recipes now release redundant CARVERS centers; native-height fallback remains.
-  Trusted native interpolated leaf values reuse existing32KiB table;31 focused units/all source
-  sets/JAR pass in `recipe-center-interpolated-focused/`. Native8actual PASS in
-  `recipe-center-interpolated-native/`, drift empty; paired parity still fails. Current CPU capture retained in `visible-profile-unbound-bq8x8ksu/`.
-- Retained CPU comparison: `phase5/visible-profile-{unbound-022qnefd,vanilla-sfpazu0k}/`, runtime0/
-  drift empty. Packed aquifer rollback follows022; shared-stage waits are owner-backed, C2 load significant.
-- Complete known native bands now use native LIGHT without private solve/import/edge repair
-  when fresh and fully inside both halos. A thin INITIALIZE hook readies source AIR rows before
-  the existing native barrier; Amplified high terrain cannot shadow those rows. Custom/clipped/
-  loaded cases retain fallback. Native geometry and unsaved neighboring light stay authoritative.
-- `phase6/sparse-source-readiness-red/`:2 actual/1 expected sparse-storage failure retained.
-  Corrected `sparse-source-readiness-focused/`:37 actual PASS/all source sets/JAR/drift empty.
-  `sparse-source-readiness-native/`:4 actual PASS/source/runtime drift empty; complete Amplified
-  oracle, Normal unsaved-neighbor oracle and own-NOISE admission. Extra readiness now applies
-  only to SKY with finite upper domain/positive extension; native BLOCK/Normal stay sparse.
-  Existing exact biome invocation counters now separate from NOISE addresses. Earlier full native
-  regression evidence remains in `complete-source-native-regressions/`; parity timing is still OPEN.
-- Exact native1/2 sampler-chain traversal:20units/all source sets/JAR pass in
-  `phase6/native-chain-focused/`; native8actual PASS in `native-chain-native/`, drift empty.
-- Aquifer packed-key experiment rejected after current CPU regression; former native selection restored.
-  `aquifer-selection-rollback-focused/`:13actual PASS/all source sets/JAR/drift empty. Seed21units/native8actual PASS in
-  `aquifer-seed-native/`, drift empty. Native interpolation23units/all source sets/JAR pass in
-  `native-interpolation-focused/`. Lazy population native2actual PASS in
-  `population-lazy-native/`; FULL/interpolation8actual PASS in `population-lazy-full-native/`,
-  source/runtime drift empty. Fresh paired timing still red; no isolated elapsed gain established. Rollback installed3actual PASS in `aquifer-selection-rollback-native/`, drift empty; paired timing next.
-- Post-cap audit found no active count checker or additional omitted Phase 5 hooks.
-- Population BIOMES-only demand uses full native raw/feature callback proof; unknown graphs retain
-  merged reads. `population-biomes-focused/`:7actual PASS/all source sets/JAR; installed
-  `population-biomes-native/`:9actual PASS/drift empty. Paired timing red; halo extent unchanged.
-- Native staging flight/ground race diagnosed; packet order alone failed. Untimed START_CLIENT_TICK
-  motion hold releases before first grant. `staging-motion-compile/`:both client sets compile0; one-pair `visible-focused-ej1mjzev/` complete/drift empty.
-- `phase5/vanilla-parity-nzbk0r9_/`:Normal8/5,16warm/6measured+real reload complete/drift empty.
-  Generation medians1.8963s/4.4038s favor logical; reload741.0ms/141.3ms FAIL, all generation calls0.
-  Reload profile `phase5/server-reload-profile-unbound-yxsjxuu3/`:native LIGHT/edge repair119/308 CPU
-  samples across17requests, no private preparation/solve; dispatch fallback sampled.
-  `phase5/vanilla-parity-qwlrlxa8/`:3 diagnostic contiguous targets reload from their writer's exact
-  coordinates with zero generation. All target leases rejected because 6–7 neighbors are partial;
-  no missing owner observed. SKY edge repair shares published section reads, with 4 units and
-  6 actual native cases PASS in `phase5/saved-edge-section-{focused,native}/`. Remapped JAR passes M4.
-- Latest `phase5/vanilla-parity-mh59o5d_/`:16 warmups/6 measured Normal8/5 contiguous and restart.
-  Generation medians282.1ms/101.5ms, reload85.6ms/1.6ms, zero reload generation. P5.8 remains open.
-- Shared column reads: 104 routes reduced to 3, 61 unit/both native lifetimes PASS in `phase5/shared-column-read-*/`.
-- Latest matched restart `phase5/shared-column-read-parity/`: median 64.7ms/1.35ms, p95 79.4ms/1.78ms, zero generation.
+- Earlier shared source, saved-light and native initialization diagnostics are preserved in the
+  Phase 5.2 history. Those timings predate the upper terrain correction.
 - D28: 23 unit/8 native PASS; Amplified client cold and two adjacent GPU terrain requests, seven workers. Unprofiled cold 59.115s/22.929s, both runtimes exit 0.
 - Packaged client: user accepted at X40,000,000/Y−4,000 with Iris/Sodium, including build at Y355. Artifact fingerprint in `acceptance/phase5.md`.
+
+## Phase 5.3 skylands checkpoint
+
+- Amplified uses separate logical island bodies, surface climate and trees. Upper atmosphere
+  follows D30. Private light preparation reads through the clipped group using saved section owners.
+- Extension mineral palettes cover eight Overworld ore families plus Nether quartz, gold and
+  debris. Custom noise settings retain their declared native generation band and biome source.
+- Initial spawn searches from the exact anchor on native chunk futures. Extension GPU jobs share
+  bounded batch submissions. Coordinate inspection exports exact digits or a named chart expression.
+- The packaged Sodium/Iris review rendered at X320/Y2050/Z299999872 with an open sky
+  horizon. The client is paused for Kyoki. The diagnostic arrival recorded 45.7 s,
+  median 22.6 ms and p95 51.3 ms for 180 ticks alongside a gate run. P5.8 remains open.
+- Focused 67 units, physical GPU parity and M4 passed. First P5.6 attempt failed on
+  Nether edge lighting and an unload fixture. The corrected 64-pair Nether replay passed.
+  Evidence is retained in `build/gates/phase5/skylands/` and the Phase 5.3 review bundle.
+- Multi-envelope authority and seamless rebasing remain paused pending this review.
 
 ## Current repairs and evidence
 

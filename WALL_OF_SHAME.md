@@ -610,3 +610,32 @@ The six shipped default preset selections now embed logical dimensions and use t
   the latest safe spot in the same dimension, then the latest safe spot overall.
   Focused P5.5 passes with a live ordinary-to-TREE(3) arrival, a native grounded tick,
   both addresses in the recall file, and exact return after a fall.
+
+### 2026-12-02 Phase 5 Amplified skylands
+
+- The old positive-Y extension used cave biomes and initialized its SKY dark. Kyoki reproduced it
+  near logical Y1919, Z300 million. Upper Amplified now owns independent island and surface
+  sampling. D30 supplies its logical daylight rule. The original dark-extension fixture had
+  been exercising the Normal preset in the helper. The updated fixtures select actual Amplified
+  settings and compare all three axes.
+- The first combined native check captured actual FULL upper terrain and all three other
+  vertical policies. Its Amplified base-light fixture queried a point inside an island cave.
+  Its selected surface is now derived from the production island column. Earlier failed
+  runs remain in `build/gates/phase5/skylands/`.
+- Full prior-timing parity and representative sustained generation TPS are outstanding.
+  The layer-specific terrain decorations use vanilla trees; compatibility with authored
+  mod features within stock native generation is distinct from support for those features
+  inside the new sky-island strata. Retain that distinction until there is live evidence.
+
+- Targeted gate `run-z9lrajdk/` is red. Nether ordinal 4 has exactly three differing
+  BLOCK nibbles in its east face at physical Y41. Removing only the BLOCK arrays for
+  diagnosis leaves identical snapshots. Do not normalize these differences away. Restore
+  the shared complete source solver and live edge handling for Nether. The focused replay
+  through the original first 64 execution slots including ordinal 4 passed. The same
+  invocation exposed an unload fixture that exhausted four retirement calls. Vanilla
+  caps unloaded holders at 200 per exhausted-budget call. Observe actual retirement in
+  one bounded server turn without assuming a fixed call count.
+- The first Sodium/Iris screenshot had real SKY15 above island grass but a black lower
+  sky because vanilla compared physical Y with sea level. Redirecting a renderer call
+  failed packaged mixin injection. Project the logical horizon at the client world
+  property boundary, preserving the renderer's existing caller.

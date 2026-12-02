@@ -235,8 +235,8 @@ public final class CanonicalBeaconGameTest implements FabricGameTest {
                 frame.origin().sectorX(), frame.origin().sectorZ());
         int top = world.getTopY();
         var islands = dev.kyoki.unbound.spatial.SkyIslands.map(generator.worldSeed(), origin, frame.verticalOrigin(), 0, 0, 0);
-        for (int z = 584; z < 1024; z += 16) {
-            for (int x = 584; x < 1024; x += 16) {
+        for (int z = 520; z < 2048; z += 32) {
+            for (int x = 520; x < 2048; x += 32) {
                 var column = islands.column(x, top + 128, z);
                 if (column.bottom() >= top && column.surface() - column.bottom() > 18) {
                     return new BlockPos(x, top - 32, z);

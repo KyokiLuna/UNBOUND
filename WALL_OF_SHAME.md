@@ -659,3 +659,9 @@ The six shipped default preset selections now embed logical dimensions and use t
   world. The corrected fixture sets and restores that clock. The Amplified roof fixture now
   picks an actual generated interior and checks it against direct geometry. See
   `build/gates/phase5/island-shores/` for the earlier logs and filtered executed XML.
+
+- Kyoki rejected the Phase 5.6 shoreline build after seeing the consistent small
+  island outlines. A sand and stone rim changed the material without fixing the
+  landmass shape. The follow-up replaces the common ellipse footprint with
+  independently varied coastlines, larger traversable terrain and smaller islets.
+  Biomes own the surface composition. See D31 and the Phase 5.6 review bundle.

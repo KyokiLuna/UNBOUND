@@ -307,16 +307,18 @@ public final class GenerationLightRestoreGameTest implements FabricGameTest {
                             "dedicated Amplified source fixture starts in its original native1536 frame");
                     var context = generator.context();
                     // Select a known island body using the actual extension column sampler.
-                    for (int x = 1010; x < 1074 && center[0] == null; x++) {
-                        var candidate = new ChunkPos(x, -1032);
-                        var shape = dev.kyoki.unbound.spatial.SkyIslands.map(context.worldSeed(),
-                                new dev.kyoki.unbound.spatial.SimulationOrigin(new dev.kyoki.unbound.spatial.SpaceId(generator.logicalDimension().toString()),
-                                        context.frame().origin().sectorX(), context.frame().origin().sectorZ()),
-                                context.frame().verticalOrigin(), candidate.getStartX() + 8, 448, candidate.getStartZ() + 8);
-                        var column = shape.column(0, 0, 0);
-                        if (column.contains(0) && !column.shore()) {
+                    var islands = dev.kyoki.unbound.spatial.SkyIslands.map(context.worldSeed(),
+                            new dev.kyoki.unbound.spatial.SimulationOrigin(new dev.kyoki.unbound.spatial.SpaceId(generator.logicalDimension().toString()),
+                                    context.frame().origin().sectorX(), context.frame().origin().sectorZ()),
+                            context.frame().verticalOrigin(), 0, 0, 0);
+                    for (int z = -1096; z < -968 && center[0] == null; z += 2) for (int x = 968; x < 1096; x += 2) {
+                        var candidate = new ChunkPos(x, z);
+                        var column = islands.column(candidate.getStartX() + 8, 704, candidate.getStartZ() + 8);
+                        if (column.surface() - column.bottom() > 16 && column.surface() < 728
+                                && column.biome() == dev.kyoki.unbound.spatial.SkyIslands.Biome.FOREST) {
                             center[0] = candidate;
-                            islandSurface[0] = 448 + column.surface();
+                            islandSurface[0] = column.surface();
+                            break;
                         }
                     }
                     c.assertTrue(center[0] != null, "Amplified fixture finds an actual nonempty high extension BODY");

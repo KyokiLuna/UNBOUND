@@ -206,6 +206,15 @@ public final class VerticalTerrain {
         return lerp(fz, lerp(fy, a, b), lerp(fy, c, d));
     }
 
+    static double noise2D(long seed, int x, int z, int scale) {
+        int ix = Math.floorDiv(x, scale), iz = Math.floorDiv(z, scale);
+        double fx = smooth(Math.floorMod(x, scale) / (double)scale);
+        double fz = smooth(Math.floorMod(z, scale) / (double)scale);
+        double north = lerp(fx, value(seed, ix, 0, iz), value(seed, ix + 1, 0, iz));
+        double south = lerp(fx, value(seed, ix, 0, iz + 1), value(seed, ix + 1, 0, iz + 1));
+        return lerp(fz, north, south);
+    }
+
     private static double value(long seed, int x, int y, int z) {
         long bits = seed ^ (x * 0x632be59bd9b4e019L) ^ (y * 0x9e3779b97f4a7c15L) ^ (z * 0x85157af5d66d2797L);
         bits = (bits ^ bits >>> 30) * 0xbf58476d1ce4e5b9L;

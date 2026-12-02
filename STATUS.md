@@ -1,6 +1,6 @@
 # STATUS
 
-**Phase: 5.6 island shores checkpoint. Phase 6 and multiple-envelope work remain paused.**
+**Phase: 5.7 sky terrain repair and current gate recheck. Phase 6 remains paused.**
 Kyoki accepted Phase 5 again on 2026-12-01 after playing the packaged Iris/Sodium prerelease.
 Portal ignition is repaired. D28 applies across Phase 5. Full machine timing data remains outstanding.
 The release branch is isolated from the Phase 6 implementation.
@@ -75,19 +75,16 @@ The earlier `build/` archive was deleted. Older paths below are historical refer
   recheck matched 1,000 Nether FULL pairs before the Gradle daemon exited during the occupied
   checksum. The recheck is red and lacks complete XML. See `build/gates/phase5/run-30i82x1j/`.
 
-## Phase 5.6 island shores
+## Phase 5.7 sky terrain
 
-- Amplified upper terrain uses irregular shore shelves and independently seeded interiors.
-  Warm shores carry sand on sandstone, cold shores use stone, and inland grass supports trees.
-  Biome queries and generated palettes share the same shoreline. Native spawn sampling uses
-  nearby player altitude, with vanilla biome, distance, and light admission.
-- 21 focused units and seven selected native cases plus the boot check passed. Native tests
-  cover translated FULL terrain, passive and hostile world members at altitude, retained
-  base-band initialization, and a generated roof above the loaded window.
-  See `build/gates/phase5/island-shores/`. Terrain content version 7 uses fresh review worlds.
-- Packaged Sodium/Iris review used pipelined AMD Vulkan at 8/5. Arrival recorded 51.0 s,
-  42.7 ms median and 71.7 ms p95 for 180 ticks. Kyoki shared a rendered coast screenshot.
-  Artifact and evidence are in the `UNBOUND-Phase-5.6-Shores` review bundle.
+- Kyoki's Phase 5.6 review found the islands too uniform and too small for exploration.
+  D31 calls for varied terrain landmasses, rare large islands, separated elevations,
+  and upper variants of Overworld biomes including taiga and mushroom fields.
+- Content version 8 uses overlapping noisy coastline lobes, interior relief, and biome
+  surfaces with native plants and spawn entries. The full initial altitude group above
+  the original Overworld is open. Focused 23 units and seven native cases plus boot passed.
+  Native forest and mushroom terrain admitted rabbits, creepers, and mooshrooms.
+  See `build/gates/phase5/island-terrain/`.
 
 ## Current repairs and evidence
 

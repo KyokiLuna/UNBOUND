@@ -3,6 +3,7 @@ package dev.kyoki.unbound.worldgen;
 import static org.junit.jupiter.api.Assertions.*;
 import dev.kyoki.unbound.frame.FrameState;
 import dev.kyoki.unbound.spatial.SimulationOrigin;
+import dev.kyoki.unbound.spatial.SkyIslands;
 import dev.kyoki.unbound.spatial.SpaceId;
 import java.math.BigInteger;
 import net.minecraft.block.Blocks;
@@ -20,14 +21,17 @@ class VerticalTerrainGenerationTest {
         var space = new SpaceId("unbound:overworld");
         var aFrame = new FrameState(SimulationOrigin.zero(space), BigInteger.ONE);
         var bFrame = new FrameState(new SimulationOrigin(space, BigInteger.ONE, BigInteger.ONE.negate()), BigInteger.ONE, 1);
-        var left = chunk(8, 8, -512, 1024);
-        var right = chunk(8 - 8192, 8 + 8192, -768, 1024);
         var a = generator.context(aFrame);
         var b = generator.context(bFrame);
+        var surface = surface(a, SkyIslands.Biome.FOREST);
+        var column = new ChunkPos(surface);
+        int startX = column.getStartX(), startZ = column.getStartZ();
+        var left = chunk(column.x, column.z, -512, 1024);
+        var right = chunk(column.x - 8192, column.z + 8192, -768, 1024);
         apply(a, left); apply(b, right);
         int grass = 0, wood = 0, air = 0;
         var at = new BlockPos.Mutable();
-        for (int y = -512; y < 512; y++) for (int z = 128; z < 144; z++) for (int x = 128; x < 144; x++) {
+        for (int y = -512; y < 512; y++) for (int z = startZ; z < startZ + 16; z++) for (int x = startX; x < startX + 16; x++) {
             var state = left.getBlockState(at.set(x, y, z));
             assertEquals(state, right.getBlockState(at.set(x - 131072, y - 256, z + 131072)));
             if (state.isOf(Blocks.GRASS_BLOCK)) grass++;
@@ -37,40 +41,45 @@ class VerticalTerrainGenerationTest {
         assertTrue(grass > 0 && wood > 0 && air > 0, "native palettes must have exposed soil, trees and open sky: " + grass + "/" + wood + "/" + air);
         var registry = biomes();
         for (int y = -512; y < 512; y += 4) {
-            var biome = VerticalTerrainGeneration.extensionBiome(a, 136, y, 136, registry).getKey().orElseThrow();
+            var biome = VerticalTerrainGeneration.extensionBiome(a, startX + 8, y, startZ + 8, registry).getKey().orElseThrow();
             assertFalse(biome.getValue().getPath().endsWith("_caves"));
             assertNotEquals(net.minecraft.world.biome.BiomeKeys.DEEP_DARK, biome);
         }
     }
 
-    @Test void generatedSandyShoreDescendsIntoAirAndItsBiomeMatchesTheRuntimeQuery() {
+    @Test void generatedSkyBiomesHaveTheirOwnSurfaceAndNativeBiomePalettes() {
         var generator = DimensionGenerationProfileTest.generator("amplified");
         var space = new SpaceId(generator.logicalDimension().toString());
         var context = generator.context(new FrameState(SimulationOrigin.zero(space), BigInteger.ONE));
+        for (var biome : java.util.List.of(SkyIslands.Biome.TAIGA, SkyIslands.Biome.MUSHROOM_FIELDS)) {
+            var surface = surface(context, biome);
+            var column = new ChunkPos(surface);
+            int bottom = Math.floorDiv(surface.getY(), 16) * 16 - 32;
+            var chunk = chunk(column.x, column.z, bottom, 80);
+            apply(context, chunk);
+            assertTrue(chunk.getBlockState(surface).isOf(biome == SkyIslands.Biome.TAIGA ? Blocks.PODZOL : Blocks.MYCELIUM));
+            var decoration = biome == SkyIslands.Biome.TAIGA ? Blocks.SPRUCE_LOG : Blocks.MUSHROOM_STEM;
+            assertTrue(java.util.Arrays.stream(chunk.getSectionArray()).anyMatch(section -> section.hasAny(state -> state.isOf(decoration))));
+            chunk.setStatus(net.minecraft.world.chunk.ChunkStatus.BIOMES);
+            int quartY = Math.floorDiv(surface.getY(), 4);
+            var stored = chunk.getBiomeForNoiseGen(surface.getX() / 4, quartY, surface.getZ() / 4);
+            assertEquals(biome == SkyIslands.Biome.TAIGA ? net.minecraft.world.biome.BiomeKeys.TAIGA
+                    : net.minecraft.world.biome.BiomeKeys.MUSHROOM_FIELDS, stored.getKey().orElseThrow());
+            assertEquals(stored.getKey(), VerticalTerrainGeneration.extensionBiome(context, surface.getX(), quartY * 4, surface.getZ(), biomes()).getKey());
+        }
+    }
+
+    private static BlockPos surface(GenerationContext context, SkyIslands.Biome biome) {
         var islands = VerticalTerrainGeneration.skyIslands(context, 0, 0, 0);
-        BlockPos beach = null;
-        var centerY = 120;
-        for (int z = 4; z < 252 && beach == null; z += 4) for (int x = 4; x < 252; x += 4) {
-            var shape = islands.column(x, centerY, z);
-            if (shape.shore() && shape.climate() >= -0.39
-                    && (!islands.column(x + 4, centerY, z).contains(shape.surface())
-                        || !islands.column(x - 4, centerY, z).contains(shape.surface()))) {
-                beach = new BlockPos(x, shape.surface(), z);
-                break;
+        for (int y : new int[]{-320, -64, 192, 448}) {
+            for (int z = 24; z < 8192; z += 64) for (int x = 24; x < 8192; x += 64) {
+                var column = islands.column(x, y, z);
+                if (column.biome() == biome && column.surface() - column.bottom() >= 20
+                        && (biome != SkyIslands.Biome.TAIGA || column.podzol()))
+                    return new BlockPos(x, column.surface(), z);
             }
         }
-        assertNotNull(beach, "a real island exposes a sand shelf beside open air");
-        var column = new ChunkPos(beach);
-        var chunk = chunk(column.x, column.z, 64, 256);
-        apply(context, chunk);
-        assertTrue(chunk.getBlockState(beach).isOf(Blocks.SAND));
-        assertTrue(chunk.getBlockState(beach.down()).isOf(Blocks.SANDSTONE));
-        assertTrue(chunk.getBlockState(beach.up()).isAir());
-        chunk.setStatus(net.minecraft.world.chunk.ChunkStatus.BIOMES);
-        int quartY = Math.floorDiv(beach.getY(), 4);
-        var stored = chunk.getBiomeForNoiseGen(beach.getX() / 4, quartY, beach.getZ() / 4);
-        assertTrue(stored.matchesKey(net.minecraft.world.biome.BiomeKeys.BEACH), "native biome palette uses the actual shore");
-        assertEquals(stored.getKey(), VerticalTerrainGeneration.extensionBiome(context, beach.getX(), quartY * 4, beach.getZ(), biomes()).getKey());
+        throw new AssertionError("No substantial sky terrain for " + biome);
     }
 
     @Test void extensionMineralBandsCoverEveryVanillaOreFamily() {

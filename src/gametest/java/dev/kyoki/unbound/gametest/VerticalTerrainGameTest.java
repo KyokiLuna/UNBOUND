@@ -6,6 +6,7 @@ import dev.kyoki.unbound.frame.RebaseEngine;
 import dev.kyoki.unbound.spatial.ExactInteger;
 import dev.kyoki.unbound.spatial.FrameConstants;
 import dev.kyoki.unbound.spatial.SimulationOrigin;
+import dev.kyoki.unbound.spatial.SkyIslands;
 import java.math.BigInteger;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -57,19 +58,7 @@ public class VerticalTerrainGameTest implements FabricGameTest {
                     c.assertTrue(selected.get().join().ok(), "native world selects a window around logical Y2048");
                     var generator = (dev.kyoki.unbound.worldgen.LogicalChunkGenerator)world.getChunkManager().getChunkGenerator();
                     var frame = state(world);
-                    var origin = new SimulationOrigin(new dev.kyoki.unbound.spatial.SpaceId(generator.logicalDimension().toString()),
-                            frame.origin().sectorX(), frame.origin().sectorZ());
-                    var islands = dev.kyoki.unbound.spatial.SkyIslands.map(generator.worldSeed(), origin, frame.verticalOrigin(), 0, 0, 0);
-                    BlockPos surface = null;
-                    for (int z = 72; z <= 184 && surface == null; z += 16) for (int x = 72; x <= 184; x += 16) {
-                        var column = islands.column(x, 128, z);
-                        if (column.surface() - column.bottom() > 25 && !column.shore()
-                                && column.climate() >= -0.16 && column.climate() <= 0.55) {
-                            surface = new BlockPos(x, column.surface(), z);
-                            break;
-                        }
-                    }
-                    c.assertTrue(surface != null, "choose an actual forested island with native passive spawn entries");
+                    var surface = islandSurface(generator, frame, -704, 680, SkyIslands.Biome.FOREST);
                     var pos = new ChunkPos(surface);
                     GenerationGameTest.generated(world, pos.x, pos.z);
                     var chunk = world.getChunk(pos.x, pos.z);
@@ -86,6 +75,18 @@ public class VerticalTerrainGameTest implements FabricGameTest {
                         primary.setTimeOfDay(18000);
                         world.calculateAmbientDarkness();
                         assertNativeSpawn(c, world, chunk, net.minecraft.entity.SpawnGroup.MONSTER, surface.getY());
+
+                        var fungal = islandSurface(generator, frame, -704, 680, SkyIslands.Biome.MUSHROOM_FIELDS);
+                        var fungalColumn = new ChunkPos(fungal);
+                        GenerationGameTest.generated(world, fungalColumn.x, fungalColumn.z);
+                        var fungalChunk = world.getChunk(fungalColumn.x, fungalColumn.z);
+                        c.assertTrue(fungalChunk.getBlockState(fungal).isOf(Blocks.MYCELIUM), "upper fungus biome supplies native mycelium");
+                        observer.teleport(world, fungal.getX() + 56, fungal.getY() + 4, fungal.getZ() + 0.5, 0, 0);
+                        primary.setTimeOfDay(6000);
+                        world.calculateAmbientDarkness();
+                        var mushrooms = assertNativeSpawn(c, world, fungalChunk, net.minecraft.entity.SpawnGroup.CREATURE, fungal.getY());
+                        c.assertTrue(mushrooms.stream().allMatch(entity -> entity == net.minecraft.entity.EntityType.MOOSHROOM),
+                                "a native sky mushroom field admits mooshrooms");
                     } finally {
                         primary.setTimeOfDay(previousTime);
                         world.calculateAmbientDarkness();
@@ -94,7 +95,24 @@ public class VerticalTerrainGameTest implements FabricGameTest {
                 })));
     }
 
-    private static void assertNativeSpawn(TestContext c, ServerWorld world, net.minecraft.world.chunk.WorldChunk chunk,
+    private static BlockPos islandSurface(dev.kyoki.unbound.worldgen.LogicalChunkGenerator generator, FrameState frame,
+            int bottom, int top, SkyIslands.Biome biome) {
+        var origin = new SimulationOrigin(new dev.kyoki.unbound.spatial.SpaceId(generator.logicalDimension().toString()),
+                frame.origin().sectorX(), frame.origin().sectorZ());
+        var islands = SkyIslands.map(generator.worldSeed(), origin, frame.verticalOrigin(), 0, 0, 0);
+        for (int y = islands.groupBottom(bottom); y < top; y += SkyIslands.CELL_BLOCKS) {
+            for (int z = 24; z < 8192; z += 64) for (int x = 24; x < 8192; x += 64) {
+                var column = islands.column(x, y, z);
+                if (column.surface() >= bottom && column.surface() < top && column.surface() - column.bottom() > 24
+                        && column.biome() == biome) {
+                    return new BlockPos(x, column.surface(), z);
+                }
+            }
+        }
+        throw new AssertionError("Fixture requires substantial sky terrain for " + biome);
+    }
+
+    private static List<net.minecraft.entity.EntityType<?>> assertNativeSpawn(TestContext c, ServerWorld world, net.minecraft.world.chunk.WorldChunk chunk,
             net.minecraft.entity.SpawnGroup group, int surfaceY) {
         var admitted = new java.util.ArrayList<net.minecraft.entity.mob.MobEntity>();
         for (int attempt = 0; attempt < 1024 && admitted.isEmpty(); attempt++) {
@@ -108,7 +126,9 @@ public class VerticalTerrainGameTest implements FabricGameTest {
                     "natural spawn is a real world member in the same altitude neighborhood");
             mob.discard();
         }
-        System.out.println("UNBOUND_SKY_ISLAND_SPAWN:" + group + "=" + admitted.size());
+        var types = admitted.stream().<net.minecraft.entity.EntityType<?>>map(net.minecraft.entity.Entity::getType).toList();
+        System.out.println("UNBOUND_SKY_ISLAND_SPAWN:" + group + "=" + types);
+        return types;
     }
 
     @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, tickLimit = 2000000)
@@ -228,7 +248,6 @@ public class VerticalTerrainGameTest implements FabricGameTest {
         CompletableFuture<RebaseEngine.Result>[] move = new CompletableFuture[2];
         NbtCompound[] snapshots = new NbtCompound[2];
         boolean islands = profile.equals("amplified");
-        int ax = islands ? 8 : 13, az = islands ? 8 : 17, bx = ax - FrameConstants.SECTOR_CHUNKS, bz = az + FrameConstants.SECTOR_CHUNKS;
         run(c, List.of(
                 once(() -> {
                     calm(a.getServer());
@@ -238,6 +257,11 @@ public class VerticalTerrainGameTest implements FabricGameTest {
                 until(() -> move[0].isDone() && move[1].isDone()),
                 once(() -> {
                     c.assertTrue(move[0].join().ok() && move[1].join().ok(), "actual native remote frame selection");
+                    var sample = islands ? new ChunkPos(islandSurface(
+                            (dev.kyoki.unbound.worldgen.LogicalChunkGenerator)a.getChunkManager().getChunkGenerator(),
+                            state(a), a.getBottomY() + 64, a.getTopY() - 64, SkyIslands.Biome.FOREST)) : new ChunkPos(13, 17);
+                    int ax = sample.x, az = sample.z;
+                    int bx = ax - FrameConstants.SECTOR_CHUNKS, bz = az + FrameConstants.SECTOR_CHUNKS;
                     snapshots[0] = GenerationGameTest.generated(a, ax, az);
                     snapshots[1] = GenerationGameTest.generated(b, bx, bz);
                     GenerationGameTest.compare(c, snapshots[0], snapshots[1], profile + " extension FULL frame pair");

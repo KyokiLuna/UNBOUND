@@ -224,7 +224,7 @@ public final class VerticalTerrainGeneration {
         if (!window.terrain(y)) return null;
         if (profile == VerticalTerrain.Profile.AMPLIFIED && !window.below(y)) {
             var islands = skyIslands(context, x, y, z);
-            return biomes.entryOf(upperBiome(islands.column(0, 0, 0), 0));
+            return biomes.entryOf(upperBiome(islands.column(0, 0, 0).biome()));
         }
         int baseX = Math.floorDiv(x, STEP) * STEP, baseY = Math.floorDiv(y, STEP) * STEP, baseZ = Math.floorDiv(z, STEP) * STEP;
         var field = new Field(generator.verticalTerrain().map(context.frame().origin(), context.frame().verticalOrigin(), baseX, baseY, baseZ), STEP);
@@ -239,7 +239,7 @@ public final class VerticalTerrainGeneration {
             if (!window.terrain(py)) return target.getBiome(bx & 3, by & 3, bz & 3);
             if (upper != null && !window.below(py)) {
                 int x = bx * 4 - x0, y = py - bottom, z = bz * 4 - z0;
-                return biomes.entryOf(upperBiome(upper.column(x, y, z), y));
+                return biomes.entryOf(upperBiome(upper.column(x, y, z).biome()));
             }
             return biome(profile, field.material(bx * 4 - x0, py - bottom, bz * 4 - z0), biomes);
         }, sampler, x0 / 4, baseY / 4, z0 / 4);
@@ -282,15 +282,16 @@ public final class VerticalTerrainGeneration {
                 ? new UpperColumns(skyIslands(context, x, bottom, z)) : null;
     }
 
-    private static net.minecraft.registry.RegistryKey<Biome> upperBiome(SkyIslands.Column column, int y) {
-        double climate = column.climate();
-        if (column.shore() && y >= column.surface() - 8 && y <= column.surface() + 24)
-            return climate < -0.39 ? BiomeKeys.STONY_SHORE : BiomeKeys.BEACH;
-        if (climate < -0.48) return BiomeKeys.GROVE;
-        if (climate < -0.16) return BiomeKeys.TAIGA;
-        if (climate < 0.24) return BiomeKeys.FOREST;
-        if (climate < 0.55) return BiomeKeys.BIRCH_FOREST;
-        return BiomeKeys.MEADOW;
+    private static net.minecraft.registry.RegistryKey<Biome> upperBiome(SkyIslands.Biome biome) {
+        return switch (biome) {
+            case PLAINS -> BiomeKeys.PLAINS;
+            case FOREST -> BiomeKeys.FOREST;
+            case BIRCH_FOREST -> BiomeKeys.BIRCH_FOREST;
+            case TAIGA -> BiomeKeys.TAIGA;
+            case GROVE -> BiomeKeys.GROVE;
+            case MEADOW -> BiomeKeys.MEADOW;
+            case MUSHROOM_FIELDS -> BiomeKeys.MUSHROOM_FIELDS;
+        };
     }
 
     /** One height range per horizontal column and logical island group. */
@@ -320,11 +321,12 @@ public final class VerticalTerrainGeneration {
             var shape = column(x, y, z);
             if (!shape.contains(y)) return Blocks.AIR.getDefaultState();
             int cover = shape.surface() - y;
-            if (shape.shore() && cover < 4) {
-                if (shape.climate() < -0.39) return Blocks.STONE.getDefaultState();
-                return (cover == 0 ? Blocks.SAND : Blocks.SANDSTONE).getDefaultState();
-            }
-            if (cover == 0) return Blocks.GRASS_BLOCK.getDefaultState();
+            if (cover == 0) return switch (shape.biome()) {
+                case MUSHROOM_FIELDS -> Blocks.MYCELIUM.getDefaultState();
+                case TAIGA -> (shape.podzol() ? Blocks.PODZOL : Blocks.GRASS_BLOCK).getDefaultState();
+                case GROVE -> Blocks.SNOW_BLOCK.getDefaultState();
+                default -> Blocks.GRASS_BLOCK.getDefaultState();
+            };
             if (cover < 4) return Blocks.DIRT.getDefaultState();
             // Tunnels may open inside a thick body. They never define the exterior silhouette.
             if (cover >= 12 && y - shape.bottom() >= 12) {
@@ -344,28 +346,60 @@ public final class VerticalTerrainGeneration {
                 int groupY = group + bottom;
                 for (int iz = -8; iz < 24; iz += 8) for (int ix = -8; ix < 24; ix += 8) {
                     long seed = context.seed(context.worldSeed(), 0x486467ec4771a6eeL, x0 + ix, groupY, z0 + iz);
-                    if ((seed & 7) >= 3) continue;
                     int x = ix + 2 + (int)((seed >>> 3) & 3), z = iz + 2 + (int)((seed >>> 5) & 3);
                     var shape = islands.column(x, group, z);
-                    if (shape.shore() || shape.surface() - shape.bottom() < 8) continue;
+                    if (shape.surface() - shape.bottom() < 6) continue;
                     int surface = shape.surface() + bottom;
-                    int height = 4 + (int)((seed >>> 7) & 3);
-                    if (surface + height + 2 < bottom || surface >= chunk.getTopY()) continue;
-                    double climate = shape.climate();
-                    var log = climate < -0.16 ? Blocks.SPRUCE_LOG : climate > 0.24 ? Blocks.BIRCH_LOG : Blocks.OAK_LOG;
-                    var leaves = climate < -0.16 ? Blocks.SPRUCE_LEAVES : climate > 0.24 ? Blocks.BIRCH_LEAVES : Blocks.OAK_LEAVES;
-                    for (int dy = height - 2; dy <= height + 1; dy++) {
-                        int radius = dy >= height ? 1 : 2;
-                        for (int dz = -radius; dz <= radius; dz++) for (int dx = -radius; dx <= radius; dx++) {
-                            if (Math.abs(dx) + Math.abs(dz) > radius + 1) continue;
-                            var leaf = leaves.getDefaultState().with(net.minecraft.block.LeavesBlock.DISTANCE,
-                                    Math.max(1, Math.abs(dx) + Math.abs(dz) + Math.max(0, dy - height)));
-                            placeDecoration(chunk, at, x + dx, surface + dy, z + dz, leaf, false);
-                        }
+                    if (surface + 12 < bottom || surface >= chunk.getTopY()) continue;
+                    int density = switch (shape.biome()) {
+                        case PLAINS, MEADOW -> 1;
+                        case FOREST, BIRCH_FOREST, MUSHROOM_FIELDS -> 4;
+                        case TAIGA, GROVE -> 5;
+                    };
+                    if ((seed & 7) >= density) continue;
+                    if (shape.biome() == SkyIslands.Biome.MUSHROOM_FIELDS) {
+                        mushroom(chunk, at, x, surface, z, seed);
+                    } else {
+                        tree(chunk, at, x, surface, z, seed, shape.biome());
                     }
-                    for (int dy = 1; dy <= height; dy++)
-                        placeDecoration(chunk, at, x, surface + dy, z, log.getDefaultState(), true);
                 }
+            }
+        }
+
+        private static void tree(Chunk chunk, BlockPos.Mutable at, int x, int surface, int z, long seed, SkyIslands.Biome biome) {
+            boolean conifer = biome == SkyIslands.Biome.TAIGA || biome == SkyIslands.Biome.GROVE;
+            boolean birch = biome == SkyIslands.Biome.BIRCH_FOREST;
+            var log = conifer ? Blocks.SPRUCE_LOG : birch ? Blocks.BIRCH_LOG : Blocks.OAK_LOG;
+            var leaves = conifer ? Blocks.SPRUCE_LEAVES : birch ? Blocks.BIRCH_LEAVES : Blocks.OAK_LEAVES;
+            int height = (conifer ? 6 : 4) + (int)((seed >>> 7) & 3);
+            int crown = height - (conifer ? 4 : 2);
+            for (int dy = crown; dy <= height + 1; dy++) {
+                int radius = dy > height ? 0 : conifer ? (height - dy) / 2 + 1 : dy == height ? 1 : 2;
+                for (int dz = -radius; dz <= radius; dz++) for (int dx = -radius; dx <= radius; dx++) {
+                    int distance = Math.abs(dx) + Math.abs(dz);
+                    if (distance > radius + 1) continue;
+                    var leaf = leaves.getDefaultState().with(net.minecraft.block.LeavesBlock.DISTANCE, Math.max(1, distance + Math.max(0, dy - height)));
+                    placeDecoration(chunk, at, x + dx, surface + dy, z + dz, leaf, false);
+                }
+            }
+            for (int dy = 1; dy <= height; dy++) {
+                placeDecoration(chunk, at, x, surface + dy, z, log.getDefaultState(), true);
+            }
+        }
+
+        private static void mushroom(Chunk chunk, BlockPos.Mutable at, int x, int surface, int z, long seed) {
+            int height = 3 + (int)((seed >>> 7) & 3);
+            boolean brown = (seed & 256) != 0;
+            BlockState cap = (brown ? Blocks.BROWN_MUSHROOM_BLOCK : Blocks.RED_MUSHROOM_BLOCK).getDefaultState();
+            BlockState stem = Blocks.MUSHROOM_STEM.getDefaultState();
+            for (int dy = 1; dy < height; dy++) {
+                placeDecoration(chunk, at, x, surface + dy, z, stem, true);
+            }
+            for (int dz = -2; dz <= 2; dz++) for (int dx = -2; dx <= 2; dx++) {
+                if (Math.abs(dx) + Math.abs(dz) > 3) continue;
+                placeDecoration(chunk, at, x + dx, surface + height, z + dz, cap, false);
+                if (!brown && (Math.abs(dx) == 2 || Math.abs(dz) == 2))
+                    placeDecoration(chunk, at, x + dx, surface + height - 1, z + dz, cap, false);
             }
         }
 

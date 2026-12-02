@@ -645,3 +645,10 @@ The six shipped default preset selections now embed logical dimensions and use t
   now controls debris, and common Nether ores require netherrack host material.
   The identical cohort retained all families in version 6. Evidence in Phase 5 ores
   baseline and focused logs. Frequency checks do not establish vanilla distribution parity.
+
+- Phase 5.3 dimension recheck `run-30i82x1j/` matched 1,000 Nether FULL frames and
+  two full 32×32 checksum snapshots. The Gradle daemon exited during the final
+  occupied checksum with no completed verify XML. It is failed gate evidence.
+- A GPU test overlapped assembly's recompilation and lost class files during native
+  bootstrap. The serial `gpu-sync/verified-build.log` run passed all 22 focused tests
+  and assembly. Packaged client evidence confirms actual double-buffered submissions.

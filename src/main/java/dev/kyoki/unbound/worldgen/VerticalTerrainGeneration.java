@@ -51,8 +51,9 @@ public final class VerticalTerrainGeneration {
         var window = VerticalTerrain.window(generator.verticalProfile(), context.frame().verticalOrigin(), bottom, top);
         if (!window.terrain(bottom) && !window.terrain(top - 1)) return CompletableFuture.completedFuture(null);
         int x = chunk.getPos().getStartX(), z = chunk.getPos().getStartZ(), rows = chunk.getHeight() / STEP + 2;
-        return GpuTerrainQueue.sample(server, () -> generator.verticalTerrain().map(context.frame().origin(),
-                context.frame().verticalOrigin(), x, bottom, z).grid(0, rows));
+        var terrain = generator.verticalTerrain();
+        var frame = context.frame();
+        return GpuTerrainQueue.sample(server, () -> terrain.map(frame.origin(), frame.verticalOrigin(), x, bottom, z).grid(0, rows));
     }
 
     public static void apply(GenerationContext context, Chunk chunk, Registry<Biome> biomes, MultiNoiseUtil.MultiNoiseSampler sampler) {

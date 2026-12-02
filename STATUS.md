@@ -1,6 +1,6 @@
 # STATUS
 
-**Phase: 5.4 release checkpoint. Kyoki approved advancing after the ore touch-up.**
+**Phase: 5.5 GPU checkpoint. Island shores and mob spawning are next, ahead of envelope work.**
 Kyoki accepted Phase 5 again on 2026-12-01 after playing the packaged Iris/Sodium prerelease.
 Portal ignition is repaired. D28 applies across Phase 5. Full machine timing data remains outstanding.
 The release branch is isolated from the Phase 6 implementation.
@@ -63,6 +63,17 @@ The earlier `build/` archive was deleted. Older paths below are historical refer
   to 125 and upper Nether debris from 4,399 to 43. See `build/gates/phase5/ores/`.
 - Kyoki authorized the next slice. Multi-envelope ownership precedes resuming seamless
   movement. The Phase 5.4 JAR is separate from Phase 6 work.
+
+## Phase 5.5 GPU synchronization
+
+- Double-buffered Vulkan submissions retain the existing bounded request budget. Native workers
+  consume completed output on their own executor and fall back to scalar terrain on device failure.
+- The packaged Sodium/Iris client submitted batches of one and four columns on the AMD GPU.
+  It rendered the existing Amplified fixture at 8/5. The 180 tick samples measured 23.4 ms median
+  and 53.8 ms p95, with catch-up during arrival. Full P5.8 timing remains open.
+- Phase 4's recorded gate is 16 PASS. Phase 5 human acceptance is recorded. The current P5.6
+  recheck matched 1,000 Nether FULL pairs before the Gradle daemon exited during the occupied
+  checksum. The recheck is red and lacks complete XML. See `build/gates/phase5/run-30i82x1j/`.
 
 ## Current repairs and evidence
 

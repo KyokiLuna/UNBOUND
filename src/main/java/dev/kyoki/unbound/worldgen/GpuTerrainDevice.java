@@ -23,9 +23,27 @@ final class GpuTerrainDevice implements AutoCloseable {
     private VkPhysicalDevice physical;
     private VkDevice device;
     private VkQueue queue;
-    private VkCommandBuffer command;
-    private long layout, pipelineLayout, pipeline, descriptors, set, pool, fence, buffer, memory;
-    private ByteBuffer mapped;
+    private long layout, pipelineLayout, pipeline, descriptors, pool;
+    private final Slot[] slots = {new Slot(), new Slot()};
+
+    private static final class Slot {
+        private VkCommandBuffer command;
+        private long descriptor, fence, buffer, memory;
+        private ByteBuffer mapped;
+        private Submission inFlight;
+    }
+
+    /** A result is readable only after this submission's fence signals. */
+    static final class Submission {
+        private final Slot slot;
+        private final int stride;
+        private final int[] points;
+        private Submission(Slot slot, int stride, int[] points) {
+            this.slot = slot;
+            this.stride = stride;
+            this.points = points;
+        }
+    }
     private String name;
 
     static GpuTerrainDevice open() throws IOException {
@@ -51,7 +69,7 @@ final class GpuTerrainDevice implements AutoCloseable {
             instance = new VkInstance(pointer.get(0), instanceInfo);
             int family = selectDevice(stack);
             var queueInfo = VkDeviceQueueCreateInfo.calloc(1, stack);
-            queueInfo.get(0).sType$Default().queueFamilyIndex(family).pQueuePriorities(stack.floats(1f));
+            queueInfo.get(0).sType$Default().queueFamilyIndex(family).pQueuePriorities(stack.floats(0.25f));
             var features = VkPhysicalDeviceFeatures.calloc(stack).shaderInt64(true).shaderFloat64(true);
             var deviceInfo = VkDeviceCreateInfo.calloc(stack).sType$Default().pQueueCreateInfos(queueInfo).pEnabledFeatures(features);
             check(vkCreateDevice(physical, deviceInfo, null, pointer), "create terrain device");
@@ -62,13 +80,10 @@ final class GpuTerrainDevice implements AutoCloseable {
 
             var out = stack.mallocLong(1);
             var sizes = VkDescriptorPoolSize.calloc(1, stack);
-            sizes.get(0).type(VK_DESCRIPTOR_TYPE_STORAGE_BUFFER).descriptorCount(1);
-            var descriptorsInfo = VkDescriptorPoolCreateInfo.calloc(stack).sType$Default().maxSets(1).pPoolSizes(sizes);
+            sizes.get(0).type(VK_DESCRIPTOR_TYPE_STORAGE_BUFFER).descriptorCount(slots.length);
+            var descriptorsInfo = VkDescriptorPoolCreateInfo.calloc(stack).sType$Default().maxSets(slots.length).pPoolSizes(sizes);
             check(vkCreateDescriptorPool(device, descriptorsInfo, null, out), "create terrain descriptor pool");
             descriptors = out.get(0);
-            var setInfo = VkDescriptorSetAllocateInfo.calloc(stack).sType$Default().descriptorPool(descriptors).pSetLayouts(stack.longs(layout));
-            check(vkAllocateDescriptorSets(device, setInfo, out), "allocate terrain descriptor");
-            set = out.get(0);
 
             var poolInfo = VkCommandPoolCreateInfo.calloc(stack).sType$Default().queueFamilyIndex(family)
                     .flags(VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT);
@@ -76,10 +91,16 @@ final class GpuTerrainDevice implements AutoCloseable {
             pool = out.get(0);
             var commandInfo = VkCommandBufferAllocateInfo.calloc(stack).sType$Default().commandPool(pool)
                     .level(VK_COMMAND_BUFFER_LEVEL_PRIMARY).commandBufferCount(1);
-            check(vkAllocateCommandBuffers(device, commandInfo, pointer), "allocate terrain command buffer");
-            command = new VkCommandBuffer(pointer.get(0), device);
-            check(vkCreateFence(device, VkFenceCreateInfo.calloc(stack).sType$Default(), null, out), "create terrain completion fence");
-            fence = out.get(0);
+            var setInfo = VkDescriptorSetAllocateInfo.calloc(stack).sType$Default().descriptorPool(descriptors).pSetLayouts(stack.longs(layout));
+            var fenceInfo = VkFenceCreateInfo.calloc(stack).sType$Default();
+            for (Slot slot : slots) {
+                check(vkAllocateDescriptorSets(device, setInfo, out), "allocate terrain descriptor");
+                slot.descriptor = out.get(0);
+                check(vkAllocateCommandBuffers(device, commandInfo, pointer), "allocate terrain command buffer");
+                slot.command = new VkCommandBuffer(pointer.get(0), device);
+                check(vkCreateFence(device, fenceInfo, null, out), "create terrain completion fence");
+                slot.fence = out.get(0);
+            }
         }
     }
 
@@ -149,12 +170,20 @@ final class GpuTerrainDevice implements AutoCloseable {
         } finally { vkDestroyShaderModule(device, shader, null); }
     }
 
-    VerticalTerrain.Sample[][] sample(List<VerticalTerrain.Grid> grids) {
-        int points = grids.stream().mapToInt(VerticalTerrain.Grid::points).max().orElseThrow();
-        int stride = Math.addExact(HEADER_BYTES, Math.multiplyExact(points, COMPONENTS * Double.BYTES));
+    Submission submit(List<VerticalTerrain.Grid> grids) {
+        Slot free = null;
+        for (Slot slot : slots) if (slot.inFlight == null) {
+            free = slot;
+            break;
+        }
+        if (free == null) throw new IllegalStateException("Both terrain staging buffers are in flight");
+        int[] points = grids.stream().mapToInt(VerticalTerrain.Grid::points).toArray();
+        int largest = java.util.Arrays.stream(points).max().orElseThrow();
+        int stride = Math.addExact(HEADER_BYTES, Math.multiplyExact(largest, COMPONENTS * Double.BYTES));
         int bytes = Math.addExact(Long.BYTES, Math.multiplyExact(stride, grids.size()));
         try (var stack = MemoryStack.stackPush()) {
-            ensureBuffer(bytes, stack);
+            ensureBuffer(free, bytes, stack);
+            ByteBuffer mapped = free.mapped;
             mapped.putLong(0, stride / Long.BYTES);
             for (int i = 0; i < grids.size(); i++) {
                 var grid = grids.get(i);
@@ -164,50 +193,61 @@ final class GpuTerrainDevice implements AutoCloseable {
                 mapped.putLong(base + 16, grid.rows());
                 for (int seed = 0; seed < grid.seedCount(); seed++) mapped.putLong(base + 32 + seed * Long.BYTES, grid.seed(seed));
             }
+            VkCommandBuffer command = free.command;
             check(vkResetCommandBuffer(command, 0), "reset terrain commands");
             check(vkBeginCommandBuffer(command, VkCommandBufferBeginInfo.calloc(stack).sType$Default()
                     .flags(VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT)), "begin terrain commands");
             vkCmdBindPipeline(command, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
-            vkCmdBindDescriptorSets(command, VK_PIPELINE_BIND_POINT_COMPUTE, pipelineLayout, 0, stack.longs(set), null);
-            vkCmdDispatch(command, (points + WORKGROUP_SIZE - 1) / WORKGROUP_SIZE, grids.size(), 1);
+            vkCmdBindDescriptorSets(command, VK_PIPELINE_BIND_POINT_COMPUTE, pipelineLayout, 0, stack.longs(free.descriptor), null);
+            vkCmdDispatch(command, (largest + WORKGROUP_SIZE - 1) / WORKGROUP_SIZE, grids.size(), 1);
             var barrier = VkMemoryBarrier.calloc(1, stack);
             barrier.get(0).sType$Default().srcAccessMask(VK_ACCESS_SHADER_WRITE_BIT).dstAccessMask(VK_ACCESS_HOST_READ_BIT);
             vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_HOST_BIT, 0, barrier, null, null);
             check(vkEndCommandBuffer(command), "finish terrain commands");
-            check(vkResetFences(device, fence), "reset terrain completion fence");
+            check(vkResetFences(device, free.fence), "reset terrain completion fence");
             var submit = VkSubmitInfo.calloc(stack).sType$Default().pCommandBuffers(stack.pointers(command.address()));
-            check(vkQueueSubmit(queue, submit, fence), "submit terrain shader");
-            check(vkWaitForFences(device, fence, true, Long.MAX_VALUE), "wait for terrain shader");
-
-            var output = new VerticalTerrain.Sample[grids.size()][];
-            var computed = mapped.asDoubleBuffer();
-            for (int grid = 0; grid < grids.size(); grid++) {
-                var values = output[grid] = new VerticalTerrain.Sample[grids.get(grid).points()];
-                int first = (Long.BYTES + grid * stride + HEADER_BYTES) / Double.BYTES;
-                for (int i = 0; i < values.length; i++) {
-                    int offset = first + i * COMPONENTS;
-                    values[i] = VerticalTerrain.normalize(computed.get(offset), computed.get(offset + 1), computed.get(offset + 2),
-                            computed.get(offset + 3), computed.get(offset + 4), computed.get(offset + 5), computed.get(offset + 6));
-                }
-            }
-            return output;
+            check(vkQueueSubmit(queue, submit, free.fence), "submit terrain shader");
         }
+        return free.inFlight = new Submission(free, stride, points);
+    }
+
+    VerticalTerrain.Sample[][] collect(Submission submission) {
+        Slot slot = submission.slot;
+        if (slot.inFlight != submission || slot != slots[0] && slot != slots[1])
+            throw new IllegalStateException("Terrain submission does not belong to a live staging buffer");
+        // A stalled device must release the gameplay futures to the scalar fallback.
+        long deadline = java.util.concurrent.TimeUnit.SECONDS.toNanos(5);
+        check(vkWaitForFences(device, slot.fence, true, deadline), "wait for terrain shader");
+
+        var output = new VerticalTerrain.Sample[submission.points.length][];
+        var computed = slot.mapped.asDoubleBuffer();
+        for (int grid = 0; grid < output.length; grid++) {
+            var values = output[grid] = new VerticalTerrain.Sample[submission.points[grid]];
+            int first = (Long.BYTES + grid * submission.stride + HEADER_BYTES) / Double.BYTES;
+            for (int i = 0; i < values.length; i++) {
+                int offset = first + i * COMPONENTS;
+                values[i] = VerticalTerrain.normalize(computed.get(offset), computed.get(offset + 1), computed.get(offset + 2),
+                        computed.get(offset + 3), computed.get(offset + 4), computed.get(offset + 5), computed.get(offset + 6));
+            }
+        }
+        slot.inFlight = null;
+        return output;
     }
 
     private static long packed(int low, int high) {
         return Integer.toUnsignedLong(low) | (long)high << 32;
     }
 
-    private void ensureBuffer(int bytes, MemoryStack stack) {
-        if (mapped != null && mapped.capacity() >= bytes) return;
-        releaseBuffer();
+    private void ensureBuffer(Slot slot, int bytes, MemoryStack stack) {
+        if (slot.mapped != null && slot.mapped.capacity() >= bytes) return;
+        releaseBuffer(slot);
         var out = stack.mallocLong(1);
         var info = VkBufferCreateInfo.calloc(stack).sType$Default().size(bytes).usage(VK_BUFFER_USAGE_STORAGE_BUFFER_BIT)
                 .sharingMode(VK_SHARING_MODE_EXCLUSIVE);
         check(vkCreateBuffer(device, info, null, out), "create terrain buffer");
-        buffer = out.get(0);
+        slot.buffer = out.get(0);
         var needs = VkMemoryRequirements.calloc(stack);
-        vkGetBufferMemoryRequirements(device, buffer, needs);
+        vkGetBufferMemoryRequirements(device, slot.buffer, needs);
         var properties = VkPhysicalDeviceMemoryProperties.calloc(stack);
         vkGetPhysicalDeviceMemoryProperties(physical, properties);
         int required = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
@@ -218,31 +258,33 @@ final class GpuTerrainDevice implements AutoCloseable {
         if (type == properties.memoryTypeCount()) throw new IllegalStateException("GPU has no coherent terrain staging memory");
         var allocation = VkMemoryAllocateInfo.calloc(stack).sType$Default().allocationSize(needs.size()).memoryTypeIndex(type);
         check(vkAllocateMemory(device, allocation, null, out), "allocate terrain buffer");
-        memory = out.get(0);
-        check(vkBindBufferMemory(device, buffer, memory, 0), "bind terrain buffer");
+        slot.memory = out.get(0);
+        check(vkBindBufferMemory(device, slot.buffer, slot.memory, 0), "bind terrain buffer");
         var pointer = stack.mallocPointer(1);
-        check(vkMapMemory(device, memory, 0, bytes, 0, pointer), "map terrain buffer");
-        mapped = MemoryUtil.memByteBuffer(pointer.get(0), bytes).order(ByteOrder.nativeOrder());
+        check(vkMapMemory(device, slot.memory, 0, bytes, 0, pointer), "map terrain buffer");
+        slot.mapped = MemoryUtil.memByteBuffer(pointer.get(0), bytes).order(ByteOrder.nativeOrder());
         var storage = VkDescriptorBufferInfo.calloc(1, stack);
-        storage.get(0).buffer(buffer).offset(0).range(bytes);
+        storage.get(0).buffer(slot.buffer).offset(0).range(bytes);
         var writes = VkWriteDescriptorSet.calloc(1, stack);
-        writes.get(0).sType$Default().dstSet(set).dstBinding(0).descriptorType(VK_DESCRIPTOR_TYPE_STORAGE_BUFFER)
+        writes.get(0).sType$Default().dstSet(slot.descriptor).dstBinding(0).descriptorType(VK_DESCRIPTOR_TYPE_STORAGE_BUFFER)
                 .descriptorCount(1).pBufferInfo(storage);
         vkUpdateDescriptorSets(device, writes, null);
     }
 
-    private void releaseBuffer() {
-        if (mapped != null) vkUnmapMemory(device, memory);
-        if (buffer != VK_NULL_HANDLE) vkDestroyBuffer(device, buffer, null);
-        if (memory != VK_NULL_HANDLE) vkFreeMemory(device, memory, null);
-        mapped = null; buffer = VK_NULL_HANDLE; memory = VK_NULL_HANDLE;
+    private void releaseBuffer(Slot slot) {
+        if (slot.mapped != null) vkUnmapMemory(device, slot.memory);
+        if (slot.buffer != VK_NULL_HANDLE) vkDestroyBuffer(device, slot.buffer, null);
+        if (slot.memory != VK_NULL_HANDLE) vkFreeMemory(device, slot.memory, null);
+        slot.mapped = null; slot.buffer = VK_NULL_HANDLE; slot.memory = VK_NULL_HANDLE;
     }
 
     @Override public void close() {
         if (device != null) {
             vkDeviceWaitIdle(device);
-            releaseBuffer();
-            if (fence != VK_NULL_HANDLE) vkDestroyFence(device, fence, null);
+            for (Slot slot : slots) {
+                releaseBuffer(slot);
+                if (slot.fence != VK_NULL_HANDLE) vkDestroyFence(device, slot.fence, null);
+            }
             if (pool != VK_NULL_HANDLE) vkDestroyCommandPool(device, pool, null);
             if (descriptors != VK_NULL_HANDLE) vkDestroyDescriptorPool(device, descriptors, null);
             if (pipeline != VK_NULL_HANDLE) vkDestroyPipeline(device, pipeline, null);

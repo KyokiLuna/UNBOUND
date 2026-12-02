@@ -8,6 +8,7 @@ import dev.kyoki.unbound.spatial.VerticalTerrain;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.util.List;
 import org.lwjgl.PointerBuffer;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.system.MemoryUtil;
@@ -148,19 +149,27 @@ final class GpuTerrainDevice implements AutoCloseable {
         } finally { vkDestroyShaderModule(device, shader, null); }
     }
 
-    VerticalTerrain.Sample[] sample(VerticalTerrain.Grid grid) {
-        int points = grid.points();
-        int bytes = Math.addExact(HEADER_BYTES, Math.multiplyExact(points, COMPONENTS * Double.BYTES));
+    VerticalTerrain.Sample[][] sample(List<VerticalTerrain.Grid> grids) {
+        int points = grids.stream().mapToInt(VerticalTerrain.Grid::points).max().orElseThrow();
+        int stride = Math.addExact(HEADER_BYTES, Math.multiplyExact(points, COMPONENTS * Double.BYTES));
+        int bytes = Math.addExact(Long.BYTES, Math.multiplyExact(stride, grids.size()));
         try (var stack = MemoryStack.stackPush()) {
             ensureBuffer(bytes, stack);
-            mapped.putInt(0, grid.x()).putInt(4, grid.y()).putInt(8, grid.z()).putInt(12, grid.firstRow()).putInt(16, grid.rows());
-            for (int seed = 0; seed < grid.seedCount(); seed++) mapped.putLong(32 + seed * Long.BYTES, grid.seed(seed));
+            mapped.putLong(0, stride / Long.BYTES);
+            for (int i = 0; i < grids.size(); i++) {
+                var grid = grids.get(i);
+                int base = Long.BYTES + i * stride;
+                mapped.putLong(base, packed(grid.x(), grid.y()));
+                mapped.putLong(base + 8, packed(grid.z(), grid.firstRow()));
+                mapped.putLong(base + 16, grid.rows());
+                for (int seed = 0; seed < grid.seedCount(); seed++) mapped.putLong(base + 32 + seed * Long.BYTES, grid.seed(seed));
+            }
             check(vkResetCommandBuffer(command, 0), "reset terrain commands");
             check(vkBeginCommandBuffer(command, VkCommandBufferBeginInfo.calloc(stack).sType$Default()
                     .flags(VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT)), "begin terrain commands");
             vkCmdBindPipeline(command, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
             vkCmdBindDescriptorSets(command, VK_PIPELINE_BIND_POINT_COMPUTE, pipelineLayout, 0, stack.longs(set), null);
-            vkCmdDispatch(command, (points + WORKGROUP_SIZE - 1) / WORKGROUP_SIZE, 1, 1);
+            vkCmdDispatch(command, (points + WORKGROUP_SIZE - 1) / WORKGROUP_SIZE, grids.size(), 1);
             var barrier = VkMemoryBarrier.calloc(1, stack);
             barrier.get(0).sType$Default().srcAccessMask(VK_ACCESS_SHADER_WRITE_BIT).dstAccessMask(VK_ACCESS_HOST_READ_BIT);
             vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_HOST_BIT, 0, barrier, null, null);
@@ -170,15 +179,23 @@ final class GpuTerrainDevice implements AutoCloseable {
             check(vkQueueSubmit(queue, submit, fence), "submit terrain shader");
             check(vkWaitForFences(device, fence, true, Long.MAX_VALUE), "wait for terrain shader");
 
-            var values = new VerticalTerrain.Sample[points];
+            var output = new VerticalTerrain.Sample[grids.size()][];
             var computed = mapped.asDoubleBuffer();
-            for (int i = 0; i < points; i++) {
-                int offset = HEADER_BYTES / Double.BYTES + i * COMPONENTS;
-                values[i] = VerticalTerrain.normalize(computed.get(offset), computed.get(offset + 1), computed.get(offset + 2),
-                        computed.get(offset + 3), computed.get(offset + 4), computed.get(offset + 5), computed.get(offset + 6));
+            for (int grid = 0; grid < grids.size(); grid++) {
+                var values = output[grid] = new VerticalTerrain.Sample[grids.get(grid).points()];
+                int first = (Long.BYTES + grid * stride + HEADER_BYTES) / Double.BYTES;
+                for (int i = 0; i < values.length; i++) {
+                    int offset = first + i * COMPONENTS;
+                    values[i] = VerticalTerrain.normalize(computed.get(offset), computed.get(offset + 1), computed.get(offset + 2),
+                            computed.get(offset + 3), computed.get(offset + 4), computed.get(offset + 5), computed.get(offset + 6));
+                }
             }
-            return values;
+            return output;
         }
+    }
+
+    private static long packed(int low, int high) {
+        return Integer.toUnsignedLong(low) | (long)high << 32;
     }
 
     private void ensureBuffer(int bytes, MemoryStack stack) {

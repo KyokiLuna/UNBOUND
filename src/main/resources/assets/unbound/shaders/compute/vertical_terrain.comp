@@ -10,10 +10,7 @@ spirv_execution_mode(capabilities = [4466], 4461, 64); // SignedZeroInfNanPreser
 // Logical tile indices stay in Java. Only their seeds and bounded offsets reach this kernel.
 layout(local_size_x = 64) in;
 layout(std430, binding = 0) buffer TerrainGrid {
-    ivec4 origin; // bounded X/Y/Z offsets and first grid row
-    uvec4 extent; // grid row count
-    uint64_t tileSeeds[27];
-    double fields[];
+    uint64_t words[]; // stride, followed by one bounded grid record per workgroup row
 };
 
 const int TILE = 1 << 20;
@@ -79,7 +76,10 @@ precise double noise(uint64_t seed, ivec3 local, int shift) {
 
 void main() {
     uint point = gl_GlobalInvocationID.x;
-    if (point >= extent.x * 9u) return;
+    uint base = 1u + gl_WorkGroupID.y * uint(words[0]);
+    if (point >= uint(words[base + 2u]) * 9u) return;
+    uint64_t xy = words[base], zr = words[base + 1u];
+    ivec4 origin = ivec4(int(xy), int(xy >> 32), int(zr), int(zr >> 32));
     ivec3 grid = ivec3(int(point % 3u), origin.w + int(point / 9u), int((point / 3u) % 3u));
     ivec3 p = origin.xyz + grid * 8;
     Axis xs[2], ys[2], zs[2];
@@ -90,7 +90,7 @@ void main() {
     precise double material = 0.0LF, mineral = 0.0LF, weightSquares = 0.0LF;
     for (int x = 0; x < nx; x++) for (int y = 0; y < ny; y++) for (int z = 0; z < nz; z++) {
         Axis ax = xs[x], ay = ys[y], az = zs[z];
-        uint64_t seed = tileSeeds[(ax.tile + 1) * 9 + (ay.tile + 1) * 3 + az.tile + 1];
+        uint64_t seed = words[base + 4u + uint((ax.tile + 1) * 9 + (ay.tile + 1) * 3 + az.tile + 1)];
         ivec3 local = ivec3(ax.local, ay.local, az.local);
         precise double weight = ax.weight * ay.weight * az.weight;
         coarse += weight * noise(seed, local, 8);
@@ -101,12 +101,12 @@ void main() {
         material += weight * noise(seed ^ 0x781a826fdc41c4efUL, local, 7);
         mineral += weight * noise(seed ^ 0x22ab71d95fa24c77UL, local, 4);
     }
-    uint offset = point * 7u;
-    fields[offset] = coarse;
-    fields[offset + 1u] = detail;
-    fields[offset + 2u] = tunnelA;
-    fields[offset + 3u] = tunnelB;
-    fields[offset + 4u] = material;
-    fields[offset + 5u] = mineral;
-    fields[offset + 6u] = weightSquares;
+    uint offset = base + 31u + point * 7u;
+    words[offset] = doubleBitsToUint64(coarse);
+    words[offset + 1u] = doubleBitsToUint64(detail);
+    words[offset + 2u] = doubleBitsToUint64(tunnelA);
+    words[offset + 3u] = doubleBitsToUint64(tunnelB);
+    words[offset + 4u] = doubleBitsToUint64(material);
+    words[offset + 5u] = doubleBitsToUint64(mineral);
+    words[offset + 6u] = doubleBitsToUint64(weightSquares);
 }

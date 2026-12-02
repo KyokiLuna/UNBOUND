@@ -9,9 +9,16 @@ public final class LogicalProximity {
     public static boolean withinHorizontalSquare(GameplayPosition first, GameplayPosition second, int radius) {
         if (radius < 0) throw new IllegalArgumentException("Invalid protection radius");
         if (!first.space().equals(second.space())) return false;
-        var limit = ExactInteger.of(radius);
-        return first.x().absoluteBlock().subtract(second.x().absoluteBlock()).abs().compareTo(limit) <= 0
-                && first.z().absoluteBlock().subtract(second.z().absoluteBlock()).abs().compareTo(limit) <= 0;
+        return withinColumns(first.x(), second.x(), radius) && withinColumns(first.z(), second.z(), radius);
+    }
+
+    private static boolean withinColumns(LogicalAxis first, LogicalAxis second, int radius) {
+        int size = LogicalAxis.SECTOR_BLOCKS;
+        int nearby = radius / size + 1;
+        if (!first.sector().hasBoundedDifference(second.sector(), -nearby, nearby)) return false;
+        int sectors = first.sector().boundedDifference(second.sector(), -nearby, nearby);
+        long blocks = (long)sectors * size + first.block() - second.block();
+        return Math.abs(blocks) <= radius;
     }
 
     /** Native BlockPos distance starts at the center of all three voxel axes. */

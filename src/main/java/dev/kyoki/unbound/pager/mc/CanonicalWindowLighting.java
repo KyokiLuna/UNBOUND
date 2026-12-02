@@ -37,9 +37,14 @@ public final class CanonicalWindowLighting {
         var block = CanonicalLighting.solveProvider(center, geometry, false);
         LightingProvider sky = null;
         Map<Long, ProtoChunk> skySources = Map.of();
-        boolean upperVoid = extension.profile() == VerticalTerrain.Profile.OVERWORLD
-                && !extension.terrain(geometry.get(center.toLong()).getTopY() - 1);
-        if (hasSky && upperVoid) skySources = geometry;
+        boolean upperVoid = extension.profile() == VerticalTerrain.Profile.NATIVE
+                || extension.profile() == VerticalTerrain.Profile.OVERWORLD
+                    && !extension.terrain(geometry.get(center.toLong()).getTopY() - 1);
+        var centerGeometry = geometry.get(center.toLong());
+        CanonicalSkyDomain.Domain islands = hasSky && extension.profile() == VerticalTerrain.Profile.AMPLIFIED
+                && extension.nativeTop() < centerGeometry.getTopY()
+                ? CanonicalSkyDomain.Domain.skyIslands(extension.nativeBottom(), extension.nativeTop()) : null;
+        if (islands != null || hasSky && upperVoid) skySources = geometry;
         else if (hasSky && sourceBand.isPresent()) {
             var band = sourceBand.orElseThrow();
             var sources = new LinkedHashMap<Long, ProtoChunk>();
@@ -73,9 +78,9 @@ public final class CanonicalWindowLighting {
                 }
                 floors.put(entry.getKey(), local);
             }
-            sky = CanonicalSkySources.solve(skySources, floors);
+            sky = CanonicalSkySources.solve(skySources, floors, islands);
         }
-        return new Field(block, sky, skySources, sourceBand.orElse(null), extension, hasSky);
+        return new Field(block, sky, skySources, sourceBand.orElse(null), extension, hasSky, islands);
     }
 
     public static final class Field {
@@ -84,8 +89,10 @@ public final class CanonicalWindowLighting {
         private final Stratum.PhysicalBand band;
         private final VerticalTerrain.Window extension;
         private final boolean hasSky;
+        private final CanonicalSkyDomain.Domain islands;
         private Field(LightingProvider block, LightingProvider sky, Map<Long, ProtoChunk> skySources, Stratum.PhysicalBand band,
-                VerticalTerrain.Window extension, boolean hasSky) {
+                VerticalTerrain.Window extension, boolean hasSky, CanonicalSkyDomain.Domain islands) {
+            this.islands = islands;
             this.block = block; this.sky = sky; this.skySources = skySources; this.band = band; this.extension = extension; this.hasSky = hasSky;
         }
         public int light(LightType type, BlockPos at) {
@@ -95,6 +102,7 @@ public final class CanonicalWindowLighting {
         }
         private int skyMode(int y) {
             if (!hasSky) return 0;
+            if (islands != null) return islands.light(y) ? -1 : 0;
             // Match D26 projection: native source plus its light halo wins over initialized extension zeros.
             if (sky != null && (band == null || y >= band.minY() - 16 && y < band.maxYExclusive() + 16)) return -1;
             if (extension.terrain(y)) return 0;
@@ -122,7 +130,10 @@ public final class CanonicalWindowLighting {
             return bytes;
         }
         /** Only excluded blockers become immutable floors; native in-window edits can remove their own roofs. */
+        public boolean layered() { return islands != null; }
+
         public int[] externalFloors(ChunkPos pos, int nativeTopY) {
+            if (islands != null) return SkyIslandLight.excluded(skySources.get(pos.toLong()), islands, nativeTopY);
             int[] floors = new int[256]; java.util.Arrays.fill(floors, Integer.MIN_VALUE);
             var source = skySources.get(pos.toLong());
             if (source == null) return floors;

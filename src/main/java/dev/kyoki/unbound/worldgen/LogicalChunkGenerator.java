@@ -55,7 +55,7 @@ import net.minecraft.world.gen.noise.NoiseRouter;
 /** Vanilla generation stages, with exact logical identity captured before each stage starts. */
 public final class LogicalChunkGenerator extends ChunkGenerator {
     /** Content/pager revision, including exact vertical extension terrain and breakable bedrock replacements. */
-    public static final int WORLDGEN_VERSION = 4;
+    public static final int WORLDGEN_VERSION = 5;
     /** Preserve Phase 4's accepted terrain and position-derived random streams across content-only fixes. */
     public static final int ATLAS_SEED_VERSION = 2;
     public static final Codec<LogicalChunkGenerator> CODEC = RecordCodecBuilder.create(instance -> instance.group(
@@ -116,8 +116,11 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
         this.nativeStratum = new Stratum.Band(java.math.BigInteger.valueOf(generationBand.getBottomY()), java.math.BigInteger.valueOf(generationBand.getTopY()));
         this.verticalProfile = settings.matchesKey(ChunkGeneratorSettings.END) ? VerticalTerrain.Profile.END
                 : settings.matchesKey(ChunkGeneratorSettings.NETHER) ? VerticalTerrain.Profile.NETHER
-                : settings.matchesKey(ChunkGeneratorSettings.AMPLIFIED) ? VerticalTerrain.Profile.AMPLIFIED : VerticalTerrain.Profile.OVERWORLD;
-        this.stratum = verticalProfile.stratum();
+                : settings.matchesKey(ChunkGeneratorSettings.AMPLIFIED) ? VerticalTerrain.Profile.AMPLIFIED
+                : settings.matchesKey(ChunkGeneratorSettings.OVERWORLD) || settings.matchesKey(ChunkGeneratorSettings.LARGE_BIOMES)
+                        || preset.equals("flat") || preset.equals("debug_all_block_states")
+                        ? VerticalTerrain.Profile.OVERWORLD : VerticalTerrain.Profile.NATIVE;
+        this.stratum = verticalProfile == VerticalTerrain.Profile.NATIVE ? nativeStratum : verticalProfile.stratum();
         this.vanilla = new NoiseChunkGenerator(getBiomeSource(), settings);
     }
 

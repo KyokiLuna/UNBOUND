@@ -103,10 +103,22 @@ class DimensionGenerationProfileTest {
         assertEquals(new EndGenerationAddress.Column(31, -21), EndGenerationAddress.nearOrigin(shifted, 31 - 131072, -21 + 131072, 2048).orElseThrow());
     }
 
+    @Test void customNoiseSettingsKeepTheirAuthoredNativeBandAndBiomeSource() {
+        var vanilla = generator("overworld");
+        var custom = new LogicalChunkGenerator(vanilla.getBiomeSource(), net.minecraft.registry.entry.RegistryEntry.of(vanilla.settings().value()),
+                new Identifier("fixture", "custom_dimension"));
+        assertEquals(dev.kyoki.unbound.spatial.VerticalTerrain.Profile.NATIVE, custom.verticalProfile());
+        assertSame(custom.nativeStratum(), custom.stratum());
+        assertSame(vanilla.getBiomeSource(), custom.getBiomeSource());
+        assertFalse(custom.verticalProfile().extendsAt(BigInteger.TEN.pow(30).negate()));
+        assertFalse(custom.verticalProfile().extendsAt(BigInteger.TEN.pow(30)));
+    }
+
     static LogicalChunkGenerator generator(String dimension) {
         var lookup = WorldgenSampling.registries();
         var key = switch (dimension) {
             case "nether" -> ChunkGeneratorSettings.NETHER;
+            case "amplified" -> ChunkGeneratorSettings.AMPLIFIED;
             case "end" -> ChunkGeneratorSettings.END;
             default -> ChunkGeneratorSettings.OVERWORLD;
         };
@@ -114,7 +126,7 @@ class DimensionGenerationProfileTest {
                 : MultiNoiseBiomeSource.create(lookup.getWrapperOrThrow(RegistryKeys.MULTI_NOISE_BIOME_SOURCE_PARAMETER_LIST)
                         .getOrThrow(dimension.equals("nether") ? MultiNoiseBiomeSourceParameterLists.NETHER : MultiNoiseBiomeSourceParameterLists.OVERWORLD));
         var generator = new LogicalChunkGenerator(biomes, lookup.getWrapperOrThrow(RegistryKeys.CHUNK_GENERATOR_SETTINGS).getOrThrow(key),
-                new Identifier("unbound", dimension.equals("overworld") ? dimension : "the_" + dimension));
+                new Identifier("unbound", dimension.equals("overworld") || dimension.equals("amplified") ? "overworld" : "the_" + dimension));
         generator.initializeSampling(lookup.getWrapperOrThrow(RegistryKeys.NOISE_PARAMETERS), 0x71ca1L);
         return generator;
     }

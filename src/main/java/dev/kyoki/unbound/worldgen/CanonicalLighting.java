@@ -39,6 +39,13 @@ public final class CanonicalLighting {
         return profile.terrain(window.getBottomY()) || profile.terrain(window.getTopY() - 1);
     }
 
+    public static boolean layeredSky(GenerationContext context, HeightLimitView view) {
+        var profile = context.generator().verticalProfile();
+        if (profile != dev.kyoki.unbound.spatial.VerticalTerrain.Profile.AMPLIFIED) return false;
+        var window = dev.kyoki.unbound.spatial.VerticalTerrain.window(profile, context.frame().verticalOrigin(), view.getBottomY(), view.getTopY());
+        return window.terrain(view.getTopY() - 1) && !window.below(view.getTopY() - 1);
+    }
+
     /** A complete known source band can use native LIGHT over its actual physical geometry. */
     public static boolean nativeCompleteBand(GenerationContext context, Chunk chunk) {
         if (context == null || chunk.getClass() != ProtoChunk.class || chunk.isLightOn()
@@ -87,9 +94,19 @@ public final class CanonicalLighting {
             if (world == null || !(world.getChunkManager().getChunkGenerator() instanceof LogicalChunkGenerator generator)) return;
             if (context == null || context.generator() != generator) context = generator.context();
         }
-        if (!nativeCompleteBand(lighting, context, chunk)) return;
+        if (context == null) return;
         if (!(lighting.get(LightType.SKY) instanceof net.minecraft.world.chunk.light.ChunkLightProvider<?, ?> sky)) return;
         var domain = dev.kyoki.unbound.pager.mc.CanonicalSkyDomain.of(sky);
+        if (domain != null && domain.layered()) {
+            int first = Math.max(chunk.getBottomSectionCoord(), domain.islandStart() / 16);
+            int end = chunk.getTopSectionCoord();
+            GenerationLightRestore.enqueuePreUpdate(lighting, chunk.getPos(), first * 16, () -> {
+                for (int section = first; section < end; section++)
+                    sky.setSectionStatus(ChunkSectionPos.from(chunk.getPos(), section), false);
+            });
+            return;
+        }
+        if (!nativeCompleteBand(lighting, context, chunk)) return;
         if (domain == null || domain.geometryTop() == Integer.MAX_VALUE) return;
         var terrain = dev.kyoki.unbound.spatial.VerticalTerrain.window(context.generator().verticalProfile(), context.frame().verticalOrigin(),
                 chunk.getBottomY(), chunk.getTopY());

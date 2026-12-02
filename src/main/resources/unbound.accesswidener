@@ -2,7 +2,10 @@ accessWidener v2 named
 accessible method net/minecraft/world/chunk/light/ChunkSkyLight set (II)V
 # D26 routing bounds the existing native SKY engine without changing BLOCK or its queues.
 accessible method net/minecraft/world/chunk/light/LightStorage hasSection (J)Z
+accessible method net/minecraft/world/chunk/light/LightStorage setColumnEnabled (JZ)V
 accessible method net/minecraft/world/chunk/light/LightStorage method_51547 (J)Lnet/minecraft/world/chunk/ChunkNibbleArray;
+accessible method net/minecraft/world/chunk/light/SkyLightStorage getMinSectionY ()I
+accessible method net/minecraft/world/chunk/light/SkyLightStorage getTopSectionForColumn (J)I
 accessible method net/minecraft/world/chunk/light/SkyLightStorage isAboveMinHeight (I)Z
 accessible method net/minecraft/world/chunk/light/SkyLightStorage isAtOrAboveTopmostSection (J)Z
 

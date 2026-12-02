@@ -70,16 +70,16 @@ class CanonicalWindowLightingTest {
         assertPackedSections(oracle, actual, -3, 5);
     }
 
-    @Test void extensionSkyRemainsDarkAndAnExcludedEditedEmitterStillReachesTheVisibleBody() {
+    @Test void excludedEditedEmitterStillReachesTheVisibleDarkLowerExtension() {
         var biomes = biomes(); var work = chunks(biomes, -32, 128);
         work.get(0L).setBlockState(new BlockPos(8, 32, 8), Blocks.GLOWSTONE.getDefaultState(), false);
         var oracle = nativeSolve(work, false);
         var actual = CanonicalWindowLighting.solve(new ChunkPos(0, 0), work, biomes, Optional.empty(),
-                new VerticalTerrain.Window(VerticalTerrain.Profile.AMPLIFIED, -128, -64), true);
+                new VerticalTerrain.Window(VerticalTerrain.Profile.AMPLIFIED, 320, 704), true);
         var at = new BlockPos(8, 31, 8);
         assertEquals(14, oracle.get(LightType.BLOCK).getLightLevel(at));
         assertEquals(14, actual.light(LightType.BLOCK, at), "saved emitter outside the visible0..32 body influences its boundary");
-        assertEquals(0, actual.light(LightType.SKY, at), "infinite upper extension cannot authorize an open-sky boundary");
+        assertEquals(0, actual.light(LightType.SKY, at), "lower extension has no skylight");
         assertPackedSections(oracle, actual, -2, 6);
     }
 
@@ -124,7 +124,7 @@ class CanonicalWindowLightingTest {
     }
 
     @Test void untouchedAmplifiedExtensionSaveCannotDarkenTheExistingNativeBubble() {
-        var biomes = biomes(); var work = chunks(biomes, -96, 448);
+        var biomes = biomes(); var work = chunks(biomes, -96, 672);
         for (var chunk : work.values()) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
             int bx = chunk.getPos().getStartX() + x, bz = chunk.getPos().getStartZ() + z;
             chunk.setBlockState(new BlockPos(bx, -64, bz), Blocks.STONE.getDefaultState(), false);
@@ -140,7 +140,10 @@ class CanonicalWindowLightingTest {
         for (int y = 0; y < 320; y += 7) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
             at.set(x, y, z); assertEquals(nativeSource.get(LightType.SKY).getLightLevel(at), field.light(LightType.SKY, at));
         }
-        assertEquals(0, field.light(LightType.SKY, new BlockPos(8, 340, 8)), "the existing exterior policy remains initialized dark");
+        assertEquals(15, field.light(LightType.SKY, new BlockPos(8, 340, 8)), "open atmosphere above the roof");
+        assertEquals(0, field.light(LightType.SKY, new BlockPos(8, 330, 8)), "saved roof shades its own group");
+        for (int floor : field.externalFloors(new ChunkPos(0, 0), 320)) assertEquals(Integer.MIN_VALUE, floor);
+        for (int floor : field.externalFloors(new ChunkPos(0, 0), 336)) assertEquals(Integer.MIN_VALUE, floor);
     }
 
     @Test void amplifiedLiveOpacityEditsUseNativeSkyInsideTheBubbleAndKeepBothExtensionSeamsDark() {
@@ -252,6 +255,35 @@ class CanonicalWindowLightingTest {
         GenerationLightRestore.reconcileProjectedBlockLight(lighting, target); publish(lighting);
         assertEquals(14, lighting.get(LightType.BLOCK).getLightLevel(edge), "the extension-only caller must run the existing generic native repair");
         assertEquals(15, lighting.get(LightType.BLOCK).getLightLevel(edge.west()));
+    }
+
+    @Test void logicalIslandGroupsHaveDaylightAndRespectNativeRoofEdits() {
+        var work = chunks(biomes(), 64, 512);
+        for (var chunk : work.values()) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
+            chunk.setBlockState(new BlockPos(chunk.getPos().getStartX() + x, 463, chunk.getPos().getStartZ() + z),
+                    Blocks.STONE.getDefaultState(), false);
+        }
+        var actual = domainSolve(work, CanonicalSkyDomain.Domain.skyIslands(64, 64));
+        var roof = new BlockPos(8, 463, 8);
+        assertEquals(15, actual.get(LightType.SKY).getLightLevel(roof.up()));
+        assertEquals(0, actual.get(LightType.SKY).getLightLevel(roof.down()));
+        assertEquals(15, actual.get(LightType.SKY).getLightLevel(new BlockPos(8, 245, 8)));
+        nativeEdit(work, actual, roof, Blocks.AIR.getDefaultState());
+        assertEquals(15, actual.get(LightType.SKY).getLightLevel(roof.down()));
+        nativeEdit(work, actual, roof, Blocks.STONE.getDefaultState());
+        assertEquals(0, actual.get(LightType.SKY).getLightLevel(roof.down()));
+    }
+
+    @Test void aRoofBeyondTheWindowShadesItsOwnLogicalGroup() {
+        var work = chunks(biomes(), 64, 384);
+        for (var chunk : work.values()) {
+            int[] roof = new int[256];
+            java.util.Arrays.fill(roof, 464);
+            ((dev.kyoki.unbound.pager.mc.SkyIslandLight.Tracked)chunk.getChunkSkyLight()).unbound$excludedIslandRoof(roof);
+        }
+        var actual = domainSolve(work, CanonicalSkyDomain.Domain.skyIslands(64, 64));
+        assertEquals(0, actual.get(LightType.SKY).getLightLevel(new BlockPos(8, 430, 8)));
+        assertEquals(15, actual.get(LightType.SKY).getLightLevel(new BlockPos(8, 285, 8)));
     }
 
     private static LightingProvider domainSolve(Map<Long, ProtoChunk> chunks, CanonicalSkyDomain.Domain domain) {

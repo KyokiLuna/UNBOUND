@@ -77,6 +77,7 @@ public final class CanonicalSkyLight {
         public LogicalSectionKey owner() { return owner; }
         public int bottomSection() { return bottom; }
         public int topSection() { return top; }
+        public boolean layered() { return cached.getInt("format") == 2; }
         public int[] floors() { return floors.clone(); }
         public byte[] guard() { return guard.clone(); }
         public NbtCompound nbt() { return cached.copy(); }
@@ -89,14 +90,24 @@ public final class CanonicalSkyLight {
     /** Called from private asynchronous preparation, never from the native serializer. */
     public static Proof create(ServerWorld world, FrameState frame, ChunkPos position, int bottom, int top,
             int[] floors, ChunkNibbleArray guard, NbtCompound witnesses) throws IOException {
-        return create(values(world), frame, position, bottom, top, floors, guard.asByteArray().clone(), witnesses);
+        return create(world, frame, position, bottom, top, floors, guard, witnesses, false);
+    }
+
+    static Proof create(ServerWorld world, FrameState frame, ChunkPos position, int bottom, int top,
+            int[] floors, ChunkNibbleArray guard, NbtCompound witnesses, boolean layered) throws IOException {
+        return create(values(world), frame, position, bottom, top, floors, guard.asByteArray(), witnesses, layered);
     }
 
     public static Proof create(PagedValueStore values, FrameState frame, ChunkPos position, int bottom, int top,
             int[] floors, byte[] guard, NbtCompound witnesses) throws IOException {
-        validate(bottom, top, floors, guard);
+        return create(values, frame, position, bottom, top, floors, guard, witnesses, false);
+    }
+
+    private static Proof create(PagedValueStore values, FrameState frame, ChunkPos position, int bottom, int top,
+            int[] floors, byte[] guard, NbtCompound witnesses, boolean layered) throws IOException {
+        validate(bottom, top, floors, guard, layered);
         LogicalSectionKey owner = owner(frame, position, bottom);
-        var data = new NbtCompound(); data.putInt("format", 1);
+        var data = new NbtCompound(); data.putInt("format", layered ? 2 : 1);
         data.putByteArray("owner", GameplayAddressPersistence.encode(values,
                 GameplayPosition.blocks(owner.space(), owner.x(), owner.y(), owner.z())));
         data.putInt("bottom", bottom); data.putInt("top", top); data.putIntArray("floors", floors.clone());
@@ -105,14 +116,15 @@ public final class CanonicalSkyLight {
     }
 
     public static Proof decode(PagedValueStore values, NbtCompound data) throws IOException {
-        if (data.getInt("format") != 1 || !data.contains("owner", NbtElement.BYTE_ARRAY_TYPE)
+        int format = data.getInt("format");
+        if ((format != 1 && format != 2) || !data.contains("owner", NbtElement.BYTE_ARRAY_TYPE)
                 || !data.contains("bottom", NbtElement.INT_TYPE) || !data.contains("top", NbtElement.INT_TYPE)
                 || !data.contains("floors", NbtElement.INT_ARRAY_TYPE) || !data.contains("guard", NbtElement.BYTE_ARRAY_TYPE)
                 || !data.contains("witnesses", NbtElement.COMPOUND_TYPE)) throw new IOException("Missing prepared SKY authority fields");
         int bottom = data.getInt("bottom"), top = data.getInt("top");
         int[] floors = data.getIntArray("floors"); byte[] guard = data.getByteArray("guard");
         try {
-            validate(bottom, top, floors, guard);
+            validate(bottom, top, floors, guard, format == 2);
             var position = GameplayAddressPersistence.decode(values, data.getByteArray("owner"));
             if (position.x().fraction().signum() != 0 || position.y().fraction().signum() != 0 || position.z().fraction().signum() != 0)
                 throw new IOException("Prepared SKY owner contains fractional section coordinates");
@@ -121,13 +133,14 @@ public final class CanonicalSkyLight {
         } catch (IllegalArgumentException | ArithmeticException invalid) { throw new IOException("Invalid prepared SKY authority", invalid); }
     }
 
-    private static void validate(int bottom, int top, int[] floors, byte[] guard) {
+    private static void validate(int bottom, int top, int[] floors, byte[] guard, boolean layered) {
         if (bottom >= top || floors.length != 256 || guard.length != ChunkNibbleArray.BYTES_LENGTH)
             throw new IllegalArgumentException("Prepared SKY authority has a different native window");
         int nativeTop = Math.multiplyExact(top, 16), lowest = Math.multiplyExact(bottom, 16);
         if (lowest < -2048 || Math.addExact(nativeTop, 31) > 2047)
             throw new IllegalArgumentException("Prepared SKY guard exceeds native packed positions");
-        for (int floor : floors) if (floor != Integer.MIN_VALUE && (floor <= nativeTop || floor > nativeTop + 33))
+        int upper = layered ? SkyIslandLight.groupTop(nativeTop - 1) : nativeTop + 33;
+        for (int floor : floors) if (floor != Integer.MIN_VALUE && (floor <= nativeTop || floor > upper))
             throw new IllegalArgumentException("An immutable SKY floor must belong to an excluded upper owner");
     }
 
@@ -183,8 +196,10 @@ public final class CanonicalSkyLight {
         CanonicalLightInputs.Source live = (x, z) -> liveInput(world, x, z);
         var liveInputs = CanonicalLightInputs.capture(chunk.getPos(), live);
         boolean nativeBand = CanonicalLighting.nativeCompleteBand(lighting, context, chunk);
+        boolean layered = CanonicalLighting.layeredSky(context, chunk);
+        if (layered && !SkyIslandLight.openUpperGuard(chunk)) return original.apply(null);
         return io.unbound$captureSkyWitnesses(captured, chunk.getPos()).thenComposeAsync(witnesses -> {
-            boolean projected = !CanonicalLighting.extensionOnly(context, chunk)
+            boolean projected = !layered && !CanonicalLighting.extensionOnly(context, chunk)
                     && CanonicalLighting.needsSourceLight(lighting, context, chunk);
             CanonicalLighting.Snapshot source = projected ? context.generator().canonicalLighting(chunk.getPos().x, chunk.getPos().z) : null;
             return original.apply(source).thenComposeAsync(ready -> {
@@ -193,7 +208,8 @@ public final class CanonicalSkyLight {
                     int[] floors = new int[256]; Arrays.fill(floors, Integer.MIN_VALUE);
                     var guard = new ChunkNibbleArray(new byte[ChunkNibbleArray.BYTES_LENGTH]);
                     if (world.getDimension().hasSkyLight()) {
-                        if (source != null) { floors = source.externalFloors(context, ready); guard = source.upperGuard(context, ready); }
+                        if (layered) guard.clear(15);
+                        else if (source != null) { floors = source.externalFloors(context, ready); guard = source.upperGuard(context, ready); }
                         else {
                             var vertical = dev.kyoki.unbound.spatial.VerticalTerrain.window(context.generator().verticalProfile(), captured.verticalOrigin(),
                                     ready.getBottomY(), ready.getTopY() + 32);
@@ -204,7 +220,7 @@ public final class CanonicalSkyLight {
                             if (!closed) guard.clear(15);
                         }
                     }
-                    Proof initial = create(world, captured, ready.getPos(), ready.getBottomSectionCoord(), ready.getTopSectionCoord(), floors, guard, witnesses);
+                    Proof initial = create(world, captured, ready.getPos(), ready.getBottomSectionCoord(), ready.getTopSectionCoord(), floors, guard, witnesses, layered);
                     NbtCompound data = initial.nbt(); data.put(FRESH_BASELINE, captureFreshBaseline(ready, captured));
                     Proof proof = new Proof(initial.owner, initial.bottom, initial.top, initial.floors, initial.guard, data);
                     return guardFuture(lighting, ready, proof).thenCompose(unused -> io.unbound$validateSkyWitnesses(captured, ready.getPos(), witnesses))
@@ -311,7 +327,8 @@ public final class CanonicalSkyLight {
 
     private static void install(LightingProvider lighting, Chunk chunk, Proof proof) {
         var sky = (ChunkLightProvider<?, ?>)lighting.get(LightType.SKY);
-        NativeSkyCutoff.replace(unwrap(chunk), proof.floors());
+        if (proof.layered()) SkyIslandLight.installExcluded(unwrap(chunk), proof.floors());
+        else NativeSkyCutoff.replace(unwrap(chunk), proof.floors());
         int guardY = proof.topSection() + 1;
         if (lighting instanceof GuardTracked tracked) {
             Integer previous = tracked.unbound$skyGuards().sections.put(chunk.getPos().toLong(), guardY);

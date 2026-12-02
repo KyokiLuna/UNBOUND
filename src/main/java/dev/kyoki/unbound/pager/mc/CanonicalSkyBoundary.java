@@ -75,8 +75,10 @@ public final class CanonicalSkyBoundary {
 
     /** Called by the existing asynchronous FEATURES barrier, never by the native save serializer. */
     public static void prepare(ServerWorld world, GenerationContext context, Chunk target) {
-        if (!UnboundStorage.canonicalSections(RebaseEngine.dimensionDir(world.getServer(), world.getRegistryKey()))) return;
-        var upper = context.generator().unpublishedGeometry(context.frame(), target.getPos(), HeightLimitView.create(target.getTopY(), 16));
+        boolean canonical = UnboundStorage.canonicalSections(RebaseEngine.dimensionDir(world.getServer(), world.getRegistryKey()));
+        if (!canonical && !dev.kyoki.unbound.worldgen.CanonicalLighting.layeredSky(context, target)) return;
+        var upper = SkyIslandLight.upperGeometry(context, target);
+        if (!canonical) return;
         var lower = context.generator().unpublishedGeometry(context.frame(), target.getPos(), HeightLimitView.create(target.getBottomY() - 16, 16));
         attach(target, fromPalettes(context.frame(), target.getPos(), target.getBottomSectionCoord() - 1,
                 lower.getSection(0).getBlockStateContainer(), target.getTopSectionCoord(), upper.getSection(0).getBlockStateContainer()));

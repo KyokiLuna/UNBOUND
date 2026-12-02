@@ -158,7 +158,8 @@ public class VerticalTerrainGameTest implements FabricGameTest {
         ServerWorld b = GenerationGameTest.world(c, GenerationGameTest.key("testvertical" + profile + "b"));
         CompletableFuture<RebaseEngine.Result>[] move = new CompletableFuture[2];
         NbtCompound[] snapshots = new NbtCompound[2];
-        int ax = 13, az = 17, bx = ax - FrameConstants.SECTOR_CHUNKS, bz = az + FrameConstants.SECTOR_CHUNKS;
+        boolean islands = profile.equals("amplified");
+        int ax = islands ? 8 : 13, az = islands ? 8 : 17, bx = ax - FrameConstants.SECTOR_CHUNKS, bz = az + FrameConstants.SECTOR_CHUNKS;
         run(c, List.of(
                 once(() -> {
                     calm(a.getServer());
@@ -172,7 +173,7 @@ public class VerticalTerrainGameTest implements FabricGameTest {
                     snapshots[1] = GenerationGameTest.generated(b, bx, bz);
                     GenerationGameTest.compare(c, snapshots[0], snapshots[1], profile + " extension FULL frame pair");
                     var chunk = a.getChunk(ax, az);
-                    int rock = 0, air = 0, ores = 0;
+                    int rock = 0, air = 0, ores = 0, grass = 0, trees = 0;
                     var pos = new BlockPos.Mutable();
                     for (int y = chunk.getBottomY(); y < chunk.getTopY(); y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
                         var block = chunk.getBlockState(pos.set(ax * 16 + x, y, az * 16 + z));
@@ -180,14 +181,17 @@ public class VerticalTerrainGameTest implements FabricGameTest {
                         if (block.isAir()) air++; else rock++;
                         String id = net.minecraft.registry.Registries.BLOCK.getId(block.getBlock()).getPath();
                         if (id.endsWith("_ore")) ores++;
+                        if (block.isOf(Blocks.GRASS_BLOCK)) grass++;
+                        if (block.isOf(Blocks.OAK_LOG) || block.isOf(Blocks.BIRCH_LOG) || block.isOf(Blocks.SPRUCE_LOG)) trees++;
                     }
                     c.assertTrue(air > 0, "FULL chunk has usable open space");
                     c.assertTrue(terrain ? rock > 0 && ores > 0 : rock == 0, profile + " actual terrain/ore policy");
                     c.assertTrue(chunk.isLightOn(), "native FULL lighting completed");
-                    for (int y : new int[]{chunk.getBottomY() + 1, (chunk.getBottomY() + chunk.getTopY()) / 2, chunk.getTopY() - 2})
+                    if (islands) c.assertTrue(grass > 0 && trees > 0, "upper FULL chunk has native grass and trees");
+                    for (int y : islands ? new int[]{318, 62, -194} : new int[]{chunk.getBottomY() + 1, (chunk.getBottomY() + chunk.getTopY()) / 2, chunk.getTopY() - 2})
                         for (int z : new int[]{1, 8, 14}) for (int x : new int[]{1, 8, 14}) {
                             pos.set(ax * 16 + x, y, az * 16 + z);
-                            c.assertTrue(a.getLightLevel(net.minecraft.world.LightType.SKY, pos) == 0, "distant infinite columns have no false physical-window skylight");
+                            c.assertTrue(a.getLightLevel(net.minecraft.world.LightType.SKY, pos) == (islands ? 15 : 0), "logical atmosphere or dark extension rule at " + pos);
                             c.assertTrue(a.getLightLevel(net.minecraft.world.LightType.BLOCK, pos) == 0, "unlit extension/void has zero block light");
                         }
                     System.out.println("UNBOUND_VERTICAL_FULL:" + profile + " rock=" + rock + " air=" + air + " ores=" + ores);

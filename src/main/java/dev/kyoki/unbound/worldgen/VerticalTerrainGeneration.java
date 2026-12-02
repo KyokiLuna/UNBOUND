@@ -1,10 +1,14 @@
 package dev.kyoki.unbound.worldgen;
 
+import dev.kyoki.unbound.spatial.SimulationOrigin;
+import dev.kyoki.unbound.spatial.SkyIslands;
+import dev.kyoki.unbound.spatial.SpaceId;
 import dev.kyoki.unbound.spatial.VerticalTerrain;
 import it.unimi.dsi.fastutil.objects.Reference2IntOpenHashMap;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.ToDoubleFunction;
@@ -34,6 +38,8 @@ import net.minecraft.world.gen.chunk.VerticalBlockSample;
 /** Adds bounded three-dimensional extension terrain after immutable native FEATURES are projected. */
 public final class VerticalTerrainGeneration {
     private static final int STEP = VerticalTerrain.GRID_STEP;
+    private static final double[] NETHER_ORE_THRESHOLDS = {-0.58, 0.54, 0.86};
+    private static final double[] OVERWORLD_ORE_THRESHOLDS = {-0.83, -0.75, -0.68, -0.60, 0.62, 0.70, 0.77, 0.85};
     private VerticalTerrainGeneration() { }
 
     static CompletableFuture<VerticalTerrain.Sample[]> prepare(GenerationContext context, Chunk chunk, MinecraftServer server) {
@@ -60,6 +66,7 @@ public final class VerticalTerrainGeneration {
         Field field = window.terrain(bottom) || window.terrain(chunk.getTopY() - 1)
                 ? new Field(generator.verticalTerrain().map(context.frame().origin(), context.frame().verticalOrigin(), x0, bottom, z0),
                         chunk.getHeight(), prepared) : null;
+        UpperColumns upper = upper(context, window, x0, bottom, z0, chunk.getTopY());
         var band = generator.nativeStratum().physicalBand(context.frame().verticalOrigin(), bottom, chunk.getTopY());
         int nativeBottom = band.map(b -> b.minY()).orElse(bottom), nativeTop = band.map(b -> b.maxYExclusive()).orElse(bottom);
         BlockState replacement = bedrockReplacement(profile);
@@ -68,14 +75,15 @@ public final class VerticalTerrainGeneration {
             var target = chunk.getSection(section);
             int baseY = bottom + section * 16;
             boolean extensionSection = window.terrain(baseY) || window.terrain(baseY + 15);
+            boolean upperSection = upper != null && window.terrain(baseY) && !window.below(baseY);
             boolean bedrock = target.hasAny(state -> state.isOf(Blocks.BEDROCK));
             boolean visit = extensionSection || bedrock;
             if (extensionSection && !bedrock && !target.hasAny(state -> state != Blocks.AIR.getDefaultState())
-                    && field.airOnly(profile, window, baseY, baseY - bottom)) visit = false;
+                    && (upperSection ? upper.airOnly(baseY - bottom) : field.airOnly(profile, window, baseY, baseY - bottom))) visit = false;
             if (visit && !bedrock && ownsSection(chunk, target, window, baseY, nativeBottom, nativeTop)) {
                 if (palette == null) palette = new SectionPalette();
                 palette.reset();
-                fillOwnedSection(profile, window, field, baseY, bottom, palette);
+                fillOwnedSection(profile, window, field, upperSection ? upper : null, baseY, bottom, palette);
                 target = new ChunkSection(palette.build(), target.getBiomeContainer());
                 chunk.getSectionArray()[section] = target;
                 visit = false;
@@ -89,14 +97,16 @@ public final class VerticalTerrainGeneration {
                     BlockState before = target.getBlockState(x, y, z), after = before;
                     if (before.isOf(Blocks.BEDROCK)) after = replacement;
                     else if (extension && (physicalY < nativeBottom || physicalY >= nativeTop || before.isAir()))
-                        after = block(profile, field, x, physicalY - bottom, z, below, join);
+                        after = upper != null && !below ? upper.block(field, x, physicalY - bottom, z)
+                                : block(profile, field, x, physicalY - bottom, z, below, join);
                     if (before != after) target.setBlockState(x, y, z, after, false);
                 }
             }
             // Native section biomes are preserved inside the original band. Extension sections use
             // the same immutable 3D field; no noise router ever sees distant logical Y.
-            populateBiomes(profile, window, field, target, biomes, sampler, x0, baseY, z0, bottom);
+            populateBiomes(profile, window, field, upper, target, biomes, sampler, x0, baseY, z0, bottom);
         }
+        if (upper != null) upper.decorate(context, window, chunk);
         LogicalDebugTerrain.apply(context, chunk);
         for (Heightmap.Type type : Heightmap.Type.values())
             chunk.setHeightmap(type, new long[chunk.getHeightmap(type).asLongArray().length]);
@@ -115,7 +125,7 @@ public final class VerticalTerrainGeneration {
                 && (baseY + 16 <= nativeBottom || baseY >= nativeTop);
     }
 
-    private static void fillOwnedSection(VerticalTerrain.Profile profile, VerticalTerrain.Window window, Field field,
+    private static void fillOwnedSection(VerticalTerrain.Profile profile, VerticalTerrain.Window window, Field field, UpperColumns upper,
             int baseY, int bottom, SectionPalette palette) {
         for (int startY = 0; startY < 16; startY += STEP) {
             int firstY = baseY + startY, lastY = firstY + STEP - 1;
@@ -123,7 +133,7 @@ public final class VerticalTerrainGeneration {
             // Each join is monotone inside its extension strip and equals one at or beyond its plateau.
             boolean fullJoin = below == window.below(lastY) && window.join(firstY) == 1 && window.join(lastY) == 1;
             for (int startZ = 0; startZ < 16; startZ += STEP) for (int startX = 0; startX < 16; startX += STEP) {
-                BlockState uniform = fullJoin ? field.uniformBlock(profile, below, startX, firstY - bottom, startZ) : null;
+                BlockState uniform = upper == null && fullJoin ? field.uniformBlock(profile, below, startX, firstY - bottom, startZ) : null;
                 if (uniform != null) {
                     palette.fillCell(startX, startY, startZ, uniform);
                     continue;
@@ -133,7 +143,8 @@ public final class VerticalTerrainGeneration {
                     boolean rowBelow = window.below(y);
                     double join = fullJoin ? 1 : window.join(y);
                     for (int z = startZ; z < startZ + STEP; z++) for (int x = startX; x < startX + STEP; x++)
-                        palette.add((dy << 8) | (z << 4) | x, block(profile, field, x, y - bottom, z, rowBelow, join));
+                        palette.add((dy << 8) | (z << 4) | x, upper != null ? upper.block(field, x, y - bottom, z)
+                                : block(profile, field, x, y - bottom, z, rowBelow, join));
                 }
             }
         }
@@ -196,8 +207,9 @@ public final class VerticalTerrainGeneration {
         var window = VerticalTerrain.window(profile, context.frame().verticalOrigin(), bottom, chunk.getTopY());
         if (!window.terrain(bottom) && !window.terrain(chunk.getTopY() - 1)) return;
         var field = new Field(generator.verticalTerrain().map(context.frame().origin(), context.frame().verticalOrigin(), x0, bottom, z0), chunk.getHeight());
+        var upper = upper(context, window, x0, bottom, z0, chunk.getTopY());
         for (int section = 0; section < chunk.getSectionArray().length; section++)
-            populateBiomes(profile, window, field, chunk.getSection(section), biomes, sampler, x0, bottom + section * 16, z0, bottom);
+            populateBiomes(profile, window, field, upper, chunk.getSection(section), biomes, sampler, x0, bottom + section * 16, z0, bottom);
     }
 
     /** A runtime quart-cell lookup uses the same aligned eight-corner field as generated palettes. */
@@ -206,17 +218,21 @@ public final class VerticalTerrainGeneration {
         var profile = generator.verticalProfile();
         var window = VerticalTerrain.window(profile, context.frame().verticalOrigin(), y, Math.addExact(y, 1));
         if (!window.terrain(y)) return null;
+        if (profile == VerticalTerrain.Profile.AMPLIFIED && !window.below(y))
+            return biomes.entryOf(upperBiome(skyIslands(context, x, y, z).climate(0, 0, 0)));
         int baseX = Math.floorDiv(x, STEP) * STEP, baseY = Math.floorDiv(y, STEP) * STEP, baseZ = Math.floorDiv(z, STEP) * STEP;
         var field = new Field(generator.verticalTerrain().map(context.frame().origin(), context.frame().verticalOrigin(), baseX, baseY, baseZ), STEP);
         return biome(profile, field.material(x - baseX, y - baseY, z - baseZ), biomes);
     }
 
-    private static void populateBiomes(VerticalTerrain.Profile profile, VerticalTerrain.Window window, Field field, ChunkSection target,
+    private static void populateBiomes(VerticalTerrain.Profile profile, VerticalTerrain.Window window, Field field, UpperColumns upper, ChunkSection target,
             Registry<Biome> biomes, MultiNoiseUtil.MultiNoiseSampler sampler, int x0, int baseY, int z0, int bottom) {
         if (!window.terrain(baseY) && !window.terrain(baseY + 15)) return;
         target.populateBiomes((bx, by, bz, ignored) -> {
             int py = by * 4;
             if (!window.terrain(py)) return target.getBiome(bx & 3, by & 3, bz & 3);
+            if (upper != null && !window.below(py))
+                return biomes.entryOf(upperBiome(upper.islands.climate(bx * 4 - x0, py - bottom, bz * 4 - z0)));
             return biome(profile, field.material(bx * 4 - x0, py - bottom, bz * 4 - z0), biomes);
         }, sampler, x0 / 4, baseY / 4, z0 / 4);
     }
@@ -227,11 +243,14 @@ public final class VerticalTerrainGeneration {
         var window = VerticalTerrain.window(profile, context.frame().verticalOrigin(), view.getBottomY(), view.getTopY());
         var field = window.terrain(view.getBottomY()) || window.terrain(view.getTopY() - 1)
                 ? new Field(generator.verticalTerrain().map(context.frame().origin(), context.frame().verticalOrigin(), x, view.getBottomY(), z), view.getHeight()) : null;
+        var upper = upper(context, window, x, view.getBottomY(), z, view.getTopY());
         BlockState[] states = new BlockState[view.getHeight()];
         for (int y = view.getBottomY(); y < view.getTopY(); y++) {
             var state = nativeColumn == null ? Blocks.AIR.getDefaultState() : nativeColumn.getState(y);
             if (state.isOf(Blocks.BEDROCK)) state = bedrockReplacement(profile);
-            else if (window.terrain(y) && state.isAir()) state = block(profile, field, 0, y - view.getBottomY(), 0, window.below(y), window.join(y));
+            else if (window.terrain(y) && state.isAir()) state = upper != null && !window.below(y)
+                    ? upper.block(field, 0, y - view.getBottomY(), 0)
+                    : block(profile, field, 0, y - view.getBottomY(), 0, window.below(y), window.join(y));
             if (generator.preset().equals("debug_all_block_states")) {
                 var floor = dev.kyoki.unbound.spatial.DebugGalleryAddress.row(context.frame().verticalOrigin(), 60, view.getBottomY(), view.getTopY());
                 var gallery = dev.kyoki.unbound.spatial.DebugGalleryAddress.row(context.frame().verticalOrigin(), 70, view.getBottomY(), view.getTopY());
@@ -243,8 +262,113 @@ public final class VerticalTerrainGeneration {
         return new VerticalBlockSample(view.getBottomY(), states);
     }
 
+    static SkyIslands.Context skyIslands(GenerationContext context, int x, int y, int z) {
+        var frame = context.frame();
+        var origin = new SimulationOrigin(new SpaceId(context.generator().logicalDimension().toString()),
+                frame.origin().sectorX(), frame.origin().sectorZ());
+        return SkyIslands.map(context.worldSeed(), origin, frame.verticalOrigin(), x, y, z);
+    }
+
+    private static UpperColumns upper(GenerationContext context, VerticalTerrain.Window window, int x, int bottom, int z, int top) {
+        return window.profile() == VerticalTerrain.Profile.AMPLIFIED && window.terrain(top - 1) && !window.below(top - 1)
+                ? new UpperColumns(skyIslands(context, x, bottom, z)) : null;
+    }
+
+    private static net.minecraft.registry.RegistryKey<Biome> upperBiome(double climate) {
+        if (climate < -0.48) return BiomeKeys.GROVE;
+        if (climate < -0.16) return BiomeKeys.TAIGA;
+        if (climate < 0.24) return BiomeKeys.FOREST;
+        if (climate < 0.55) return BiomeKeys.BIRCH_FOREST;
+        return BiomeKeys.MEADOW;
+    }
+
+    /** One height range per horizontal column and logical island group. */
+    private static final class UpperColumns {
+        private final SkyIslands.Context islands;
+        private final HashMap<Integer, SkyIslands.Column[]> columns = new HashMap<>();
+
+        private UpperColumns(SkyIslands.Context islands) { this.islands = islands; }
+
+        private SkyIslands.Column column(int x, int y, int z) {
+            var group = columns.computeIfAbsent(islands.groupBottom(y), unused -> new SkyIslands.Column[256]);
+            int index = z * 16 + x;
+            var result = group[index];
+            if (result == null) group[index] = result = islands.column(x, y, z);
+            return result;
+        }
+
+        private boolean airOnly(int y) {
+            for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
+                var c = column(x, y, z);
+                if (c.bottom() <= c.surface() && c.bottom() < y + 16 && c.surface() >= y) return false;
+            }
+            return true;
+        }
+
+        private BlockState block(Field field, int x, int y, int z) {
+            var shape = column(x, y, z);
+            if (!shape.contains(y)) return Blocks.AIR.getDefaultState();
+            int cover = shape.surface() - y;
+            if (cover == 0) return Blocks.GRASS_BLOCK.getDefaultState();
+            if (cover < 4) return Blocks.DIRT.getDefaultState();
+            // Tunnels may open inside a thick body. They never define the exterior silhouette.
+            if (cover >= 12 && y - shape.bottom() >= 12) {
+                field.evaluate(x, y, z, Field.UNDERGROUND);
+                if (field.underground < -0.10) return Blocks.AIR.getDefaultState();
+            }
+            field.evaluate(x, y, z, Field.MATERIAL | Field.MINERAL);
+            return solidBlock(VerticalTerrain.Profile.AMPLIFIED, false, field.material, field.mineral);
+        }
+
+        private void decorate(GenerationContext context, VerticalTerrain.Window window, Chunk chunk) {
+            int bottom = chunk.getBottomY(), x0 = chunk.getPos().getStartX(), z0 = chunk.getPos().getStartZ();
+            int first = Math.max(bottom, window.nativeTop()) - bottom;
+            int last = chunk.getTopY() - bottom;
+            var at = new BlockPos.Mutable();
+            for (int group = islands.groupBottom(first); group < last; group += SkyIslands.CELL_BLOCKS) {
+                int groupY = group + bottom;
+                for (int iz = -8; iz < 24; iz += 8) for (int ix = -8; ix < 24; ix += 8) {
+                    long seed = context.seed(context.worldSeed(), 0x486467ec4771a6eeL, x0 + ix, groupY, z0 + iz);
+                    if ((seed & 7) >= 3) continue;
+                    int x = ix + 2 + (int)((seed >>> 3) & 3), z = iz + 2 + (int)((seed >>> 5) & 3);
+                    var shape = islands.column(x, group, z);
+                    if (shape.surface() - shape.bottom() < 8) continue;
+                    int surface = shape.surface() + bottom;
+                    int height = 4 + (int)((seed >>> 7) & 3);
+                    if (surface + height + 2 < bottom || surface >= chunk.getTopY()) continue;
+                    double climate = islands.climate(x, group, z);
+                    var log = climate < -0.16 ? Blocks.SPRUCE_LOG : climate > 0.24 ? Blocks.BIRCH_LOG : Blocks.OAK_LOG;
+                    var leaves = climate < -0.16 ? Blocks.SPRUCE_LEAVES : climate > 0.24 ? Blocks.BIRCH_LEAVES : Blocks.OAK_LEAVES;
+                    for (int dy = height - 2; dy <= height + 1; dy++) {
+                        int radius = dy >= height ? 1 : 2;
+                        for (int dz = -radius; dz <= radius; dz++) for (int dx = -radius; dx <= radius; dx++) {
+                            if (Math.abs(dx) + Math.abs(dz) > radius + 1) continue;
+                            var leaf = leaves.getDefaultState().with(net.minecraft.block.LeavesBlock.DISTANCE,
+                                    Math.max(1, Math.abs(dx) + Math.abs(dz) + Math.max(0, dy - height)));
+                            placeDecoration(chunk, at, x + dx, surface + dy, z + dz, leaf, false);
+                        }
+                    }
+                    for (int dy = 1; dy <= height; dy++)
+                        placeDecoration(chunk, at, x, surface + dy, z, log.getDefaultState(), true);
+                }
+            }
+        }
+
+        private static void placeDecoration(Chunk chunk, BlockPos.Mutable at, int x, int y, int z, BlockState state, boolean trunk) {
+            if (x < 0 || x >= 16 || z < 0 || z >= 16 || chunk.isOutOfHeightLimit(y)) return;
+            at.set(chunk.getPos().getStartX() + x, y, chunk.getPos().getStartZ() + z);
+            var current = chunk.getBlockState(at);
+            if (current.isAir() || trunk && current.isIn(net.minecraft.registry.tag.BlockTags.LEAVES)) chunk.setBlockState(at, state, false);
+        }
+    }
+
     static BlockState bedrockReplacement(VerticalTerrain.Profile profile) {
-        return (profile == VerticalTerrain.Profile.NETHER ? Blocks.NETHERRACK : profile == VerticalTerrain.Profile.END ? Blocks.OBSIDIAN : Blocks.DEEPSLATE).getDefaultState();
+        return switch (profile) {
+            case NETHER -> Blocks.NETHERRACK.getDefaultState();
+            case END -> Blocks.OBSIDIAN.getDefaultState();
+            case NATIVE -> Blocks.BEDROCK.getDefaultState();
+            default -> Blocks.DEEPSLATE.getDefaultState();
+        };
     }
 
     private static RegistryEntry<Biome> biome(VerticalTerrain.Profile profile, double material, Registry<Biome> biomes) {
@@ -271,15 +395,21 @@ public final class VerticalTerrainGeneration {
         return solidBlock(profile, below, field.material, field.mineral);
     }
 
-    private static BlockState solidBlock(VerticalTerrain.Profile profile, boolean below, double material, double mineral) {
+    static BlockState solidBlock(VerticalTerrain.Profile profile, boolean below, double material, double mineral) {
         if (profile == VerticalTerrain.Profile.NETHER) {
+            if (mineral > 0.86) return Blocks.ANCIENT_DEBRIS.getDefaultState();
             if (mineral > 0.54) return Blocks.NETHER_QUARTZ_ORE.getDefaultState();
             if (mineral < -0.58) return Blocks.NETHER_GOLD_ORE.getDefaultState();
             return (material > 0.28 ? Blocks.BASALT : material < -0.28 ? Blocks.BLACKSTONE : Blocks.NETHERRACK).getDefaultState();
         }
-        if (mineral > 0.68) return (below ? Blocks.DEEPSLATE_DIAMOND_ORE : Blocks.EMERALD_ORE).getDefaultState();
-        if (mineral > 0.50) return (below ? Blocks.DEEPSLATE_IRON_ORE : Blocks.IRON_ORE).getDefaultState();
-        if (mineral < -0.60) return (below ? Blocks.DEEPSLATE_GOLD_ORE : Blocks.COAL_ORE).getDefaultState();
+        if (mineral > OVERWORLD_ORE_THRESHOLDS[7]) return (below ? Blocks.DEEPSLATE_DIAMOND_ORE : Blocks.DIAMOND_ORE).getDefaultState();
+        if (mineral > OVERWORLD_ORE_THRESHOLDS[6]) return (below ? Blocks.DEEPSLATE_EMERALD_ORE : Blocks.EMERALD_ORE).getDefaultState();
+        if (mineral > OVERWORLD_ORE_THRESHOLDS[5]) return (below ? Blocks.DEEPSLATE_GOLD_ORE : Blocks.GOLD_ORE).getDefaultState();
+        if (mineral > OVERWORLD_ORE_THRESHOLDS[4]) return (below ? Blocks.DEEPSLATE_IRON_ORE : Blocks.IRON_ORE).getDefaultState();
+        if (mineral < OVERWORLD_ORE_THRESHOLDS[0]) return (below ? Blocks.DEEPSLATE_REDSTONE_ORE : Blocks.REDSTONE_ORE).getDefaultState();
+        if (mineral < OVERWORLD_ORE_THRESHOLDS[1]) return (below ? Blocks.DEEPSLATE_LAPIS_ORE : Blocks.LAPIS_ORE).getDefaultState();
+        if (mineral < OVERWORLD_ORE_THRESHOLDS[2]) return (below ? Blocks.DEEPSLATE_COPPER_ORE : Blocks.COPPER_ORE).getDefaultState();
+        if (mineral < OVERWORLD_ORE_THRESHOLDS[3]) return (below ? Blocks.DEEPSLATE_COAL_ORE : Blocks.COAL_ORE).getDefaultState();
         return (material > 0.30 ? Blocks.TUFF : material < -0.30 ? Blocks.CALCITE : below ? Blocks.DEEPSLATE : Blocks.STONE).getDefaultState();
     }
 
@@ -354,8 +484,8 @@ public final class VerticalTerrainGeneration {
                 selectCell(x, y, z);
             }
             var mineral = bounds(VerticalTerrain.Sample::mineral);
-            if (nether ? !mineral.avoids(0.54) || !mineral.avoids(-0.58)
-                    : !mineral.avoids(0.68) || !mineral.avoids(0.50) || !mineral.avoids(-0.60)) return null;
+            for (double threshold : nether ? NETHER_ORE_THRESHOLDS : OVERWORLD_ORE_THRESHOLDS)
+                if (!mineral.avoids(threshold)) return null;
             var material = bounds(VerticalTerrain.Sample::material);
             double cutoff = nether ? 0.28 : 0.30;
             if (!material.avoids(cutoff) || !material.avoids(-cutoff)) return null;

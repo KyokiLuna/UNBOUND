@@ -17,7 +17,7 @@ public final class VerticalTerrain {
 
     public enum Profile {
         OVERWORLD(-64, 320, false, true), AMPLIFIED(-64, 320, true, true),
-        NETHER(0, 128, true, true), END(0, 256, false, false);
+        NETHER(0, 128, true, true), END(0, 256, false, false), NATIVE(0, 0, false, false);
         private final int bottom, top;
         private final boolean above, below;
         Profile(int bottom, int top, boolean above, boolean below) {
@@ -193,7 +193,7 @@ public final class VerticalTerrain {
     }
 
     /** Each lattice and its interpolation use only bounded chart coordinates. */
-    private static double noise(long seed, int x, int y, int z, int scale) {
+    static double noise(long seed, int x, int y, int z, int scale) {
         int ix = Math.floorDiv(x, scale), iy = Math.floorDiv(y, scale), iz = Math.floorDiv(z, scale);
         double fx = smooth(Math.floorMod(x, scale) / (double) scale);
         double fy = smooth(Math.floorMod(y, scale) / (double) scale);

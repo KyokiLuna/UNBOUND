@@ -20,10 +20,15 @@ import net.minecraft.world.chunk.light.LightingProvider;
 final class CanonicalSkySources {
     private CanonicalSkySources() { }
     static LightingProvider solve(Map<Long, ProtoChunk> chunks, Map<Long, int[]> floors) {
+        return solve(chunks, floors, null);
+    }
+
+    static LightingProvider solve(Map<Long, ProtoChunk> chunks, Map<Long, int[]> floors, CanonicalSkyDomain.Domain domain) {
         var middle = chunks.values().iterator().next();
         var provider = new LightingProvider(new Source(chunks, middle.getBottomY(), middle.getHeight()), false, true);
         for (var chunk : chunks.values()) {
             NativeSkyCutoff.clear(chunk.getChunkSkyLight());
+            if (domain != null) CanonicalSkyDomain.install(provider, chunk, domain);
             chunk.refreshSurfaceY();
             int[] supplied = floors.get(chunk.getPos().toLong());
             if (supplied != null) NativeSkyCutoff.install(chunk.getChunkSkyLight(), supplied);
@@ -32,7 +37,7 @@ final class CanonicalSkySources {
             for (int y = chunk.getBottomSectionCoord() - 1; y <= chunk.getTopSectionCoord() + 1; y++) {
                 var section = ChunkSectionPos.from(chunk.getPos(), y);
                 provider.setSectionStatus(section, false);
-                provider.enqueueSectionData(LightType.SKY, section, new ChunkNibbleArray(new byte[ChunkNibbleArray.BYTES_LENGTH]));
+                provider.enqueueSectionData(LightType.SKY, section, new ChunkNibbleArray());
             }
         }
         drain(provider);

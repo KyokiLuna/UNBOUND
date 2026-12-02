@@ -28,7 +28,10 @@ public final class CanonicalSkyDomain {
     }
 
     /** Source geometry and permitted light are separate: the one-section source halo has AIR geometry. */
-    public record Domain(int geometryBottom, int geometryTop, int lightBottom, int lightTop) {
+    public record Domain(int geometryBottom, int geometryTop, int lightBottom, int lightTop, int islandStart) {
+        public Domain(int geometryBottom, int geometryTop, int lightBottom, int lightTop) {
+            this(geometryBottom, geometryTop, lightBottom, lightTop, Integer.MAX_VALUE);
+        }
         public Domain {
             if (geometryBottom > geometryTop || lightBottom > lightTop
                     || Math.floorMod(geometryBottom, 16) != 0 || geometryTop != Integer.MAX_VALUE && Math.floorMod(geometryTop, 16) != 0
@@ -40,6 +43,11 @@ public final class CanonicalSkyDomain {
                     : new Domain(bottom, top, Math.subtractExact(bottom, 16), Math.addExact(top, 16));
         }
         public static Domain overworld(int bottom) { return new Domain(bottom, Integer.MAX_VALUE, Math.subtractExact(bottom, 16), Integer.MAX_VALUE); }
+        public static Domain skyIslands(int bottom, int start) {
+            return new Domain(bottom, Integer.MAX_VALUE, Math.subtractExact(bottom, 16), Integer.MAX_VALUE, start);
+        }
+        public boolean layered() { return islandStart != Integer.MAX_VALUE; }
+        public boolean island(int y) { return layered() && y >= islandStart; }
         public boolean geometry(int y) { return y >= geometryBottom && y < geometryTop; }
         public boolean light(int y) { return y >= lightBottom && y < lightTop; }
         public boolean section(int y) { long bottom = (long)y * 16; return bottom >= lightBottom && bottom < lightTop; }
@@ -53,8 +61,10 @@ public final class CanonicalSkyDomain {
         GenerationContext active = GenerationContext.current();
         GenerationContext context = active != null && active.generator() == generator ? active : generator.context();
         var terrain = VerticalTerrain.window(generator.verticalProfile(), context.frame().verticalOrigin(), chunk.getBottomY(), chunk.getTopY());
-        Domain domain = generator.verticalProfile() == VerticalTerrain.Profile.AMPLIFIED
-                ? Domain.amplified(terrain.nativeBottom(), terrain.nativeTop()) : Domain.overworld(terrain.nativeBottom());
+        Domain domain = generator.verticalProfile() == VerticalTerrain.Profile.AMPLIFIED && terrain.terrain(chunk.getTopY() - 1)
+                && !terrain.below(chunk.getTopY() - 1) ? Domain.skyIslands(terrain.nativeBottom(), terrain.nativeTop())
+                : Domain.overworld(generator.verticalProfile() == VerticalTerrain.Profile.NATIVE
+                        ? chunk.getBottomY() : terrain.nativeBottom());
         Domain old = of(chunk.getChunkSkyLight());
         install(lighting, chunk, domain);
         return !domain.equals(old);
@@ -90,8 +100,9 @@ public final class CanonicalSkyDomain {
     public static void refresh(ChunkSkyLight sky, Chunk chunk, Domain domain) {
         BlockView view = CanonicalSkyBoundary.geometry(chunk, domain);
         int bottom = domain == null ? chunk.getBottomSectionCoord() : Math.max(chunk.getBottomSectionCoord(), Math.floorDiv(domain.geometryBottom(), 16));
-        int top = domain == null || domain.geometryTop() == Integer.MAX_VALUE ? chunk.getTopSectionCoord() - 1
-                : Math.min(chunk.getTopSectionCoord() - 1, Math.floorDiv(domain.geometryTop() - 1, 16));
+        int geometryTop = domain == null ? Integer.MAX_VALUE : Math.min(domain.geometryTop(), domain.islandStart());
+        int top = geometryTop == Integer.MAX_VALUE ? chunk.getTopSectionCoord() - 1
+                : Math.min(chunk.getTopSectionCoord() - 1, Math.floorDiv(geometryTop - 1, 16));
         var upperPos = new BlockPos.Mutable(); var lowerPos = new BlockPos.Mutable();
         for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
             int cutoff = chunk.getBottomY() - 1;
@@ -113,5 +124,6 @@ public final class CanonicalSkyDomain {
             sky.set(x + z * 16, cutoff);
         }
         NativeSkyCutoff.apply(sky);
+        if (domain != null && domain.layered()) SkyIslandLight.refresh(sky, chunk, domain);
     }
 }

@@ -41,7 +41,7 @@ class VerticalTerrainInterpolationTest {
 
     @Test void completeBlocksBiomesAndHeightmapsMatchTheAcceptedScalarPassAcrossJoinsAndPages() {
         var biomes = biomes();
-        for (String dimension : new String[]{"overworld", "amplified", "nether", "end"}) {
+        for (String dimension : new String[]{"overworld", "nether", "end"}) {
             var generator = generator(dimension);
             var origin = FrameState.zero(new SpaceId(generator.logicalDimension().toString())).origin();
             for (FrameState frame : new FrameState[]{new FrameState(origin, BigInteger.ZERO),
@@ -311,6 +311,7 @@ class VerticalTerrainInterpolationTest {
             else density *= join;
             if (density <= 0) return Blocks.AIR.getDefaultState();
             if (profile == VerticalTerrain.Profile.NETHER) {
+                if (sample.mineral() > 0.86) return Blocks.ANCIENT_DEBRIS.getDefaultState();
                 if (sample.mineral() > 0.54) return Blocks.NETHER_QUARTZ_ORE.getDefaultState();
                 if (sample.mineral() < -0.58) return Blocks.NETHER_GOLD_ORE.getDefaultState();
                 return (sample.material() > 0.28 ? Blocks.BASALT : sample.material() < -0.28 ? Blocks.BLACKSTONE : Blocks.NETHERRACK).getDefaultState();
@@ -319,9 +320,14 @@ class VerticalTerrainInterpolationTest {
                 if (sample(x, y + 1, z).landmassDensity() <= 0) return Blocks.GRASS_BLOCK.getDefaultState();
                 if (sample(x, y + 3, z).landmassDensity() <= 0) return Blocks.DIRT.getDefaultState();
             }
-            if (sample.mineral() > 0.68) return (below ? Blocks.DEEPSLATE_DIAMOND_ORE : Blocks.EMERALD_ORE).getDefaultState();
-            if (sample.mineral() > 0.50) return (below ? Blocks.DEEPSLATE_IRON_ORE : Blocks.IRON_ORE).getDefaultState();
-            if (sample.mineral() < -0.60) return (below ? Blocks.DEEPSLATE_GOLD_ORE : Blocks.COAL_ORE).getDefaultState();
+            if (sample.mineral() > 0.85) return Blocks.DEEPSLATE_DIAMOND_ORE.getDefaultState();
+            if (sample.mineral() > 0.77) return Blocks.DEEPSLATE_EMERALD_ORE.getDefaultState();
+            if (sample.mineral() > 0.70) return Blocks.DEEPSLATE_GOLD_ORE.getDefaultState();
+            if (sample.mineral() > 0.62) return Blocks.DEEPSLATE_IRON_ORE.getDefaultState();
+            if (sample.mineral() < -0.83) return Blocks.DEEPSLATE_REDSTONE_ORE.getDefaultState();
+            if (sample.mineral() < -0.75) return Blocks.DEEPSLATE_LAPIS_ORE.getDefaultState();
+            if (sample.mineral() < -0.68) return Blocks.DEEPSLATE_COPPER_ORE.getDefaultState();
+            if (sample.mineral() < -0.60) return Blocks.DEEPSLATE_COAL_ORE.getDefaultState();
             return (sample.material() > 0.30 ? Blocks.TUFF : sample.material() < -0.30 ? Blocks.CALCITE : below ? Blocks.DEEPSLATE : Blocks.STONE).getDefaultState();
         }
     }

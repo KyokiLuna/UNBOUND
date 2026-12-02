@@ -15,6 +15,45 @@ import net.minecraft.world.chunk.UpgradeData;
 import org.junit.jupiter.api.Test;
 
 class VerticalTerrainGenerationTest {
+    @Test void upperAmplifiedUsesVegetatedIslandsAndOverlappingChartsAgree() {
+        var generator = DimensionGenerationProfileTest.generator("amplified");
+        var space = new SpaceId("unbound:overworld");
+        var aFrame = new FrameState(SimulationOrigin.zero(space), BigInteger.ONE);
+        var bFrame = new FrameState(new SimulationOrigin(space, BigInteger.ONE, BigInteger.ONE.negate()), BigInteger.ONE, 1);
+        var left = chunk(8, 8, -512, 1024);
+        var right = chunk(8 - 8192, 8 + 8192, -768, 1024);
+        var a = generator.context(aFrame);
+        var b = generator.context(bFrame);
+        apply(a, left); apply(b, right);
+        int grass = 0, wood = 0, air = 0;
+        var at = new BlockPos.Mutable();
+        for (int y = -512; y < 512; y++) for (int z = 128; z < 144; z++) for (int x = 128; x < 144; x++) {
+            var state = left.getBlockState(at.set(x, y, z));
+            assertEquals(state, right.getBlockState(at.set(x - 131072, y - 256, z + 131072)));
+            if (state.isOf(Blocks.GRASS_BLOCK)) grass++;
+            if (state.isOf(Blocks.OAK_LOG) || state.isOf(Blocks.BIRCH_LOG) || state.isOf(Blocks.SPRUCE_LOG)) wood++;
+            if (state.isAir()) air++;
+        }
+        assertTrue(grass > 0 && wood > 0 && air > 0, "native palettes must have exposed soil, trees and open sky: " + grass + "/" + wood + "/" + air);
+        var registry = biomes();
+        for (int y = -512; y < 512; y += 4) {
+            var biome = VerticalTerrainGeneration.extensionBiome(a, 136, y, 136, registry).getKey().orElseThrow();
+            assertFalse(biome.getValue().getPath().endsWith("_caves"));
+            assertNotEquals(net.minecraft.world.biome.BiomeKeys.DEEP_DARK, biome);
+        }
+    }
+
+    @Test void extensionMineralBandsCoverEveryVanillaOreFamily() {
+        for (boolean deep : new boolean[]{false, true}) {
+            var blocks = new java.util.HashSet<net.minecraft.block.Block>();
+            for (int i = -100; i <= 100; i++) blocks.add(VerticalTerrainGeneration.solidBlock(
+                    dev.kyoki.unbound.spatial.VerticalTerrain.Profile.AMPLIFIED, deep, 0, i / 100.0).getBlock());
+            assertEquals(8, blocks.stream().filter(block -> net.minecraft.registry.Registries.BLOCK.getId(block).getPath().endsWith("_ore")).count());
+        }
+        assertTrue(VerticalTerrainGeneration.solidBlock(dev.kyoki.unbound.spatial.VerticalTerrain.Profile.NETHER, false, 0, .95)
+                .isOf(Blocks.ANCIENT_DEBRIS));
+    }
+
     @Test void realProtoChunksContainDeepRockCavesAndOresAtHugeYAndAgreeAcrossCharts() {
         var generator = DimensionGenerationProfileTest.generator("overworld");
         var space = new SpaceId("unbound:overworld");

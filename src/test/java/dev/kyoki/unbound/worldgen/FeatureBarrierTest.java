@@ -2,6 +2,7 @@ package dev.kyoki.unbound.worldgen;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import dev.kyoki.unbound.spatial.VerticalTerrain;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -149,6 +150,33 @@ class FeatureBarrierTest {
         assertTrue(FeatureBarrier.intercept(ChunkStatus.INITIALIZE_LIGHT));
         nativeResult.complete("native light ready");
         assertEquals("native light ready", result.join());
+    }
+
+    @Test void pendingTerrainReleasesTheWorkerAndQueuesApplicationAfterGpuCompletion() {
+        var sampling = new WorldgenSampling(31);
+        var captured = sampling.logical.context(dev.kyoki.unbound.frame.FrameState.zero(WorldgenSampling.SPACE));
+        var workers = new java.util.ArrayDeque<Runnable>();
+        var gpu = new CompletableFuture<VerticalTerrain.Sample[]>();
+        var light = new CompletableFuture<String>();
+        var points = new VerticalTerrain.Sample[]{new VerticalTerrain.Sample(0.1, 0.2, 0.3, 0.4)};
+        var result = FeatureBarrier.initializeAfterTerrain(captured, workers::add, gpu, actual -> {
+            assertSame(captured, GenerationContext.current());
+            assertSame(points, actual);
+        }, () -> {
+            assertSame(captured, GenerationContext.current());
+            assertFalse(FeatureBarrier.intercept(ChunkStatus.INITIALIZE_LIGHT));
+            return light;
+        });
+        assertFalse(result.isDone());
+        assertTrue(workers.isEmpty(), "GPU-pending terrain must hold no native worker task");
+        gpu.complete(points);
+        assertEquals(1, workers.size(), "the GPU producer must queue native terrain application");
+        assertNull(GenerationContext.current());
+        workers.remove().run();
+        assertFalse(result.isDone(), "terrain completion still waits for native light initialization");
+        light.complete("complete");
+        assertEquals("complete", result.join());
+        assertNull(GenerationContext.current());
     }
 
     private static CompletableFuture<Integer> featureRoot(GenerationStageWork stages, long key, CountDownLatch admitted,

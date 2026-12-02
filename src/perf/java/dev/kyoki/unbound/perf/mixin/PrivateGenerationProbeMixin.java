@@ -1,6 +1,7 @@
 package dev.kyoki.unbound.perf.mixin;
 
 import dev.kyoki.unbound.perf.NativeGenerationProbe;
+import dev.kyoki.unbound.spatial.VerticalTerrain;
 import dev.kyoki.unbound.worldgen.GenerationRawSource;
 import dev.kyoki.unbound.worldgen.GenerationContext;
 import dev.kyoki.unbound.worldgen.NativeStructureMetadata;
@@ -47,5 +48,10 @@ abstract class PrivateGenerationProbeMixin {
     @Inject(method = "canonicalLighting", at = @At("HEAD"), remap = false)
     private void unbound$sourceLightRequest(CallbackInfoReturnable<?> result) {
         NativeGenerationProbe.generatedPrivate((LogicalChunkGenerator)(Object)this, "private_source_light_request");
+    }
+
+    @Inject(method = "finishFeatureTerrain", at = @At("RETURN"), remap = false)
+    private void unbound$gpuApplied(GenerationContext context, Chunk chunk, VerticalTerrain.Sample[] prepared, CallbackInfo result) {
+        if (prepared != null) NativeGenerationProbe.generatedPrivate((LogicalChunkGenerator)(Object)this, "gpu_terrain");
     }
 }

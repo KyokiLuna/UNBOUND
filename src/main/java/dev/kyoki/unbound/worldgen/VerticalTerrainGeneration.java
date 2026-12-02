@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.ToDoubleFunction;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
@@ -13,6 +14,7 @@ import net.minecraft.block.Blocks;
 import net.minecraft.registry.Registry;
 import net.minecraft.registry.RegistryKeys;
 import net.minecraft.registry.entry.RegistryEntry;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.collection.EmptyPaletteStorage;
 import net.minecraft.util.collection.PackedIntegerArray;
 import net.minecraft.util.math.BlockPos;
@@ -31,17 +33,33 @@ import net.minecraft.world.gen.chunk.VerticalBlockSample;
 
 /** Adds bounded three-dimensional extension terrain after immutable native FEATURES are projected. */
 public final class VerticalTerrainGeneration {
-    private static final int STEP = 8;
+    private static final int STEP = VerticalTerrain.GRID_STEP;
     private VerticalTerrainGeneration() { }
 
+    static CompletableFuture<VerticalTerrain.Sample[]> prepare(GenerationContext context, Chunk chunk, MinecraftServer server) {
+        var generator = context.generator();
+        int bottom = chunk.getBottomY(), top = chunk.getTopY();
+        var window = VerticalTerrain.window(generator.verticalProfile(), context.frame().verticalOrigin(), bottom, top);
+        if (!window.terrain(bottom) && !window.terrain(top - 1)) return CompletableFuture.completedFuture(null);
+        int x = chunk.getPos().getStartX(), z = chunk.getPos().getStartZ(), rows = chunk.getHeight() / STEP + 2;
+        return GpuTerrainQueue.sample(server, () -> generator.verticalTerrain().map(context.frame().origin(),
+                context.frame().verticalOrigin(), x, bottom, z).grid(0, rows));
+    }
+
     public static void apply(GenerationContext context, Chunk chunk, Registry<Biome> biomes, MultiNoiseUtil.MultiNoiseSampler sampler) {
+        apply(context, chunk, biomes, sampler, null);
+    }
+
+    static void apply(GenerationContext context, Chunk chunk, Registry<Biome> biomes, MultiNoiseUtil.MultiNoiseSampler sampler,
+                      VerticalTerrain.Sample[] prepared) {
         var generator = context.generator();
         var profile = generator.verticalProfile();
         var window = VerticalTerrain.window(profile, context.frame().verticalOrigin(), chunk.getBottomY(), chunk.getTopY());
         if (!rebuildsHeightmaps(context, chunk, window)) return;
         int x0 = chunk.getPos().getStartX(), z0 = chunk.getPos().getStartZ(), bottom = chunk.getBottomY();
         Field field = window.terrain(bottom) || window.terrain(chunk.getTopY() - 1)
-                ? new Field(generator.verticalTerrain().map(context.frame().origin(), context.frame().verticalOrigin(), x0, bottom, z0), chunk.getHeight()) : null;
+                ? new Field(generator.verticalTerrain().map(context.frame().origin(), context.frame().verticalOrigin(), x0, bottom, z0),
+                        chunk.getHeight(), prepared) : null;
         var band = generator.nativeStratum().physicalBand(context.frame().verticalOrigin(), bottom, chunk.getTopY());
         int nativeBottom = band.map(b -> b.minY()).orElse(bottom), nativeTop = band.map(b -> b.maxYExclusive()).orElse(bottom);
         BlockState replacement = bedrockReplacement(profile);
@@ -286,8 +304,14 @@ public final class VerticalTerrainGeneration {
         private VerticalTerrain.Sample p0, p1, p2, p3, p4, p5, p6, p7;
         private double underground, landmass, material, mineral;
         Field(VerticalTerrain.Context context, int height) {
+            this(context, height, null);
+        }
+
+        Field(VerticalTerrain.Context context, int height, VerticalTerrain.Sample[] prepared) {
             this.context = context;
-            points = new VerticalTerrain.Sample[(height / STEP + 2) * 9];
+            int count = (height / STEP + 2) * 9;
+            if (prepared != null && prepared.length != count) throw new IllegalArgumentException("Terrain grid has another column height");
+            points = prepared == null ? new VerticalTerrain.Sample[count] : prepared;
         }
         private VerticalTerrain.Sample point(int x, int y, int z) {
             int index = (y * 3 + z) * 3 + x;

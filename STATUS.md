@@ -73,7 +73,7 @@ The earlier `build/` archive was deleted. Older paths below are historical refer
   Generation medians282.1ms/101.5ms, reload85.6ms/1.6ms, zero reload generation. P5.8 remains open.
 - Shared column reads: 104 routes reduced to 3, 61 unit/both native lifetimes PASS in `phase5/shared-column-read-*/`.
 - Latest matched restart `phase5/shared-column-read-parity/`: median 64.7ms/1.35ms, p95 79.4ms/1.78ms, zero generation.
-- Direct structure-reference lookup: 19 unit/8 native PASS. Amplified cold visible pair 66.068s/22.753s, next request interrupted. D28 now requires asynchronous multicore and GPU terrain generation before a v1 latency exception.
+- D28 execution proofs: native Vulkan grid, 23 unit/8 native PASS, plus one fresh Amplified client and two adjacent moves. Seven active generation workers. `phase5/gpu-vertical-grid-*`. Unprofiled current timing pending.
 - Required 200-sample/all-profile/client parity and complete Phase 5 gate precede Phase 6.
 
 ## Current repairs and evidence

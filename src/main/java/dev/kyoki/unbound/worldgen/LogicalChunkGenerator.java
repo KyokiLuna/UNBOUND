@@ -137,6 +137,7 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
             if (world.getChunkManager().getChunkGenerator() instanceof LogicalChunkGenerator generator) generator.bind(world);
         });
         net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents.SERVER_STOPPED.register(GenerationSourceRepository::close);
+        net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents.SERVER_STOPPED.register(GpuTerrainQueue::retire);
     }
 
     public synchronized void bind(ServerWorld world) {
@@ -417,8 +418,16 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
     /** The native light initializer first completes this recipient from its private immutable recipes. */
     public void finalizeFeatures(Chunk center) {
         GenerationContext context = capture();
+        finishFeatureProjection(context, center);
+        finishFeatureTerrain(context, center, null);
+    }
+
+    void finishFeatureProjection(GenerationContext context, Chunk center) {
         if (!voidStratum(context)) context.run(() -> isolation(context).finish(center));
-        finishVerticalTerrain(context, center);
+    }
+
+    void finishFeatureTerrain(GenerationContext context, Chunk center, VerticalTerrain.Sample[] prepared) {
+        finishVerticalTerrain(context, center, prepared);
         dev.kyoki.unbound.pager.mc.CanonicalSkyBoundary.prepare(requireWorld(), context, center);
     }
 
@@ -454,9 +463,13 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
     }
 
     void finishVerticalTerrain(GenerationContext context, Chunk target) {
+        finishVerticalTerrain(context, target, null);
+    }
+
+    private void finishVerticalTerrain(GenerationContext context, Chunk target, VerticalTerrain.Sample[] prepared) {
         var w = requireWorld();
         VerticalTerrainGeneration.apply(context, target, w.getRegistryManager().get(RegistryKeys.BIOME),
-                w.getChunkManager().getNoiseConfig().getMultiNoiseSampler());
+                w.getChunkManager().getNoiseConfig().getMultiNoiseSampler(), prepared);
     }
 
     /** Private complete source columns for the real native light solve; no live neighbor state is read. */

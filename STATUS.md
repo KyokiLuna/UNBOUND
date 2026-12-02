@@ -85,6 +85,9 @@ The earlier `build/` archive was deleted. Older paths below are historical refer
   cover translated FULL terrain, passive and hostile world members at altitude, retained
   base-band initialization, and a generated roof above the loaded window.
   See `build/gates/phase5/island-shores/`. Terrain content version 7 uses fresh review worlds.
+- Packaged Sodium/Iris review used pipelined AMD Vulkan at 8/5. Arrival recorded 51.0 s,
+  42.7 ms median and 71.7 ms p95 for 180 ticks. Kyoki shared a rendered coast screenshot.
+  Artifact and evidence are in the `UNBOUND-Phase-5.6-Shores` review bundle.
 
 ## Current repairs and evidence
 

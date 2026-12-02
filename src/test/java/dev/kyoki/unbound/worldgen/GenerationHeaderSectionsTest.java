@@ -126,6 +126,25 @@ class GenerationHeaderSectionsTest {
         assertEquals(expectedRooms, GenerationMonumentCloneTest.rooms(GenerationMonumentCloneTest.base(mutable, structure), structures));
         assertEquals(expectedRooms, GenerationMonumentCloneTest.rooms(base, structures));
         assertEquals(2, second.getStructureStart(structure).getReferences());
+        var box = second.getStructureStart(structure).getBoundingBox();
+        int matching = 0, missing = 0;
+        for (int x = original.getPos().x - 8; x <= original.getPos().x + 8; x++) {
+            for (int z = original.getPos().z - 8; z <= original.getPos().z + 8; z++) {
+                var targetPos = new ChunkPos(x, z);
+                var target = template.instantiate(targetPos, WorldgenSampling.HEIGHT, biomes);
+                boolean expected = box.intersectsXZ(targetPos.getStartX(), targetPos.getStartZ(), targetPos.getEndX(), targetPos.getEndZ());
+                starts.addReferencesTo(target);
+                assertEquals(expected ? 1 : 0, target.getStructureReferences(structure).size(), targetPos.toString());
+                if (expected) {
+                    matching++;
+                    assertTrue(target.getStructureReferences(structure).contains(original.getPos().toLong()));
+                    target.getStructureReferences(structure).clear();
+                    starts.addReferencesTo(target);
+                    assertTrue(target.getStructureReferences(structure).contains(original.getPos().toLong()));
+                } else missing++;
+            }
+        }
+        assertTrue(matching > 1 && missing > 0, "a native monument straddles adjacent columns and excludes nonintersecting columns");
         var pos = mutable.getPos().getBlockPos(1, 70, 1);
         mutable.setBlockState(pos, Blocks.GOLD_BLOCK.getDefaultState(), false);
         assertTrue(mutable.getBlockState(pos).isOf(Blocks.GOLD_BLOCK));

@@ -4,6 +4,7 @@ import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import com.mojang.serialization.Codec;
 import dev.kyoki.unbound.frame.FrameState;
 import java.math.BigInteger;
+import java.util.AbstractList;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -29,6 +30,7 @@ import net.minecraft.structure.StructureContext;
 import net.minecraft.structure.StructurePiecesList;
 import net.minecraft.structure.StructureStart;
 import net.minecraft.util.Identifier;
+import net.minecraft.util.math.BlockBox;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.ChunkPos;
 import net.minecraft.world.ChunkRegion;
@@ -272,10 +274,13 @@ public final class GenerationRawSource {
         GenerationChunkSnapshot knownRaw = cachedInput(raw, key, retainedCenters);
         ProtoChunk chunk = biomeInput(knownRaw, () -> {
             ProtoChunk fresh = starts(cx, cz).instantiate();
+            // ChunkGenerator.addStructureReferences reads only STARTS bounds in this private region.
+            // DebugInfoSender.sendStructureStart is empty on the pinned native version.
+            for (int x = cx - 8; x <= cx + 8; x++) for (int z = cz - 8; z <= cz + 8; z++)
+                starts(x, z).addReferencesTo(fresh);
+            fresh.setStatus(ChunkStatus.STRUCTURE_REFERENCES);
             RawRegion region = region(fresh, ChunkStatus.STRUCTURE_REFERENCES, -1, false);
             var access = world.getStructureAccessor().forRegion(region);
-            generator.addStructureReferences(region, access, fresh);
-            fresh.setStatus(ChunkStatus.STRUCTURE_REFERENCES);
             var noise = generator.noise(context);
             Supplier<Chunk> populate = () -> generator.populateBiomes(Runnable::run, noise, Blender.getNoBlending(), access, fresh).join();
             if (handoff == null) GenerationBiomeSampler.immutableBiomes(context, fresh, noise, populate);
@@ -297,12 +302,24 @@ public final class GenerationRawSource {
 
     private RawRegion region(ProtoChunk center, ChunkStatus status, int placementRadius, boolean withBiomes) {
         ChunkPos pos = center.getPos();
-        List<Chunk> chunks = new ArrayList<>(17 * 17);
-        for (int z = pos.z - 8; z <= pos.z + 8; z++) for (int x = pos.x - 8; x <= pos.x + 8; x++) {
-            if (x == pos.x && z == pos.z) chunks.add(center);
-            else if (withBiomes && Math.abs(x - pos.x) <= 1 && Math.abs(z - pos.z) <= 1) chunks.add(biomes(x, z).instantiate());
-            else chunks.add(starts(x, z).instantiateHeader(headerSections));
-        }
+        List<Chunk> chunks = new AbstractList<>() {
+            private final Chunk[] materialized = new Chunk[17 * 17];
+
+            @Override public int size() { return materialized.length; }
+
+            @Override public Chunk get(int index) {
+                var ready = materialized[index];
+                if (ready != null) return ready;
+                int dx = index % 17 - 8;
+                int dz = index / 17 - 8;
+                if (dx == 0 && dz == 0) ready = center;
+                else if (withBiomes && Math.abs(dx) <= 1 && Math.abs(dz) <= 1)
+                    ready = biomes(pos.x + dx, pos.z + dz).instantiate();
+                else ready = starts(pos.x + dx, pos.z + dz).instantiateHeader(headerSections);
+                materialized[index] = ready;
+                return ready;
+            }
+        };
         return new RawRegion(chunks, status, placementRadius);
     }
 
@@ -316,6 +333,7 @@ public final class GenerationRawSource {
         private final GenerationSettings generationSettings;
         private final Map<Structure, Start> data = new HashMap<>();
         private final long retainedBytes;
+        private volatile Map<Structure, BlockBox> referenceBounds;
         private record Start(ChunkPos pos, int references, NbtList children, boolean valid) { }
 
         Starts(ProtoChunk source, Registry<Biome> biomes, StructureContext structures) {
@@ -330,7 +348,7 @@ public final class GenerationRawSource {
             this.generationSettings = captured == null ? null : source.getOrCreateGenerationSettings(() -> generationSettings(captured, pos));
             source.getStructureStarts().forEach((structure, start) -> data.put(structure,
                     new Start(start.getPos(), start.getReferences(), (NbtList)new StructurePiecesList(start.getChildren()).toNbt(structures), start.hasChildren())));
-            long bytes = 256L + 128L * data.size();
+            long bytes = 320L + 224L * data.size();
             for (var start : data.values()) bytes = StructureMetadata.retainedSum(bytes, StructureMetadata.retainedNbtBytes(start.children()));
             retainedBytes = bytes;
         }
@@ -340,7 +358,7 @@ public final class GenerationRawSource {
             this.pos = pos; this.height = height; this.biomes = biomes; this.structures = structures; this.captured = captured;
             this.generationSettings = captured.call(() -> captured.withPhysicalY(() -> generationSettings(captured, pos)));
             this.data.putAll(starts);
-            long bytes = 256L + 128L * data.size();
+            long bytes = 320L + 224L * data.size();
             for (var start : data.values()) bytes = StructureMetadata.retainedSum(bytes, StructureMetadata.retainedNbtBytes(start.children()));
             retainedBytes = bytes;
         }
@@ -353,6 +371,26 @@ public final class GenerationRawSource {
         }
 
         long retainedBytes() { return retainedBytes; }
+
+        void addReferencesTo(ProtoChunk target) {
+            if (data.isEmpty()) return;
+            int x = target.getPos().getStartX(), z = target.getPos().getStartZ();
+            var bounds = referenceBounds;
+            if (bounds == null) bounds = captureReferenceBounds();
+            for (var entry : bounds.entrySet()) {
+                if (entry.getValue().intersectsXZ(x, z, x + 15, z + 15))
+                    target.addStructureReference(entry.getKey(), pos.toLong());
+            }
+        }
+
+        private synchronized Map<Structure, BlockBox> captureReferenceBounds() {
+            if (referenceBounds != null) return referenceBounds;
+            var bounds = new HashMap<Structure, BlockBox>();
+            data.forEach((structure, start) -> {
+                if (start.valid()) bounds.put(structure, instantiateStart(structure, start).getBoundingBox());
+            });
+            return referenceBounds = Map.copyOf(bounds);
+        }
 
         ProtoChunk instantiate() {
             ProtoChunk result = new ProtoChunk(pos, UpgradeData.NO_UPGRADE_DATA, height, biomes, null);
@@ -371,11 +409,13 @@ public final class GenerationRawSource {
 
         private void copyInto(ProtoChunk result) {
             if (generationSettings != null) result.getOrCreateGenerationSettings(() -> generationSettings);
-            data.forEach((structure, start) -> {
-                if (!start.valid()) { result.setStructureStart(structure, StructureStart.DEFAULT); return; }
-                var pieces = GenerationStructureClone.pieces(structure, start.pos(), start.children(), structures, captured);
-                result.setStructureStart(structure, new StructureStart(structure, start.pos(), start.references(), pieces));
-            });
+            data.forEach((structure, start) -> result.setStructureStart(structure, instantiateStart(structure, start)));
+        }
+
+        private StructureStart instantiateStart(Structure structure, Start start) {
+            if (!start.valid()) return StructureStart.DEFAULT;
+            var pieces = GenerationStructureClone.pieces(structure, start.pos(), start.children(), structures, captured);
+            return new StructureStart(structure, start.pos(), start.references(), pieces);
         }
     }
 

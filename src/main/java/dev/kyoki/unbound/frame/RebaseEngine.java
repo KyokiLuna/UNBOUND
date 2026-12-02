@@ -18,6 +18,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import net.minecraft.entity.Entity;
 import net.minecraft.registry.RegistryKey;
 import net.minecraft.registry.RegistryKeys;
@@ -46,7 +47,9 @@ public final class RebaseEngine {
     public static final RegistryKey<World> LIMBO = RegistryKey.of(RegistryKeys.WORLD, new Identifier("unbound_limbo", "limbo"));
     /** Where parked players stand: on the barrier floor of the limbo dimension. */
     private static final double LIMBO_X = 0.5, LIMBO_Y = -63.0, LIMBO_Z = 0.5;
-    public static final int DRAIN_TIMEOUT_TICKS = 1200;
+    // Native generation and IO complete on their own clocks, including during accelerated server ticks.
+    private static final long DRAIN_TIMEOUT_SECONDS = 60;
+    private static final long DRAIN_TIMEOUT_NANOS = TimeUnit.SECONDS.toNanos(DRAIN_TIMEOUT_SECONDS);
     /** Keep every physical coordinate comfortably inside the +-30M vanilla envelope. */
     private static final double SAFE_HORIZONTAL = PhysicalPosition.HORIZONTAL_LIMIT - 2_048;
 
@@ -85,6 +88,7 @@ public final class RebaseEngine {
         final List<UUID> parked = new ArrayList<>();
         Step reached = null;
         int ticks, quiet;
+        long parkedAtNanos;
         Job(ServerWorld world, Path dir, LiveFrame frame, RebaseJournal journal, int dx, int dz, int dy) {
             this.world = world; this.dir = dir; this.frame = frame; this.journal = journal; this.dxBlocks = dx; this.dzBlocks = dz; this.dyPhysical = dy;
         }
@@ -194,6 +198,7 @@ public final class RebaseEngine {
             FaultInjector.boundary("players-parked");
             for (long l : job.journal.forcedFrom()) job.world.setChunkForced(ChunkPos.getPackedX(l), ChunkPos.getPackedZ(l), false);
             FaultInjector.boundary("forced-cleared");
+            job.parkedAtNanos = System.nanoTime();
         } catch (Throwable t) {
             recoverInPlace(job, t);
         }
@@ -222,11 +227,12 @@ public final class RebaseEngine {
 
     private void drain(Job job) throws IOException {
         ServerWorld w = job.world;
+        boolean timedOut = System.nanoTime() - job.parkedAtNanos >= DRAIN_TIMEOUT_NANOS;
         boolean empty = w.getChunkManager().getLoadedChunkCount() == 0 && !w.iterateEntities().iterator().hasNext();
         job.quiet = empty ? job.quiet + 1 : 0;
         if (job.quiet < 2) {
             if (job.ticks % 100 == 0) Unbound.LOGGER.info("UNBOUND rebase {}: waiting for unload, {} chunk(s) loaded", job.journal.id(), w.getChunkManager().getLoadedChunkCount());
-            if (job.ticks > DRAIN_TIMEOUT_TICKS) throw new IllegalStateException("the dimension did not unload within " + DRAIN_TIMEOUT_TICKS + " ticks ("
+            if (timedOut) throw new IllegalStateException("the dimension did not unload within " + DRAIN_TIMEOUT_SECONDS + " seconds ("
                     + w.getChunkManager().getLoadedChunkCount() + " chunks still loaded)");
             return;
         }
@@ -236,7 +242,7 @@ public final class RebaseEngine {
         w.save(null, true, false);
         ((PhysicalCache) w).unbound$flushPhysical();
         if (w.getChunkManager().threadedAnvilChunkStorage.shouldDelayShutdown()) {
-            if (job.ticks > DRAIN_TIMEOUT_TICKS) throw new IllegalStateException("the dimension still had chunk saves pending after " + DRAIN_TIMEOUT_TICKS + " ticks");
+            if (timedOut) throw new IllegalStateException("the dimension still had chunk saves pending after " + DRAIN_TIMEOUT_SECONDS + " seconds");
             return;
         }
         job.reached = Step.DRAINED;

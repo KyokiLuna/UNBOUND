@@ -119,7 +119,7 @@ class LogicalBiomeQueriesTest {
                 else if (profile.equals("nether")) assertTrue(biome.matchesKey(BiomeKeys.NETHER_WASTES)
                         || biome.matchesKey(BiomeKeys.BASALT_DELTAS) || biome.matchesKey(BiomeKeys.SOUL_SAND_VALLEY));
                 else if (profile.equals("amplified") && vertical.signum() > 0)
-                    assertTrue(List.of(BiomeKeys.GROVE, BiomeKeys.TAIGA, BiomeKeys.FOREST, BiomeKeys.BIRCH_FOREST, BiomeKeys.MEADOW)
+                    assertTrue(List.of(BiomeKeys.GROVE, BiomeKeys.TAIGA, BiomeKeys.FOREST, BiomeKeys.BIRCH_FOREST, BiomeKeys.MEADOW, BiomeKeys.BEACH, BiomeKeys.STONY_SHORE)
                             .stream().anyMatch(biome::matchesKey));
                 else assertTrue(caves.test(biome));
             }

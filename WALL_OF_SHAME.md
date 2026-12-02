@@ -652,3 +652,10 @@ The six shipped default preset selections now embed logical dimensions and use t
 - A GPU test overlapped assembly's recompilation and lost class files during native
   bootstrap. The serial `gpu-sync/verified-build.log` run passed all 22 focused tests
   and assembly. Packaged client evidence confirms actual double-buffered submissions.
+
+- The first shore fixture read biome storage before advancing its protochunk to BIOMES.
+  The first native pass also tried to change time on a child dimension and selected a
+  beacon ray near the edge of every island cell. Child dimensions read time from the primary
+  world. The corrected fixture sets and restores that clock. The Amplified roof fixture now
+  picks an actual generated interior and checks it against direct geometry. See
+  `build/gates/phase5/island-shores/` for the earlier logs and filtered executed XML.

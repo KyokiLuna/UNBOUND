@@ -23,7 +23,7 @@ public final class SkyIslands {
     }
 
     /** Heights are expressed relative to the captured Y. The exposed surface is inclusive. */
-    public record Column(int bottom, int surface) {
+    public record Column(int bottom, int surface, boolean shore, double climate) {
         public boolean contains(int y) { return y >= bottom && y <= surface; }
     }
 
@@ -31,7 +31,6 @@ public final class SkyIslands {
     private record Island(long seed, int x, int y, int z, int radiusX, int radiusZ, int depth) { }
 
     public static final class Context {
-        private static final Column EMPTY = new Column(1, 0);
         private final long seed;
         private final SpaceId space;
         private final GridMath.ExactCell x, y, z;
@@ -51,22 +50,28 @@ public final class SkyIslands {
             int tx = x.offset() + dx, ty = y.offset() + dy, tz = z.offset() + dz;
             int lx = Math.floorMod(tx, CELL_BLOCKS), lz = Math.floorMod(tz, CELL_BLOCKS);
             Island island = islandAt(tx, ty, tz);
-            double u = (lx - island.x()) / (double)island.radiusX(), v = (lz - island.z()) / (double)island.radiusZ();
-            double edge = 1 - u * u - v * v;
-            if (island.depth() == 0 || edge <= 0) return EMPTY;
-            double shell = Math.sqrt(edge);
-            double hills = 14 * VerticalTerrain.noise(island.seed(), lx, 0, lz, 48)
-                    + 6 * VerticalTerrain.noise(island.seed() ^ 0xaef17502108ef2d9L, lx, 0, lz, 16);
-            int center = groupBottom(dy) + island.y();
-            int floor = center - (int)Math.floor(island.depth() * shell);
-            int surface = center + (int)Math.floor((24 + hills) * shell);
-            return new Column(floor, surface);
-        }
+            double climate = VerticalTerrain.noise(island.seed() ^ 0x8ccc2701ad083935L, lx, 0, lz, 96);
+            if (island.depth() == 0) return new Column(1, 0, false, climate);
 
-        public double climate(int dx, int dy, int dz) {
-            int tx = x.offset() + dx, ty = y.offset() + dy, tz = z.offset() + dz;
-            return VerticalTerrain.noise(islandAt(tx, ty, tz).seed() ^ 0x8ccc2701ad083935L,
-                    Math.floorMod(tx, CELL_BLOCKS), 0, Math.floorMod(tz, CELL_BLOCKS), 96);
+            // Warp the shoreline in two directions. The maximum radius and warp always
+            // fit within the cell, so a neighboring independently seeded chart can never clip it.
+            double dxWarp = 17 * VerticalTerrain.noise(island.seed() ^ 0x5ae23a8151c4db79L, lx, 0, lz, 40);
+            double dzWarp = 17 * VerticalTerrain.noise(island.seed() ^ 0x3bb38fb0f86fce51L, lx, 0, lz, 40);
+            double u = (lx - island.x() + dxWarp) / island.radiusX();
+            double v = (lz - island.z() + dzWarp) / island.radiusZ();
+            double radius = Math.sqrt(u * u + v * v);
+            if (radius >= 1) return new Column(1, 0, false, climate);
+
+            double inland = (1 - radius) * Math.min(island.radiusX(), island.radiusZ());
+            double shoreWidth = 9 + part(island.seed(), 46, 6);
+            double shelf = Math.min(1, inland / shoreWidth);
+            double ramp = VerticalTerrain.smooth(Math.min(1, Math.max(0, (inland - shoreWidth) / 29)));
+            double hills = 20 * VerticalTerrain.noise(island.seed(), lx, 0, lz, 48)
+                    + 9 * VerticalTerrain.noise(island.seed() ^ 0xaef17502108ef2d9L, lx, 0, lz, 16);
+            int shoreLevel = groupBottom(dy) + island.y();
+            int surface = shoreLevel - (int)Math.ceil(4 * (1 - shelf)) + (int)Math.floor((32 + hills) * ramp);
+            int floor = Math.min(surface - 1, shoreLevel - (int)Math.floor(island.depth() * Math.sqrt(1 - radius)));
+            return new Column(floor, surface, inland <= shoreWidth, climate);
         }
 
         private Island islandAt(int tx, int ty, int tz) {
@@ -79,7 +84,7 @@ public final class SkyIslands {
                     x.index().add(ExactInteger.of(address.x())), y.index().add(ExactInteger.of(address.y())),
                     z.index().add(ExactInteger.of(address.z())));
             return new Island(value, 96 + part(value, 0, 65), 94 + part(value, 7, 69),
-                    96 + part(value, 14, 65), 56 + part(value, 21, 37), 56 + part(value, 28, 37),
+                    96 + part(value, 14, 65), 51 + part(value, 21, 28), 51 + part(value, 28, 28),
                     (value >>> 52 & 7) == 0 ? 0 : 40 + part(value, 35, 37));
         }
 

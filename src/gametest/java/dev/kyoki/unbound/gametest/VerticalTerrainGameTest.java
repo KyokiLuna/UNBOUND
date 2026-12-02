@@ -43,6 +43,75 @@ public class VerticalTerrainGameTest implements FabricGameTest {
     }
 
     @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, tickLimit = 2000000)
+    public void genAmplifiedUpperNativeMobSpawns(TestContext c) {
+        if (skip(c, "genAmplifiedUpperNativeMobSpawns", "single", "verify")) return;
+        ServerWorld world = GenerationGameTest.world(c, GenerationGameTest.key("testskymobspawns"));
+        var selected = new java.util.concurrent.atomic.AtomicReference<CompletableFuture<RebaseEngine.Result>>();
+        run(c, List.of(
+                once(() -> {
+                    calm(world.getServer());
+                    selected.set(engine(world).requestUnoccupied(world, state(world).moved(ExactInteger.ZERO, ExactInteger.ZERO, ExactInteger.ONE)));
+                }),
+                until(() -> selected.get().isDone()),
+                once(() -> {
+                    c.assertTrue(selected.get().join().ok(), "native world selects a window around logical Y2048");
+                    var generator = (dev.kyoki.unbound.worldgen.LogicalChunkGenerator)world.getChunkManager().getChunkGenerator();
+                    var frame = state(world);
+                    var origin = new SimulationOrigin(new dev.kyoki.unbound.spatial.SpaceId(generator.logicalDimension().toString()),
+                            frame.origin().sectorX(), frame.origin().sectorZ());
+                    var islands = dev.kyoki.unbound.spatial.SkyIslands.map(generator.worldSeed(), origin, frame.verticalOrigin(), 0, 0, 0);
+                    BlockPos surface = null;
+                    for (int z = 72; z <= 184 && surface == null; z += 16) for (int x = 72; x <= 184; x += 16) {
+                        var column = islands.column(x, 128, z);
+                        if (column.surface() - column.bottom() > 25 && !column.shore()
+                                && column.climate() >= -0.16 && column.climate() <= 0.55) {
+                            surface = new BlockPos(x, column.surface(), z);
+                            break;
+                        }
+                    }
+                    c.assertTrue(surface != null, "choose an actual forested island with native passive spawn entries");
+                    var pos = new ChunkPos(surface);
+                    GenerationGameTest.generated(world, pos.x, pos.z);
+                    var chunk = world.getChunk(pos.x, pos.z);
+                    c.assertTrue(chunk.getBlockState(surface).isOf(Blocks.GRASS_BLOCK), "native upper grass supports the selected fixture");
+                    var observer = player(world.getServer(), world, "sky-mob-spawn", surface.getX() + 56,
+                            surface.getY() + 4, surface.getZ() + 0.5);
+                    observer.setNoGravity(true);
+                    var primary = world.getServer().getOverworld();
+                    long previousTime = primary.getTimeOfDay();
+                    try {
+                        primary.setTimeOfDay(6000);
+                        world.calculateAmbientDarkness();
+                        assertNativeSpawn(c, world, chunk, net.minecraft.entity.SpawnGroup.CREATURE, surface.getY());
+                        primary.setTimeOfDay(18000);
+                        world.calculateAmbientDarkness();
+                        assertNativeSpawn(c, world, chunk, net.minecraft.entity.SpawnGroup.MONSTER, surface.getY());
+                    } finally {
+                        primary.setTimeOfDay(previousTime);
+                        world.calculateAmbientDarkness();
+                        disconnect(world.getServer(), observer);
+                    }
+                })));
+    }
+
+    private static void assertNativeSpawn(TestContext c, ServerWorld world, net.minecraft.world.chunk.WorldChunk chunk,
+            net.minecraft.entity.SpawnGroup group, int surfaceY) {
+        var admitted = new java.util.ArrayList<net.minecraft.entity.mob.MobEntity>();
+        for (int attempt = 0; attempt < 1024 && admitted.isEmpty(); attempt++) {
+            net.minecraft.world.SpawnHelper.spawnEntitiesInChunk(group, world, chunk, (type, at, owner) -> true,
+                    (mob, owner) -> admitted.add(mob));
+        }
+        c.assertTrue(!admitted.isEmpty(), "native " + group + " spawning admits a mob around the high island");
+        for (var mob : admitted) {
+            c.assertTrue(world.getEntity(mob.getUuid()) == mob && mob.getType().getSpawnGroup() == group
+                            && Math.abs(mob.getY() - surfaceY) < 128,
+                    "natural spawn is a real world member in the same altitude neighborhood");
+            mob.discard();
+        }
+        System.out.println("UNBOUND_SKY_ISLAND_SPAWN:" + group + "=" + admitted.size());
+    }
+
+    @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, tickLimit = 2000000)
     public void genSymbolicMagnitudeFull(TestContext c) {
         if (skip(c, "genSymbolicMagnitudeFull", "single", "verify")) return;
         ServerWorld a = GenerationGameTest.world(c, GenerationGameTest.key("testverticaloverworlda"));

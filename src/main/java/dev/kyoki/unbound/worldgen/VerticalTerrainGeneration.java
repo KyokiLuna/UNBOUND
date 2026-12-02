@@ -222,8 +222,10 @@ public final class VerticalTerrainGeneration {
         var profile = generator.verticalProfile();
         var window = VerticalTerrain.window(profile, context.frame().verticalOrigin(), y, Math.addExact(y, 1));
         if (!window.terrain(y)) return null;
-        if (profile == VerticalTerrain.Profile.AMPLIFIED && !window.below(y))
-            return biomes.entryOf(upperBiome(skyIslands(context, x, y, z).climate(0, 0, 0)));
+        if (profile == VerticalTerrain.Profile.AMPLIFIED && !window.below(y)) {
+            var islands = skyIslands(context, x, y, z);
+            return biomes.entryOf(upperBiome(islands.column(0, 0, 0), 0));
+        }
         int baseX = Math.floorDiv(x, STEP) * STEP, baseY = Math.floorDiv(y, STEP) * STEP, baseZ = Math.floorDiv(z, STEP) * STEP;
         var field = new Field(generator.verticalTerrain().map(context.frame().origin(), context.frame().verticalOrigin(), baseX, baseY, baseZ), STEP);
         return biome(profile, field.material(x - baseX, y - baseY, z - baseZ), biomes);
@@ -235,8 +237,10 @@ public final class VerticalTerrainGeneration {
         target.populateBiomes((bx, by, bz, ignored) -> {
             int py = by * 4;
             if (!window.terrain(py)) return target.getBiome(bx & 3, by & 3, bz & 3);
-            if (upper != null && !window.below(py))
-                return biomes.entryOf(upperBiome(upper.islands.climate(bx * 4 - x0, py - bottom, bz * 4 - z0)));
+            if (upper != null && !window.below(py)) {
+                int x = bx * 4 - x0, y = py - bottom, z = bz * 4 - z0;
+                return biomes.entryOf(upperBiome(upper.column(x, y, z), y));
+            }
             return biome(profile, field.material(bx * 4 - x0, py - bottom, bz * 4 - z0), biomes);
         }, sampler, x0 / 4, baseY / 4, z0 / 4);
     }
@@ -278,7 +282,10 @@ public final class VerticalTerrainGeneration {
                 ? new UpperColumns(skyIslands(context, x, bottom, z)) : null;
     }
 
-    private static net.minecraft.registry.RegistryKey<Biome> upperBiome(double climate) {
+    private static net.minecraft.registry.RegistryKey<Biome> upperBiome(SkyIslands.Column column, int y) {
+        double climate = column.climate();
+        if (column.shore() && y >= column.surface() - 8 && y <= column.surface() + 24)
+            return climate < -0.39 ? BiomeKeys.STONY_SHORE : BiomeKeys.BEACH;
         if (climate < -0.48) return BiomeKeys.GROVE;
         if (climate < -0.16) return BiomeKeys.TAIGA;
         if (climate < 0.24) return BiomeKeys.FOREST;
@@ -313,6 +320,10 @@ public final class VerticalTerrainGeneration {
             var shape = column(x, y, z);
             if (!shape.contains(y)) return Blocks.AIR.getDefaultState();
             int cover = shape.surface() - y;
+            if (shape.shore() && cover < 4) {
+                if (shape.climate() < -0.39) return Blocks.STONE.getDefaultState();
+                return (cover == 0 ? Blocks.SAND : Blocks.SANDSTONE).getDefaultState();
+            }
             if (cover == 0) return Blocks.GRASS_BLOCK.getDefaultState();
             if (cover < 4) return Blocks.DIRT.getDefaultState();
             // Tunnels may open inside a thick body. They never define the exterior silhouette.
@@ -336,11 +347,11 @@ public final class VerticalTerrainGeneration {
                     if ((seed & 7) >= 3) continue;
                     int x = ix + 2 + (int)((seed >>> 3) & 3), z = iz + 2 + (int)((seed >>> 5) & 3);
                     var shape = islands.column(x, group, z);
-                    if (shape.surface() - shape.bottom() < 8) continue;
+                    if (shape.shore() || shape.surface() - shape.bottom() < 8) continue;
                     int surface = shape.surface() + bottom;
                     int height = 4 + (int)((seed >>> 7) & 3);
                     if (surface + height + 2 < bottom || surface >= chunk.getTopY()) continue;
-                    double climate = islands.climate(x, group, z);
+                    double climate = shape.climate();
                     var log = climate < -0.16 ? Blocks.SPRUCE_LOG : climate > 0.24 ? Blocks.BIRCH_LOG : Blocks.OAK_LOG;
                     var leaves = climate < -0.16 ? Blocks.SPRUCE_LEAVES : climate > 0.24 ? Blocks.BIRCH_LEAVES : Blocks.OAK_LEAVES;
                     for (int dy = height - 2; dy <= height + 1; dy++) {

@@ -2,6 +2,8 @@ package dev.kyoki.unbound.worldgen;
 
 import dev.kyoki.unbound.frame.FrameState;
 import dev.kyoki.unbound.spatial.GenerationAtlas;
+import dev.kyoki.unbound.spatial.FrameConstants;
+import dev.kyoki.unbound.spatial.VerticalTerrain;
 import dev.kyoki.unbound.spatial.SimulationOrigin;
 import dev.kyoki.unbound.spatial.SpaceId;
 import dev.kyoki.unbound.spatial.GenerationProjection;
@@ -23,6 +25,7 @@ public final class GenerationContext {
     private final GenerationAtlas.PositionSeeds canonicalSeeds;
     private final GenerationStructureCell.Grid structureGrid;
     private final Integer finiteYOffset;
+    private final int skyIslandStart;
 
     GenerationContext(LogicalChunkGenerator generator, FrameState frame, GenerationAtlas atlas) {
         this.generator = generator;
@@ -38,11 +41,16 @@ public final class GenerationContext {
         try { offset = GenerationProjection.verticalOffset(frame.verticalOrigin()); }
         catch (IllegalArgumentException outsideNativeChart) { offset = null; }
         this.finiteYOffset = offset;
+        int limit = FrameConstants.Y_WINDOW_HALF_BLOCKS;
+        this.skyIslandStart = generator.verticalProfile() == VerticalTerrain.Profile.AMPLIFIED
+                ? VerticalTerrain.window(generator.verticalProfile(), frame.verticalOrigin(), -limit, limit).nativeTop()
+                : Integer.MAX_VALUE;
     }
 
     public static GenerationContext current() { return CURRENT.get(); }
     public FrameState frame() { return frame; }
     public long worldSeed() { return worldSeed; }
+    public boolean inSkyIslands(int physicalY) { return physicalY >= skyIslandStart; }
     Object samplingIdentity() { return samplingIdentity; }
     public LogicalChunkGenerator generator() { return generator; }
     public GenerationAtlas.Context address() { return address; }

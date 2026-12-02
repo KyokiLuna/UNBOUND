@@ -1,6 +1,6 @@
 # STATUS
 
-**Phase: 5.5 GPU checkpoint. Island shores and mob spawning are next, ahead of envelope work.**
+**Phase: 5.6 island shores checkpoint. Phase 6 and multiple-envelope work remain paused.**
 Kyoki accepted Phase 5 again on 2026-12-01 after playing the packaged Iris/Sodium prerelease.
 Portal ignition is repaired. D28 applies across Phase 5. Full machine timing data remains outstanding.
 The release branch is isolated from the Phase 6 implementation.
@@ -15,8 +15,8 @@ The earlier `build/` archive was deleted. Older paths below are historical refer
 | 2 Pager | PASS, 15/0/0 | n/a | gates/results/phase2.json |
 | 3 Frame/rebase | recorded PASS, 16/0/0; limits below | ACCEPTED | acceptance/phase3.md |
 | 4 Logical generation | PASS, 16/0/0 | n/a | gates/results/phase4.json; build/gates/phase4/run-ceq_2hc6/ |
-| 5 Gameplay | historical PASS; full current P5.8 matrix outstanding | ACCEPTED | acceptance/phase5.md; current evidence below |
-| 6 Seamless client | first horizontal retained translation in progress | PENDING | P6.1–P6.5 in GATES.md |
+| 5 Gameplay | historical PASS; current P5.6 recheck and P5.8 matrix outstanding | ACCEPTED | acceptance/phase5.md; current evidence below |
+| 6 Seamless client | paused after initial horizontal retained translation | PENDING | P6.1–P6.5 in GATES.md |
 | 7 Multiplayer | not started | pending | stop before this phase |
 | 8 Soak/release | not started | pending | — |
 
@@ -74,6 +74,17 @@ The earlier `build/` archive was deleted. Older paths below are historical refer
 - Phase 4's recorded gate is 16 PASS. Phase 5 human acceptance is recorded. The current P5.6
   recheck matched 1,000 Nether FULL pairs before the Gradle daemon exited during the occupied
   checksum. The recheck is red and lacks complete XML. See `build/gates/phase5/run-30i82x1j/`.
+
+## Phase 5.6 island shores
+
+- Amplified upper terrain uses irregular shore shelves and independently seeded interiors.
+  Warm shores carry sand on sandstone, cold shores use stone, and inland grass supports trees.
+  Biome queries and generated palettes share the same shoreline. Native spawn sampling uses
+  nearby player altitude, with vanilla biome, distance, and light admission.
+- 21 focused units and seven selected native cases plus the boot check passed. Native tests
+  cover translated FULL terrain, passive and hostile world members at altitude, retained
+  base-band initialization, and a generated roof above the loaded window.
+  See `build/gates/phase5/island-shores/`. Terrain content version 7 uses fresh review worlds.
 
 ## Current repairs and evidence
 

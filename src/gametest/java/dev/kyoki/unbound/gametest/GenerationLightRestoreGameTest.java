@@ -314,7 +314,7 @@ public final class GenerationLightRestoreGameTest implements FabricGameTest {
                                         context.frame().origin().sectorX(), context.frame().origin().sectorZ()),
                                 context.frame().verticalOrigin(), candidate.getStartX() + 8, 448, candidate.getStartZ() + 8);
                         var column = shape.column(0, 0, 0);
-                        if (column.contains(0)) {
+                        if (column.contains(0) && !column.shore()) {
                             center[0] = candidate;
                             islandSurface[0] = 448 + column.surface();
                         }

@@ -215,5 +215,5 @@ public final class VerticalTerrain {
     }
 
     private static double lerp(double t, double a, double b) { return a + t * (b - a); }
-    private static double smooth(double t) { return t * t * t * (10 + t * (-15 + 6 * t)); }
+    static double smooth(double t) { return t * t * t * (10 + t * (-15 + 6 * t)); }
 }

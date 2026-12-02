@@ -85,7 +85,7 @@ public final class LogicalBiomeQueries {
                 : Stream.of(BiomeKeys.LUSH_CAVES, BiomeKeys.DRIPSTONE_CAVES, BiomeKeys.DEEP_DARK);
         if (profile == VerticalTerrain.Profile.AMPLIFIED)
             extension = Stream.concat(extension, Stream.of(BiomeKeys.GROVE, BiomeKeys.TAIGA, BiomeKeys.FOREST,
-                    BiomeKeys.BIRCH_FOREST, BiomeKeys.MEADOW));
+                    BiomeKeys.BIRCH_FOREST, BiomeKeys.MEADOW, BiomeKeys.BEACH, BiomeKeys.STONY_SHORE));
         return Stream.concat(Stream.of(BiomeKeys.THE_VOID), extension).map(biomes::entryOf);
     }
 }

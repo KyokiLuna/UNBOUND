@@ -43,6 +43,36 @@ class VerticalTerrainGenerationTest {
         }
     }
 
+    @Test void generatedSandyShoreDescendsIntoAirAndItsBiomeMatchesTheRuntimeQuery() {
+        var generator = DimensionGenerationProfileTest.generator("amplified");
+        var space = new SpaceId(generator.logicalDimension().toString());
+        var context = generator.context(new FrameState(SimulationOrigin.zero(space), BigInteger.ONE));
+        var islands = VerticalTerrainGeneration.skyIslands(context, 0, 0, 0);
+        BlockPos beach = null;
+        var centerY = 120;
+        for (int z = 4; z < 252 && beach == null; z += 4) for (int x = 4; x < 252; x += 4) {
+            var shape = islands.column(x, centerY, z);
+            if (shape.shore() && shape.climate() >= -0.39
+                    && (!islands.column(x + 4, centerY, z).contains(shape.surface())
+                        || !islands.column(x - 4, centerY, z).contains(shape.surface()))) {
+                beach = new BlockPos(x, shape.surface(), z);
+                break;
+            }
+        }
+        assertNotNull(beach, "a real island exposes a sand shelf beside open air");
+        var column = new ChunkPos(beach);
+        var chunk = chunk(column.x, column.z, 64, 256);
+        apply(context, chunk);
+        assertTrue(chunk.getBlockState(beach).isOf(Blocks.SAND));
+        assertTrue(chunk.getBlockState(beach.down()).isOf(Blocks.SANDSTONE));
+        assertTrue(chunk.getBlockState(beach.up()).isAir());
+        chunk.setStatus(net.minecraft.world.chunk.ChunkStatus.BIOMES);
+        int quartY = Math.floorDiv(beach.getY(), 4);
+        var stored = chunk.getBiomeForNoiseGen(beach.getX() / 4, quartY, beach.getZ() / 4);
+        assertTrue(stored.matchesKey(net.minecraft.world.biome.BiomeKeys.BEACH), "native biome palette uses the actual shore");
+        assertEquals(stored.getKey(), VerticalTerrainGeneration.extensionBiome(context, beach.getX(), quartY * 4, beach.getZ(), biomes()).getKey());
+    }
+
     @Test void extensionMineralBandsCoverEveryVanillaOreFamily() {
         for (boolean deep : new boolean[]{false, true}) {
             var blocks = new java.util.HashSet<net.minecraft.block.Block>();

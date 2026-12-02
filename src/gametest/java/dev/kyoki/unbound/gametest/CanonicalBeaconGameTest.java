@@ -189,12 +189,15 @@ public final class CanonicalBeaconGameTest implements FabricGameTest {
     private static void proceduralRoof(TestContext c, String dimension, String name) {
         if (skip(c, name, "single", "verify")) return;
         ServerWorld world = c.getWorld().getServer().getWorld(RegistryKey.of(RegistryKeys.WORLD, new Identifier("unbound", dimension)));
-        var pos = new BlockPos(32 * 16 + 8, world.getTopY() - 32, 32 * 16 + 8);
+        var pos = dimension.equals("canonical_beacon_amplified")
+                ? skyIslandBeaconPosition(world)
+                : new BlockPos(32 * 16 + 8, world.getTopY() - 32, 32 * 16 + 8);
+        var column = new ChunkPos(pos);
         BeaconBlockEntity[] beacon = new BeaconBlockEntity[1];
         CompletableFuture<?>[] loading = new CompletableFuture<?>[1];
         @SuppressWarnings("unchecked") CompletableFuture<dev.kyoki.unbound.spatial.ExactInteger>[] oracle = new CompletableFuture[1];
         var steps = new java.util.ArrayList<Step>(List.of(
-            once(() -> { calm(world.getServer()); loading[0] = world.getChunkManager().getChunkFutureSyncOnMainThread(32, 32, ChunkStatus.FULL, true); }),
+            once(() -> { calm(world.getServer()); loading[0] = world.getChunkManager().getChunkFutureSyncOnMainThread(column.x, column.z, ChunkStatus.FULL, true); }),
             until(() -> loading[0].isDone()),
             once(() -> {
                 loading[0].join(); var captured = state(world); int top = world.getTopY();
@@ -203,11 +206,11 @@ public final class CanonicalBeaconGameTest implements FabricGameTest {
                     // Independent direct view in the original chart; production uses exact per-page row frames.
                     for (int row = 0; row < 32; row++) {
                         int bottom = top + row * 16;
-                        var generated = generator.unpublishedGeometry(captured, new ChunkPos(32, 32), net.minecraft.world.HeightLimitView.create(bottom, 16));
+                        var generated = generator.unpublishedGeometry(captured, column, net.minecraft.world.HeightLimitView.create(bottom, 16));
                         for (int y = bottom; y < bottom + 16; y++) {
                             var query = new BlockPos(pos.getX(), y, pos.getZ()); var state = generated.getBlockState(query);
                             if (!(state.getBlock() instanceof net.minecraft.block.Stainable) && !state.isOf(Blocks.BEDROCK) && state.getOpacity(generated, query) >= 15)
-                                return dev.kyoki.unbound.spatial.LogicalSectionKey.inFrame(captured.origin(), captured.verticalOrigin(), 32, Math.floorDiv(bottom, 16) + 1, 32).y();
+                                return dev.kyoki.unbound.spatial.LogicalSectionKey.inFrame(captured.origin(), captured.verticalOrigin(), column.x, Math.floorDiv(bottom, 16) + 1, column.z).y();
                         }
                     }
                     throw new AssertionError("fixture must have an actual generated opaque exterior blocker in its independently checked32 rows");
@@ -215,7 +218,7 @@ public final class CanonicalBeaconGameTest implements FabricGameTest {
                 for (int y = pos.getY(); y < world.getTopY(); y++) world.setBlockState(new BlockPos(pos.getX(), y, pos.getZ()), Blocks.AIR.getDefaultState(), Block.NOTIFY_LISTENERS);
                 beacon[0] = build(world, pos);
             }),
-            until(() -> { tick(world, pos, beacon[0]); return oracle[0].isDone() && completedRay(beacon[0]); }),
+            until(() -> { tick(world, pos, beacon[0]); return oracle[0].isDone() && (oracle[0].isCompletedExceptionally() || completedRay(beacon[0])); }),
             once(() -> {
                 var expected = oracle[0].join(); var observed = rayCursor(beacon[0]);
                 c.assertTrue(expected.equals(observed), "saved-first procedural ray resolves its first actual opaque section at the independent native geometry location");
@@ -224,6 +227,25 @@ public final class CanonicalBeaconGameTest implements FabricGameTest {
         ));
         steps.add(once(() -> world.setBlockState(pos, Blocks.AIR.getDefaultState()))); run(c, steps);
     }
+    private static BlockPos skyIslandBeaconPosition(ServerWorld world) {
+        var generator = (dev.kyoki.unbound.worldgen.LogicalChunkGenerator)world.getChunkManager().getChunkGenerator();
+        var frame = state(world);
+        var origin = new dev.kyoki.unbound.spatial.SimulationOrigin(
+                new dev.kyoki.unbound.spatial.SpaceId(generator.logicalDimension().toString()),
+                frame.origin().sectorX(), frame.origin().sectorZ());
+        int top = world.getTopY();
+        var islands = dev.kyoki.unbound.spatial.SkyIslands.map(generator.worldSeed(), origin, frame.verticalOrigin(), 0, 0, 0);
+        for (int z = 584; z < 1024; z += 16) {
+            for (int x = 584; x < 1024; x += 16) {
+                var column = islands.column(x, top + 128, z);
+                if (column.bottom() >= top && column.surface() - column.bottom() > 18) {
+                    return new BlockPos(x, top - 32, z);
+                }
+            }
+        }
+        throw new AssertionError("fixture requires an upper island outside the native window");
+    }
+
     private static Object rayField(BeaconBlockEntity beacon, String name) {
         try { var field = CanonicalBeacon.State.class.getDeclaredField(name); field.setAccessible(true); return field.get(((CanonicalBeacon.Tracked)beacon).unbound$beacon()); }
         catch (ReflectiveOperationException failure) { throw new IllegalStateException(failure); }

@@ -49,8 +49,8 @@ public final class NetherCachedLightGameTest implements FabricGameTest {
                 until(() -> previous[0].isDone() && previous[1].isDone()),
                 once(() -> c.assertTrue(previous[0].join().isEmpty() && previous[1].join().isEmpty(),
                         "pair146 target chunks must be absent from both real logical storage routes")),
-                // Original ordinals 0,98,146, after grouping the full original 1,000 samples.
-                compareNeighbors(c, AllDimensionsGameTest.compareFresh(c, a, b, "nether", 1000, false, 3), a, b)));
+                // Keep the original 0/98/146 path and the newly reproduced ordinal 4 in the same batch order.
+                compareNeighbors(c, AllDimensionsGameTest.compareFresh(c, a, b, "nether", 1000, false, 64), a, b)));
     }
 
     private static Step compareNeighbors(TestContext c, Step comparison, ServerWorld a, ServerWorld b) {

@@ -206,19 +206,24 @@ public class AllDimensionsGameTest implements FabricGameTest {
     @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, tickLimit = 2000000)
     public void idleDimensionUnloadsRetire(TestContext c) {
         if (skip(c, "idleDimensionUnloadsRetire", "single", "verify")) return;
-        ServerWorld idle = GenerationGameTest.world(c, GenerationGameTest.key("test5entitygeometrya"));
+        ServerWorld idle = GenerationGameTest.world(c, GenerationGameTest.key("testgenperfa"));
         ServerWorld observed = dimension(c, "nether", "a");
         run(c, List.of(
-                once(() -> { calm(c.getWorld().getServer()); GenerationGameTest.generated(idle, 13, 17); }),
-                awaitStage(idle, "idle-chart-unload-precondition", () -> {
-                    // Native unloadChunks:460 drains ready callbacks only with a time budget
-                    // (or a backlog above2000). Reproduce TestServer's exhausted budget.
-                    idle.getChunkManager().tick(() -> false, false);
-                    DimensionTicketProbe.pumpNativeTick(idle, () -> false);
-                    return idle.getChunkManager().getLoadedChunkCount() == 0;
-                }, () -> new ChunkPos(13, 17), null),
-                once(() -> c.assertTrue(idle.getChunkManager().threadedAnvilChunkStorage.shouldDelayShutdown(),
-                        "zero visible holders must coexist with actual pending native unload work")),
+                once(() -> {
+                    calm(c.getWorld().getServer());
+                    GenerationGameTest.generated(idle, 13, 17);
+                    // Sample the actual native retirement with its exhausted budget in one
+                    // server turn. Other comparison fixtures can grant this chart a real
+                    // unload window between separate scheduled test steps.
+                    long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(5);
+                    while (idle.getChunkManager().getLoadedChunkCount() != 0 && System.nanoTime() < deadline) {
+                        idle.getChunkManager().tick(() -> false, false);
+                        DimensionTicketProbe.pumpNativeTick(idle, () -> false);
+                    }
+                    int visible = idle.getChunkManager().getLoadedChunkCount();
+                    c.assertTrue(visible == 0 && idle.getChunkManager().threadedAnvilChunkStorage.shouldDelayShutdown(),
+                            "expected zero visible holders with pending native unload work, visible holders=" + visible);
+                }),
                 awaitStage(observed, "all-idle-chart-retirement", () -> retireComparisonChart(observed),
                         () -> new ChunkPos(0, 0), null),
                 once(() -> c.assertTrue(!idle.getChunkManager().threadedAnvilChunkStorage.shouldDelayShutdown(),

@@ -58,15 +58,16 @@ public final class CanonicalLighting {
         boolean surface = settings.matchesKey(net.minecraft.world.gen.chunk.ChunkGeneratorSettings.OVERWORLD)
                 || settings.matchesKey(net.minecraft.world.gen.chunk.ChunkGeneratorSettings.LARGE_BIOMES)
                 || settings.matchesKey(net.minecraft.world.gen.chunk.ChunkGeneratorSettings.AMPLIFIED);
-        boolean nether = settings.matchesKey(net.minecraft.world.gen.chunk.ChunkGeneratorSettings.NETHER);
+        // The Nether has cross-column emitters whose native publication order can leave
+        // different BLOCK values at the same logical edge. Keep its canonical source solve.
         boolean end = settings.matchesKey(net.minecraft.world.gen.chunk.ChunkGeneratorSettings.END);
-        // Native Nether/End density is128 high; the feature source band deliberately remains256.
+        // Native End density is 128 high. The complete feature source band remains 256.
         if (surface) {
             if (shape.minimumY() != -64 || shape.height() != 384 || shape.horizontalSize() != 1 || shape.verticalSize() != 2
                     || band.getBottomY() != -64 || band.getTopY() != 320) return false;
-        } else if (nether || end) {
-            if (shape.minimumY() != 0 || shape.height() != 128 || shape.horizontalSize() != (end ? 2 : 1)
-                    || shape.verticalSize() != (end ? 1 : 2) || band.getBottomY() != 0 || band.getTopY() != 256) return false;
+        } else if (end) {
+            if (shape.minimumY() != 0 || shape.height() != 128 || shape.horizontalSize() != 2
+                    || shape.verticalSize() != 1 || band.getBottomY() != 0 || band.getTopY() != 256) return false;
         } else return false;
         final int bottom, top;
         try {

@@ -30,6 +30,7 @@ public final class VerticalTerrain {
             return below && y.compareTo(ExactInteger.of(bottom)) < 0 || above && y.compareTo(ExactInteger.of(top)) >= 0;
         }
         public Stratum stratum() {
+            if (this == NATIVE) return Stratum.VOID;
             if (above && below) return Stratum.ALL;
             if (below) return new Stratum.Below(ExactInteger.of(top));
             return new Stratum.Band(ExactInteger.of(bottom), ExactInteger.of(top));

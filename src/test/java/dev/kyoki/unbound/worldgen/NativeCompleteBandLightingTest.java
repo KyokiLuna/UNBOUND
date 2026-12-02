@@ -32,8 +32,9 @@ class NativeCompleteBandLightingTest {
                 for (int page : new int[]{-1, 0, 1}) {
                     var context = generator.context(new FrameState(origin, BigInteger.ZERO, page));
                     var target = chunk(context, HeightLimitView.create(-768, 1536), false);
-                    assertTrue(CanonicalLighting.nativeCompleteBand(context, target), profile);
-                    assertFalse(CanonicalLighting.needsSourceLight(context, target));
+                    boolean nativeSolve = !profile.equals("nether");
+                    assertEquals(nativeSolve, CanonicalLighting.nativeCompleteBand(context, target), profile);
+                    assertEquals(!nativeSolve, CanonicalLighting.needsSourceLight(context, target), profile);
                     assertFalse(target.isLightOn(), "admission never publishes LIGHT or mutates the chunk");
                     assertEquals(ChunkStatus.FEATURES, target.getStatus());
                 }

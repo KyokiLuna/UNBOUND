@@ -700,3 +700,11 @@ The six shipped default preset selections now embed logical dimensions and use t
   Y=34.25. Exact scaled axes and preferred portal placement now use the same
   target. An existing off-height portal is retained and can serve as a fallback.
   See `build/gates/phase5/portal-scale/red-executed.xml`.
+
+- The resumed full run `run-ecrl1jna/` executed 799 unit cases. The one failure
+  was `LogicalPositionAuthorityTest.negativeSubnormalProjectionPreservesItsNativeBlockIdentity`.
+  Phase 5.7.3 changed the generic nearest projection contract even though the
+  voxel requirement belonged to gameplay arrival. The next revision restores
+  the generic contract, computes voxel-safe gameplay arrival once, and reuses
+  it for portal search. The interrupted gate's red XML and targeted repair
+  evidence are retained under `build/gates/phase5/portal-scale/`.

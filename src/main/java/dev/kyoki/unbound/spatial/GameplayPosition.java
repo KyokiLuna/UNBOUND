@@ -43,8 +43,14 @@ public record GameplayPosition(SpaceId space, LogicalAxis x, LogicalVerticalAxis
     }
 
     public PhysicalPosition project(ExactInteger sectorX, VerticalOrigin vertical, ExactInteger sectorZ) {
-        double localY = vertical.toPhysical(y);
-        return new SimulationOrigin(space, sectorX, sectorZ).toPhysical(new LogicalPosition(space, x, localY, z));
+        var block = projectBlock(new SimulationOrigin(space, sectorX, sectorZ), vertical);
+        return new PhysicalPosition(withinBlock(block.x(), x.fraction()), withinBlock(block.y(), y.fraction()),
+                withinBlock(block.z(), z.fraction()));
+    }
+
+    private static double withinBlock(int block, ExactDecimal fraction) {
+        double value = ExactDecimal.of(block).add(fraction).doubleValue(); // UNBOUND-ALLOW: bounded gameplay projection
+        return Math.floor(value) > block ? Math.nextDown(value) : value;
     }
 
     /** Select the exact voxel before projecting its fractional display or entity position. */

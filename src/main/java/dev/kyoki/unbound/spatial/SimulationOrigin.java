@@ -82,8 +82,7 @@ public record SimulationOrigin(SpaceId space, ExactInteger sectorX, ExactInteger
 
     private static double local(ExactInteger originSector, LogicalAxis logical) {
         int block = localBlock(originSector, logical);
-        double value = ExactDecimal.of(block).add(logical.fraction()).doubleValue(); // UNBOUND-ALLOW: bounded physical projection
-        return Math.floor(value) > block ? Math.nextDown(value) : value;
+        return ExactDecimal.of(block).add(logical.fraction()).doubleValue(); // UNBOUND-ALLOW: bounded physical projection
     }
 
     static int localBlock(ExactInteger originSector, LogicalAxis logical) {

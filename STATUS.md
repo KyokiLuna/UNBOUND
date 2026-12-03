@@ -1,6 +1,6 @@
 # STATUS
 
-**Phase: 5.7.3 portal scaling and release recheck. Phase 6 remains paused.**
+**Phase: 5.7.4 portal scaling and release recheck. Phase 6 awaits the Phase 5 gate.**
 Kyoki accepted Phase 5 again on 2026-12-01 after playing the packaged Iris/Sodium prerelease.
 Portal ignition and exact mapped arrival have native coverage. D28 applies. Full timing data remains outstanding.
 The release branch is isolated from the Phase 6 implementation.
@@ -88,6 +88,7 @@ The earlier `build/` archive was deleted. Older paths below are historical refer
   The same survey measured 144 blocks in 5.6 and 368 in 5.7. See `build/gates/phase5/island-balance/`.
 - Phase 5.7.2 fixes premature symbolic travel rollback and runs the legacy login case in its own
   native batch. See `build/gates/phase5/travel-drain/`. The full dimension and timing gate is pending.
+- Phase 5.7.4 restricts exact voxel rounding to gameplay arrival. See `portal-scale/projection-fix.log`.
 
 ## Current repairs and evidence
 
@@ -145,4 +146,4 @@ The earlier `build/` archive was deleted. Older paths below are historical refer
 
 ## Phase 6
 
-- Implementation remains paused. See `GATES.md` for the pending machine checks.
+- Implementation awaits the full Phase 5 gate. See `GATES.md` for pending machine checks.

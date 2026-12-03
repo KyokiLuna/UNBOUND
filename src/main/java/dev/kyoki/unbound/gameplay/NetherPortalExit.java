@@ -39,10 +39,9 @@ final class NetherPortalExit {
     static CompletableFuture<Arrival> find(ServerWorld world, FrameState frame, GameplayPosition address,
             Entity entity, Direction.Axis axis, Vec3d offset, Vec3d velocity, float yaw, float pitch, Runnable requireSource) {
         requireFrame(world, frame);
-        var block = address.projectBlock(frame.origin(), frame.verticalOrigin());
-        var mappedBlock = new BlockPos(block.x(), block.y(), block.z());
         var projected = frame.project(address);
         var mapped = new Vec3d(projected.x(), projected.y(), projected.z());
+        var mappedBlock = BlockPos.ofFloored(mapped);
         var forcer = world.getPortalForcer();
         var linked = forcer.getPortalRect(mappedBlock, world.getRegistryKey().equals(PortalTravel.NETHER), world.getWorldBorder());
         boolean mayCreate = entity instanceof ServerPlayerEntity;

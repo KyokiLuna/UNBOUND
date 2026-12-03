@@ -45,8 +45,7 @@ public record VerticalOrigin(ExactInteger sector, int pageOffset) {
 
     public double toPhysical(LogicalVerticalAxis logical) {
         int block = localBlock(logical);
-        double value = ExactDecimal.of(block).add(logical.fraction()).doubleValue(); // UNBOUND-ALLOW: bounded physical projection
-        return Math.floor(value) > block ? Math.nextDown(value) : value;
+        return ExactDecimal.of(block).add(logical.fraction()).doubleValue(); // UNBOUND-ALLOW: bounded physical projection
     }
 
     int localBlock(LogicalVerticalAxis logical) {

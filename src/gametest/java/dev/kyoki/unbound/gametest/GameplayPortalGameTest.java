@@ -190,6 +190,8 @@ public class GameplayPortalGameTest implements FabricGameTest {
         var manager = server.getPlayerManager();
         var player = new ServerPlayerEntity[1];
         var oldExit = new BlockPos[1];
+        var netherEntrance = new BlockPos[1];
+        var hazardTicks = new long[1];
         @SuppressWarnings("unchecked") CompletableFuture<TeleportService.Result>[] travel = new CompletableFuture[1];
         int[] distances = new int[2];
         boolean[] configured = {false};
@@ -235,8 +237,17 @@ public class GameplayPortalGameTest implements FabricGameTest {
                 c.assertTrue(overworld.getBlockState(oldExit[0]).isOf(Blocks.NETHER_PORTAL),
                         "an existing portal well below the mapped position is registered");
                 var base = player[0].getBlockPos();
+                netherEntrance[0] = base;
                 var corner = base.down().north(2);
                 PortalIgnitionGameTest.buildFrame(nether, corner, Direction.Axis.Z);
+                for (int x = -2; x <= 2; x++) for (int z = -3; z <= 2; z++) {
+                    nether.setBlockState(base.add(x, -1, z), Blocks.OBSIDIAN.getDefaultState());
+                    nether.setBlockState(base.add(x, 4, z), Blocks.OBSIDIAN.getDefaultState());
+                }
+                // Lava resting on stable sealed cover does not disqualify a safe cave.
+                var lava = base.add(1, 5, 0);
+                for (var side : Direction.Type.HORIZONTAL) nether.setBlockState(lava.offset(side), Blocks.OBSIDIAN.getDefaultState());
+                nether.setBlockState(lava, Blocks.LAVA.getDefaultState());
                 PortalIgnitionGameTest.ignite(c, player[0], nether, corner, Direction.Axis.Z, Items.FLINT_AND_STEEL, false, true);
                 var at = state(nether).project(source);
                 player[0].teleport(nether, at.x(), at.y(), at.z(), 0, 0);
@@ -257,7 +268,32 @@ public class GameplayPortalGameTest implements FabricGameTest {
             until(() -> player[0].getWorld() == nether && !engine(nether).anyBusy()),
             once(() -> {
                 c.assertTrue(TeleportService.position(player[0]).equals(source),
-                        "the reverse 1:8 trip from the exact exit preserves the named origin and signed fractional offsets");
+                        "the sheltered reverse 1:8 trip preserves the named origin and signed fractional offsets");
+                enterNetherPortal(player[0]);
+            }),
+            until(() -> player[0].getWorld() == overworld && !engine(overworld).anyBusy()),
+            once(() -> {
+                var base = netherEntrance[0];
+                nether.setBlockState(base.add(1, 4, 0), Blocks.AIR.getDefaultState());
+                nether.setBlockState(base.add(-1, 3, 0), Blocks.GRAVEL.getDefaultState());
+                c.assertTrue(nether.getBlockState(base).isOf(Blocks.NETHER_PORTAL),
+                        "the old link still exists beneath an opened lava chute and an unsupported gravel roof");
+                enterNetherPortal(player[0]);
+            }),
+            until(() -> player[0].getWorld() == nether && !engine(nether).anyBusy()),
+            once(() -> {
+                var arrival = player[0].getBlockPos();
+                c.assertTrue(nether.getBlockState(arrival).isOf(Blocks.NETHER_PORTAL)
+                                && !arrival.equals(netherEntrance[0]),
+                        "the actual traveler uses a different portal instead of the unsafe exact linked aperture");
+                c.assertTrue(nether.getBlockState(netherEntrance[0]).isOf(Blocks.NETHER_PORTAL),
+                        "routing around the hazard leaves the player's old portal intact");
+                hazardTicks[0] = nether.getTime() + 15;
+            }),
+            until(() -> nether.getTime() >= hazardTicks[0]),
+            once(() -> {
+                c.assertTrue(player[0].isAlive() && !player[0].isInLava() && !player[0].isOnFire(),
+                        "the alternate exit remains safe after real lava and falling-block ticks");
                 restore.run();
             }));
         run(c, steps.stream().<Step>map(step -> () -> {

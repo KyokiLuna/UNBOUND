@@ -1,6 +1,6 @@
 # STATUS
 
-**Phase: 5.7.4 portal scaling and release recheck. Phase 6 awaits the Phase 5 gate.**
+**Phase: 5.7.5 safe initial spawn and Nether portal exits. Phase 6 awaits the Phase 5 gate.**
 Kyoki accepted Phase 5 again on 2026-12-01 after playing the packaged Iris/Sodium prerelease.
 Portal ignition and exact mapped arrival have native coverage. D28 applies. Full timing data remains outstanding.
 The release branch is isolated from the Phase 6 implementation.
@@ -34,7 +34,6 @@ The earlier `build/` archive was deleted. Older paths below are historical refer
   passed. See `build/gates/phase5/symbolic-release/` and `build/gates/phase5/run-y03qezhy/`.
 - Phase 5.2 fixes the mixed-chart safe-ground crash in Kyoki’s client. P5.5 now verifies recording
   and recall across a named-chart arrival. See `build/gates/phase5/recall-repair/p5.5.log`.
-
 - **P5.8 measurement matrix outstanding:** actual vanilla cold, contiguous, reload and visible results
   across four profiles, 200 alternating samples at 8/5 and 12/12. Kyoki approved the v1 exception.
 - Historical visible diagnostic `phase5/visible-focused-wtv1r60l/` at872b048 used 313 columns/two GPU frames.
@@ -89,15 +88,16 @@ The earlier `build/` archive was deleted. Older paths below are historical refer
 - Phase 5.7.2 fixes premature symbolic travel rollback and runs the legacy login case in its own
   native batch. See `build/gates/phase5/travel-drain/`. The full dimension and timing gate is pending.
 - Phase 5.7.4 restricts exact voxel rounding to gameplay arrival. See `portal-scale/projection-fix.log`.
+- Phase 5.7.5 prefers dry open ground near logical Y60 for initial Overworld spawn and safely reroutes hazardous Nether exits. Native evidence: `build/gates/phase5/spawn-portal-safety/`.
 
 ## Current repairs and evidence
 
 | Area | Implemented / evidence under build/gates/phase6 unless noted |
 |---|---|
 | P5.1/2 | Exact scalable travel/recovery, packet/HUD paging; prior completed gate below |
-| P5.3 anchors | Prior two-JVM home/bed/login/lodestone/map persistence retained |
+| P5.3 anchors | Exposed near-Y60 initial spawn; prior two-JVM home/bed/login/lodestone/map persistence retained |
 | Recovery compass omission | `recovery-compass-native-red/` reproduces missing logical direction after real death/remote respawn; `recovery-compass-native-green/`:2 actual PASS, source/runtime drift empty; exact symbolic death anchor, native replacement, player-file save/read, return travel and native death controls;3 direction units pass |
-| P5.4 Nether | Actual survival ignition and portal travel; exact mapped arrival uses the scaled logical voxel, with safe native fallback. See `build/gates/phase5/portal-scale/` |
+| P5.4 Nether | Arrival preserves the exact scaled point when safe. Nether checks dry footing, egress, falling blocks and nearby spill paths before choosing an exit |
 | P5.5/6 dimensions | Prior Nether/End1000-pair/occupied/restart, native gateways/fight/entity transit, all terrain profiles and symbolic FULL output pass in completed gate |
 | P5.7 catch-up | Native furnace/crop oracles, saved elapsed clocks, pending piston events retained |
 | Cap follow-through | No mixin limit; M3 retired without renumbering; hooks thin. POI, piston events, containers/maps/raids, spawners, criteria, dimension properties/music, fluid colors, slime predicates, beacons and recovery compass have concrete repairs; historical cap causation is not assumed |

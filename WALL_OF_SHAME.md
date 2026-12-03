@@ -708,3 +708,11 @@ The six shipped default preset selections now embed logical dimensions and use t
   the generic contract, computes voxel-safe gameplay arrival once, and reuses
   it for portal search. The interrupted gate's red XML and targeted repair
   evidence are retained under `build/gates/phase5/portal-scale/`.
+
+- `run-y878fzr2/` was stopped during M1 after Kyoki requested initial spawn and
+  Nether-arrival safety. Its inputs were about to change and it has no full verdict.
+- The first nonblocking spawn fixture let vanilla's one-tick UNKNOWN ticket
+  expire while FULL was still generating. Native XML recorded `Travel chunk
+  unloaded: [19, -17]`. The fixture now owns a lease until the actual spawn
+  search finishes, like the production path. Evidence is under
+  `build/gates/phase5/spawn-portal-safety/`.

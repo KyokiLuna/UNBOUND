@@ -107,19 +107,20 @@ public final class PortalTravel {
             FrameState selected = engine.frameOf(destinationWorld).state();
             if (!enteringEnd && !leavingEnd)
                 return NetherPortalExit.find(destinationWorld, selected, logicalTarget, entity, axis, portalOffset,
-                        velocity, yaw, pitch, requireSource).thenApply(arrival -> new Exit(selected, arrival.address(), arrival.nativeTarget()));
+                        velocity, yaw, pitch, requireSource).thenApply(arrival -> new Exit(selected, arrival));
 
             PhysicalPosition physical = selected.project(logicalTarget);
             Vec3d position = new Vec3d(physical.x(), physical.y(), physical.z());
             if (enteringEnd) makeEndPlatform(destinationWorld, BlockPos.ofFloored(position));
             var arrival = new TeleportTarget(position, Vec3d.ZERO, enteringEnd ? 90 : yaw, enteringEnd ? 0 : pitch);
-            return CompletableFuture.completedFuture(new Exit(selected, logicalTarget, arrival));
+            return CompletableFuture.completedFuture(new Exit(selected, new NetherPortalExit.Arrival(logicalTarget, arrival)));
         }, server).whenCompleteAsync((exit, failure) -> {
             if (failure != null) { fail(entity, reason(failure)); return; }
             try {
                 requireSource.run();
                 if (engine.busy(destinationWorld) || engine.frameOf(destinationWorld).state() != exit.frame())
                     throw new IllegalStateException("The destination frame changed before portal arrival.");
+                exit.arrival().recheck(destinationWorld, entity);
                 transfer(entity, destinationWorld, at, priorEntry, exit);
             } catch (RuntimeException unavailable) {
                 fail(entity, reason(unavailable));
@@ -128,13 +129,13 @@ public final class PortalTravel {
         return true;
     }
 
-    private record Exit(FrameState frame, GameplayPosition address, TeleportTarget target) { }
+    private record Exit(FrameState frame, NetherPortalExit.Arrival arrival) { }
 
     private static void transfer(Entity entity, ServerWorld destination, GameplayPosition source,
             GameplayPosition priorEntry, Exit exit) {
-        TeleportTarget target = exit.target();
+        TeleportTarget target = exit.arrival().nativeTarget();
         if (entity instanceof ServerPlayerEntity player) {
-            TeleportService.teleport(player, exit.address(), source, priorEntry, target.yaw, target.pitch)
+            TeleportService.teleport(player, exit.arrival().address(), source, priorEntry, target.yaw, target.pitch)
                     .whenCompleteAsync((arrived, failure) -> {
                         if (failure != null || !arrived.ok()) {
                             fail(entity, failure == null ? arrived.message() : reason(failure));

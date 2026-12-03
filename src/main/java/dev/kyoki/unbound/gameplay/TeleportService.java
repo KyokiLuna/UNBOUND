@@ -60,6 +60,13 @@ public final class TeleportService {
                 ? dev.kyoki.unbound.spatial.VerticalOrigin.PAGE_BLOCKS / 2 : dev.kyoki.unbound.spatial.FrameConstants.Y_REBASE_THRESHOLD_BLOCKS;
     }
 
+    static boolean fitsPreparedWindow(ServerWorld world, double x, double y, double z) {
+        return Math.abs(x) < dev.kyoki.unbound.spatial.FrameConstants.REBASE_THRESHOLD_BLOCKS
+                && Math.abs(z) < dev.kyoki.unbound.spatial.FrameConstants.REBASE_THRESHOLD_BLOCKS
+                && Math.abs(y) < verticalThreshold(world)
+                && y >= world.getBottomY() + 4 && y < world.getTopY() - 4;
+    }
+
     /** Non-player portal preparation uses the same empty-world transaction, without creating a player. */
     public static CompletableFuture<Result> prepareWindow(ServerWorld world, GameplayPosition target) {
         RebaseEngine engine = RebaseEngine.of(world.getServer());
@@ -67,9 +74,7 @@ public final class TeleportService {
         FrameState current = engine.frameOf(world).state();
         try {
             PhysicalPosition at = current.project(target);
-            if (Math.abs(at.x()) < dev.kyoki.unbound.spatial.FrameConstants.REBASE_THRESHOLD_BLOCKS
-                    && Math.abs(at.z()) < dev.kyoki.unbound.spatial.FrameConstants.REBASE_THRESHOLD_BLOCKS
-                    && Math.abs(at.y()) < verticalThreshold(world))
+            if (fitsPreparedWindow(world, at.x(), at.y(), at.z()))
                 return CompletableFuture.completedFuture(new Result(true,"window ready"));
         } catch (IllegalArgumentException outside) { }
         return engine.requestUnoccupied(world,centeredFrame(world,target)).thenApply(result -> new Result(result.ok(),result.message()));
@@ -103,10 +108,7 @@ public final class TeleportService {
         // A nearby address keeps the current working set and requires no frame transition.
         try {
             PhysicalPosition local = old.project(target);
-            if (Math.abs(local.x()) < dev.kyoki.unbound.spatial.FrameConstants.REBASE_THRESHOLD_BLOCKS
-                    && Math.abs(local.z()) < dev.kyoki.unbound.spatial.FrameConstants.REBASE_THRESHOLD_BLOCKS
-                    && Math.abs(local.y()) < verticalThreshold(world)
-                    && local.y() >= world.getBottomY()+4 && local.y() < world.getTopY()-4) {
+            if (fitsPreparedWindow(world, local.x(), local.y(), local.z())) {
                 try { writePending(server,player.getUuid(),journey); }
                 catch (IOException e) { return refused("Could not save the travel recovery record: " + e.getMessage()); }
                 return CompletableFuture.completedFuture(arrive(player,world,local,journey,replay));

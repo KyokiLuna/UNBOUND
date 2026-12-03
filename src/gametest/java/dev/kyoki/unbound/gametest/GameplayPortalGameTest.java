@@ -7,7 +7,9 @@ import dev.kyoki.unbound.frame.RebaseEngine;
 import dev.kyoki.unbound.gameplay.GameplayAnchors;
 import dev.kyoki.unbound.gameplay.PortalTravel;
 import dev.kyoki.unbound.gameplay.TeleportService;
+import dev.kyoki.unbound.spatial.ExactInteger;
 import dev.kyoki.unbound.spatial.GameplayPosition;
+import dev.kyoki.unbound.spatial.PhysicalPosition;
 import dev.kyoki.unbound.spatial.SpaceId;
 import com.mojang.authlib.GameProfile;
 import java.math.BigInteger;
@@ -176,6 +178,91 @@ public class GameplayPortalGameTest implements FabricGameTest {
         run(c,steps.stream().<Step>map(step -> () -> {
             try { return step.run(); }
             catch (Exception | Error failure) { restoreDistances.run(); throw failure; }
+        }).toList());
+    }
+
+    @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, tickLimit = 2_000_000)
+    public void logicalNetherScaleAtSymbolicDistance(TestContext c) {
+        if (skip(c, "logicalNetherScaleAtSymbolicDistance", "single", "verify")) return;
+        var server = c.getWorld().getServer();
+        var overworld = server.getWorld(PortalTravel.OVERWORLD);
+        var nether = server.getWorld(PortalTravel.NETHER);
+        var manager = server.getPlayerManager();
+        var player = new ServerPlayerEntity[1];
+        var oldExit = new BlockPos[1];
+        @SuppressWarnings("unchecked") CompletableFuture<TeleportService.Result>[] travel = new CompletableFuture[1];
+        int[] distances = new int[2];
+        boolean[] configured = {false};
+        var source = GameplayPosition.blocks(new SpaceId("unbound:the_nether"), ExactInteger.parse("TREE(3)+37"),
+                ExactInteger.of(600), ExactInteger.parse("-2*TREE(3)/3-19")).offset(new PhysicalPosition(.1875, .25, .09375));
+        var mapped = GameplayPosition.blocks(new SpaceId("unbound:overworld"), ExactInteger.parse("8*TREE(3)+297"),
+                ExactInteger.of(600), ExactInteger.parse("-16*TREE(3)/3-152")).offset(new PhysicalPosition(.5, .25, .75));
+        Runnable restore = () -> {
+            if (!configured[0]) return;
+            if (player[0] != null) disconnect(server, player[0]);
+            manager.setViewDistance(distances[0]);
+            manager.setSimulationDistance(distances[1]);
+            configured[0] = false;
+        };
+        var steps = List.of(
+            once(() -> {
+                calm(server);
+                distances[0] = manager.getViewDistance();
+                distances[1] = manager.getSimulationDistance();
+                configured[0] = true;
+                manager.setViewDistance(2);
+                manager.setSimulationDistance(2);
+                player[0] = player(server, nether, "SymbolicPortal", 4, 80, 4);
+                player[0].changeGameMode(GameMode.SURVIVAL);
+                player[0].setNoGravity(true);
+                travel[0] = TeleportService.teleport(player[0], source);
+            }),
+            until(() -> travel[0].isDone()),
+            once(() -> {
+                c.assertTrue(travel[0].join().ok(), "named Nether chart selected");
+                travel[0] = TeleportService.prepareWindow(overworld, mapped);
+            }),
+            until(() -> travel[0].isDone()),
+            once(() -> {
+                c.assertTrue(travel[0].join().ok(), "named Overworld chart selected for old exit fixture");
+                var frame = state(overworld);
+                var destination = mapped.projectBlock(frame.origin(), frame.verticalOrigin());
+                oldExit[0] = new BlockPos(destination.x(), destination.y() - 80, destination.z());
+                var oldCorner = oldExit[0].down().north();
+                PortalIgnitionGameTest.buildFrame(overworld, oldCorner, Direction.Axis.Z);
+                net.minecraft.world.dimension.NetherPortal.getNewPortal(overworld, oldExit[0], Direction.Axis.Z)
+                        .orElseThrow().createPortal();
+                c.assertTrue(overworld.getBlockState(oldExit[0]).isOf(Blocks.NETHER_PORTAL),
+                        "an existing portal well below the mapped position is registered");
+                var base = player[0].getBlockPos();
+                var corner = base.down().north(2);
+                PortalIgnitionGameTest.buildFrame(nether, corner, Direction.Axis.Z);
+                PortalIgnitionGameTest.ignite(c, player[0], nether, corner, Direction.Axis.Z, Items.FLINT_AND_STEEL, false, true);
+                var at = state(nether).project(source);
+                player[0].teleport(nether, at.x(), at.y(), at.z(), 0, 0);
+                c.assertTrue(TeleportService.position(player[0]).equals(source), "enter from the exact named source");
+                enterNetherPortal(player[0]);
+            }),
+            until(() -> player[0].getWorld() == overworld && !engine(overworld).anyBusy()),
+            once(() -> {
+                var actual = TeleportService.position(player[0]);
+                c.assertTrue(actual.equals(mapped), "fresh exit must use the clear exact mapped point: "
+                        + actual.displayX() + ", " + actual.displayY() + ", " + actual.displayZ());
+                c.assertTrue(overworld.getBlockState(player[0].getBlockPos()).isOf(Blocks.NETHER_PORTAL),
+                        "the mapped point is inside an actual destination portal");
+                c.assertTrue(overworld.getBlockState(oldExit[0]).isOf(Blocks.NETHER_PORTAL),
+                        "a safe mapped exit can supersede an old altitude without removing that portal");
+                enterNetherPortal(player[0]);
+            }),
+            until(() -> player[0].getWorld() == nether && !engine(nether).anyBusy()),
+            once(() -> {
+                c.assertTrue(TeleportService.position(player[0]).equals(source),
+                        "the reverse 1:8 trip from the exact exit preserves the named origin and signed fractional offsets");
+                restore.run();
+            }));
+        run(c, steps.stream().<Step>map(step -> () -> {
+            try { return step.run(); }
+            catch (Exception | Error failure) { restore.run(); throw failure; }
         }).toList());
     }
 

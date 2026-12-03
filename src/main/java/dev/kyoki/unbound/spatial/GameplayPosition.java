@@ -47,6 +47,13 @@ public record GameplayPosition(SpaceId space, LogicalAxis x, LogicalVerticalAxis
         return new SimulationOrigin(space, sectorX, sectorZ).toPhysical(new LogicalPosition(space, x, localY, z));
     }
 
+    /** Select the exact voxel before projecting its fractional display or entity position. */
+    public PhysicalBlockPosition projectBlock(SimulationOrigin frame, VerticalOrigin vertical) {
+        if (!space.equals(frame.space())) throw new IllegalArgumentException("Cannot project a block across dimensions");
+        return new PhysicalBlockPosition(SimulationOrigin.localBlock(frame.sectorX(), x), vertical.localBlock(y),
+                SimulationOrigin.localBlock(frame.sectorZ(), z));
+    }
+
     /** Add a bounded native displacement to every part of an exact origin, including its page offset. */
     public GameplayPosition offset(PhysicalPosition local) {
         var dx = ExactDecimal.of(local.x()).add(x.fraction());

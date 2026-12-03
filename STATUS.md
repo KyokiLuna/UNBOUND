@@ -1,8 +1,8 @@
 # STATUS
 
-**Phase: 5.7 sky terrain repair and current gate recheck. Phase 6 remains paused.**
+**Phase: 5.7.3 portal scaling and release recheck. Phase 6 remains paused.**
 Kyoki accepted Phase 5 again on 2026-12-01 after playing the packaged Iris/Sodium prerelease.
-Portal ignition is repaired. D28 applies across Phase 5. Full machine timing data remains outstanding.
+Portal ignition and exact mapped arrival have native coverage. D28 applies. Full timing data remains outstanding.
 The release branch is isolated from the Phase 6 implementation.
 The earlier `build/` archive was deleted. Older paths below are historical references; fresh evidence is labelled.
 
@@ -15,7 +15,7 @@ The earlier `build/` archive was deleted. Older paths below are historical refer
 | 2 Pager | PASS, 15/0/0 | n/a | gates/results/phase2.json |
 | 3 Frame/rebase | recorded PASS, 16/0/0; limits below | ACCEPTED | acceptance/phase3.md |
 | 4 Logical generation | PASS, 16/0/0 | n/a | gates/results/phase4.json; build/gates/phase4/run-ceq_2hc6/ |
-| 5 Gameplay | historical PASS; current P5.6 recheck and P5.8 matrix outstanding | ACCEPTED | acceptance/phase5.md; current evidence below |
+| 5 Gameplay | latest full gate 7/8/0; current P5.6 recheck and P5.8 matrix outstanding | ACCEPTED | acceptance/phase5.md; current evidence below |
 | 6 Seamless client | paused after initial horizontal retained translation | PENDING | P6.1–P6.5 in GATES.md |
 | 7 Multiplayer | not started | pending | stop before this phase |
 | 8 Soak/release | not started | pending | — |
@@ -96,7 +96,7 @@ The earlier `build/` archive was deleted. Older paths below are historical refer
 | P5.1/2 | Exact scalable travel/recovery, packet/HUD paging; prior completed gate below |
 | P5.3 anchors | Prior two-JVM home/bed/login/lodestone/map persistence retained |
 | Recovery compass omission | `recovery-compass-native-red/` reproduces missing logical direction after real death/remote respawn; `recovery-compass-native-green/`:2 actual PASS, source/runtime drift empty; exact symbolic death anchor, native replacement, player-file save/read, return travel and native death controls;3 direction units pass |
-| P5.4 ignition | Actual survival flint/charge, both orientations, unsupported/invalid/far frames; normally lit outbound/return travel pass in `canonical-native-green/` |
+| P5.4 Nether | Actual survival ignition and portal travel; exact mapped arrival uses the scaled logical voxel, with safe native fallback. See `build/gates/phase5/portal-scale/` |
 | P5.5/6 dimensions | Prior Nether/End1000-pair/occupied/restart, native gateways/fight/entity transit, all terrain profiles and symbolic FULL output pass in completed gate |
 | P5.7 catch-up | Native furnace/crop oracles, saved elapsed clocks, pending piston events retained |
 | Cap follow-through | No mixin limit; M3 retired without renumbering; hooks thin. POI, piston events, containers/maps/raids, spawners, criteria, dimension properties/music, fluid colors, slime predicates, beacons and recovery compass have concrete repairs; historical cap causation is not assumed |

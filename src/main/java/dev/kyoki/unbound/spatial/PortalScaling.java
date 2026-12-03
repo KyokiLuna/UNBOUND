@@ -11,14 +11,18 @@ public final class PortalScaling {
         Objects.requireNonNull(source);Objects.requireNonNull(destination);
         return new GameplayPosition(destination,axis(source.x(),divide),source.y(),axis(source.z(),divide));
     }
-    private static LogicalAxis axis(LogicalAxis source,boolean divide) {
-        if(divide) {
-            ExactInteger[] qr=source.absoluteBlock().floorDivRem(8);
-            ExactDecimal fraction=ExactDecimal.of(qr[1]).add(source.fraction()).divideSmall(8);
-            return LogicalAxis.ofBlock(qr[0],fraction);
+    private static LogicalAxis axis(LogicalAxis source, boolean divide) {
+        int size = LogicalAxis.SECTOR_BLOCKS;
+        if (divide) {
+            var sector = GridMath.split(source.sector(), 8);
+            int block = sector.offset() * (size / 8) + source.block() / 8;
+            var fraction = ExactDecimal.of(source.block() % 8).add(source.fraction()).divideSmall(8);
+            return new LogicalAxis(sector.index(), block, fraction);
         }
-        ExactDecimal fraction=source.fraction().multiplySmall(8);
-        ExactInteger carry=fraction.floor();
-        return LogicalAxis.ofBlock(source.absoluteBlock().multiply(ExactInteger.of(8)).add(carry),fraction.subtract(ExactDecimal.of(carry)));
+        var fraction = source.fraction().multiplySmall(8);
+        var carry = fraction.floor();
+        int local = source.block() * 8 + carry.intValueExact(); // UNBOUND-ALLOW: carry is in [0, 7]
+        return new LogicalAxis(source.sector().shiftLeft(3).add(ExactInteger.of(local / size)),
+                local % size, fraction.subtract(ExactDecimal.of(carry)));
     }
 }

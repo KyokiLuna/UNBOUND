@@ -688,3 +688,15 @@ The six shipped default preset selections now embed logical dimensions and use t
   remaining failure was `legacyPlayerReturnedVehicleUsesCurrentFrame`, whose
   2,000 ticks elapsed waiting for the shared fixture. Run it in its own native
   batch so the original deadline and data-fix assertions apply to the case.
+
+- Phase 5.7.2 full gate `run-tci19x8y/` ended `GATE 5: FAIL (7 pass, 8 fail,
+  0 todo) | human gate: ACCEPTED`. The unit worker exited 137, the writer
+  produced no GameTest XML, and parity preparation returned -9. The checks
+  that depended on those prerequisites have no executed evidence for this run.
+- Live saved portal records showed a symbolic Nether frame with the right
+  coefficient but a portal displaced from its mapped column and height. A
+  native symbolic regression reproduced the mismatch: wanted
+  X=`8*TREE(3)+297.5`, Y=600.25, old exit X=`8*TREE(3)+302.1875`,
+  Y=34.25. Exact scaled axes and preferred portal placement now use the same
+  target. An existing off-height portal is retained and can serve as a fallback.
+  See `build/gates/phase5/portal-scale/red-executed.xml`.

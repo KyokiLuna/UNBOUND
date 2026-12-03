@@ -44,6 +44,12 @@ public record VerticalOrigin(ExactInteger sector, int pageOffset) {
     }
 
     public double toPhysical(LogicalVerticalAxis logical) {
+        int block = localBlock(logical);
+        double value = ExactDecimal.of(block).add(logical.fraction()).doubleValue(); // UNBOUND-ALLOW: bounded physical projection
+        return Math.floor(value) > block ? Math.nextDown(value) : value;
+    }
+
+    int localBlock(LogicalVerticalAxis logical) {
         Objects.requireNonNull(logical, "logical");
         final int sectorDelta;
         try { sectorDelta = logical.sector().boundedDifference(sector, -1, 1); }
@@ -52,7 +58,7 @@ public record VerticalOrigin(ExactInteger sector, int pageOffset) {
         if (delta < -WINDOW_BLOCKS || delta >= WINDOW_BLOCKS) {
             throw new IllegalArgumentException("Logical Y is outside this vertical window");
         }
-        return ExactDecimal.of(ExactInteger.of(delta)).add(logical.fraction()).doubleValue(); // UNBOUND-ALLOW: range-checked to +-window
+        return delta;
     }
 
     public VerticalOrigin shifted(int blockDelta) {

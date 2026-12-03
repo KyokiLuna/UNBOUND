@@ -36,4 +36,36 @@ class PortalScalingTest {
         assertEquals(new BigDecimal("0.875"), actual.z().fraction().toBigDecimalExact());
         assertEquals(position, PortalScaling.toOverworld(actual, OVERWORLD));
     }
+
+    @Test void namedScaleAndOffsetsAreIndependentOfTheUnavailableGlobalTreeResidue() {
+        var nether = GameplayPosition.blocks(NETHER, ExactInteger.parse("TREE(3)+37"), ExactInteger.of(600),
+                ExactInteger.parse("-2*TREE(3)/3-19")).offset(new PhysicalPosition(.1875, .25, .09375));
+        var overworld = PortalScaling.toOverworld(nether, OVERWORLD);
+        assertEquals("8*TREE(3)+297.5", overworld.displayX());
+        assertEquals("-16*TREE(3)/3-151.25", overworld.displayZ());
+        assertEquals(ExactInteger.of(297), overworld.x().absoluteBlock().chartOffset());
+        assertEquals(ExactInteger.of(-152), overworld.z().absoluteBlock().chartOffset());
+        assertEquals(nether, PortalScaling.toNether(overworld, NETHER));
+
+        var negative = GameplayPosition.blocks(OVERWORLD, ExactInteger.parse("-TREE(3)-1"), ExactInteger.ZERO,
+                ExactInteger.parse("TREE(3)-9"));
+        var divided = PortalScaling.toNether(negative, NETHER);
+        assertEquals("-TREE(3)/8-0.125", divided.displayX());
+        assertEquals("TREE(3)/8-1.125", divided.displayZ());
+        assertEquals(negative, PortalScaling.toOverworld(divided, OVERWORLD));
+    }
+
+    @Test void projectionRetainsTheMappedVoxelWhenItsFractionRoundsAtTheUpperFace() {
+        var almostOne = ExactDecimal.ONE.subtract(ExactDecimal.parse("1e-70"));
+        var target = new GameplayPosition(OVERWORLD, new LogicalAxis(ExactInteger.ZERO, 65535, almostOne),
+                new LogicalVerticalAxis(ExactInteger.ZERO, 511, almostOne), new LogicalAxis(ExactInteger.ZERO, 15, almostOne));
+        var frame = SimulationOrigin.zero(OVERWORLD);
+        var vertical = new VerticalOrigin(ExactInteger.ZERO);
+        assertEquals(new PhysicalBlockPosition(65535, 511, 15), target.projectBlock(frame, vertical));
+        var projected = target.project(ExactInteger.ZERO, vertical, ExactInteger.ZERO);
+        assertEquals(65535, (int)Math.floor(projected.x()));
+        assertEquals(511, (int)Math.floor(projected.y()));
+        assertEquals(15, (int)Math.floor(projected.z()));
+    }
+
 }

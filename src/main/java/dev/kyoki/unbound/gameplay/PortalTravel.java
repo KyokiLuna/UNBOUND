@@ -12,6 +12,8 @@ import java.util.HashSet;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
 import net.minecraft.entity.Entity;
@@ -26,6 +28,7 @@ import net.minecraft.world.BlockLocating;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Direction;
 import net.minecraft.util.math.Vec3d;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.TeleportTarget;
 import net.minecraft.world.World;
 import net.minecraft.world.dimension.NetherPortal;
@@ -87,44 +90,71 @@ public final class PortalTravel {
         final ServerWorld destinationWorld = world;
         final GameplayPosition logicalTarget = target;
         final Vec3d portalOffset = offset;
-        var preparation = TeleportService.prepareWindow(world,target);
-        preparation.whenComplete((result,error) -> source.getServer().execute(() -> {
-            if (error != null || !result.ok()) { fail(entity,error != null ? error.toString() : result.message()); return; }
-            if (entity.isRemoved()) { PENDING.remove(entity.getUuid()); return; }
-            if (entity.getWorld() != source) { fail(entity,"The source dimension changed while the portal exit was prepared."); return; }
+        MinecraftServer server = source.getServer();
+        RebaseEngine engine = RebaseEngine.of(server);
+        Runnable requireSource = () -> {
+            if (entity.isRemoved() || entity.getWorld() != source || engine.busy(source)
+                    || engine.frameOf(source).state() != frame)
+                throw new IllegalStateException("The source frame changed while the portal exit was prepared.");
+        };
+        CompletableFuture.completedFuture(logicalTarget)
+                .thenComposeAsync(address -> {
+                    requireSource.run();
+                    return TeleportService.prepareWindow(destinationWorld, address);
+                }, server).thenComposeAsync(result -> {
+            if (!result.ok()) throw new IllegalStateException(result.message());
+            requireSource.run();
+            FrameState selected = engine.frameOf(destinationWorld).state();
+            if (!enteringEnd && !leavingEnd)
+                return NetherPortalExit.find(destinationWorld, selected, logicalTarget, entity, axis, portalOffset,
+                        velocity, yaw, pitch, requireSource).thenApply(arrival -> new Exit(selected, arrival.address(), arrival.nativeTarget()));
+
+            PhysicalPosition physical = selected.project(logicalTarget);
+            Vec3d position = new Vec3d(physical.x(), physical.y(), physical.z());
+            if (enteringEnd) makeEndPlatform(destinationWorld, BlockPos.ofFloored(position));
+            var arrival = new TeleportTarget(position, Vec3d.ZERO, enteringEnd ? 90 : yaw, enteringEnd ? 0 : pitch);
+            return CompletableFuture.completedFuture(new Exit(selected, logicalTarget, arrival));
+        }, server).whenCompleteAsync((exit, failure) -> {
+            if (failure != null) { fail(entity, reason(failure)); return; }
             try {
-                FrameState selected = RebaseEngine.of(source.getServer()).frameOf(destinationWorld).state();
-                PhysicalPosition physical = selected.project(logicalTarget);
-                Vec3d position = new Vec3d(physical.x(),physical.y(),physical.z());
-                TeleportTarget nativeTarget;
-                if (enteringEnd) {
-                    makeEndPlatform(destinationWorld,BlockPos.ofFloored(position));
-                    nativeTarget = new TeleportTarget(position,Vec3d.ZERO,90,0);
-                } else if (leavingEnd) {
-                    nativeTarget = new TeleportTarget(position,Vec3d.ZERO,yaw,pitch);
-                } else {
-                    BlockPos search = BlockPos.ofFloored(position);
-                    Optional<BlockLocating.Rectangle> rectangle = destinationWorld.getPortalForcer().getPortalRect(search,destination.equals(NETHER),destinationWorld.getWorldBorder());
-                    if (rectangle.isEmpty() && entity instanceof ServerPlayerEntity) rectangle = destinationWorld.getPortalForcer().createPortal(search,axis);
-                    if (rectangle.isEmpty()) { fail(entity,"No destination portal could be found or created."); return; }
-                    nativeTarget = NetherPortal.getNetherTeleportTarget(destinationWorld,rectangle.get(),axis,portalOffset,entity,velocity,yaw,pitch);
-                }
-                if (entity instanceof ServerPlayerEntity player) {
-                    var exit = selected.capture(nativeTarget.position.x,nativeTarget.position.y,nativeTarget.position.z);
-                    TeleportService.teleport(player,exit,at,priorEntry,nativeTarget.yaw,nativeTarget.pitch).whenComplete((arrived,failure) -> source.getServer().execute(() -> {
-                        if (failure != null || !arrived.ok()) { fail(entity,failure != null ? failure.toString() : arrived.message()); return; }
-                        player.setVelocity(nativeTarget.velocity); player.fallDistance = 0; player.resetPortalCooldown();
-                        PENDING.remove(entity.getUuid());
-                    }));
-                    return;
-                } else {
-                    NATIVE.set(new NativeTransfer(entity,nativeTarget));
-                    try { entity.moveToWorld(destinationWorld); } finally { NATIVE.remove(); }
-                }
-                PENDING.remove(entity.getUuid());
-            } catch (RuntimeException failure) { fail(entity,failure.toString()); }
-        }));
+                requireSource.run();
+                if (engine.busy(destinationWorld) || engine.frameOf(destinationWorld).state() != exit.frame())
+                    throw new IllegalStateException("The destination frame changed before portal arrival.");
+                transfer(entity, destinationWorld, at, priorEntry, exit);
+            } catch (RuntimeException unavailable) {
+                fail(entity, reason(unavailable));
+            }
+        }, server);
         return true;
+    }
+
+    private record Exit(FrameState frame, GameplayPosition address, TeleportTarget target) { }
+
+    private static void transfer(Entity entity, ServerWorld destination, GameplayPosition source,
+            GameplayPosition priorEntry, Exit exit) {
+        TeleportTarget target = exit.target();
+        if (entity instanceof ServerPlayerEntity player) {
+            TeleportService.teleport(player, exit.address(), source, priorEntry, target.yaw, target.pitch)
+                    .whenCompleteAsync((arrived, failure) -> {
+                        if (failure != null || !arrived.ok()) {
+                            fail(entity, failure == null ? arrived.message() : reason(failure));
+                            return;
+                        }
+                        player.setVelocity(target.velocity);
+                        player.fallDistance = 0;
+                        player.resetPortalCooldown();
+                        PENDING.remove(entity.getUuid());
+                    }, destination.getServer());
+        } else {
+            NATIVE.set(new NativeTransfer(entity, target));
+            try { entity.moveToWorld(destination); } finally { NATIVE.remove(); }
+            PENDING.remove(entity.getUuid());
+        }
+    }
+
+    private static String reason(Throwable failure) {
+        if (failure instanceof CompletionException && failure.getCause() != null) failure = failure.getCause();
+        return failure.getMessage() == null ? failure.toString() : failure.getMessage();
     }
 
     public static TeleportTarget nativeTarget(Entity entity) {

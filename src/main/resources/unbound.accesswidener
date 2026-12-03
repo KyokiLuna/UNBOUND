@@ -1,5 +1,7 @@
 accessWidener v2 named
 accessible method net/minecraft/world/chunk/light/ChunkSkyLight set (II)V
+# Travel waits for native FULL without the public sync helper's nested main-thread task loop.
+accessible method net/minecraft/server/world/ServerChunkManager getChunkFuture (IILnet/minecraft/world/chunk/ChunkStatus;Z)Ljava/util/concurrent/CompletableFuture;
 # D26 routing bounds the existing native SKY engine without changing BLOCK or its queues.
 accessible method net/minecraft/world/chunk/light/LightStorage hasSection (J)Z
 accessible method net/minecraft/world/chunk/light/LightStorage setColumnEnabled (JZ)V

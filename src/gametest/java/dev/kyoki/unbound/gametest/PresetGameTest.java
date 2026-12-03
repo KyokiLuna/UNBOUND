@@ -1,15 +1,23 @@
 package dev.kyoki.unbound.gametest;
 
 import static dev.kyoki.unbound.gametest.RebaseHarness.*;
+import dev.kyoki.unbound.gameplay.TravelChunkRequests;
 import dev.kyoki.unbound.gameplay.UnboundPresets;
 import dev.kyoki.unbound.worldgen.LogicalChunkGenerator;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicReference;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
+import net.minecraft.block.Blocks;
 import net.minecraft.registry.RegistryKey;
 import net.minecraft.registry.RegistryKeys;
 import net.minecraft.test.GameTest;
 import net.minecraft.test.TestContext;
 import net.minecraft.util.Identifier;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.ChunkPos;
+import net.minecraft.world.Heightmap;
+import net.minecraft.world.chunk.Chunk;
 import net.minecraft.world.dimension.DimensionOptions;
 import net.minecraft.world.gen.chunk.ChunkGeneratorSettings;
 
@@ -39,5 +47,53 @@ public class PresetGameTest implements FabricGameTest {
             c.assertTrue(holder.getOrEmpty(DimensionOptions.NETHER).isPresent()&&holder.getOrEmpty(DimensionOptions.END).isPresent(),name+" retains native portal destination stems");
         }
         c.complete();
+    }
+
+    @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, tickLimit = 2000000)
+    public void logicalInitialSpawnPrefersOpenSurface(TestContext c) {
+        if (skip(c, "logicalInitialSpawnPrefersOpenSurface", "single", "verify")) return;
+        var world = GenerationGameTest.world(c, GenerationGameTest.key("testgenstartszero"));
+        var pos = new ChunkPos(19, -17);
+        var roofed = pos.getBlockPos(2, 59, 2);
+        var flooded = pos.getBlockPos(6, 59, 2);
+        var magma = pos.getBlockPos(10, 59, 2);
+        var open = pos.getBlockPos(14, 63, 2);
+        var loading = new AtomicReference<CompletableFuture<Chunk>>();
+        var selecting = new AtomicReference<CompletableFuture<BlockPos>>();
+        var ticket = net.minecraft.server.world.ChunkTicketType.<ChunkPos>create("unbound_test_spawn_safety",
+                java.util.Comparator.comparingLong(ChunkPos::toLong));
+        run(c, List.of(
+                once(() -> {
+                    world.getChunkManager().addTicket(ticket, pos, 0, pos);
+                    loading.set(TravelChunkRequests.full(world, pos));
+                }),
+                until(() -> loading.get().isDone()),
+                once(() -> {
+                    var chunk = loading.get().join();
+                    for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
+                        int y = Math.max(100, chunk.sampleHeightmap(Heightmap.Type.WORLD_SURFACE, x, z) + 1);
+                        chunk.setBlockState(pos.getBlockPos(x, y, z), Blocks.STONE.getDefaultState(), false);
+                    }
+                    for (var ground : List.of(roofed, flooded, magma, open)) {
+                        int high = chunk.sampleHeightmap(Heightmap.Type.WORLD_SURFACE, ground.getX(), ground.getZ());
+                        for (int y = high; y > ground.getY(); y--)
+                            chunk.setBlockState(new BlockPos(ground.getX(), y, ground.getZ()), Blocks.AIR.getDefaultState(), false);
+                        chunk.setBlockState(ground, Blocks.STONE.getDefaultState(), false);
+                    }
+                    chunk.setBlockState(roofed.up(11), Blocks.GLASS.getDefaultState(), false);
+                    chunk.setBlockState(flooded.up(), Blocks.WATER.getDefaultState(), false);
+                    chunk.setBlockState(magma, Blocks.MAGMA_BLOCK.getDefaultState(), false);
+                    var preferred = state(world).capture(roofed.getX(), 60, roofed.getZ());
+                    selecting.set(UnboundPresets.findSafeSpawn(world, preferred));
+                }),
+                until(() -> selecting.get().isDone()),
+                once(() -> {
+                    world.getChunkManager().removeTicket(ticket, pos, 0, pos);
+                    var chosen = selecting.get().join();
+                    c.assertTrue(chosen.equals(open.up()), "prefer exposed dry Y64 over covered, flooded and hazardous Y60 or higher open ground: " + chosen);
+                    var chunk = loading.get().join();
+                    c.assertTrue(chunk.getBlockState(roofed.up(11)).isOf(Blocks.GLASS)
+                            && chunk.getBlockState(flooded.up()).isOf(Blocks.WATER), "natural spawn search does not clear roofs or fluids");
+                })));
     }
 }

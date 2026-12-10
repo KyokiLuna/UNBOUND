@@ -26,6 +26,16 @@ class HudPageTransportTest {
     @Test void streamedRemainderMovesThePlayerCoordinateWithoutShiftingGeometry() throws Exception {
         var far = BigInteger.TEN.pow(100);
         var frame = GameplayPosition.blocks(new SpaceId("unbound:the_nether"), far, BigInteger.valueOf(-256), far.negate());
+        assertRemainderAt(frame);
+    }
+
+    @Test void googolplexPlayerRemainderAndFrameUseTheProductionPageTransport() throws Exception {
+        var far = ExactInteger.parse("10^(10^100)");
+        var frame = GameplayPosition.blocks(new SpaceId("unbound:overworld"), far, ExactInteger.of(80), far.negate());
+        assertRemainderAt(frame);
+    }
+
+    private void assertRemainderAt(GameplayPosition frame) throws Exception {
         var origin = frame.offset(new PhysicalPosition(-0x1p-53, 0x1p-53, -0x1p-52));
         var receiver = new HudPageTransport.Receiver(new PagedValueStore(directory));
         LogicalHudPacket decoded;
@@ -44,6 +54,7 @@ class HudPageTransportTest {
         var blockCorner = new PhysicalPosition(10, 8, -19);
         assertEquals(frame.offset(blockCorner), decoded.frameOrigin().offset(blockCorner));
         assertNotEquals(frame.offset(blockCorner), decoded.position().offset(blockCorner));
+        for (String line : decoded.displayLines(72)) assertTrue(line.length() <= 72);
     }
 
     private static GameplayPosition position(ExactInteger value){return new GameplayPosition(new SpaceId("unbound:overworld"),new LogicalAxis(value,37,ExactDecimal.parse("0.125")),new LogicalVerticalAxis(value.negate(),19,ExactDecimal.parse("0.75")),new LogicalAxis(value,7,ExactDecimal.ZERO));}

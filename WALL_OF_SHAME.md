@@ -1199,3 +1199,6 @@ The six shipped default preset selections now embed logical dimensions and use t
   and a saved edit. The disposable dimension occupies 19 MiB. The fixture
   explicitly opts into compact numeric identity and canonical sections.
   Legacy file paths and seeds remain on their original identity policy.
+  `compact-hud-package.7pkvFAsj/` passes ten HUD transport cases, including
+  exact googolplex player remainders and the integral geometry origin.
+  The production JAR remap and test-class exclusion check also passed.

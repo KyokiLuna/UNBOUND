@@ -1103,3 +1103,5 @@ The six shipped default preset selections now embed logical dimensions and use t
   units, M4 and both native lifetimes passed. The verifier joined in a fresh
   JVM at the exact saved Nether position and walked back through the saved
   portal. Old/new occupied rebase return authority is still separate work.
+  `d35-portal-compatibility.TZLQNFO8/` passed the existing symbolic Nether,
+  injected travel recovery and player-only save cases on `10e9d65`, plus boot.

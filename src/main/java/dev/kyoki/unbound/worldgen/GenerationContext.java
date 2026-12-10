@@ -21,6 +21,7 @@ public final class GenerationContext {
     private final Object samplingIdentity;
     private final FrameState frame;
     private final GenerationAtlas.Context address;
+    private final VerticalTerrain.FrameMapping extensionTerrain;
     private final GenerationAtlas.PositionSeeds physicalSeeds;
     private final GenerationAtlas.PositionSeeds canonicalSeeds;
     private final GenerationStructureCell.Grid structureGrid;
@@ -34,6 +35,7 @@ public final class GenerationContext {
         this.frame = frame;
         var terrainOrigin = new SimulationOrigin(new SpaceId(generator.logicalDimension().toString()), frame.origin().sectorX(), frame.origin().sectorZ());
         this.address = atlas.map(terrainOrigin, frame.verticalOrigin(), 0, 0);
+        this.extensionTerrain = generator.verticalTerrain().frameMapping(address.address());
         this.physicalSeeds = atlas.positionSeeds(terrainOrigin, frame.verticalOrigin());
         this.canonicalSeeds = frame.originYBlocks().signum() == 0 ? physicalSeeds : atlas.positionSeeds(terrainOrigin, ExactInteger.ZERO);
         this.structureGrid = new GenerationStructureCell.Grid(frame.origin());
@@ -54,6 +56,7 @@ public final class GenerationContext {
     Object samplingIdentity() { return samplingIdentity; }
     public LogicalChunkGenerator generator() { return generator; }
     public GenerationAtlas.Context address() { return address; }
+    VerticalTerrain.Context extensionTerrain(int x, int y, int z) { return extensionTerrain.map(x, y, z); }
     public GenerationStructureCell.Grid structureGrid() { return structureGrid; }
     public int yOffset() {
         if (finiteYOffset == null) throw new IllegalArgumentException("Position is outside the finite vanilla-stratum sampling chart");

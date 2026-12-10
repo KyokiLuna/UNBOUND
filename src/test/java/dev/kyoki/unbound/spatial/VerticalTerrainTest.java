@@ -35,6 +35,33 @@ class VerticalTerrainTest {
         }
     }
 
+    @Test void capturedAtlasMatchesAbsoluteMappingThroughSymbolicTileCrossings() {
+        var terrain = new VerticalTerrain(34157L, SPACE, 1);
+        var atlas = new GenerationAtlas(34157L, SPACE, 1);
+        var huge = ExactInteger.parse("2^(10^100)");
+        int sector = FrameConstants.SECTOR_BLOCKS;
+        for (int sign : new int[]{-1, 1}) {
+            var a = sign < 0 ? huge.negate() : huge;
+            var origin = new SimulationOrigin(SPACE, a, a.negate().subtract(ExactInteger.ONE));
+            var vertical = new VerticalOrigin(a);
+            var captured = terrain.frameMapping(atlas.map(origin, vertical, 0, 0).address());
+            for (int[] offsets : new int[][]{{0, 0, sector - 8}, {-8, -8, sector}, {-16, 8, sector + 8}}) {
+                var absolute = terrain.map(origin, vertical, offsets[0], offsets[1], offsets[2]);
+                var local = captured.map(offsets[0], offsets[1], offsets[2]);
+                assertEquals(absolute.sample(0, 0, 0), local.sample(0, 0, 0));
+                assertEquals(absolute.sample(12, 15, -8), local.sample(12, 15, -8));
+                var aGrid = absolute.grid(0, 4);
+                var bGrid = local.grid(0, 4);
+                assertEquals(aGrid.x(), bGrid.x());
+                assertEquals(aGrid.y(), bGrid.y());
+                assertEquals(aGrid.z(), bGrid.z());
+                assertEquals(aGrid.points(), bGrid.points());
+                assertEquals(aGrid.seedCount(), bGrid.seedCount());
+                for (int j = 0; j < aGrid.seedCount(); j++) assertEquals(aGrid.seed(j), bGrid.seed(j));
+            }
+        }
+    }
+
     @Test void yIdentityDoesNotFoldIntoRepeatingNativeSlabs() {
         var terrain = new VerticalTerrain(123, SPACE, 1);
         var a = terrain.at(BigInteger.ZERO, BigInteger.TEN.pow(100).negate(), BigInteger.ZERO);

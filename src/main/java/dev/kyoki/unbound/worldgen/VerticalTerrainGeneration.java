@@ -47,9 +47,7 @@ public final class VerticalTerrainGeneration {
         var window = VerticalTerrain.window(generator.verticalProfile(), context.frame().verticalOrigin(), bottom, top);
         if (!window.terrain(bottom) && !window.terrain(top - 1)) return CompletableFuture.completedFuture(null);
         int x = chunk.getPos().getStartX(), z = chunk.getPos().getStartZ(), rows = chunk.getHeight() / STEP + 2;
-        var terrain = generator.verticalTerrain();
-        var frame = context.frame();
-        return GpuTerrainQueue.sample(server, () -> terrain.map(frame.origin(), frame.verticalOrigin(), x, bottom, z).grid(0, rows));
+        return GpuTerrainQueue.sample(server, () -> context.extensionTerrain(x, bottom, z).grid(0, rows));
     }
 
     public static void apply(GenerationContext context, Chunk chunk, Registry<Biome> biomes, MultiNoiseUtil.MultiNoiseSampler sampler) {
@@ -64,7 +62,7 @@ public final class VerticalTerrainGeneration {
         if (!rebuildsHeightmaps(context, chunk, window)) return;
         int x0 = chunk.getPos().getStartX(), z0 = chunk.getPos().getStartZ(), bottom = chunk.getBottomY();
         Field field = window.terrain(bottom) || window.terrain(chunk.getTopY() - 1)
-                ? new Field(generator.verticalTerrain().map(context.frame().origin(), context.frame().verticalOrigin(), x0, bottom, z0),
+                ? new Field(context.extensionTerrain(x0, bottom, z0),
                         chunk.getHeight(), prepared) : null;
         UpperColumns upper = upper(context, window, x0, bottom, z0, chunk.getTopY());
         var band = generator.nativeStratum().physicalBand(context.frame().verticalOrigin(), bottom, chunk.getTopY());
@@ -207,7 +205,7 @@ public final class VerticalTerrainGeneration {
         int bottom = chunk.getBottomY(), x0 = chunk.getPos().getStartX(), z0 = chunk.getPos().getStartZ();
         var window = VerticalTerrain.window(profile, context.frame().verticalOrigin(), bottom, chunk.getTopY());
         if (!window.terrain(bottom) && !window.terrain(chunk.getTopY() - 1)) return;
-        var field = new Field(generator.verticalTerrain().map(context.frame().origin(), context.frame().verticalOrigin(), x0, bottom, z0), chunk.getHeight());
+        var field = new Field(context.extensionTerrain(x0, bottom, z0), chunk.getHeight());
         var upper = upper(context, window, x0, bottom, z0, chunk.getTopY());
         for (int section = 0; section < chunk.getSectionArray().length; section++)
             populateBiomes(profile, window, field, upper, chunk.getSection(section), biomes, sampler, x0, bottom + section * 16, z0, bottom);
@@ -224,7 +222,7 @@ public final class VerticalTerrainGeneration {
             return biomes.entryOf(upperBiome(islands.column(0, 0, 0).biome()));
         }
         int baseX = Math.floorDiv(x, STEP) * STEP, baseY = Math.floorDiv(y, STEP) * STEP, baseZ = Math.floorDiv(z, STEP) * STEP;
-        var field = new Field(generator.verticalTerrain().map(context.frame().origin(), context.frame().verticalOrigin(), baseX, baseY, baseZ), STEP);
+        var field = new Field(context.extensionTerrain(baseX, baseY, baseZ), STEP);
         return biome(profile, field.material(x - baseX, y - baseY, z - baseZ), biomes);
     }
 
@@ -247,7 +245,7 @@ public final class VerticalTerrainGeneration {
         var profile = generator.verticalProfile();
         var window = VerticalTerrain.window(profile, context.frame().verticalOrigin(), view.getBottomY(), view.getTopY());
         var field = window.terrain(view.getBottomY()) || window.terrain(view.getTopY() - 1)
-                ? new Field(generator.verticalTerrain().map(context.frame().origin(), context.frame().verticalOrigin(), x, view.getBottomY(), z), view.getHeight()) : null;
+                ? new Field(context.extensionTerrain(x, view.getBottomY(), z), view.getHeight()) : null;
         var upper = upper(context, window, x, view.getBottomY(), z, view.getTopY());
         BlockState[] states = new BlockState[view.getHeight()];
         for (int y = view.getBottomY(); y < view.getTopY(); y++) {
@@ -472,8 +470,7 @@ public final class VerticalTerrainGeneration {
             var generator = context.generator();
             profile = generator.verticalProfile();
             window = VerticalTerrain.window(profile, context.frame().verticalOrigin(), y0, end);
-            var frame = context.frame();
-            field = new Field(generator.verticalTerrain().map(frame.origin(), frame.verticalOrigin(), x0, y0, z0), end - y0);
+            field = new Field(context.extensionTerrain(x0, y0, z0), end - y0);
             upper = upper(context, window, x0, y0, z0, end);
         }
 

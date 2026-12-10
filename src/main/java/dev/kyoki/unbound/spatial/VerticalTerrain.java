@@ -62,6 +62,68 @@ public final class VerticalTerrain {
                 origin.sectorZ().multiply(ExactInteger.of(FrameConstants.SECTOR_BLOCKS)).add(ExactInteger.of(physicalZ)));
     }
 
+    /** Use the already-split atlas X/Z origin. Each async grid/query takes only local offsets. */
+    public FrameMapping frameMapping(GenerationAddress captured) {
+        return new FrameMapping(captured);
+    }
+
+    public final class FrameMapping {
+        private final GenerationAddress captured;
+        private final TileAxis x, z;
+        private volatile TileAxis y;
+
+        private FrameMapping(GenerationAddress captured) {
+            this.captured = captured;
+            x = new TileAxis(new GridMath.ExactCell(captured.tileX(), captured.localX()));
+            z = new TileAxis(new GridMath.ExactCell(captured.tileZ(), captured.localZ()));
+        }
+
+        public Context map(int physicalX, int physicalY, int physicalZ) {
+            return new Context(x.at(physicalX), vertical().at(physicalY), z.at(physicalZ));
+        }
+
+        private TileAxis vertical() {
+            TileAxis selected = y;
+            if (selected == null) synchronized (this) {
+                selected = y;
+                if (selected == null) y = selected = new TileAxis(GridMath.split(captured.verticalOrigin().originBlock(), TILE_BLOCKS));
+            }
+            return selected;
+        }
+    }
+
+    /** Only two seam-neighbor identities are retained. A larger local offset remains valid. */
+    private static final class TileAxis {
+        private final GridMath.ExactCell origin;
+        private volatile ExactInteger previous, next;
+
+        TileAxis(GridMath.ExactCell origin) { this.origin = origin; }
+
+        GridMath.ExactCell at(int physical) {
+            if (physical == 0) return origin;
+            long local = (long) origin.offset() + physical;
+            int delta = Math.toIntExact(Math.floorDiv(local, TILE_BLOCKS));
+            ExactInteger tile = switch (delta) {
+                case 0 -> origin.index();
+                case -1, 1 -> adjacent(delta);
+                default -> origin.index().add(ExactInteger.of(delta));
+            };
+            return new GridMath.ExactCell(tile, Math.floorMod(local, TILE_BLOCKS));
+        }
+
+        private ExactInteger adjacent(int delta) {
+            ExactInteger selected = delta < 0 ? previous : next;
+            if (selected == null) synchronized (this) {
+                selected = delta < 0 ? previous : next;
+                if (selected == null) {
+                    selected = origin.index().add(ExactInteger.of(delta));
+                    if (delta < 0) previous = selected; else next = selected;
+                }
+            }
+            return selected;
+        }
+    }
+
     public static Window window(Profile profile,java.math.BigInteger y,int bottom,int top) { return window(profile,ExactInteger.of(y),bottom,top); }
     public static Window window(Profile profile, ExactInteger ySector, int bottom, int top) {
         return window(profile, new VerticalOrigin(ySector), bottom, top);

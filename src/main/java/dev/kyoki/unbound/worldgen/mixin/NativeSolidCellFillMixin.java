@@ -3,7 +3,9 @@ package dev.kyoki.unbound.worldgen.mixin;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
+import dev.kyoki.unbound.worldgen.NativeNoiseHeightmaps;
 import dev.kyoki.unbound.worldgen.NativeSolidCells;
+import net.minecraft.world.Heightmap;
 import net.minecraft.world.chunk.Chunk;
 import net.minecraft.world.gen.StructureAccessor;
 import net.minecraft.world.gen.chunk.Blender;
@@ -23,6 +25,14 @@ abstract class NativeSolidCellFillMixin {
         try (var fill = NativeSolidCells.open(blender, noise, target, minimumCellY, cellHeight)) {
             return original.call(generator, blender, structures, noise, target, minimumCellY, cellHeight);
         }
+    }
+
+    @WrapOperation(method = "populateNoise(Lnet/minecraft/world/gen/chunk/Blender;Lnet/minecraft/world/gen/StructureAccessor;Lnet/minecraft/world/gen/noise/NoiseConfig;Lnet/minecraft/world/chunk/Chunk;II)Lnet/minecraft/world/chunk/Chunk;",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/world/chunk/Chunk;getHeightmap(Lnet/minecraft/world/Heightmap$Type;)Lnet/minecraft/world/Heightmap;"),
+            require = 2, expect = 2, allow = 2)
+    private Heightmap unbound$firstNoiseHeight(Chunk target, Heightmap.Type type, Operation<Heightmap> original,
+            @Local ChunkNoiseSampler sampler) {
+        return NativeNoiseHeightmaps.writer(target, type, original.call(target, type), sampler);
     }
 
     @WrapOperation(method = "populateNoise(Lnet/minecraft/world/gen/chunk/Blender;Lnet/minecraft/world/gen/StructureAccessor;Lnet/minecraft/world/gen/noise/NoiseConfig;Lnet/minecraft/world/chunk/Chunk;II)Lnet/minecraft/world/chunk/Chunk;",

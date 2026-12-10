@@ -305,6 +305,67 @@ class AquiferNeighborhoodTest {
         }));
     }
 
+    @Test void rawNoiseFirstHeightsPreserveTheNativeMapsAndFluidOutput() {
+        var sampling = new WorldgenSampling(0x686569676874L);
+        var logical = new LogicalChunkGenerator(sampling.biomes, sampling.settings,
+                new net.minecraft.util.Identifier(WorldgenSampling.SPACE.value()), "normal");
+        logical.initializeSampling(sampling.lookup.getWrapperOrThrow(RegistryKeys.NOISE_PARAMETERS), sampling.seed);
+        var context = logical.context(FrameState.zero(WorldgenSampling.SPACE));
+        var fixture = new SolidFixture(context, logical.noise(context), sampling.settings);
+        var expected = fixture.populate(fixture.sampler(true), false);
+        var actual = fixture.populate(fixture.sampler(true), true);
+        for (var type : List.of(Heightmap.Type.OCEAN_FLOOR_WG, Heightmap.Type.WORLD_SURFACE_WG)) {
+            assertEquals(Heightmap.class, actual.getHeightmap(type).getClass(), "the transient writer never replaces the owning map");
+            assertArrayEquals(expected.getHeightmap(type).asLongArray(), actual.getHeightmap(type).asLongArray());
+        }
+        assertTrue(Arrays.deepEquals(expected.getPostProcessingLists(), actual.getPostProcessingLists()),
+                "native fluid postprocessing and ordering are untouched");
+        var block = new BlockPos.Mutable();
+        for (int y = expected.getBottomY(); y < expected.getTopY(); y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
+            block.set(x, y, z);
+            assertSame(expected.getBlockState(block), actual.getBlockState(block), block::toString);
+        }
+
+        context.run(() -> GenerationRawSource.isolated(() -> {
+            var sourceChunk = fixture.chunk();
+            var sampler = fixture.sampler(true);
+            NativeNoiseHeightmaps.withPrivateSource(context, sourceChunk, true, () -> {
+                try (var fill = NativeSolidCells.open(Blender.getNoBlending(), fixture.noise(), sourceChunk, -8, 48)) {
+                    assertNotNull(fill);
+                    var floorType = Heightmap.Type.OCEAN_FLOOR_WG;
+                    var topType = Heightmap.Type.WORLD_SURFACE_WG;
+                    var floor = sourceChunk.getHeightmap(floorType);
+                    var top = sourceChunk.getHeightmap(topType);
+                    var firstFloor = NativeNoiseHeightmaps.writer(sourceChunk, floorType, floor, sampler);
+                    var firstTop = NativeNoiseHeightmaps.writer(sourceChunk, topType, top, sampler);
+                    assertNotSame(floor, firstFloor);
+                    assertNotSame(top, firstTop);
+                    var water = Blocks.WATER.getDefaultState();
+                    var stone = Blocks.STONE.getDefaultState();
+                    assertFalse(firstFloor.trackUpdate(15, 60, 15, water));
+                    assertTrue(firstTop.trackUpdate(15, 60, 15, water));
+                    assertTrue(firstFloor.trackUpdate(15, 59, 15, stone));
+                    assertFalse(firstTop.trackUpdate(15, 59, 15, stone));
+                    assertFalse(firstFloor.trackUpdate(15, 58, 15, stone));
+                    assertEquals(60, floor.get(15, 15), "the real map is updated immediately");
+                    assertEquals(61, top.get(15, 15));
+                    assertEquals(sourceChunk.getBottomY(), floor.get(15, 14));
+                }
+            });
+
+            var prefilled = fixture.chunk();
+            var map = prefilled.getHeightmap(Heightmap.Type.WORLD_SURFACE_WG);
+            map.set(5, 5, 32);
+            NativeNoiseHeightmaps.withPrivateSource(context, prefilled, true, () -> {
+                try (var fill = NativeSolidCells.open(Blender.getNoBlending(), fixture.noise(), prefilled, -8, 48)) {
+                    assertNotNull(fill);
+                    assertSame(map, NativeNoiseHeightmaps.writer(prefilled, Heightmap.Type.WORLD_SURFACE_WG, map, fixture.sampler(true)));
+                }
+            });
+            return null;
+        }));
+    }
+
     @Test void nativeSolidCellsKeepStateAcrossTheScalarBoundaryAndNestedFill() throws Exception {
         var fixture = solidFixture(0.375, true, false,
                 DensityFunctionTypes.yClampedGradient(-16, -9, -1, 1));
@@ -487,11 +548,18 @@ class AquiferNeighborhoodTest {
         }
 
         private ProtoChunk populate(ChunkNoiseSampler sampler) {
+            return populate(sampler, false);
+        }
+
+        private ProtoChunk populate(ChunkNoiseSampler sampler, boolean firstHeights) {
             var target = chunk();
             target.getOrCreateChunkNoiseSampler(ignored -> sampler);
             var generator = new NoiseChunkGenerator(context.generator().getBiomeSource(), settings);
-            context.run(() -> GenerationRawSource.isolated(() ->
-                    generator.populateNoise(Runnable::run, Blender.getNoBlending(), noise, NO_STRUCTURES, target).join()));
+            context.run(() -> GenerationRawSource.isolated(() -> {
+                NativeNoiseHeightmaps.withPrivateSource(context, target, firstHeights, () ->
+                        generator.populateNoise(Runnable::run, Blender.getNoBlending(), noise, NO_STRUCTURES, target).join());
+                return null;
+            }));
             return target;
         }
     }

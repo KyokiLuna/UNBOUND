@@ -1013,3 +1013,14 @@ The six shipped default preset selections now embed logical dimensions and use t
   868.767/1017.659/897.384 ms. CPU was 68.290/15.830 s, p95 RSS
   1628.492/2043.062 MiB and disk I/O 7.699/1.723 MiB. The private NOISE footprint
   stayed at 196. Higher GPU usage did not establish a timing gain or D34 parity.
+
+- **P5.8 first-hit NOISE heightmaps:** a fresh private source writes each
+  native world-generation heightmap at its first matching block in a
+  descending column. Subsequent lower block visits leave the original packed
+  height unchanged. The write goes directly to the original map, with regular
+  block and fluid post-processing kept in native order. Opaque, prefilled and
+  otherwise unproven sources retain the original height path.
+  `native-first-heights.jI2cZzaF/` verifies eleven focused units, two native
+  cases plus boot, exact block, height and fluid output in the source test,
+  58 byte-identical downstream captures and a clean JAR. The transient native
+  observer confirmed live admission and was removed.

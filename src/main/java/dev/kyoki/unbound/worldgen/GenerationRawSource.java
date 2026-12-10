@@ -403,8 +403,9 @@ public final class GenerationRawSource {
             var offer = nativeBaseNoise ? nativeNoiseOffers.get(key) : null;
             var density = offer == null ? null : offer.takeReadyOrCancel();
             try {
-                RawOffsetSamples.withNativeDensity(context, sourceChunk, density, () ->
-                        generator.populateNoise(Runnable::run, Blender.getNoBlending(), noise, access, sourceChunk).join());
+                NativeNoiseHeightmaps.withPrivateSource(context, sourceChunk, demand != null, () ->
+                        RawOffsetSamples.withNativeDensity(context, sourceChunk, density, () ->
+                                generator.populateNoise(Runnable::run, Blender.getNoBlending(), noise, access, sourceChunk).join()));
             } finally {
                 if (density != null) offer.finishNoise();
             }

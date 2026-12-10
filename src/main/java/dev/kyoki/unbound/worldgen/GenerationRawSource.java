@@ -144,7 +144,7 @@ public final class GenerationRawSource {
                 || biomeSource == LogicalEndBiomeSource.class;
         this.nativeFeatures = NativeStructureMetadata.supports(world.getRegistryManager());
         this.demand = demand != null && store != null && nativeBiomes && nativeRawBiomePalettes && nativeFeatures ? demand : null;
-        this.nativeBaseNoise = this.demand != null && NativeBaseNoiseHost.supportedProfile(generator.verticalProfile())
+        this.nativeBaseNoise = this.demand != null && NativeBaseNoiseHost.supportsGenerator(generator)
                 && GpuTerrainQueue.nativeEnabled();
         long rawBytes = STAGE_CACHE_BYTES - (nativeBaseNoise ? NATIVE_TABLE_RESERVE : 0);
         this.raw = new GenerationPayloadCache<>(64, rawBytes, GenerationChunkSnapshot::retainedBytes);

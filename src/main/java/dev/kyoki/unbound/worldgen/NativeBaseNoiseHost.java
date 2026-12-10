@@ -15,18 +15,43 @@ import net.minecraft.world.chunk.ChunkStatus;
 import net.minecraft.world.chunk.ProtoChunk;
 import net.minecraft.world.gen.chunk.GenerationShapeConfig;
 
-/** Host side of native_base_noise.comp for the canonical surface noise band. */
+/** Host side of native_base_noise.comp for the stock canonical noise bands. */
 public final class NativeBaseNoiseHost {
     private static final long MAGIC = 0x554e424e41544931L;
     private static final int HEADER_WORDS = 8, OCTAVES = 40, OCTAVE_WORDS = 35;
     private static final int ROW_WORDS = 3, HORIZONTAL_WORDS = 4, RESULT_WORDS = 3;
-    private static final int LOW_Y = -64, HEIGHT = 384, STEP_Y = 8, ROWS = 49;
-    private static final int STEP_XZ = 4, WIDTH = 5, COLUMNS = WIDTH * WIDTH;
-    private static final int MAX_CONTRIBUTORS = 4 * COLUMNS;
+    private static final Layout SURFACE = new Layout(-64, 384, 384, 2, 3, 684.412 * 0.125, 160.0, 8.0);
+    private static final Layout NETHER = new Layout(0, 128, 256, 2, 3, 684.412 * 0.375, 60.0, 8.0);
+    private static final Layout END = new Layout(0, 128, 256, 3, 2, 684.412 * 0.25, 160.0, 4.0);
     private static final int CHART_BOUND = 3 * GenerationAtlas.TILE_BLOCKS;
     private static final int WORKGROUP_SIZE = 64;
-    private static final GenerationShapeConfig SHAPE = new GenerationShapeConfig(LOW_Y, HEIGHT, 1, 2);
     private static final long NOT_WRITTEN = Double.doubleToRawLongBits(Double.NaN);
+
+    /** Native NOISE is shorter than the raw source ProtoChunk in the Nether and End. */
+    private record Layout(int bottomY, int noiseHeight, int sourceHeight, int xzShift, int yShift,
+                          double scaledY, double yFactor, double smear) {
+        int stepXZ() { return 1 << xzShift; }
+        int stepY() { return 1 << yShift; }
+        int width() { return (16 >> xzShift) + 1; }
+        int rows() { return (noiseHeight >> yShift) + 1; }
+
+        boolean matches(LogicalChunkGenerator generator) {
+            GenerationShapeConfig noise = generator.settings().value().generationShapeConfig();
+            var source = generator.generationBand();
+            return noise.minimumY() == bottomY && noise.height() == noiseHeight
+                    && noise.horizontalCellBlockCount() == stepXZ() && noise.verticalCellBlockCount() == stepY()
+                    && source.getBottomY() == bottomY && source.getHeight() == sourceHeight;
+        }
+    }
+
+    private static Layout layout(VerticalTerrain.Profile profile) {
+        return switch (profile) {
+            case NORMAL, AMPLIFIED -> SURFACE;
+            case NETHER -> NETHER;
+            case END -> END;
+            default -> null;
+        };
+    }
 
     public interface InterpolatedAccess {
         OctavePerlinNoiseSampler unbound$baseSelector();
@@ -52,7 +77,8 @@ public final class NativeBaseNoiseHost {
     /** Export once for this exact sampler and world-generation identity. */
     static Tables capture(GenerationContext context) {
         var generator = context.generator();
-        if (!nativeContext(context) || !SHAPE.equals(generator.settings().value().generationShapeConfig())) return null;
+        Layout layout = layout(generator.verticalProfile());
+        if (!nativeContext(context, layout)) return null;
         var tile = generator.tile(context.worldSeed());
         if (!tile.nativeChart()) return null;
         InterpolatedNoiseSampler source = null;
@@ -63,35 +89,36 @@ public final class NativeBaseNoiseHost {
         }
         if (!((Object)source instanceof InterpolatedAccess nativeNoise)
                 || nativeNoise.unbound$baseScaledXz() != 684.412 * 0.25
-                || nativeNoise.unbound$baseScaledY() != 684.412 * 0.125
-                || nativeNoise.unbound$baseXzFactor() != 80.0 || nativeNoise.unbound$baseYFactor() != 160.0
-                || nativeNoise.unbound$baseSmear() != 8.0) return null;
+                || nativeNoise.unbound$baseScaledY() != layout.scaledY()
+                || nativeNoise.unbound$baseXzFactor() != 80.0 || nativeNoise.unbound$baseYFactor() != layout.yFactor()
+                || nativeNoise.unbound$baseSmear() != layout.smear()) return null;
         var packed = new long[OCTAVES * OCTAVE_WORDS];
-        var yRows = new long[ROWS * OCTAVES * ROW_WORDS];
-        if (!exportBank(nativeNoise.unbound$baseSelector(), 0, 8, nativeNoise, packed, yRows)
-                || !exportBank(nativeNoise.unbound$baseLower(), 8, 16, nativeNoise, packed, yRows)
-                || !exportBank(nativeNoise.unbound$baseUpper(), 24, 16, nativeNoise, packed, yRows)) return null;
-        return new Tables(generator, context.samplingIdentity(), source, nativeNoise.unbound$baseScaledXz(),
+        var yRows = new long[layout.rows() * OCTAVES * ROW_WORDS];
+        if (!exportBank(nativeNoise.unbound$baseSelector(), 0, 8, layout, packed, yRows)
+                || !exportBank(nativeNoise.unbound$baseLower(), 8, 16, layout, packed, yRows)
+                || !exportBank(nativeNoise.unbound$baseUpper(), 24, 16, layout, packed, yRows)) return null;
+        return new Tables(generator, context.samplingIdentity(), source, layout, nativeNoise.unbound$baseScaledXz(),
                 nativeNoise.unbound$baseXzFactor(), packed, yRows);
     }
 
-    static boolean supportedProfile(VerticalTerrain.Profile profile) {
-        return profile == VerticalTerrain.Profile.NORMAL || profile == VerticalTerrain.Profile.AMPLIFIED;
+    static boolean supportsGenerator(LogicalChunkGenerator generator) {
+        Layout layout = layout(generator.verticalProfile());
+        return layout != null && layout.matches(generator);
     }
 
-    private static boolean nativeContext(GenerationContext context) {
-        return supportedProfile(context.generator().verticalProfile())
+    private static boolean nativeContext(GenerationContext context, Layout layout) {
+        return layout != null && layout == layout(context.generator().verticalProfile()) && layout.matches(context.generator())
                 && context.frame().originYBlocks().signum() == 0
                 && context.generator().samplingIdentity() == context.samplingIdentity();
     }
 
     private static boolean exportBank(OctavePerlinNoiseSampler bank, int first, int count,
-                                      InterpolatedAccess noise, long[] packed, long[] rows) {
+                                      Layout layout, long[] packed, long[] rows) {
         if (bank == null || bank.getClass() != OctavePerlinNoiseSampler.class
                 || !((Object)bank instanceof OctaveAccess access) || access.unbound$baseOctaveCount() != count) return false;
-        double smearScale = noise.unbound$baseScaledY() * noise.unbound$baseSmear();
+        double smearScale = layout.scaledY() * layout.smear();
         boolean selector = first == 0;
-        if (selector) smearScale /= noise.unbound$baseYFactor();
+        if (selector) smearScale /= layout.yFactor();
         for (int p = 0; p < count; p++) {
             var octave = bank.getOctave(p);
             if (octave == null) continue;
@@ -108,9 +135,9 @@ public final class NativeBaseNoiseHost {
                 packed[table + 3 + (i >>> 3)] |= (long)Byte.toUnsignedInt(permutation[i]) << ((i & 7) * 8);
             double frequency = Math.scalb(1.0, -p);
             double smear = smearScale * frequency;
-            for (int row = 0; row < ROWS; row++) {
-                double baseY = (double)(LOW_Y + row * STEP_Y) * noise.unbound$baseScaledY();
-                if (selector) baseY /= noise.unbound$baseYFactor();
+            for (int row = 0; row < layout.rows(); row++) {
+                double baseY = (double)(layout.bottomY() + row * layout.stepY()) * layout.scaledY();
+                if (selector) baseY /= layout.yFactor();
                 double rawY = baseY * frequency;
                 double shiftedY = OctavePerlinNoiseSampler.maintainPrecision(rawY) + octave.originY;
                 int sectionY = MathHelper.floor(shiftedY);
@@ -137,14 +164,16 @@ public final class NativeBaseNoiseHost {
         private final LogicalChunkGenerator generator;
         private final Object samplingIdentity;
         private final InterpolatedNoiseSampler source;
+        private final Layout layout;
         private final double scaledXz, divisor;
         private final long[] octaves, yRows;
 
         private Tables(LogicalChunkGenerator generator, Object samplingIdentity, InterpolatedNoiseSampler source,
-                       double scaledXz, double divisor, long[] octaves, long[] yRows) {
+                       Layout layout, double scaledXz, double divisor, long[] octaves, long[] yRows) {
             this.generator = generator;
             this.samplingIdentity = samplingIdentity;
             this.source = source;
+            this.layout = layout;
             this.scaledXz = scaledXz;
             this.divisor = divisor;
             this.octaves = octaves;
@@ -158,19 +187,22 @@ public final class NativeBaseNoiseHost {
     static Job prepare(Tables tables, GenerationContext context, ChunkPos pos,
                        long byteLimit, long maxGroupsX, long maxGroupsY) {
         if (tables == null || tables.generator != context.generator() || tables.samplingIdentity != context.samplingIdentity()
-                || !nativeContext(context)) return null;
+                || !nativeContext(context, tables.layout)) return null;
         int startX = pos.getStartX(), startZ = pos.getStartZ();
         var address = context.address().address();
         if ((startX >> 4) != pos.x || (startZ >> 4) != pos.z
                 || (long)startX + address.localX() + 16 > Integer.MAX_VALUE
                 || (long)startZ + address.localZ() + 16 > Integer.MAX_VALUE) return null;
-        long[] horizontal = new long[MAX_CONTRIBUTORS * HORIZONTAL_WORDS];
-        double[] weights = new double[MAX_CONTRIBUTORS];
-        int[] starts = new int[COLUMNS + 1];
+        int width = tables.layout.width(), rows = tables.layout.rows(), step = tables.layout.stepXZ();
+        int columns = width * width;
+        int maxContributors = 4 * columns;
+        long[] horizontal = new long[maxContributors * HORIZONTAL_WORDS];
+        double[] weights = new double[maxContributors];
+        int[] starts = new int[columns + 1];
         int count = 0;
-        for (int ix = 0; ix < WIDTH; ix++) for (int iz = 0; iz < WIDTH; iz++) {
-            starts[ix * WIDTH + iz] = count;
-            var contributors = context.address().samples(startX + ix * STEP_XZ, startZ + iz * STEP_XZ);
+        for (int ix = 0; ix < width; ix++) for (int iz = 0; iz < width; iz++) {
+            starts[ix * width + iz] = count;
+            var contributors = context.address().samples(startX + ix * step, startZ + iz * step);
             if (contributors.isEmpty() || contributors.size() > 4) return null;
             for (var contributor : contributors) {
                 int x = contributor.noiseX(), z = contributor.noiseZ();
@@ -185,16 +217,16 @@ public final class NativeBaseNoiseHost {
                 weights[count++] = contributor.weight();
             }
         }
-        starts[COLUMNS] = count;
+        starts[columns] = count;
         int horizontalWords = Math.multiplyExact(count, HORIZONTAL_WORDS);
         int yBase = Math.addExact(HEADER_WORDS, tables.octaves.length);
         int horizontalBase = Math.addExact(yBase, tables.yRows.length);
         int resultBase = Math.addExact(horizontalBase, horizontalWords);
-        int end = Math.addExact(resultBase, Math.multiplyExact(count, ROWS * RESULT_WORDS));
+        int end = Math.addExact(resultBase, Math.multiplyExact(count, rows * RESULT_WORDS));
         int bytes = Math.multiplyExact(end, Long.BYTES);
         int groupsX = (count + WORKGROUP_SIZE - 1) / WORKGROUP_SIZE;
-        if (bytes > byteLimit || groupsX > maxGroupsX || ROWS > maxGroupsY) return null;
-        long[] header = {MAGIC, count, ROWS, HEADER_WORDS, yBase, horizontalBase, resultBase, end};
+        if (bytes > byteLimit || groupsX > maxGroupsX || rows > maxGroupsY) return null;
+        long[] header = {MAGIC, count, rows, HEADER_WORDS, yBase, horizontalBase, resultBase, end};
         return new Job(tables, context, pos, header, Arrays.copyOf(horizontal, horizontalWords),
                 Arrays.copyOf(weights, count), starts, resultBase, end, bytes, groupsX);
     }
@@ -226,7 +258,7 @@ public final class NativeBaseNoiseHost {
 
         int bytes() { return bytes; }
         int groupsX() { return groupsX; }
-        int groupsY() { return ROWS; }
+        int groupsY() { return tables.layout.rows(); }
 
         void pack(ByteBuffer mapped) {
             requireBuffer(mapped);
@@ -241,20 +273,22 @@ public final class NativeBaseNoiseHost {
         Grid collect(ByteBuffer mapped) {
             requireBuffer(mapped);
             for (int i = 0; i < header.length; i++) if (mapped.getLong(i * Long.BYTES) != header[i]) return null;
-            double[] grid = new double[COLUMNS * ROWS];
-            for (int point = 0; point < COLUMNS; point++) for (int row = 0; row < ROWS; row++) {
+            int rows = tables.layout.rows();
+            int columns = starts.length - 1;
+            double[] grid = new double[columns * rows];
+            for (int point = 0; point < columns; point++) for (int row = 0; row < rows; row++) {
                 double value = 0.0;
                 for (int h = starts[point]; h < starts[point + 1]; h++) {
-                    int offset = (resultBase + (h * ROWS + row) * RESULT_WORDS) * Long.BYTES;
+                    int offset = (resultBase + (h * rows + row) * RESULT_WORDS) * Long.BYTES;
                     double selector = mapped.getDouble(offset);
                     double lower = mapped.getDouble(offset + Double.BYTES);
                     double upper = mapped.getDouble(offset + 2 * Double.BYTES);
                     if (!Double.isFinite(selector) || !Double.isFinite(lower) || !Double.isFinite(upper)) return null;
                     value += weights[h] * finish(selector, lower, upper);
                 }
-                grid[point * ROWS + row] = value;
+                grid[point * rows + row] = value;
             }
-            return new Grid(context, tables.source, column, grid);
+            return new Grid(context, tables.source, column, tables.layout, grid);
         }
 
         private void requireBuffer(ByteBuffer mapped) {
@@ -279,20 +313,22 @@ public final class NativeBaseNoiseHost {
         private final GenerationContext context;
         private final InterpolatedNoiseSampler source;
         private final ChunkPos column;
+        private final Layout layout;
         private final double[] values;
 
-        private Grid(GenerationContext context, InterpolatedNoiseSampler source, ChunkPos column, double[] values) {
+        private Grid(GenerationContext context, InterpolatedNoiseSampler source, ChunkPos column, Layout layout, double[] values) {
             this.context = context;
             this.source = source;
             this.column = column;
+            this.layout = layout;
             this.values = values;
         }
 
         /** Check once at the scoped private NOISE fill. Do not install this grid for other stages. */
         boolean matches(GenerationContext actual, Chunk target) {
-            return actual == context && column.equals(target.getPos()) && nativeContext(context)
+            return actual == context && column.equals(target.getPos()) && nativeContext(context, layout)
                     && target.getClass() == ProtoChunk.class && target.getStatus() == ChunkStatus.BIOMES
-                    && target.getBottomY() == LOW_Y && target.getHeight() == HEIGHT
+                    && target.getBottomY() == layout.bottomY() && target.getHeight() == layout.sourceHeight()
                     && target.getBlendingData() == null && !target.hasBelowZeroRetrogen() && !target.isLightOn();
         }
 
@@ -301,10 +337,11 @@ public final class NativeBaseNoiseHost {
             if (actual != context || GenerationContext.current() != context || sampler != source) return Double.NaN;
             int startX = column.getStartX(), startZ = column.getStartZ();
             if (x < startX || x > startX + 16 || z < startZ || z > startZ + 16
-                    || sourceY < LOW_Y || sourceY > LOW_Y + HEIGHT) return Double.NaN;
-            int localX = x - startX, localZ = z - startZ, localY = sourceY - LOW_Y;
-            if ((localX % STEP_XZ | localZ % STEP_XZ | localY % STEP_Y) != 0) return Double.NaN;
-            return values[((localX / STEP_XZ) * WIDTH + localZ / STEP_XZ) * ROWS + localY / STEP_Y];
+                    || sourceY < layout.bottomY() || sourceY > layout.bottomY() + layout.noiseHeight()) return Double.NaN;
+            int localX = x - startX, localZ = z - startZ, localY = sourceY - layout.bottomY();
+            if ((((localX | localZ) & (layout.stepXZ() - 1)) | (localY & (layout.stepY() - 1))) != 0) return Double.NaN;
+            int point = (localX >> layout.xzShift()) * layout.width() + (localZ >> layout.xzShift());
+            return values[point * layout.rows() + (localY >> layout.yShift())];
         }
     }
 }

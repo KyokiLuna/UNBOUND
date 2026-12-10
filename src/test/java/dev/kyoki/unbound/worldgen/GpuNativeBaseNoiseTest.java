@@ -2,10 +2,12 @@ package dev.kyoki.unbound.worldgen;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.mojang.serialization.Lifecycle;
 import dev.kyoki.unbound.frame.FrameState;
 import dev.kyoki.unbound.spatial.ExactInteger;
 import dev.kyoki.unbound.spatial.FrameConstants;
@@ -13,11 +15,20 @@ import dev.kyoki.unbound.spatial.SimulationOrigin;
 import dev.kyoki.unbound.spatial.VerticalTerrain;
 import java.math.BigInteger;
 import java.util.List;
+import net.minecraft.registry.Registry;
 import net.minecraft.registry.RegistryKeys;
+import net.minecraft.registry.SimpleRegistry;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.ChunkPos;
 import net.minecraft.util.math.noise.InterpolatedNoiseSampler;
+import net.minecraft.world.HeightLimitView;
+import net.minecraft.world.biome.Biome;
+import net.minecraft.world.biome.BiomeKeys;
+import net.minecraft.world.chunk.ChunkStatus;
+import net.minecraft.world.chunk.ProtoChunk;
+import net.minecraft.world.chunk.UpgradeData;
 import net.minecraft.world.gen.chunk.ChunkGeneratorSettings;
+import net.minecraft.world.gen.chunk.GenerationShapeConfig;
 import net.minecraft.world.gen.densityfunction.DensityFunction;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -30,15 +41,23 @@ class GpuNativeBaseNoiseTest {
     }
 
     @Test void realNormalGpuMatchesNativeLeafBitsAtAnInteriorAndTranslatedSymbolicSeam() throws Exception {
-        checkDevice("normal", ChunkGeneratorSettings.OVERWORLD);
+        checkDevice("normal", ChunkGeneratorSettings.OVERWORLD, 49, 1225);
     }
 
     @Test void realAmplifiedGpuMatchesNativeLeafBitsAtAnInteriorAndTranslatedSymbolicSeam() throws Exception {
-        checkDevice("amplified", ChunkGeneratorSettings.AMPLIFIED);
+        checkDevice("amplified", ChunkGeneratorSettings.AMPLIFIED, 49, 1225);
     }
 
-    private static void checkDevice(String profile,
-            net.minecraft.registry.RegistryKey<ChunkGeneratorSettings> settingsKey) throws Exception {
+    @Test void realNetherGpuMatchesNativeLeafBitsAtAnInteriorAndTranslatedSymbolicSeam() throws Exception {
+        checkDevice("nether", ChunkGeneratorSettings.NETHER, 17, 425);
+    }
+
+    @Test void realEndGpuMatchesNativeLeafBitsAtAnInteriorAndTranslatedSymbolicSeam() throws Exception {
+        checkDevice("end", ChunkGeneratorSettings.END, 33, 297);
+    }
+
+    private static void checkDevice(String profile, net.minecraft.registry.RegistryKey<ChunkGeneratorSettings> settingsKey,
+                                    int expectedRows, int expectedPoints) throws Exception {
         var baseline = new WorldgenSampling(0x61c2d243a32771b2L);
         var settings = baseline.lookup.getWrapperOrThrow(RegistryKeys.CHUNK_GENERATOR_SETTINGS).getOrThrow(settingsKey);
         var generator = new LogicalChunkGenerator(baseline.biomes, settings,
@@ -60,6 +79,8 @@ class GpuNativeBaseNoiseTest {
         var translatedColumn = new ChunkPos(seamColumn.x - FrameConstants.SECTOR_CHUNKS,
                 seamColumn.z + FrameConstants.SECTOR_CHUNKS);
 
+        var shape = settings.value().generationShapeConfig();
+        assertTrue(NativeBaseNoiseHost.supportsGenerator(generator));
         var tables = NativeBaseNoiseHost.capture(interior);
         assertNotNull(tables, () -> "the actual stock " + profile + " sampler must supply its own tables");
 
@@ -71,6 +92,10 @@ class GpuNativeBaseNoiseTest {
             assertNotNull(first, "the device-reported dispatch limits must admit the native interior grid");
             assertNotNull(second);
             assertNotNull(third);
+            assertEquals(expectedRows, first.groupsY());
+            assertEquals(expectedRows, second.groupsY());
+            assertNull(NativeBaseNoiseHost.prepare(tables, interior, interiorColumn, Long.MAX_VALUE, 64, expectedRows - 1),
+                    "shorter device row limits leave the request scalar");
             assertTrue(second.bytes() > first.bytes(), "the seam must dispatch multiple chart contributors");
             assertEquals(third.bytes(), second.bytes());
             assertNull(NativeBaseNoiseHost.prepare(tables, seam, seamColumn, second.bytes() - 1, 64, 64),
@@ -91,25 +116,46 @@ class GpuNativeBaseNoiseTest {
             assertNotNull(gpuSeam, "the native seam dispatch must write finite output");
             assertNotNull(gpuTranslated, "the translated native dispatch must write finite output");
 
-            verifyGrid(gpuInterior, interior, interiorColumn, source);
-            long[] seamBits = verifyGrid(gpuSeam, seam, seamColumn, source);
-            assertArrayEquals(seamBits, verifyGrid(gpuTranslated, translated, translatedColumn, source));
+            assertEquals(expectedPoints, verifyGrid(gpuInterior, interior, interiorColumn, source, shape).length);
+            long[] seamBits = verifyGrid(gpuSeam, seam, seamColumn, source, shape);
+            assertArrayEquals(seamBits, verifyGrid(gpuTranslated, translated, translatedColumn, source, shape));
+            var plains = baseline.lookup.getWrapperOrThrow(RegistryKeys.BIOME).getOrThrow(BiomeKeys.PLAINS);
+            var biomes = new SimpleRegistry<Biome>(RegistryKeys.BIOME, Lifecycle.stable());
+            Registry.register(biomes, plains.registryKey(), plains.value());
+            var raw = new ProtoChunk(interiorColumn, UpgradeData.NO_UPGRADE_DATA, generator.generationBand(), biomes, null);
+            raw.setStatus(ChunkStatus.BIOMES);
+            assertTrue(gpuInterior.matches(interior, raw), "the complete source band is eligible for its captured grid");
+            assertFalse(gpuInterior.matches(seam, raw), "a different captured frame cannot consume the grid");
+            if (shape.height() != generator.generationBand().getHeight()) {
+                assertEquals(256, generator.generationBand().getHeight());
+                assertEquals(128, shape.height());
+                var clipped = new ProtoChunk(interiorColumn, UpgradeData.NO_UPGRADE_DATA,
+                        HeightLimitView.create(shape.minimumY(), shape.height()), biomes, null);
+                clipped.setStatus(ChunkStatus.BIOMES);
+                assertFalse(gpuInterior.matches(interior, clipped), "NOISE height alone is not a complete raw source");
+            }
+            raw.setStatus(ChunkStatus.CARVERS);
+            assertFalse(gpuInterior.matches(interior, raw), "a completed raw chunk cannot consume the NOISE grid");
             seam.run(() -> {
                 assertTrue(Double.isNaN(gpuTranslated.sample(seam, source, seamColumn.getStartX(), 0, seamColumn.getStartZ())));
                 assertTrue(Double.isNaN(gpuSeam.sample(seam, source, seamColumn.getStartX() + 1, 0, seamColumn.getStartZ())));
+                assertTrue(Double.isNaN(gpuSeam.sample(seam, source, seamColumn.getStartX(),
+                        shape.minimumY() + shape.height() + shape.verticalCellBlockCount(), seamColumn.getStartZ())));
             });
             System.out.println("UNBOUND_NATIVE_BASE_NOISE_DEVICE: " + profile + " " + gpu.name());
         }
     }
 
     private static long[] verifyGrid(NativeBaseNoiseHost.Grid grid, GenerationContext context, ChunkPos column,
-                                     InterpolatedNoiseSampler source) {
+                                     InterpolatedNoiseSampler source, GenerationShapeConfig shape) {
         return context.call(() -> {
-            long[] output = new long[5 * 5 * 49];
+            int xzStep = shape.horizontalCellBlockCount(), yStep = shape.verticalCellBlockCount();
+            int width = 16 / xzStep + 1, rows = shape.height() / yStep + 1;
+            long[] output = new long[width * width * rows];
             int at = 0;
-            for (int x = column.getStartX(); x <= column.getStartX() + 16; x += 4)
-                for (int z = column.getStartZ(); z <= column.getStartZ() + 16; z += 4)
-                    for (int y = -64; y <= 320; y += 8) {
+            for (int x = column.getStartX(); x <= column.getStartX() + 16; x += xzStep)
+                for (int z = column.getStartZ(); z <= column.getStartZ() + 16; z += xzStep)
+                    for (int y = shape.minimumY(); y <= shape.minimumY() + shape.height(); y += yStep) {
                         double expected = context.address().blend(x, y, z, (cx, cy, cz) ->
                                 source.sample(new DensityFunction.UnblendedNoisePos(cx, cy, cz)));
                         long expectedBits = Double.doubleToRawLongBits(expected);

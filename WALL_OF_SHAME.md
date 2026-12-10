@@ -960,3 +960,10 @@ The six shipped default preset selections now embed logical dimensions and use t
   An actual native Normal mineshaft exercised the fast fill and retained exact
   piece NBT. Two native cases plus boot passed, 58 existing stage snapshots stayed
   byte-identical, and the JAR check passed. The transient receipt was removed.
+  The uninstrumented `native-cell-cold.a88aNHUF/` at `01c10e2` has four measured
+  Normal 8/5 cold pairs after two warmups, 12 alternating grants, no source drift
+  and both JVMs exit 0. Median/p95/mean were 3375.781/3724.995/3284.261 vs
+  884.482/949.703/873.172 ms. CPU was 68.410/15.700 s, p95 RSS 1778.992/1966.941 MiB
+  and disk I/O 5.152/4.258 MiB. Private NOISE remains 196. This run consumed 29
+  native GPU grids against 36 in the previous run. It establishes neither a
+  whole-request timing gain nor D34 parity.

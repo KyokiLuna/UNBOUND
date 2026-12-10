@@ -30,6 +30,33 @@ class CanonicalWindowStorageTest {
     @TempDir Path directory;
     @BeforeAll static void gameVersion() { SharedConstants.createGameVersion(); Bootstrap.initialize(); }
 
+    @Test void bufferedPayloadRemainsCompatibleWithPreviousUnbufferedZlibRecords() throws Exception {
+        var nbt = new NbtCompound();
+        var sections = new NbtList();
+        var random = new java.util.Random(17);
+        for (int i = 0; i < 96; i++) {
+            var section = new NbtCompound();
+            section.putByte("Y", (byte)(i - 48));
+            var light = new byte[2048]; random.nextBytes(light); section.putByteArray("SkyLight", light);
+            var ticks = new NbtList();
+            for (int j = 0; j < 64; j++) ticks.add(net.minecraft.nbt.NbtShort.of((short)random.nextInt()));
+            section.put("PostProcessing", ticks); sections.add(section);
+        }
+        nbt.put("sections", sections);
+        var legacy = new java.io.ByteArrayOutputStream();
+        try (var out = new java.io.DataOutputStream(new java.util.zip.DeflaterOutputStream(legacy))) {
+            net.minecraft.nbt.NbtIo.write(nbt, out);
+        }
+        var encoded = NbtPayload.encode(nbt);
+        try (var in = new java.io.DataInputStream(new java.util.zip.InflaterInputStream(new java.io.ByteArrayInputStream(encoded)))) {
+            assertEquals(nbt, net.minecraft.nbt.NbtIo.read(in));
+        }
+        assertEquals(nbt, NbtPayload.decode(legacy.toByteArray()));
+        var scanned = new net.minecraft.nbt.scanner.NbtCollector();
+        NbtPayload.scan(encoded, scanned);
+        assertEquals(nbt, scanned.getRoot());
+    }
+
     @Test void independentPageStreamsShareAnInflaterEvenAfterMalformedInput() throws Exception {
         var first = new NbtCompound(); first.putByteArray("SkyLight", new byte[2048]);
         var second = new NbtCompound(); second.putString("owner", "another section");

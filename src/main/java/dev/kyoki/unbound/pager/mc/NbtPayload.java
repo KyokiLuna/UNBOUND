@@ -2,6 +2,7 @@ package dev.kyoki.unbound.pager.mc;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.BufferedOutputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
@@ -11,6 +12,7 @@ import java.util.zip.InflaterInputStream;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.scanner.NbtScanner;
+import net.minecraft.util.FixedBufferInputStream;
 
 /** Pager payload codec: zlib-compressed uncompressed-NBT, the same bytes vanilla keeps inside a region slot (minus its framing). */
 final class NbtPayload {
@@ -18,14 +20,15 @@ final class NbtPayload {
 
     static byte[] encode(NbtCompound nbt) throws IOException {
         var bytes = new ByteArrayOutputStream(4096);
-        try (var out = new DataOutputStream(new DeflaterOutputStream(bytes))) {
+        // As in vanilla's compressed NBT writer, batch the primitive tag writes before compression.
+        try (var out = new DataOutputStream(new BufferedOutputStream(new DeflaterOutputStream(bytes)))) {
             NbtIo.write(nbt, out);
         }
         return bytes.toByteArray();
     }
 
     static NbtCompound decode(byte[] payload) throws IOException {
-        try (var in = new DataInputStream(new InflaterInputStream(new ByteArrayInputStream(payload)))) {
+        try (var in = new DataInputStream(new FixedBufferInputStream(new InflaterInputStream(new ByteArrayInputStream(payload))))) {
             return NbtIo.read(in);
         }
     }
@@ -36,7 +39,7 @@ final class NbtPayload {
 
         NbtCompound decode(byte[] payload) throws IOException {
             inflater.reset();
-            try (var input = new DataInputStream(new InflaterInputStream(new ByteArrayInputStream(payload), inflater))) {
+            try (var input = new DataInputStream(new FixedBufferInputStream(new InflaterInputStream(new ByteArrayInputStream(payload), inflater)))) {
                 return NbtIo.read(input);
             }
         }
@@ -45,7 +48,7 @@ final class NbtPayload {
     }
 
     static void scan(byte[] payload, NbtScanner scanner) throws IOException {
-        try (var in = new DataInputStream(new InflaterInputStream(new ByteArrayInputStream(payload)))) {
+        try (var in = new DataInputStream(new FixedBufferInputStream(new InflaterInputStream(new ByteArrayInputStream(payload))))) {
             NbtIo.scan(in, scanner);
         }
     }

@@ -35,20 +35,25 @@ public final class SkyIslands {
     private static final Column AIR = new Column(1, 0, Biome.PLAINS, false);
     private record Cell(int x, int y, int z) { }
     private record Lobe(int x, int z, int radiusX, int radiusZ) {
-        double distance(int px, int pz) {
+        double distanceSquared(int px, int pz) {
             double u = (px - x) / (double)radiusX;
             double v = (pz - z) / (double)radiusZ;
-            return Math.sqrt(u * u + v * v);
+            return u * u + v * v;
         }
     }
     private record Island(long seed, int x, int z, int layer, int elevation, int relief, int depth,
                           Lobe mainland, Lobe arm, Lobe satellite, Lobe secondSatellite, boolean fungal, double temperature) { }
+    private record Candidate(Island island, int x, int z) { }
 
     public static final class Context {
         private final long seed;
         private final SpaceId space;
         private final GridMath.ExactCell x, y, z;
         private final Map<Cell, Island> islands = new HashMap<>();
+        // A local search spans less than two horizontal cells per axis, hence at most 3 × 3.
+        private final Candidate[] candidates = new Candidate[9];
+        private int candidateCount, minX, maxX, minZ, maxZ, candidateGroup = Integer.MIN_VALUE;
+        private boolean groupHasIslands;
 
         private Context(long seed, SpaceId space, GridMath.ExactCell x, GridMath.ExactCell y, GridMath.ExactCell z) {
             this.seed = seed;
@@ -64,27 +69,42 @@ public final class SkyIslands {
 
         public Column column(int dx, int dy, int dz) {
             int tx = x.offset() + dx, ty = y.offset() + dy, tz = z.offset() + dz;
-            int band = Math.floorDiv(ty, PLACEMENT_BAND);
-            int layer = Math.floorMod(ty, PLACEMENT_BAND) / CELL_BLOCKS;
             int base = groupBottom(dy);
+            selectCandidates(Math.floorDiv(ty, CELL_BLOCKS), tx, tz);
             Column best = AIR;
-            for (int cz = Math.floorDiv(tz - MAX_REACH, HORIZONTAL_CELL); cz <= Math.floorDiv(tz + MAX_REACH, HORIZONTAL_CELL); cz++) {
-                for (int cx = Math.floorDiv(tx - MAX_REACH, HORIZONTAL_CELL); cx <= Math.floorDiv(tx + MAX_REACH, HORIZONTAL_CELL); cx++) {
-                    var island = islands.computeIfAbsent(new Cell(cx, band, cz), this::island);
-                    if (island.layer() != layer) continue;
-                    int px = tx - cx * HORIZONTAL_CELL - island.x();
-                    int pz = tz - cz * HORIZONTAL_CELL - island.z();
-                    var candidate = sample(island, px, pz, base);
-                    if (candidate == AIR) continue;
-                    if (best == AIR) best = candidate;
-                    else {
-                        // Landmasses in the same atmosphere group can meet to form one continuous terrain column.
-                        var surface = candidate.surface() > best.surface() ? candidate : best;
-                        best = new Column(Math.min(best.bottom(), candidate.bottom()), surface.surface(), surface.biome(), surface.podzol());
-                    }
+            for (int i = 0; i < candidateCount; i++) {
+                var owner = candidates[i];
+                var candidate = sample(owner.island(), tx - owner.x(), tz - owner.z(), base);
+                if (candidate == AIR) continue;
+                if (best == AIR) best = candidate;
+                else {
+                    // Landmasses in the same atmosphere group can meet to form one continuous terrain column.
+                    var surface = candidate.surface() > best.surface() ? candidate : best;
+                    best = new Column(Math.min(best.bottom(), candidate.bottom()), surface.surface(), surface.biome(), surface.podzol());
                 }
             }
             return best;
+        }
+
+        private void selectCandidates(int group, int tx, int tz) {
+            int x0 = Math.floorDiv(tx - MAX_REACH, HORIZONTAL_CELL), x1 = Math.floorDiv(tx + MAX_REACH, HORIZONTAL_CELL);
+            int z0 = Math.floorDiv(tz - MAX_REACH, HORIZONTAL_CELL), z1 = Math.floorDiv(tz + MAX_REACH, HORIZONTAL_CELL);
+            if (candidateGroup == group && minX == x0 && maxX == x1 && minZ == z0 && maxZ == z1) return;
+            int band = Math.floorDiv(group, 2), layer = Math.floorMod(group, 2);
+            if (candidateGroup != group) {
+                int sign = y.index().compareTo(ExactInteger.of(-band));
+                // No island can own a group below the source band or the first open atmosphere.
+                groupHasIslands = sign > 0 || sign == 0 && layer == 1;
+            }
+            candidateGroup = group;
+            minX = x0; maxX = x1; minZ = z0; maxZ = z1;
+            candidateCount = 0;
+            if (!groupHasIslands) return;
+            for (int cz = z0; cz <= z1; cz++) for (int cx = x0; cx <= x1; cx++) {
+                var island = islands.computeIfAbsent(new Cell(cx, band, cz), this::island);
+                if (island.layer() == layer)
+                    candidates[candidateCount++] = new Candidate(island, cx * HORIZONTAL_CELL + island.x(), cz * HORIZONTAL_CELL + island.z());
+            }
         }
 
         private Island island(Cell cell) {
@@ -117,8 +137,10 @@ public final class SkyIslands {
     private static Column sample(Island island, int x, int z, int base) {
         // This bounds the lobes even after all coastline noise terms have been applied.
         if (Math.abs(x) > MAX_REACH || Math.abs(z) > MAX_REACH) return AIR;
-        double outline = Math.min(island.mainland().distance(x, z), Math.min(island.arm().distance(x, z), island.satellite().distance(x, z)));
-        if (island.secondSatellite() != null) outline = Math.min(outline, island.secondSatellite().distance(x, z));
+        double distance = Math.min(island.mainland().distanceSquared(x, z),
+                Math.min(island.arm().distanceSquared(x, z), island.satellite().distanceSquared(x, z)));
+        if (island.secondSatellite() != null) distance = Math.min(distance, island.secondSatellite().distanceSquared(x, z));
+        double outline = Math.sqrt(distance); // Square root is monotonic for these finite nonnegative distances.
         if (outline >= 1.36) return AIR;
         long key = island.seed();
         double coast = outline + 0.22 * VerticalTerrain.noise2D(key ^ 0x5ae23a8151c4db79L, x, z, 94)

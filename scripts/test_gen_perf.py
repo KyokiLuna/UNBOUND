@@ -2,6 +2,7 @@
 """Result-validation regressions; no Gradle or Minecraft process is launched."""
 import copy
 import contextlib
+import errno
 import io
 import json
 from pathlib import Path
@@ -294,6 +295,12 @@ class VanillaParityValidationTest(unittest.TestCase):
                 gen_perf.freeze_java_launch(path)
 
     def test_failed_second_boot_resumes_stopped_peer_before_termination(self):
+        self.check_failed_second_boot(disk_full=False)
+
+    def test_unwritable_failure_receipt_still_retires_both_peers(self):
+        self.check_failed_second_boot(disk_full=True)
+
+    def check_failed_second_boot(self, *, disk_full):
         class Launcher:
             count = 0
             def __init__(self):
@@ -316,17 +323,28 @@ class VanillaParityValidationTest(unittest.TestCase):
                 order.append('launch')
                 self.assertEqual(['java'], args[0], 'measurements launch prepared Java, never Gradle')
                 return Launcher()
+            write_json = gen_perf.atomic_json
+            def write_receipt(path, value):
+                if disk_full:
+                    raise OSError(errno.ENOSPC, 'benchmark volume is full')
+                write_json(path, value)
+            errors = io.StringIO()
             with patch.object(gen_perf, 'ROOT', root), patch.object(gen_perf.subprocess, 'Popen', side_effect=launch), \
                     patch.object(gen_perf, 'await_control', side_effect=states), patch.object(gen_perf, 'pause_runtime', side_effect=pause), \
                     patch.object(gen_perf.subprocess, 'run', side_effect=export), \
                     patch.object(gen_perf, 'freeze_java_launch', return_value={'command': ['java'], 'working_dir': str(root)}), \
+                    patch.object(gen_perf, 'atomic_json', side_effect=write_receipt), \
                     patch.object(gen_perf, 'owns_runtime_pid', side_effect=lambda runtime, pid: runtime.get('pid') == pid), \
-                    patch.object(gen_perf.os, 'killpg'), patch.object(gen_perf.os, 'kill') as signal_pid, contextlib.redirect_stdout(io.StringIO()):
+                    patch.object(gen_perf.os, 'killpg') as signal_session, patch.object(gen_perf.os, 'kill') as signal_pid, \
+                    contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(errors):
                 with self.assertRaisesRegex(RuntimeError, 'second boot failed'):
                     gen_perf.run_isolated_lifetime(archive, 'server-write', client=False, reload=False, common=[], samples=1, warmups=0)
             self.assertEqual((1001, signal.SIGCONT), signal_pid.call_args_list[0].args)
             self.assertIn((1001, signal.SIGTERM), [call.args for call in signal_pid.call_args_list[1:]])
-            self.assertTrue((archive / 'server-write-failure.json').exists())
+            self.assertIn((1002, signal.SIGTERM), [call.args for call in signal_session.call_args_list])
+            self.assertEqual(not disk_full, (archive / 'server-write-failure.json').exists())
+            if disk_full:
+                self.assertIn('benchmark volume is full', errors.getvalue())
             self.assertEqual(['prepare', 'prepare'], order[:2], 'both launch plans are frozen before either JVM starts')
 
     def test_all_required_native_and_client_groups_are_validated(self):

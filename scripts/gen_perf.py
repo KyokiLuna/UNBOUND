@@ -367,6 +367,17 @@ def atomic_json(path, value):
     temporary.replace(path)
 
 
+def write_failure_receipt(path, value):
+    """A failed diagnostic write must leave process cleanup and the original error intact."""
+    try:
+        atomic_json(path, value)
+    except OSError as failure:
+        try:
+            print(f'Could not write {path.name}: {failure}', file=sys.stderr, flush=True)
+        except OSError:
+            pass
+
+
 def stopped_threads(pid):
     """SIGSTOP must cover every Minecraft thread, including generation/autosave/render workers."""
     tasks = list(Path(f'/proc/{pid}/task').glob('*/status'))
@@ -683,19 +694,21 @@ def run_isolated_lifetime(archive, label, *, client, reload, common, samples, wa
         return merged, invocation
     except BaseException as failure:
         invocation.update(exit_code=1, failure=str(failure), finished_epoch_ms=time.time_ns() // 1_000_000)
-        atomic_json(archive / f'{label}-failure.json', invocation)
+        write_failure_receipt(archive / f'{label}-failure.json', invocation)
         raise
     finally:
         # A stopped JVM cannot process termination. Always resume every owned stopped child first.
         for runtime in runtimes.values():
-            try:
-                atomic_json(runtime['control'] / 'grant.json', {'key': 'abort', 'serial': len(requests) + 1, 'nonce': runtime['nonce']})
+            process = runtime.get('process')
+            if process is not None and process.poll() is None:
+                write_failure_receipt(runtime['control'] / 'grant.json',
+                                      {'key': 'abort', 'serial': len(requests) + 1, 'nonce': runtime['nonce']})
                 resume_runtime(runtime)
-            except ProcessLookupError:
-                pass
         for runtime in runtimes.values():
-            terminate_runtime(runtime)
-            runtime['log'].close()
+            try:
+                terminate_runtime(runtime)
+            finally:
+                runtime['log'].close()
 
 
 def parity_main(argv):
@@ -748,7 +761,7 @@ def parity_main(argv):
         try:
             metadata['preparation'] = prepare_isolated_classes(archive, common)
         except (OSError, RuntimeError) as failure:
-            atomic_json(archive / 'preparation-failure.json', {'failure': str(failure)})
+            write_failure_receipt(archive / 'preparation-failure.json', {'failure': str(failure)})
             print(f'FAIL: P5.8 {failure}; evidence: {archive}', flush=True)
             return 1
         for label, client, reload, filename in jobs:
@@ -758,7 +771,7 @@ def parity_main(argv):
                         samples=args.samples, warmups=args.warmups, profile=args.profile, view=args.view,
                         mode='' if client else args.mode, sample_start=args.sample_start)
             except (OSError, ValueError, RuntimeError, TimeoutError, ET.ParseError) as failure:
-                atomic_json(archive / 'validation-failure.json', {'failure': str(failure), 'lifetime': label})
+                write_failure_receipt(archive / 'validation-failure.json', {'failure': str(failure), 'lifetime': label})
                 print(f'FAIL: P5.8 {label}: {failure}; evidence: {archive}', flush=True)
                 return 1
             metadata['commands'].append(invocation)
@@ -808,7 +821,7 @@ def parity_main(argv):
         verdict = parity_verdict(summaries, args.v1_timing_exception, release_target=args.release_target)
         (archive / 'summary.json').write_text(json.dumps(verdict, indent=2) + '\n')
     except (OSError, ValueError, ET.ParseError) as failure:
-        (archive / 'validation-failure.json').write_text(json.dumps({'failure': str(failure)}, indent=2) + '\n')
+        write_failure_receipt(archive / 'validation-failure.json', {'failure': str(failure)})
         print(f'FAIL: P5.8 {failure}; evidence: {archive}', flush=True)
         return 1
     policy = ('D34 ≤60 ms generation gap and native-level process resources with GPU terrain and multiple native workers'

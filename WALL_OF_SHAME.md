@@ -1273,3 +1273,12 @@ The six shipped default preset selections now embed logical dimensions and use t
   diagnostic measure different workload geometry. This new result covers
   one rendered cohort and leaves the wider matrix and the old long-corridor
   obstruction open.
+
+- **P5.8 interruption and disk-full cleanup.** `parity-abort-cleanup.6WomdUHJ/` reproduces
+  a second-runtime boot failure followed by an unwritable failure receipt
+  and abort grant. Previously the receipt error escaped the cleanup loop
+  and masked the original failure while the first JVM stayed paused.
+  Diagnostic writes now fail without interrupting recovery, so the
+  controller resumes and terminates its owned paused JVM and terminates
+  the second launch session. The regression and all 32 runner tests pass.
+  Measurement writes, request order, and verdict requirements are unchanged.

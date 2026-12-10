@@ -92,6 +92,31 @@ processResources {
     inputs.property 'version', project.version
     filesMatching('fabric.mod.json') { expand 'version': project.version }
 }
+// Measure exactly the launch presets without carrying benchmark dimensions in the production JAR.
+def parityPresetDir = file('src/main/resources/data/minecraft/worldgen/world_preset')
+def shippingParityResources = layout.buildDirectory.dir('generated/shipping-parity')
+def shippingParity = tasks.register('generateShippingParity') {
+    inputs.files(fileTree(parityPresetDir) { include 'normal.json', 'amplified.json' })
+    outputs.dir(shippingParityResources)
+    doLast {
+        def target = shippingParityResources.get().dir('data/unbound/dimension').asFile
+        target.mkdirs()
+        def json = new groovy.json.JsonSlurper()
+        def normal = json.parse(new File(parityPresetDir, 'normal.json')).dimensions
+        def amplified = json.parse(new File(parityPresetDir, 'amplified.json')).dimensions
+        def profiles = [normal: normal['unbound:overworld'], amplified: amplified['unbound:overworld'],
+                        nether: normal['unbound:the_nether'], end: normal['unbound:the_end']]
+        profiles.each { profile, options ->
+            new File(target, "perf_launch_${profile}.json").text = groovy.json.JsonOutput.toJson(options)
+        }
+    }
+}
+['processGametestResources', 'processReviewResources'].each { name ->
+    tasks.named(name) {
+        dependsOn(shippingParity)
+        from(shippingParityResources)
+    }
+}
 tasks.named('processNativeParityResources') {
     from('src/perf/resources') { include 'data/unbound_vanilla_perf/**' }
     from('src/review/resources') { include 'unbound_review.mixins.json' }

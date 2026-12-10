@@ -203,13 +203,17 @@ def validate_parity(data, *, client, reload, started_epoch_ms, generation_resour
         setting = SETTINGS.index((view, simulation))
         for side in ('vanilla', 'unbound'):
             world = group.get(side, {})
-            dimension = f'unbound:perf_{profile}' if side == 'unbound' else f'unbound_vanilla_perf:{profile}'
+            dimension = f'unbound:perf_launch_{profile}' if side == 'unbound' else f'unbound_vanilla_perf:{profile}'
             generator = 'dev.kyoki.unbound.worldgen.LogicalChunkGenerator' if side == 'unbound' else 'net.minecraft.world.gen.chunk.NoiseChunkGenerator'
             if world.get('dimension') != dimension or world.get('generator_class') != generator:
                 raise ValueError(f'{key}: {side} is not the requested production/native control')
             native_window = (-64, 384) if profile in ('normal', 'amplified') else (0, 256)
-            if (world.get('min_y'), world.get('height')) != ((-768, 1536) if side == 'unbound' else native_window):
-                raise ValueError(f'{key}: {side} did not use its actual approved production/native window')
+            if (world.get('min_y'), world.get('height')) != ((-2032, 4064) if side == 'unbound' else native_window):
+                raise ValueError(f'{key}: {side} did not use its shipping/native window')
+            if side == 'unbound' and (world.get('coordinate_identity') != 'compact_numeric'
+                                      or type(world.get('slab_storage_format')) is not int
+                                      or world['slab_storage_format'] != 4):
+                raise ValueError(f'{key}: UNBOUND did not use the shipping compact slab owner')
             if type(world.get('seed')) is not int:
                 raise ValueError(f'{key}: missing actual world seed')
         if group['vanilla']['seed'] != group['unbound']['seed']:

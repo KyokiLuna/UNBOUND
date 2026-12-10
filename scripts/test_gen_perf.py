@@ -37,10 +37,12 @@ def parity_result(*, client=False, reload=False, factor=.9):
                          'pairs': [], 'warmup_pairs': []}
                 for side in ('vanilla', 'unbound'):
                     logical = side == 'unbound'
-                    bottom, height = ((-768, 1536) if logical else ((-64, 384) if profile in ('normal', 'amplified') else (0, 256)))
-                    group[side] = {'dimension': f'unbound:perf_{profile}' if logical else f'unbound_vanilla_perf:{profile}',
+                    bottom, height = ((-2032, 4064) if logical else ((-64, 384) if profile in ('normal', 'amplified') else (0, 256)))
+                    group[side] = {'dimension': f'unbound:perf_launch_{profile}' if logical else f'unbound_vanilla_perf:{profile}',
                                    'generator_class': 'dev.kyoki.unbound.worldgen.LogicalChunkGenerator' if logical else 'net.minecraft.world.gen.chunk.NoiseChunkGenerator',
                                    'seed': 0, 'min_y': bottom, 'height': height}
+                    if logical:
+                        group[side].update(coordinate_identity='compact_numeric', slab_storage_format=4)
                 for sample in range(216):
                     x, z = gen_perf.parity_coordinate(mode, setting, sample)
                     pair = {'index': sample - 16, 'chunk_x': x, 'chunk_z': z, 'first': 'vanilla' if sample % 2 == 0 else 'unbound'}
@@ -358,8 +360,11 @@ class VanillaParityValidationTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             gen_perf.validate_parity(data, client=False, reload=False, started_epoch_ms=1000)
 
-    def test_old_reduced_window_or_logical_generator_as_native_control_is_rejected(self):
-        for side, field, wrong in (('unbound', 'height', 384), ('unbound', 'height', 4064),
+    def test_nonshipping_profile_or_logical_generator_as_native_control_is_rejected(self):
+        for side, field, wrong in (('unbound', 'height', 384), ('unbound', 'height', 1536),
+                                   ('unbound', 'dimension', 'unbound:perf_normal'),
+                                   ('unbound', 'coordinate_identity', 'legacy'),
+                                   ('unbound', 'slab_storage_format', 3),
                                    ('vanilla', 'generator_class', 'dev.kyoki.unbound.worldgen.LogicalChunkGenerator')):
             data = parity_result()
             data['groups'][0][side][field] = wrong

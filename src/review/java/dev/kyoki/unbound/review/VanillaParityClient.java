@@ -8,19 +8,21 @@ import dev.kyoki.unbound.gameplay.TeleportService;
 import dev.kyoki.unbound.perf.NativeGenerationProbe;
 import dev.kyoki.unbound.perf.ParityPresentation;
 import dev.kyoki.unbound.perf.ParityRuntimeControl;
+import dev.kyoki.unbound.perf.ParityWorld;
 import dev.kyoki.unbound.review.mixin.RenderChunkPerformanceAccess;
 import dev.kyoki.unbound.review.mixin.WorldRendererPerformanceAccess;
 import dev.kyoki.unbound.spatial.GameplayPosition;
 import dev.kyoki.unbound.spatial.PhysicalPosition;
 import dev.kyoki.unbound.spatial.SpaceId;
-import dev.kyoki.unbound.worldgen.LogicalChunkGenerator;
 import java.lang.management.ManagementFactory;
 import java.math.BigInteger;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
@@ -36,7 +38,6 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.server.world.ThreadedAnvilChunkStorage;
-import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.GameMode;
@@ -64,6 +65,7 @@ final class VanillaParityClient {
     private final boolean nativeControl;
     private final JsonObject result = new JsonObject();
     private final List<Group> groups = new ArrayList<>();
+    private final Map<RegistryKey<World>, JsonObject> worldProfiles = new HashMap<>(); // Integrated server thread only.
     private volatile MinecraftServer server;
     private volatile boolean admitted;
     private volatile Request request;
@@ -103,8 +105,8 @@ final class VanillaParityClient {
         }
     }
 
-    private record Arrival(RegistryKey<World> dimension, int x, int z, long seed, int minY, int height,
-                           String generatorClass, int view, int simulation, long serverReadyNanos) { }
+    private record Arrival(RegistryKey<World> dimension, int x, int z, JsonObject worldProfile,
+                           int view, int simulation, long serverReadyNanos) { }
 
     private static final class Request {
         final Group group;
@@ -322,42 +324,33 @@ final class VanillaParityClient {
                 var manager = server.getPlayerManager();
                 manager.setViewDistance(group.view); manager.setSimulationDistance(group.simulation);
                 ServerPlayerEntity player = manager.getPlayerList().get(0);
-                RegistryKey<World> key = RegistryKey.of(RegistryKeys.WORLD,
-                        new Identifier(which.equals("unbound") ? "unbound" : "unbound_vanilla_perf",
-                                which.equals("unbound") ? "perf_" + group.profile : group.profile));
+                boolean unbound = which.equals("unbound");
+                var key = ParityWorld.key(group.profile, unbound);
                 ServerWorld world = server.getWorld(key);
                 require(world != null, "Shared performance dimension missing: " + key.getValue());
-                if (which.equals("unbound")) require(world.getChunkManager().getChunkGenerator() instanceof LogicalChunkGenerator
-                                && world.getBottomY() == -768 && world.getHeight() == 1536,
-                        "Actual client parity requires production logical generator and 1536-block window [-768,768)");
-                else require(world.getChunkManager().getChunkGenerator().getClass() == NoiseChunkGenerator.class
-                                && !key.getValue().getNamespace().equals("unbound"), "Vanilla client control must use native generator and storage");
-                String settings = group.profile.equals("normal") ? "minecraft:overworld" : "minecraft:" + group.profile;
-                var settingsKey = world.getChunkManager().getChunkGenerator() instanceof LogicalChunkGenerator logical
-                        ? logical.settings().getKey().orElseThrow() : ((NoiseChunkGenerator)world.getChunkManager().getChunkGenerator()).getSettings().getKey().orElseThrow();
-                require(settingsKey.getValue().toString().equals(settings), "Actual client generator settings differ from the requested profile");
+                var worldProfile = worldProfiles.computeIfAbsent(key, ignored -> ParityWorld.describe(world, group.profile, unbound));
                 current.probe = NativeGenerationProbe.begin(world, Integer.MIN_VALUE, Integer.MIN_VALUE);
                 double x = coordinate[0] * 16.0 + 0.5, z = coordinate[1] * 16.0 + 0.5;
                 double y = group.profile.equals("nether") ? 100 : 160;
                 player.setYaw(0); player.setPitch(25);
-                if (which.equals("unbound")) {
+                if (unbound) {
                     GameplayPosition target = GameplayPosition.blocks(new SpaceId(key.getValue().toString()),
                             BigInteger.valueOf(coordinate[0] * 16L), BigInteger.valueOf((long)y), BigInteger.valueOf(coordinate[1] * 16L))
                             .offset(new PhysicalPosition(0.5, 0, 0.5));
                     TeleportService.teleport(player, target).whenComplete((moved, failure) -> server.execute(() -> {
                         if (failure != null || !moved.ok()) current.failure = "Logical benchmark request failed: " + (failure == null ? moved.message() : failure);
-                        else arrive(current, player, world);
+                        else arrive(current, player, world, worldProfile);
                     }));
-                } else { player.teleport(world, x, y, z, 0, 25); arrive(current, player, world); }
+                } else { player.teleport(world, x, y, z, 0, 25); arrive(current, player, world, worldProfile); }
             } catch (RuntimeException failure) { current.failure = failure.toString(); }
         });
     }
 
-    private static void arrive(Request current, ServerPlayerEntity player, ServerWorld world) {
+    private static void arrive(Request current, ServerPlayerEntity player, ServerWorld world, JsonObject worldProfile) {
         player.setNoGravity(true); player.getAbilities().flying = true; player.sendAbilitiesUpdate();
         player.setVelocity(0, 0, 0);
         current.arrival = new Arrival(world.getRegistryKey(), player.getChunkPos().x, player.getChunkPos().z,
-                world.getSeed(), world.getBottomY(), world.getHeight(), world.getChunkManager().getChunkGenerator().getClass().getName(),
+                worldProfile,
                 world.getServer().getPlayerManager().getViewDistance(), world.getServer().getPlayerManager().getSimulationDistance(),
                 System.nanoTime() - current.started);
     }
@@ -451,10 +444,7 @@ final class VanillaParityClient {
             measured.addProperty("physical_chunk_x", arrival.x()); measured.addProperty("physical_chunk_z", arrival.z());
             measured.add("native_pipeline", current.probe.result());
             require(!reload || current.probe.stages.isEmpty(), "Saved visible reload executed generation stages: " + current.probe.result());
-            JsonObject description = new JsonObject();
-            description.addProperty("dimension", arrival.dimension().getValue().toString()); description.addProperty("seed", arrival.seed());
-            description.addProperty("min_y", arrival.minY()); description.addProperty("height", arrival.height());
-            description.addProperty("generator_class", arrival.generatorClass()); current.group.data.add(current.side, description);
+            current.group.data.add(current.side, arrival.worldProfile());
             afterRequest = preserveForReload(current, arrival);
             request = null;
             int completedSample = sample;
@@ -499,8 +489,7 @@ final class VanillaParityClient {
                 placeInStaging(player, server.getOverworld());
                 for (String profile : groups.stream().map(group -> group.profile).distinct().toList())
                     for (String which : control.single() ? new String[]{control.side()} : new String[]{"unbound", "vanilla"}) {
-                    var key = RegistryKey.of(RegistryKeys.WORLD, new Identifier(which.equals("unbound") ? "unbound" : "unbound_vanilla_perf",
-                            which.equals("unbound") ? "perf_" + profile : profile));
+                    var key = ParityWorld.key(profile, which.equals("unbound"));
                     ServerWorld world = server.getWorld(key);
                     require(world != null, "Selected performance dimension missing during save: " + key.getValue());
                     world.save(null, true, false);

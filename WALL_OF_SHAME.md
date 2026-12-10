@@ -1251,3 +1251,13 @@ The six shipped default preset selections now embed logical dimensions and use t
   passed, JVM exit 0. Some native terrain and POI work continued through
   shutdown; the retained thread snapshot and cold failure remain evidence.
   This verifies exact travel with a prepared exit and leaves cold latency open.
+
+- **P5.8 shipping profile binding.** The previous performance fixture projected
+  UNBOUND into its opt-in 1,536-block sections. The candidate prerelease uses
+  the compact 4,064-block slab layout. The existing paired benchmark now
+  builds its four UNBOUND dimensions from the shipping preset resources and
+  verifies the loaded native window and format-4 owner before measurement.
+  The narrow compile attempts caught a missed client save-time selector and
+  the vanilla seed staging imports. The combined build, native portal fixture
+  and production remap exit 0 in `googolplex-tall-resident.vNNIVRR3/`. All 31
+  Python benchmark tests pass. The new binding does not supply matrix evidence.

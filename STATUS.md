@@ -34,8 +34,8 @@ The earlier `build/` archive was deleted. Older paths below are historical refer
   passed. See `build/gates/phase5/symbolic-release/` and `build/gates/phase5/run-y03qezhy/`.
 - Phase 5.2 fixes the mixed-chart safe-ground crash in Kyoki’s client. P5.5 now verifies recording
   and recall across a named-chart arrival. See `build/gates/phase5/recall-repair/p5.5.log`.
-- **P5.8 remains red:** `vanilla-parity-crsxgwq1/` records Normal 8/5 cold median 3,305/897 ms and 0.934/0.305 MiB disk I/O (UNBOUND/vanilla, four requests).
-  Ore and dungeon reads reuse completed terrain. All 58 stage captures matched. Cold private NOISE remains 196. Contiguous evidence: `vanilla-parity-p9l7rzpj/`.
+- **P5.8 remains red:** `native-gpu-admission.Jw2BTbyO/` confirms exact native GPU sampling and four consumed fills in a fresh Normal server request.
+  `native-base-visible.23adJkgp/` rendered 313 columns in 79.58/23.75 s (UNBOUND/vanilla). It recorded 512 extension GPU fills, zero native GPU fills and seven CPU workers.
 - Historical visible diagnostic `phase5/visible-focused-wtv1r60l/` at872b048 used 313 columns/two GPU frames.
   Cold 51.686s/23.625s; adjacent 1.928s/1.031s (3 samples).
 - Earlier shared source, saved-light and native initialization diagnostics are preserved in the

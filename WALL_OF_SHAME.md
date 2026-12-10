@@ -867,3 +867,28 @@ The six shipped default preset selections now embed logical dimensions and use t
   This replacement did not demonstrate a cold timing gain. Reload median/p95
   224.336/283.639 vs 177.408/237.241 ms with zero generation. Exit 2 retained for
   the diagnostic subset. D34 and the seamless movement gate stay open.
+- **P5.8 native Vulkan density:** `e79c135` adds the Normal native sampler alongside the
+  extension pipeline. Both use the same staging slots, fences and budget. The shader compiled to
+  identical checked-in SPIR-V and passed Vulkan 1.2 validation. `native-base-vulkan.QkTy0Hbn/`
+  has 3,675 bit-exact native samples on the AMD device, including the translated symbolic seam,
+  14 focused units, four executed fresh generation checks plus boot and 58 byte-identical
+  captures. The integration at `ff86e68` applies a complete grid only during NOISE
+  for its captured canonical CARVERS source. The native worker runs independently of the device fence.
+- **P5.8 real device admission regression:** `vanilla-parity-3japoxlh/` at `ff86e68` records
+  zero consumed native grids across two warmups and four cold requests. Normal 8/5 cold median/p95
+  3205.767/3532.531 vs 929.139/1030.010 ms, 196 UNBOUND private NOISE, with diagnostic exit 2.
+  `native-gpu-admission.Jw2BTbyO/` traces accepted requests and exported tables without any
+  submissions. The device reports UINT32_MAX for X dispatch, which the binding's Java int
+  exposed as -1. The regression using the reported limit fails before `4c7a3ec`. After the
+  unsigned conversion, both real GPU tests pass and one actual Normal server request uses
+  four native GPU grids and seven CPU workers. Its warmup uses zero native grids.
+- **P5.8 actual client and alternate admission:** `native-base-visible.23adJkgp/` at `4c7a3ec`
+  retains both actual exit-0 clients, all 313 required FULL columns and two GPU-complete
+  rendered frames each at 8/5. Cold visible 79.577/23.753 s. The live receipt records
+  512 extension GPU fills, seven CPU workers and zero consumed native GPU grids despite
+  one native delivery log. The explicit native consumption assertion failed even though
+  the compositor command exited 0. An alternate single-flight source overlap in
+  `native-noise-overlap.MbWZsOIq/` starts native hardware at the beginning of actual CARVERS
+  work and immediately falls back if it is late. It recorded one GPU fill in a warmup and
+  zero in both measured fresh requests. The tested patch is archived and was removed.
+  Do not infer a live native fill from shader parity or delivery. D34 remains unmet.

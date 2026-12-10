@@ -477,8 +477,6 @@ public final class VerticalTerrainGeneration {
             upper = upper(context, window, x0, y0, z0, end);
         }
 
-        boolean extensionAt(int y) { return window.terrain(y); }
-
         BlockState block(int x, int y, int z) {
             if (!window.terrain(y)) {
                 // The extension join is solid at the source band's former closed bedrock face.

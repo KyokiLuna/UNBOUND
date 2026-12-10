@@ -45,6 +45,11 @@ public class RegisteredOreGameTest implements FabricGameTest, ModInitializer {
 
     @Override
     public void onInitialize() {
+        // A focused native-vanilla benchmark also uses the GameTest launcher. Keep its
+        // biome registry stock unless this actual datapack regression is selected.
+        String only = System.getProperty("unbound.test.only", "");
+        if (!only.isBlank() && java.util.Arrays.stream(only.split(","))
+                .noneMatch(name -> name.strip().equalsIgnoreCase("genRegisteredExtensionOreFull"))) return;
         BiomeModifications.addFeature(BiomeSelectors.includeByKey(BiomeKeys.LUSH_CAVES),
                 GenerationStep.Feature.UNDERGROUND_ORES, ASSIGNED);
     }

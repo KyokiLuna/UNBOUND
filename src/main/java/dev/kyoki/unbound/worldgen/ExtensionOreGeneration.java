@@ -3,6 +3,7 @@ package dev.kyoki.unbound.worldgen;
 import dev.kyoki.unbound.spatial.ExactInteger;
 import dev.kyoki.unbound.spatial.FrameConstants;
 import dev.kyoki.unbound.spatial.GridMath;
+import dev.kyoki.unbound.spatial.GenerationAtlas;
 import dev.kyoki.unbound.spatial.VerticalTerrain;
 import it.unimi.dsi.fastutil.longs.Long2ObjectLinkedOpenHashMap;
 import java.util.ArrayList;
@@ -11,6 +12,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.Set;
+import java.util.stream.Stream;
 import java.util.function.Supplier;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
@@ -37,6 +40,7 @@ import net.minecraft.world.gen.feature.FeaturePlacementContext;
 import net.minecraft.world.gen.feature.OreFeatureConfig;
 import net.minecraft.world.gen.feature.PlacedFeature;
 import net.minecraft.world.gen.feature.util.PlacedFeatureIndexer;
+import net.minecraft.world.gen.placementmodifier.PlacementModifier;
 import net.minecraft.world.gen.placementmodifier.PlacementModifierType;
 
 /** Native placed ore recipes evaluated once per exact extension column/source-band owner. */
@@ -105,6 +109,17 @@ final class ExtensionOreGeneration {
      */
     static int bandOffset(ExactInteger y, int sourceBottom, int sourceHeight) {
         return Math.floorMod(GridMath.floorOffset(y, sourceHeight) - Math.floorMod(sourceBottom, sourceHeight), sourceHeight);
+    }
+
+    static Stream<BlockPos> positions(PlacementModifier modifier, FeaturePlacementContext context, Random random,
+                                      BlockPos pos, int chartX, int chartZ) {
+        var type = modifier.getType();
+        if (type == PlacementModifierType.NOISE_BASED_COUNT || type == PlacementModifierType.NOISE_THRESHOLD_COUNT) {
+            // AbstractCount only samples X/Z and repeats the given position. Let it see
+            // the exact atlas chart, but keep actual actions in the private owner coordinates.
+            return modifier.getPositions(context, random, pos.add(chartX, 0, chartZ)).map(ignored -> pos);
+        }
+        return modifier.getPositions(context, random, pos);
     }
 
     private record Owner(ExactInteger x, ExactInteger y, ExactInteger z) { }
@@ -203,11 +218,11 @@ final class ExtensionOreGeneration {
     private Contribution build(GenerationContext context, Chunk anchor, int x, int band, int z) {
         int worldX = x << 4, worldZ = z << 4;
         long populationSeed = context.withPhysicalY(() -> context.seed(context.worldSeed(), SALT, worldX, band, worldZ));
-        var region = new OreRegion(context, anchor, worldX, band - sourceBottom, worldZ, populationSeed);
-        if (region.openSkyWithoutHost()) return Contribution.EMPTY;
         // Native placement height providers see the original bounded source chart. The region
         // translates only terrain/biome accesses; native math never sees an enormous coordinate.
         return GenerationContext.raw(() -> {
+            var region = new OreRegion(context, anchor, worldX, band - sourceBottom, worldZ, populationSeed);
+            if (region.openSkyWithoutHost()) return Contribution.EMPTY;
             var origin = new BlockPos(0, sourceBottom, 0);
             for (var recipe : recipes) {
                 if (!recipe.biomeFilter() && !region.containsRegistration(recipe.placed())) continue;
@@ -215,7 +230,7 @@ final class ExtensionOreGeneration {
                 var placement = new FeaturePlacementContext(region, generator, java.util.Optional.of(recipe.placed()));
                 var candidates = java.util.stream.Stream.of(origin);
                 for (var modifier : recipe.placed().placementModifiers())
-                    candidates = candidates.flatMap(pos -> modifier.getPositions(placement, random, pos));
+                    candidates = candidates.flatMap(pos -> positions(modifier, placement, random, pos, region.chartX, region.chartZ));
                 candidates.forEachOrdered(pos -> {
                     if (pos.getY() < sourceBottom || pos.getY() >= sourceBottom + sourceHeight || !region.isValidForSetBlock(pos)) return;
                     recipe.placed().feature().value().generate(region, generator, random, pos);
@@ -228,8 +243,11 @@ final class ExtensionOreGeneration {
     private final class OreRegion extends ChunkRegion {
         private final GenerationContext context;
         private final int realX, realY, realZ;
+        private final int chartX, chartZ;
         private final int bottom = sourceBottom - SECTION_HALO;
         private final int top = sourceBottom + sourceHeight + SECTION_HALO;
+        private final VerticalTerrain.Window window;
+        private Set<PlacedFeature> registered;
         private final Map<Long, VerticalTerrainGeneration.OreGeometry> geometry = new java.util.HashMap<>();
         private final Map<Long, OreChunk> chunks = new java.util.HashMap<>();
         private final Long2ObjectLinkedOpenHashMap<BlockState> writes = new Long2ObjectLinkedOpenHashMap<>();
@@ -244,6 +262,10 @@ final class ExtensionOreGeneration {
             this.realX = realX;
             this.realY = realY;
             this.realZ = realZ;
+            var chart = context.address().address();
+            chartX = Math.floorMod(chart.localX() + realX, GenerationAtlas.TILE_BLOCKS);
+            chartZ = Math.floorMod(chart.localZ() + realZ, GenerationAtlas.TILE_BLOCKS);
+            window = VerticalTerrain.window(generator.verticalProfile(), context.frame().verticalOrigin(), realY + bottom, realY + top);
             this.random = new Xoroshiro128PlusPlusRandom(seed);
             this.actualBiomes = new BiomeAccess((x, y, z) -> geometry((x << 2) - realX, (z << 2) - realZ)
                     .biome(x << 2, y << 2, z << 2), BiomeAccess.hashSeed(world.getSeed()));
@@ -256,10 +278,7 @@ final class ExtensionOreGeneration {
         }
 
         private boolean openSkyWithoutHost() {
-            if (!generator.verticalProfile().hasSkyIslands()) return false;
-            var min = VerticalTerrain.window(generator.verticalProfile(), context.frame().verticalOrigin(),
-                    realY + bottom, realY + top);
-            if (!min.skyIslands(realY + bottom)) return false;
+            if (!window.skyIslands(realY + bottom)) return false;
             for (int z = -1; z <= 1; z++) for (int x = -1; x <= 1; x++) {
                 if (geometry(x << 4, z << 4).hasSkyHost(realY + bottom, realY + top)) return false;
             }
@@ -267,13 +286,19 @@ final class ExtensionOreGeneration {
         }
 
         private boolean containsRegistration(PlacedFeature placed) {
-            // As in native decoration, recipes without a BiomePlacementModifier can place
-            // beyond the matching biome if that biome occurs in the owner and its eight neighbors.
-            for (int y = sourceBottom; y < sourceBottom + sourceHeight; y += 4)
-                for (int z = -16; z < 32; z += 4) for (int x = -16; x < 32; x += 4)
-                    if (generator.getGenerationSettings(getBiomeForNoiseGen(x >> 2, y >> 2, z >> 2)).isFeatureAllowed(placed))
-                        return true;
-            return false;
+            // Vanilla admits a recipe from any biome in the 3×3 source neighborhood.
+            // Only modifiers which omit the local BIOME filter need this union.
+            if (registered == null) {
+                var settings = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<net.minecraft.world.biome.GenerationSettings, Boolean>());
+                for (int y = sourceBottom; y < sourceBottom + sourceHeight; y += 4)
+                    for (int z = -16; z < 32; z += 4) for (int x = -16; x < 32; x += 4)
+                        if (window.terrain(realY + y))
+                            settings.add(generator.getGenerationSettings(getBiomeForNoiseGen(x >> 2, y >> 2, z >> 2)));
+                registered = new java.util.HashSet<>();
+                for (var biome : settings) for (var step : biome.getFeatures())
+                    for (var entry : step) registered.add(entry.value());
+            }
+            return registered.contains(placed);
         }
 
         @Override public int getBottomY() { return bottom; }
@@ -301,7 +326,7 @@ final class ExtensionOreGeneration {
         @Override public boolean isValidForSetBlock(BlockPos p) { return writable(p.getX(), p.getY(), p.getZ()); }
         private boolean writable(int x, int y, int z) {
             return y >= bottom && y < top && Math.abs(x >> 4) <= WRITE_NEIGHBORS && Math.abs(z >> 4) <= WRITE_NEIGHBORS
-                    && geometry(x, z).extensionAt(realY + y);
+                    && window.terrain(realY + y);
         }
 
         @Override public int getTopY(Heightmap.Type type, int x, int z) {

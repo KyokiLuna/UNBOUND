@@ -130,6 +130,26 @@ class VerticalTerrainGenerationTest {
         assertEquals(0, ExtensionOreGeneration.bandOffset(named.add(dev.kyoki.unbound.spatial.ExactInteger.ONE), -64, 384));
     }
 
+    @Test void coordinateDependentOreCountsSampleTheAtlasButKeepOriginalCandidates() {
+        var random = net.minecraft.util.math.random.Random.create(31L);
+        var origin = new BlockPos(5, 62, 9);
+        for (var modifier : java.util.List.of(
+                net.minecraft.world.gen.placementmodifier.NoiseBasedCountPlacementModifier.of(10, 63, 1),
+                net.minecraft.world.gen.placementmodifier.NoiseThresholdCountPlacementModifier.of(0, 0, 3))) {
+            long referenceAtOwnerZero = modifier.getPositions(null, random, origin).count();
+            boolean varies = false;
+            for (int i = 1; i <= 9; i++) {
+                int x = i * 173, z = i * 197;
+                long expected = modifier.getPositions(null, random, origin.add(x, 0, z)).count();
+                var actual = ExtensionOreGeneration.positions(modifier, null, random, origin, x, z).toList();
+                assertEquals(expected, actual.size());
+                for (BlockPos placed : actual) assertSame(origin, placed);
+                varies |= expected != referenceAtOwnerZero;
+            }
+            assertTrue(varies, "the production count is not frozen at owner-local zero");
+        }
+    }
+
     @Test void realProtoChunksContainDeepHostRockAndCavesAtHugeYAndAgreeAcrossCharts() {
         var generator = DimensionGenerationProfileTest.generator("overworld");
         var space = new SpaceId("unbound:overworld");

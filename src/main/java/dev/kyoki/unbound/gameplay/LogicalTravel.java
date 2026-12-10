@@ -37,7 +37,7 @@ public final class LogicalTravel {
     public static GameplayPosition position(ServerPlayerEntity player) {
         var world = player.getServerWorld();
         var frame = RebaseEngine.of(world.getServer()).frameOf(world);
-        if (frame != null) return frame.state().capture(player.getX(), player.getY(), player.getZ());
+        if (frame != null) return PlayerPositionAuthority.capture(player, frame.state());
         return FrameState.zero(new SpaceId(world.getRegistryKey().getValue().toString())).capture(player.getX(), player.getY(), player.getZ());
     }
     public static void placement(Runnable action) {

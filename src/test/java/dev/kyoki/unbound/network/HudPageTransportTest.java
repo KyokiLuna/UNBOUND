@@ -9,6 +9,7 @@ import dev.kyoki.unbound.spatial.ExactInteger;
 import dev.kyoki.unbound.spatial.GameplayPosition;
 import dev.kyoki.unbound.spatial.LogicalAxis;
 import dev.kyoki.unbound.spatial.LogicalVerticalAxis;
+import dev.kyoki.unbound.spatial.PhysicalPosition;
 import dev.kyoki.unbound.spatial.SpaceId;
 import io.netty.buffer.Unpooled;
 import java.math.BigInteger;
@@ -21,6 +22,30 @@ import net.minecraft.network.PacketByteBuf;
 
 class HudPageTransportTest {
     @TempDir Path directory;
+
+    @Test void streamedRemainderMovesThePlayerCoordinateWithoutShiftingGeometry() throws Exception {
+        var far = BigInteger.TEN.pow(100);
+        var frame = GameplayPosition.blocks(new SpaceId("unbound:the_nether"), far, BigInteger.valueOf(-256), far.negate());
+        var origin = frame.offset(new PhysicalPosition(-0x1p-53, 0x1p-53, -0x1p-52));
+        var receiver = new HudPageTransport.Receiver(new PagedValueStore(directory));
+        LogicalHudPacket decoded;
+        try (var sender = new HudPageTransport.Sender(new LogicalHudPacket(origin))) {
+            HudPageTransport.Page page;
+            java.util.Optional<LogicalHudPacket> received;
+            do {
+                page = sender.next();
+                received = receiver.accept(page);
+            } while (page.next() != null);
+            decoded = received.orElseThrow();
+        }
+
+        assertEquals(origin, decoded.position());
+        assertEquals(frame, decoded.frameOrigin());
+        var blockCorner = new PhysicalPosition(10, 8, -19);
+        assertEquals(frame.offset(blockCorner), decoded.frameOrigin().offset(blockCorner));
+        assertNotEquals(frame.offset(blockCorner), decoded.position().offset(blockCorner));
+    }
+
     private static GameplayPosition position(ExactInteger value){return new GameplayPosition(new SpaceId("unbound:overworld"),new LogicalAxis(value,37,ExactDecimal.parse("0.125")),new LogicalVerticalAxis(value.negate(),19,ExactDecimal.parse("0.75")),new LogicalAxis(value,7,ExactDecimal.ZERO));}
     @Test void coordinateBeyondJavaBigIntegerBitIndexHasExactPagedRoundTripAndBoundedDisplay()throws Exception {
         var position=position(ExactInteger.parse("2^(10^100)"));

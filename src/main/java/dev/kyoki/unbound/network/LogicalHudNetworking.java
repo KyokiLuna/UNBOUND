@@ -3,6 +3,7 @@ package dev.kyoki.unbound.network;
 import dev.kyoki.unbound.Unbound;
 import dev.kyoki.unbound.frame.FrameState;
 import dev.kyoki.unbound.frame.RebaseEngine;
+import dev.kyoki.unbound.gameplay.PlayerPositionAuthority;
 import dev.kyoki.unbound.spatial.GameplayPosition;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -26,12 +27,18 @@ public final class LogicalHudNetworking {
     private static final Map<UUID,Session> SESSIONS=new HashMap<>();
     private static final class Session {
         final FrameState frame;
+        final GameplayPosition boundOrigin;
         final HudPageTransport.Sender sender;
         CompletableFuture<HudPageTransport.Page> ready;
         HudPageTransport.Local last;
         UUID awaiting;
         boolean complete,failed;
-        Session(FrameState frame,HudPageTransport.Sender sender){this.frame=frame;this.sender=sender;next();}
+        Session(FrameState frame, GameplayPosition boundOrigin, HudPageTransport.Sender sender) {
+            this.frame = frame;
+            this.boundOrigin = boundOrigin;
+            this.sender = sender;
+            next();
+        }
         void next(){ready=CompletableFuture.supplyAsync(()->{try{return sender.next();}catch(IOException failure){throw new UncheckedIOException(failure);}});}
         void close(){try{sender.close();}catch(IOException ignored){ }if(ready!=null)ready.cancel(true);}
     }
@@ -49,17 +56,19 @@ public final class LogicalHudNetworking {
     private static void remove(UUID player){Session session=SESSIONS.remove(player);if(session!=null)session.close();}
     public static LogicalHudPacket capture(ServerPlayerEntity player) {
         var frame=RebaseEngine.of(player.getServer()).frameOf(player.getServerWorld()).state();
-        return new LogicalHudPacket(frame.capture(player.getX(),player.getY(),player.getZ()));
+        return new LogicalHudPacket(PlayerPositionAuthority.capture(player, frame));
     }
     public static void send(ServerPlayerEntity player) {
         if(player.networkHandler==null||!ServerPlayNetworking.canSend(player,PAGE)||!ServerPlayNetworking.canSend(player,CHANNEL))return;
         var frame=RebaseEngine.of(player.getServer()).frameOf(player.getServerWorld()).state();
+        var boundOrigin = PlayerPositionAuthority.boundOrigin(player, frame);
         Session session=SESSIONS.get(player.getUuid());
-        if(session==null||!session.frame.equals(frame)) {
+        if (session == null || session.frame != frame || session.boundOrigin != boundOrigin) {
             remove(player.getUuid());
             try{
-                var origin=new LogicalHudPacket(frame.capture(0,0,0));
-                session=new Session(frame,new HudPageTransport.Sender(origin));SESSIONS.put(player.getUuid(),session);
+                var origin = new LogicalHudPacket(boundOrigin == null ? frame.capture(0, 0, 0) : boundOrigin);
+                session = new Session(frame, boundOrigin, new HudPageTransport.Sender(origin));
+                SESSIONS.put(player.getUuid(), session);
             }catch(IOException failure){Unbound.LOGGER.error("Could not start logical HUD stream",failure);return;}
         }
         if(session.failed)return;

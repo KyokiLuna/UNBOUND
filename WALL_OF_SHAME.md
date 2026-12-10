@@ -1082,3 +1082,24 @@ The six shipped default preset selections now embed logical dimensions and use t
   checks re-evaluated against the original executed-only archive. All passed.
   The existing portal fixtures accelerate entry with direct collision calls.
   D35 ordinary movement and subpixel retention still need their own cases.
+
+- **D35 signed ordinary portal walks.** In `d35-portal-walk.SioBB0sP/`, the
+  test room was sealed before the frame helper cleared it. The first Nether
+  arrival rerouted from Y600 to Y624 for safety. `d35-portal-walk-sealed.eGj3XE1b/`
+  seals the room after frame construction. The native test passed four signed
+  near/far round trips, with ordinary collision, dwell and cooldown, exact
+  fractional X/Z and Y, and reuse of both apertures. The executed XML contains
+  the walking case and the boot case.
+
+- **D35 exact player portal authority.** `d35-portal-residual-red.xQIhI7M6/`
+  reached the intended Nether position with a native double of `16384.5` and
+  exposed the missing `2^-53` remainder. Player placement now keeps that
+  remainder through native walking, portal capture, the HUD stream and saved
+  logical coordinates. Native absolute teleports start a new binding. The
+  geometry origin stays integral for targeted blocks and sky calculations.
+  `d35-portal-authority.Bk5r68bR/` retains the first HUD unit failure from
+  attempting to put the origin in the inline compatibility envelope. The
+  corrected unit exercises the production paged transport. Twenty focused
+  units, M4 and both native lifetimes passed. The verifier joined in a fresh
+  JVM at the exact saved Nether position and walked back through the saved
+  portal. Old/new occupied rebase return authority is still separate work.

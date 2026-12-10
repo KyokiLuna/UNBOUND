@@ -15,6 +15,7 @@ import net.minecraft.network.PacketByteBuf;
 
 /** Immutable exact HUD value. Production transport streams descriptors through continuation pages. */
 public record LogicalHudPacket(GameplayPosition position) {
+    private static final ExactDecimal HALF = ExactDecimal.parse("0.5");
     /** A single compact envelope budget, never the size of a complete paged coordinate. */
     public static final int MAX_PACKET_BYTES=GameplayAddressPersistence.INLINE_BYTES;
     public LogicalHudPacket {Objects.requireNonNull(position,"position");}
@@ -26,6 +27,19 @@ public record LogicalHudPacket(GameplayPosition position) {
     public static LogicalHudPacket read(PacketByteBuf input){
         var packet=decode(input.readByteArray(MAX_PACKET_BYTES));if(input.isReadable())throw new IllegalArgumentException("Trailing HUD packet envelope");return packet;
     }
+
+    /** A streamed origin can carry a player-only remainder smaller than half a block. */
+    public GameplayPosition frameOrigin() {
+        return GameplayPosition.blocks(position.space(),
+                nearestBlock(position.x().absoluteBlock(), position.x().fraction()),
+                nearestBlock(position.y().absoluteBlock(), position.y().fraction()),
+                nearestBlock(position.z().absoluteBlock(), position.z().fraction()));
+    }
+
+    private static ExactInteger nearestBlock(ExactInteger below, ExactDecimal fraction) {
+        return fraction.compareTo(HALF) < 0 ? below : below.add(ExactInteger.ONE);
+    }
+
     public List<String> displayLines(){return displayLines(96);}
     public List<String> displayLines(int budget){
         int width=Math.max(12,budget);

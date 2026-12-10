@@ -29,7 +29,7 @@ abstract class DebugHudMixin {
     @Inject(method = "getLeftText", at = @At("RETURN"), cancellable = true)
     private void unbound$logicalCoordinates(CallbackInfoReturnable<List<String>> cir) {
         if (!UnboundClient.showLogicalF3(client) || client.getCameraEntity() == null) return;
-        var origin = UnboundClient.debugOrigin(client);
+        var origin = UnboundClient.debugCameraOrigin(client);
         var camera = client.getCameraEntity().getPos();
         var position = origin == null ? null : origin.offset(new PhysicalPosition(camera.x, camera.y, camera.z));
         cir.setReturnValue(DebugCoordinateText.coordinates(cir.getReturnValue(), position, unbound$axisWidth(),

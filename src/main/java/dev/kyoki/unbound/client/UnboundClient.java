@@ -37,6 +37,7 @@ public final class UnboundClient implements ClientModInitializer {
     private static final int UNSTICK_HOLD_TICKS = 40;
     private static LogicalHudPacket logicalPosition;
     private static LogicalHudPacket originPosition;
+    private static GameplayPosition frameOrigin;
     private static UUID originId;
     private static HudPageTransport.Local localPosition;
     private static HudPageReceiverWorker pages;
@@ -56,10 +57,18 @@ public final class UnboundClient implements ClientModInitializer {
     }
 
     public static GameplayPosition debugOrigin(MinecraftClient client) {
+        return hasCurrentOrigin(client) ? frameOrigin : null;
+    }
+
+    public static GameplayPosition debugCameraOrigin(MinecraftClient client) {
+        if (!hasCurrentOrigin(client)) return null;
+        return client.getCameraEntity() == client.player ? originPosition.position() : frameOrigin;
+    }
+
+    private static boolean hasCurrentOrigin(MinecraftClient client) {
         if (originPosition == null || localPosition == null || !localPosition.origin().equals(originId) || client.world == null)
-            return null;
-        var origin = originPosition.position();
-        return origin.space().value().equals(client.world.getRegistryKey().getValue().toString()) ? origin : null;
+            return false;
+        return originPosition.position().space().value().equals(client.world.getRegistryKey().getValue().toString());
     }
 
     /** Vanilla draws a black lower sky below sea level. The horizon follows the same logical Y in every frame. */
@@ -90,14 +99,19 @@ public final class UnboundClient implements ClientModInitializer {
                 pages.accept(received).whenComplete((value,failure)->client.execute(()->{
                     if(client.getNetworkHandler()!=handler||localPosition==null||!received.transfer().equals(localPosition.origin()))return;
                     if(failure!=null){dev.kyoki.unbound.Unbound.LOGGER.error("Logical HUD continuation failed",failure);return;}
-                    if(value.isPresent()){originPosition=value.get();originId=received.transfer();updatePosition();}
+                    if (value.isPresent()) {
+                        originPosition = value.get();
+                        frameOrigin = originPosition.frameOrigin();
+                        originId = received.transfer();
+                        updatePosition();
+                    }
                     var credit=PacketByteBufs.create();credit.writeLong(received.transfer().getMostSignificantBits());credit.writeLong(received.transfer().getLeastSignificantBits());credit.writeLong(received.cursor().getMostSignificantBits());credit.writeLong(received.cursor().getLeastSignificantBits());ClientPlayNetworking.send(LogicalHudNetworking.ACK,credit);
                 }));
             });
         });
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
             logicalPosition = null;
-            originPosition=null;originId=null;localPosition=null;horizonOwner=null;
+            originPosition=null;originId=null;localPosition=null;horizonOwner=null;frameOrigin=null;
             pages.reset().exceptionally(failure->{dev.kyoki.unbound.Unbound.LOGGER.warn("Could not remove temporary logical HUD pages",failure);return null;});
             resetHold();
         });

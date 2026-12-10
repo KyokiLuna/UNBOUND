@@ -97,7 +97,7 @@ The earlier `build/` archive was deleted. Older paths below are historical refer
 | P5.1/2 | Exact scalable travel/recovery, packet/HUD paging; prior completed gate below |
 | P5.3 anchors | Exposed near-Y60 initial spawn; prior two-JVM home/bed/login/lodestone/map persistence retained |
 | Recovery compass omission | `recovery-compass-native-red/` reproduces missing logical direction after real death/remote respawn; `recovery-compass-native-green/`:2 actual PASS, source/runtime drift empty; exact symbolic death anchor, native replacement, player-file save/read, return travel and native death controls;3 direction units pass |
-| P5.4 Nether | Arrival preserves the exact scaled point when safe. Nether checks dry footing, egress, falling blocks and nearby spill paths before choosing an exit |
+| P5.4 Nether | Dry footing, egress, falling blocks and spill safety remain native checks. Four signed portal walks and a subpixel save/reopen are verified in Phase 5 `d35-portal-walk-sealed.eGj3XE1b/` and `d35-portal-authority.Bk5r68bR/` |
 | P5.5/6 dimensions | Prior Nether/End1000-pair/occupied/restart, native gateways/fight/entity transit, all terrain profiles and symbolic FULL output pass in completed gate |
 | P5.7 catch-up | Native furnace/crop oracles, saved elapsed clocks, pending piston events retained |
 | Cap follow-through | No mixin limit; M3 retired without renumbering; hooks thin. POI, piston events, containers/maps/raids, spawners, criteria, dimension properties/music, fluid colors, slime predicates, beacons and recovery compass have concrete repairs; historical cap causation is not assumed |

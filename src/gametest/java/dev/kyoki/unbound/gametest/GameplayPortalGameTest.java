@@ -7,11 +7,15 @@ import dev.kyoki.unbound.frame.RebaseEngine;
 import dev.kyoki.unbound.gameplay.GameplayAnchors;
 import dev.kyoki.unbound.gameplay.PortalTravel;
 import dev.kyoki.unbound.gameplay.TeleportService;
+import dev.kyoki.unbound.network.LogicalHudNetworking;
+import dev.kyoki.unbound.spatial.ExactDecimal;
 import dev.kyoki.unbound.spatial.ExactInteger;
 import dev.kyoki.unbound.spatial.GameplayPosition;
+import dev.kyoki.unbound.spatial.LogicalAxis;
 import dev.kyoki.unbound.spatial.PhysicalPosition;
 import dev.kyoki.unbound.spatial.SpaceId;
 import com.mojang.authlib.GameProfile;
+import java.io.IOException;
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.List;
@@ -23,6 +27,7 @@ import net.minecraft.entity.MovementType;
 import net.minecraft.entity.boss.dragon.EnderDragonFight;
 import net.minecraft.item.Items;
 import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NbtIo;
 import net.minecraft.network.ClientConnection;
 import net.minecraft.network.NetworkSide;
 import net.minecraft.network.PacketCallbacks;
@@ -37,6 +42,7 @@ import net.minecraft.server.world.ServerWorld;
 import net.minecraft.state.property.Properties;
 import net.minecraft.test.GameTest;
 import net.minecraft.test.TestContext;
+import net.minecraft.util.WorldSavePath;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Direction;
 import net.minecraft.util.math.Vec3d;
@@ -250,14 +256,7 @@ public class GameplayPortalGameTest implements FabricGameTest {
                     c.assertTrue(traveler[0].hasPortalCooldown(), "outbound travel starts the ordinary portal cooldown");
                 }));
                 steps.add(() -> walkAlongApron(c, traveler[0], shelter[0], shelter[0].outside()));
-                steps.add(() -> {
-                    var p = traveler[0];
-                    c.assertTrue(p.getWorld() == nether && !nether.getBlockState(p.getBlockPos()).isOf(Blocks.NETHER_PORTAL),
-                            "the ordinary cooldown expires on the Nether apron, outside the portal");
-                    if (!p.hasPortalCooldown()) return true;
-                    p.playerTick();
-                    return false;
-                });
+                steps.add(waitWalkingCooldown(c, traveler, shelter));
                 steps.add(() -> walkAlongApron(c, traveler[0], shelter[0], shelter[0].inside()));
                 steps.add(once(() -> c.assertTrue(TeleportService.position(traveler[0]).equals(netherPoint),
                         "the native return entry begins at the exact finite Nether address")));
@@ -277,6 +276,149 @@ public class GameplayPortalGameTest implements FabricGameTest {
             try { return step.run(); }
             catch (Exception | Error failure) { restore.run(); throw failure; }
         }).toList());
+    }
+
+    @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, tickLimit = 2_000_000)
+    public void logicalPortalRetainsSubUlpResidual(TestContext c) {
+        if (skip(c, "logicalPortalRetainsSubUlpResidual", "single", "write", "verify")) return;
+        boolean writing = "write".equals(phase());
+        boolean reopening = "verify".equals(phase());
+        String playerName = "WalkResidual";
+        var server = c.getWorld().getServer();
+        var overworld = server.getWorld(PortalTravel.OVERWORLD);
+        var nether = server.getWorld(PortalTravel.NETHER);
+        var manager = server.getPlayerManager();
+        var traveler = new ServerPlayerEntity[1];
+        var surface = new WalkingAperture[1];
+        var shelter = new WalkingAperture[1];
+        @SuppressWarnings("unchecked") CompletableFuture<TeleportService.Result>[] prepared = new CompletableFuture[1];
+        int[] distances = new int[2];
+        boolean[] configured = {false};
+        Runnable restore = () -> {
+            if (!configured[0]) return;
+            if (traveler[0] != null) {
+                disconnect(server, traveler[0]);
+                traveler[0] = null;
+            }
+            manager.setViewDistance(distances[0]);
+            manager.setSimulationDistance(distances[1]);
+            configured[0] = false;
+        };
+        // The source is exactly one native ULP above 4 in Overworld sector one. Dividing by eight
+        // produces a residual smaller than a native ULP at 16384.5 in Nether sector zero.
+        var overworldTarget = walkingAddress(overworld, 131_076, 68, Math.ulp(4.0), .5);
+        var roundedNether = walkingAddress(nether, 16_384, 8, .5, .5625);
+        var exactNetherX = LogicalAxis.ofBlock(ExactInteger.of(16_384),
+                ExactDecimal.parse("0.50000000000000011102230246251565404236316680908203125"));
+        var netherTarget = new GameplayPosition(roundedNether.space(), exactNetherX, roundedNether.y(), roundedNether.z());
+        var netherApron = netherTarget.offset(new PhysicalPosition(0, 0, -2));
+        List<Step> steps = new ArrayList<>();
+        steps.add(once(() -> {
+            calm(server);
+            distances[0] = manager.getViewDistance();
+            distances[1] = manager.getSimulationDistance();
+            configured[0] = true;
+            manager.setViewDistance(2);
+            manager.setSimulationDistance(2);
+        }));
+        steps.add(once(() -> prepared[0] = TeleportService.prepareWindow(overworld, overworldTarget)));
+        steps.add(awaitPortalWindow(c, overworld, prepared));
+        steps.add(once(() -> prepared[0] = TeleportService.prepareWindow(nether, netherTarget)));
+        steps.add(awaitPortalWindow(c, nether, prepared));
+        if (reopening) {
+            steps.add(once(() -> {
+                surface[0] = walkingApertureGeometry(overworld, overworldTarget, 1);
+                shelter[0] = walkingApertureGeometry(nether, netherTarget, 0);
+                var save = server.getSavePath(WorldSavePath.PLAYERDATA)
+                        .resolve(UUID.nameUUIDFromBytes(playerName.getBytes(java.nio.charset.StandardCharsets.UTF_8)) + ".dat");
+                c.assertTrue(java.nio.file.Files.isRegularFile(save), "the writer lifetime left the actual native player save");
+                traveler[0] = connect(server, overworld, playerName);
+            }));
+            steps.add(new Step() {
+                private boolean joined;
+                @Override public boolean run() {
+                    // The production login handler restores the saved logical position at the end of the join tick.
+                    if (!joined) { joined = true; return false; }
+                    return true;
+                }
+            });
+            steps.add(() -> {
+                c.assertTrue(traveler[0].getWorld() == nether && TeleportService.position(traveler[0]).equals(netherApron),
+                        "a new server lifetime restores the exact logical position of the connected player");
+                c.assertTrue(traveler[0].getX() == 16_384.5 && !TeleportService.hasPending(traveler[0]),
+                        "the native position remains rounded after joining with no travel recovery left");
+                verifySavedWalkingPosition(c, traveler[0], netherApron, overworldTarget);
+                return true;
+            });
+        } else {
+            steps.add(once(() -> {
+                surface[0] = walkingAperture(overworld, overworldTarget, 1);
+                shelter[0] = walkingAperture(nether, netherTarget);
+                var start = surface[0].outside();
+                c.assertTrue(start.x() == Math.nextUp(4.0) && shelter[0].inside().x() == 16_384.5,
+                        "the selected native windows expose the intended loss of precision");
+                traveler[0] = player(server, overworld, playerName, start.x(), start.y(), start.z());
+                traveler[0].changeGameMode(GameMode.SURVIVAL);
+                traveler[0].setNoGravity(true);
+            }));
+            steps.add(() -> walkAlongApron(c, traveler[0], surface[0], surface[0].inside()));
+            steps.add(once(() -> c.assertTrue(TeleportService.position(traveler[0]).equals(overworldTarget),
+                    "native Z-only motion starts from the exactly representable Overworld source")));
+            steps.add(tickWalkingPortal(c, traveler, overworld, nether));
+            steps.add(once(() -> {
+                verifyWalkingArrival(c, traveler[0], shelter[0]);
+                c.assertTrue(traveler[0].getX() == 16_384.5 && traveler[0].hasPortalCooldown(),
+                        "the native arrival rounds X and starts the ordinary portal cooldown");
+            }));
+            steps.add(() -> {
+                verifySavedWalkingPosition(c, traveler[0], netherTarget, overworldTarget);
+                return true;
+            });
+            steps.add(() -> walkAlongApron(c, traveler[0], shelter[0], shelter[0].outside()));
+            steps.add(() -> {
+                c.assertTrue(TeleportService.position(traveler[0]).equals(netherApron),
+                        "actual native Z-only movement updates Z and retains the sub-ULP X residual");
+                manager.saveAllPlayerData();
+                verifySavedWalkingPosition(c, traveler[0], netherApron, overworldTarget);
+                return true;
+            });
+        }
+        if (writing) {
+            steps.add(once(() -> {
+                restore.run();
+                server.save(false, true, true);
+                System.out.println("UNBOUND_NATIVE_PORTAL_RESIDUAL_WRITTEN: exact player save and both native apertures");
+            }));
+        } else {
+            steps.add(waitWalkingCooldown(c, traveler, shelter));
+            steps.add(() -> walkAlongApron(c, traveler[0], shelter[0], shelter[0].inside()));
+            steps.add(tickWalkingPortal(c, traveler, nether, overworld));
+            steps.add(once(() -> verifyWalkingArrival(c, traveler[0], surface[0])));
+            steps.add(() -> {
+                verifySavedWalkingPosition(c, traveler[0], overworldTarget, null);
+                System.out.println(reopening
+                        ? "UNBOUND_NATIVE_PORTAL_RESIDUAL_REOPENED: exact native login, return and save"
+                        : "UNBOUND_NATIVE_PORTAL_RESIDUAL: exact after rounding, native movement, save and return");
+                restore.run();
+                return true;
+            });
+        }
+        run(c, steps.stream().<Step>map(step -> () -> {
+            try { return step.run(); }
+            catch (Exception | Error failure) { restore.run(); throw failure; }
+        }).toList());
+    }
+
+    private static void verifySavedWalkingPosition(TestContext c, ServerPlayerEntity traveler, GameplayPosition expected,
+                                                   GameplayPosition entry) throws IOException {
+        var server = traveler.getServer();
+        var file = server.getSavePath(WorldSavePath.PLAYERDATA).resolve(traveler.getUuidAsString() + ".dat").toFile();
+        var stored = NbtIo.readCompressed(file).getCompound(GameplayAnchors.KEY);
+        c.assertTrue(GameplayAnchors.decode(server, stored.getByteArray("position")).equals(expected),
+                "the actual compressed player save contains the exact logical position");
+        boolean exactEntry = entry == null ? !stored.contains("nether_entry")
+                : GameplayAnchors.decode(server, stored.getByteArray("nether_entry")).equals(entry);
+        c.assertTrue(exactEntry, "the actual compressed player save contains the correct Nether entry anchor");
     }
 
     private static GameplayPosition walkingAddress(ServerWorld world, long x, long z, double fx, double fz) {
@@ -300,9 +442,19 @@ public class GameplayPortalGameTest implements FabricGameTest {
     }
 
     private static WalkingAperture walkingAperture(ServerWorld world, GameplayPosition address) {
-        var frame = state(world);
-        var point = frame.project(address);
-        var lower = BlockPos.ofFloored(point.x(), point.y(), point.z());
+        return walkingAperture(world, address, 0);
+    }
+
+    private static WalkingAperture walkingApertureGeometry(ServerWorld world, GameplayPosition address, int westwardColumns) {
+        var point = state(world).project(address);
+        var center = BlockPos.ofFloored(point.x(), point.y(), point.z());
+        return new WalkingAperture(world, address, center.west(westwardColumns), point);
+    }
+
+    private static WalkingAperture walkingAperture(ServerWorld world, GameplayPosition address, int westwardColumns) {
+        var aperture = walkingApertureGeometry(world, address, westwardColumns);
+        var lower = aperture.lower();
+        var center = lower.east(westwardColumns);
         var obsidian = Blocks.OBSIDIAN.getDefaultState();
         var air = Blocks.AIR.getDefaultState();
         var corner = lower.west().down();
@@ -314,13 +466,13 @@ public class GameplayPortalGameTest implements FabricGameTest {
         }
         // The frame helper clears the room, so seal its dry floor and walls afterward.
         for (int z = -4; z <= 4; z++) for (int x = -4; x <= 4; x++) {
-            world.setBlockState(lower.add(x, -1, z), obsidian);
-            world.setBlockState(lower.add(x, 4, z), obsidian);
+            world.setBlockState(center.add(x, -1, z), obsidian);
+            world.setBlockState(center.add(x, 4, z), obsidian);
             if (Math.abs(x) == 4 || Math.abs(z) == 4)
-                for (int y = 0; y < 4; y++) world.setBlockState(lower.add(x, y, z), obsidian);
+                for (int y = 0; y < 4; y++) world.setBlockState(center.add(x, y, z), obsidian);
         }
         NetherPortal.getNewPortal(world, lower, Direction.Axis.X).orElseThrow().createPortal();
-        return new WalkingAperture(world, address, lower, point);
+        return aperture;
     }
 
     private static boolean walkAlongApron(TestContext c, ServerPlayerEntity p, WalkingAperture room, PhysicalPosition goal) {
@@ -332,6 +484,18 @@ public class GameplayPortalGameTest implements FabricGameTest {
         c.assertTrue(p.getX() == goal.x() && p.getY() == goal.y() && p.getZ() == before + stride,
                 "the native collision move reaches its exact unobstructed step");
         return p.getZ() == goal.z();
+    }
+
+    private static Step waitWalkingCooldown(TestContext c, ServerPlayerEntity[] traveler, WalkingAperture[] apron) {
+        return () -> {
+            var p = traveler[0];
+            var world = apron[0].world();
+            c.assertTrue(p.getWorld() == world && !world.getBlockState(p.getBlockPos()).isOf(Blocks.NETHER_PORTAL),
+                    "the ordinary cooldown expires on the Nether apron, outside the portal");
+            if (!p.hasPortalCooldown()) return true;
+            p.playerTick();
+            return false;
+        };
     }
 
     private static Step tickWalkingPortal(TestContext c, ServerPlayerEntity[] traveler, ServerWorld source, ServerWorld destination) {
@@ -358,6 +522,8 @@ public class GameplayPortalGameTest implements FabricGameTest {
                 "actual controlled exit preserves exact scaled fractional X/Z and unchanged logical Y. Expected "
                         + address.displayX() + "," + address.displayY() + "," + address.displayZ() + " but reached "
                         + actual.displayX() + "," + actual.displayY() + "," + actual.displayZ());
+        c.assertTrue(LogicalHudNetworking.capture(p).position().equals(address),
+                "the server HUD capture uses the same exact portal authority");
         c.assertTrue(p.isAlive() && !p.isInLava() && !p.isOnFire() && expected.world().isSpaceEmpty(p),
                 "the exact arrival is a safe unobstructed survival position");
         for (int x = 0; x < 3; x++) for (int y = 0; y < 3; y++) {

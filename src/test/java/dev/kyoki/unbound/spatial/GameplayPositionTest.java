@@ -40,6 +40,102 @@ class GameplayPositionTest {
         }
     }
 
+    @Test void portalProjectionRetainsSubUlpResidualThroughOrdinaryMovement() {
+        var nether = new SpaceId("unbound:the_nether");
+        var sector = ExactInteger.ONE;
+        var zero = ExactInteger.ZERO;
+        var vertical = VerticalOrigin.zero();
+        double sourceX = Math.nextUp(4.0);
+        var source = GameplayPosition.capture(SPACE, sector, vertical, sector.negate(), sourceX, 70.25, -sourceX);
+        var target = PortalScaling.toNether(source, nether);
+        var epsilon = ExactDecimal.of(0x1p-53);
+
+        assertEquals(ExactInteger.of(16384), target.x().absoluteBlock());
+        assertEquals(ExactDecimal.parse("0.5").add(epsilon), target.x().fraction());
+        assertEquals(ExactInteger.of(-16385), target.z().absoluteBlock());
+        assertEquals(ExactDecimal.parse("0.5").subtract(epsilon), target.z().fraction());
+
+        var installed = target.project(zero, vertical, zero);
+        assertEquals(new PhysicalPosition(16384.5, 70.25, -16384.5), installed);
+        assertNotEquals(target, GameplayPosition.capture(nether, zero, vertical, zero,
+                installed.x(), installed.y(), installed.z()));
+        assertSame(target, target.movedByNativeDisplacement(installed, installed));
+        assertEquals(source, PortalScaling.toOverworld(target, SPACE));
+
+        var nativeStep = new PhysicalPosition(16384.75, 70, -16384.75);
+        var moved = target.movedByNativeDisplacement(installed, nativeStep);
+        assertEquals(ExactDecimal.parse("0.75").add(epsilon), moved.x().fraction());
+        assertEquals(ExactDecimal.parse("0.25").subtract(epsilon), moved.z().fraction());
+        var expectedSource = GameplayPosition.capture(SPACE, sector, vertical, sector.negate(),
+                Math.nextUp(6.0), 70, -Math.nextUp(6.0));
+        assertEquals(expectedSource, PortalScaling.toOverworld(moved, SPACE));
+        assertEquals(target, moved.movedByNativeDisplacement(nativeStep, installed));
+    }
+
+    @Test void nativeEndpointDifferenceDoesNotRoundBeforeApplyingMovement() {
+        var zero = ExactInteger.ZERO;
+        var vertical = VerticalOrigin.zero();
+        var before = new PhysicalPosition(0x1p-54, -0x1p-54, 0.0);
+        var after = new PhysicalPosition(1, -1, -0.0);
+        assertEquals(1.0, after.x() - before.x());
+        assertEquals(-1.0, after.y() - before.y());
+
+        var initial = GameplayPosition.capture(SPACE, zero, vertical, zero, before.x(), before.y(), before.z());
+        var expected = GameplayPosition.capture(SPACE, zero, vertical, zero, after.x(), after.y(), after.z());
+        assertEquals(expected, initial.movedByNativeDisplacement(before, after));
+        assertEquals(initial, expected.movedByNativeDisplacement(after, before));
+    }
+
+    @Test void signedNativeMotionCarriesAcrossSectorsAndAllowsFrameReprojection() {
+        var remote = ExactInteger.parse("2^(10^100)");
+        var vertical = new VerticalOrigin(remote.negate(), 7);
+        var epsilon = ExactDecimal.of(0x1p-80);
+        var delta = ExactDecimal.parse("0.25");
+        double zEdge = LogicalAxis.SECTOR_BLOCKS;
+        var before = new PhysicalPosition(-0.25, 255.75, zEdge - 0.25);
+        var observed = GameplayPosition.capture(SPACE, remote, vertical, remote.negate(),
+                before.x(), before.y(), before.z());
+        var initial = new GameplayPosition(SPACE,
+                new LogicalAxis(observed.x().sector(), observed.x().block(), observed.x().fraction().add(epsilon)),
+                new LogicalVerticalAxis(observed.y().sector(), observed.y().block(), observed.y().fraction().subtract(epsilon)),
+                new LogicalAxis(observed.z().sector(), observed.z().block(), observed.z().fraction().add(epsilon)));
+        assertEquals(before, initial.project(remote, vertical, remote.negate()));
+
+        var moved = initial.movedByNativeDisplacement(before, new PhysicalPosition(0.25, 256.25, zEdge + 0.25));
+        assertEquals(new LogicalAxis(remote, 0, delta.add(epsilon)), moved.x());
+        assertEquals(new LogicalVerticalAxis(remote.negate().add(ExactInteger.ONE), 0, delta.subtract(epsilon)), moved.y());
+        assertEquals(new LogicalAxis(remote.negate().add(ExactInteger.ONE), 0, delta.add(epsilon)), moved.z());
+
+        var shiftedVertical = vertical.shiftedPages(1);
+        var shiftedZ = remote.negate().add(ExactInteger.ONE);
+        var rebound = moved.project(remote, shiftedVertical, shiftedZ);
+        assertEquals(new PhysicalPosition(0.25, 0.25, 0.25), rebound);
+        var reverse = new PhysicalPosition(-0.25, -0.25, -0.25);
+        assertEquals(initial, moved.movedByNativeDisplacement(rebound, reverse));
+        assertEquals(reverse, initial.project(remote, shiftedVertical, shiftedZ));
+    }
+
+    @Test void observedVoxelEdgeKeepsExactCarryAndCheckedProjection() {
+        var zero = ExactInteger.ZERO;
+        var vertical = VerticalOrigin.zero();
+        var epsilon = ExactDecimal.of(0x1p-80);
+        var almostHalf = ExactDecimal.parse("0.5").subtract(epsilon);
+        var initial = new GameplayPosition(SPACE, new LogicalAxis(zero, 1, almostHalf),
+                new LogicalVerticalAxis(zero, 1, almostHalf), new LogicalAxis(zero, 1, almostHalf));
+        var installed = initial.project(zero, vertical, zero);
+        assertEquals(new PhysicalPosition(1.5, 1.5, 1.5), installed);
+
+        var observation = new PhysicalPosition(2, 2, 2);
+        var moved = initial.movedByNativeDisplacement(installed, observation);
+        var beforeVoxelEdge = ExactDecimal.ONE.subtract(epsilon);
+        assertEquals(new LogicalAxis(zero, 1, beforeVoxelEdge), moved.x());
+        assertEquals(new LogicalVerticalAxis(zero, 1, beforeVoxelEdge), moved.y());
+        assertEquals(new LogicalAxis(zero, 1, beforeVoxelEdge), moved.z());
+        var edgeProjection = Math.nextDown(2.0);
+        assertEquals(new PhysicalPosition(edgeProjection, edgeProjection, edgeProjection),
+                moved.project(zero, vertical, zero));
+    }
+
     @Test void arrivingAtAnySignedLogicalHeightSelectsOneCenteredPageWithoutChangingAxisUnits() {
         var huge = ExactInteger.parse("2^(10^100)");
         for (var base : new ExactInteger[]{ExactInteger.ZERO, huge, huge.negate()}) {

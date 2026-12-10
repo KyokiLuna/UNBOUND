@@ -60,7 +60,8 @@ public final class PortalTravel {
         ServerWorld world = source.getServer().getWorld(destination);
         if (world == null) { fail(entity,"The logical destination dimension is missing."); return true; }
         FrameState frame = RebaseEngine.of(source.getServer()).frameOf(source).state();
-        GameplayPosition at = frame.capture(entity.getX(),entity.getY(),entity.getZ());
+        GameplayPosition at = entity instanceof ServerPlayerEntity player
+                ? PlayerPositionAuthority.capture(player, frame) : frame.capture(entity.getX(), entity.getY(), entity.getZ());
         GameplayPosition priorEntry = entity instanceof ServerPlayerEntity player ? GameplayAnchors.travel(player).netherEntry() : null;
         boolean enteringEnd = destination.equals(END), leavingEnd = from.equals(END);
         GameplayPosition target;

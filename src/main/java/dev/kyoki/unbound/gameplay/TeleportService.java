@@ -40,8 +40,7 @@ public final class TeleportService {
     public static GameplayPosition position(ServerPlayerEntity player) {
         var frame = RebaseEngine.of(player.getServer()).frameOf(player.getServerWorld());
         if (frame == null) throw new IllegalArgumentException("This dimension is not an UNBOUND dimension.");
-        FrameState f = frame.state();
-        return f.capture(player.getX(),player.getY(),player.getZ());
+        return PlayerPositionAuthority.capture(player, frame.state());
     }
 
     public static FrameState centeredFrame(GameplayPosition target) {
@@ -111,7 +110,7 @@ public final class TeleportService {
             if (fitsPreparedWindow(world, local.x(), local.y(), local.z())) {
                 try { writePending(server,player.getUuid(),journey); }
                 catch (IOException e) { return refused("Could not save the travel recovery record: " + e.getMessage()); }
-                return CompletableFuture.completedFuture(arrive(player,world,local,journey,replay));
+                return CompletableFuture.completedFuture(arrive(player,world,local,target,journey,replay));
             }
         } catch (IllegalArgumentException outside) { /* A remote address needs the journal transaction below. */ }
         if (world.getPlayers().stream().anyMatch(p -> p != player) || !world.getForcedChunks().isEmpty())
@@ -132,7 +131,7 @@ public final class TeleportService {
             TRAVELLING.remove(player.getUuid());
             if (error == null && result.ok()) {
                 if (server.getPlayerManager().getPlayer(player.getUuid()) == player) {
-                    done.complete(arrive(player,world,at,journey,replay));
+                    done.complete(arrive(player,world,at,target,journey,replay));
                 } else {
                     done.complete(new Result(true,"The window is ready; durable travel recovery will place the player on their next login."));
                 }
@@ -149,7 +148,7 @@ public final class TeleportService {
                             var currentSource = engine.frameOf(source).state();
                             rollback = currentSource.project(sourceLogical);
                         }
-                        Result restored = arrive(player,source,rollback,null,false);
+                        Result restored = arrive(player,source,rollback,sourceLogical,null,false);
                         done.complete(new Result(false,message + (restored.ok() ? "; returned to the exact source." : "; " + restored.message())));
                     } catch (RuntimeException unavailable) {
                         done.complete(new Result(false,message + "; source frame is unavailable; durable travel recovery remains pending."));
@@ -166,13 +165,15 @@ public final class TeleportService {
         LogicalTravel.placement(() -> player.teleport(world,at.x(),at.y(),at.z(),yaw,pitch));
         player.setVelocity(Vec3d.ZERO); player.fallDistance = 0;
     }
-    private static Result arrive(ServerPlayerEntity player,ServerWorld world,PhysicalPosition at,LogicalTravel.Journey journey,boolean replay) {
+    private static Result arrive(ServerPlayerEntity player, ServerWorld world, PhysicalPosition at,
+                                 GameplayPosition exact, LogicalTravel.Journey journey, boolean replay) {
         var before = GameplayAnchors.travel(player); boolean saved = false;
         try {
             place(player,world,at,journey);
+            if (exact != null) PlayerPositionAuthority.bind(player, RebaseEngine.of(world.getServer()).frameOf(world).state(), exact);
             FaultInjector.boundary("travel-placed");
             LogicalTravel.apply(player, journey, replay);
-            persistPlayer(player); saved = true;
+            persistPlayer(player, exact); saved = true;
             FaultInjector.boundary("travel-player-saved");
             clearPending(player.getServer(),player.getUuid());
             return new Result(true,"arrived");
@@ -189,7 +190,7 @@ public final class TeleportService {
     }
 
     /** Publish the arrived player and integrated host snapshot without saving unrelated world working sets. */
-    private static void persistPlayer(ServerPlayerEntity player) throws IOException {
+    private static void persistPlayer(ServerPlayerEntity player, GameplayPosition exact) throws IOException {
         MinecraftServer server = player.getServer();
         server.getPlayerManager().saveAllPlayerData();
         if (server.isHost(player.getGameProfile())) {
@@ -201,19 +202,16 @@ public final class TeleportService {
                     .backupLevelDataFile(server.getRegistryManager(), properties, server.getPlayerManager().getUserData());
         }
         Path playerFile = server.getSavePath(WorldSavePath.PLAYERDATA).resolve(player.getUuidAsString()+".dat");
-        verifySavedPosition(server,playerFile,positionIfLogical(player));
+        verifySavedPosition(server, playerFile, exact);
         forceFile(playerFile);
         if (server.isHost(player.getGameProfile())) {
             Path level = server.getSavePath(WorldSavePath.ROOT).resolve("level.dat");
             NbtCompound saved = NbtIo.readCompressed(level.toFile());
-            requirePosition(server,saved.getCompound("Data").getCompound("Player"),positionIfLogical(player));
+            requirePosition(server, saved.getCompound("Data").getCompound("Player"), exact);
             forceFile(level);
         }
     }
 
-    private static GameplayPosition positionIfLogical(ServerPlayerEntity player) {
-        return RebaseEngine.isUnbound(player.getWorld().getRegistryKey()) ? position(player) : null;
-    }
     private static void verifySavedPosition(MinecraftServer server,Path path,GameplayPosition expected) throws IOException {
         requirePosition(server,NbtIo.readCompressed(path.toFile()),expected);
     }

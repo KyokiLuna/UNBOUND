@@ -62,9 +62,28 @@ public record GameplayPosition(SpaceId space, LogicalAxis x, LogicalVerticalAxis
 
     /** Add a bounded native displacement to every part of an exact origin, including its page offset. */
     public GameplayPosition offset(PhysicalPosition local) {
-        var dx = ExactDecimal.of(local.x()).add(x.fraction());
-        var dy = ExactDecimal.of(local.y()).add(y.fraction());
-        var dz = ExactDecimal.of(local.z()).add(z.fraction());
+        return offset(ExactDecimal.of(local.x()), ExactDecimal.of(local.y()), ExactDecimal.of(local.z()));
+    }
+
+    /**
+     * Advance exact authority by two accepted native observations in the same frame.
+     * Subtract exact endpoint values before applying the displacement to the retained fractions.
+     * Placement in a different frame must project this position and establish a new baseline.
+     */
+    public GameplayPosition movedByNativeDisplacement(PhysicalPosition before, PhysicalPosition after) {
+        if (before.equals(after)) return this;
+        return offset(nativeDifference(before.x(), after.x()), nativeDifference(before.y(), after.y()),
+                nativeDifference(before.z(), after.z()));
+    }
+
+    private static ExactDecimal nativeDifference(double before, double after) {
+        return before == after ? ExactDecimal.ZERO : ExactDecimal.of(after).subtract(ExactDecimal.of(before));
+    }
+
+    private GameplayPosition offset(ExactDecimal deltaX, ExactDecimal deltaY, ExactDecimal deltaZ) {
+        var dx = deltaX.add(x.fraction());
+        var dy = deltaY.add(y.fraction());
+        var dz = deltaZ.add(z.fraction());
         var xCell = GridMath.split(dx.floor().add(ExactInteger.of(x.block())), LogicalAxis.SECTOR_BLOCKS);
         var yCell = GridMath.split(dy.floor().add(ExactInteger.of(y.block())), LogicalVerticalAxis.SECTOR_BLOCKS);
         var zCell = GridMath.split(dz.floor().add(ExactInteger.of(z.block())), LogicalAxis.SECTOR_BLOCKS);

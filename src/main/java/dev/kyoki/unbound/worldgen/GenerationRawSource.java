@@ -73,6 +73,7 @@ public final class GenerationRawSource {
     private final GenerationHeaderSections headerSections;
     private final boolean generateStructures;
     private final boolean rememberNative;
+    private final boolean nativeRawBiomePalettes;
     private final GenerationStageWork stages;
     private final LongFunction<GenerationChunkSnapshot> retainedCenters;
     private final DerivedGenerationStore store;
@@ -111,6 +112,7 @@ public final class GenerationRawSource {
         this.structures = StructureContext.from(world);
         this.height = generator.generationBand();
         this.headerSections = new GenerationHeaderSections(height, biomes);
+        this.nativeRawBiomePalettes = NativeStructureMetadata.supportsRawBiomePalettes(generator.settings().value(), biomes);
         this.rememberNative = context.frame().originYBlocks().signum() == 0
                 && world.getBottomY() == height.getBottomY() && world.getHeight() == height.getHeight();
         this.generateStructures = world.getServer().getSaveProperties().getGeneratorOptions().shouldGenerateStructures();
@@ -301,26 +303,55 @@ public final class GenerationRawSource {
     }
 
     private RawRegion region(ProtoChunk center, ChunkStatus status, int placementRadius, boolean withBiomes) {
-        ChunkPos pos = center.getPos();
-        List<Chunk> chunks = new AbstractList<>() {
-            private final Chunk[] materialized = new Chunk[17 * 17];
+        return new RawRegion(new RawColumns(center, withBiomes), status, placementRadius);
+    }
 
-            @Override public int size() { return materialized.length; }
+    /** NoiseChunkGenerator.carve:231 uses this one chunk lookup solely for its settings memo. */
+    public static Chunk carverSettingsCarrier(ChunkRegion region, int cx, int cz) {
+        return region instanceof RawRegion rawRegion ? rawRegion.carverSettingsCarrier(cx, cz) : null;
+    }
 
-            @Override public Chunk get(int index) {
-                var ready = materialized[index];
-                if (ready != null) return ready;
-                int dx = index % 17 - 8;
-                int dz = index / 17 - 8;
-                if (dx == 0 && dz == 0) ready = center;
-                else if (withBiomes && Math.abs(dx) <= 1 && Math.abs(dz) <= 1)
-                    ready = biomes(pos.x + dx, pos.z + dz).instantiate();
-                else ready = starts(pos.x + dx, pos.z + dz).instantiateHeader(headerSections);
-                materialized[index] = ready;
-                return ready;
-            }
-        };
-        return new RawRegion(chunks, status, placementRadius);
+    boolean supportsRawBiomePalettes() { return nativeRawBiomePalettes; }
+
+    private final class RawColumns extends AbstractList<Chunk> {
+        private static final int RADIUS = 8, WIDTH = 2 * RADIUS + 1;
+        private final Chunk[] materialized = new Chunk[WIDTH * WIDTH];
+        private final ProtoChunk center;
+        private final boolean withBiomes;
+
+        RawColumns(ProtoChunk center, boolean withBiomes) {
+            this.center = center;
+            this.withBiomes = withBiomes;
+        }
+
+        @Override public int size() { return materialized.length; }
+
+        @Override public Chunk get(int index) {
+            var ready = materialized[index];
+            if (ready != null) return ready;
+            ChunkPos pos = center.getPos();
+            int dx = index % WIDTH - RADIUS;
+            int dz = index / WIDTH - RADIUS;
+            if (dx == 0 && dz == 0) ready = center;
+            else if (withBiomes && Math.abs(dx) <= 1 && Math.abs(dz) <= 1)
+                ready = biomes(pos.x + dx, pos.z + dz).instantiate();
+            else ready = starts(pos.x + dx, pos.z + dz).instantiateHeader(headerSections);
+            materialized[index] = ready;
+            return ready;
+        }
+
+        Chunk carverSettingsCarrier(int cx, int cz) {
+            ChunkPos pos = center.getPos();
+            int dx = cx - pos.x, dz = cz - pos.z;
+            int index = dx + RADIUS + (dz + RADIUS) * WIDTH;
+            // A previous ordinary world read may already have prepared a more complete view.
+            // Keep vanilla's use of that exact chunk and its current memo in this case.
+            if (materialized[index] != null) return null;
+            Biomes loaded = withBiomes && Math.abs(dx) <= 1 && Math.abs(dz) <= 1
+                    ? biomeData.get(ChunkPos.toLong(cx, cz)) : null;
+            Starts memo = loaded == null ? starts(cx, cz) : loaded.headers;
+            return memo.carverSettingsCarrier(headerSections);
+        }
     }
 
     /** Compact, deeply serialized STARTS state; no blocks or current live neighbor state can enter this cache. */
@@ -403,6 +434,15 @@ public final class GenerationRawSource {
         ProtoChunk instantiateHeader(GenerationHeaderSections sections) {
             ProtoChunk result = sections.instantiate(pos, height, biomes);
             copyInto(result);
+            result.setStatus(ChunkStatus.STRUCTURE_STARTS);
+            return result;
+        }
+
+        /** A one-use receiver for the native settings read. It never enters the region's chunk list. */
+        ProtoChunk carverSettingsCarrier(GenerationHeaderSections sections) {
+            if (generationSettings == null) return null;
+            ProtoChunk result = sections.instantiate(pos, height, biomes);
+            result.getOrCreateGenerationSettings(() -> generationSettings);
             result.setStatus(ChunkStatus.STRUCTURE_STARTS);
             return result;
         }
@@ -657,7 +697,19 @@ public final class GenerationRawSource {
 
     /** Fresh-world regions must not query live blending data, cached neighbors, POI notifications, or lighting. */
     private final class RawRegion extends ChunkRegion {
-        RawRegion(List<Chunk> chunks, ChunkStatus status, int placementRadius) { super(GenerationRawSource.this.world, chunks, status, placementRadius); }
+        private final RawColumns columns;
+
+        RawRegion(List<Chunk> chunks, ChunkStatus status, int placementRadius) {
+            super(GenerationRawSource.this.world, chunks, status, placementRadius);
+            columns = chunks instanceof RawColumns rawColumns ? rawColumns : null;
+        }
+
+        Chunk carverSettingsCarrier(int cx, int cz) {
+            if (!nativeRawBiomePalettes || columns == null || !columns.withBiomes
+                    || columns.center.getStatus() != ChunkStatus.SURFACE || GenerationContext.current() != context
+                    || !isChunkLoaded(cx, cz)) return null;
+            return columns.carverSettingsCarrier(cx, cz);
+        }
 
         @Override public int getBottomY() { return height.getBottomY(); }
         @Override public int getHeight() { return height.getHeight(); }

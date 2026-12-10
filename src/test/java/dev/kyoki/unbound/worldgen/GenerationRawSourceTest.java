@@ -42,11 +42,17 @@ class GenerationRawSourceTest {
         Registry<Biome> biomes = new SimpleRegistry<>(RegistryKeys.BIOME, Lifecycle.stable());
         Registry.register(biomes, BiomeKeys.PLAINS, sampling.lookup.getWrapperOrThrow(RegistryKeys.BIOME).getOrThrow(BiomeKeys.PLAINS).value());
         var structures = new StructureContext(null, DynamicRegistryManager.EMPTY, null);
+        var sections = new GenerationHeaderSections(WorldgenSampling.HEIGHT, biomes);
+        var pyramid = sampling.lookup.getWrapperOrThrow(RegistryKeys.STRUCTURE).getOrThrow(StructureKeys.DESERT_PYRAMID).value();
         var far = BigInteger.TEN.pow(12).divide(BigInteger.valueOf(WorldgenSampling.TILE));
         for (BigInteger tile : List.of(BigInteger.ZERO, far)) {
             var context = generator.context(WorldgenSampling.tileFrame(tile, tile.negate()));
             var source = new ProtoChunk(new ChunkPos(3, -5), UpgradeData.NO_UPGRADE_DATA, WorldgenSampling.HEIGHT, biomes, null);
             source.setStatus(ChunkStatus.STRUCTURE_STARTS);
+            var piece = new DesertTempleGenerator(Random.create(1), source.getPos().getStartX(), source.getPos().getStartZ());
+            source.setStructureStart(pyramid, new StructureStart(pyramid, source.getPos(), 2, new StructurePiecesList(List.of(piece))));
+            var block = source.getPos().getBlockPos(1, 70, 1);
+            source.setBlockState(block, Blocks.STONE.getDefaultState(), false);
             int x = BiomeCoords.fromBlock(source.getPos().getStartX()), z = BiomeCoords.fromBlock(source.getPos().getStartZ());
             // Exact native NoiseChunkGenerator.carve:232 selector, using the real vanilla biome source and production sampler.
             var expected = context.call(() -> generator.getGenerationSettings(sampling.biomes.getBiome(x, 0, z,
@@ -61,6 +67,12 @@ class GenerationRawSourceTest {
             var fallback = new AtomicInteger();
             assertSame(expected, first.getOrCreateGenerationSettings(() -> { fallback.incrementAndGet(); return expected; }));
             assertSame(expected, second.getOrCreateGenerationSettings(() -> { fallback.incrementAndGet(); return expected; }));
+            assertTrue(first.getStructureStart(pyramid).hasChildren(), "ordinary STARTS clones retain the recorded structure");
+            var carrier = consumer.call(() -> headers.carverSettingsCarrier(sections));
+            assertEquals(source.getPos(), carrier.getPos());
+            assertSame(expected, carrier.getOrCreateGenerationSettings(() -> { fallback.incrementAndGet(); return expected; }));
+            assertTrue(carrier.getStructureStarts().isEmpty(), "the native carver settings read does not clone structure pieces");
+            assertTrue(carrier.getBlockState(block).isAir(), "the carrier owns only the native settings memo");
             assertEquals(0, fallback.get(), "each independent header must retain the native memo, even under another consumer context");
             assertEquals(1, counting.calls, "cloning headers must not select the same column's biome again");
         }
@@ -93,6 +105,8 @@ class GenerationRawSourceTest {
         var pos = source.getPos().getBlockPos(1, 70, 1);
         source.setBlockState(pos, Blocks.DIAMOND_BLOCK.getDefaultState(), false);
         var headers = new GenerationRawSource.Starts(source, biomes, new StructureContext(null, DynamicRegistryManager.EMPTY, null));
+        assertNull(headers.carverSettingsCarrier(new GenerationHeaderSections(WorldgenSampling.HEIGHT, biomes)),
+                "a STARTS snapshot without a captured selector falls back to vanilla");
         piece.translate(1000, 0, 0);
         ProtoChunk first = headers.instantiate(), second = headers.instantiate();
         first.getStructureStart(structure).getChildren().get(0).translate(100, 0, 0);

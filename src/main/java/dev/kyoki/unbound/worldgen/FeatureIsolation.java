@@ -22,9 +22,12 @@ import net.minecraft.util.math.ChunkPos;
 import net.minecraft.world.ChunkRegion;
 import net.minecraft.world.Heightmap;
 import net.minecraft.world.LightType;
+import net.minecraft.world.StructureWorldAccess;
 import net.minecraft.world.chunk.Chunk;
 import net.minecraft.world.chunk.ChunkStatus;
 import net.minecraft.world.chunk.ProtoChunk;
+import net.minecraft.world.gen.feature.OreFeatureConfig;
+import net.minecraft.world.gen.feature.util.FeatureContext;
 import net.minecraft.world.tick.Tick;
 
 /**
@@ -54,8 +57,7 @@ public final class FeatureIsolation {
         // Native-height carve admission can remember unspilled inputs; projected sources always spill first.
         retainNativeCenters = world.getBottomY() == band.getBottomY() && world.getHeight() == band.getHeight();
         metadataPrefix = NativeStructureMetadata.supports(world.getRegistryManager());
-        stablePopulationBiomes = metadataPrefix && NativeStructureMetadata.supportsRawBiomePalettes(generator.settings().value(),
-                world.getRegistryManager().get(net.minecraft.registry.RegistryKeys.BIOME));
+        stablePopulationBiomes = metadataPrefix && source.supportsRawBiomePalettes();
     }
 
     void remember(ProtoChunk chunk) {
@@ -114,6 +116,33 @@ public final class FeatureIsolation {
             if (!changes.empty()) results.put(entry.getKey(), changes);
         }
         return new Recipe(Map.copyOf(results), metadata(region), region.centerSource);
+    }
+
+    /** Stock OreFeature only needs one sufficiently high column in its native search rectangle. */
+    public static boolean hasOreFloorWitness(StructureWorldAccess world, Heightmap.Type type,
+            FeatureContext<OreFeatureConfig> placement, int minX, int minY, int minZ, int extent) {
+        return world instanceof IsolatedRegion region && type == Heightmap.Type.OCEAN_FLOOR_WG
+                && region.hasOreFloorWitness(placement, minX, minY, minZ, extent);
+    }
+
+    static boolean cachedOreFloorWitness(Map<Long, ProtoChunk> chunks, int centerX, int centerZ,
+            BlockPos origin, int minX, int minY, int minZ, int maxX, int maxZ) {
+        int centerStartX = centerX << 4, centerStartZ = centerZ << 4;
+        int sampleX = Math.max(centerStartX, Math.min(centerStartX + 15, origin.getX()));
+        int sampleZ = Math.max(centerStartZ, Math.min(centerStartZ + 15, origin.getZ()));
+        if (sampleX >= minX && sampleX <= maxX && sampleZ >= minZ && sampleZ <= maxZ
+                && primedOreFloor(chunks.get(ChunkPos.toLong(centerX, centerZ)), sampleX, minY, sampleZ)) return true;
+        int originX = origin.getX(), originZ = origin.getZ();
+        return (originX >> 4 != centerX || originZ >> 4 != centerZ)
+                && originX >= minX && originX <= maxX && originZ >= minZ && originZ <= maxZ
+                && primedOreFloor(chunks.get(ChunkPos.toLong(originX >> 4, originZ >> 4)), originX, minY, originZ);
+    }
+
+    private static boolean primedOreFloor(ProtoChunk chunk, int x, int minimum, int z) {
+        var type = Heightmap.Type.OCEAN_FLOOR_WG;
+        // The native region's getTopY adds one. Sampling an unprimed map would build it.
+        return chunk != null && chunk.getClass() == ProtoChunk.class && chunk.hasHeightmap(type)
+                && chunk.sampleHeightmap(type, x & 15, z & 15) + 1 >= minimum;
     }
 
     private Map<Long, StructureMetadata.Patch> metadata(int cx, int cz) {
@@ -696,6 +725,21 @@ public final class FeatureIsolation {
             });
         }
         @Override public boolean isChunkLoaded(int x, int z) { return Math.abs(x - centerX) <= 8 && Math.abs(z - centerZ) <= 8; }
+
+        boolean hasOreFloorWitness(FeatureContext<OreFeatureConfig> placement, int minX, int minY, int minZ, int extent) {
+            if (!stablePopulationBiomes || GenerationContext.current() != source.context()
+                    || placement.getClass() != FeatureContext.class || placement.getGenerator() != generator || placement.getWorld() != this
+                    || extent < 0 || (long)minX + extent > Integer.MAX_VALUE || (long)minZ + extent > Integer.MAX_VALUE)
+                return false;
+            int size = placement.getConfig().size;
+            if (placement.getConfig().getClass() != OreFeatureConfig.class || size < 0 || size > 64) return false;
+            int startX = minX >> 4, startZ = minZ >> 4;
+            if (chunks.containsKey(ChunkPos.toLong(startX, startZ))) return false;
+            int maxX = minX + extent, maxZ = minZ + extent;
+            if (!isChunkLoaded(startX, startZ) || !isChunkLoaded(maxX >> 4, maxZ >> 4)) return false;
+            return cachedOreFloorWitness(chunks, centerX, centerZ, placement.getOrigin(), minX, minY, minZ, maxX, maxZ);
+        }
+
         @Override public Chunk getChunk(int x, int z) { return getChunk(x, z, ChunkStatus.EMPTY, true); }
         @Override public Chunk getChunk(int x, int z, ChunkStatus minimum, boolean create) {
             if (!isChunkLoaded(x, z)) {

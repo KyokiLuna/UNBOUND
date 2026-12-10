@@ -74,6 +74,83 @@ public class GenerationGameTest implements FabricGameTest {
     }
 
     @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, tickLimit = 2000000)
+    public void genCarverSettingsLeaveUnopenedBiomeDonorsCold(TestContext c) {
+        if (skip(c, "genCarverSettingsLeaveUnopenedBiomeDonorsCold", "single", "verify")) return;
+        ServerWorld world = world(c, A);
+        var generator = (LogicalChunkGenerator)world.getChunkManager().getChunkGenerator();
+        var context = generator.context(new FrameState(generator.context().frame().origin(), BigInteger.ZERO));
+        var source = new dev.kyoki.unbound.worldgen.GenerationRawSource(generator, world, context);
+        var pos = new ChunkPos(2213, -2286);
+        var actual = carveSettingsFixture(c, world, context, source, pos, false);
+        var expected = carveSettingsFixture(c, world, context, source, pos, true);
+
+        var step = net.minecraft.world.gen.GenerationStep.Carver.AIR;
+        c.assertTrue(java.util.Arrays.equals(actual.getOrCreateCarvingMask(step).getMask(), expected.getOrCreateCarvingMask(step).getMask()),
+                "native carvers retain the exact mask when only their settings lookup bypasses unopened donors");
+        var block = new net.minecraft.util.math.BlockPos.Mutable();
+        for (int y = actual.getBottomY(); y < actual.getTopY(); y++) {
+            for (int z = 0; z < 16; z++) {
+                for (int x = 0; x < 16; x++) {
+                    block.set(pos.getStartX() + x, y, pos.getStartZ() + z);
+                    if (actual.getBlockState(block) != expected.getBlockState(block))
+                        throw new AssertionError("Native carvers changed block output at " + block);
+                }
+            }
+        }
+        c.complete();
+    }
+
+    private static ProtoChunk carveSettingsFixture(TestContext c, ServerWorld world, dev.kyoki.unbound.worldgen.GenerationContext context,
+            dev.kyoki.unbound.worldgen.GenerationRawSource source, ChunkPos pos, boolean primeControl) {
+        var generator = context.generator();
+        var biomes = world.getRegistryManager().get(RegistryKeys.BIOME);
+        var chunk = new ProtoChunk(pos, UpgradeData.NO_UPGRADE_DATA, generator.generationBand(), biomes, null);
+        var block = new net.minecraft.util.math.BlockPos.Mutable();
+        for (int y = chunk.getBottomY(); y <= 96; y++) {
+            for (int z = 0; z < 16; z++) {
+                for (int x = 0; x < 16; x++) {
+                    block.set(pos.getStartX() + x, y, pos.getStartZ() + z);
+                    chunk.setBlockState(block, net.minecraft.block.Blocks.STONE.getDefaultState(), false);
+                }
+            }
+        }
+        chunk.setStatus(ChunkStatus.SURFACE);
+
+        // Both runs exercise the stock carve loop inside the actual canonical raw-source scope.
+        // The control has already accessed every donor through the ordinary chunk lookup.
+        try {
+            var type = dev.kyoki.unbound.worldgen.GenerationRawSource.class;
+            var scoped = type.getDeclaredMethod("scoped", java.util.function.Supplier.class);
+            var region = type.getDeclaredMethod("region", ProtoChunk.class, ChunkStatus.class, int.class, boolean.class);
+            scoped.setAccessible(true);
+            region.setAccessible(true);
+            java.util.function.Supplier<ProtoChunk> carve = () -> {
+                var measurement = NativeGenerationProbe.begin(world, pos.x, pos.z);
+                try {
+                    var nativeRegion = (net.minecraft.world.ChunkRegion)region.invoke(source, chunk, ChunkStatus.NOISE, 0, true);
+                    if (primeControl) {
+                        for (int x = pos.x - 8; x <= pos.x + 8; x++)
+                            for (int z = pos.z - 8; z <= pos.z + 8; z++) nativeRegion.getChunk(x, z);
+                    }
+                    generator.carve(nativeRegion, world.getSeed(), generator.noise(context), nativeRegion.getBiomeAccess(),
+                            world.getStructureAccessor().forRegion(nativeRegion), chunk, net.minecraft.world.gen.GenerationStep.Carver.AIR);
+                    var opened = measurement.result().getAsJsonObject("private_biomes_chunk_calls");
+                    c.assertTrue(opened.size() == (primeControl ? 8 : 0),
+                            "only the control must open all eight exact BIOMES donors: " + opened);
+                    return chunk;
+                } catch (ReflectiveOperationException failure) {
+                    throw new IllegalStateException("Cannot exercise the native raw carver region", failure);
+                } finally {
+                    NativeGenerationProbe.end(measurement);
+                }
+            };
+            return (ProtoChunk)scoped.invoke(source, carve);
+        } catch (ReflectiveOperationException failure) {
+            throw new IllegalStateException("Cannot enter the native raw carver scope", failure);
+        }
+    }
+
+    @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, tickLimit = 2000000)
     public void genNativePopulationRequestsLightOnlyOnDemand(TestContext c) {
         if (skip(c, "genNativePopulationRequestsLightOnlyOnDemand", "single", "verify")) return;
         ServerWorld world = world(c, key("testgenstartszero"));

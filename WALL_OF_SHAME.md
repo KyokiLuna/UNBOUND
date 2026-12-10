@@ -781,3 +781,23 @@ The six shipped default preset selections now embed logical dimensions and use t
   196 NOISE, 100 FEATURES and 324 BIOMES admissions across four requests. The local work reductions
   are verified, but this does not establish a cold median gain or D34 parity. Do not propose fewer
   required columns from these counts without tracing all consumers.
+
+- **P5.8 stage representation at `6171b12`:** LEXFS's immutable sharing design informed the CARVERS
+  to FEATURES handoff. Exact untouched sections share backing, and changed sections and all mutable
+  recipients own their writes. Sparse native carving masks have a compact encoding with exact dense
+  fallback in the disposable stage store. `stage-sharing-red.qdG7p5D6/` has the two expected red
+  regressions. `stage-sharing-green.u4E23fId/` passes 41 focused units and five executed native tests,
+  including translated terrain, actual registered ores, eviction and upper Nether. JAR exclusion passes.
+- **P5.8 measured Normal follow-up:** `vanilla-parity-_mlxfssb/` records four measured pairs and two
+  warmups per workload at 8/5. All writer and restart JVMs exited 0 with no source drift. Diagnostic
+  exit 2 denotes incomplete gate coverage. Median/p95 in ms: cold 3166.348/3802.512 vs 878.611/1001.458,
+  contiguous 415.204/440.744 vs 123.631/149.855, and reload 230.489/410.607 vs 252.166/277.353.
+  Every cold target executed NOISE. Reload generated zero stages. Scoped cold totals were
+  CPU 70.490/15.570 s, p95 RSS 1563/1286 MiB and disk I/O 8.375/0.332 MiB. The private stage
+  footprint stayed at 196 NOISE, 100 FEATURES and 324 BIOMES. D34 still exceeds its thresholds.
+- **P5.8 first private NOISE callers:** `first-noise-admissions.ZbM2O998/` ran the same four previously
+  absent Normal cold targets and archived the temporary trace patch and both actual native cases.
+  Each has exactly 49 distinct private NOISE admissions. At request radius three, first callers were
+  43 ore height scans, 39 stock dungeon validations, seven ore veins, five other features and two
+  structure pieces. This records the first call at each address. A later caller may still need that
+  terrain. The probe was removed after the diagnostic and its times do not enter matched measurements.

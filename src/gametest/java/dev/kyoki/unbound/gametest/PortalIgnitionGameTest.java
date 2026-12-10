@@ -11,7 +11,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
+import net.minecraft.block.AbstractFireBlock;
+import net.minecraft.block.Block;
 import net.minecraft.block.Blocks;
+import net.minecraft.block.FireBlock;
 import net.minecraft.block.NetherPortalBlock;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
@@ -22,14 +25,112 @@ import net.minecraft.test.GameTest;
 import net.minecraft.test.TestContext;
 import net.minecraft.util.Hand;
 import net.minecraft.util.hit.BlockHitResult;
+import net.minecraft.util.math.BlockBox;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.ChunkPos;
 import net.minecraft.util.math.Direction;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.GameMode;
+import net.minecraft.world.GameRules;
 import net.minecraft.world.World;
+import net.minecraft.world.chunk.ChunkStatus;
+import net.minecraft.world.tick.ChunkTickScheduler;
 
-/** Ignites empty frames through the native survival item path, without installing portal blocks. */
+/** Exercises native item ignition and ordinary scheduled fire spread. */
 public final class PortalIgnitionGameTest implements FabricGameTest {
+    @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, tickLimit = 2000000)
+    public void logicalScheduledFireSpread(TestContext c) {
+        if (skip(c, "logicalScheduledFireSpread", "single", "verify")) return;
+        var world = GenerationGameTest.world(c, GenerationGameTest.key("d35_fire"));
+        var server = world.getServer();
+        var manager = world.getChunkManager();
+        var center = new ChunkPos(23, -17);
+        var source = new BlockPos(center.getStartX() + 8, 64, center.getStartZ() + 8);
+        var fuel = source.east();
+        var fireRule = world.getGameRules().get(GameRules.DO_FIRE_TICK);
+        var weatherRule = world.getGameRules().get(GameRules.DO_WEATHER_CYCLE);
+        var originalFire = new boolean[1];
+        var originalWeather = new boolean[1];
+        var forced = new boolean[1];
+        var placed = new boolean[1];
+        var deadline = new long[1];
+        Runnable restore = () -> {
+            try {
+                if (placed[0]) {
+                    world.setBlockState(source, Blocks.AIR.getDefaultState());
+                    world.setBlockState(fuel, Blocks.AIR.getDefaultState());
+                    world.setBlockState(source.down(), Blocks.AIR.getDefaultState());
+                    world.setBlockState(fuel.down(), Blocks.AIR.getDefaultState());
+                    world.getBlockTickScheduler().clearNextTicks(BlockBox.create(source, fuel));
+                }
+            } finally {
+                if (forced[0]) {
+                    fireRule.set(originalFire[0], server);
+                    weatherRule.set(originalWeather[0], server);
+                    world.setChunkForced(center.x, center.z, false);
+                    forced[0] = false;
+                }
+            }
+        };
+        var steps = List.of(
+                once(() -> {
+                    c.assertTrue(manager.getChunk(center.x, center.z, ChunkStatus.FULL, false) == null
+                                    && manager.threadedAnvilChunkStorage.getNbt(center).join().isEmpty(),
+                            "the fire fixture starts in a previously absent UNBOUND chunk");
+                    originalFire[0] = fireRule.get();
+                    originalWeather[0] = weatherRule.get();
+                    forced[0] = true;
+                    weatherRule.set(false, server);
+                    world.setChunkForced(center.x, center.z, true);
+                }),
+                () -> {
+                    DimensionTicketProbe.pumpNativeTick(world, () -> manager.isTickingFutureReady(center.toLong()));
+                    return manager.isTickingFutureReady(center.toLong());
+                },
+                once(() -> {
+                    var chunk = world.getChunk(center.x, center.z);
+                    c.assertTrue(chunk.getStatus() == ChunkStatus.FULL && chunk.isLightOn()
+                                    && world.isAir(source) && world.isAir(fuel),
+                            "fresh native FULL terrain and light are ready before placing the fire fixture");
+                    placed[0] = true;
+                    world.setBlockState(source.down(), Blocks.NETHERRACK.getDefaultState());
+                    world.setBlockState(fuel.down(), Blocks.STONE.getDefaultState());
+                    world.setBlockState(fuel, Blocks.RED_WOOL.getDefaultState());
+                    c.assertTrue(world.getBlockState(source.down()).isIn(world.getDimension().infiniburn())
+                                    && !world.hasRain(source) && !world.hasRain(fuel),
+                            "the netherrack sustains regular fire and the dry fixture consumes no rain rolls");
+                    world.setBlockState(source, AbstractFireBlock.getState(world, source));
+                    var scheduled = ((ChunkTickScheduler<Block>) chunk.getBlockTickScheduler()).peekNextTick();
+                    c.assertTrue(scheduled != null && scheduled.pos().equals(source) && scheduled.type() == Blocks.FIRE
+                                    && scheduled.triggerTick() - world.getTime() >= 30
+                                    && scheduled.triggerTick() - world.getTime() <= 39,
+                            "adding ordinary fire queued its native first scheduled tick");
+                    deadline[0] = scheduled.triggerTick();
+                }),
+                until(() -> world.getTime() >= deadline[0] - 1),
+                once(() -> {
+                    c.assertTrue(world.getTime() == deadline[0] - 1 && world.getBlockState(fuel).isOf(Blocks.RED_WOOL),
+                            "the target is still intact before the source fire's deadline");
+                    fireRule.set(true, server);
+                    // The GameTest runs after worlds tick. This isolated dimension has no other
+                    // block ticks. CheckedRandom seed 94 yields 1,0,29,2,4 for the native delay,
+                    // source age, east spread, ignition and new age draws. Wool's spread chance is 60.
+                    world.getRandom().setSeed(94);
+                }),
+                until(() -> world.getTime() >= deadline[0]),
+                once(() -> {
+                    var spread = world.getBlockState(fuel);
+                    c.assertTrue(world.getTime() == deadline[0] && spread.isOf(Blocks.FIRE) && spread.get(FireBlock.AGE) == 1
+                                    && world.getBlockTickScheduler().isQueued(fuel, Blocks.FIRE),
+                            "the native scheduled tick replaced east wool with fire and scheduled its next tick");
+                    restore.run();
+                }));
+        run(c, steps.stream().<Step>map(step -> () -> {
+            try { return step.run(); }
+            catch (Exception | Error failure) { restore.run(); throw failure; }
+        }).toList());
+    }
+
     @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, tickLimit = 2000000)
     public void logicalPortalIgnition(TestContext c) {
         if (skip(c, "logicalPortalIgnition", "single", "verify")) return;

@@ -1163,3 +1163,11 @@ The six shipped default preset selections now embed logical dimensions and use t
   form integrated with durable key identity, the codecs, and native terrain
   sampling. Do not run general exponentiation on this address in a live
   fixture.
+
+- **P5.4 ordinary scheduled fire.** No retained trace identifies the earlier
+  fire-spread crash. The native ignition case disables fire ticking, so it
+  did not cover this path. In `d35-fire-spread.hf3F1Xfp/`, a previously
+  absent chunk reaches native FULL. Its fire tick spreads to adjacent wool
+  on the observed deadline and queues the new fire's next tick. Three
+  executed cases passed, including ignition and boot. Production remap and
+  M4 passed. This checks the spread path exercised by the fixture.

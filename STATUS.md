@@ -97,7 +97,7 @@ The earlier `build/` archive was deleted. Older paths below are historical refer
 | P5.1/2 | P5.1 passes in `run-obsgpifq/` with occupied recovery and live TREE(3) chart walking. HUD paging retains earlier evidence |
 | P5.3 anchors | Exposed near-Y60 initial spawn; prior two-JVM home/bed/login/lodestone/map persistence retained |
 | Recovery compass omission | `recovery-compass-native-red/` reproduces missing logical direction after real death/remote respawn; `recovery-compass-native-green/`:2 actual PASS, source/runtime drift empty; exact symbolic death anchor, native replacement, player-file save/read, return travel and native death controls;3 direction units pass |
-| P5.4 Nether | Dry footing, egress, falling blocks and spill safety remain native checks. Four signed portal walks and a subpixel save/reopen are verified in Phase 5 `d35-portal-walk-sealed.eGj3XE1b/` and `d35-portal-authority.Bk5r68bR/` |
+| P5.4 Nether | Four signed portal walks and fractional save/reopen pass in the D35 portal archives. Native ignition and scheduled fire spread pass in `d35-fire-spread.hf3F1Xfp/` |
 | P5.5/6 dimensions | Fresh island lighting and native pursuit pass in `d35-live-sky-survival.1LAOatoa/`. Both presets reopen with exact position and edits in `d35-login-reuse.eWEVid06/` |
 | P5.7 catch-up | Native furnace/crop oracles, saved elapsed clocks, pending piston events retained |
 | Cap follow-through | No mixin limit; M3 retired without renumbering; hooks thin. POI, piston events, containers/maps/raids, spawners, criteria, dimension properties/music, fluid colors, slime predicates, beacons and recovery compass have concrete repairs; historical cap causation is not assumed |

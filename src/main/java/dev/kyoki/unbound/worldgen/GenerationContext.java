@@ -1,6 +1,7 @@
 package dev.kyoki.unbound.worldgen;
 
 import dev.kyoki.unbound.frame.FrameState;
+import dev.kyoki.unbound.spatial.CoordinateIdentity;
 import dev.kyoki.unbound.spatial.GenerationAtlas;
 import dev.kyoki.unbound.spatial.FrameConstants;
 import dev.kyoki.unbound.spatial.VerticalTerrain;
@@ -52,6 +53,7 @@ public final class GenerationContext {
     public static GenerationContext current() { return CURRENT.get(); }
     public FrameState frame() { return frame; }
     public long worldSeed() { return worldSeed; }
+    public CoordinateIdentity coordinateIdentity() { return generator.coordinateIdentity(); }
     public boolean inSkyIslands(int physicalY) { return physicalY >= skyIslandStart; }
     Object samplingIdentity() { return samplingIdentity; }
     public LogicalChunkGenerator generator() { return generator; }

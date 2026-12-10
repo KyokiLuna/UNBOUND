@@ -302,7 +302,7 @@ public final class VerticalTerrainGeneration {
         var frame = context.frame();
         var origin = new SimulationOrigin(new SpaceId(context.generator().logicalDimension().toString()),
                 frame.origin().sectorX(), frame.origin().sectorZ());
-        return SkyIslands.map(context.worldSeed(), origin, frame.verticalOrigin(), x, y, z);
+        return SkyIslands.map(context.worldSeed(), origin, frame.verticalOrigin(), x, y, z, context.coordinateIdentity());
     }
 
     private static UpperColumns upper(GenerationContext context, VerticalTerrain.Window window, int x, int bottom, int z, int top) {

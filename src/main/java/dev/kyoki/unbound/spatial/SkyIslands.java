@@ -2,6 +2,7 @@ package dev.kyoki.unbound.spatial;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Objects;
 
 /** Logical landmasses in separated atmosphere groups, sampled in bounded local charts. */
 public final class SkyIslands {
@@ -16,13 +17,24 @@ public final class SkyIslands {
     private SkyIslands() { }
 
     public static Context map(long seed, SimulationOrigin horizontal, VerticalOrigin vertical, int x, int y, int z) {
+        return map(seed, horizontal, vertical, x, y, z, CoordinateIdentity.LEGACY);
+    }
+
+    public static Context map(long seed, SimulationOrigin horizontal, VerticalOrigin vertical, int x, int y, int z,
+                              CoordinateIdentity coordinateIdentity) {
         return at(seed, horizontal.space(), horizontal.sectorX().multiply(SECTOR).add(ExactInteger.of(x)),
-                vertical.originBlock().add(ExactInteger.of(y)), horizontal.sectorZ().multiply(SECTOR).add(ExactInteger.of(z)));
+                vertical.originBlock().add(ExactInteger.of(y)), horizontal.sectorZ().multiply(SECTOR).add(ExactInteger.of(z)),
+                coordinateIdentity);
     }
 
     public static Context at(long seed, SpaceId space, ExactInteger x, ExactInteger y, ExactInteger z) {
-        return new Context(seed, space, GridMath.split(x, HORIZONTAL_CELL), GridMath.split(y.subtract(BASE), PLACEMENT_BAND),
-                GridMath.split(z, HORIZONTAL_CELL));
+        return at(seed, space, x, y, z, CoordinateIdentity.LEGACY);
+    }
+
+    public static Context at(long seed, SpaceId space, ExactInteger x, ExactInteger y, ExactInteger z,
+                             CoordinateIdentity coordinateIdentity) {
+        return new Context(seed, space, coordinateIdentity, GridMath.split(x, HORIZONTAL_CELL),
+                GridMath.split(y.subtract(BASE), PLACEMENT_BAND), GridMath.split(z, HORIZONTAL_CELL));
     }
 
     public enum Biome { PLAINS, FOREST, BIRCH_FOREST, TAIGA, GROVE, MEADOW, MUSHROOM_FIELDS }
@@ -48,6 +60,7 @@ public final class SkyIslands {
     public static final class Context {
         private final long seed;
         private final SpaceId space;
+        private final CoordinateIdentity coordinateIdentity;
         private final GridMath.ExactCell x, y, z;
         private final Map<Cell, Island> islands = new HashMap<>();
         // A local search spans less than two horizontal cells per axis, hence at most 3 × 3.
@@ -55,9 +68,11 @@ public final class SkyIslands {
         private int candidateCount, minX, maxX, minZ, maxZ, candidateGroup = Integer.MIN_VALUE;
         private boolean groupHasIslands;
 
-        private Context(long seed, SpaceId space, GridMath.ExactCell x, GridMath.ExactCell y, GridMath.ExactCell z) {
+        private Context(long seed, SpaceId space, CoordinateIdentity coordinateIdentity,
+                        GridMath.ExactCell x, GridMath.ExactCell y, GridMath.ExactCell z) {
             this.seed = seed;
             this.space = space;
+            this.coordinateIdentity = Objects.requireNonNull(coordinateIdentity);
             this.x = x;
             this.y = y;
             this.z = z;
@@ -109,7 +124,7 @@ public final class SkyIslands {
 
         private Island island(Cell cell) {
             var band = y.index().add(ExactInteger.of(cell.y()));
-            long key = GenerationSeed.hash("unbound-amplified-sky-terrain-v2", seed, space, 1,
+            long key = GenerationSeed.hash("unbound-amplified-sky-terrain-v2", seed, space, 1, coordinateIdentity,
                     x.index().add(ExactInteger.of(cell.x())), band, z.index().add(ExactInteger.of(cell.z())));
             int size = part(key, 0, 16);
             int radius = size < 3 ? 64 + part(key, 4, 40)

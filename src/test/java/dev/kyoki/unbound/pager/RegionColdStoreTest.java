@@ -3,6 +3,7 @@ package dev.kyoki.unbound.pager;
 import static dev.kyoki.unbound.pager.PagerTestSupport.*;
 import static org.junit.jupiter.api.Assertions.*;
 
+import dev.kyoki.unbound.spatial.CoordinateIdentity;
 import dev.kyoki.unbound.spatial.ExactInteger;
 import dev.kyoki.unbound.spatial.LogicalChunkKey;
 import dev.kyoki.unbound.spatial.SpaceId;
@@ -55,6 +56,64 @@ class RegionColdStoreTest {
             store.delete(first);
             assertFalse(store.contains(first));
             assertTrue(store.contains(second));
+        }
+    }
+
+    @Test void compactBucketKeepsCollidingOwnersAndTheirSlotsAcrossEvictionAndReopen() throws IOException {
+        var base = ExactInteger.TEN.pow(ExactInteger.TEN.pow(100));
+        var first = new LogicalChunkKey(SPACE, base.add(ExactInteger.of(31)), ExactInteger.ONE.negate());
+        var second = new LogicalChunkKey(SPACE, first.x().add(ExactInteger.of(32)), first.z());
+        var missing = new LogicalChunkKey(SPACE, second.x().add(ExactInteger.of(32)), first.z());
+        var compact = new PagerConfig(0, 1, PagerConfig.Durability.BATCH, 11, CoordinateIdentity.COMPACT_NUMERIC);
+        Path firstPath;
+        Path secondPath;
+        try (var store = new RegionColdStore(dir, compact, unused -> "ab".repeat(32))) {
+            assertTrue(store.read(first).isEmpty());
+            assertFalse(Files.exists(dir.resolve("coordinate-v2")), "a read miss does not claim a bucket");
+            store.write(first, new byte[]{1}, 11);
+            store.writeUnpublished(second, new byte[]{2}, 11);
+            assertEquals(1, store.openRegionCount());
+            firstPath = store.regionPath(first);
+            secondPath = store.regionPath(second);
+            assertNotEquals(firstPath, secondPath);
+            assertEquals(firstPath.getParent(), secondPath.getParent(), "the forced digests choose one bucket");
+            assertTrue(store.read(missing).isEmpty());
+            store.delete(missing);
+        }
+        try (var store = new RegionColdStore(dir, compact, unused -> "ab".repeat(32))) {
+            assertEquals(firstPath, store.regionPath(first));
+            assertEquals(secondPath, store.regionPath(second));
+            assertArrayEquals(new byte[]{1}, store.read(first).orElseThrow().payload());
+            assertArrayEquals(new byte[]{2}, store.read(second).orElseThrow().payload());
+            store.delete(first);
+            assertTrue(store.read(first).isEmpty());
+            assertArrayEquals(new byte[]{2}, store.read(second).orElseThrow().payload());
+            store.write(first, new byte[]{3}, 11);
+            assertEquals(firstPath, store.regionPath(first), "rewrites reuse the original owner");
+        }
+    }
+
+    @Test void compactBucketRejectsMissingOwnerAndAnotherOwnersBody() throws IOException {
+        var compact = new PagerConfig(0, 1, PagerConfig.Durability.SYNC, 11, CoordinateIdentity.COMPACT_NUMERIC);
+        var first = key(0, 0);
+        var second = key(32, 0);
+        Path firstPath;
+        Path secondPath;
+        try (var store = new RegionColdStore(dir, compact, unused -> "ab".repeat(32))) {
+            store.write(first, new byte[]{1}, 11);
+            store.write(second, new byte[]{2}, 11);
+            firstPath = store.regionPath(first);
+            secondPath = store.regionPath(second);
+        }
+        Files.copy(firstPath, secondPath, StandardCopyOption.REPLACE_EXISTING);
+        try (var store = new RegionColdStore(dir, compact, unused -> "ab".repeat(32))) {
+            assertThrows(IOException.class, () -> store.read(second), "a colliding region cannot lend its log to another owner");
+        }
+        String fileName = secondPath.getFileName().toString();
+        Files.delete(secondPath.resolveSibling(fileName.substring(0, fileName.length() - 4) + ".owner"));
+        try (var store = new RegionColdStore(dir, compact, unused -> "ab".repeat(32))) {
+            assertThrows(IOException.class, () -> store.read(second), "orphaned logs fail closed instead of looking absent");
+            assertThrows(IOException.class, () -> store.write(second, new byte[]{3}, 11));
         }
     }
 

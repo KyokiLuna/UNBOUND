@@ -73,12 +73,14 @@ public final class TeleportService {
         RebaseEngine engine = RebaseEngine.of(world.getServer());
         if (engine.frameOf(world) == null || !engine.frameOf(world).space().equals(target.space())) return refused("Unavailable destination frame.");
         FrameState current = engine.frameOf(world).state();
+        FrameState destination = centeredFrame(world, target);
+        if (!RebaseEngine.supportsFrame(world, destination)) return refused("This dimension uses the legacy coordinate format.");
         try {
             PhysicalPosition at = current.project(target);
             if (fitsPreparedWindow(world, at.x(), at.y(), at.z()))
                 return CompletableFuture.completedFuture(new Result(true,"window ready"));
         } catch (IllegalArgumentException outside) { }
-        return engine.requestUnoccupied(world,centeredFrame(world,target)).thenApply(result -> new Result(result.ok(),result.message()));
+        return engine.requestUnoccupied(world,destination).thenApply(result -> new Result(result.ok(),result.message()));
     }
 
     public static CompletableFuture<Result> teleport(ServerPlayerEntity player, GameplayPosition target) {
@@ -104,6 +106,7 @@ public final class TeleportService {
         if (engine.ownsReturn(player) || (!replay && hasPending(player)))
             return refused("An earlier transition must finish restoring this player first.");
         FrameState destination = centeredFrame(world,target);
+        if (!RebaseEngine.supportsFrame(world, destination)) return refused("This dimension uses the legacy coordinate format.");
         PhysicalPosition at = destination.project(target);
         if (at.y() < world.getBottomY() + 4 || at.y() >= world.getTopY() - 4)
             return refused("The destination dimension does not support this vertical window.");

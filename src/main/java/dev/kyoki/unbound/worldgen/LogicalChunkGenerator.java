@@ -1,9 +1,15 @@
 package dev.kyoki.unbound.worldgen;
 
 import com.mojang.serialization.Codec;
+import com.mojang.serialization.DataResult;
+import com.mojang.serialization.DynamicOps;
+import com.mojang.serialization.MapCodec;
+import com.mojang.serialization.MapLike;
+import com.mojang.serialization.RecordBuilder;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import dev.kyoki.unbound.frame.FrameState;
 import dev.kyoki.unbound.frame.RebaseEngine;
+import dev.kyoki.unbound.spatial.CoordinateIdentity;
 import dev.kyoki.unbound.spatial.GenerationProjection;
 import dev.kyoki.unbound.spatial.FrameConstants;
 import dev.kyoki.unbound.spatial.Stratum;
@@ -16,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
+import java.util.stream.Stream;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerWorldEvents;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
@@ -58,18 +65,43 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
     public static final int WORLDGEN_VERSION = 11;
     /** Preserve Phase 4's accepted terrain and position-derived random streams across content-only fixes. */
     public static final int ATLAS_SEED_VERSION = 2;
+    private static final String IDENTITY_FIELD = "coordinate_identity";
+    // DFU 6's optionalFieldOf also defaults malformed values. Only absence may select legacy here.
+    private static final MapCodec<CoordinateIdentity> IDENTITY_CODEC = new MapCodec<>() {
+        @Override public <T> Stream<T> keys(DynamicOps<T> ops) {
+            return Stream.of(ops.createString(IDENTITY_FIELD));
+        }
+
+        @Override public <T> DataResult<CoordinateIdentity> decode(DynamicOps<T> ops, MapLike<T> input) {
+            T encoded = input.get(IDENTITY_FIELD);
+            if (encoded == null) return DataResult.success(CoordinateIdentity.LEGACY);
+            return ops.getStringValue(encoded).flatMap(name -> {
+                try {
+                    return DataResult.success(CoordinateIdentity.fromName(name));
+                } catch (IllegalArgumentException invalid) {
+                    return DataResult.error(invalid::getMessage);
+                }
+            });
+        }
+
+        @Override public <T> RecordBuilder<T> encode(CoordinateIdentity identity, DynamicOps<T> ops, RecordBuilder<T> output) {
+            return identity == CoordinateIdentity.LEGACY ? output : output.add(IDENTITY_FIELD, ops.createString(identity.serializedName()));
+        }
+    };
     public static final Codec<LogicalChunkGenerator> CODEC = RecordCodecBuilder.create(instance -> instance.group(
             BiomeSource.CODEC.fieldOf("biome_source").forGetter(LogicalChunkGenerator::serializedBiomeSource),
             ChunkGeneratorSettings.REGISTRY_CODEC.fieldOf("settings").forGetter(LogicalChunkGenerator::settings),
             Identifier.CODEC.optionalFieldOf("logical_dimension", new Identifier("unbound", "overworld")).forGetter(LogicalChunkGenerator::logicalDimension),
             Codec.STRING.optionalFieldOf("preset", "").forGetter(LogicalChunkGenerator::preset),
-            Codec.BOOL.optionalFieldOf("paged_sections", false).forGetter(LogicalChunkGenerator::pagedSections)
+            Codec.BOOL.optionalFieldOf("paged_sections", false).forGetter(LogicalChunkGenerator::pagedSections),
+            IDENTITY_CODEC.forGetter(LogicalChunkGenerator::coordinateIdentity)
     ).apply(instance, LogicalChunkGenerator::new));
 
     private final RegistryEntry<ChunkGeneratorSettings> settings;
     private final Identifier logicalDimension;
     private final String preset;
     private final boolean pagedSections;
+    private final CoordinateIdentity coordinateIdentity;
     private final Stratum stratum;
     private final Stratum nativeStratum;
     private final VerticalTerrain.Profile verticalProfile;
@@ -103,10 +135,16 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
     }
 
     public LogicalChunkGenerator(BiomeSource source, RegistryEntry<ChunkGeneratorSettings> settings, Identifier logicalDimension, String preset, boolean pagedSections) {
+        this(source, settings, logicalDimension, preset, pagedSections, CoordinateIdentity.LEGACY);
+    }
+
+    private LogicalChunkGenerator(BiomeSource source, RegistryEntry<ChunkGeneratorSettings> settings, Identifier logicalDimension,
+                                  String preset, boolean pagedSections, CoordinateIdentity coordinateIdentity) {
         super(logicalBiomes(source), biome -> preset.equals("flat") || preset.equals("debug_all_block_states")
                 ? new net.minecraft.world.biome.GenerationSettings.Builder().build() : biome.value().getGenerationSettings());
         this.preset = preset;
         this.pagedSections = pagedSections;
+        this.coordinateIdentity = coordinateIdentity;
         this.settings = settings;
         this.logicalDimension = logicalDimension;
         var shape = settings.value().generationShapeConfig();
@@ -156,8 +194,9 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
     public synchronized void initializeSampling(RegistryEntryLookup<DoublePerlinNoiseSampler.NoiseParameters> parameters, long seed) {
         this.noiseParameters = parameters;
         this.generationSeed = seed;
-        this.atlas = new GenerationAtlas(seed, new SpaceId(logicalDimension.toString()), ATLAS_SEED_VERSION);
-        this.verticalTerrain = new VerticalTerrain(seed, new SpaceId(logicalDimension.toString()), 1);
+        var space = new SpaceId(logicalDimension.toString());
+        this.atlas = new GenerationAtlas(seed, space, ATLAS_SEED_VERSION, coordinateIdentity);
+        this.verticalTerrain = new VerticalTerrain(seed, space, 1, coordinateIdentity);
         this.samplingIdentity = new Object();
         this.capturedFrameContext = null;
         this.extensionOres = null;
@@ -172,6 +211,7 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
     public Identifier logicalDimension() { return logicalDimension; }
     public String preset() { return preset; }
     public boolean pagedSections() { return pagedSections; }
+    public CoordinateIdentity coordinateIdentity() { return coordinateIdentity; }
     public Stratum stratum() { return stratum; }
     public Stratum nativeStratum() { return nativeStratum; }
     public VerticalTerrain.Profile verticalProfile() { return verticalProfile; }

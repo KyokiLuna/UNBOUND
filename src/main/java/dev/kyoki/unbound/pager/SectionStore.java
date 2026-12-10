@@ -2,6 +2,7 @@ package dev.kyoki.unbound.pager;
 
 import dev.kyoki.unbound.gameplay.GameplayAddressPersistence;
 import dev.kyoki.unbound.gameplay.PagedValueStore;
+import dev.kyoki.unbound.spatial.CoordinateIdentity;
 import dev.kyoki.unbound.spatial.ExactInteger;
 import dev.kyoki.unbound.spatial.GameplayPosition;
 import dev.kyoki.unbound.spatial.LogicalChunkKey;
@@ -86,7 +87,13 @@ public final class SectionStore implements Closeable {
         }
     }
 
-    public SectionStore(Pager pager, PagedValueStore coordinates) { this(pager, coordinates, SectionStore::digest); }
+    public SectionStore(Pager pager, PagedValueStore coordinates) {
+        this(pager, coordinates, CoordinateIdentity.LEGACY);
+    }
+
+    public SectionStore(Pager pager, PagedValueStore coordinates, CoordinateIdentity identity) {
+        this(pager, coordinates, (space, y) -> digest(space, y, identity));
+    }
 
     /** Package-private route injection proves that colliding digests never substitute for identity. */
     SectionStore(Pager pager, PagedValueStore coordinates, BiFunction<SpaceId, ExactInteger, byte[]> routeDigest) {
@@ -284,12 +291,13 @@ public final class SectionStore implements Closeable {
         return new LogicalChunkKey(plane.values(), key.x(), key.z());
     }
 
-    private static byte[] digest(SpaceId space, ExactInteger y) {
+    private static byte[] digest(SpaceId space, ExactInteger y, CoordinateIdentity identity) {
         try {
             var digest = MessageDigest.getInstance("SHA-256");
-            digest.update("UNBOUND section plane 1\0".getBytes(StandardCharsets.UTF_8));
+            String domain = identity == CoordinateIdentity.LEGACY ? "UNBOUND section plane 1\0" : "UNBOUND section plane 2\0";
+            digest.update(domain.getBytes(StandardCharsets.UTF_8));
             digest.update(space.value().getBytes(StandardCharsets.UTF_8)); digest.update((byte)0);
-            digest.update(y.canonicalDigest());
+            digest.update(identity.digest(y));
             return digest.digest();
         } catch (NoSuchAlgorithmException unavailable) { throw new IllegalStateException("SHA-256 unavailable", unavailable); }
     }

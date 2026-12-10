@@ -15,10 +15,11 @@ import java.util.zip.CRC32C;
  *
  * <pre>
  * file   = header record*
- * header = "UBR1"(4) regionDigest[0..16)(16) crc32c(first 20 bytes)(4)                      24 bytes
+ * header = "UBR1"(4) regionIdentity(16) crc32c(first 20 bytes)(4)                             24 bytes
  * record = "UBRr"(4) bodyLen(4) crc32c(bodyLen bytes ++ body)(4) body
  * body   = localIndex u16 | kind u8 (1 put, 2 delete) | worldgenVersion u32 | payload
  * </pre>
+ * The region identity is the digest prefix for legacy files and the verified owner locator for compact files.
  *
  * <p>Crash model: a writer appends one record then (in SYNC mode) fsyncs. A kill leaves at most one torn
  * record at the tail; it fails its CRC and is ignored, then truncated before the next append. A new file is

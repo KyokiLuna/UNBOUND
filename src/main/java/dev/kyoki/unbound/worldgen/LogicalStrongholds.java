@@ -65,7 +65,7 @@ public final class LogicalStrongholds {
             minZ = Math.min(minZ, candidate.chunk().z); maxZ = Math.max(maxZ, candidate.chunk().z);
         }
         vanillaMinX = minX; vanillaMaxX = maxX; vanillaMinZ = minZ; vanillaMaxZ = maxZ;
-        this.outer = new LogicalStrongholdRings(context.worldSeed(), space, List.of());
+        this.outer = new LogicalStrongholdRings(context.worldSeed(), space, List.of(), context.coordinateIdentity());
     }
 
     private static LogicalStrongholds of(GenerationContext context, ConcentricRingsStructurePlacement placement) {

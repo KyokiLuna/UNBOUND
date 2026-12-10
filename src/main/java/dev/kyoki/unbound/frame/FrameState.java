@@ -47,6 +47,10 @@ public record FrameState(SimulationOrigin origin, ExactInteger ySector, int yPag
 
     public boolean isZero() { return origin.isZero() && ySector.signum() == 0 && yPageOffset == 0; }
 
+    public boolean usesCompactDecimal() {
+        return origin.sectorX().usesCompactDecimal() || origin.sectorZ().usesCompactDecimal() || ySector.usesCompactDecimal();
+    }
+
     /** Legacy sector-only access refuses to silently omit a physical page displacement. */
     public ExactInteger ySector() {
         requireSectorAligned();

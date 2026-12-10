@@ -22,13 +22,20 @@ public final class LogicalStrongholdRings {
     private static final int CORRECTION_BOUND=488;
     private final long worldSeed;
     private final SpaceId dimension;
+    private final CoordinateIdentity coordinateIdentity;
     private final List<LogicalChunkKey> vanilla;
     private final LinkedHashMap<ExactInteger,Ring> charts=new LinkedHashMap<>(16,.75f,true);
     private final LinkedHashMap<CandidateKey,LogicalChunkKey> rawCandidates=new LinkedHashMap<>(64,.75f,true);
 
     /** Supply the complete128 native positions, or an empty list for only the extension. */
-    public LogicalStrongholdRings(long worldSeed,SpaceId dimension,List<LogicalChunkKey> vanillaFirst128) {
+    public LogicalStrongholdRings(long worldSeed, SpaceId dimension, List<LogicalChunkKey> vanillaFirst128) {
+        this(worldSeed, dimension, vanillaFirst128, CoordinateIdentity.LEGACY);
+    }
+
+    public LogicalStrongholdRings(long worldSeed, SpaceId dimension, List<LogicalChunkKey> vanillaFirst128,
+                                  CoordinateIdentity coordinateIdentity) {
         this.worldSeed=worldSeed;this.dimension=Objects.requireNonNull(dimension,"dimension");
+        this.coordinateIdentity = Objects.requireNonNull(coordinateIdentity);
         vanilla=List.copyOf(vanillaFirst128);
         if(!vanilla.isEmpty()&&vanilla.size()!=128)throw new IllegalArgumentException("Vanilla adapter must supply all128 candidates");
         if(vanilla.stream().anyMatch(p->!dimension.equals(p.space())))throw new IllegalArgumentException("Cross-dimension vanilla candidates");
@@ -47,7 +54,8 @@ public final class LogicalStrongholdRings {
 
     public long biomeSeed(LogicalChunkKey candidate) {
         if(!dimension.equals(candidate.space()))throw new IllegalArgumentException("Cross-dimension stronghold candidate");
-        return GenerationSeed.hash("unbound-stronghold-biome-v1",worldSeed,dimension,1,candidate.x(),candidate.z());
+        return GenerationSeed.hash("unbound-stronghold-biome-v1", worldSeed, dimension, 1, coordinateIdentity,
+                candidate.x(), candidate.z());
     }
 
     public List<LogicalChunkKey> query(LogicalChunkKey center,int radiusChunks){return query(center,radiusChunks,0);}
@@ -123,12 +131,15 @@ public final class LogicalStrongholdRings {
         if(remainder.shiftLeft(1).compareTo(q)>0)low++;
         return s.signum()>0?-low:low;
     }
-    private long jitter(ExactInteger ring,ExactInteger index){return Math.floorMod(GenerationSeed.hash("unbound-stronghold-radius-v1",worldSeed,dimension,1,ring,index),81)-40;}
+    private long jitter(ExactInteger ring, ExactInteger index) {
+        return Math.floorMod(GenerationSeed.hash("unbound-stronghold-radius-v1", worldSeed, dimension, 1, coordinateIdentity,
+                ring, index), 81) - 40;
+    }
     private static ExactInteger nominal(ExactInteger ring){return ring.multiply(STEP).add(BASE);}
     private Ring chart(ExactInteger ring) {
         synchronized(charts) {
             Ring existing=charts.get(ring);if(existing!=null)return existing;
-            long seed=GenerationSeed.hash("unbound-stronghold-rotation-v1",worldSeed,dimension,1,ring);
+            long seed=GenerationSeed.hash("unbound-stronghold-rotation-v1", worldSeed, dimension, 1, coordinateIdentity, ring);
             ExactInteger q=ring.add(THREE),twice=q.shiftLeft(1);
             Ring created=new Ring(q,nominal(ring),(int)((seed>>>16)&3),List.of(ExactInteger.ZERO,q,twice,twice.add(q)));
             charts.put(ring,created);if(charts.size()>64)charts.remove(charts.keySet().iterator().next());

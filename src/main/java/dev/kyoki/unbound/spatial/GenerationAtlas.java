@@ -19,14 +19,20 @@ public final class GenerationAtlas {
     private final long worldSeed;
     private final SpaceId dimension;
     private final int version;
+    private final CoordinateIdentity coordinateIdentity;
     private final GenerationSeed.Positions positionStream;
 
     public GenerationAtlas(long worldSeed, SpaceId baseDimension, int generatorVersion) {
+        this(worldSeed, baseDimension, generatorVersion, CoordinateIdentity.LEGACY);
+    }
+
+    public GenerationAtlas(long worldSeed, SpaceId baseDimension, int generatorVersion, CoordinateIdentity coordinateIdentity) {
         this.worldSeed = worldSeed;
         this.dimension = Objects.requireNonNull(baseDimension, "baseDimension");
         if (generatorVersion < 0) throw new IllegalArgumentException("Negative generator version");
         this.version = generatorVersion;
-        this.positionStream = new GenerationSeed.Positions(worldSeed, dimension, generatorVersion);
+        this.coordinateIdentity = Objects.requireNonNull(coordinateIdentity);
+        this.positionStream = new GenerationSeed.Positions(worldSeed, dimension, generatorVersion, coordinateIdentity);
     }
 
     public GenerationAddress address(java.math.BigInteger x,java.math.BigInteger z,java.math.BigInteger y) { return address(ExactInteger.of(x),ExactInteger.of(z),ExactInteger.of(y)); }
@@ -64,8 +70,7 @@ public final class GenerationAtlas {
 
     public long seed(SimulationOrigin origin, VerticalOrigin vertical, long seed, long salt, int physicalX, int physicalY, int physicalZ) {
         requireSpace(origin);
-        return GenerationSeed.hash("unbound-position-v1", worldSeed, dimension, version,
-                ExactInteger.of(seed), ExactInteger.of(salt),
+        return positionStream.hash(seed, salt,
                 origin.sectorX().multiply(SECTOR_BLOCKS).add(ExactInteger.of(physicalX)),
                 vertical.originBlock().add(ExactInteger.of(physicalY)),
                 origin.sectorZ().multiply(SECTOR_BLOCKS).add(ExactInteger.of(physicalZ)));
@@ -134,7 +139,7 @@ public final class GenerationAtlas {
 
     public long tileSeed(java.math.BigInteger x,java.math.BigInteger z) { return tileSeed(ExactInteger.of(x),ExactInteger.of(z)); }
     public long tileSeed(ExactInteger tileX, ExactInteger tileZ) {
-        return GenerationSeed.hash("unbound-atlas-v1", worldSeed, dimension, version, tileX, tileZ);
+        return GenerationSeed.hash("unbound-atlas-v1", worldSeed, dimension, version, coordinateIdentity, tileX, tileZ);
     }
 
     private void requireSpace(SimulationOrigin origin) {

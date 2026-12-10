@@ -14,6 +14,7 @@ public final class VerticalTerrain {
     private final long seed;
     private final SpaceId dimension;
     private final int version;
+    private final CoordinateIdentity coordinateIdentity;
 
     public enum Profile {
         OVERWORLD(-64, 320, false, true), AMPLIFIED(-64, 320, true, true),
@@ -40,9 +41,14 @@ public final class VerticalTerrain {
     }
 
     public VerticalTerrain(long worldSeed, SpaceId dimension, int version) {
+        this(worldSeed, dimension, version, CoordinateIdentity.LEGACY);
+    }
+
+    public VerticalTerrain(long worldSeed, SpaceId dimension, int version, CoordinateIdentity coordinateIdentity) {
         this.seed = worldSeed;
         this.dimension = Objects.requireNonNull(dimension);
         this.version = version;
+        this.coordinateIdentity = Objects.requireNonNull(coordinateIdentity);
     }
 
     /** Capture once for a chunk/column; all subsequent coordinates are checked local offsets. */
@@ -228,7 +234,7 @@ public final class VerticalTerrain {
         }
 
         private long tileSeed(Offset offset) {
-            return seeds.computeIfAbsent(offset, o -> GenerationSeed.hash("unbound-vertical-terrain-v1", seed, dimension, version,
+            return seeds.computeIfAbsent(offset, o -> GenerationSeed.hash("unbound-vertical-terrain-v1", seed, dimension, version, coordinateIdentity,
                     x.index().add(ExactInteger.of(o.x)), y.index().add(ExactInteger.of(o.y)), z.index().add(ExactInteger.of(o.z))));
         }
 

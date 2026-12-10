@@ -115,6 +115,12 @@ public final class RebaseEngine {
 
     public static boolean isUnbound(RegistryKey<World> key) { return key.getValue().getNamespace().equals("unbound"); }
 
+    public static boolean supportsFrame(ServerWorld world, FrameState state) {
+        if (!state.usesCompactDecimal()) return true;
+        return world.getChunkManager().getChunkGenerator() instanceof dev.kyoki.unbound.worldgen.LogicalChunkGenerator generator
+                && generator.coordinateIdentity() == dev.kyoki.unbound.spatial.CoordinateIdentity.COMPACT_NUMERIC;
+    }
+
     public LiveFrame frameOf(ServerWorld world) {
         var key = world.getRegistryKey();
         var path = framePaths.get(key);
@@ -136,6 +142,7 @@ public final class RebaseEngine {
             if (frame == null) return fail(none, "no frame is open for " + dir);
             FrameState from = frame.state();
             FrameState to = from.moved(ExactInteger.of(sectorsX), ExactInteger.of(sectorsZ), ExactInteger.of(slabs));
+            if (!supportsFrame(world, to)) return fail(from, "This dimension uses the legacy coordinate format.");
             int dx = Math.multiplyExact(sectorsX, LogicalAxis.SECTOR_BLOCKS), dz = Math.multiplyExact(sectorsZ, LogicalAxis.SECTOR_BLOCKS);
             int dy = Math.multiplyExact(-slabs, FrameConstants.Y_SECTOR_BLOCKS);
 
@@ -199,6 +206,7 @@ public final class RebaseEngine {
             if (frame == null) return fail(null, "no frame is open");
             from = frame.state();
             if (!from.space().equals(destination.space())) return fail(from, "remote window belongs to another dimension");
+            if (!supportsFrame(world, destination)) return fail(from, "This dimension uses the legacy coordinate format.");
             if (from.equals(destination)) return CompletableFuture.completedFuture(new Result(true, "already selected", from, from));
             RebaseJournal journal = new RebaseJournal(UUID.randomUUID().toString(), from, destination, List.of(), List.of(), List.of());
             return start(new Job(world, dir, frame, journal, 0, 0, 0), limbo);

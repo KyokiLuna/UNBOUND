@@ -5,16 +5,26 @@ import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.Objects;
 
 /** Length-framed, signed, canonical seed derivation. The digest is a seed, never a narrowed logical coordinate. */
 final class GenerationSeed {
+    private static final int LEGACY_DIGEST = -1;
+    private static final int NUMERIC_DIGEST = -2;
     private static final ThreadLocal<Worker> WORKER = ThreadLocal.withInitial(Worker::new);
     private GenerationSeed() { }
 
     /** Captures the invariant position-stream header; each worker owns its mutable digest. */
     static final class Positions {
         private final byte[] header;
+        private final CoordinateIdentity identity;
+
         Positions(long worldSeed, SpaceId space, int version) {
+            this(worldSeed, space, version, CoordinateIdentity.LEGACY);
+        }
+
+        Positions(long worldSeed, SpaceId space, int version, CoordinateIdentity identity) {
+            this.identity = Objects.requireNonNull(identity);
             try {
                 var bytes = new java.io.ByteArrayOutputStream();
                 var output = new java.io.DataOutputStream(bytes);
@@ -29,13 +39,20 @@ final class GenerationSeed {
         long hash(long sourceSeed, long salt, ExactInteger x, ExactInteger y, ExactInteger z) {
             Worker worker = WORKER.get();
             worker.hash.reset(); worker.hash.update(header);
-            worker.updateLong(sourceSeed); worker.updateLong(salt);
-            worker.updateInteger(x); worker.updateInteger(y); worker.updateInteger(z);
+            worker.updateLong(sourceSeed);
+            worker.updateLong(salt);
+            worker.updateInteger(identity, x);
+            worker.updateInteger(identity, y);
+            worker.updateInteger(identity, z);
             return ByteBuffer.wrap(worker.hash.digest()).getLong();
         }
     }
 
     static long hash(String domain, long worldSeed, SpaceId space, int version, ExactInteger... values) {
+        return hash(domain, worldSeed, space, version, CoordinateIdentity.LEGACY, values);
+    }
+
+    static long hash(String domain, long worldSeed, SpaceId space, int version, CoordinateIdentity identity, ExactInteger... values) {
         try {
             MessageDigest hash = MessageDigest.getInstance("SHA-256");
             update(hash, domain.getBytes(StandardCharsets.UTF_8));
@@ -43,10 +60,11 @@ final class GenerationSeed {
             update(hash, space.value().getBytes(StandardCharsets.UTF_8));
             hash.update(ByteBuffer.allocate(Integer.BYTES).putInt(values.length).array());
             for (ExactInteger value : values) {
-                // Preserve accepted seed identities for the historical dense domain.
-                // A negative field length unambiguously introduces the new radix value identity.
                 if (value.isDense()) update(hash, value.denseBytes());
-                else { hash.update(ByteBuffer.allocate(Integer.BYTES).putInt(-1).array()); hash.update(value.canonicalDigest()); }
+                else {
+                    updateInt(hash, digestMarker(identity));
+                    hash.update(identity.digest(value));
+                }
             }
             return ByteBuffer.wrap(hash.digest()).getLong();
         } catch (NoSuchAlgorithmException e) {
@@ -65,16 +83,23 @@ final class GenerationSeed {
         hash.update(value);
     }
 
+    private static int digestMarker(CoordinateIdentity identity) {
+        return identity == CoordinateIdentity.LEGACY ? LEGACY_DIGEST : NUMERIC_DIGEST;
+    }
+
     /** The same worker owns digest and scratch; no caller-controlled callback occurs during encoding. */
     private static final class Worker {
         private final MessageDigest hash = sha256();
         private final byte[] field = new byte[Integer.BYTES + Long.BYTES];
 
-        private void updateInteger(ExactInteger value) {
+        private void updateInteger(CoordinateIdentity identity, ExactInteger value) {
             if (value.isDense()) {
                 byte[] bytes = value.denseBytes();
                 updateInt(bytes.length); hash.update(bytes);
-            } else { updateInt(-1); hash.update(value.canonicalDigest()); }
+            } else {
+                updateInt(digestMarker(identity));
+                hash.update(identity.digest(value));
+            }
         }
 
         /** Bounded seed bits, encoded exactly like BigInteger.valueOf(value).toByteArray(). */

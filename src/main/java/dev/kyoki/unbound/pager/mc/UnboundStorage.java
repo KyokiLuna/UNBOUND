@@ -10,6 +10,7 @@ import dev.kyoki.unbound.pager.Pager;
 import dev.kyoki.unbound.pager.SectionStore;
 import dev.kyoki.unbound.pager.PagerConfig;
 import dev.kyoki.unbound.pager.RegionColdStore;
+import dev.kyoki.unbound.spatial.CoordinateIdentity;
 import dev.kyoki.unbound.spatial.LogicalChunkKey;
 import dev.kyoki.unbound.spatial.SimulationOrigin;
 import dev.kyoki.unbound.spatial.SpaceId;
@@ -37,7 +38,7 @@ public final class UnboundStorage implements AutoCloseable {
     public static boolean canonicalSections(Path dimensionDirectory) { return SectionStorageFormat.enabled(dimensionDirectory); }
 
     public static void enableCanonicalSections(Path dimensionDirectory, int bottomY, int height) throws IOException {
-        SectionStorageFormat.enable(dimensionDirectory, bottomY, height);
+        SectionStorageFormat.enable(dimensionDirectory, bottomY, height, CoordinateIdentityStorage.open(dimensionDirectory));
     }
 
     private final SpaceId space;
@@ -70,17 +71,22 @@ public final class UnboundStorage implements AutoCloseable {
     public static Optional<UnboundStorage> forDirectory(Path vanillaDirectory, boolean dsync) throws IOException {
         var space = UnboundDimensions.spaceOf(vanillaDirectory);
         if (space.isEmpty()) return Optional.empty();
-        var sectionWindow = SectionStorageFormat.open(vanillaDirectory.getParent());
-        Path root = vanillaDirectory.getParent().resolve(sectionWindow.isPresent() ? SectionStorageFormat.DIRECTORY : "unbound-pager").resolve(vanillaDirectory.getFileName().toString());
-        var config = new PagerConfig(32L << 20, 64, dsync ? PagerConfig.Durability.SYNC : PagerConfig.Durability.BATCH, WORLDGEN_VERSION);
+        Path directory = vanillaDirectory.getParent();
+        var identity = CoordinateIdentityStorage.open(directory);
+        var sectionWindow = SectionStorageFormat.open(directory, identity);
+        Path root = directory.resolve(sectionWindow.isPresent() ? SectionStorageFormat.DIRECTORY : "unbound-pager").resolve(vanillaDirectory.getFileName().toString());
+        var config = new PagerConfig(32L << 20, 64, dsync ? PagerConfig.Durability.SYNC : PagerConfig.Durability.BATCH, WORLDGEN_VERSION, identity);
         var kind = StorageTranslation.Kind.ofDirectory(vanillaDirectory.getFileName().toString());
         // Opening the frame runs crash recovery for this dimension before any chunk is read.
-        var frame = FrameRegistry.forDimension(vanillaDirectory.getParent(), space.get());
+        var frame = FrameRegistry.forDimension(directory, space.get());
+        if (identity == CoordinateIdentity.LEGACY && frame.state().usesCompactDecimal()) {
+            throw new IOException("Compact frame metadata requires the compact coordinate identity: " + directory);
+        }
         var pager = new Pager(new RegionColdStore(root, config), config);
         CanonicalWindowStorage sections = null;
         if (sectionWindow.isPresent()) {
             var coordinates = new PagedValueStore(root.resolve("coordinates"));
-            sections = new CanonicalWindowStorage(new SectionStore(pager, coordinates), coordinates, sectionWindow.orElseThrow(), kind);
+            sections = new CanonicalWindowStorage(new SectionStore(pager, coordinates, identity), coordinates, sectionWindow.orElseThrow(), kind);
         }
         var storage = new UnboundStorage(space.get(), root, pager, frame, kind, sections);
         Unbound.LOGGER.info("UNBOUND pager storage for {} at {}", space.get(), root);

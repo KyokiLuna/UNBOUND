@@ -989,3 +989,10 @@ The six shipped default preset selections now embed logical dimensions and use t
   native cases plus boot, 58 byte-identical stage snapshots and the clean JAR
   check. The Native Normal case exercised the fast fill and preserved mineshaft
   piece NBT. The transient observer was removed.
+  The uninstrumented `empty-weights-cold.loGA9q46/` at `c805fcc` has four
+  measured Normal 8/5 cold pairs after two warmups, 12 alternating grants, no
+  source drift and both JVMs exit 0. Median/p95/mean were
+  3075.820/3615.104/3132.164 vs 883.714/949.189/857.188 ms. CPU was
+  70.960/15.030 s, p95 RSS 1611.879/1453.816 MiB and disk I/O 0.898/0.383 MiB.
+  UNBOUND consumed 34 native GPU grids and retained 196 private NOISE jobs.
+  The result does not isolate a timing gain from the empty-weight elimination.

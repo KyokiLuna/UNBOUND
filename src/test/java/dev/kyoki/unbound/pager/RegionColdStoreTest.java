@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import dev.kyoki.unbound.spatial.CoordinateIdentity;
 import dev.kyoki.unbound.spatial.ExactInteger;
+import dev.kyoki.unbound.spatial.LogicalAnvilAddress;
 import dev.kyoki.unbound.spatial.LogicalChunkKey;
 import dev.kyoki.unbound.spatial.SpaceId;
 import java.io.IOException;
@@ -114,6 +115,63 @@ class RegionColdStoreTest {
         try (var store = new RegionColdStore(dir, compact, unused -> "ab".repeat(32))) {
             assertThrows(IOException.class, () -> store.read(second), "orphaned logs fail closed instead of looking absent");
             assertThrows(IOException.class, () -> store.write(second, new byte[]{3}, 11));
+        }
+    }
+
+    @Test void exactSlabScopesPreserveLegacyHashesAndSeparateNumericRouting() throws IOException {
+        var column = key(-1, 31);
+        var region = column.regionAddress().region();
+        record LegacyHash(SpaceId space, ExactInteger x, ExactInteger z) { }
+        assertEquals(new LegacyHash(column.space(), column.x(), column.z()).hashCode(), column.hashCode());
+        assertEquals(new LegacyHash(region.space(), region.x(), region.z()).hashCode(), region.hashCode());
+        var zero = column.inStorageSlab(ExactInteger.ZERO);
+        var above = column.inStorageSlab(ExactInteger.ONE);
+        assertNotEquals(column, zero);
+        assertEquals(ExactInteger.ZERO, zero.regionAddress().region().storageSlab());
+        assertEquals(zero, zero.regionAddress().region().chunk(31, 31));
+        var compact = CoordinateIdentity.COMPACT_NUMERIC;
+        assertNotEquals(LogicalAnvilAddress.regionDigest(region, compact), LogicalAnvilAddress.regionDigest(zero.regionAddress().region(), compact));
+        assertNotEquals(LogicalAnvilAddress.regionDigest(zero.regionAddress().region(), compact),
+                LogicalAnvilAddress.regionDigest(above.regionAddress().region(), compact));
+        assertThrows(IllegalArgumentException.class, () -> LogicalAnvilAddress.of(zero));
+        try (var store = new RegionColdStore(dir, config(0, 1), unused -> "ab".repeat(32))) {
+            assertThrows(IllegalArgumentException.class, () -> store.write(zero, new byte[]{1}, 1));
+        }
+    }
+
+    @Test void compactOwnerSeparatesWholeSlabsWithTheSameHorizontalRegionAndDigest() throws IOException {
+        var column = key(-1, 31);
+        var base = ExactInteger.TEN.pow(ExactInteger.TEN.pow(100));
+        var above = column.inStorageSlab(base);
+        var below = column.inStorageSlab(base.negate());
+        var zero = column.inStorageSlab(ExactInteger.ZERO);
+        var cfg = new PagerConfig(0, 1, PagerConfig.Durability.BATCH, 11, CoordinateIdentity.COMPACT_NUMERIC);
+        Path abovePath;
+        Path belowPath;
+        try (var store = new RegionColdStore(dir, cfg, unused -> "ab".repeat(32))) {
+            store.write(column, new byte[]{1}, 11);
+            store.write(zero, new byte[]{2}, 11);
+            store.write(above, new byte[]{3}, 11);
+            store.writeUnpublished(below, new byte[]{4}, 11);
+            assertEquals(1, store.openRegionCount());
+            abovePath = store.regionPath(above);
+            belowPath = store.regionPath(below);
+            assertNotEquals(abovePath, belowPath);
+            assertEquals(abovePath.getParent(), belowPath.getParent());
+        }
+        try (var store = new RegionColdStore(dir, cfg, unused -> "ab".repeat(32))) {
+            assertArrayEquals(new byte[]{1}, store.read(column).orElseThrow().payload(), "existing column owners still decode");
+            assertArrayEquals(new byte[]{2}, store.read(zero).orElseThrow().payload());
+            assertArrayEquals(new byte[]{3}, store.read(above).orElseThrow().payload());
+            assertArrayEquals(new byte[]{4}, store.read(below).orElseThrow().payload());
+            assertTrue(store.read(column.inStorageSlab(base.add(ExactInteger.ONE))).isEmpty());
+            store.delete(zero);
+            assertTrue(store.read(zero).isEmpty());
+            assertArrayEquals(new byte[]{1}, store.read(column).orElseThrow().payload());
+        }
+        Files.copy(abovePath, belowPath, StandardCopyOption.REPLACE_EXISTING);
+        try (var store = new RegionColdStore(dir, cfg, unused -> "ab".repeat(32))) {
+            assertThrows(IOException.class, () -> store.read(below), "same horizontal slots cannot lend logs to another slab owner");
         }
     }
 

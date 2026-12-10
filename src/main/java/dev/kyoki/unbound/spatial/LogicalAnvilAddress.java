@@ -30,6 +30,7 @@ public final class LogicalAnvilAddress {
 
     private LogicalAnvilAddress(LogicalChunkKey key) {
         this.key = Objects.requireNonNull(key, "key");
+        if (key.storageSlab() != null) throw new IllegalArgumentException("Native Anvil cannot address a compact storage slab");
         var x = GridMath.split(key.x(), CHUNKS_PER_SECTOR);
         var z = GridMath.split(key.z(), CHUNKS_PER_SECTOR);
         this.storageFrame = new SimulationOrigin(key.space(), x.index(), z.index());
@@ -95,19 +96,25 @@ public final class LogicalAnvilAddress {
     }
 
     public static String regionDigest(LogicalRegionKey region, CoordinateIdentity identity) {
+        ExactInteger slab = region.storageSlab();
+        if (slab != null && identity != CoordinateIdentity.COMPACT_NUMERIC) {
+            throw new IllegalArgumentException("Exact storage slabs require the compact coordinate identity");
+        }
         try {
             MessageDigest digest=MessageDigest.getInstance("SHA-256");
-            if(region.x().isDense() && region.z().isDense()) {
+            if(slab == null && region.x().isDense() && region.z().isDense()) {
                 // Existing worlds keep their original bounded routing spelling.
                 String coordinates=region.space().value()+"\n"+region.x().toBigIntegerExact()+"\n"+region.z().toBigIntegerExact();
                 digest.update(coordinates.getBytes(StandardCharsets.UTF_8));
             } else {
                 // The digest routes a region; the pager separately checks its complete exact key.
                 String domain = identity == CoordinateIdentity.LEGACY ? "UNBOUND radix region 1\0" : "UNBOUND numeric region 2\0";
+                if (slab != null) domain = "UNBOUND numeric slab region 2\0";
                 digest.update(domain.getBytes(StandardCharsets.UTF_8));
                 byte[] space=region.space().value().getBytes(StandardCharsets.UTF_8);
                 digest.update(java.nio.ByteBuffer.allocate(Integer.BYTES).putInt(space.length).array());
                 digest.update(space);digest.update(identity.digest(region.x()));digest.update(identity.digest(region.z()));
+                if (slab != null) digest.update(identity.digest(slab));
             }
             return HexFormat.of().formatHex(digest.digest());
         } catch (NoSuchAlgorithmException failure) {

@@ -25,7 +25,8 @@ import java.util.zip.CheckedOutputStream;
 
 /** Immutable owners for the logs inside one compact-coordinate digest bucket. */
 final class ExactRegionOwners {
-    private static final int MAGIC = 0x55424b32; // UBK2
+    private static final int COLUMN_MAGIC = 0x55424b32; // UBK2
+    private static final int SLAB_MAGIC = 0x55424b33; // UBK3
     private static final String OWNER = ".owner";
     private static final String BODY = ".ubr";
     static final String OWNER_TEMP = OWNER + ".tmp";
@@ -81,7 +82,7 @@ final class ExactRegionOwners {
             var checksum = new CRC32C();
             try (var channel = FileChannel.open(temporary, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
                  var output = new DataOutputStream(new CheckedOutputStream(new BufferedOutputStream(Channels.newOutputStream(channel)), checksum))) {
-                output.writeInt(MAGIC);
+                output.writeInt(owner.storageSlab() == null ? COLUMN_MAGIC : SLAB_MAGIC);
                 output.writeLong(claim.id().getMostSignificantBits());
                 output.writeLong(claim.id().getLeastSignificantBits());
                 // Valid SpaceId names are ASCII and have no NUL; this field has no fixed length.
@@ -89,6 +90,7 @@ final class ExactRegionOwners {
                 output.writeByte(0);
                 owner.x().writeTo(output);
                 owner.z().writeTo(output);
+                if (owner.storageSlab() != null) owner.storageSlab().writeTo(output);
                 output.writeInt((int)checksum.getValue());
                 output.flush();
                 channel.force(true);
@@ -104,13 +106,19 @@ final class ExactRegionOwners {
     private static LogicalRegionKey read(Claim claim) throws IOException {
         var checksum = new CRC32C();
         try (var input = new DataInputStream(new CheckedInputStream(new BufferedInputStream(Files.newInputStream(claim.owner())), checksum))) {
-            if (input.readInt() != MAGIC || input.readLong() != claim.id().getMostSignificantBits()
+            int magic = input.readInt();
+            if (magic != COLUMN_MAGIC && magic != SLAB_MAGIC) throw new IOException("Invalid region owner format: " + claim.owner());
+            if (input.readLong() != claim.id().getMostSignificantBits()
                     || input.readLong() != claim.id().getLeastSignificantBits()) {
                 throw new IOException("Region owner locator mismatch: " + claim.owner());
             }
             var name = new StringBuilder();
             for (int next = input.readUnsignedByte(); next != 0; next = input.readUnsignedByte()) name.append((char)next);
-            var region = new LogicalRegionKey(new SpaceId(name.toString()), ExactInteger.readFrom(input), ExactInteger.readFrom(input));
+            var space = new SpaceId(name.toString());
+            var x = ExactInteger.readFrom(input);
+            var z = ExactInteger.readFrom(input);
+            var slab = magic == SLAB_MAGIC ? ExactInteger.readFrom(input) : null;
+            var region = new LogicalRegionKey(space, x, z, slab);
             int expected = (int)checksum.getValue();
             if (input.readInt() != expected || input.read() != -1) throw new IOException("Invalid region owner checksum: " + claim.owner());
             return region;

@@ -1211,3 +1211,16 @@ The six shipped default preset selections now embed logical dimensions and use t
   The test verifies both independently computed signed fractional
   addresses, unchanged logical Y, aperture reuse, HUD, and the native
   compressed player save on each leg.
+
+- **D35 exact compact slab storage.** The Y sector lives in the authenticated
+  region owner with dimension and X/Z, including slab zero. The format-4
+  enrollment preserves the tall native window and leaves legacy data routes
+  intact. A missing marker, mismatched layout or missing physical write stamp
+  fails closed at the storage boundary. The first integration fixture
+  (`compact-slab-pager.*`) used the vertical sector width for a horizontal
+  shift and looked up an unrelated column. Using `FrameConstants.SECTOR_CHUNKS`
+  restored the intended same-owner lookup. `compact-slab-owner.FVysB0KY/`
+  ran 64 tests with zero failures or skips. Coverage includes signed
+  googolplex slabs, forced digest collisions, overwrite/delete isolation,
+  layout validation, reopen and physical stamp translation. D19 still
+  applies to overlapping edits while a world uses slabs.

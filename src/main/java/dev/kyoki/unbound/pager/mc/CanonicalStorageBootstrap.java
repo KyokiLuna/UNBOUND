@@ -22,15 +22,14 @@ public final class CanonicalStorageBootstrap {
             }
             return;
         }
-        if (identity == CoordinateIdentity.COMPACT_NUMERIC && !paged) {
-            throw new IllegalStateException("Compact numeric coordinates require canonical sections for " + dimension.getValue());
-        }
         var directory = session.getWorldDirectory(dimension);
         try {
             CoordinateIdentityStorage.enroll(directory, identity);
+            var type = options.dimensionTypeEntry().value();
             if (paged) {
-                var type = options.dimensionTypeEntry().value();
                 SectionStorageFormat.enable(directory, type.minY(), type.height(), identity);
+            } else if (identity == CoordinateIdentity.COMPACT_NUMERIC) {
+                SectionStorageFormat.enableCompactSlabs(directory, type.minY(), type.height());
             }
         } catch (IOException failure) {
             throw new UncheckedIOException("Cannot open UNBOUND storage for " + dimension.getValue(), failure);

@@ -3,12 +3,23 @@ package dev.kyoki.unbound.spatial;
 import java.math.BigInteger;
 import java.util.Objects;
 
-/** Horizontal chunk-column identity; never packed into vanilla's long ChunkPos key. */
-public record LogicalChunkKey(SpaceId space, ExactInteger x, ExactInteger z) {
+/** Horizontal chunk-column identity with an optional exact slab for compact pager ownership. */
+public record LogicalChunkKey(SpaceId space, ExactInteger x, ExactInteger z, ExactInteger storageSlab) {
     public LogicalChunkKey(SpaceId space,BigInteger x,BigInteger z) { this(space,ExactInteger.of(x),ExactInteger.of(z)); }
+    public LogicalChunkKey(SpaceId space, ExactInteger x, ExactInteger z) { this(space, x, z, null); }
     public LogicalChunkKey {
         Objects.requireNonNull(space, "space"); Objects.requireNonNull(x, "x"); Objects.requireNonNull(z, "z");
     }
+    /** The slab scopes opaque storage. It does not change the column's logical block coordinates. */
+    public LogicalChunkKey inStorageSlab(ExactInteger sector) {
+        return new LogicalChunkKey(space, x, z, Objects.requireNonNull(sector, "sector"));
+    }
+
+    @Override public int hashCode() {
+        int horizontal = 31 * (31 * space.hashCode() + x.hashCode()) + z.hashCode();
+        return storageSlab == null ? horizontal : 31 * horizontal + storageSlab.hashCode();
+    }
+
     public static LogicalChunkKey containing(LogicalBlockKey block) {
         return new LogicalChunkKey(block.space(), GridMath.split(block.x(), PhysicalChunkPosition.CHUNK_BLOCKS).index(),
                 GridMath.split(block.z(), PhysicalChunkPosition.CHUNK_BLOCKS).index());
@@ -22,7 +33,7 @@ public record LogicalChunkKey(SpaceId space, ExactInteger x, ExactInteger z) {
     public RegionAddress regionAddress() {
         var rx = GridMath.split(x, LogicalRegionKey.REGION_CHUNKS);
         var rz = GridMath.split(z, LogicalRegionKey.REGION_CHUNKS);
-        return new RegionAddress(new LogicalRegionKey(space, rx.index(), rz.index()), rx.offset(), rz.offset());
+        return new RegionAddress(new LogicalRegionKey(space, rx.index(), rz.index(), storageSlab), rx.offset(), rz.offset());
     }
     public record RegionAddress(LogicalRegionKey region, int localX, int localZ) {
         public RegionAddress {

@@ -219,8 +219,11 @@ public final class RegionColdStore implements ColdBacking {
     }
 
     private Route route(LogicalRegionKey region) {
-        String digest = routeDigest.apply(region);
         boolean compact = config.coordinateIdentity() == CoordinateIdentity.COMPACT_NUMERIC;
+        if (!compact && region.storageSlab() != null) {
+            throw new IllegalArgumentException("Exact storage slabs require a compact-coordinate pager");
+        }
+        String digest = routeDigest.apply(region);
         Path base = compact ? root.resolve("coordinate-v2") : root;
         Path directory = base.resolve(spaceDir(region.space())).resolve(digest.substring(0, 2)).resolve(digest.substring(2, 4));
         return new Route(directory.resolve(compact ? digest : digest + ".ubr"), digest, compact ? region : null);

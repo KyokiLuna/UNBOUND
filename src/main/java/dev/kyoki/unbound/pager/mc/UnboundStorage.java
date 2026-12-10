@@ -21,6 +21,7 @@ import java.util.Optional;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.nbt.NbtCompound;
+import net.minecraft.nbt.NbtElement;
 import net.minecraft.nbt.scanner.NbtScanner;
 import net.minecraft.util.math.ChunkPos;
 
@@ -47,6 +48,7 @@ public final class UnboundStorage implements AutoCloseable {
     private final LiveFrame frame;
     private final StorageTranslation.Kind kind;
     private final CanonicalWindowStorage sections;
+    private final boolean exactSlabs;
 
     /** A complete native snapshot, or an explicit list of still-unknown bounded physical slots. */
     public record WindowRead(NbtCompound nbt, List<Integer> missingSections, Map<Integer, NbtCompound> pageMetadata,
@@ -63,8 +65,10 @@ public final class UnboundStorage implements AutoCloseable {
         public WindowRead readiness() { return readiness; }
     }
 
-    private UnboundStorage(SpaceId space, Path root, Pager pager, LiveFrame frame, StorageTranslation.Kind kind, CanonicalWindowStorage sections) {
+    private UnboundStorage(SpaceId space, Path root, Pager pager, LiveFrame frame, StorageTranslation.Kind kind,
+            CanonicalWindowStorage sections, boolean exactSlabs) {
         this.space = space; this.root = root; this.pager = pager; this.frame = frame; this.kind = kind; this.sections = sections;
+        this.exactSlabs = exactSlabs;
     }
 
     /** Opens the pager store for a vanilla storage directory, or returns empty if it is not an UNBOUND dimension. */
@@ -74,7 +78,10 @@ public final class UnboundStorage implements AutoCloseable {
         Path directory = vanillaDirectory.getParent();
         var identity = CoordinateIdentityStorage.open(directory);
         var sectionWindow = SectionStorageFormat.open(directory, identity);
-        Path root = directory.resolve(sectionWindow.isPresent() ? SectionStorageFormat.DIRECTORY : "unbound-pager").resolve(vanillaDirectory.getFileName().toString());
+        boolean exactSlabs = sectionWindow.isEmpty() && identity == CoordinateIdentity.COMPACT_NUMERIC;
+        String storageDirectory = sectionWindow.isPresent() ? SectionStorageFormat.DIRECTORY
+                : exactSlabs ? SectionStorageFormat.SLAB_DIRECTORY : "unbound-pager";
+        Path root = directory.resolve(storageDirectory).resolve(vanillaDirectory.getFileName().toString());
         var config = new PagerConfig(32L << 20, 64, dsync ? PagerConfig.Durability.SYNC : PagerConfig.Durability.BATCH, WORLDGEN_VERSION, identity);
         var kind = StorageTranslation.Kind.ofDirectory(vanillaDirectory.getFileName().toString());
         // Opening the frame runs crash recovery for this dimension before any chunk is read.
@@ -82,13 +89,16 @@ public final class UnboundStorage implements AutoCloseable {
         if (identity == CoordinateIdentity.LEGACY && frame.state().usesCompactDecimal()) {
             throw new IOException("Compact frame metadata requires the compact coordinate identity: " + directory);
         }
+        if (exactSlabs && frame.state().yPageOffset() != 0) {
+            throw new IOException("A compact slab needs a sector-aligned frame: " + directory);
+        }
         var pager = new Pager(new RegionColdStore(root, config), config);
         CanonicalWindowStorage sections = null;
         if (sectionWindow.isPresent()) {
             var coordinates = new PagedValueStore(root.resolve("coordinates"));
             sections = new CanonicalWindowStorage(new SectionStore(pager, coordinates, identity), coordinates, sectionWindow.orElseThrow(), kind);
         }
-        var storage = new UnboundStorage(space.get(), root, pager, frame, kind, sections);
+        var storage = new UnboundStorage(space.get(), root, pager, frame, kind, sections, exactSlabs);
         Unbound.LOGGER.info("UNBOUND pager storage for {} at {}", space.get(), root);
         return Optional.of(storage);
     }
@@ -98,14 +108,24 @@ public final class UnboundStorage implements AutoCloseable {
     public FrameState captureFrame() { return frame.state(); }
 
     FrameState sourceFrame(FrameState captured, NbtCompound nbt) throws IOException {
-        if (sections != null && nbt != null && nbt.contains(CanonicalTickMetadata.STORAGE_FRAME, net.minecraft.nbt.NbtElement.STRING_TYPE))
+        if (sections != null && nbt != null && nbt.contains(CanonicalTickMetadata.STORAGE_FRAME, NbtElement.STRING_TYPE))
             return FrameState.fromJson(nbt.getString(CanonicalTickMetadata.STORAGE_FRAME), frame.dir());
         return captured;
     }
 
-    /** The exact logical chunk (in the current frame's storage space) that vanilla's physical chunk {@code pos} denotes. */
-    LogicalChunkKey key(ChunkPos pos) {
-        return frame.state().chunkKey(pos.x, pos.z);
+    private LogicalChunkKey slabKey(FrameState captured, ChunkPos pos) {
+        if (!exactSlabs) return captured.chunkKey(pos.x, pos.z);
+        if (captured.yPageOffset() != 0) throw new IllegalArgumentException("Slab storage requires a sector-aligned frame");
+        return captured.origin().chunkKey(new PhysicalChunkPosition(pos.x, pos.z)).inStorageSlab(captured.coarseYSector());
+    }
+
+    private void requireSlabWriteStamp(NbtCompound nbt) throws IOException {
+        if (!exactSlabs) return;
+        if (nbt.contains(StorageTranslation.STAMP, NbtElement.INT_ARRAY_TYPE)) {
+            int[] stamp = nbt.getIntArray(StorageTranslation.STAMP);
+            if (stamp.length == 2 && inEnvelope(new ChunkPos(stamp[0], stamp[1]))) return;
+        }
+        throw new IOException("Compact slab body has no valid physical write stamp");
     }
 
     /** Vanilla loads neighbours of edge chunks; positions outside the envelope can hold nothing, so they read as absent. */
@@ -128,23 +148,26 @@ public final class UnboundStorage implements AutoCloseable {
             if (!ready.ready()) throw new IncompleteWindowException(ready);
             return ready.nbt();
         }
-        var k = captured.chunkKey(pos.x, pos.z);
+        var k = slabKey(captured, pos);
         var stored = pager.peek(k);
         if (stored.isEmpty()) return null;
         NbtCompound nbt = NbtPayload.decode(stored.get().payload());
+        requireSlabWriteStamp(nbt);
         StorageTranslation.toCurrent(kind, nbt, k, pos.x, pos.z, captured.space().value());
         return nbt;
     }
 
     public void scan(ChunkPos pos, NbtScanner scanner) throws IOException {
+        FrameState captured = frame.state();
         if (!inEnvelope(pos)) return;
-        if (sections != null) { NbtCompound nbt = read(pos); if (nbt != null) nbt.accept(scanner); return; }
-        var k = key(pos);
+        if (sections != null) { scanCaptured(captured, pos, scanner); return; }
+        var k = slabKey(captured, pos);
         var stored = pager.peek(k);
         if (stored.isEmpty()) return;
         NbtCompound nbt = NbtPayload.decode(stored.get().payload());
+        requireSlabWriteStamp(nbt);
         if (StorageTranslation.isCurrent(nbt, k, pos.x, pos.z)) { NbtPayload.scan(stored.get().payload(), scanner); return; }
-        StorageTranslation.toCurrent(kind, nbt, k, pos.x, pos.z, frame.space().value());
+        StorageTranslation.toCurrent(kind, nbt, k, pos.x, pos.z, captured.space().value());
         nbt.accept(scanner);
     }
 
@@ -175,11 +198,12 @@ public final class UnboundStorage implements AutoCloseable {
             sections.write(captured, pos, nbt);
             return;
         }
-        var key = captured.chunkKey(pos.x, pos.z);
+        var key = slabKey(captured, pos);
         if (nbt == null) { pager.erase(key); return; }
         var generator = PristineVoidChunk.generator(frame);
         if (PristineVoidChunk.canElide(kind, nbt, captured, WORLDGEN_VERSION, generator)
-                || kind == StorageTranslation.Kind.REGION && PristineTerrainChunk.canElide(frame, captured, key, nbt)) {
+                || kind == StorageTranslation.Kind.REGION && PristineTerrainChunk.canElide(frame, captured,
+                        exactSlabs ? captured.origin().chunkKey(new PhysicalChunkPosition(pos.x, pos.z)) : key, nbt)) {
             var previous = pager.peek(key);
             if (previous.isEmpty() || previous.get().worldgenVersion() == WORLDGEN_VERSION) {
                 pager.erase(key); // A revert must remove an older edited payload, not merely skip the new write.

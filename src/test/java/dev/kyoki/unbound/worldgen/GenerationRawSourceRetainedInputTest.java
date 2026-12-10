@@ -24,7 +24,7 @@ class GenerationRawSourceRetainedInputTest {
     @Test void evictedRawInputReusesPristineRecipeCenterWithoutRegeneratingOrHoldingRawMonitor() {
         var original = source(0);
         var other = source(1);
-        var raw = new GenerationPayloadCache<GenerationChunkSnapshot>(1, 1L << 20, GenerationChunkSnapshot::retainedBytes);
+        var raw = new GenerationPayloadCache<Long, GenerationChunkSnapshot>(1, 1L << 20, GenerationChunkSnapshot::retainedBytes);
         raw.put(0L, original); raw.put(ChunkPos.toLong(1, 0), other);
         assertNull(raw.get(0L), "the ordinary raw cache has really evicted the center");
         var lookups = new AtomicInteger();
@@ -43,7 +43,7 @@ class GenerationRawSourceRetainedInputTest {
     }
 
     @Test void hotInputsSkipRecipeLookupAndMissingOrForeignCentersAreNeverInvented() {
-        var raw = new GenerationPayloadCache<GenerationChunkSnapshot>(1, 1L << 20, GenerationChunkSnapshot::retainedBytes);
+        var raw = new GenerationPayloadCache<Long, GenerationChunkSnapshot>(1, 1L << 20, GenerationChunkSnapshot::retainedBytes);
         var original = source(0); raw.put(0L, original);
         assertSame(original, GenerationRawSource.cachedInput(raw, 0L, key -> { throw new AssertionError("hot input queried recipe"); }));
         long absent = ChunkPos.toLong(3, 0);

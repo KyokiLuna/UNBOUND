@@ -22,8 +22,9 @@ final class GenerationSourceRepository {
     private final GenerationDemandPins demand = new GenerationDemandPins();
     private final FeatureIsolation.RecipeCache recipes = new FeatureIsolation.RecipeCache(CACHE_ENTRIES, CACHE_BYTES, stages);
     private volatile DerivedGenerationStore store;
-    private final FeatureIsolation.CompletedCache completed = new FeatureIsolation.CompletedCache(CACHE_ENTRIES, CACHE_BYTES, stages, () -> store);
     private volatile GenerationRawSource source;
+    private final FeatureIsolation.CompletedCache completed = new FeatureIsolation.CompletedCache(
+            CACHE_ENTRIES, CACHE_BYTES, stages, () -> store, this::provenDemand);
 
     GenerationSourceRepository(LogicalChunkGenerator generator, GenerationContext target) {
         this.generator = Objects.requireNonNull(generator);
@@ -47,6 +48,11 @@ final class GenerationSourceRepository {
     FeatureIsolation.RecipeCache recipes() { return recipes; }
     FeatureIsolation.CompletedCache completed() { return completed; }
 
+    private GenerationDemandPins provenDemand() {
+        var present = source;
+        return present == null ? null : present.provenDemand();
+    }
+
     GenerationRawSource source(ServerWorld world) {
         if (!generator.owns(Objects.requireNonNull(world)))
             throw new IllegalArgumentException("Source repository belongs to another live world");
@@ -65,8 +71,8 @@ final class GenerationSourceRepository {
                     store = created;
                     var band = generator.generationBand();
                     boolean rememberedNativeInputs = world.getBottomY() == band.getBottomY() && world.getHeight() == band.getHeight();
-                    // Native-height carve admission can remember unspilled inputs. Projected source snapshots
-                    // already own exact spills and must not promote feature recipes on CARVERS cache misses.
+                    // Native-height carve admission can remember unspilled inputs. Projected snapshots
+                    // have independent admission and must not promote feature recipes on CARVERS cache misses.
                     source = present = new GenerationRawSource(generator, world, context, stages,
                             rememberedNativeInputs ? recipes::center : ignored -> null, created, rememberedNativeInputs ? null : demand);
                 } catch (IOException failed) { throw new UncheckedIOException("Cannot create private generation stage store", failed); }

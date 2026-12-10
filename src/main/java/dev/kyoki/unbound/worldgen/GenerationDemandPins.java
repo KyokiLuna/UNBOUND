@@ -3,6 +3,7 @@ package dev.kyoki.unbound.worldgen;
 import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import java.util.function.Consumer;
+import java.util.function.ToLongFunction;
 import net.minecraft.util.math.ChunkPos;
 
 /** Active native generation attempts protect their reachable private source results. */
@@ -12,6 +13,7 @@ final class GenerationDemandPins {
     // owners, up to eight raw neighbors, then one actual carver BIOMES neighbor.
     static final int BIOME_REACH = 18;
     static final int CARVERS_REACH = 17;
+    static final int MERGED_REACH = 1;
     private final Long2ObjectOpenHashMap<Long2IntOpenHashMap> buckets = new Long2ObjectOpenHashMap<>();
 
     synchronized Pin open(long holderPosition) {
@@ -21,23 +23,34 @@ final class GenerationDemandPins {
     }
 
     /** Publish eagerly only when an active native attempt cannot retain the unbacked value. */
-    <T> void publish(GenerationPayloadCache<T> cache, long key, T payload, int reach, Consumer<T> spill) {
-        long bytes = cache.accountedBytes(payload);
-        if (admit(cache, key, payload, bytes, reach, false)) return;
-        spill.accept(payload);
-        admit(cache, key, payload, bytes, reach, true);
+    <T> void publish(GenerationPayloadCache<Long, T> cache, long key, T payload, int reach, Consumer<T> spill) {
+        publish(cache, key, payload, Long::longValue, reach, spill);
     }
 
-    <T> void retainBacked(GenerationPayloadCache<T> cache, long key, T payload, int reach) {
+    <K, T, V extends T> void publish(GenerationPayloadCache<K, T> cache, K key, V payload,
+                                     ToLongFunction<? super K> column, int reach, Consumer<V> spill) {
         long bytes = cache.accountedBytes(payload);
-        admit(cache, key, payload, bytes, reach, true);
+        if (admit(cache, key, payload, bytes, column, reach, false)) return;
+        spill.accept(payload);
+        admit(cache, key, payload, bytes, column, reach, true);
+    }
+
+    <T> void retainBacked(GenerationPayloadCache<Long, T> cache, long key, T payload, int reach) {
+        retainEvictable(cache, key, payload, Long::longValue, reach);
+    }
+
+    /** Backed values and disposable LIGHT may be evicted while a generation attempt is active. */
+    <K, T> void retainEvictable(GenerationPayloadCache<K, T> cache, K key, T payload,
+                                 ToLongFunction<? super K> column, int reach) {
+        long bytes = cache.accountedBytes(payload);
+        admit(cache, key, payload, bytes, column, reach, true);
     }
 
     /** Pin registration and resident admission share this monitor. The cache never acquires it itself. */
-    private synchronized <T> boolean admit(GenerationPayloadCache<T> cache, long key, T payload,
-                                           long bytes, int reach, boolean backed) {
-        if (!backed && !covers(key, reach)) return false;
-        return cache.tryAdmit(key, payload, bytes, candidate -> covers(candidate, reach), backed);
+    private synchronized <K, T> boolean admit(GenerationPayloadCache<K, T> cache, K key, T payload, long bytes,
+                                               ToLongFunction<? super K> column, int reach, boolean backed) {
+        if (!backed && !covers(column.applyAsLong(key), reach)) return false;
+        return cache.tryAdmit(key, payload, bytes, candidate -> covers(column.applyAsLong(candidate), reach), backed);
     }
 
     /** The caller holds this object's monitor. Only nearby active native holders are candidates. */

@@ -436,7 +436,6 @@ public final class FeatureIsolation {
      */
     static final class CompletedCache {
         private record Key(long chunk, GenerationStageWork.Stage stage) { }
-        private record Cached(Object value, long bytes) { }
         /** Entity NBT is mutable natively; only this private owned copy may be retained. */
         private static final class Population {
             private final List<NbtCompound> entities;
@@ -452,12 +451,10 @@ public final class FeatureIsolation {
 
             List<NbtCompound> independentCopies() { return entities.stream().map(NbtCompound::copy).toList(); }
         }
-        private final int maximumEntries;
-        private final long maximumBytes;
         private final GenerationStageWork stages;
         private final Supplier<DerivedGenerationStore> store;
-        private final Map<Key, Cached> values = new LinkedHashMap<>(64, .75f, true);
-        private long retained;
+        private final Supplier<GenerationDemandPins> demand;
+        private final GenerationPayloadCache<Key, Object> values;
 
         CompletedCache(int maximumEntries, long maximumBytes) {
             this(maximumEntries, maximumBytes, new GenerationStageWork());
@@ -469,38 +466,59 @@ public final class FeatureIsolation {
 
         CompletedCache(int maximumEntries, long maximumBytes, GenerationStageWork stages,
                        Supplier<DerivedGenerationStore> store) {
-            if (maximumEntries < 1 || maximumBytes < 0) throw new IllegalArgumentException("Invalid completed stage cache capacity");
-            this.maximumEntries = maximumEntries; this.maximumBytes = maximumBytes;
+            this(maximumEntries, maximumBytes, stages, store, () -> null);
+        }
+
+        CompletedCache(int maximumEntries, long maximumBytes, GenerationStageWork stages,
+                       Supplier<DerivedGenerationStore> store, Supplier<GenerationDemandPins> demand) {
             this.stages = stages;
             this.store = java.util.Objects.requireNonNull(store);
+            this.demand = java.util.Objects.requireNonNull(demand);
+            values = new GenerationPayloadCache<>(maximumEntries, maximumBytes, 128, CompletedCache::payloadBytes);
         }
 
         GenerationChunkSnapshot column(long key, Supplier<GenerationChunkSnapshot> build) {
             var stage = new Key(key, GenerationStageWork.Stage.MERGED);
-            var cached = get(stage);
-            if (cached != null) return (GenerationChunkSnapshot)cached.value();
+            var cached = values.get(stage);
+            if (cached != null) return (GenerationChunkSnapshot)cached;
             return stages.get(GenerationStageWork.Stage.MERGED, key, () -> {
-                var present = get(stage);
-                if (present != null) return (GenerationChunkSnapshot)present.value();
+                var present = values.get(stage);
+                if (present != null) return (GenerationChunkSnapshot)present;
                 var disk = store.get();
+                var pins = demand.get();
                 var pos = new ChunkPos(key);
-                var result = disk == null ? null : disk.read(ChunkStatus.FEATURES, pos.x, pos.z);
-                if (result == null) {
-                    result = build.get();
-                    if (disk != null) disk.write(ChunkStatus.FEATURES, result);
+                var saved = disk == null ? null : disk.read(ChunkStatus.FEATURES, pos.x, pos.z);
+                if (saved != null) {
+                    retainEvictable(stage, saved, pins);
+                    return saved;
                 }
-                put(stage, result, result.retainedBytes()); return result;
+                var result = build.get();
+                if (disk != null && pins != null) {
+                    if (result.status() != ChunkStatus.FEATURES || !result.pos().equals(pos))
+                        throw new IllegalArgumentException("Merged stage belongs to another column or status");
+                    // Use the same captured source fence even when no spill is needed.
+                    disk.requirePopulationOwner(result.sourceContext());
+                    pins.publish(values, stage, result, Key::chunk, GenerationDemandPins.MERGED_REACH,
+                            owner -> disk.write(ChunkStatus.FEATURES, owner));
+                } else {
+                    if (disk != null) disk.write(ChunkStatus.FEATURES, result);
+                    retainEvictable(stage, result, pins);
+                }
+                return result;
             });
         }
 
         CanonicalLighting.Completed light(long key, Supplier<CanonicalLighting.Completed> build) {
             var stage = new Key(key, GenerationStageWork.Stage.LIGHT);
-            var cached = get(stage);
-            if (cached != null) return (CanonicalLighting.Completed)cached.value();
+            var cached = values.get(stage);
+            if (cached != null) return (CanonicalLighting.Completed)cached;
             return stages.get(GenerationStageWork.Stage.LIGHT, key, () -> {
-                var present = get(stage);
-                if (present != null) return (CanonicalLighting.Completed)present.value();
-                var result = build.get(); put(stage, result, result.retainedBytes()); return result;
+                var present = values.get(stage);
+                if (present != null) return (CanonicalLighting.Completed)present;
+                var result = build.get();
+                // A caller can still consume the solved engine when protected terrain leaves no space.
+                retainEvictable(stage, result, demand.get());
+                return result;
             });
         }
 
@@ -522,42 +540,35 @@ public final class FeatureIsolation {
             var disk = store.get();
             if (disk != null) disk.requirePopulationOwner(owner);
             var stage = new Key(key, GenerationStageWork.Stage.POPULATION);
-            var cached = get(stage);
+            var cached = values.get(stage);
             Population result;
-            if (cached != null) result = (Population)cached.value();
+            if (cached != null) result = (Population)cached;
             else result = stages.get(GenerationStageWork.Stage.POPULATION, key, () -> {
-                var present = get(stage);
-                if (present != null) return (Population)present.value();
+                var present = values.get(stage);
+                if (present != null) return (Population)present;
                 var pos = new ChunkPos(key);
                 var stored = disk == null ? null : disk.readPopulation(owner, pos.x, pos.z);
                 var generated = new Population(stored == null ? build.get() : stored);
                 if (stored == null && disk != null) disk.writePopulation(owner, pos.x, pos.z, generated.entities);
-                put(stage, generated, generated.retainedBytes);
+                retainEvictable(stage, generated, demand.get());
                 return generated;
             });
             return result;
         }
 
-        private synchronized Cached get(Key key) { return values.get(key); }
-
-        private void put(Key key, Object value, long payloadBytes) {
-            long bytes = StructureMetadata.retainedSum(128, payloadBytes);
-            synchronized (this) { putWeighted(key, value, bytes); }
+        private void retainEvictable(Key key, Object value, GenerationDemandPins pins) {
+            if (pins == null) values.put(key, value);
+            else pins.retainEvictable(values, key, value, Key::chunk, GenerationDemandPins.MERGED_REACH);
         }
 
-        private void putWeighted(Key key, Object value, long bytes) {
-            var previous = values.remove(key);
-            if (previous != null) retained -= previous.bytes();
-            if (bytes > maximumBytes) return;
-            var eldest = values.entrySet().iterator();
-            while (!values.isEmpty() && (values.size() >= maximumEntries || retained > maximumBytes - bytes)) {
-                var removed = eldest.next(); retained -= removed.getValue().bytes(); eldest.remove();
-            }
-            values.put(key, new Cached(value, bytes)); retained += bytes;
+        private static long payloadBytes(Object value) {
+            if (value instanceof GenerationChunkSnapshot column) return column.retainedBytes();
+            if (value instanceof CanonicalLighting.Completed light) return light.retainedBytes();
+            return ((Population)value).retainedBytes;
         }
 
-        synchronized int size() { return values.size(); }
-        synchronized long retainedBytes() { return retained; }
+        int size() { return values.size(); }
+        long retainedBytes() { return values.retainedBytes(); }
     }
 
     record Change(BlockPos pos, BlockState state) { }

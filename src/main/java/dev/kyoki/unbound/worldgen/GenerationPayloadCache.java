@@ -4,26 +4,36 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
-import java.util.function.LongPredicate;
+import java.util.function.Predicate;
 import java.util.function.ToLongFunction;
 
 /** Byte- and entry-bounded immutable stage payloads; native work and weighing never hold its monitor. */
-final class GenerationPayloadCache<T> {
+final class GenerationPayloadCache<K, T> {
     private record Cached<T>(T payload, long bytes, boolean unbacked) { }
     private final int maximumEntries;
     private final long maximumBytes;
+    private final long entryOverhead;
     private final ToLongFunction<? super T> weigh;
-    private final Map<Long, Cached<T>> values = new LinkedHashMap<>(16, .75f, true);
+    private final Map<K, Cached<T>> values = new LinkedHashMap<>(16, .75f, true);
     private long retained;
 
     GenerationPayloadCache(int maximumEntries, long maximumBytes, ToLongFunction<? super T> weigh) {
-        if (maximumEntries < 1 || maximumBytes < 0) throw new IllegalArgumentException("Invalid stage payload cache capacity");
-        this.maximumEntries = maximumEntries; this.maximumBytes = maximumBytes; this.weigh = Objects.requireNonNull(weigh);
+        this(maximumEntries, maximumBytes, entryBytes(0), weigh);
     }
 
-    synchronized T get(long key) { var value = values.get(key); return value == null ? null : value.payload(); }
+    GenerationPayloadCache(int maximumEntries, long maximumBytes, long entryOverhead, ToLongFunction<? super T> weigh) {
+        if (maximumEntries < 1 || maximumBytes < 0 || entryOverhead < 0)
+            throw new IllegalArgumentException("Invalid stage payload cache capacity");
+        this.maximumEntries = maximumEntries;
+        this.maximumBytes = maximumBytes;
+        this.entryOverhead = entryOverhead;
+        this.weigh = Objects.requireNonNull(weigh);
+    }
 
-    void put(long key, T payload) {
+    synchronized T get(K key) { var value = values.get(key); return value == null ? null : value.payload(); }
+
+    void put(K key, T payload) {
+        Objects.requireNonNull(key);
         long bytes = accountedBytes(payload);
         synchronized (this) { publish(key, payload, bytes); }
     }
@@ -42,26 +52,27 @@ final class GenerationPayloadCache<T> {
      * <p>All publications to a lease-managed cache use this operation. The ordinary
      * put policy is for caches whose values are always eligible for eviction.
      */
-    boolean tryAdmit(long key, T payload, long bytes, LongPredicate retainUnbacked, boolean backed) {
+    boolean tryAdmit(K key, T payload, long bytes, Predicate<? super K> retainUnbacked, boolean backed) {
+        Objects.requireNonNull(key);
         Objects.requireNonNull(payload);
         Objects.requireNonNull(retainUnbacked);
-        if (bytes < entryBytes(0)) throw new IllegalArgumentException("Missing accounted stage entry weight");
+        if (bytes < entryOverhead) throw new IllegalArgumentException("Missing accounted stage entry weight");
         if (bytes > maximumBytes) return false;
         synchronized (this) {
             Cached<T> previous = null;
             if (values.containsKey(key)) {
                 // LinkedHashMap.get would change the LRU order on a rejected admission.
                 for (var entry : values.entrySet()) {
-                    if (entry.getKey() == key) { previous = entry.getValue(); break; }
+                    if (entry.getKey().equals(key)) { previous = entry.getValue(); break; }
                 }
             }
             int remainingEntries = values.size() - (previous == null ? 0 : 1);
             long remainingBytes = retained - (previous == null ? 0 : previous.bytes());
             if (remainingEntries >= maximumEntries || remainingBytes > maximumBytes - bytes) {
-                var victims = new ArrayList<Long>();
+                var victims = new ArrayList<K>();
                 for (var entry : values.entrySet()) {
-                    long victimKey = entry.getKey();
-                    if (victimKey == key) continue;
+                    K victimKey = entry.getKey();
+                    if (victimKey.equals(key)) continue;
                     var victim = entry.getValue();
                     if (victim.unbacked() && retainUnbacked.test(victimKey)) continue;
                     victims.add(victimKey);
@@ -70,7 +81,7 @@ final class GenerationPayloadCache<T> {
                     if (remainingEntries < maximumEntries && remainingBytes <= maximumBytes - bytes) break;
                 }
                 if (remainingEntries >= maximumEntries || remainingBytes > maximumBytes - bytes) return false;
-                for (long victim : victims) values.remove(victim);
+                for (K victim : victims) values.remove(victim);
             }
             if (previous != null) values.remove(key);
             values.put(key, new Cached<>(payload, bytes, !backed));
@@ -83,10 +94,10 @@ final class GenerationPayloadCache<T> {
         Objects.requireNonNull(payload);
         long payloadBytes = weigh.applyAsLong(payload);
         if (payloadBytes < 0) throw new IllegalArgumentException("Negative stage payload weight");
-        return entryBytes(payloadBytes);
+        return StructureMetadata.retainedSum(entryOverhead, payloadBytes);
     }
 
-    private void publish(long key, T payload, long bytes) {
+    private void publish(K key, T payload, long bytes) {
         var previous = values.remove(key);
         if (previous != null) retained -= previous.bytes();
         if (bytes > maximumBytes) return; // Oversized results still belong to their active caller.

@@ -39,28 +39,28 @@ class GenerationPayloadCacheTest {
 
     @Test void byteAndEntryEvictionReplacementAndOversizeBypassKeepExactAccounting() {
         long budget = 2 * GenerationPayloadCache.entryBytes(10);
-        var cache = new GenerationPayloadCache<Payload>(64, budget, Payload::bytes);
+        var cache = new GenerationPayloadCache<Long, Payload>(64, budget, Payload::bytes);
         var first = new Payload("first", 10); var second = new Payload("second", 10); var third = new Payload("third", 10);
-        cache.put(1, first); cache.put(2, second); assertSame(first, cache.get(1)); cache.put(3, third);
-        assertNull(cache.get(2)); assertSame(first, cache.get(1)); assertSame(third, cache.get(3));
+        cache.put(1L, first); cache.put(2L, second); assertSame(first, cache.get(1L)); cache.put(3L, third);
+        assertNull(cache.get(2L)); assertSame(first, cache.get(1L)); assertSame(third, cache.get(3L));
         assertEquals(budget, cache.retainedBytes()); assertEquals(2, cache.size());
-        var replacement = new Payload("replacement", 6); cache.put(1, replacement);
-        assertSame(replacement, cache.get(1));
+        var replacement = new Payload("replacement", 6); cache.put(1L, replacement);
+        assertSame(replacement, cache.get(1L));
         assertEquals(GenerationPayloadCache.entryBytes(6) + GenerationPayloadCache.entryBytes(10), cache.retainedBytes());
-        cache.put(4, new Payload("oversize", budget));
-        assertNull(cache.get(4)); assertSame(replacement, cache.get(1)); assertSame(third, cache.get(3));
-        cache.put(1, new Payload("oversize replacement", Long.MAX_VALUE));
-        assertNull(cache.get(1)); assertEquals(1, cache.size()); assertEquals(GenerationPayloadCache.entryBytes(10), cache.retainedBytes());
-        var countBound = new GenerationPayloadCache<Payload>(2, Long.MAX_VALUE, Payload::bytes);
-        countBound.put(1, first); countBound.put(2, second); countBound.get(1); countBound.put(3, third);
-        assertNull(countBound.get(2)); assertEquals(2, countBound.size());
-        var disabled = new GenerationPayloadCache<Payload>(64, 0, Payload::bytes);
-        disabled.put(1, first); assertNull(disabled.get(1)); assertEquals(0, disabled.retainedBytes());
+        cache.put(4L, new Payload("oversize", budget));
+        assertNull(cache.get(4L)); assertSame(replacement, cache.get(1L)); assertSame(third, cache.get(3L));
+        cache.put(1L, new Payload("oversize replacement", Long.MAX_VALUE));
+        assertNull(cache.get(1L)); assertEquals(1, cache.size()); assertEquals(GenerationPayloadCache.entryBytes(10), cache.retainedBytes());
+        var countBound = new GenerationPayloadCache<Long, Payload>(2, Long.MAX_VALUE, Payload::bytes);
+        countBound.put(1L, first); countBound.put(2L, second); countBound.get(1L); countBound.put(3L, third);
+        assertNull(countBound.get(2L)); assertEquals(2, countBound.size());
+        var disabled = new GenerationPayloadCache<Long, Payload>(64, 0, Payload::bytes);
+        disabled.put(1L, first); assertNull(disabled.get(1L)); assertEquals(0, disabled.retainedBytes());
     }
 
     @Test void protectedAdmissionKeepsSixtyFourActiveUnbackedResultsAtTheEntryLimit() {
         Object pins = new Object();
-        var cache = new GenerationPayloadCache<Payload>(64, Long.MAX_VALUE, payload -> {
+        var cache = new GenerationPayloadCache<Long, Payload>(64, Long.MAX_VALUE, payload -> {
             assertFalse(Thread.holdsLock(pins), "payload weighing runs before acquiring demand pins");
             return payload.bytes();
         });
@@ -70,20 +70,20 @@ class GenerationPayloadCacheTest {
         long incomingBytes = cache.accountedBytes(incoming);
 
         synchronized (pins) {
-            java.util.function.LongPredicate allActive = key -> {
+            java.util.function.Predicate<Long> allActive = key -> {
                 assertTrue(Thread.holdsLock(pins));
                 return true;
             };
             for (long key = 0; key < 64; key++) assertTrue(cache.tryAdmit(key, first, firstBytes, allActive, false));
-            assertFalse(cache.tryAdmit(64, incoming, incomingBytes, allActive, false));
+            assertFalse(cache.tryAdmit(64L, incoming, incomingBytes, allActive, false));
             assertEquals(64, cache.size());
             assertEquals(64 * firstBytes, cache.retainedBytes());
-            assertNull(cache.get(64));
+            assertNull(cache.get(64L));
 
             // One retired root no longer protects key 0. All other entries remain needed.
-            assertTrue(cache.tryAdmit(64, incoming, incomingBytes, key -> key != 0, false));
-            assertNull(cache.get(0));
-            assertSame(incoming, cache.get(64));
+            assertTrue(cache.tryAdmit(64L, incoming, incomingBytes, key -> key != 0, false));
+            assertNull(cache.get(0L));
+            assertSame(incoming, cache.get(64L));
             for (long key = 1; key < 64; key++) assertSame(first, cache.get(key));
             assertEquals(64 * firstBytes, cache.retainedBytes());
         }
@@ -97,7 +97,7 @@ class GenerationPayloadCacheTest {
         var small = new Payload("small", 10);
         long budget = GenerationPayloadCache.entryBytes(20) + GenerationPayloadCache.entryBytes(80)
                 + GenerationPayloadCache.entryBytes(10);
-        var cache = new GenerationPayloadCache<Payload>(3, budget, Payload::bytes);
+        var cache = new GenerationPayloadCache<Long, Payload>(3, budget, Payload::bytes);
         Object pins = new Object();
         long firstBytes = cache.accountedBytes(first);
         long pinnedBytes = cache.accountedBytes(pinned);
@@ -106,22 +106,22 @@ class GenerationPayloadCacheTest {
         long smallBytes = cache.accountedBytes(small);
 
         synchronized (pins) {
-            assertTrue(cache.tryAdmit(1, first, firstBytes, key -> true, true));
-            assertTrue(cache.tryAdmit(2, pinned, pinnedBytes, key -> true, false));
-            assertTrue(cache.tryAdmit(3, third, thirdBytes, key -> true, false));
+            assertTrue(cache.tryAdmit(1L, first, firstBytes, key -> true, true));
+            assertTrue(cache.tryAdmit(2L, pinned, pinnedBytes, key -> true, false));
+            assertTrue(cache.tryAdmit(3L, third, thirdBytes, key -> true, false));
             // Even evicting the backed value cannot make enough room.
-            assertFalse(cache.tryAdmit(4, large, largeBytes, key -> true, false));
+            assertFalse(cache.tryAdmit(4L, large, largeBytes, key -> true, false));
             assertEquals(3, cache.size());
             assertEquals(budget, cache.retainedBytes());
-            assertNull(cache.get(4));
+            assertNull(cache.get(4L));
 
             // Both now qualify. Removing the oldest proves the failed plan did not
             // move or remove its backed victim, or displace any protected value.
-            assertTrue(cache.tryAdmit(5, small, smallBytes, key -> key == 2, false));
-            assertNull(cache.get(1));
-            assertSame(pinned, cache.get(2));
-            assertSame(third, cache.get(3));
-            assertSame(small, cache.get(5));
+            assertTrue(cache.tryAdmit(5L, small, smallBytes, key -> key == 2, false));
+            assertNull(cache.get(1L));
+            assertSame(pinned, cache.get(2L));
+            assertSame(third, cache.get(3L));
+            assertSame(small, cache.get(5L));
             assertEquals(budget - 10, cache.retainedBytes());
         }
     }
@@ -130,7 +130,7 @@ class GenerationPayloadCacheTest {
         var resident = new Payload("resident", 20);
         var backed = new Payload("backed", 20);
         long budget = GenerationPayloadCache.entryBytes(20);
-        var cache = new GenerationPayloadCache<Payload>(1, budget, Payload::bytes);
+        var cache = new GenerationPayloadCache<Long, Payload>(1, budget, Payload::bytes);
         Object pins = new Object();
         var oversized = new Payload("oversized", Long.MAX_VALUE);
         long residentBytes = cache.accountedBytes(resident);
@@ -138,14 +138,14 @@ class GenerationPayloadCacheTest {
         long oversizedBytes = cache.accountedBytes(oversized);
 
         synchronized (pins) {
-            assertTrue(cache.tryAdmit(-1, resident, residentBytes, key -> true, false));
-            assertFalse(cache.tryAdmit(2, backed, backedBytes, key -> true, true));
-            assertFalse(cache.tryAdmit(-1, oversized, oversizedBytes, key -> false, true));
-            assertSame(resident, cache.get(-1));
+            assertTrue(cache.tryAdmit(-1L, resident, residentBytes, key -> true, false));
+            assertFalse(cache.tryAdmit(2L, backed, backedBytes, key -> true, true));
+            assertFalse(cache.tryAdmit(-1L, oversized, oversizedBytes, key -> false, true));
+            assertSame(resident, cache.get(-1L));
             assertEquals(budget, cache.retainedBytes());
 
-            assertTrue(cache.tryAdmit(2, backed, backedBytes, key -> false, true));
-            assertNull(cache.get(-1));
+            assertTrue(cache.tryAdmit(2L, backed, backedBytes, key -> false, true));
+            assertNull(cache.get(-1L));
             assertEquals(budget, cache.retainedBytes());
         }
     }
@@ -153,7 +153,7 @@ class GenerationPayloadCacheTest {
     @Test void concurrentStageMissesCoalesceWhileWeighingLeavesUnrelatedCacheWorkAvailable() throws Exception {
         var weighing = new CountDownLatch(1); var release = new CountDownLatch(1); var builds = new AtomicInteger();
         var first = new Payload("first", 16); long budget = 2 * GenerationPayloadCache.entryBytes(16);
-        var cache = new GenerationPayloadCache<Payload>(64, budget, payload -> {
+        var cache = new GenerationPayloadCache<Long, Payload>(64, budget, payload -> {
             if (payload == first) { weighing.countDown(); await(release); }
             return payload.bytes();
         });
@@ -164,7 +164,7 @@ class GenerationPayloadCacheTest {
             assertTrue(weighing.await(5, TimeUnit.SECONDS));
             var b = CompletableFuture.supplyAsync(() -> cached(cache, work, 1, build), workers);
             var independent = new Payload("independent", 16);
-            cache.put(2, independent); assertSame(independent, cache.get(2));
+            cache.put(2L, independent); assertSame(independent, cache.get(2L));
             assertTrue(cache.retainedBytes() <= budget, "even during a blocked weighing operation, unrelated publication stays within budget");
             release.countDown();
             assertSame(first, a.get(5, TimeUnit.SECONDS)); assertSame(first, b.get(5, TimeUnit.SECONDS));
@@ -188,10 +188,10 @@ class GenerationPayloadCacheTest {
         long captured = populated.retainedBytes(); piece.translate(1000, 0, 0);
         assertEquals(captured, populated.retainedBytes());
         assertNotEquals(piece.getBoundingBox().getMinX(), populated.instantiate().getStructureStart(structure).getChildren().get(0).getBoundingBox().getMinX());
-        var cache = new GenerationPayloadCache<GenerationRawSource.Starts>(4096,
+        var cache = new GenerationPayloadCache<Long, GenerationRawSource.Starts>(4096,
                 GenerationPayloadCache.entryBytes(empty.retainedBytes()), GenerationRawSource.Starts::retainedBytes);
-        cache.put(1, empty); cache.put(2, populated);
-        assertSame(empty, cache.get(1)); assertNull(cache.get(2));
+        cache.put(1L, empty); cache.put(2L, populated);
+        assertSame(empty, cache.get(1L)); assertNull(cache.get(2L));
     }
 
     @Test void biomeWeightUsesPackedMetadataWithoutAnyAdditionalBiomeVoxelReads() {
@@ -203,15 +203,15 @@ class GenerationPayloadCacheTest {
         assertEquals(64, uniform.reads); assertEquals(64, varied.reads);
         assertTrue(second.retainedBytes() > first.retainedBytes(), "the actual packed biome field contributes to retained bytes");
         long budget = GenerationPayloadCache.entryBytes(second.retainedBytes());
-        var cache = new GenerationPayloadCache<GenerationRawSource.BiomeSnapshot>(64, budget, GenerationRawSource.BiomeSnapshot::retainedBytes);
+        var cache = new GenerationPayloadCache<Long, GenerationRawSource.BiomeSnapshot>(64, budget, GenerationRawSource.BiomeSnapshot::retainedBytes);
         for (int i = 0; i < 128; i++) {
-            cache.put(i, (i & 1) == 0 ? first : second);
+            cache.put((long)i, (i & 1) == 0 ? first : second);
             assertTrue(cache.retainedBytes() <= budget);
         }
         assertEquals(1, cache.size()); assertEquals(64, uniform.reads); assertEquals(64, varied.reads);
     }
 
-    private static Payload cached(GenerationPayloadCache<Payload> cache, GenerationStageWork work, long key, Supplier<Payload> build) {
+    private static Payload cached(GenerationPayloadCache<Long, Payload> cache, GenerationStageWork work, long key, Supplier<Payload> build) {
         var value = cache.get(key);
         if (value != null) return value;
         return work.get(GenerationStageWork.Stage.CARVERS, key, () -> {

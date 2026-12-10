@@ -81,9 +81,9 @@ public final class GenerationRawSource {
     private final GenerationDemandPins demand;
     private static final long STAGE_CACHE_BYTES = 32L << 20;
     // Keep the existing entry ceilings; bytes add a second bound, never generation input or native admission.
-    private final GenerationPayloadCache<Starts> starts = new GenerationPayloadCache<>(4096, STAGE_CACHE_BYTES, Starts::retainedBytes);
-    private final GenerationPayloadCache<Biomes> biomeData = new GenerationPayloadCache<>(64, STAGE_CACHE_BYTES, Biomes::retainedBytes);
-    private final GenerationPayloadCache<GenerationChunkSnapshot> raw = new GenerationPayloadCache<>(64, STAGE_CACHE_BYTES, GenerationChunkSnapshot::retainedBytes);
+    private final GenerationPayloadCache<Long, Starts> starts = new GenerationPayloadCache<>(4096, STAGE_CACHE_BYTES, Starts::retainedBytes);
+    private final GenerationPayloadCache<Long, Biomes> biomeData = new GenerationPayloadCache<>(64, STAGE_CACHE_BYTES, Biomes::retainedBytes);
+    private final GenerationPayloadCache<Long, GenerationChunkSnapshot> raw = new GenerationPayloadCache<>(64, STAGE_CACHE_BYTES, GenerationChunkSnapshot::retainedBytes);
 
     public GenerationRawSource(LogicalChunkGenerator generator, ServerWorld world, GenerationContext context) {
         this(generator, world, context, new GenerationStageWork());
@@ -229,7 +229,7 @@ public final class GenerationRawSource {
     }
 
     /** Reuse an already completed owner's pristine center; this reader must never start or await FEATURES. */
-    static GenerationChunkSnapshot cachedInput(GenerationPayloadCache<GenerationChunkSnapshot> raw, long key,
+    static GenerationChunkSnapshot cachedInput(GenerationPayloadCache<Long, GenerationChunkSnapshot> raw, long key,
                                                 LongFunction<GenerationChunkSnapshot> retainedCenters) {
         // get() releases the raw-cache monitor before the independently bounded recipe cache is queried.
         var present = raw.get(key);
@@ -276,12 +276,12 @@ public final class GenerationRawSource {
     }
 
     /** No mutable recipient is an input to the completed BIOMES cache. */
-    static Biomes completedBiomes(GenerationPayloadCache<Biomes> cache, GenerationStageWork stages,
+    static Biomes completedBiomes(GenerationPayloadCache<Long, Biomes> cache, GenerationStageWork stages,
                                  DerivedGenerationStore store, long key, Supplier<Biomes> build) {
         return completedBiomes(cache, stages, store, null, key, build);
     }
 
-    private static Biomes completedBiomes(GenerationPayloadCache<Biomes> cache, GenerationStageWork stages,
+    private static Biomes completedBiomes(GenerationPayloadCache<Long, Biomes> cache, GenerationStageWork stages,
                                  DerivedGenerationStore store, GenerationDemandPins demand, long key, Supplier<Biomes> build) {
         Biomes cached = cache.get(key);
         if (cached != null) return cached;
@@ -345,6 +345,7 @@ public final class GenerationRawSource {
 
     boolean supportsRawBiomePalettes() { return nativeRawBiomePalettes; }
     boolean supportsNativeFeatures() { return nativeFeatures; }
+    GenerationDemandPins provenDemand() { return demand; }
 
     private final class RawColumns extends AbstractList<Chunk> {
         private static final int RADIUS = 8, WIDTH = 2 * RADIUS + 1;

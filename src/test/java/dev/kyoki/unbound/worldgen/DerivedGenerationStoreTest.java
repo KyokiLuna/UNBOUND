@@ -120,6 +120,68 @@ class DerivedGenerationStoreTest {
         }
     }
 
+    @Test void activeMergedTerrainSurvivesSharedCachePressureAndAFailedOverflowSpill() throws Exception {
+        var fixture = fixture();
+        var center = new ChunkPos(0, 0);
+        var inside = new ChunkPos(-1, 0);
+        var overflow = new ChunkPos(1, 0);
+        var terrain = new LinkedHashMap<Long, GenerationChunkSnapshot>();
+        for (int z = -1; z <= 1; z++) for (int x = -1; x <= 1; x++) {
+            var pos = new ChunkPos(x, z);
+            terrain.put(pos.toLong(), fixture.snapshot(pos, ChunkStatus.FEATURES, Blocks.STONE));
+        }
+        var light = CanonicalLighting.complete(center, terrain, true);
+        var kept = terrain.get(inside.toLong());
+        var incoming = fixture.snapshot(overflow, ChunkStatus.FEATURES, Blocks.DIAMOND_BLOCK);
+        var builds = new AtomicInteger();
+        var stages = new GenerationStageWork();
+        var pins = new GenerationDemandPins();
+        var backing = new FailingBacking();
+        var config = new PagerConfig(0, PagerConfig.defaults(LogicalChunkGenerator.WORLDGEN_VERSION).openRegionLimit(),
+                PagerConfig.Durability.BATCH, LogicalChunkGenerator.WORLDGEN_VERSION);
+        long budget = 128L + Math.max(light.retainedBytes(), Math.max(kept.retainedBytes(), incoming.retainedBytes()));
+        try (var store = new DerivedGenerationStore(fixture.context(), fixture.biomes(), fixture.structures(),
+                     UUID.randomUUID(), new Pager(backing, config), null);
+             var pin = pins.open(center.toLong())) {
+            var cache = new FeatureIsolation.CompletedCache(1, budget, stages, () -> store, () -> pins);
+            assertSame(kept, cache.column(inside.toLong(), () -> kept));
+            assertTrue(backing.values.isEmpty(), "active MERGED admits without serializing");
+            assertEquals(128L + kept.retainedBytes(), cache.retainedBytes());
+
+            assertSame(light, cache.light(center.toLong(), () -> light));
+            cache.preparePopulation(center.toLong(), fixture.context(), light, ready -> {
+                assertSame(light, ready);
+                return List.of(populationEntity("first LIGHT"));
+            });
+            assertEquals(1, cache.size());
+            assertEquals(List.of(populationEntity("first LIGHT")), store.readPopulation(fixture.context(), center.x, center.z));
+            assertSame(kept, cache.column(inside.toLong(), () -> { throw new AssertionError("LIGHT or POPULATION displaced MERGED"); }));
+
+            backing.failWrite = true;
+            assertThrows(UncheckedIOException.class, () -> cache.column(overflow.toLong(), () -> {
+                builds.incrementAndGet();
+                return incoming;
+            }));
+            assertEquals(0, stages.inFlightCount());
+            assertNull(store.read(ChunkStatus.FEATURES, overflow.x, overflow.z));
+            assertSame(kept, cache.column(inside.toLong(), () -> { throw new AssertionError("Failed spill displaced MERGED"); }));
+
+            backing.failWrite = false;
+            assertSame(incoming, cache.column(overflow.toLong(), () -> {
+                builds.incrementAndGet();
+                return incoming;
+            }));
+            var restored = cache.column(overflow.toLong(), () -> { throw new AssertionError("Overflow repeated MERGED"); });
+            assertNotSame(incoming, restored, "overflow is read from committed backing");
+            assertTrue(restored.instantiate().getBlockState(overflow.getBlockPos(2, 4, 3)).isOf(Blocks.DIAMOND_BLOCK));
+            assertEquals(2, builds.get());
+            assertEquals(1, cache.size());
+            assertEquals(128L + kept.retainedBytes(), cache.retainedBytes());
+            assertTrue(cache.retainedBytes() <= budget);
+            assertNull(store.read(ChunkStatus.FEATURES, inside.x, inside.z));
+        }
+    }
+
     @Test void populationPayloadsKeepEmptyResultsExactOwnersAndIndependentEntityNbt() throws Exception {
         var fixture = fixture();
         var backing = new FailingBacking();
@@ -193,7 +255,7 @@ class DerivedGenerationStoreTest {
                 new StructurePiecesList(List.of(GenerationMonumentCloneTest.nativeBase(context, source.getPos())))));
         source.addStructureReference(temple, new ChunkPos(-5, 8).toLong()); source.addStructureReference(monument, source.getPos().toLong());
         var handoff = new GenerationRawSource.BiomeHandoff();
-        var cache = new GenerationPayloadCache<GenerationRawSource.Biomes>(1, 32L << 20, GenerationRawSource.Biomes::retainedBytes);
+        var cache = new GenerationPayloadCache<Long, GenerationRawSource.Biomes>(1, 32L << 20, GenerationRawSource.Biomes::retainedBytes);
         var stages = new GenerationStageWork();
         try (var store = new DerivedGenerationStore(context, biomes, structures, directory)) {
             var first = context.call(() -> GenerationRawSource.completedBiomes(cache, stages, store, key, () -> {
@@ -271,7 +333,7 @@ class DerivedGenerationStoreTest {
         palette.swapUnsafe(0, 0, 0, fixture.biomes().entryOf(BiomeKeys.DESERT));
         palette.swapUnsafe(1, 0, 0, fixture.biomes().entryOf(BiomeKeys.FOREST));
         var captured = fixture.context().call(() -> new GenerationRawSource.Biomes(source, fixture.biomes(), fixture.structures()));
-        var cache = new GenerationPayloadCache<GenerationRawSource.Biomes>(1, 32L << 20, GenerationRawSource.Biomes::retainedBytes);
+        var cache = new GenerationPayloadCache<Long, GenerationRawSource.Biomes>(1, 32L << 20, GenerationRawSource.Biomes::retainedBytes);
         var stages = new GenerationStageWork(); var factories = new AtomicInteger();
         try (var store = new DerivedGenerationStore(fixture.context(), fixture.biomes(), fixture.structures(), UUID.randomUUID(), new Pager(backing, config), null)) {
             backing.failWrite = true;
@@ -301,7 +363,7 @@ class DerivedGenerationStoreTest {
                 try (var bytes = new ByteArrayOutputStream(); var output = new DataOutputStream(bytes)) {
                     NbtIo.write(malformed, output); output.flush(); backing.values.put(key, new StoredChunk(bytes.toByteArray(), original.worldgenVersion()));
                 }
-                var failedCache = new GenerationPayloadCache<GenerationRawSource.Biomes>(1, 32L << 20, GenerationRawSource.Biomes::retainedBytes);
+                var failedCache = new GenerationPayloadCache<Long, GenerationRawSource.Biomes>(1, 32L << 20, GenerationRawSource.Biomes::retainedBytes);
                 assertThrows(RuntimeException.class, () -> GenerationRawSource.completedBiomes(failedCache, stages, store, 0L,
                         () -> { throw new AssertionError("Corrupt BIOMES is never a successful miss"); }), mutation);
                 assertNull(failedCache.get(0L)); assertEquals(0, stages.inFlightCount());
@@ -339,7 +401,7 @@ class DerivedGenerationStoreTest {
     @Test void bothStagesSurviveRealCacheEvictionWithoutRetainingWarmBytes() throws Exception {
         var fixture = fixture();
         var generator = fixture.context().generator();
-        var raw = new GenerationPayloadCache<GenerationChunkSnapshot>(1, 1L << 20, GenerationChunkSnapshot::retainedBytes);
+        var raw = new GenerationPayloadCache<Long, GenerationChunkSnapshot>(1, 1L << 20, GenerationChunkSnapshot::retainedBytes);
         var merged = new FeatureIsolation.CompletedCache(1, 1L << 20);
         Path owned;
         try (var store = new DerivedGenerationStore(fixture.context(), fixture.biomes(), fixture.structures(), directory)) {

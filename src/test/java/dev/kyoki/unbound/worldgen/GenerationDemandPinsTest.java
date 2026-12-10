@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Test;
 class GenerationDemandPinsTest {
     @Test void activeNativeAttemptsRetainBothSidesOfASignedBucketEdge() {
         var pins = new GenerationDemandPins();
-        var cache = new GenerationPayloadCache<String>(1, 1024, String::length);
+        var cache = new GenerationPayloadCache<Long, String>(1, 1024, String::length);
         var writes = new AtomicInteger();
         long first = ChunkPos.toLong(-49, -32);
         long adjacent = ChunkPos.toLong(-15, -32);
@@ -35,7 +35,7 @@ class GenerationDemandPinsTest {
 
     @Test void failedIncomingWritePreservesProtectedInputAndCanBeRetried() {
         var pins = new GenerationDemandPins();
-        var cache = new GenerationPayloadCache<String>(1, 1024, String::length);
+        var cache = new GenerationPayloadCache<Long, String>(1, 1024, String::length);
         long first = ChunkPos.toLong(7, 7), incoming = ChunkPos.toLong(8, 7);
         try (var attempt = pins.open(first)) {
             pins.publish(cache, first, "active", GenerationDemandPins.BIOME_REACH,
@@ -55,7 +55,7 @@ class GenerationDemandPinsTest {
 
     @Test void anActiveRootOnlyLendsUnbackedSpaceToItsActualStageClosure() {
         var pins = new GenerationDemandPins();
-        var cache = new GenerationPayloadCache<String>(4, 2048, String::length);
+        var cache = new GenerationPayloadCache<Long, String>(4, 2048, String::length);
         long owner = ChunkPos.toLong(31, -33);
         long atBiomeEdge = ChunkPos.toLong(49, -51);
         var writes = new AtomicInteger();

@@ -46,19 +46,19 @@ class GpuNativeBaseNoiseTest {
 
         var tables = NativeBaseNoiseHost.capture(interior);
         assertNotNull(tables, "the actual stock Normal sampler must supply its own tables");
-        var first = NativeBaseNoiseHost.prepare(tables, interior, interiorColumn, 1L << 20, 64, 64);
-        var second = NativeBaseNoiseHost.prepare(tables, seam, seamColumn, 1L << 20, 64, 64);
-        var third = NativeBaseNoiseHost.prepare(tables, translated, translatedColumn, 1L << 20, 64, 64);
-        assertNotNull(first);
-        assertNotNull(second);
-        assertNotNull(third);
-        assertTrue(second.bytes() > first.bytes(), "the seam must dispatch multiple chart contributors");
-        assertEquals(third.bytes(), second.bytes());
-        assertNull(NativeBaseNoiseHost.prepare(tables, seam, seamColumn, second.bytes() - 1, 64, 64),
-                "oversize requests remain scalar");
 
         try (var gpu = GpuTerrainDevice.open()) {
             assertTrue(gpu.supportsNativeBaseNoise(), () -> gpu.name() + " must expose the exact native compute pipeline");
+            var first = gpu.prepareNative(tables, interior, interiorColumn);
+            var second = gpu.prepareNative(tables, seam, seamColumn);
+            var third = gpu.prepareNative(tables, translated, translatedColumn);
+            assertNotNull(first, "the device-reported dispatch limits must admit the native interior grid");
+            assertNotNull(second);
+            assertNotNull(third);
+            assertTrue(second.bytes() > first.bytes(), "the seam must dispatch multiple chart contributors");
+            assertEquals(third.bytes(), second.bytes());
+            assertNull(NativeBaseNoiseHost.prepare(tables, seam, seamColumn, second.bytes() - 1, 64, 64),
+                    "oversize requests remain scalar");
             var one = gpu.submitNative(first);
             var two = gpu.submitNative(second);
             // Collect the more expensive seam first, then reuse that slot while the first result is still owned.

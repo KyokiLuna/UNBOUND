@@ -26,8 +26,7 @@ final class GpuTerrainDevice implements AutoCloseable {
     private VkDevice device;
     private VkQueue queue;
     private long layout, pipelineLayout, pipeline, nativePipeline, descriptors, pool;
-    private long maxStorageBytes;
-    private int maxGroupsX, maxGroupsY;
+    private long maxStorageBytes, maxGroupsX, maxGroupsY;
     private boolean nativePrecision, nativePipelineRejected;
     private final Slot[] slots = {new Slot(), new Slot()};
 
@@ -147,8 +146,8 @@ final class GpuTerrainDevice implements AutoCloseable {
                     physical = candidate;
                     name = details.deviceNameString();
                     maxStorageBytes = Integer.toUnsignedLong(details.limits().maxStorageBufferRange());
-                    maxGroupsX = details.limits().maxComputeWorkGroupCount(0);
-                    maxGroupsY = details.limits().maxComputeWorkGroupCount(1);
+                    maxGroupsX = Integer.toUnsignedLong(details.limits().maxComputeWorkGroupCount(0));
+                    maxGroupsY = Integer.toUnsignedLong(details.limits().maxComputeWorkGroupCount(1));
                     nativePrecision = precision.shaderDenormPreserveFloat64();
                     return family;
                 }

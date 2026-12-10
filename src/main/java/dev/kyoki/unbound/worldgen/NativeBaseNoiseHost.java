@@ -151,7 +151,8 @@ public final class NativeBaseNoiseHost {
     }
 
     /** Build one single-sampler request in the existing bounded worker, before acquiring a Vulkan slot. */
-    static Job prepare(Tables tables, GenerationContext context, ChunkPos pos, long byteLimit, int maxGroupsX, int maxGroupsY) {
+    static Job prepare(Tables tables, GenerationContext context, ChunkPos pos,
+                       long byteLimit, long maxGroupsX, long maxGroupsY) {
         if (tables == null || tables.generator != context.generator() || tables.samplingIdentity != context.samplingIdentity()
                 || !nativeContext(context)) return null;
         int startX = pos.getStartX(), startZ = pos.getStartZ();

@@ -83,7 +83,10 @@
     "NativeInterpolationMixin",
     "NativeSolidCellFillMixin",
     "NativeSolidCellInputMixin",
-    "NativeDensityInterpolatorAccess"
+    "NativeDensityInterpolatorAccess",
+    "NativeBaseNoiseInterpolatedAccess",
+    "NativeBaseNoiseOctaveAccess",
+    "NativeBaseNoisePerlinAccess"
   ],
   "client": [
     "FluidInteriorColorMixin"

@@ -4,11 +4,13 @@ import static org.lwjgl.vulkan.VK10.*;
 import static org.lwjgl.vulkan.VK11.vkGetPhysicalDeviceProperties2;
 import static org.lwjgl.vulkan.VK12.VK_API_VERSION_1_2;
 
+import dev.kyoki.unbound.Unbound;
 import dev.kyoki.unbound.spatial.VerticalTerrain;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.List;
+import net.minecraft.util.math.ChunkPos;
 import org.lwjgl.PointerBuffer;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.system.MemoryUtil;
@@ -23,14 +25,17 @@ final class GpuTerrainDevice implements AutoCloseable {
     private VkPhysicalDevice physical;
     private VkDevice device;
     private VkQueue queue;
-    private long layout, pipelineLayout, pipeline, descriptors, pool;
+    private long layout, pipelineLayout, pipeline, nativePipeline, descriptors, pool;
+    private long maxStorageBytes;
+    private int maxGroupsX, maxGroupsY;
+    private boolean nativePrecision, nativePipelineRejected;
     private final Slot[] slots = {new Slot(), new Slot()};
 
     private static final class Slot {
         private VkCommandBuffer command;
         private long descriptor, fence, buffer, memory;
         private ByteBuffer mapped;
-        private Submission inFlight;
+        private Object inFlight;
     }
 
     /** A result is readable only after this submission's fence signals. */
@@ -42,6 +47,15 @@ final class GpuTerrainDevice implements AutoCloseable {
             this.slot = slot;
             this.stride = stride;
             this.points = points;
+        }
+    }
+
+    static final class NativeSubmission {
+        private final Slot slot;
+        private final NativeBaseNoiseHost.Job job;
+        private NativeSubmission(Slot slot, NativeBaseNoiseHost.Job job) {
+            this.slot = slot;
+            this.job = job;
         }
     }
     private String name;
@@ -76,7 +90,8 @@ final class GpuTerrainDevice implements AutoCloseable {
             device = new VkDevice(pointer.get(0), physical, deviceInfo);
             vkGetDeviceQueue(device, family, 0, pointer);
             queue = new VkQueue(pointer.get(0), device);
-            makePipeline(stack);
+            makeLayout(stack);
+            pipeline = makePipeline(stack, "vertical_terrain");
 
             var out = stack.mallocLong(1);
             var sizes = VkDescriptorPoolSize.calloc(1, stack);
@@ -131,6 +146,10 @@ final class GpuTerrainDevice implements AutoCloseable {
                     if ((families.get(family).queueFlags() & VK_QUEUE_COMPUTE_BIT) == 0) continue;
                     physical = candidate;
                     name = details.deviceNameString();
+                    maxStorageBytes = Integer.toUnsignedLong(details.limits().maxStorageBufferRange());
+                    maxGroupsX = details.limits().maxComputeWorkGroupCount(0);
+                    maxGroupsY = details.limits().maxComputeWorkGroupCount(1);
+                    nativePrecision = precision.shaderDenormPreserveFloat64();
                     return family;
                 }
             }
@@ -138,7 +157,7 @@ final class GpuTerrainDevice implements AutoCloseable {
         throw new IllegalStateException("No physical Vulkan GPU supports exact 64-bit terrain compute");
     }
 
-    private void makePipeline(MemoryStack stack) throws IOException {
+    private void makeLayout(MemoryStack stack) {
         var out = stack.mallocLong(1);
         var bindings = VkDescriptorSetLayoutBinding.calloc(1, stack);
         bindings.get(0).binding(0).descriptorType(VK_DESCRIPTOR_TYPE_STORAGE_BUFFER).descriptorCount(1).stageFlags(VK_SHADER_STAGE_COMPUTE_BIT);
@@ -148,10 +167,13 @@ final class GpuTerrainDevice implements AutoCloseable {
         var pipelineLayoutInfo = VkPipelineLayoutCreateInfo.calloc(stack).sType$Default().pSetLayouts(stack.longs(layout));
         check(vkCreatePipelineLayout(device, pipelineLayoutInfo, null, out), "create terrain pipeline layout");
         pipelineLayout = out.get(0);
+    }
 
+    private long makePipeline(MemoryStack stack, String resourceName) throws IOException {
+        var out = stack.mallocLong(1);
         byte[] spirv;
-        try (var resource = GpuTerrainDevice.class.getResourceAsStream("/assets/unbound/shaders/compute/vertical_terrain.spv")) {
-            if (resource == null) throw new IOException("Missing vertical terrain SPIR-V");
+        try (var resource = GpuTerrainDevice.class.getResourceAsStream("/assets/unbound/shaders/compute/" + resourceName + ".spv")) {
+            if (resource == null) throw new IOException("Missing terrain SPIR-V: " + resourceName);
             spirv = resource.readAllBytes();
         }
         var code = MemoryUtil.memAlloc(spirv.length);
@@ -166,17 +188,36 @@ final class GpuTerrainDevice implements AutoCloseable {
             pipelineInfo.get(0).sType$Default().layout(pipelineLayout).stage(stage -> stage.sType$Default()
                     .stage(VK_SHADER_STAGE_COMPUTE_BIT).module(shader).pName(stack.UTF8("main")));
             check(vkCreateComputePipelines(device, VK_NULL_HANDLE, pipelineInfo, null, out), "create terrain compute pipeline");
-            pipeline = out.get(0);
+            return out.get(0);
         } finally { vkDestroyShaderModule(device, shader, null); }
     }
 
-    Submission submit(List<VerticalTerrain.Grid> grids) {
-        Slot free = null;
-        for (Slot slot : slots) if (slot.inFlight == null) {
-            free = slot;
-            break;
+    /** Optional binary64 mode. A rejected native pipeline leaves the vertical terrain pipeline usable. */
+    boolean supportsNativeBaseNoise() {
+        if (!nativePrecision || nativePipelineRejected) return false;
+        if (nativePipeline != VK_NULL_HANDLE) return true;
+        try (var stack = MemoryStack.stackPush()) {
+            nativePipeline = makePipeline(stack, "native_base_noise");
+            return true;
+        } catch (IOException | RuntimeException failure) {
+            nativePipelineRejected = true;
+            Unbound.LOGGER.warn("GPU native noise pipeline unavailable, using Java native noise: {}", failure.toString());
+            return false;
         }
-        if (free == null) throw new IllegalStateException("Both terrain staging buffers are in flight");
+    }
+
+    NativeBaseNoiseHost.Job prepareNative(NativeBaseNoiseHost.Tables tables, GenerationContext context,
+                                         ChunkPos source) {
+        return NativeBaseNoiseHost.prepare(tables, context, source, maxStorageBytes, maxGroupsX, maxGroupsY);
+    }
+
+    private Slot freeSlot() {
+        for (Slot slot : slots) if (slot.inFlight == null) return slot;
+        throw new IllegalStateException("Both terrain staging buffers are in flight");
+    }
+
+    Submission submit(List<VerticalTerrain.Grid> grids) {
+        Slot free = freeSlot();
         int[] points = grids.stream().mapToInt(VerticalTerrain.Grid::points).toArray();
         int largest = java.util.Arrays.stream(points).max().orElseThrow();
         int stride = Math.addExact(HEADER_BYTES, Math.multiplyExact(largest, COMPONENTS * Double.BYTES));
@@ -194,32 +235,46 @@ final class GpuTerrainDevice implements AutoCloseable {
                 mapped.putLong(base + 24, packed(grid.rowsBeforeGap(), grid.gapRows()));
                 for (int seed = 0; seed < grid.seedCount(); seed++) mapped.putLong(base + 32 + seed * Long.BYTES, grid.seed(seed));
             }
-            VkCommandBuffer command = free.command;
-            check(vkResetCommandBuffer(command, 0), "reset terrain commands");
-            check(vkBeginCommandBuffer(command, VkCommandBufferBeginInfo.calloc(stack).sType$Default()
-                    .flags(VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT)), "begin terrain commands");
-            vkCmdBindPipeline(command, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
-            vkCmdBindDescriptorSets(command, VK_PIPELINE_BIND_POINT_COMPUTE, pipelineLayout, 0, stack.longs(free.descriptor), null);
-            vkCmdDispatch(command, (largest + WORKGROUP_SIZE - 1) / WORKGROUP_SIZE, grids.size(), 1);
-            var barrier = VkMemoryBarrier.calloc(1, stack);
-            barrier.get(0).sType$Default().srcAccessMask(VK_ACCESS_SHADER_WRITE_BIT).dstAccessMask(VK_ACCESS_HOST_READ_BIT);
-            vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_HOST_BIT, 0, barrier, null, null);
-            check(vkEndCommandBuffer(command), "finish terrain commands");
-            check(vkResetFences(device, free.fence), "reset terrain completion fence");
-            var submit = VkSubmitInfo.calloc(stack).sType$Default().pCommandBuffers(stack.pointers(command.address()));
-            check(vkQueueSubmit(queue, submit, free.fence), "submit terrain shader");
+            dispatch(free, pipeline, (largest + WORKGROUP_SIZE - 1) / WORKGROUP_SIZE, grids.size(), stack);
         }
-        return free.inFlight = new Submission(free, stride, points);
+        var submission = new Submission(free, stride, points);
+        free.inFlight = submission;
+        return submission;
+    }
+
+    NativeSubmission submitNative(NativeBaseNoiseHost.Job job) {
+        if (!supportsNativeBaseNoise()) throw new IllegalStateException("GPU native noise pipeline is unavailable");
+        Slot free = freeSlot();
+        try (var stack = MemoryStack.stackPush()) {
+            ensureBuffer(free, job.bytes(), stack);
+            job.pack(free.mapped);
+            dispatch(free, nativePipeline, job.groupsX(), job.groupsY(), stack);
+        }
+        var submission = new NativeSubmission(free, job);
+        free.inFlight = submission;
+        return submission;
+    }
+
+    private void dispatch(Slot slot, long selectedPipeline, int groupsX, int groupsY, MemoryStack stack) {
+        VkCommandBuffer command = slot.command;
+        check(vkResetCommandBuffer(command, 0), "reset terrain commands");
+        check(vkBeginCommandBuffer(command, VkCommandBufferBeginInfo.calloc(stack).sType$Default()
+                .flags(VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT)), "begin terrain commands");
+        vkCmdBindPipeline(command, VK_PIPELINE_BIND_POINT_COMPUTE, selectedPipeline);
+        vkCmdBindDescriptorSets(command, VK_PIPELINE_BIND_POINT_COMPUTE, pipelineLayout, 0, stack.longs(slot.descriptor), null);
+        vkCmdDispatch(command, groupsX, groupsY, 1);
+        var barrier = VkMemoryBarrier.calloc(1, stack);
+        barrier.get(0).sType$Default().srcAccessMask(VK_ACCESS_SHADER_WRITE_BIT).dstAccessMask(VK_ACCESS_HOST_READ_BIT);
+        vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_HOST_BIT, 0, barrier, null, null);
+        check(vkEndCommandBuffer(command), "finish terrain commands");
+        check(vkResetFences(device, slot.fence), "reset terrain completion fence");
+        var submit = VkSubmitInfo.calloc(stack).sType$Default().pCommandBuffers(stack.pointers(command.address()));
+        check(vkQueueSubmit(queue, submit, slot.fence), "submit terrain shader");
     }
 
     VerticalTerrain.Sample[][] collect(Submission submission) {
         Slot slot = submission.slot;
-        if (slot.inFlight != submission || slot != slots[0] && slot != slots[1])
-            throw new IllegalStateException("Terrain submission does not belong to a live staging buffer");
-        // A stalled device must release the gameplay futures to the scalar fallback.
-        long deadline = java.util.concurrent.TimeUnit.SECONDS.toNanos(5);
-        check(vkWaitForFences(device, slot.fence, true, deadline), "wait for terrain shader");
-
+        awaitFence(slot, submission);
         var output = new VerticalTerrain.Sample[submission.points.length][];
         var computed = slot.mapped.asDoubleBuffer();
         for (int grid = 0; grid < output.length; grid++) {
@@ -235,11 +290,27 @@ final class GpuTerrainDevice implements AutoCloseable {
         return output;
     }
 
+    NativeBaseNoiseHost.Grid collectNative(NativeSubmission submission) {
+        Slot slot = submission.slot;
+        awaitFence(slot, submission);
+        try { return submission.job.collect(slot.mapped); }
+        finally { slot.inFlight = null; }
+    }
+
+    private void awaitFence(Slot slot, Object submission) {
+        if (slot.inFlight != submission || slot != slots[0] && slot != slots[1])
+            throw new IllegalStateException("Terrain submission does not belong to a live staging buffer");
+        // The consumer can abandon a result, but only a signaled fence releases a slot for reuse.
+        long deadline = java.util.concurrent.TimeUnit.SECONDS.toNanos(5);
+        check(vkWaitForFences(device, slot.fence, true, deadline), "wait for terrain shader");
+    }
+
     private static long packed(int low, int high) {
         return Integer.toUnsignedLong(low) | (long)high << 32;
     }
 
     private void ensureBuffer(Slot slot, int bytes, MemoryStack stack) {
+        if (bytes > maxStorageBytes) throw new IllegalArgumentException("Terrain staging exceeds the device storage range");
         if (slot.mapped != null && slot.mapped.capacity() >= bytes) return;
         releaseBuffer(slot);
         var out = stack.mallocLong(1);
@@ -288,6 +359,7 @@ final class GpuTerrainDevice implements AutoCloseable {
             }
             if (pool != VK_NULL_HANDLE) vkDestroyCommandPool(device, pool, null);
             if (descriptors != VK_NULL_HANDLE) vkDestroyDescriptorPool(device, descriptors, null);
+            if (nativePipeline != VK_NULL_HANDLE) vkDestroyPipeline(device, nativePipeline, null);
             if (pipeline != VK_NULL_HANDLE) vkDestroyPipeline(device, pipeline, null);
             if (pipelineLayout != VK_NULL_HANDLE) vkDestroyPipelineLayout(device, pipelineLayout, null);
             if (layout != VK_NULL_HANDLE) vkDestroyDescriptorSetLayout(device, layout, null);

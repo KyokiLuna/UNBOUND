@@ -1,0 +1,138 @@
+#version 450
+#extension GL_ARB_gpu_shader_int64 : require
+#extension GL_EXT_spirv_intrinsics : require
+
+spirv_execution_mode(capabilities = [4464], 4459, 64); // DenormPreserve
+spirv_execution_mode(capabilities = [4467], 4462, 64); // RoundingModeRTE
+spirv_execution_mode(capabilities = [4466], 4461, 64); // SignedZeroInfNanPreserve
+
+layout(local_size_x = 64) in;
+layout(std430, binding = 0) buffer NativeBaseNoise {
+    uint64_t words[];
+};
+
+const uint64_t MAGIC = 0x554e424e41544931UL;
+const uint HEADER_WORDS = 8;
+const uint OCTAVES = 40;
+const uint OCTAVE_WORDS = 35;
+const uint ROW_WORDS = 3;
+const uint HORIZONTAL_WORDS = 4;
+const uint RESULT_WORDS = 3;
+
+const ivec3 GRADIENTS[16] = ivec3[16](
+    ivec3(1, 1, 0), ivec3(-1, 1, 0), ivec3(1, -1, 0), ivec3(-1, -1, 0),
+    ivec3(1, 0, 1), ivec3(-1, 0, 1), ivec3(1, 0, -1), ivec3(-1, 0, -1),
+    ivec3(0, 1, 1), ivec3(0, -1, 1), ivec3(0, 1, -1), ivec3(0, -1, -1),
+    ivec3(1, 1, 0), ivec3(0, -1, 1), ivec3(-1, 1, 0), ivec3(0, -1, -1));
+
+int floorInt(double value) {
+    int integer = int(value);
+    return value < double(integer) ? integer - 1 : integer;
+}
+
+int64_t floorLong(double value) {
+    int64_t integer = int64_t(value);
+    return value < double(integer) ? integer - 1L : integer;
+}
+
+precise double maintainPrecision(double value) {
+    precise double ratio = value * 0.0000000298023223876953125LF;
+    return value - double(floorLong(ratio + 0.5LF)) * 33554432.0LF;
+}
+
+precise double fade(double t) {
+    return t * t * t * (t * (t * 6.0LF - 15.0LF) + 10.0LF);
+}
+
+precise double lerp(double t, double a, double b) {
+    return a + t * (b - a);
+}
+
+precise double gradient(uint hash, double x, double y, double z) {
+    ivec3 g = GRADIENTS[hash & 15U];
+    return double(g.x) * x + double(g.y) * y + double(g.z) * z;
+}
+
+uint mapPermutation(uint octave, int coordinate) {
+    uint index = uint(coordinate) & 255U;
+    uint64_t packed = words[octave + 3U + index / 8U];
+    return uint((packed >> ((index & 7U) * 8U)) & 255UL);
+}
+
+precise double perlin(uint octave, uint row, double scaledX, double scaledZ, double frequency) {
+    precise double px = maintainPrecision(scaledX * frequency) + uint64BitsToDouble(words[octave + 1U]);
+    precise double pz = maintainPrecision(scaledZ * frequency) + uint64BitsToDouble(words[octave + 2U]);
+    int ix = floorInt(px), iz = floorInt(pz), iy = int(int64_t(words[row]));
+    precise double x = px - double(ix);
+    precise double y = uint64BitsToDouble(words[row + 1U]);
+    precise double z = pz - double(iz);
+    precise double x1 = x - 1.0LF, y1 = y - 1.0LF, z1 = z - 1.0LF;
+
+    int left = int(mapPermutation(octave, ix)), right = int(mapPermutation(octave, ix + 1));
+    int ll = int(mapPermutation(octave, left + iy)), lh = int(mapPermutation(octave, left + iy + 1));
+    int rl = int(mapPermutation(octave, right + iy)), rh = int(mapPermutation(octave, right + iy + 1));
+    precise double d = gradient(mapPermutation(octave, ll + iz), x, y, z);
+    precise double e = gradient(mapPermutation(octave, rl + iz), x1, y, z);
+    precise double f = gradient(mapPermutation(octave, lh + iz), x, y1, z);
+    precise double g = gradient(mapPermutation(octave, rh + iz), x1, y1, z);
+    precise double h = gradient(mapPermutation(octave, ll + iz + 1), x, y, z1);
+    precise double o = gradient(mapPermutation(octave, rl + iz + 1), x1, y, z1);
+    precise double p = gradient(mapPermutation(octave, lh + iz + 1), x, y1, z1);
+    precise double q = gradient(mapPermutation(octave, rh + iz + 1), x1, y1, z1);
+    precise double fx = fade(x), fy = uint64BitsToDouble(words[row + 2U]), fz = fade(z);
+    precise double nearPlane = lerp(fy, lerp(fx, d, e), lerp(fx, f, g));
+    precise double farPlane = lerp(fy, lerp(fx, h, o), lerp(fx, p, q));
+    return lerp(fz, nearPlane, farPlane);
+}
+
+precise double bank(uint octaveBase, uint rowBase, uint first, uint count, double scaledX, double scaledZ) {
+    precise double result = 0.0LF;
+    precise double frequency = 1.0LF;
+    precise double reciprocal = 1.0LF;
+    for (uint i = 0; i < count; i++) {
+        uint octave = octaveBase + (first + i) * OCTAVE_WORDS;
+        if (words[octave] == 1UL) {
+            uint row = rowBase + (first + i) * ROW_WORDS;
+            // The native division by 2^-i is equivalent for finite binary64 results.
+            result += perlin(octave, row, scaledX, scaledZ, frequency) * reciprocal;
+        }
+        frequency *= 0.5LF;
+        reciprocal *= 2.0LF;
+    }
+    return result;
+}
+
+void main() {
+    if (words.length() < int(HEADER_WORDS)) return;
+    if (words[0] != MAGIC || words[1] == 0UL || words[2] == 0UL) return;
+
+    // Word bounds before casts and offset arithmetic; the host requires the same exact layout.
+    uint64_t capacity = uint64_t(words.length());
+    uint64_t horizontalCount = words[1], rowCount = words[2];
+    if (horizontalCount > capacity / uint64_t(HORIZONTAL_WORDS)
+            || rowCount > capacity / uint64_t(OCTAVES * ROW_WORDS)) return;
+    uint64_t octaveBase64 = uint64_t(HEADER_WORDS);
+    uint64_t rowBase64 = octaveBase64 + uint64_t(OCTAVES * OCTAVE_WORDS);
+    uint64_t horizontalBase64 = rowBase64 + rowCount * uint64_t(OCTAVES * ROW_WORDS);
+    uint64_t resultBase64 = horizontalBase64 + horizontalCount * uint64_t(HORIZONTAL_WORDS);
+    uint64_t resultCount = horizontalCount * rowCount;
+    if (resultBase64 > capacity || resultCount > (capacity - resultBase64) / uint64_t(RESULT_WORDS)) return;
+    uint64_t end = resultBase64 + resultCount * uint64_t(RESULT_WORDS);
+    if (words[3] != octaveBase64 || words[4] != rowBase64 || words[5] != horizontalBase64
+            || words[6] != resultBase64 || words[7] != end) return;
+
+    uint horizontal = gl_GlobalInvocationID.x, row = gl_GlobalInvocationID.y;
+    if (uint64_t(horizontal) >= horizontalCount || uint64_t(row) >= rowCount) return;
+    uint octaveBase = uint(octaveBase64), rowBase = uint(rowBase64) + row * OCTAVES * ROW_WORDS;
+    uint h = uint(horizontalBase64) + horizontal * HORIZONTAL_WORDS;
+    uint result = uint(resultBase64) + (horizontal * uint(rowCount) + row) * RESULT_WORDS;
+
+    precise double lowX = uint64BitsToDouble(words[h]), lowZ = uint64BitsToDouble(words[h + 1U]);
+    precise double selectorX = uint64BitsToDouble(words[h + 2U]), selectorZ = uint64BitsToDouble(words[h + 3U]);
+    precise double selector = bank(octaveBase, rowBase, 0U, 8U, selectorX, selectorZ);
+    precise double lower = bank(octaveBase, rowBase, 8U, 16U, lowX, lowZ);
+    precise double upper = bank(octaveBase, rowBase, 24U, 16U, lowX, lowZ);
+    words[result] = doubleBitsToUint64(selector);
+    words[result + 1U] = doubleBitsToUint64(lower);
+    words[result + 2U] = doubleBitsToUint64(upper);
+}

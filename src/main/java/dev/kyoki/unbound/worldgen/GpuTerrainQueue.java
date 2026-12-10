@@ -3,6 +3,7 @@ package dev.kyoki.unbound.worldgen;
 import dev.kyoki.unbound.Unbound;
 import dev.kyoki.unbound.spatial.VerticalTerrain;
 import java.io.IOException;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -13,16 +14,24 @@ import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.util.math.ChunkPos;
 
 /** A bounded queue per running server. Its driver thread owns the device and all native waits. */
 final class GpuTerrainQueue {
     private static final Map<MinecraftServer, GpuTerrainQueue> RUNNING = new ConcurrentHashMap<>();
     private static final int WAITING_LIMIT = Runtime.getRuntime().availableProcessors();
-    // Retain the old worst case: one full dispatch and one full waiting queue.
+    // Submitted, waiting and collected-but-unconsumed results share the same permits.
     private static final int REQUEST_LIMIT = 2 * WAITING_LIMIT;
-    private record Batch(List<Request> requests, GpuTerrainDevice.Submission submission) { }
-    private record Request(Supplier<VerticalTerrain.Grid> grid, CompletableFuture<VerticalTerrain.Sample[]> result) { }
-    private final ArrayBlockingQueue<Request> pending = new ArrayBlockingQueue<>(WAITING_LIMIT);
+    private sealed interface Request permits VerticalRequest, NativeRequest {
+        CompletableFuture<?> result();
+    }
+    private record VerticalRequest(Supplier<VerticalTerrain.Grid> grid,
+                                   CompletableFuture<VerticalTerrain.Sample[]> result) implements Request { }
+    private record NativeRequest(Supplier<NativeBaseNoiseHost.Tables> tables, GenerationContext context, ChunkPos source,
+                                 CompletableFuture<NativeBaseNoiseHost.Grid> result,
+                                 CompletableFuture<Void> consumed) implements Request { }
+    private record Batch(int columns, Runnable collect, Runnable fallback) { }
+    private final ArrayDeque<Request> pending = new ArrayDeque<>(WAITING_LIMIT);
     private final ThreadPoolExecutor worker = new ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS,
             new ArrayBlockingQueue<>(1), request -> {
                 var thread = new Thread(request, "UNBOUND terrain compute");
@@ -32,30 +41,47 @@ final class GpuTerrainQueue {
         @Override protected void terminated() { closeDevice(); }
     };
     private GpuTerrainDevice device;
-    private boolean draining, retired, reportedCompletion, reportedPipeline;
+    private boolean draining, retired, reportedCompletion, reportedNativeCompletion, reportedPipeline;
     private int outstanding;
     private volatile boolean unavailable;
 
     static CompletableFuture<VerticalTerrain.Sample[]> sample(MinecraftServer server, Supplier<VerticalTerrain.Grid> request) {
-        if (!Boolean.parseBoolean(System.getProperty("unbound.terrain.gpu", "true"))) return CompletableFuture.completedFuture(null);
-        var owner = RUNNING.compute(server, (key, current) -> {
+        var owner = owner(server);
+        if (owner == null) return CompletableFuture.completedFuture(null);
+        var result = new CompletableFuture<VerticalTerrain.Sample[]>();
+        return owner.offer(new VerticalRequest(request, result)) ? result : CompletableFuture.completedFuture(null);
+    }
+
+    static CompletableFuture<NativeBaseNoiseHost.Grid> sampleNative(MinecraftServer server,
+            Supplier<NativeBaseNoiseHost.Tables> tables, GenerationContext context, ChunkPos source,
+            CompletableFuture<Void> consumed) {
+        if (!Boolean.parseBoolean(System.getProperty("unbound.terrain.gpu.native", "true")))
+            return CompletableFuture.completedFuture(null);
+        var owner = owner(server);
+        if (owner == null) return CompletableFuture.completedFuture(null);
+        var result = new CompletableFuture<NativeBaseNoiseHost.Grid>();
+        return owner.offer(new NativeRequest(tables, context, source, result, consumed))
+                ? result : CompletableFuture.completedFuture(null);
+    }
+
+    private static GpuTerrainQueue owner(MinecraftServer server) {
+        if (!Boolean.parseBoolean(System.getProperty("unbound.terrain.gpu", "true"))) return null;
+        return RUNNING.compute(server, (key, current) -> {
             if (current != null || !server.isRunning()) return current;
             return new GpuTerrainQueue();
         });
-        return owner == null ? CompletableFuture.completedFuture(null) : owner.offer(request);
     }
 
-    private synchronized CompletableFuture<VerticalTerrain.Sample[]> offer(Supplier<VerticalTerrain.Grid> grid) {
-        if (unavailable || retired || outstanding >= REQUEST_LIMIT) return CompletableFuture.completedFuture(null);
-        var result = new CompletableFuture<VerticalTerrain.Sample[]>();
+    private synchronized boolean offer(Request request) {
         // At saturation, native workers can continue using the immutable scalar inputs.
-        if (!pending.offer(new Request(grid, result))) return CompletableFuture.completedFuture(null);
+        if (unavailable || retired || outstanding >= REQUEST_LIMIT || pending.size() >= WAITING_LIMIT) return false;
+        pending.addLast(request);
         outstanding++;
         if (!draining) {
             draining = true;
             worker.execute(this::drain);
         }
-        return result;
+        return true;
     }
 
     private void drain() {
@@ -63,7 +89,7 @@ final class GpuTerrainQueue {
         var waiting = new ArrayList<Request>();
         while (true) {
             synchronized (this) {
-                pending.drainTo(waiting);
+                nextRequests(waiting);
                 if (waiting.isEmpty() && older == null) {
                     draining = false;
                     return;
@@ -76,17 +102,20 @@ final class GpuTerrainQueue {
                 if (older != null) {
                     if (next != null && !reportedPipeline) {
                         Unbound.LOGGER.info("GPU terrain pipelined two batches ({} and {} columns)",
-                                older.requests().size(), next.requests().size());
+                                older.columns(), next.columns());
                         reportedPipeline = true;
                     }
-                    completed(older.requests(), device.collect(older.submission()));
+                    older.collect().run();
                 }
                 older = next;
             } catch (IOException | RuntimeException | LinkageError unavailableDevice) {
                 unavailable = true;
-                if (older != null) completed(older.requests(), null);
-                synchronized (this) { pending.drainTo(waiting); }
-                completed(waiting, null);
+                if (older != null) older.fallback().run();
+                synchronized (this) {
+                    waiting.addAll(pending);
+                    pending.clear();
+                }
+                fallback(waiting);
                 older = null;
                 closeDevice();
                 Unbound.LOGGER.warn("GPU terrain unavailable, using the exact Java generator: {}", unavailableDevice.toString());
@@ -95,21 +124,36 @@ final class GpuTerrainQueue {
         }
     }
 
-    private Batch submit(ArrayList<Request> waiting) throws IOException {
-        if (unavailable) {
-            completed(waiting, null);
-            return null;
+    private void nextRequests(List<Request> next) {
+        int before = pending.size();
+        pending.removeIf(request -> request.result().isDone());
+        outstanding -= before - pending.size();
+        // Keep visible extension work moving when optional native callers share the queue.
+        for (var iterator = pending.iterator(); iterator.hasNext();) {
+            var request = iterator.next();
+            if (request instanceof VerticalRequest) {
+                next.add(request);
+                iterator.remove();
+            }
         }
+        if (next.isEmpty() && !pending.isEmpty()) next.add(pending.removeFirst());
+    }
+
+    private Batch submit(List<Request> waiting) throws IOException {
+        if (waiting.isEmpty()) return null;
+        if (waiting.get(0) instanceof NativeRequest nativeRequest) return submitNative(waiting, nativeRequest);
+        var requests = new ArrayList<VerticalRequest>(waiting.size());
         var grids = new ArrayList<VerticalTerrain.Grid>(waiting.size());
         for (var iterator = waiting.iterator(); iterator.hasNext();) {
-            var request = iterator.next();
-            if (request.result().isCancelled()) {
+            var request = (VerticalRequest)iterator.next();
+            if (request.result().isDone()) {
                 iterator.remove();
                 released(1);
                 continue;
             }
             try {
                 grids.add(request.grid().get());
+                requests.add(request);
             } catch (RuntimeException failure) {
                 iterator.remove();
                 released(1);
@@ -118,17 +162,62 @@ final class GpuTerrainQueue {
         }
         if (grids.isEmpty()) return null;
         if (device == null) device = GpuTerrainDevice.open();
-        return new Batch(List.copyOf(waiting), device.submit(grids));
+        var submission = device.submit(grids);
+        return new Batch(grids.size(), () -> completeVertical(requests, device.collect(submission)), () -> fallback(requests));
     }
 
-    private void completed(List<Request> requests, VerticalTerrain.Sample[][] values) {
+    private Batch submitNative(List<Request> waiting, NativeRequest request) throws IOException {
+        if (!request.result().isDone()) {
+            if (device == null) device = GpuTerrainDevice.open();
+            if (device.supportsNativeBaseNoise() && !request.result().isDone()) {
+                NativeBaseNoiseHost.Job job;
+                try {
+                    var tables = request.tables().get();
+                    job = tables == null ? null : device.prepareNative(tables, request.context(), request.source());
+                } catch (RuntimeException failure) {
+                    waiting.clear();
+                    released(1);
+                    request.result().completeExceptionally(failure);
+                    return null;
+                }
+                if (job != null && !request.result().isDone()) {
+                    var submission = device.submitNative(job);
+                    return new Batch(1, () -> completeNative(request, device.collectNative(submission)),
+                            () -> fallback(List.of(request)));
+                }
+            }
+        }
+        waiting.clear();
+        fallback(List.of(request));
+        return null;
+    }
+
+    private void completeVertical(List<VerticalRequest> requests, VerticalTerrain.Sample[][] values) {
         released(requests.size());
-        if (values != null && !reportedCompletion) {
+        if (!reportedCompletion) {
             Unbound.LOGGER.info("GPU terrain grid completed on {} ({} points, {} columns)",
                     device.name(), values[0].length, values.length);
             reportedCompletion = true;
         }
-        for (int i = 0; i < requests.size(); i++) requests.get(i).result().complete(values == null ? null : values[i]);
+        for (int i = 0; i < requests.size(); i++) requests.get(i).result().complete(values[i]);
+    }
+
+    private void completeNative(NativeRequest request, NativeBaseNoiseHost.Grid value) {
+        if (value != null && request.result().complete(value)) {
+            request.consumed().whenComplete((ignored, failure) -> released(1));
+            if (!reportedNativeCompletion) {
+                Unbound.LOGGER.info("GPU native noise grid delivered on {}", device.name());
+                reportedNativeCompletion = true;
+            }
+        } else {
+            request.result().complete(null);
+            released(1);
+        }
+    }
+
+    private void fallback(List<? extends Request> requests) {
+        released(requests.size());
+        for (var request : requests) request.result().complete(null);
     }
 
     private synchronized void released(int count) { outstanding -= count; }

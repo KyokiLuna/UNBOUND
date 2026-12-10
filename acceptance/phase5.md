@@ -35,3 +35,8 @@ STATUS: ACCEPTED
 - In the packaged Phase 5.3 client, Kyoki approved the skylands appearance and confirmed clouds worked.
 - Kyoki reported finding lapis, coal, copper and redstone. Kyoki asked for the final ore touch-up and continuation into the next phase.
 - Phase 5.4 preserves the Overworld ore output and makes extension Nether debris rarer. This balance change has focused machine evidence. The full P5.8 timing matrix remains open.
+
+## v1 performance decision on 2026-12-10
+
+- Kyoki accepted the measured performance for v1 and deferred further improvement to v2. D36 records the scope. The full P5.8 measurement matrix and D35 gameplay regressions remain outstanding.
+- The accepted discussion used the matched cold receipts at `build/gates/phase5/post-carver-cold.3BQgsYEI/`. They include physical GPU terrain consumption in all four presets and retain the elapsed and resource differences.

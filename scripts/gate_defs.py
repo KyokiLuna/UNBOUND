@@ -83,7 +83,7 @@ PHASES = {
         ("P5.5", "Void policy and mixed-chart recall", f"{C} junit-passed RecallLocationIndexTest ExactPredicateRangesTest && {C} gametest-passed voidPolicy namedChartSafeGroundAndRecall"),
         ("P5.6", "Dimension baselines, sky islands and registered ores", f"{C} gametest-passed presetDefaultsDecode genSymbolicMagnitudeFull genEntityLogicalDimension genTemplateEntityFrameIndependent genDeepOverworldFull genUpperNetherFull genDefaultUpperFull genAmplifiedUpperFull genAmplifiedUpperNativeMobSpawns genRegisteredExtensionOreFull genEndVerticalVoidFull endBreakableFountainLifecycle canonicalBeaconSavedRoof canonicalBeaconBelowWindowBase canonicalBeaconNetherProceduralRoof canonicalBeaconAmplifiedProceduralRoof activeFixtureLeaseDoesNotExpire idleDimensionUnloadsRetire allDimensionsBaseline genNativePopulationRequestsLightOnlyOnDemand genNativeCompleteBandRetainsUnsavedLowerHalo genAmplifiedCompleteBandUsesNativeInitialization genProjectedBiomesSurviveCacheEvictionBeforeNoise"),
         ("P5.7", "Simulation catch-up after reload", f"{C} gametest-passed furnaceCatchUpMatchesNative cropCatchUpMatchesNativeDistribution catchUpAfterReload pendingPistonEventFollowsLogicalWindow"),
-        ("P5.8", "Matched vanilla generation time, resource use and rendered waits", "python3 scripts/gen_perf.py --vanilla-parity --release-target"),
+        ("P5.8", "Matched generation evidence under the v1 performance exception", "python3 scripts/gen_perf.py --vanilla-parity --v1-timing-exception"),
         ("P5.H", "Human gate", f"{C} human-gate 5"),
     ],
     6: [

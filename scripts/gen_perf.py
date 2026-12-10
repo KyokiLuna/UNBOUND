@@ -698,7 +698,7 @@ def parity_main(argv):
     parser = argparse.ArgumentParser(description='P5.8 actual native-generation/reload and rendered-client parity')
     parser.add_argument('--vanilla-parity', action='store_true')
     policy = parser.add_mutually_exclusive_group()
-    policy.add_argument('--v1-timing-exception', action='store_true', help='historical D28 timing exception, not the current Phase 5 gate')
+    policy.add_argument('--v1-timing-exception', action='store_true', help='D36 v1 performance exception with the full measurement matrix')
     policy.add_argument('--release-target', action='store_true', help='D34 generation timing and process resources plus rendered hardware evidence')
     parser.add_argument('--validate-only', type=Path)
     parser.add_argument('--server-only', action='store_true', help='diagnostic subset; never a P5.8 pass')
@@ -713,6 +713,7 @@ def parity_main(argv):
         parser.error('sample counts must be positive/nonnegative')
     if args.sample_start and not args.server_only:
         parser.error('--sample-start requires --server-only; client/full-gate inputs remain unchanged')
+    collect_resources = args.v1_timing_exception or args.release_target
     if args.validate_only:
         archive = args.validate_only.resolve()
         metadata = json.loads((archive / 'provenance.json').read_text())
@@ -748,7 +749,7 @@ def parity_main(argv):
             return 1
         for label, client, reload, filename in jobs:
             try:
-                job_args = [*common, '-Punbound.perf.generationResources=true'] if args.release_target and label == 'server-write' else common
+                job_args = [*common, '-Punbound.perf.generationResources=true'] if collect_resources and label == 'server-write' else common
                 raw, invocation = run_isolated_lifetime(archive, label, client=client, reload=reload, common=job_args,
                         samples=args.samples, warmups=args.warmups, profile=args.profile, view=args.view,
                         mode='' if client else args.mode, sample_start=args.sample_start)
@@ -789,7 +790,7 @@ def parity_main(argv):
             raw = json.loads((archive / filename).read_text())
             command = next(command for command in commands if command['name'] == label)
             summary = validate_parity(raw, client=client, reload=reload, started_epoch_ms=command['started_epoch_ms'],
-                                     generation_resources=args.release_target and label == 'server-write')
+                                     generation_resources=collect_resources and label == 'server-write')
             if raw['finished_epoch_ms'] > command['finished_epoch_ms']:
                 raise ValueError('raw measurements extend beyond the corresponding completed JVM invocation')
             if pids.intersection(summary['runtime_pids']):
@@ -807,7 +808,7 @@ def parity_main(argv):
         print(f'FAIL: P5.8 {failure}; evidence: {archive}', flush=True)
         return 1
     policy = ('D34 ≤60 ms generation gap and native-level process resources with GPU terrain and multiple native workers'
-              if args.release_target else 'v1 timing exception with GPU terrain and multiple native workers, strict comparisons retained'
+              if args.release_target else 'D36 v1 performance exception with GPU terrain and multiple native workers, measurements retained'
               if args.v1_timing_exception else 'strict vanilla median/p95/throughput across all native and actual-rendered groups')
     print(('PASS' if verdict['passed'] else 'FAIL') + f': P5.8 {policy}; evidence: {archive}', flush=True)
     return 0 if verdict['passed'] else 1

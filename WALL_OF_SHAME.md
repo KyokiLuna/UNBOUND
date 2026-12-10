@@ -1064,3 +1064,11 @@ The six shipped default preset selections now embed logical dimensions and use t
   vanilla in this sample, with CPU at 3.020/2.040 s. Normal and Amplified
   still each admitted 196 private NOISE columns across four requests. The
   elapsed effect of heightmap reuse remains unisolated, and D34 stays open.
+
+- **Deferred v2 surface-rule experiment.** `indexed-native-surface.howkbIAC/`
+  passed 27 focused units, four executed native cases and 58 exact terrain
+  and feature captures. `surface-B.bVBK63Wk/` retained a complete isolated JFR
+  run with 31 replacement callback allocation samples weighted at 70.41 MiB
+  across four cold Normal requests. A matched adjacent baseline was pending.
+  Kyoki then accepted measured v1 performance under D36. The experiment
+  remains archived as a patch and the selected v1 source omits it.

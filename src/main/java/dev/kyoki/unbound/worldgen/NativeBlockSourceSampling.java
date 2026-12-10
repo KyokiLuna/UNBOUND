@@ -1,6 +1,7 @@
 package dev.kyoki.unbound.worldgen;
 
 import com.google.common.collect.ImmutableList;
+import java.util.List;
 import net.minecraft.block.BlockState;
 import net.minecraft.world.gen.ChainedBlockSource;
 import net.minecraft.world.gen.chunk.ChunkNoiseSampler;
@@ -18,7 +19,7 @@ public final class NativeBlockSourceSampling {
             var samplers = chain.samplers();
             // The record also accepts arbitrary Lists. Preserve their iterator, mutation and
             // exception behavior; only native Guava array/singleton owners have pure indexed reads.
-            if (samplers != null && (samplers.getClass() == ARRAY_LIST || samplers.getClass() == SINGLETON_LIST)) {
+            if (nativeList(samplers)) {
                 int size = samplers.size();
                 if (size == 1 || size == 2) {
                     BlockState first = samplers.get(0).sample(position);
@@ -28,4 +29,8 @@ public final class NativeBlockSourceSampling {
         }
         return source.sample(position);
     }
+    static boolean nativeList(List<?> list) {
+        return list != null && (list.getClass() == ARRAY_LIST || list.getClass() == SINGLETON_LIST);
+    }
+
 }

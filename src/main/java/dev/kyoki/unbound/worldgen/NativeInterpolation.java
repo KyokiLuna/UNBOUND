@@ -14,7 +14,7 @@ public final class NativeInterpolation {
 
     private NativeInterpolation() { }
 
-    private static boolean nativeCallbacks(Object owner, List<ChunkNoiseSampler.DensityInterpolator> callbacks) {
+    static boolean nativeCallbacks(Object owner, List<ChunkNoiseSampler.DensityInterpolator> callbacks) {
         if (owner == null || owner.getClass() != ChunkNoiseSampler.class
                 || !(owner instanceof AquiferNeighborhood.Source source) || !source.unbound$nativeAquiferOwner()
                 || callbacks == null || callbacks.getClass() != ArrayList.class) return false;

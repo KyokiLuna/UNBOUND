@@ -21,6 +21,7 @@ import net.minecraft.structure.StructureStart;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.ChunkPos;
 import net.minecraft.world.HeightLimitView;
+import net.minecraft.world.Heightmap;
 import net.minecraft.world.biome.Biome;
 import net.minecraft.world.chunk.ChunkStatus;
 import net.minecraft.world.chunk.ProtoChunk;
@@ -33,6 +34,8 @@ import net.minecraft.world.gen.chunk.ChunkNoiseSampler;
 import net.minecraft.world.gen.chunk.NoiseChunkGenerator;
 import net.minecraft.world.gen.densityfunction.DensityFunction;
 import net.minecraft.world.gen.densityfunction.DensityFunctionTypes;
+import net.minecraft.world.gen.noise.NoiseConfig;
+import net.minecraft.world.gen.noise.NoiseRouter;
 import net.minecraft.world.gen.structure.Structure;
 import org.junit.jupiter.api.Test;
 
@@ -119,6 +122,193 @@ class AquiferNeighborhoodTest {
             }
         }
         assertNull(GenerationContext.current());
+    }
+
+    @Test void nativeSolidCellsKeepStateAcrossTheScalarBoundaryAndNestedFill() throws Exception {
+        var fixture = solidFixture(0.375, true, false,
+                DensityFunctionTypes.yClampedGradient(-16, -9, -1, 1));
+        var accelerated = fixture.sampler(true);
+        var scalar = fixture.sampler(false);
+        var emission = (NativeSolidCells.Emission)accelerated;
+        var sampleBlock = ChunkNoiseSampler.class.getDeclaredMethod("sampleBlockState");
+        sampleBlock.setAccessible(true);
+        var cursors = new ArrayList<Field>();
+        for (var name : List.of("cellBlockX", "cellBlockY", "cellBlockZ", "startBlockX", "startBlockY", "startBlockZ",
+                "sampleUniqueIndex", "cacheOnceUniqueIndex", "index"))
+            cursors.add(field(ChunkNoiseSampler.class, name));
+        var result = field(ChunkNoiseSampler.DensityInterpolator.class, "result");
+        var interpolators = field(ChunkNoiseSampler.class, "interpolators");
+        fixture.context().run(() -> GenerationRawSource.isolated(() -> {
+            var target = fixture.chunk();
+            try (var fill = NativeSolidCells.open(Blender.getNoBlending(), fixture.noise(), target, -8, 48)) {
+                assertNotNull(fill);
+                NativeSolidCells.attach(accelerated, target);
+                accelerated.sampleStartDensity();
+                scalar.sampleStartDensity();
+                try {
+                    accelerated.sampleEndDensity(0);
+                    scalar.sampleEndDensity(0);
+                    ((AquiferNeighborhood.Native)accelerated.getAquiferSampler()).unbound$fluidTick(true);
+                    accelerated.onSampledCellCorners(7, 0);
+                    scalar.onSampledCellCorners(7, 0);
+                    assertTrue(emission.unbound$solidCell(), "equal-threshold bound qualifies inside the iron band");
+                    assertFalse(accelerated.getAquiferSampler().needsFluidTick(), "positive branch clears earlier scheduling");
+                    assertThrows(IllegalStateException.class, () -> {
+                        try (var nested = NativeSolidCells.open(Blender.getNoBlending(), fixture.noise(), target, -8, 48)) {
+                            assertNotNull(nested);
+                            assertFalse(emission.unbound$solidCell(), "nested failure cannot consume the outer cell");
+                            throw new IllegalStateException("fixture");
+                        }
+                    });
+                    assertTrue(emission.unbound$solidCell(), "outer certification survives nested failure");
+
+                    sampleCell(accelerated, sampleBlock, -8);
+                    sampleCell(scalar, sampleBlock, -8);
+                    assertFalse(emission.unbound$solidCell(), "native terminal block clears the cell");
+                    for (var cursor : cursors) assertEquals(cursor.get(scalar), cursor.get(accelerated), cursor.getName());
+                    var expected = (List<?>)interpolators.get(scalar);
+                    var actual = (List<?>)interpolators.get(accelerated);
+                    assertEquals(expected.size(), actual.size());
+                    for (int slot = 0; slot < expected.size(); slot++)
+                        assertEquals(Double.doubleToRawLongBits(result.getDouble(expected.get(slot))),
+                                Double.doubleToRawLongBits(result.getDouble(actual.get(slot))));
+
+                    accelerated.onSampledCellCorners(6, 0);
+                    scalar.onSampledCellCorners(6, 0);
+                    assertFalse(emission.unbound$solidCell(), "the adjacent mixed-density cell remains scalar");
+                    for (int y = -9; y >= -16; y--) {
+                        int delta = y + 16;
+                        accelerated.interpolateY(y, delta / 8.0);
+                        scalar.interpolateY(y, delta / 8.0);
+                        accelerated.interpolateX(0, 0);
+                        scalar.interpolateX(0, 0);
+                        accelerated.interpolateZ(0, 0);
+                        scalar.interpolateZ(0, 0);
+                        assertSame(sampleBlock.invoke(scalar), sampleBlock.invoke(accelerated));
+                        assertEquals(scalar.getAquiferSampler().needsFluidTick(), accelerated.getAquiferSampler().needsFluidTick());
+                    }
+                    accelerated.onSampledCellCorners(5, 1);
+                    assertFalse(emission.unbound$solidCell(), "a negative cell remains scalar after the mixed cell");
+                    accelerated.onSampledCellCorners(7, 1);
+                    assertTrue(emission.unbound$solidCell(), "a subsequent solid cell obtains its own certificate");
+                } catch (ReflectiveOperationException failure) { throw new AssertionError(failure); }
+                finally {
+                    accelerated.stopInterpolation();
+                    scalar.stopInterpolation();
+                }
+            }
+            assertFalse(emission.unbound$solidCell(), "scope close revokes a prepared but unconsumed cell");
+            assertNull(NativeSolidCells.open(Blender.getNoBlending(), fixture.noise(), target, -7, 47),
+                    "clipped native geometry retains the original sampler");
+            return null;
+        }));
+    }
+
+    @Test void nativeSolidCellsHonorVeinEndpointsAndUnknownToggleWrappers() {
+        assertTrue(NativeSolidCells.outsideVeins(-64, -61));
+        assertTrue(NativeSolidCells.outsideVeins(-7, -1));
+        assertTrue(NativeSolidCells.outsideVeins(51, 55));
+        assertFalse(NativeSolidCells.outsideVeins(-61, -60));
+        assertFalse(NativeSolidCells.outsideVeins(-8, -7));
+        assertFalse(NativeSolidCells.outsideVeins(-1, 0));
+        assertFalse(NativeSolidCells.outsideVeins(50, 51));
+        assertTrue(NativeSolidCells.smallCorner(-0.375));
+        assertFalse(NativeSolidCells.smallCorner(Math.nextUp(0.375)));
+        assertFalse(NativeSolidCells.smallCorner(Double.NaN));
+        for (double rejected : new double[]{-1.0, -0.0, 0.0, Double.NaN})
+            assertFalse(NativeSolidCells.allPositive(new double[]{1.0, rejected, 1.0}));
+
+        for (double toggle : new double[]{-1, 1}) {
+            var fixture = solidFixture(toggle, true, false);
+            var accelerated = fixture.sampler(true);
+            var scalar = fixture.sampler(false);
+            var actual = fixture.populate(accelerated);
+            var expected = fixture.populate(scalar);
+            var position = new BlockPos.Mutable();
+            for (int y = -64; y < 320; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
+                position.set(x, y, z);
+                assertSame(expected.getBlockState(position), actual.getBlockState(position), position::toString);
+            }
+            for (var type : List.of(Heightmap.Type.OCEAN_FLOOR_WG, Heightmap.Type.WORLD_SURFACE_WG))
+                assertArrayEquals(expected.getHeightmap(type).asLongArray(), actual.getHeightmap(type).asLongArray());
+            assertTrue(Arrays.deepEquals(expected.getPostProcessingLists(), actual.getPostProcessingLists()));
+            for (int y : toggle < 0 ? new int[]{-60, -8} : new int[]{0, 50}) {
+                int materialized = 0;
+                for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++)
+                    if (actual.getBlockState(position.set(x, y, z)) != fixture.settings().value().defaultBlock()) materialized++;
+                assertTrue(materialized > 0, "the native ore sampler contributes on inclusive Y=" + y);
+            }
+        }
+        var wrapped = solidFixture(0.375, true, true);
+        var absent = solidFixture(0.375, false, false);
+        assertNull(((NativeSolidCells.Input)wrapped.sampler(true)).unbound$solidCellInput(wrapped.chunk(), -8, 48));
+        assertNull(((NativeSolidCells.Input)absent.sampler(false)).unbound$solidCellInput(absent.chunk(), -8, 48));
+        assertNotNull(((NativeSolidCells.Input)absent.sampler(true)).unbound$solidCellInput(absent.chunk(), -8, 48));
+    }
+
+    private static void sampleCell(ChunkNoiseSampler sampler, java.lang.reflect.Method sampleBlock, int baseY)
+            throws ReflectiveOperationException {
+        for (int y = 7; y >= 0; y--) {
+            sampler.interpolateY(baseY + y, y / 8.0);
+            for (int x = 0; x < 4; x++) {
+                sampler.interpolateX(x, x / 4.0);
+                for (int z = 0; z < 4; z++) {
+                    sampler.interpolateZ(z, z / 4.0);
+                    assertNull(sampleBlock.invoke(sampler));
+                    assertFalse(sampler.getAquiferSampler().needsFluidTick());
+                }
+            }
+        }
+    }
+
+    private static SolidFixture solidFixture(double toggle, boolean veins, boolean wrapToggle) {
+        return solidFixture(toggle, veins, wrapToggle, DensityFunctionTypes.constant(1));
+    }
+
+    private static SolidFixture solidFixture(double toggle, boolean veins, boolean wrapToggle, DensityFunction density) {
+        var sampling = new WorldgenSampling(97);
+        var defaults = sampling.settings.value();
+        var router = defaults.noiseRouter();
+        var oreToggle = DensityFunctionTypes.interpolated(DensityFunctionTypes.constant(toggle));
+        var testRouter = new NoiseRouter(router.barrierNoise(), router.fluidLevelFloodednessNoise(),
+                router.fluidLevelSpreadNoise(), router.lavaNoise(), router.temperature(), router.vegetation(), router.continents(),
+                router.erosion(), router.depth(), router.ridges(), router.initialDensityWithoutJaggedness(),
+                density, wrapToggle ? DensityFunctionTypes.cacheOnce(oreToggle) : oreToggle,
+                DensityFunctionTypes.constant(-1), DensityFunctionTypes.constant(1));
+        var shape = new net.minecraft.world.gen.chunk.GenerationShapeConfig(-64, 384, 1, 2);
+        var settings = new ChunkGeneratorSettings(shape, defaults.defaultBlock(), defaults.defaultFluid(),
+                testRouter, defaults.surfaceRule(), defaults.spawnTarget(), defaults.seaLevel(),
+                defaults.mobGenerationDisabled(), true, veins, defaults.usesLegacyRandom());
+        var registry = new SimpleRegistry<ChunkGeneratorSettings>(RegistryKeys.CHUNK_GENERATOR_SETTINGS, Lifecycle.stable());
+        Registry.register(registry, ChunkGeneratorSettings.OVERWORLD, settings);
+        var entry = registry.getEntry(ChunkGeneratorSettings.OVERWORLD).orElseThrow();
+        var logical = new LogicalChunkGenerator(sampling.biomes, entry,
+                new net.minecraft.util.Identifier(WorldgenSampling.SPACE.value()), "normal");
+        logical.initializeSampling(sampling.lookup.getWrapperOrThrow(RegistryKeys.NOISE_PARAMETERS), sampling.seed);
+        var context = logical.context(FrameState.zero(WorldgenSampling.SPACE));
+        return new SolidFixture(context, context.generator().noise(context), entry);
+    }
+
+    private record SolidFixture(GenerationContext context, NoiseConfig noise,
+                                RegistryEntry<ChunkGeneratorSettings> settings) {
+        private ProtoChunk chunk() { return AquiferNeighborhoodTest.chunk(new ChunkPos(0, 0), settings.value()); }
+
+        private ChunkNoiseSampler sampler(boolean trusted) {
+            var target = chunk();
+            var blender = Blender.getNoBlending();
+            var fluids = CanonicalAquifer.fluids(settings.value());
+            if (!trusted) return ChunkNoiseSampler.create(target, noise, NO_BEARD, settings.value(), fluids, blender);
+            return context.call(() -> ChunkNoiseSampler.create(target, noise, NO_BEARD, settings.value(), fluids, blender));
+        }
+
+        private ProtoChunk populate(ChunkNoiseSampler sampler) {
+            var target = chunk();
+            target.getOrCreateChunkNoiseSampler(ignored -> sampler);
+            var generator = new NoiseChunkGenerator(context.generator().getBiomeSource(), settings);
+            context.run(() -> GenerationRawSource.isolated(() ->
+                    generator.populateNoise(Runnable::run, Blender.getNoBlending(), noise, NO_STRUCTURES, target).join()));
+            return target;
+        }
     }
 
     @Test void nativeApplyOracleKeepsGridBoundariesTiesEarlyReturnsNaNsAndCallbackOrder() throws Exception {

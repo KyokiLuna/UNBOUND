@@ -2,6 +2,7 @@ package dev.kyoki.unbound.pager;
 
 import dev.kyoki.unbound.spatial.LogicalAnvilAddress;
 import dev.kyoki.unbound.spatial.LogicalChunkKey;
+import dev.kyoki.unbound.spatial.LogicalRegionKey;
 import dev.kyoki.unbound.spatial.SpaceId;
 import java.io.IOException;
 import java.nio.channels.FileChannel;
@@ -55,42 +56,43 @@ public final class RegionColdStore implements ColdBacking {
 
     @Override public synchronized Optional<StoredChunk> read(LogicalChunkKey key) throws IOException {
         requireOpen();
-        var addr = LogicalAnvilAddress.of(key);
-        var log = region(addr);
-        return log.read(slot(key));
+        var address = key.regionAddress();
+        return region(address.region()).read(slot(address));
     }
 
     @Override public synchronized boolean contains(LogicalChunkKey key) throws IOException {
         requireOpen();
-        return region(LogicalAnvilAddress.of(key)).has(slot(key));
+        var address = key.regionAddress();
+        return region(address.region()).has(slot(address));
     }
 
     @Override public synchronized void write(LogicalChunkKey key, byte[] payload, int worldgenVersion) throws IOException {
         requireOpen();
-        var addr = LogicalAnvilAddress.of(key);
-        var log = region(addr);
+        var address = key.regionAddress();
+        var log = region(address.region());
         boolean sync = config.durability() == PagerConfig.Durability.SYNC;
-        log.put(slot(key), payload, worldgenVersion, sync);
+        log.put(slot(address), payload, worldgenVersion, sync);
         if (!sync) dirty.add(log.path);
     }
 
     @Override public synchronized void writeUnpublished(LogicalChunkKey key, byte[] payload, int worldgenVersion) throws IOException {
         requireOpen();
-        var log = region(LogicalAnvilAddress.of(key));
+        var address = key.regionAddress();
+        var log = region(address.region());
         if (config.durability() == PagerConfig.Durability.SYNC) {
-            log.putUnpublished(slot(key), payload, worldgenVersion);
+            log.putUnpublished(slot(address), payload, worldgenVersion);
         } else {
-            log.put(slot(key), payload, worldgenVersion, false);
+            log.put(slot(address), payload, worldgenVersion, false);
         }
         dirty.add(log.path);
     }
 
     @Override public synchronized void delete(LogicalChunkKey key) throws IOException {
         requireOpen();
-        var addr = LogicalAnvilAddress.of(key);
-        var log = region(addr);
+        var address = key.regionAddress();
+        var log = region(address.region());
         boolean sync = config.durability() == PagerConfig.Durability.SYNC;
-        log.delete(slot(key), sync);
+        log.delete(slot(address), sync);
         if (!sync) dirty.add(log.path);
     }
 
@@ -122,16 +124,20 @@ public final class RegionColdStore implements ColdBacking {
     synchronized int openRegionCount() { return open.size(); }
 
     /** Path of the region file that holds {@code key}. */
-    public Path regionPath(LogicalChunkKey key) { return pathFor(LogicalAnvilAddress.of(key)); }
+    public Path regionPath(LogicalChunkKey key) {
+        var region = key.regionAddress().region();
+        return pathFor(region, LogicalAnvilAddress.regionDigest(region));
+    }
 
     /** Length of the valid, committed prefix of the region file holding {@code key} (0 if absent). */
     public synchronized long committedLength(LogicalChunkKey key) throws IOException {
-        return region(LogicalAnvilAddress.of(key)).validLength();
+        return region(key.regionAddress().region()).validLength();
     }
 
     /** Crash-test hook: see {@code RegionLog.appendOnlyFloor}. */
     public synchronized long appendOnlyFloor(LogicalChunkKey key, boolean delete, int payloadLength) throws IOException {
-        return region(LogicalAnvilAddress.of(key)).appendOnlyFloor(slot(key), delete, payloadLength);
+        var address = key.regionAddress();
+        return region(address.region()).appendOnlyFloor(slot(address), delete, payloadLength);
     }
 
     /** Deletes leftover {@code *.tmp} files from interrupted creations/compactions. */
@@ -148,8 +154,9 @@ public final class RegionColdStore implements ColdBacking {
 
     // ---- internals ----
 
-    private RegionLog region(LogicalAnvilAddress addr) throws IOException {
-        Path path = pathFor(addr);
+    private RegionLog region(LogicalRegionKey region) throws IOException {
+        String digest = LogicalAnvilAddress.regionDigest(region);
+        Path path = pathFor(region, digest);
         var cached = open.get(path);
         if (cached != null) return cached;
         Path evicted = null;
@@ -159,16 +166,15 @@ public final class RegionColdStore implements ColdBacking {
             // eviction; a failed sync leaves the old index and dirty set available to retry.
             if (dirty.contains(evicted)) sync();
         }
-        var log = RegionLog.open(path, HexFormat.of().parseHex(addr.digest()));
+        var log = RegionLog.open(path, HexFormat.of().parseHex(digest));
         // A failed incoming scan also preserves the previous resident index.
         if (evicted != null) open.remove(evicted);
         open.put(path, log);
         return log;
     }
 
-    private Path pathFor(LogicalAnvilAddress addr) {
-        String d = addr.digest();
-        return root.resolve(spaceDir(addr.key().space())).resolve(d.substring(0, 2)).resolve(d.substring(2, 4)).resolve(d + ".ubr");
+    private Path pathFor(LogicalRegionKey region, String digest) {
+        return root.resolve(spaceDir(region.space())).resolve(digest.substring(0, 2)).resolve(digest.substring(2, 4)).resolve(digest + ".ubr");
     }
 
     private static String spaceDir(SpaceId space) {
@@ -180,9 +186,8 @@ public final class RegionColdStore implements ColdBacking {
         }
     }
 
-    private static int slot(LogicalChunkKey key) {
-        var a = key.regionAddress();
-        return a.localZ() * 32 + a.localX();
+    private static int slot(LogicalChunkKey.RegionAddress address) {
+        return address.localZ() * LogicalRegionKey.REGION_CHUNKS + address.localX();
     }
 
     private void requireOpen() { if (closed) throw new IllegalStateException("Cold store is closed"); }

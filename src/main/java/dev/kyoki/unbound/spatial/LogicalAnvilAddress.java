@@ -89,7 +89,8 @@ public final class LogicalAnvilAddress {
         return coordinate.compareTo(MIN_NATIVE_REGION) >= 0 && coordinate.compareTo(MAX_NATIVE_REGION) <= 0;
     }
 
-    private static String regionDigest(LogicalRegionKey region) {
+    /** Stable filename token shared by native Anvil and the pager, without constructing a native frame. */
+    public static String regionDigest(LogicalRegionKey region) {
         try {
             MessageDigest digest=MessageDigest.getInstance("SHA-256");
             if(region.x().isDense() && region.z().isDense()) {

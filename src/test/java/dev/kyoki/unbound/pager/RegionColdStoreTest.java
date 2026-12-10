@@ -3,6 +3,7 @@ package dev.kyoki.unbound.pager;
 import static dev.kyoki.unbound.pager.PagerTestSupport.*;
 import static org.junit.jupiter.api.Assertions.*;
 
+import dev.kyoki.unbound.spatial.ExactInteger;
 import dev.kyoki.unbound.spatial.LogicalChunkKey;
 import dev.kyoki.unbound.spatial.SpaceId;
 import java.io.IOException;
@@ -22,6 +23,38 @@ class RegionColdStoreTest {
             assertEquals(store.regionPath(key(-1, -1)), store.regionPath(key(-32, -32)));
             assertNotEquals(store.regionPath(key(31, 0)), store.regionPath(key(32, 0)));
             assertNotEquals(store.regionPath(key(-1, 0)), store.regionPath(key(0, 0)));
+            assertEquals(dir.resolve("s-f33dcc468a70/dd/5b/dd5ba4804e43a3629bb898fc78cb06ae419a0af4d8742013a266a2ac1c407a7f.ubr"),
+                    store.regionPath(key(-32, 64)), "the legacy dense filename route is unchanged");
+        }
+    }
+
+    @Test void symbolicRegionRetainsItsLegacyPathAndExactSlotsAfterEvictionAndReopen() throws IOException {
+        var x = ExactInteger.pow2(ExactInteger.TEN.pow(100));
+        var z = x.negate();
+        var first = new LogicalChunkKey(SPACE, x.add(ExactInteger.of(31)), z.subtract(ExactInteger.of(32)));
+        var second = new LogicalChunkKey(SPACE, x, z.subtract(ExactInteger.ONE));
+        var neighbor = new LogicalChunkKey(SPACE, x.add(ExactInteger.of(32)), second.z());
+        String legacyDigest = "eff5c74b2b0606c9fa8cd5716188c7571712158534d3b7f78997bb10bc334a02";
+        Path legacyPath = dir.resolve("s-f33dcc468a70/ef/f5/" + legacyDigest + ".ubr");
+        // A committed pre-existing file under the pinned symbolic digest and the old slot order.
+        RegionLog.open(legacyPath, HexFormat.of().parseHex(legacyDigest)).put(31, new byte[]{1, 2}, 9, true);
+        var cfg = new PagerConfig(0, 1, PagerConfig.Durability.BATCH, 10);
+        try (var store = new RegionColdStore(dir, cfg)) {
+            assertEquals(legacyPath, store.regionPath(first));
+            assertEquals(legacyPath, store.regionPath(second));
+            assertArrayEquals(new byte[]{1, 2}, store.read(first).orElseThrow().payload());
+            assertEquals(9, store.read(first).orElseThrow().worldgenVersion());
+            assertFalse(store.contains(second));
+            store.writeUnpublished(second, new byte[]{3, 4}, 10);
+            store.write(neighbor, new byte[]{5, 6}, 10);
+            assertEquals(1, store.openRegionCount());
+        }
+        try (var store = new RegionColdStore(dir, cfg)) {
+            assertArrayEquals(new byte[]{3, 4}, store.read(second).orElseThrow().payload());
+            assertArrayEquals(new byte[]{5, 6}, store.read(neighbor).orElseThrow().payload());
+            store.delete(first);
+            assertFalse(store.contains(first));
+            assertTrue(store.contains(second));
         }
     }
 

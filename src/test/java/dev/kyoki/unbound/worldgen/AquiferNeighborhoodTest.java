@@ -2,15 +2,19 @@ package dev.kyoki.unbound.worldgen;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import com.google.common.collect.ImmutableList;
 import com.mojang.serialization.Lifecycle;
 import dev.kyoki.unbound.frame.FrameState;
+import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
+import java.util.AbstractList;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.SplittableRandom;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
@@ -18,6 +22,8 @@ import net.minecraft.registry.Registry;
 import net.minecraft.registry.RegistryKeys;
 import net.minecraft.registry.SimpleRegistry;
 import net.minecraft.registry.entry.RegistryEntry;
+import net.minecraft.structure.BuriedTreasureGenerator;
+import net.minecraft.structure.StructurePiecesList;
 import net.minecraft.structure.StructureStart;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.ChunkPos;
@@ -29,6 +35,7 @@ import net.minecraft.world.chunk.ChunkStatus;
 import net.minecraft.world.chunk.ProtoChunk;
 import net.minecraft.world.chunk.UpgradeData;
 import net.minecraft.world.gen.StructureAccessor;
+import net.minecraft.world.gen.StructureWeightSampler;
 import net.minecraft.world.gen.chunk.AquiferSampler;
 import net.minecraft.world.gen.chunk.Blender;
 import net.minecraft.world.gen.chunk.ChunkGeneratorSettings;
@@ -39,6 +46,7 @@ import net.minecraft.world.gen.densityfunction.DensityFunctionTypes;
 import net.minecraft.world.gen.noise.NoiseConfig;
 import net.minecraft.world.gen.noise.NoiseRouter;
 import net.minecraft.world.gen.structure.Structure;
+import net.minecraft.world.gen.structure.StructureKeys;
 import org.junit.jupiter.api.Test;
 
 class AquiferNeighborhoodTest {
@@ -49,7 +57,7 @@ class AquiferNeighborhoodTest {
         @Override public double maxValue() { return 0; }
     };
     private static final StructureAccessor NO_STRUCTURES = new StructureAccessor(null, null, null) {
-        @Override public List<StructureStart> getStructureStarts(ChunkPos pos, Predicate<Structure> predicate) { return List.of(); }
+        @Override public List<StructureStart> getStructureStarts(ChunkPos pos, Predicate<Structure> predicate) { return ImmutableList.of(); }
     };
 
     @Test void allPositiveNativeInterpolationDoesNotAllocateOrWarmANeighborhood() throws Exception {
@@ -156,6 +164,63 @@ class AquiferNeighborhoodTest {
         }
     }
 
+    @Test void onlyExactNativeFactoryEmptyWeightsCertifyTheAddRoot() {
+        var pos = new ChunkPos(0, 0);
+        var coordinate = new DensityFunction.UnblendedNoisePos(8, 64, 8);
+        var empty = StructureWeightSampler.createStructureWeightSampler(NO_STRUCTURES, pos);
+        var terrain = DensityFunctionTypes.yClampedGradient(-16, -1, -1, 1);
+        var nativeAdd = DensityFunctionTypes.add(terrain, empty);
+        assertSame(nativeAdd, NativeStructureWeights.emptyAddition(nativeAdd));
+        assertNull(NativeStructureWeights.emptyAddition(DensityFunctionTypes.add(empty, terrain)),
+                "swapping operands changes native evaluation order");
+        assertNull(NativeStructureWeights.emptyAddition(DensityFunctionTypes.mul(terrain, empty)));
+
+        var opaque = new StructureWeightSampler(new ObjectArrayList<StructureWeightSampler.Piece>().iterator(),
+                new ObjectArrayList<net.minecraft.structure.JigsawJunction>().iterator());
+        assertEquals(0.0, opaque.sample(coordinate));
+        assertNull(NativeStructureWeights.emptyAddition(DensityFunctionTypes.add(terrain, opaque)),
+                "similar constructor arguments do not establish factory ownership");
+
+        var structure = WorldgenSampling.registries().getWrapperOrThrow(RegistryKeys.STRUCTURE)
+                .getOrThrow(StructureKeys.VILLAGE_PLAINS).value();
+        var piece = new BuriedTreasureGenerator.Piece(new BlockPos(8, 64, 8));
+        var start = new StructureStart(structure, pos, 0, new StructurePiecesList(List.of(piece)));
+        var structures = new StructureAccessor(null, null, null) {
+            @Override public List<StructureStart> getStructureStarts(ChunkPos chunk, Predicate<Structure> predicate) {
+                return chunk.equals(pos) && predicate.test(structure) ? ImmutableList.of(start) : ImmutableList.of();
+            }
+        };
+        var nonempty = StructureWeightSampler.createStructureWeightSampler(structures, pos);
+        assertNotEquals(0.0, nonempty.sample(coordinate), "factory collected a real terrain-adapting piece");
+        assertNull(NativeStructureWeights.emptyAddition(DensityFunctionTypes.add(terrain, nonempty)));
+
+        var escaped = new AtomicReference<Consumer<? super StructureStart>>();
+        var customStarts = new StructureAccessor(null, null, null) {
+            @Override public List<StructureStart> getStructureStarts(ChunkPos chunk, Predicate<Structure> predicate) {
+                return new AbstractList<StructureStart>() {
+                    @Override public int size() { return 0; }
+                    @Override public StructureStart get(int index) { throw new IndexOutOfBoundsException(index); }
+                    @Override public void forEach(Consumer<? super StructureStart> action) { escaped.set(action); }
+                };
+            }
+        };
+        var unowned = StructureWeightSampler.createStructureWeightSampler(customStarts, pos);
+        assertNotNull(escaped.get());
+        assertNull(NativeStructureWeights.emptyAddition(DensityFunctionTypes.add(terrain, unowned)), "the factory consumer escaped");
+        escaped.get().accept(start);
+        assertNotEquals(0.0, unowned.sample(coordinate), "the retained consumer can append weight inputs");
+
+        assertFalse(NativeStructureWeights.emptyFactoryInputs(new ObjectArrayList<>(List.of(1)).listIterator(1),
+                new ObjectArrayList<>().iterator()), "at-end is not empty");
+        var densities = new double[]{-0.0, 0.0, -Double.MIN_VALUE, 0.25, -0.75};
+        var expected = densities.clone();
+        for (int i = 0; i < expected.length; i++) expected[i] += empty.sample(coordinate);
+        NativeStructureWeights.addZeros(densities);
+        for (int i = 0; i < expected.length; i++)
+            assertEquals(Double.doubleToRawLongBits(expected[i]), Double.doubleToRawLongBits(densities[i]));
+        assertEquals(0L, Double.doubleToRawLongBits(densities[0]), "the native +0.0 clears the negative zero sign");
+    }
+
     @Test void boundNativeCellCachesKeepAllValuesAndTheNativeCursor() throws Exception {
         var sampling = new WorldgenSampling(0x6970656c6c6572L);
         var logical = new LogicalChunkGenerator(sampling.biomes, sampling.settings,
@@ -163,8 +228,9 @@ class AquiferNeighborhoodTest {
         logical.initializeSampling(sampling.lookup.getWrapperOrThrow(RegistryKeys.NOISE_PARAMETERS), sampling.seed);
         var context = logical.context(FrameState.zero(WorldgenSampling.SPACE));
         var fixture = new SolidFixture(context, logical.noise(context), sampling.settings);
-        var accelerated = fixture.sampler(true);
-        var scalar = fixture.sampler(false);
+        var pos = new ChunkPos(0, 0);
+        var accelerated = fixture.sampler(true, StructureWeightSampler.createStructureWeightSampler(NO_STRUCTURES, pos));
+        var scalar = fixture.sampler(false, StructureWeightSampler.createStructureWeightSampler(NO_STRUCTURES, pos));
         var cacheList = field(ChunkNoiseSampler.class, "caches");
         var phase = field(ChunkNoiseSampler.class, "isSamplingForCaches");
         var interpolatorList = field(ChunkNoiseSampler.class, "interpolators");
@@ -176,6 +242,9 @@ class AquiferNeighborhoodTest {
             var target = fixture.chunk();
             try (var fill = NativeSolidCells.open(Blender.getNoBlending(), fixture.noise(), target, -8, 48)) {
                 assertNotNull(fill);
+                var proof = ((NativeSolidCells.Input)accelerated).unbound$solidCellInput(target, -8, 48);
+                assertNotNull(proof);
+                assertNotNull(proof.emptyWeightAddition(), "constructor captured the actual native ADD with certified empty weights");
                 NativeSolidCells.attach(accelerated, target);
                 assertTrue(NativeSolidCells.ownsCellFill(accelerated));
                 assertFalse(NativeSolidCells.ownsCellFill(scalar));
@@ -207,6 +276,12 @@ class AquiferNeighborhoodTest {
                             0, 1, 0, 1, 0, 1, 0, 1), "ordinary emission retains the scalar path");
                     phase.setBoolean(accelerated, true);
                     try {
+                        assertFalse(fill.fillWithoutEmptyWeights(accelerated, proof.emptyWeightAddition(), values, accelerated),
+                                "unowned cache arrays retain native ADD");
+                        assertFalse(fill.fillWithoutEmptyWeights(accelerated, proof.emptyWeightAddition(), proof.density(), scalar),
+                                "foreign appliers retain native ADD");
+                        assertTrue(fill.fillWithoutEmptyWeights(accelerated, proof.emptyWeightAddition(), proof.density(), accelerated),
+                                "the exact captured native ADD and cell are admitted");
                         assertTrue(NativeCellInterpolation.tryFill(accelerated, accelerated, source, values,
                                 0, 1, 0, 1, 0, 1, 0, 1), "the actual bound cache applier is admitted");
                         assertFalse(NativeCellInterpolation.tryFill(accelerated, scalar, source, values,
@@ -400,11 +475,15 @@ class AquiferNeighborhoodTest {
         private ProtoChunk chunk() { return AquiferNeighborhoodTest.chunk(new ChunkPos(0, 0), settings.value()); }
 
         private ChunkNoiseSampler sampler(boolean trusted) {
+            return sampler(trusted, NO_BEARD);
+        }
+
+        private ChunkNoiseSampler sampler(boolean trusted, DensityFunctionTypes.Beardifying weights) {
             var target = chunk();
             var blender = Blender.getNoBlending();
             var fluids = CanonicalAquifer.fluids(settings.value());
-            if (!trusted) return ChunkNoiseSampler.create(target, noise, NO_BEARD, settings.value(), fluids, blender);
-            return context.call(() -> ChunkNoiseSampler.create(target, noise, NO_BEARD, settings.value(), fluids, blender));
+            if (!trusted) return ChunkNoiseSampler.create(target, noise, weights, settings.value(), fluids, blender);
+            return context.call(() -> ChunkNoiseSampler.create(target, noise, weights, settings.value(), fluids, blender));
         }
 
         private ProtoChunk populate(ChunkNoiseSampler sampler) {

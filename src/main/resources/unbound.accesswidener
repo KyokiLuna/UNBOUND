@@ -44,6 +44,10 @@ accessible method net/minecraft/world/chunk/light/ChunkSkyLight faceBlocksLight 
 # Certify dry solid cells against the exact native density cache and native vein bounds.
 accessible class net/minecraft/world/gen/chunk/ChunkNoiseSampler$CellCache
 accessible field net/minecraft/world/gen/chunk/ChunkNoiseSampler$CellCache cache [D
+# Inspect only the pinned native ADD root and its ordered structure-weight operand.
+accessible class net/minecraft/world/gen/densityfunction/DensityFunctionTypes$BinaryOperation
+accessible class net/minecraft/world/gen/densityfunction/DensityFunctionTypes$BinaryOperationLike
+accessible class net/minecraft/world/gen/densityfunction/DensityFunctionTypes$BinaryOperationLike$Type
 accessible field net/minecraft/world/gen/chunk/ChunkNoiseSampler$DensityInterpolator startDensityBuffer [[D
 accessible field net/minecraft/world/gen/chunk/ChunkNoiseSampler$DensityInterpolator endDensityBuffer [[D
 accessible class net/minecraft/world/gen/OreVeinSampler$VeinType

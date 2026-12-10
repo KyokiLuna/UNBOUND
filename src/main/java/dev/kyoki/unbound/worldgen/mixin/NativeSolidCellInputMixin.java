@@ -82,6 +82,16 @@ abstract class NativeSolidCellInputMixin implements NativeSolidCells.Input {
 
     @Override public void unbound$solidCellFill(NativeSolidCells.Fill fill) { unbound$fill = fill; }
 
+    @WrapOperation(method = "onSampledCellCorners", at = @At(value = "INVOKE", target =
+            "Lnet/minecraft/world/gen/densityfunction/DensityFunction;fill([DLnet/minecraft/world/gen/densityfunction/DensityFunction$EachApplier;)V"),
+            require = 1, expect = 1, allow = 1)
+    private void unbound$fillCache(DensityFunction root, double[] values, DensityFunction.EachApplier applier,
+            Operation<Void> original) {
+        var fill = unbound$fill;
+        if (fill != null && fill.fillWithoutEmptyWeights((ChunkNoiseSampler)(Object)this, root, values, applier)) return;
+        original.call(root, values, applier);
+    }
+
     @Inject(method = "onSampledCellCorners", at = @At("RETURN"))
     private void unbound$certifyCell(int y, int z, CallbackInfo ci) {
         if (unbound$fill == null) return;

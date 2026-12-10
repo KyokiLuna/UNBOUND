@@ -14,6 +14,7 @@ import net.minecraft.world.gen.chunk.Blender;
 import net.minecraft.world.gen.chunk.ChunkNoiseSampler;
 import net.minecraft.world.gen.chunk.GenerationShapeConfig;
 import net.minecraft.world.gen.densityfunction.DensityFunction;
+import net.minecraft.world.gen.densityfunction.DensityFunctionTypes;
 import net.minecraft.world.gen.noise.NoiseConfig;
 
 /** Exact constant emission after native density and before native materialization. */
@@ -38,7 +39,8 @@ public final class NativeSolidCells {
 
     public record Proof(double[] density, AquiferNeighborhood.Native aquifer,
                         List<ChunkNoiseSampler.DensityInterpolator> interpolators,
-                        ChunkNoiseSampler.DensityInterpolator veinToggle) { }
+                        ChunkNoiseSampler.DensityInterpolator veinToggle,
+                        DensityFunctionTypes.BinaryOperation emptyWeightAddition) { }
 
     private NativeSolidCells() { }
 
@@ -105,8 +107,10 @@ public final class NativeSolidCells {
                     || !interpolators.contains(oreToggle)) return null;
             toggle = (ChunkNoiseSampler.DensityInterpolator)oreToggle;
         } else if (oreBranch != null) return null;
-        double[] density = ((ChunkNoiseSampler.CellCache)finalDensity).cache;
-        return density.length == VOLUME ? new Proof(density, nativeAquifer, interpolators, toggle) : null;
+        var cache = (ChunkNoiseSampler.CellCache)finalDensity;
+        double[] density = cache.cache;
+        return density.length == VOLUME ? new Proof(density, nativeAquifer, interpolators, toggle,
+                NativeStructureWeights.emptyAddition(cache.wrapped())) : null;
     }
 
     private static boolean nativeLambda(Object callback, Class<?> owner) {
@@ -168,6 +172,27 @@ public final class NativeSolidCells {
                 previous.bindSampler(null);
                 emission.unbound$solidCell(false);
             }
+        }
+
+        public boolean fillWithoutEmptyWeights(ChunkNoiseSampler owner, DensityFunction root, double[] densities,
+                DensityFunction.EachApplier applier) {
+            var addition = proof == null ? null : proof.emptyWeightAddition();
+            if (addition == null || applier != owner || root != addition || densities != proof.density()
+                    || !activeCacheFill(owner)) return false;
+            addition.argument1().fill(densities, applier);
+            // A stateful delegate can invoke another sampler. Never replay the left operand.
+            if (!activeCacheFill(owner)) {
+                NativeStructureWeights.finishNativeAddition(addition.argument2(), densities, applier);
+            } else {
+                ((NativeCellInterpolation.Cursor)owner).unbound$completeCellCacheCursor();
+                NativeStructureWeights.addZeros(densities);
+            }
+            return true;
+        }
+
+        private boolean activeCacheFill(ChunkNoiseSampler owner) {
+            return CURRENT.get() == this && sampler == owner && GenerationContext.current() == context
+                    && ((NativeCellInterpolation.Cursor)owner).unbound$samplesCellCache();
         }
 
         public void beginCell(ChunkNoiseSampler sampler, int cellY, int cellZ) {

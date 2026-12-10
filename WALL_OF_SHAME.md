@@ -978,3 +978,14 @@ The six shipped default preset selections now embed logical dimensions and use t
   seven CPU workers. Arrival was 84.291/25.222 seconds. Both JVMs exited cleanly
   and the source hashes matched. The scoped consumption verdict passed. D34
   remains open.
+
+- **P5.8 certified empty structure weights:** the exact native ADD cache can
+  omit its second temporary array and per-block weight callbacks when the native
+  factory traversed a known immutable list and created two empty private
+  iterators. The fill retains native addition by positive zero, cache order and
+  cursor state. A custom traversal that can retain the callback, and a real
+  nonempty terrain-adapting structure, both retain the original calculation.
+  `guarded-empty-weights.f5gtEep2/` records ten passing units, two executed
+  native cases plus boot, 58 byte-identical stage snapshots and the clean JAR
+  check. The Native Normal case exercised the fast fill and preserved mineshaft
+  piece NBT. The transient observer was removed.

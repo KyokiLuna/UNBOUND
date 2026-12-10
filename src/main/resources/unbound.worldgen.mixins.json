@@ -83,6 +83,7 @@
     "NativeInterpolationMixin",
     "NativeSolidCellFillMixin",
     "NativeSolidCellInputMixin",
+    "NativeStructureWeightsMixin",
     "NativeCellInterpolationMixin",
     "NativeDensityInterpolatorAccess",
     "NativeBaseNoiseInterpolatedAccess",

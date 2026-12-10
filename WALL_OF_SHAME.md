@@ -1037,3 +1037,30 @@ The six shipped default preset selections now embed logical dimensions and use t
   raw endpoint reports to their requests and unchanged source. The run lacks
   clean-exit receipts and a controller verdict. The earlier Amplified run
   `amplified-native-render.BQaiAWQ2/` remains separately scoped at 84.29/25.22 s.
+
+- **P5.8 pristine FEATURES heightmaps and dimension GPU grids.** `5da36b3`
+  captures the four native post-carver maps once per immutable raw snapshot
+  for recipe-center, metadata-prefix and merge priming. Each owner retains its
+  own mutable arrays. The existing cache budget includes a reservation before
+  memo publication. Donor views and opaque callbacks retain their native paths.
+  `5fd970c` shares the same Vulkan pipeline and backpressure with stock Nether
+  and End. The 128-block noise layouts preserve their full 256-block raw bands.
+  `post-carver-gpu.gWlTqKCV/` records 29 focused tests, including actual AMD
+  RADV exact grid checks for all four profiles. Four executed native cases
+  include strict Nether and End FULL, light and entity smoke comparisons.
+  All 58 retained snapshots and per-column stage order matched the prior
+  replay. Independent workers completed columns in a different interleaving.
+  Both builds exited 0 and M4 found 12 clean jars.
+
+- **P5.8 four-profile cold follow-up.** `post-carver-cold.3BQgsYEI/` ran on
+  `5fd970c` with matching seeds, 3 GiB Java 17, 8/5, four measured pairs and
+  two warmups per profile. Both dedicated JVMs exited 0, source was unchanged
+  and all 48 alternating grants kept the idle peer stopped. Cold median and
+  p95 in ms (UNBOUND/vanilla): Normal 2875.750/784.150 and 3430.327/843.695,
+  Amplified 3699.902/808.605 and 4045.001/1327.621, Nether 805.230/414.394
+  and 1074.116/469.102, End 124.547/151.303 and 144.423/183.497. The live
+  Nether and End FULL requests each consumed 76 native grids, including 41
+  and 43 outside public NOISE respectively. End's elapsed result was below
+  vanilla in this sample, with CPU at 3.020/2.040 s. Normal and Amplified
+  still each admitted 196 private NOISE columns across four requests. The
+  elapsed effect of heightmap reuse remains unisolated, and D34 stays open.

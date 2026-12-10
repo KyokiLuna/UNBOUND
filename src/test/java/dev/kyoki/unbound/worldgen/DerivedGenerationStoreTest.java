@@ -59,6 +59,33 @@ import org.junit.jupiter.api.io.TempDir;
 class DerivedGenerationStoreTest {
     @TempDir Path directory;
 
+    @Test void identicalLocalScratchSlotsInTwoExactFramesStayIndependentlyOwned() throws Exception {
+        var first = fixture();
+        var otherFrame = first.context().frame().moved(ExactInteger.ZERO, ExactInteger.ONE, ExactInteger.ZERO);
+        var second = new Fixture(first.context().generator().context(otherFrame), first.biomes(), first.structures());
+        var pos = new ChunkPos(-3, 5);
+        var edited = pos.getBlockPos(2, 4, 3);
+        var a = first.snapshot(pos, ChunkStatus.CARVERS, Blocks.STONE);
+        var b = second.snapshot(pos, ChunkStatus.CARVERS, Blocks.DIRT);
+        try (var left = new DerivedGenerationStore(first.context(), first.biomes(), first.structures(), directory);
+             var right = new DerivedGenerationStore(second.context(), second.biomes(), second.structures(), directory)) {
+            assertNotEquals(left.directory(), right.directory());
+            left.write(ChunkStatus.CARVERS, a);
+            assertNull(right.read(ChunkStatus.CARVERS, pos.x, pos.z));
+            assertThrows(IllegalArgumentException.class, () -> right.write(ChunkStatus.CARVERS, a),
+                    "the exact frame fence still rejects another repository's snapshot");
+            right.write(ChunkStatus.CARVERS, b);
+            assertTrue(left.read(ChunkStatus.CARVERS, pos.x, pos.z).instantiate().getBlockState(edited).isOf(Blocks.STONE));
+            assertTrue(right.read(ChunkStatus.CARVERS, pos.x, pos.z).instantiate().getBlockState(edited).isOf(Blocks.DIRT));
+            try (var leftFiles = Files.walk(left.directory()); var rightFiles = Files.walk(right.directory())) {
+                var leftRoute = leftFiles.filter(path -> path.toString().endsWith(".ubr")).map(left.directory()::relativize).toList();
+                var rightRoute = rightFiles.filter(path -> path.toString().endsWith(".ubr")).map(right.directory()::relativize).toList();
+                assertEquals(1, leftRoute.size());
+                assertEquals(leftRoute, rightRoute, "the local slot route does not hash a whole-world coordinate");
+            }
+        }
+    }
+
     @Test void firstLightPopulationSurvivesEvictionWithoutReacquiringTheLightEngine() throws Exception {
         var fixture = fixture(); var center = new ChunkPos(0, 0);
         var terrain = new LinkedHashMap<Long, GenerationChunkSnapshot>();

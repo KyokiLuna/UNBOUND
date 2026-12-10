@@ -3,9 +3,8 @@ package dev.kyoki.unbound.worldgen;
 import dev.kyoki.unbound.pager.Pager;
 import dev.kyoki.unbound.pager.PagerConfig;
 import dev.kyoki.unbound.pager.RegionColdStore;
+import dev.kyoki.unbound.spatial.ExactInteger;
 import dev.kyoki.unbound.spatial.LogicalChunkKey;
-import dev.kyoki.unbound.spatial.PhysicalChunkPosition;
-import dev.kyoki.unbound.spatial.SimulationOrigin;
 import dev.kyoki.unbound.spatial.SpaceId;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -75,7 +74,7 @@ final class DerivedGenerationStore implements Closeable {
         this(context, biomes, structures, UUID.randomUUID(), opened.pager(), opened.directory());
     }
 
-    /** Package-private backing injection exercises real codec/identity checks and IO failures. */
+    /** Test-only injection transfers an exclusive backing to this one repository scope. */
     DerivedGenerationStore(GenerationContext context, Registry<Biome> biomes, StructureContext structures,
                            UUID scope, Pager pager, Path directory) {
         requireCurrent(context);
@@ -274,10 +273,10 @@ final class DerivedGenerationStore implements Closeable {
         return key(space, position);
     }
 
-    private LogicalChunkKey key(SpaceId space, ChunkPos position) {
-        var origin = context.frame().origin();
-        return new SimulationOrigin(space, origin.sectorX(), origin.sectorZ())
-                .chunkKey(new PhysicalChunkPosition(position.x, position.z));
+    private static LogicalChunkKey key(SpaceId space, ChunkPos position) {
+        // This throwaway directory already belongs to one exact source frame and sampling lifetime.
+        // Within it, a stage and its native chart position uniquely identify a spill.
+        return new LogicalChunkKey(space, ExactInteger.of(position.x), ExactInteger.of(position.z));
     }
 
     private static void requireCurrent(GenerationContext context) {

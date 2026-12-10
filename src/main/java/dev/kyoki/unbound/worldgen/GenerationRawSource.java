@@ -329,7 +329,10 @@ public final class GenerationRawSource {
             Blender.createCarvingMasks(region, chunk);
             generator.carve(region, world.getSeed(), noise, region.getBiomeAccess(), access, chunk, GenerationStep.Carver.AIR);
             chunk.setStatus(ChunkStatus.CARVERS);
-            GenerationChunkSnapshot result = GenerationChunkSnapshot.capture(chunk, biomes, structures);
+            // The raw builder came from a single-use native BIOMES handoff or a fresh private
+            // instantiation. The existing demand proof excludes opaque native-stage callbacks.
+            var transferred = demand == null ? null : GenerationChunkSnapshot.transferOwnedCarvers(chunk, biomes, structures);
+            var result = transferred == null ? GenerationChunkSnapshot.capture(chunk, biomes, structures) : transferred;
             if (demand == null) {
                 if (store != null) store.write(ChunkStatus.CARVERS, result);
                 raw.put(key, result);

@@ -915,3 +915,21 @@ The six shipped default preset selections now embed logical dimensions and use t
   UNBOUND consumed 31 native and 36 extension GPU grids. Public BIOMES ran 36 times
   and private NOISE 196 times. The comparison does not isolate any elapsed-time
   benefit from the biome change, and D34 timing, CPU and I/O still miss their limits.
+
+- **P5.8 fringe terrain access:** `fringe-access.kdYhnEt7/` traces four actual cold Normal
+  FULL requests using the existing benchmark workload. Each needed 49 private NOISE
+  columns. Of 96 radius-three donors, 91 were written to and exposed as chunks during
+  recipes. Five had only positional terrain reads, including two with height reads
+  alone. A read-only sparse donor could omit at most five whole builds in this sample.
+  SURFACE and CARVE also depend on ordered neighbor height changes. Another shortcut
+  limited to early ore or dungeon reads cannot remove most of this footprint. Timings
+  from the traced JVM are diagnostic only. The observer and report schema are archived;
+  the observer was removed from the build.
+
+- **P5.8 private CARVERS palette ownership:** the admitted native builder transfers both
+  palettes after NOISE, SURFACE and CARVE and releases its section references after
+  successful capture. Fresh wrappers preserve normalized fluid counters. Non-native
+  sections and unproven callback graphs use the existing copy path. The four traced
+  targets transferred 4,704 sections total. `owned-carvers.Z4CW2vZh/` retains 23
+  passing units, two executed native cases plus boot, 58 byte-identical stage captures
+  and the production JAR check. No timing gain is inferred from the tracing run.

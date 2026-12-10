@@ -26,7 +26,11 @@ import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
+import io.netty.buffer.ByteBufUtil;
+import io.netty.buffer.Unpooled;
 import net.minecraft.block.Blocks;
+import net.minecraft.fluid.Fluids;
+import net.minecraft.network.PacketByteBuf;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.NbtElement;
@@ -50,6 +54,7 @@ import net.minecraft.world.gen.structure.Structure;
 import net.minecraft.world.gen.structure.StructureKeys;
 import net.minecraft.world.biome.Biome;
 import net.minecraft.world.biome.BiomeKeys;
+import net.minecraft.world.chunk.ChunkSection;
 import net.minecraft.world.chunk.ChunkStatus;
 import net.minecraft.world.chunk.ProtoChunk;
 import net.minecraft.world.chunk.UpgradeData;
@@ -396,6 +401,81 @@ class DerivedGenerationStoreTest {
         var data = new NbtCompound(); data.putString("name", name);
         var entity = new NbtCompound(); entity.putString("id", "minecraft:pig"); entity.put("data", data);
         return entity;
+    }
+
+    @Test void transferredCarversNormalizeCountersAndKeepLaterOwnersIndependent() {
+        var fixture = fixture();
+        var context = fixture.context();
+        var biomes = fixture.biomes();
+        var desert = WorldgenSampling.registries().getWrapperOrThrow(RegistryKeys.BIOME).getOrThrow(BiomeKeys.DESERT).value();
+        Registry.register(biomes, BiomeKeys.DESERT, desert);
+        var pos = new ChunkPos(-2, 3);
+        var builder = new ProtoChunk(pos, UpgradeData.NO_UPGRADE_DATA, context.generator().generationBand(), biomes, null);
+        builder.setStatus(ChunkStatus.BIOMES);
+        var retainedBiomes = context.call(() -> new GenerationRawSource.Biomes(builder, biomes, fixture.structures()));
+        var scope = UUID.randomUUID();
+        var biomeRecord = retainedBiomes.stageNbt(scope);
+        var waterPos = pos.getBlockPos(2, 4, 3);
+        var lavaPos = waterPos.up(16);
+        int waterSection = builder.getSectionIndex(waterPos.getY());
+        int lavaSection = builder.getSectionIndex(lavaPos.getY());
+        var water = Fluids.FLOWING_WATER.getDefaultState().getBlockState();
+        var lava = Fluids.LAVA.getDefaultState().getBlockState();
+        assertFalse(water.getFluidState().hasRandomTicks());
+        assertTrue(lava.getFluidState().hasRandomTicks());
+        builder.setStatus(ChunkStatus.SURFACE);
+        builder.setBlockState(waterPos, water, false);
+        builder.setBlockState(lavaPos, lava, false);
+        builder.setStatus(ChunkStatus.CARVERS);
+
+        var waterPalette = builder.getSection(waterSection).getBlockStateContainer();
+        var lavaPalette = builder.getSection(lavaSection).getBlockStateContainer();
+        @SuppressWarnings("unchecked")
+        var biomePalette = (PalettedContainer<RegistryEntry<Biome>>)builder.getSection(waterSection).getBiomeContainer();
+        biomePalette.swapUnsafe(1, 1, 1, biomes.entryOf(BiomeKeys.DESERT));
+        assertTrue(builder.getSection(waterSection).hasRandomFluidTicks(),
+                "the incrementally populated builder counts even nonrandom flowing fluids");
+        var expected = context.call(() -> GenerationChunkSnapshot.capture(builder, biomes, fixture.structures()));
+        var handedOff = context.call(() -> GenerationChunkSnapshot.transferOwnedCarvers(builder, biomes, fixture.structures()));
+        assertNotNull(handedOff);
+        assertNull(builder.getSectionArray()[waterSection], "the consumed builder retains no transferred palette access");
+        var normalized = handedOff.lightingView();
+        assertSame(waterPalette, normalized.getSection(waterSection).getBlockStateContainer());
+        assertSame(lavaPalette, normalized.getSection(lavaSection).getBlockStateContainer());
+        assertSame(biomePalette, normalized.getSection(waterSection).getBiomeContainer());
+        assertFalse(normalized.getSection(waterSection).hasRandomFluidTicks(),
+                "transferred sections use the same normalized counters as copied snapshots");
+        assertTrue(normalized.getSection(lavaSection).hasRandomFluidTicks());
+        var control = expected.lightingView();
+        assertArrayEquals(sectionPacket(control.getSection(waterSection)), sectionPacket(normalized.getSection(waterSection)));
+        assertArrayEquals(sectionPacket(control.getSection(lavaSection)), sectionPacket(normalized.getSection(lavaSection)));
+        var rawRecord = expected.stageNbt(scope);
+        assertEquals(rawRecord, handedOff.stageNbt(scope));
+        assertEquals(biomeRecord, retainedBiomes.stageNbt(scope));
+        assertEquals(biomes.entryOf(BiomeKeys.PLAINS), retainedBiomes.instantiate().getSection(waterSection).getBiome(1, 1, 1));
+
+        var recipe = handedOff.featureView();
+        var writes = new GenerationWrites();
+        writes.register(recipe);
+        writes.call(() -> recipe.setBlockState(waterPos, Blocks.IRON_ORE.getDefaultState(), false));
+        assertEquals(Blocks.IRON_ORE.getDefaultState(), writes.intents(pos.toLong()).get(waterPos));
+        assertEquals(water, handedOff.blockState(waterPos));
+        assertEquals(rawRecord, handedOff.stageNbt(scope));
+
+        var exposed = expected.featureView();
+        assertNull(GenerationChunkSnapshot.transferOwnedCarvers(exposed, biomes, fixture.structures()),
+                "feature sections may have escaped and must use the ordinary independent capture");
+        var copied = context.call(() -> GenerationChunkSnapshot.capture(exposed, biomes, fixture.structures()));
+        exposed.setBlockState(waterPos, Blocks.GOLD_BLOCK.getDefaultState(), false);
+        assertEquals(water, copied.blockState(waterPos));
+    }
+
+    private static byte[] sectionPacket(ChunkSection section) {
+        var packet = new PacketByteBuf(Unpooled.buffer());
+        try {
+            section.toPacket(packet);
+            return ByteBufUtil.getBytes(packet);
+        } finally { packet.release(); }
     }
 
     @Test void bothStagesSurviveRealCacheEvictionWithoutRetainingWarmBytes() throws Exception {

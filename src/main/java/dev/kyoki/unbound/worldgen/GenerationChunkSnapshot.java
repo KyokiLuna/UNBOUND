@@ -2,6 +2,7 @@ package dev.kyoki.unbound.worldgen;
 
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
@@ -77,7 +78,8 @@ public final class GenerationChunkSnapshot {
     private record BlockEntityState(BlockPos pos, NbtCompound nbt, boolean live) { }
     private record Start(ChunkPos pos, int references, NbtList children, boolean valid) { }
 
-    private GenerationChunkSnapshot(ProtoChunk source, Registry<Biome> biomes, StructureContext structures) {
+    private GenerationChunkSnapshot(ProtoChunk source, Registry<Biome> biomes, StructureContext structures,
+                                    boolean takePalettes) {
         if ((source.getStatus() != ChunkStatus.CARVERS && source.getStatus() != ChunkStatus.FEATURES)
                 || source.isLightOn() || source.getBlendingData() != null || source.hasBelowZeroRetrogen())
             throw new IllegalArgumentException("Source snapshots require an unlit, fresh CARVERS or FEATURES chunk");
@@ -90,8 +92,14 @@ public final class GenerationChunkSnapshot {
         var incoming = source.getSectionArray();
         this.sections = new ChunkSection[incoming.length];
         for (int i = 0; i < incoming.length; i++) {
-            this.sections[i] = incoming[i] instanceof GenerationFeatureSection view
-                    ? view.snapshotSection() : copySection(incoming[i]);
+            ChunkSection section = incoming[i];
+            if (takePalettes) {
+                // Same normalized counters as an ordinary snapshot, with the original private palettes.
+                this.sections[i] = new ChunkSection(section.getBlockStateContainer(), section.getBiomeContainer());
+            } else {
+                this.sections[i] = section instanceof GenerationFeatureSection view
+                        ? view.snapshotSection() : copySection(section);
+            }
         }
         this.upgrade = source.getUpgradeData().toNbt().copy();
         this.inhabitedTime = source.getInhabitedTime();
@@ -124,7 +132,23 @@ public final class GenerationChunkSnapshot {
 
     /** Capture an immutable stage result; subsequent consumers always receive private mutable copies. */
     public static GenerationChunkSnapshot capture(ProtoChunk source, Registry<Biome> biomes, StructureContext structures) {
-        return new GenerationChunkSnapshot(source, biomes, structures);
+        return new GenerationChunkSnapshot(source, biomes, structures, false);
+    }
+
+    /** Consumes the unpublished raw builder of the proven native CARVERS single-flight. */
+    static GenerationChunkSnapshot transferOwnedCarvers(ProtoChunk source, Registry<Biome> biomes, StructureContext structures) {
+        if (source.getClass() != ProtoChunk.class || source.getStatus() != ChunkStatus.CARVERS
+                || source.isLightOn() || source.getBlendingData() != null || source.hasBelowZeroRetrogen()) return null;
+        ChunkSection[] incoming = source.getSectionArray();
+        for (var section : incoming) {
+            if (section == null || section.getClass() != ChunkSection.class
+                    || section.getBlockStateContainer().getClass() != PalettedContainer.class
+                    || section.getBiomeContainer().getClass() != PalettedContainer.class) return null;
+        }
+        var snapshot = new GenerationChunkSnapshot(source, biomes, structures, true);
+        // Revoke the builder's access only after the complete capture, including copied metadata.
+        Arrays.fill(incoming, null);
+        return snapshot;
     }
 
     public ChunkPos pos() { return pos; }

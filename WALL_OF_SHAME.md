@@ -1261,3 +1261,15 @@ The six shipped default preset selections now embed logical dimensions and use t
   the vanilla seed staging imports. The combined build, native portal fixture
   and production remap exit 0 in `googolplex-tall-resident.vNNIVRR3/`. All 31
   Python benchmark tests pass. The new binding does not supply matrix evidence.
+
+- **P5.8 shipping Normal rendered diagnostic.** `tall-visible.O5g7nM18/`
+  runs the shipped compact tall Normal in separate hardware-rendered
+  client JVMs. Both exit 0. Each request reaches 313 FULL watched columns
+  and two actual presented frames. Normal 8/5 cold warmup: 119.309 s
+  UNBOUND / 23.530 s vanilla. Two adjacent requests: 6.451/1.570 s and
+  7.131/0.946 s. The cold UNBOUND request consumes 13 native GPU fills on
+  the AMD device. Seven CPU workers are observed on all three. The
+  previously accepted 1,536-window diagnostic and this launch-profile
+  diagnostic measure different workload geometry. This new result covers
+  one rendered cohort and leaves the wider matrix and the old long-corridor
+  obstruction open.

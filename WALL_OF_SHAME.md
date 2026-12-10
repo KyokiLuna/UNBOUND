@@ -1072,3 +1072,13 @@ The six shipped default preset selections now embed logical dimensions and use t
   across four cold Normal requests. A matched adjacent baseline was pending.
   Kyoki then accepted measured v1 performance under D36. The experiment
   remains archived as a patch and the selected v1 source omits it.
+
+- **P5.4 v1 baseline on `937e228`.** `run-moyyxp44/` archived nine executed
+  cases across two server lifetimes, including both boot cases. Both native
+  lifetimes passed. The targeted gate returned `FAIL (0 pass, 0 fail, 1 todo)`
+  because the recent unit selection had omitted `PortalScalingTest`. A fresh
+  selection and production remap passed. `v1-portal-baseline.E815zWun/` retains
+  the missing-report verdict, the unit report, and the exact P5.4 component
+  checks re-evaluated against the original executed-only archive. All passed.
+  The existing portal fixtures accelerate entry with direct collision calls.
+  D35 ordinary movement and subpixel retention still need their own cases.

@@ -41,6 +41,7 @@
 | D34 | Target vanilla-level generation resource use and a generation-time gap of at most 60 ms versus vanilla. | Decided (Kyoki, 2026-12-10) | Keep matched profiles and workloads, separated cold/contiguous/reload/visible evidence, and verify real async CPU and GPU work. D36 assigns the quantitative target to v2. |
 | D35 | Before Phase 6, verify Nether 8:1 travel, ordinary extreme-coordinate progression, lighting and shadows, spawning and mob AI. | Decided (Kyoki, 2026-12-10) | Use exact in-memory arithmetic and bounded disposable windows. Cover googolplex and TREE(3) without creating a save containing the intervening route. The text-based storage update is separate. |
 | D36 | Accept the measured generation performance for v1 and continue the remaining Phase 5 gameplay checks. | Accepted (Kyoki, 2026-12-10) | Kyoki deferred further performance improvement to v2. Retain the D34 target, the P5.8 measurement matrix and async CPU/GPU evidence. Use the v1 exception for performance thresholds. Keep D35 and the Phase 5 and 6 gameplay acceptance criteria. |
+| D37 | Publish the verified JAR as a GitHub prerelease after Phase 5 completion. | Authorized (Kyoki, 2026-12-10) | Publish to the configured KyokiLuna/UNBOUND repository after the Phase 5 gates and D35 regressions. List completed features and remaining Phase 6–8 work for v1. Use the tested production JAR and publish its checksum and source commit. |
 
 ## Open questions
 

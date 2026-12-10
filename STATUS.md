@@ -37,7 +37,7 @@ The earlier `build/` archive was deleted. Older paths below are historical refer
 - **P5.8 matrix pending.** `post-carver-cold.3BQgsYEI/` records four cold 8/5 pairs per profile. Normal median 2875.75/784.15 ms, Amplified 3699.90/808.61, Nether 805.23/414.39 and End 124.55/151.30 (UNBOUND/vanilla). End still used more CPU.
   `private-leases-render.ba0NGnA0/` retains Normal 8/5 rendered endpoints of 83.99/24.40 s for 313 columns, with 14 native GPU fills and seven workers. Controller exit 143.
 - D35 requires the bounded portal, coordinate progression, light, spawn and AI regression run before Phase 6.
-  Exact googolplex representation and ordinary entry into the TREE(3) address still need evidence. See `GATES.md`.
+  Exact googolplex and ordinary TREE(3) entry remain open. D37 authorizes the GitHub prerelease after Phase 5 completion.
 - Earlier shared source, saved-light and native initialization diagnostics are preserved in the
   Phase 5.2 history. Those timings predate the upper terrain correction.
 - D28: 23 unit/8 native PASS; Amplified client cold and two adjacent GPU terrain requests, seven workers. Unprofiled cold 59.115s/22.929s, both runtimes exit 0.

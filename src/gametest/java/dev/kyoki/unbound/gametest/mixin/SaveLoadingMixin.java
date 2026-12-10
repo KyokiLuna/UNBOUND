@@ -1,6 +1,7 @@
 package dev.kyoki.unbound.gametest.mixin;
 
 import com.mojang.serialization.Lifecycle;
+import dev.kyoki.unbound.gametest.GameplayPortalGameTest;
 import java.util.List;
 import net.minecraft.registry.DynamicRegistryManager;
 import net.minecraft.registry.Registry;
@@ -23,6 +24,8 @@ import org.spongepowered.asm.mixin.injection.ModifyVariable;
 @Mixin(SaveLoading.class)
 public abstract class SaveLoadingMixin {
     private static final RegistryKey<DimensionOptions> UNBOUND = RegistryKey.of(RegistryKeys.DIMENSION, new Identifier("unbound", "overworld"));
+    private static final String COMPACT_PORTAL_FIXTURES = "unbound_compact_portal";
+
     private static boolean ours(Identifier id) { return id.getNamespace().equals("unbound") || id.getNamespace().equals("unbound_limbo")
             || id.getNamespace().equals("unbound_vanilla_perf"); }
 
@@ -36,7 +39,8 @@ public abstract class SaveLoadingMixin {
             Registry<DimensionOptions> base = loaded.dimensionsRegistryManager().get(RegistryKeys.DIMENSION);
             SimpleRegistry<DimensionOptions> merged = new SimpleRegistry<>(RegistryKeys.DIMENSION, Lifecycle.experimental());
             for (var key : base.getKeys()) {
-                if (ours(key.getValue()) && datapack.contains(key)) continue;
+                if (key.getValue().getNamespace().equals(COMPACT_PORTAL_FIXTURES)
+                        || ours(key.getValue()) && datapack.contains(key)) continue;
                 DimensionOptions value = base.get(key);
                 if (key.equals(DimensionOptions.OVERWORLD)) {
                     // Production replaces the selectable Flat preset. The accepted GameTest primary
@@ -49,8 +53,19 @@ public abstract class SaveLoadingMixin {
                 }
                 merged.add(key, value, base.getEntryLifecycle(base.get(key)));
             }
+            boolean compactPortals = GameplayPortalGameTest.useCompactPortalWorlds();
             for (var key : datapack.getKeys()) {
-                if (ours(key.getValue()) && !merged.contains(key)) merged.add(key, datapack.get(key), Lifecycle.stable());
+                var id = key.getValue();
+                if (!ours(id) || merged.contains(key)) continue;
+                var value = datapack.get(key);
+                if (compactPortals && id.getNamespace().equals("unbound")
+                        && (id.getPath().equals("overworld") || id.getPath().equals("the_nether"))) {
+                    var fixtureId = new Identifier(COMPACT_PORTAL_FIXTURES, id.getPath());
+                    var fixture = RegistryKey.of(RegistryKeys.DIMENSION, fixtureId);
+                    value = datapack.getOrEmpty(fixture).orElseThrow(() ->
+                            new IllegalStateException("Missing compact portal test dimension " + fixtureId));
+                }
+                merged.add(key, value, Lifecycle.stable());
             }
             return new SaveLoading.LoadContext<>(loaded.extraData(), new DynamicRegistryManager.ImmutableImpl(List.of(merged.freeze())).toImmutable());
         };

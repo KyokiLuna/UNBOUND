@@ -1202,3 +1202,12 @@ The six shipped default preset selections now embed logical dimensions and use t
   `compact-hud-package.7pkvFAsj/` passes ten HUD transport cases, including
   exact googolplex player remainders and the integral geometry origin.
   The production JAR remap and test-class exclusion check also passed.
+
+- **D35 compact portal round trip.** `googolplex-portal.NsEk0NmJ/` passes
+  `logicalPortalWalkingAtGoogolplex` and boot. Only this dedicated run
+  substitutes compact generation for the real Overworld and Nether keys.
+  A survival player lights an actual frame using flint and steel, enters
+  through ordinary motion, and returns after native dwell and cooldown.
+  The test verifies both independently computed signed fractional
+  addresses, unchanged logical Y, aperture reuse, HUD, and the native
+  compressed player save on each leg.

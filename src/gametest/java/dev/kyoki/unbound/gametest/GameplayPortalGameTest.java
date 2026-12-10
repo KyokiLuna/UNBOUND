@@ -8,12 +8,14 @@ import dev.kyoki.unbound.gameplay.GameplayAnchors;
 import dev.kyoki.unbound.gameplay.PortalTravel;
 import dev.kyoki.unbound.gameplay.TeleportService;
 import dev.kyoki.unbound.network.LogicalHudNetworking;
+import dev.kyoki.unbound.spatial.CoordinateIdentity;
 import dev.kyoki.unbound.spatial.ExactDecimal;
 import dev.kyoki.unbound.spatial.ExactInteger;
 import dev.kyoki.unbound.spatial.GameplayPosition;
 import dev.kyoki.unbound.spatial.LogicalAxis;
 import dev.kyoki.unbound.spatial.PhysicalPosition;
 import dev.kyoki.unbound.spatial.SpaceId;
+import dev.kyoki.unbound.worldgen.LogicalChunkGenerator;
 import com.mojang.authlib.GameProfile;
 import java.io.IOException;
 import java.math.BigInteger;
@@ -42,7 +44,9 @@ import net.minecraft.server.world.ServerWorld;
 import net.minecraft.state.property.Properties;
 import net.minecraft.test.GameTest;
 import net.minecraft.test.TestContext;
+import net.minecraft.util.Hand;
 import net.minecraft.util.WorldSavePath;
+import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Direction;
 import net.minecraft.util.math.Vec3d;
@@ -52,6 +56,12 @@ import net.minecraft.world.dimension.NetherPortal;
 
 /** Actual block collisions and native portal creation, rather than only a coordinate transform. */
 public class GameplayPortalGameTest implements FabricGameTest {
+    private static final String COMPACT_PORTAL_TEST = "logicalPortalWalkingAtGoogolplex";
+
+    public static boolean useCompactPortalWorlds() {
+        return COMPACT_PORTAL_TEST.equals(System.getProperty("unbound.test.only", "")) && "single".equals(phase());
+    }
+
     @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, tickLimit = 2000000)
     public void logicalPortalTravel(TestContext c) {
         if (skip(c,"logicalPortalTravel","single","verify")) return;
@@ -279,6 +289,108 @@ public class GameplayPortalGameTest implements FabricGameTest {
     }
 
     @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, tickLimit = 2_000_000)
+    public void logicalPortalWalkingAtGoogolplex(TestContext c) {
+        if (skip(c, COMPACT_PORTAL_TEST, "single")) return;
+        if (!useCompactPortalWorlds()) {
+            System.out.println("UNBOUND_GAME_TEST_SKIPPED:" + COMPACT_PORTAL_TEST);
+            c.complete();
+            return;
+        }
+        var server = c.getWorld().getServer();
+        var overworld = server.getWorld(PortalTravel.OVERWORLD);
+        var nether = server.getWorld(PortalTravel.NETHER);
+        c.assertTrue(overworld != null && nether != null, "both portal worlds use the real logical dimension keys");
+        var manager = server.getPlayerManager();
+        var traveler = new ServerPlayerEntity[1];
+        var surface = new WalkingAperture[1];
+        var shelter = new WalkingAperture[1];
+        @SuppressWarnings("unchecked") CompletableFuture<TeleportService.Result>[] prepared = new CompletableFuture[1];
+        int[] distances = new int[2];
+        boolean[] configured = {false};
+        Runnable restore = () -> {
+            if (!configured[0]) return;
+            if (traveler[0] != null) {
+                disconnect(server, traveler[0]);
+                traveler[0] = null;
+            }
+            manager.setViewDistance(distances[0]);
+            manager.setSimulationDistance(distances[1]);
+            configured[0] = false;
+        };
+        // With E = 10^100, 10^E / 8 = 125 * 10^(E - 3). The signed local offsets
+        // are computed independently: 75.5 / 8 = 9.4375, and 68.5 / 8 = 8.5625.
+        var g = ExactInteger.parse("10^(10^100)");
+        var q = ExactInteger.parse("125*10^(10^100-3)");
+        var surfacePoint = walkingAddress(overworld, g.add(ExactInteger.of(75)), g.negate().add(ExactInteger.of(68)), .5, .5);
+        var netherPoint = walkingAddress(nether, q.add(ExactInteger.of(9)), q.negate().add(ExactInteger.of(8)), .4375, .5625);
+        List<Step> steps = new ArrayList<>();
+        steps.add(once(() -> {
+            for (var world : List.of(overworld, nether)) {
+                c.assertTrue(world.getChunkManager().getChunkGenerator() instanceof LogicalChunkGenerator gnr
+                                && gnr.coordinateIdentity() == CoordinateIdentity.COMPACT_NUMERIC && gnr.pagedSections(),
+                        "the real portal key uses canonical sections and compact numeric identity: " + world.getRegistryKey().getValue());
+            }
+            calm(server);
+            distances[0] = manager.getViewDistance();
+            distances[1] = manager.getSimulationDistance();
+            configured[0] = true;
+            manager.setViewDistance(2);
+            manager.setSimulationDistance(2);
+        }));
+        steps.add(once(() -> prepared[0] = TeleportService.prepareWindow(overworld, surfacePoint)));
+        steps.add(awaitPortalWindow(c, overworld, prepared));
+        steps.add(once(() -> prepared[0] = TeleportService.prepareWindow(nether, netherPoint)));
+        steps.add(awaitPortalWindow(c, nether, prepared));
+        steps.add(once(() -> {
+            surface[0] = buildWalkingAperture(overworld, surfacePoint, 0);
+            shelter[0] = walkingAperture(nether, netherPoint);
+            c.assertTrue(surface[0].inside().equals(new PhysicalPosition(75.5, 88, 68.5))
+                            && shelter[0].inside().equals(new PhysicalPosition(9.4375, 88, 8.5625)),
+                    "both signed huge axes project into the expected native windows with bounded physical coordinates");
+            var start = surface[0].outside();
+            traveler[0] = player(server, overworld, "WalkGoogolplex", start.x(), start.y(), start.z());
+            traveler[0].changeGameMode(GameMode.SURVIVAL);
+            traveler[0].setNoGravity(true);
+        }));
+        steps.add(new Step() {
+            private boolean joined;
+            @Override public boolean run() {
+                // Allow the production end-of-tick JOIN handler to settle before interaction.
+                if (!joined) { joined = true; return false; }
+                return true;
+            }
+        });
+        steps.add(once(() -> igniteWalkingEntrance(c, traveler[0], surface[0])));
+        steps.add(() -> walkAlongApron(c, traveler[0], surface[0], surface[0].inside()));
+        steps.add(once(() -> c.assertTrue(TeleportService.position(traveler[0]).equals(surfacePoint),
+                "ordinary motion reaches the exact positive-X, negative-Z Overworld entry")));
+        steps.add(tickWalkingPortal(c, traveler, overworld, nether));
+        steps.add(() -> {
+            verifyWalkingArrival(c, traveler[0], shelter[0]);
+            c.assertTrue(traveler[0].hasPortalCooldown(), "outbound travel starts the native portal cooldown");
+            verifySavedWalkingPosition(c, traveler[0], netherPoint, surfacePoint);
+            return true;
+        });
+        steps.add(() -> walkAlongApron(c, traveler[0], shelter[0], shelter[0].outside()));
+        steps.add(waitWalkingCooldown(c, traveler, shelter));
+        steps.add(() -> walkAlongApron(c, traveler[0], shelter[0], shelter[0].inside()));
+        steps.add(once(() -> c.assertTrue(TeleportService.position(traveler[0]).equals(netherPoint),
+                "ordinary motion reaches the exact Nether return entry")));
+        steps.add(tickWalkingPortal(c, traveler, nether, overworld));
+        steps.add(() -> {
+            verifyWalkingArrival(c, traveler[0], surface[0]);
+            verifySavedWalkingPosition(c, traveler[0], surfacePoint, null);
+            restore.run();
+            System.out.println("UNBOUND_NATIVE_PORTAL_WALK:googolplex exact signed 8:1 and 1:8, survival ignition and durable arrivals");
+            return true;
+        });
+        run(c, steps.stream().<Step>map(step -> () -> {
+            try { return step.run(); }
+            catch (Exception | Error failure) { restore.run(); throw failure; }
+        }).toList());
+    }
+
+    @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, tickLimit = 2_000_000)
     public void logicalPortalRetainsSubUlpResidual(TestContext c) {
         if (skip(c, "logicalPortalRetainsSubUlpResidual", "single", "write", "verify")) return;
         boolean writing = "write".equals(phase());
@@ -422,8 +534,11 @@ public class GameplayPortalGameTest implements FabricGameTest {
     }
 
     private static GameplayPosition walkingAddress(ServerWorld world, long x, long z, double fx, double fz) {
-        return GameplayPosition.blocks(new SpaceId(world.getRegistryKey().getValue().toString()),
-                ExactInteger.of(x), ExactInteger.of(600), ExactInteger.of(z))
+        return walkingAddress(world, ExactInteger.of(x), ExactInteger.of(z), fx, fz);
+    }
+
+    private static GameplayPosition walkingAddress(ServerWorld world, ExactInteger x, ExactInteger z, double fx, double fz) {
+        return GameplayPosition.blocks(new SpaceId(world.getRegistryKey().getValue().toString()), x, ExactInteger.of(600), z)
                 .offset(new PhysicalPosition(fx, 0, fz));
     }
 
@@ -452,6 +567,12 @@ public class GameplayPortalGameTest implements FabricGameTest {
     }
 
     private static WalkingAperture walkingAperture(ServerWorld world, GameplayPosition address, int westwardColumns) {
+        var aperture = buildWalkingAperture(world, address, westwardColumns);
+        NetherPortal.getNewPortal(world, aperture.lower(), Direction.Axis.X).orElseThrow().createPortal();
+        return aperture;
+    }
+
+    private static WalkingAperture buildWalkingAperture(ServerWorld world, GameplayPosition address, int westwardColumns) {
         var aperture = walkingApertureGeometry(world, address, westwardColumns);
         var lower = aperture.lower();
         var center = lower.east(westwardColumns);
@@ -471,8 +592,20 @@ public class GameplayPortalGameTest implements FabricGameTest {
             if (Math.abs(x) == 4 || Math.abs(z) == 4)
                 for (int y = 0; y < 4; y++) world.setBlockState(center.add(x, y, z), obsidian);
         }
-        NetherPortal.getNewPortal(world, lower, Direction.Axis.X).orElseThrow().createPortal();
         return aperture;
+    }
+
+    private static void igniteWalkingEntrance(TestContext c, ServerPlayerEntity player, WalkingAperture aperture) {
+        var world = aperture.world();
+        var lower = aperture.lower();
+        c.assertTrue(world.getBlockState(lower).isAir(), "the Overworld entrance starts unlit");
+        var held = new ItemStack(Items.FLINT_AND_STEEL);
+        player.setStackInHand(Hand.MAIN_HAND, held);
+        var base = lower.down();
+        var hit = new BlockHitResult(Vec3d.ofCenter(base).add(0, .5, 0), Direction.UP, base, false);
+        var result = player.interactionManager.interactBlock(player, world, held, Hand.MAIN_HAND, hit);
+        c.assertTrue(result.isAccepted() && held.getDamage() == 1 && world.getBlockState(lower).isOf(Blocks.NETHER_PORTAL),
+                "survival flint-and-steel lights the frame and uses one durability");
     }
 
     private static boolean walkAlongApron(TestContext c, ServerPlayerEntity p, WalkingAperture room, PhysicalPosition goal) {

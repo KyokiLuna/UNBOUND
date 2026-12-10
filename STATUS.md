@@ -1,9 +1,9 @@
 # STATUS
 
-**Phase: 5.7.5 safe initial spawn and Nether portal exits. Phase 6 awaits the Phase 5 gate.**
+**Phase: 5.7.6 Default skylands, registered ores and generation performance. Phase 6 remains paused.**
 Kyoki accepted Phase 5 again on 2026-12-01 after playing the packaged Iris/Sodium prerelease.
-Portal ignition and exact mapped arrival have native coverage. D28 applies. Full timing data remains outstanding.
-The release branch is isolated from the Phase 6 implementation.
+Portal ignition and exact mapped arrival have native coverage. D34 requires the revised timing and resource target before Phase 6.
+Content v10: 54 focused units and 11 fresh native cases PASS. Evidence: `build/gates/phase5/default-sky-registered-ores.ExVTtiUC/`.
 The earlier `build/` archive was deleted. Older paths below are historical references; fresh evidence is labelled.
 
 ## Phase table
@@ -15,7 +15,7 @@ The earlier `build/` archive was deleted. Older paths below are historical refer
 | 2 Pager | PASS, 15/0/0 | n/a | gates/results/phase2.json |
 | 3 Frame/rebase | recorded PASS, 16/0/0; limits below | ACCEPTED | acceptance/phase3.md |
 | 4 Logical generation | PASS, 16/0/0 | n/a | gates/results/phase4.json; build/gates/phase4/run-ceq_2hc6/ |
-| 5 Gameplay | latest full gate 7/8/0; current P5.6 recheck and P5.8 matrix outstanding | ACCEPTED | acceptance/phase5.md; current evidence below |
+| 5 Gameplay | latest full gate 7/8/0; new P5.6 generation and D34 P5.8 outstanding | ACCEPTED prerelease | acceptance/phase5.md; current evidence below |
 | 6 Seamless client | paused after initial horizontal retained translation | PENDING | P6.1–P6.5 in GATES.md |
 | 7 Multiplayer | not started | pending | stop before this phase |
 | 8 Soak/release | not started | pending | — |
@@ -34,8 +34,8 @@ The earlier `build/` archive was deleted. Older paths below are historical refer
   passed. See `build/gates/phase5/symbolic-release/` and `build/gates/phase5/run-y03qezhy/`.
 - Phase 5.2 fixes the mixed-chart safe-ground crash in Kyoki’s client. P5.5 now verifies recording
   and recall across a named-chart arrival. See `build/gates/phase5/recall-repair/p5.5.log`.
-- **P5.8 measurement matrix outstanding:** actual vanilla cold, contiguous, reload and visible results
-  across four profiles, 200 alternating samples at 8/5 and 12/12. Kyoki approved the v1 exception.
+- **P5.8 matrix outstanding:** four profiles, 200 alternating samples at 8/5 and 12/12. D34 requires
+  ≤60 ms above vanilla for generation, with native-level CPU time, resident memory and storage I/O.
 - Historical visible diagnostic `phase5/visible-focused-wtv1r60l/` at872b048 used 313 columns/two GPU frames.
   Cold 51.686s/23.625s; adjacent 1.928s/1.031s (3 samples).
 - Earlier shared source, saved-light and native initialization diagnostics are preserved in the
@@ -129,8 +129,8 @@ The earlier `build/` archive was deleted. Older paths below are historical refer
 - Existing saves untouched; fresh worlds are allowed. Four original dirty files remain byte-identical
   to `build/gates/phase6/user-changes-before.json`: phase3 acceptance/result and RebaseFixture/RebaseGameTest.
 - Logical axes remain exact paged/symbolic values in spatial; vanilla physical positions stay bounded.
-  No logical build floor/ceiling or bedrock barriers, no void damage. Normal Overworld extends
-  underground; Amplified also extends upward; Nether extends both ways; End terrain plus vertical void.
+  No logical build floor/ceiling or bedrock barriers, no void damage. Default and Amplified Overworld
+  have underground strata and sky islands. Nether extends both ways. End retains terrain and vertical void.
 - Canonical storage format2, section owners/body/header/roof/catalog/clocks and saved-light leases
   have targeted/native/restart proofs. **D19 is not closed:** occupied live translation still absent.
 - Production/full-height worlds still use4064 blocks;1536 canonical paging is opt-in until safe

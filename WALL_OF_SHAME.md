@@ -716,3 +716,17 @@ The six shipped default preset selections now embed logical dimensions and use t
   unloaded: [19, -17]`. The fixture now owns a lease until the actual spawn
   search finishes, like the production path. Evidence is under
   `build/gates/phase5/spawn-portal-safety/`.
+
+### 2026-12-10 Phase 5.7.6 generation and resource work
+
+- **P5.8 second rendered obstruction:** `phase5-render-probe/build/gates/phase5/sample59/`
+  repeated Normal 8/5 sample 59. Both clients finished 43 preceding measured pairs. The
+  UNBOUND sample timed out at 180 s although its target arrived in 34.45 ms. The native watch
+  halo really requires the missing `(-356,-386)` column. Do not drop it from the check.
+  Two thread captures show the canonical storage actor inflating saved protochunk NBT a
+  primitive at a time, but do not identify which column each read served. Retired both test JVMs.
+- **P5.8 targeted codecs and sky math:** buffered zlib keeps the original payload format.
+  `default-sky-registered-ores.ExVTtiUC/nbt-codec-diagnostic/timing.log` records 707–709 ms
+  before and 95–96 ms after for 32 decodes of a 96-section diagnostic payload. The sky column
+  candidate survey has identical 1,327,104-column fingerprints and 962/783 ms local CPU
+  medians (`sky-column-candidate-reuse/quiet/results.log`). Neither is an end-to-end pass.

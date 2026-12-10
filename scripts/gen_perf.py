@@ -25,6 +25,7 @@ FAR_SECTOR = str((10**12 // 2**20) * 8)
 PROFILES = ('normal', 'amplified', 'nether', 'end')
 SETTINGS = ((8, 5), (12, 12))
 SIDES = ('vanilla', 'unbound')
+RELEASE_GAP_NS = 60_000_000
 
 
 def validate(data, *, started_epoch_ms):
@@ -168,7 +169,7 @@ def native_watch_halo_columns(view):
     return count
 
 
-def validate_parity(data, *, client, reload, started_epoch_ms):
+def validate_parity(data, *, client, reload, started_epoch_ms, generation_resources=False):
     """Validate every raw pair, then compute strict thresholds without trusting claimed summaries."""
     expected_suite = 'vanilla-parity-client' if client else 'vanilla-parity'
     if data.get('format') != 2 or data.get('suite') != expected_suite or data.get('complete') is not True:
@@ -180,6 +181,7 @@ def validate_parity(data, *, client, reload, started_epoch_ms):
     if data.get('sample_start', 0) != 0:
         raise ValueError('parity requires the original fixed sample start0; offset replays are diagnostic only')
     runtime_pids = validate_runtime_control(data, client=client)
+    resource_receipts = {(entry['key'], entry['side']): entry.get('resources') for entry in data['runtime_control']['requests']} if generation_resources else {}
     pid = data.get('pid')
     if type(pid) is not int or pid <= 0:
         raise ValueError('missing actual Minecraft JVM identity')
@@ -219,6 +221,7 @@ def validate_parity(data, *, client, reload, started_epoch_ms):
             raise ValueError(f'{key}: missing measured or warm-up pairs')
         timings = {'vanilla': [], 'unbound': []}
         work = {'vanilla': 0, 'unbound': 0}
+        resources = {side: [] for side in SIDES}
         gpu_terrain_columns = 0
         native_generation_workers = 0
         for sample, pair in enumerate(warm + pairs):
@@ -263,6 +266,12 @@ def validate_parity(data, *, client, reload, started_epoch_ms):
                 if index >= 0:
                     timings[side].append(duration)
                     work[side] += completed
+                    if generation_resources:
+                        reading = resource_receipts.get((request_key(profile, mode, view, simulation, sample), side))
+                        if not isinstance(reading, dict) or any(type(reading.get(field)) is not int or reading[field] < 0
+                                for field in ('cpu_ticks', 'rss_bytes', 'io_bytes')) or reading['rss_bytes'] == 0:
+                            raise ValueError(f'{key}/{index}/{side}: incomplete process resource measurement')
+                        resources[side].append(reading)
                     if side == 'unbound':
                         workers = pipeline.get('private_generation_workers', 0)
                         if type(workers) is not int or workers < 0:
@@ -277,6 +286,10 @@ def validate_parity(data, *, client, reload, started_epoch_ms):
             stats[side] = {'median_ns': statistics.median(values), 'p95_ns': percentile95(values),
                            'total_request_ns': sum(values), 'completed_work': work[side],
                            'throughput_per_second': work[side] * 1e9 / sum(values)}
+            if generation_resources:
+                use = resources[side]
+                stats[side]['generation_resources'] = {'cpu_ticks': sum(r['cpu_ticks'] for r in use),
+                        'p95_rss_bytes': percentile95([r['rss_bytes'] for r in use]), 'io_bytes': sum(r['io_bytes'] for r in use)}
         passed = (stats['unbound']['median_ns'] <= stats['vanilla']['median_ns']
                   and stats['unbound']['p95_ns'] <= stats['vanilla']['p95_ns']
                   and stats['unbound']['throughput_per_second'] >= stats['vanilla']['throughput_per_second'])
@@ -290,10 +303,10 @@ def validate_parity(data, *, client, reload, started_epoch_ms):
             'seed': next(iter(seeds)), 'groups': summaries}
 
 
-def parity_verdict(summaries, v1_timing_exception):
+def parity_verdict(summaries, v1_timing_exception, release_target=False):
     strict = all(summary['passed'] for summary in summaries.values())
     verdict = {'passed': strict, 'strict_passed': strict, 'v1_timing_exception': v1_timing_exception, 'lifetimes': summaries}
-    if v1_timing_exception:
+    if v1_timing_exception or release_target:
         # Extension terrain is offloaded, so the End's vertical void has no GPU terrain work to count.
         expected = {(profile, view) for profile in PROFILES if profile != 'end' for view, _ in SETTINGS}
         demonstrated = {(g['profile'], g['view_distance']) for g in summaries['client-write']['groups']
@@ -301,6 +314,21 @@ def parity_verdict(summaries, v1_timing_exception):
         missing = sorted(expected - demonstrated)
         verdict['missing_v1_hardware_evidence'] = missing
         verdict['passed'] = not missing
+    if release_target:
+        failures = []
+        for group in summaries['server-write']['groups']:
+            native, logical = group['vanilla'], group['unbound']
+            timing_gaps = {field: logical[field] - native[field] for field in ('median_ns', 'p95_ns')}
+            timing_gaps['mean_ns'] = (logical['total_request_ns'] / logical['completed_work']
+                                      - native['total_request_ns'] / native['completed_work'])
+            excess = {field: value - native['generation_resources'][field]
+                      for field, value in logical['generation_resources'].items()
+                      if value > native['generation_resources'][field]}
+            if max(timing_gaps.values()) > RELEASE_GAP_NS or excess:
+                failures.append({'profile': group['profile'], 'mode': group['mode'], 'view_distance': group['view_distance'],
+                                 'timing_gaps_ns': timing_gaps, 'resource_excess': excess})
+        verdict['release_target'] = {'max_generation_gap_ns': RELEASE_GAP_NS, 'failures': failures}
+        verdict['passed'] = verdict['passed'] and not failures
     return verdict
 
 
@@ -349,6 +377,16 @@ def stopped_threads(pid):
         if state not in ('T', 't'):
             return 0
     return len(tasks)
+
+
+def process_resources(pid):
+    """Capture the same stopped, native JVM on both sides outside the timed region."""
+    proc = Path(f'/proc/{pid}')
+    # Skip the comm field, which may contain whitespace and parens. Tail starts at field 3 (state).
+    fields = (proc / 'stat').read_text().rsplit(')', 1)[1].split()
+    io = dict(line.split(':', 1) for line in (proc / 'io').read_text().splitlines())
+    return (int(fields[11]) + int(fields[12]), int(fields[21]) * os.sysconf('SC_PAGE_SIZE'),
+            int(io['read_bytes']) + int(io['write_bytes']))
 
 
 def owns_runtime_pid(runtime, pid):
@@ -535,7 +573,8 @@ def freeze_java_launch(path):
     return plan
 
 
-def run_isolated_lifetime(archive, label, *, client, reload, common, samples, warmups, profile='', view=0, mode='', sample_start=0):
+def run_isolated_lifetime(archive, label, *, client, reload, common, samples, warmups, profile='', view=0, mode='', sample_start=0,
+                          generation_resources=False):
     """The existing request loop in two persistent, matched JVMs; only the granted process runs."""
     if not Path('/proc/self/status').exists() or not hasattr(signal, 'SIGSTOP'):
         raise RuntimeError('isolated parity requires Linux process quiescence; refusing a contaminated fallback')
@@ -616,6 +655,7 @@ def run_isolated_lifetime(archive, label, *, client, reload, common, samples, wa
                     raise RuntimeError('inactive peer must be fully stopped before granting work')
                 serial += 1
                 key = request_key(name, kind, distance, simulation, sample)
+                previous = process_resources(runtime['pid']) if generation_resources else None
                 atomic_json(runtime['control'] / 'grant.json', {'key': key, 'serial': serial, 'nonce': runtime['nonce']})
                 event = {'key': key, 'side': side, 'pid': runtime['pid'], 'peer_quiescent': True,
                          'peer_state': 'exited' if peer.get('exited') else 'stopped', 'peer_thread_count': count,
@@ -628,6 +668,9 @@ def run_isolated_lifetime(archive, label, *, client, reload, common, samples, wa
                 if not peer.get('exited') and not stopped_threads(peer['pid']):
                     raise RuntimeError('idle peer resumed during a timed request')
                 pause_runtime(runtime)
+                if previous is not None:
+                    cpu, rss, io = process_resources(runtime['pid'])
+                    event['resources'] = {'cpu_ticks': cpu - previous[0], 'rss_bytes': rss, 'io_bytes': io - previous[2]}
                 atomic_json(archive / label / 'requests.json', requests)
             if sample == sample_start + warmups + samples - 1:
                 batches[group]['finished'] = time.monotonic_ns()
@@ -670,7 +713,9 @@ def run_isolated_lifetime(archive, label, *, client, reload, common, samples, wa
 def parity_main(argv):
     parser = argparse.ArgumentParser(description='P5.8 actual native-generation/reload and rendered-client parity')
     parser.add_argument('--vanilla-parity', action='store_true')
-    parser.add_argument('--v1-timing-exception', action='store_true', help='apply Kyoki’s D28 timing exception after complete validation')
+    policy = parser.add_mutually_exclusive_group()
+    policy.add_argument('--v1-timing-exception', action='store_true', help='historical D28 timing exception, not the current Phase 5 gate')
+    policy.add_argument('--release-target', action='store_true', help='D34 generation timing and process resources plus rendered hardware evidence')
     parser.add_argument('--validate-only', type=Path)
     parser.add_argument('--server-only', action='store_true', help='diagnostic subset; never a P5.8 pass')
     parser.add_argument('--samples', type=int, default=200, help='diagnostic runs may use fewer; P5.8 still requires200')
@@ -721,7 +766,8 @@ def parity_main(argv):
             try:
                 raw, invocation = run_isolated_lifetime(archive, label, client=client, reload=reload, common=common,
                         samples=args.samples, warmups=args.warmups, profile=args.profile, view=args.view,
-                        mode='' if client else args.mode, sample_start=args.sample_start)
+                        mode='' if client else args.mode, sample_start=args.sample_start,
+                        generation_resources=args.release_target and label == 'server-write')
             except (OSError, ValueError, RuntimeError, TimeoutError, ET.ParseError) as failure:
                 atomic_json(archive / 'validation-failure.json', {'failure': str(failure), 'lifetime': label})
                 print(f'FAIL: P5.8 {label}: {failure}; evidence: {archive}', flush=True)
@@ -758,7 +804,8 @@ def parity_main(argv):
                 ('client-reload', True, True, 'gen-vanilla-parity-client-reload.json')):
             raw = json.loads((archive / filename).read_text())
             command = next(command for command in commands if command['name'] == label)
-            summary = validate_parity(raw, client=client, reload=reload, started_epoch_ms=command['started_epoch_ms'])
+            summary = validate_parity(raw, client=client, reload=reload, started_epoch_ms=command['started_epoch_ms'],
+                                     generation_resources=args.release_target and label == 'server-write')
             if raw['finished_epoch_ms'] > command['finished_epoch_ms']:
                 raise ValueError('raw measurements extend beyond the corresponding completed JVM invocation')
             if pids.intersection(summary['runtime_pids']):
@@ -769,13 +816,14 @@ def parity_main(argv):
                 raise ValueError('writer/reload native heaps differ')
         if len(seeds) != 1:
             raise ValueError('native/client lifetimes used different seeds')
-        verdict = parity_verdict(summaries, args.v1_timing_exception)
+        verdict = parity_verdict(summaries, args.v1_timing_exception, release_target=args.release_target)
         (archive / 'summary.json').write_text(json.dumps(verdict, indent=2) + '\n')
     except (OSError, ValueError, ET.ParseError) as failure:
         (archive / 'validation-failure.json').write_text(json.dumps({'failure': str(failure)}, indent=2) + '\n')
         print(f'FAIL: P5.8 {failure}; evidence: {archive}', flush=True)
         return 1
-    policy = ('v1 timing exception with GPU terrain and multiple native workers, strict comparisons retained'
+    policy = ('D34 ≤60 ms generation gap and native-level process resources with GPU terrain and multiple native workers'
+              if args.release_target else 'v1 timing exception with GPU terrain and multiple native workers, strict comparisons retained'
               if args.v1_timing_exception else 'strict vanilla median/p95/throughput across all native and actual-rendered groups')
     print(('PASS' if verdict['passed'] else 'FAIL') + f': P5.8 {policy}; evidence: {archive}', flush=True)
     return 0 if verdict['passed'] else 1

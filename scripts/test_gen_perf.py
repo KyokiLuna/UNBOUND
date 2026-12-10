@@ -85,6 +85,30 @@ def parity_result(*, client=False, reload=False, factor=.9):
 
 
 class VanillaParityValidationTest(unittest.TestCase):
+    def test_release_target_requires_resource_receipts_and_enforces_timing_and_resources(self):
+        data = parity_result()
+        args = dict(client=False, reload=False, started_epoch_ms=1000, generation_resources=True)
+        with self.assertRaisesRegex(ValueError, 'incomplete process resource measurement'):
+            gen_perf.validate_parity(data, **args)
+        for event in data['runtime_control']['requests']:
+            event['resources'] = {'cpu_ticks': 3, 'rss_bytes': 150_000_000, 'io_bytes': 2048}
+        generation = gen_perf.validate_parity(data, **args)
+        clients = {'groups': [{'profile': p, 'view_distance': view, 'gpu_terrain_columns': 8,
+                              'native_generation_workers': 3} for p in gen_perf.PROFILES if p != 'end'
+                             for view, _ in gen_perf.SETTINGS], 'passed': True}
+        summaries = {'server-write': generation, 'client-write': clients}
+        verdict = lambda: gen_perf.parity_verdict(summaries, v1_timing_exception=False, release_target=True)
+        self.assertTrue(verdict()['passed'])
+        group = generation['groups'][0]
+        group['unbound']['median_ns'] = group['vanilla']['median_ns'] + 60_000_000
+        self.assertTrue(verdict()['passed'])
+        group['unbound']['median_ns'] += 1
+        self.assertFalse(verdict()['passed'])
+        group['unbound']['median_ns'] -= 1
+        group['unbound']['generation_resources']['cpu_ticks'] += 1
+        self.assertIn('cpu_ticks', verdict()['release_target']['failures'][0]['resource_excess'])
+        self.assertFalse(verdict()['passed'])
+
     def test_v1_exception_keeps_strict_results_and_requires_actual_terrain_compute_and_workers(self):
         data = parity_result(client=True, factor=2)
         for group in data['groups']:

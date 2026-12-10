@@ -6,8 +6,6 @@ import java.util.Objects;
 
 /** Closest native double within the exact logical voxel and strict vanilla envelope. */
 public final class NativePositionProjection {
-    private static final ExactInteger SIZE = ExactInteger.of(LogicalAxis.SECTOR_BLOCKS);
-    private static final ExactInteger LIMIT = ExactInteger.of(PhysicalPosition.HORIZONTAL_LIMIT);
     public enum Limit { NONE, AT_MOST_EXACT, AT_LEAST_EXACT }
     private NativePositionProjection() { }
 
@@ -26,11 +24,7 @@ public final class NativePositionProjection {
     }
 
     private static double axis(ExactInteger sector, LogicalAxis logical, Limit limit) {
-        ExactInteger block = logical.absoluteBlock().subtract(sector.multiply(SIZE));
-        if (block.compareTo(LIMIT.negate()) < 0 || block.compareTo(LIMIT) >= 0) {
-            throw new IllegalArgumentException("Logical position is outside this simulation window");
-        }
-        int localBlock = block.intValueExact();
+        int localBlock = SimulationOrigin.localBlock(sector, logical);
         ExactDecimal exact = ExactDecimal.of(localBlock).add(logical.fraction());
         double result = exact.doubleValue(); // UNBOUND-ALLOW: logical->physical boundary; range-checked to the +-30M window above, rounding corrected below
         if (limit == Limit.AT_MOST_EXACT && new ExactDecimal(result).compareTo(exact) > 0) result = Math.nextDown(result);

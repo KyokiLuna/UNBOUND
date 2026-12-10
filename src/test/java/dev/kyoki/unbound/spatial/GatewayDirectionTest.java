@@ -25,4 +25,14 @@ class GatewayDirectionTest {
         var source=GameplayPosition.blocks(new SpaceId("unbound:end"),far.add(ExactInteger.of(37)),ExactInteger.ZERO,far.negate().add(ExactInteger.of(91)));
         assertEquals(new GatewayDirection(1048576,-1048575),GatewayDirection.of(source));
     }
+
+    @Test void wideNonDyadicRadiusTruncatesBothSignsJustBelowHalfScale() {
+        var space = new SpaceId("unbound:the_end");
+        var far = ExactInteger.pow2(ExactInteger.TEN.pow(100));
+        var radius = far.shiftLeft(1).add(ExactInteger.ONE);
+        var east = GameplayPosition.blocks(space, radius, ExactInteger.ZERO, far.negate());
+        var north = GameplayPosition.blocks(space, far, ExactInteger.ZERO, radius.negate());
+        assertEquals(new GatewayDirection(1_048_576, -524_287), GatewayDirection.of(east));
+        assertEquals(new GatewayDirection(524_287, -1_048_576), GatewayDirection.of(north));
+    }
 }

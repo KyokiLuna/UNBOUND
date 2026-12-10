@@ -62,6 +62,13 @@ public final class LogicalProximity {
     private static boolean within(GameplayPosition first, GameplayPosition second, double radius, boolean inclusive) {
         if (!Double.isFinite(radius) || radius < 0) throw new IllegalArgumentException("Invalid proximity radius");
         if (!first.space().equals(second.space()) || radius == 0 && !inclusive) return false;
+        if (radius < Integer.MAX_VALUE) {
+            int horizontal = (int)(radius / LogicalAxis.SECTOR_BLOCKS) + 1;
+            int vertical = (int)(radius / FrameConstants.Y_SECTOR_BLOCKS) + 1;
+            if (!first.x().sector().hasBoundedDifference(second.x().sector(), -horizontal, horizontal)
+                    || !first.y().sector().hasBoundedDifference(second.y().sector(), -vertical, vertical)
+                    || !first.z().sector().hasBoundedDifference(second.z().sector(), -horizontal, horizontal)) return false;
+        }
         var limit = ExactDecimal.of(radius);
         var x = ExactDecimal.of(first.x().absoluteBlock().subtract(second.x().absoluteBlock()))
                 .add(first.x().fraction()).subtract(second.x().fraction());

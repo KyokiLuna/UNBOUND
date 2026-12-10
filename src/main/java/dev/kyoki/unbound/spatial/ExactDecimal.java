@@ -27,8 +27,11 @@ public final class ExactDecimal extends Number implements Comparable<ExactDecima
     /** Exact paged rational fallback for general arithmetic, including nonterminating quotients. */
     private final Rational rational;
 
-    private record Run(ExactInteger start, ExactInteger end, int digit) { }
-    private record Rational(ExactInteger numerator, ExactInteger denominator) { }
+    record Run(ExactInteger start, ExactInteger end, int digit) { }
+    record Rational(ExactInteger numerator, ExactInteger denominator) { }
+
+    List<Run> digitRuns() { return runs; }
+    Rational explicitRatio() { return rational; }
 
     private ExactDecimal(ExactInteger integer, List<Run> runs) {
         this.integer = integer;

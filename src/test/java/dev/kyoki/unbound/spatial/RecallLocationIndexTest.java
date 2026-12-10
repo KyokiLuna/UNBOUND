@@ -42,4 +42,67 @@ class RecallLocationIndexTest {
         assertEquals(scaled, index.nearest(GameplayPosition.blocks(SPACE, tree.negate(), tree, ExactInteger.ZERO)).orElseThrow());
         assertEquals(List.of(ordinary, left, right, scaled), index.locations());
     }
+
+    @Test void ranksOrdinarySafeSpotsFromBothSidesOfAGoogolplex() {
+        var googolplex = ExactInteger.parse("10^(10^100)");
+        var west = p(BigInteger.valueOf(7));
+        var east = GameplayPosition.blocks(SPACE, BigInteger.valueOf(8), BigInteger.valueOf(70), BigInteger.valueOf(200));
+        var index = new RecallLocationIndex();
+        assertTrue(index.add(west));
+        assertTrue(index.add(east));
+        assertEquals(east, index.nearest(point(googolplex.add(ExactInteger.ONE))).orElseThrow());
+        assertEquals(west, index.nearest(point(googolplex.negate())).orElseThrow());
+
+        var nearby = point(googolplex.add(ExactInteger.of(16)));
+        assertTrue(index.add(nearby));
+        assertEquals(nearby, index.nearest(point(googolplex.add(ExactInteger.ONE))).orElseThrow());
+    }
+
+    @Test void sameSideProgressionRanksLegacyRadixAndCompactSafeSpotsWithoutExpanding() {
+        var googolplex = ExactInteger.parse("10^(10^100)");
+        var ordinary = p(BigInteger.valueOf(37));
+        var legacy = point(ExactInteger.parse("2^(10^100)"));
+        var nearby = point(googolplex.subtract(ExactInteger.of(16)));
+        assertNull(legacy.x().absoluteBlock().asDecimal(), "the old radix point must exercise the mixed comparison path");
+
+        for (var history : List.of(List.of(ordinary, legacy, nearby), List.of(nearby, legacy, ordinary))) {
+            var index = new RecallLocationIndex();
+            for (var spot : history) assertTrue(index.add(spot));
+            assertEquals(nearby, index.nearest(point(googolplex)).orElseThrow());
+        }
+    }
+
+    @Test void keepsFirstTieAndRanksWithCompleteFractionDenominators() {
+        var googolplex = ExactInteger.parse("10^(10^100)");
+        var third = ExactDecimal.ONE.divideSmall(3);
+        var first = fractionalSpot(third, -5);
+        var tied = fractionalSpot(ExactDecimal.ONE.subtract(ExactDecimal.of(2).divideSmall(3)), 5);
+        var closer = fractionalSpot(ExactDecimal.parse("0.5"), 13);
+        var index = new RecallLocationIndex();
+        assertTrue(index.add(first));
+        assertTrue(index.add(tied));
+        assertEquals(first, index.nearest(point(googolplex)).orElseThrow());
+        assertTrue(index.add(closer));
+        assertEquals(closer, index.nearest(point(googolplex)).orElseThrow());
+    }
+
+    @Test void comparesSparseDecimalRunsWithoutExpandingTheirScale() {
+        var googolplex = ExactInteger.parse("10^(10^100)");
+        var tiny = ExactDecimal.parse("1e-(10^100)");
+        var farther = fractionalSpot(ExactDecimal.ZERO, -5);
+        var closer = fractionalSpot(tiny, 5);
+        var index = new RecallLocationIndex();
+        assertTrue(index.add(farther));
+        assertTrue(index.add(closer));
+        assertEquals(closer, index.nearest(point(googolplex)).orElseThrow());
+    }
+
+    private static GameplayPosition point(ExactInteger x) {
+        return GameplayPosition.blocks(SPACE, x, ExactInteger.of(70), ExactInteger.ZERO);
+    }
+
+    private static GameplayPosition fractionalSpot(ExactDecimal fraction, int z) {
+        var anchor = p(BigInteger.ZERO).offset(new PhysicalPosition(0, 0, z));
+        return new GameplayPosition(SPACE, LogicalAxis.ofBlock(ExactInteger.ZERO, fraction), anchor.y(), anchor.z());
+    }
 }

@@ -8,9 +8,11 @@ import dev.kyoki.unbound.spatial.GenerationAtlas;
 import dev.kyoki.unbound.spatial.SimulationOrigin;
 import java.lang.ref.WeakReference;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.registry.RegistryKeys;
+import net.minecraft.util.math.ChunkPos;
 import net.minecraft.util.math.noise.InterpolatedNoiseSampler;
 import net.minecraft.util.math.random.Random;
 import net.minecraft.world.gen.densityfunction.DensityFunction;
@@ -306,6 +308,77 @@ class RawOffsetSamplesTest {
             assertEquals(553, cache.retainedBytes());
         } finally { worker.set(previous); }
         assertNull(GenerationContext.current());
+    }
+
+    @Test void adjacentNativeWorkersReuseOnlyExactSignedSeamRows() throws Exception {
+        var sampling = new WorldgenSampling(71);
+        var source = interpolated(sampling);
+        var shape = sampling.settings.value().generationShapeConfig();
+        var huge = ExactInteger.parse("2^(10^100)");
+        var frame = new FrameState(new SimulationOrigin(WorldgenSampling.SPACE, huge.negate(), huge), ExactInteger.ZERO);
+        var context = sampling.logical.context(frame);
+        var foreign = sampling.logical.context(frame.moved(java.math.BigInteger.ONE, java.math.BigInteger.ZERO, java.math.BigInteger.ZERO));
+        var shared = NativeBoundaryNoise.create(context, shape);
+        assertNotNull(shared);
+        assertTrue(shared.maximumRetainedBytes() <= NativeBoundaryNoise.BYTE_BUDGET);
+        assertTrue(context.address().samples(0, -4).size() > 1, "fixture must cross an actual atlas seam");
+
+        GenerationAtlas.Noise3D reference = (x, y, z) -> source.sample(new DensityFunction.UnblendedNoisePos(x, y, z));
+        var calls = new AtomicInteger();
+        GenerationAtlas.Noise3D counted = (x, y, z) -> {
+            calls.incrementAndGet();
+            return reference.sample(x, y, z);
+        };
+
+        var west = Executors.newSingleThreadExecutor();
+        var east = Executors.newSingleThreadExecutor();
+        try {
+            var firstWorker = west.submit(() -> context.call(() -> {
+                RawOffsetSamples.onBoundary(shared.scope(new ChunkPos(-1, -1)), () -> {
+                    for (int y = -64; y <= 320; y += 8)
+                        assertBits(context.address().blend(0, y, -4, reference),
+                                RawOffsetSamples.blendNativeInterpolated(context, source, 0, y, -4, counted));
+                    return null;
+                });
+                RawOffsetSamples.onBoundary(shared.scope(new ChunkPos(0, -1)), () -> {
+                    for (int[] point : new int[][]{{4, 0, -4}, {0, 0, -3}, {0, 1, -4}})
+                        assertBits(context.address().blend(point[0], point[1], point[2], reference),
+                                RawOffsetSamples.blendNativeInterpolated(context, source, point[0], point[1], point[2], counted));
+                    return null;
+                });
+                return Thread.currentThread();
+            })).get(5, TimeUnit.SECONDS);
+            int afterWest = calls.get();
+            assertTrue(afterWest > 0);
+
+            east.submit(() -> context.call(() ->
+                    RawOffsetSamples.onBoundary(shared.scope(new ChunkPos(0, -1)), () -> {
+                        assertNotSame(firstWorker, Thread.currentThread());
+                        for (int y = -64; y <= 320; y += 8)
+                            assertBits(context.address().blend(0, y, -4, reference),
+                                    RawOffsetSamples.blendNativeInterpolated(context, source, 0, y, -4, counted));
+                        assertEquals(afterWest, calls.get(), "all second-worker seam samples use the completed shared values");
+
+                        foreign.run(() -> assertBits(foreign.address().blend(0, 0, -4, reference),
+                                RawOffsetSamples.blendNativeInterpolated(foreign, source, 0, 0, -4, counted)));
+                        assertTrue(calls.get() > afterWest, "a different logical chart must evaluate its own sample");
+                        int afterForeign = calls.get();
+                        assertBits(context.address().blend(0, 0, -4, reference),
+                                RawOffsetSamples.blendNativeInterpolated(context, source, 0, 0, -4, counted));
+                        assertEquals(afterForeign, calls.get(), "the foreign lookup did not disturb the exact shared row");
+
+                        for (int[] point : new int[][]{{4, 0, -4}, {0, 0, -3}, {0, 1, -4}}) {
+                            int before = calls.get();
+                            assertBits(context.address().blend(point[0], point[1], point[2], reference),
+                                    RawOffsetSamples.blendNativeInterpolated(context, source, point[0], point[1], point[2], counted));
+                            assertTrue(calls.get() > before, "interior or off-lattice points still use the native path");
+                        }
+                        return null;
+                    }))).get(5, TimeUnit.SECONDS);
+        } finally {
+            west.shutdownNow();
+            east.shutdownNow();
+        }
     }
 
     private static InterpolatedNoiseSampler interpolated(WorldgenSampling sampling) {

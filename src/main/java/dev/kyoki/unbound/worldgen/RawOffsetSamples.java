@@ -4,6 +4,7 @@ import dev.kyoki.unbound.spatial.GenerationAtlas;
 import java.lang.ref.WeakReference;
 import java.util.Arrays;
 import java.util.Objects;
+import java.util.function.Supplier;
 import net.minecraft.world.gen.densityfunction.DensityFunction;
 import net.minecraft.util.math.noise.InterpolatedNoiseSampler;
 
@@ -36,6 +37,14 @@ public final class RawOffsetSamples {
         var previous = cache.enter(context);
         try { return cache.blend(source, context.address(), x, y, z, sampler); }
         finally { cache.leave(previous); }
+    }
+
+    static <T> T onBoundary(NativeBoundaryNoise.Scope scope, Supplier<T> action) {
+        WorkerCache cache = worker();
+        NativeBoundaryNoise.Scope previous = cache.boundary;
+        cache.boundary = scope;
+        try { return action.get(); }
+        finally { cache.boundary = previous; }
     }
 
     private static WorkerCache worker() {
@@ -77,6 +86,7 @@ public final class RawOffsetSamples {
         private final boolean[] occupied;
         private WeakReference<GenerationContext> owner = new WeakReference<>(null);
         private WeakReference<GenerationContext> active;
+        private NativeBoundaryNoise.Scope boundary;
 
         WorkerCache(int byteBudget, NativeSample nativeSample) {
             int slots = Integer.highestOneBit((byteBudget - FIXED_BYTES) / SLOT_BYTES);
@@ -113,7 +123,8 @@ public final class RawOffsetSamples {
         double blend(InterpolatedNoiseSampler source, GenerationAtlas.Context address, int x, int y, int z,
                      GenerationAtlas.Noise3D sampler) {
             requireWorker();
-            if (active == null || active.get() == null || source.getClass() != InterpolatedNoiseSampler.class)
+            GenerationContext context = active == null ? null : active.get();
+            if (context == null || source.getClass() != InterpolatedNoiseSampler.class)
                 return address.blend(x, y, z, sampler);
             if (owner != active) replaceOwner(active);
             // This key is the exact native kernel, never Leaf/context/generator/world. Its class
@@ -124,7 +135,8 @@ public final class RawOffsetSamples {
             if (occupied[index] && keys[index] == source && xs[index] == xb && ys[index] == yb && zs[index] == zb)
                 return values[index];
             var requested = active;
-            double result = address.blend(x, y, z, sampler);
+            double result = boundary == null ? address.blend(x, y, z, sampler)
+                    : boundary.sample(context, address, source, x, y, z, sampler);
             // A nested leaf may have temporarily selected another context in the shared table.
             if (owner != requested) replaceOwner(requested);
             keys[index] = source; xs[index] = xb; ys[index] = yb; zs[index] = zb; values[index] = result; occupied[index] = true;

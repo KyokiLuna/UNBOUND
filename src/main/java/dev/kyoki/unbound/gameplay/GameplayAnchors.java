@@ -167,6 +167,22 @@ public final class GameplayAnchors {
         Data data = PLAYERS.get(player.getUuid());
         if (data == null || data.login == null) return CompletableFuture.completedFuture(new TeleportService.Result(true, "no logical login address"));
         GameplayPosition destination = data.login;
+        var world = player.getServerWorld();
+        var engine = RebaseEngine.of(player.getServer());
+        var frame = engine.frameOf(world);
+        // A valid saved native pose already owns terrain in the active window. Restoring its
+        // exact residual requires no travel, even outside the preparation threshold for new arrivals.
+        if (frame != null && frame.space().equals(destination.space()) && !engine.busy(world)
+                && !world.isOutOfHeightLimit(player.getBlockPos())) {
+            try {
+                if (PlayerPositionAuthority.bindIfProjected(player, frame.state(), destination)) {
+                    data.login = null;
+                    return CompletableFuture.completedFuture(new TeleportService.Result(true, "restored in the active frame"));
+                }
+            } catch (IllegalArgumentException outsideWindow) {
+                // The saved position needs ordinary durable travel into another window.
+            }
+        }
         data.login = null;
         return TeleportService.teleport(player, destination);
     }

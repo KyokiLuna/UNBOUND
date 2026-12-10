@@ -1,14 +1,29 @@
 package dev.kyoki.unbound.gametest;
 
 import static dev.kyoki.unbound.gametest.RebaseHarness.*;
+
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import dev.kyoki.unbound.frame.AtomicFiles;
 import dev.kyoki.unbound.frame.FrameState;
+import dev.kyoki.unbound.frame.PhysicalCache;
 import dev.kyoki.unbound.frame.RebaseEngine;
+import dev.kyoki.unbound.gameplay.GameplayAddresses;
+import dev.kyoki.unbound.gameplay.PlayerPositionAuthority;
+import dev.kyoki.unbound.gameplay.TeleportService;
 import dev.kyoki.unbound.gameplay.TravelChunkRequests;
+import dev.kyoki.unbound.pager.mc.CanonicalIoAccess;
+import dev.kyoki.unbound.pager.mc.UnboundStorage;
+import dev.kyoki.unbound.spatial.ExactDecimal;
 import dev.kyoki.unbound.spatial.ExactInteger;
 import dev.kyoki.unbound.spatial.FrameConstants;
+import dev.kyoki.unbound.spatial.GameplayPosition;
+import dev.kyoki.unbound.spatial.PhysicalPosition;
 import dev.kyoki.unbound.spatial.SimulationOrigin;
 import dev.kyoki.unbound.spatial.SkyIslands;
+import java.io.IOException;
 import java.math.BigInteger;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -27,6 +42,7 @@ import net.minecraft.test.GameTest;
 import net.minecraft.test.TestContext;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.ChunkPos;
+import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.GameMode;
 import net.minecraft.world.LightType;
@@ -34,6 +50,7 @@ import net.minecraft.world.SpawnHelper;
 import net.minecraft.world.chunk.Chunk;
 import net.minecraft.world.chunk.ChunkStatus;
 import net.minecraft.world.chunk.WorldChunk;
+import net.minecraft.world.storage.VersionedChunkStorage;
 
 /** Small native FULL slices for the expanded vertical terrain policy. */
 public class VerticalTerrainGameTest implements FabricGameTest {
@@ -120,18 +137,26 @@ public class VerticalTerrainGameTest implements FabricGameTest {
 
     @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, tickLimit = 2000000)
     public void d35AmplifiedSkyIslandBehavior(TestContext c) {
-        if (skip(c, "d35AmplifiedSkyIslandBehavior", "single", "verify")) return;
+        if (skip(c, "d35AmplifiedSkyIslandBehavior", "single", "write", "verify")) return;
         skyIslandBehavior(c, "d35_amplified_sky");
     }
 
     @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, tickLimit = 2000000)
     public void d35NormalSkyIslandBehavior(TestContext c) {
-        if (skip(c, "d35NormalSkyIslandBehavior", "single", "verify")) return;
+        if (skip(c, "d35NormalSkyIslandBehavior", "single", "write", "verify")) return;
         skyIslandBehavior(c, "d35_normal_sky");
     }
 
     private static void skyIslandBehavior(TestContext c, String dimension) {
         ServerWorld world = GenerationGameTest.world(c, GenerationGameTest.key(dimension));
+        String playerName = dimension.equals("d35_normal_sky") ? "SkyD35Normal" : "SkyD35Amp";
+        Path dimensionDir = RebaseEngine.dimensionDir(world.getServer(), world.getRegistryKey());
+        Path marker = dimensionDir.resolve("unbound-d35-island.json");
+        if (phase().equals("verify")) {
+            reopenSkyIsland(c, world, dimensionDir, marker, playerName);
+            return;
+        }
+
         var server = world.getServer();
         var manager = server.getPlayerManager();
         var primary = server.getOverworld();
@@ -139,6 +164,7 @@ public class VerticalTerrainGameTest implements FabricGameTest {
         var resident = new AtomicReference<CompletableFuture<Chunk>>();
         var stored = new AtomicReference<CompletableFuture<Optional<NbtCompound>>>();
         BlockPos[] sample = new BlockPos[1];
+        IslandProbes[] probes = new IslandProbes[1];
         ChunkPos[] ticket = new ChunkPos[1];
         ServerPlayerEntity[] observer = new ServerPlayerEntity[1];
         ZombieEntity[] zombie = new ZombieEntity[1];
@@ -204,25 +230,12 @@ public class VerticalTerrainGameTest implements FabricGameTest {
                             "actual generated opaque island terrain casts an underside shadow at " + underside);
 
                     var ground = openIslandGround(world, sample[0]);
-                    var sky = ground.up(6);
-                    var roof = sky.up();
-                    var lamp = sky.north(3);
-                    c.assertTrue(world.getLightLevel(LightType.SKY, sky) == 15
-                                    && world.getLightLevel(LightType.BLOCK, lamp.east()) == 0,
-                            "before construction, direct sky is 15 and block light is zero");
-                    world.setBlockState(roof, Blocks.STONE.getDefaultState());
-                    world.setBlockState(lamp, Blocks.GLOWSTONE.getDefaultState());
-                    GenerationLightBarrier.awaitNeighborhood(world, at.x, at.z);
-                    c.assertTrue(world.getLightLevel(LightType.SKY, sky) < 15, "a built roof casts its own sky shadow");
-                    c.assertTrue(world.getLightLevel(LightType.BLOCK, lamp) == 15
-                                    && world.getLightLevel(LightType.BLOCK, lamp.east()) == 14,
-                            "the native light engine propagates glowstone emission");
-                    world.setBlockState(roof, Blocks.AIR.getDefaultState());
-                    world.setBlockState(lamp, Blocks.AIR.getDefaultState());
-                    GenerationLightBarrier.awaitNeighborhood(world, at.x, at.z);
-                    c.assertTrue(world.getLightLevel(LightType.SKY, sky) == 15
-                                    && world.getLightLevel(LightType.BLOCK, lamp.east()) == 0,
-                            "after both removals, native sky is restored and block emission is gone");
+                    probes[0] = new IslandProbes(underside, ground.up(7), ground.up(6).north(3));
+                    assertOpenSky(c, world, probes[0]);
+                    editSky(world, probes[0], true);
+                    assertEditedSky(c, world, probes[0]);
+                    editSky(world, probes[0], false);
+                    assertOpenSky(c, world, probes[0]);
 
                     previousTime[0] = primary.getTimeOfDay();
                     previousDifficulty[0] = server.getSaveProperties().getDifficulty();
@@ -230,7 +243,7 @@ public class VerticalTerrainGameTest implements FabricGameTest {
                     primary.setTimeOfDay(18000);
                     world.calculateAmbientDarkness();
                     var feet = ground.up();
-                    observer[0] = player(server, world, dimension.equals("d35_normal_sky") ? "SkyD35Normal" : "SkyD35Amp",
+                    observer[0] = player(server, world, playerName,
                             ground.getX() + 56.5, feet.getY() + 3.0,
                             ground.getZ() + 0.5);
                     observer[0].changeGameMode(GameMode.SURVIVAL);
@@ -263,9 +276,184 @@ public class VerticalTerrainGameTest implements FabricGameTest {
                             "the retained native spawn must acquire a survival target and advance along a native path");
                     return hasTarget && sawPath[0] && progressed;
                 },
-                once(() -> {
+                () -> {
+                    if (phase().equals("write")) {
+                        zombie[0].discard();
+                        saveSkyIsland(c, world, dimensionDir, marker, observer[0], probes[0]);
+                    }
                     System.out.println("UNBOUND_D35_SKY_BEHAVIOR:" + dimension
                             + " native terrain shadow, roof removal, block light, zombie targeting and path");
+                    release.run();
+                    return true;
+                });
+        run(c, steps.stream().<Step>map(step -> () -> {
+            try { return step.run(); }
+            catch (Exception | Error failure) {
+                try { release.run(); }
+                catch (RuntimeException | Error cleanup) { failure.addSuppressed(cleanup); }
+                throw failure;
+            }
+        }).toList());
+    }
+
+    private record IslandProbes(BlockPos underneath, BlockPos roof, BlockPos lamp) {
+        BlockPos sky() { return roof.down(); }
+        ChunkPos chunk() { return new ChunkPos(roof); }
+    }
+
+    private static void editSky(ServerWorld world, IslandProbes probes, boolean place) {
+        world.setBlockState(probes.roof(), (place ? Blocks.STONE : Blocks.AIR).getDefaultState());
+        world.setBlockState(probes.lamp(), (place ? Blocks.GLOWSTONE : Blocks.AIR).getDefaultState());
+        var chunk = probes.chunk();
+        GenerationLightBarrier.awaitNeighborhood(world, chunk.x, chunk.z);
+    }
+
+    private static void assertEditedSky(TestContext c, ServerWorld world, IslandProbes probes) {
+        c.assertTrue(world.getBlockState(probes.roof()).isOf(Blocks.STONE)
+                        && world.getBlockState(probes.lamp()).isOf(Blocks.GLOWSTONE),
+                "the fixture contains the actual roof and emitter blocks");
+        c.assertTrue(world.getLightLevel(LightType.SKY, probes.sky()) < 15, "the built roof casts a native sky shadow");
+        c.assertTrue(world.getLightLevel(LightType.BLOCK, probes.lamp()) == 15
+                        && world.getLightLevel(LightType.BLOCK, probes.lamp().east()) == 14,
+                "the native light engine propagates glowstone emission");
+    }
+
+    private static void assertOpenSky(TestContext c, ServerWorld world, IslandProbes probes) {
+        c.assertTrue(world.isAir(probes.roof()) && world.isAir(probes.lamp())
+                        && world.getLightLevel(LightType.SKY, probes.sky()) == 15
+                        && world.getLightLevel(LightType.BLOCK, probes.lamp().east()) == 0,
+                "open air has direct sky 15 and zero block emission at the fixture probes");
+    }
+
+    private static void saveSkyIsland(TestContext c, ServerWorld world, Path dimensionDir, Path marker,
+                                      ServerPlayerEntity player, IslandProbes probes) throws IOException {
+        editSky(world, probes, true);
+        assertEditedSky(c, world, probes);
+        var frame = state(world);
+        var lane = probes.sky().down(5).east(6);
+        var nativeStand = frame.capture(lane.getX() + .5, lane.getY(), lane.getZ() + .5);
+        var expected = nativeStand.offset(new PhysicalPosition(0x1p-53, 0, 0));
+        var physical = frame.project(expected);
+        c.assertTrue(!nativeStand.equals(expected) && frame.project(nativeStand).equals(physical),
+                "native player coordinates alone cannot represent the saved exact X");
+        player.teleport(world, physical.x(), physical.y(), physical.z(), 0, 0);
+        player.setNoGravity(true);
+        player.setVelocity(Vec3d.ZERO);
+        PlayerPositionAuthority.bind(player, frame, expected);
+        TeleportService.persistPlayer(player, expected);
+
+        world.save(null, true, false);
+        ((PhysicalCache)world).unbound$flushPhysical();
+        world.getChunkManager().threadedAnvilChunkStorage.completeAll();
+
+        var expectedPosition = new JsonObject();
+        expectedPosition.addProperty("dimension", expected.space().value());
+        expectedPosition.addProperty("x", ExactDecimal.of(expected.x().absoluteBlock()).add(expected.x().fraction()).toPlainString());
+        expectedPosition.addProperty("y", ExactDecimal.of(expected.y().absoluteBlock()).add(expected.y().fraction()).toPlainString());
+        expectedPosition.addProperty("z", ExactDecimal.of(expected.z().absoluteBlock()).add(expected.z().fraction()).toPlainString());
+        var fixture = new JsonObject();
+        fixture.addProperty("writer", ProcessHandle.current().pid());
+        fixture.addProperty("frame", frame.toJson(dimensionDir));
+        fixture.addProperty("player", player.getUuidAsString());
+        fixture.add("position", expectedPosition);
+        // These are small physical fixture coordinates in the saved frame, not logical coordinates.
+        fixture.addProperty("underneath", probes.underneath().asLong());
+        fixture.addProperty("roof", probes.roof().asLong());
+        fixture.addProperty("lamp", probes.lamp().asLong());
+        fixture.addProperty("terrainSky", world.getLightLevel(LightType.SKY, probes.underneath()));
+        fixture.addProperty("roofSky", world.getLightLevel(LightType.SKY, probes.sky()));
+        AtomicFiles.write(marker, fixture.toString());
+    }
+
+    private static void reopenSkyIsland(TestContext c, ServerWorld world, Path dimensionDir, Path marker, String playerName) {
+        var server = world.getServer();
+        var manager = server.getPlayerManager();
+        ServerPlayerEntity[] player = new ServerPlayerEntity[1];
+        ChunkPos[] ticket = new ChunkPos[1];
+        FrameState[] writerFrame = new FrameState[1];
+        IslandProbes[] probes = new IslandProbes[1];
+        GameplayPosition[] expected = new GameplayPosition[1];
+        JsonObject[] fixture = new JsonObject[1];
+        var savedColumn = new AtomicReference<CompletableFuture<UnboundStorage.WindowRead>>();
+        var loaded = new AtomicReference<CompletableFuture<Chunk>>();
+        int[] distances = new int[2], joinedTicks = {0};
+
+        Runnable release = () -> {
+            if (ticket[0] != null) world.getChunkManager().removeTicket(SKY_BEHAVIOR_TICKET, ticket[0], 0, ticket[0]);
+            if (player[0] != null && manager.getPlayer(player[0].getUuid()) == player[0]) disconnect(server, player[0]);
+            if (distances[0] != 0) {
+                manager.setViewDistance(distances[0]);
+                manager.setSimulationDistance(distances[1]);
+            }
+        };
+
+        List<Step> steps = List.of(
+                () -> {
+                    calm(server);
+                    distances[0] = manager.getViewDistance();
+                    distances[1] = manager.getSimulationDistance();
+                    manager.setViewDistance(2);
+                    manager.setSimulationDistance(2);
+                    fixture[0] = JsonParser.parseString(AtomicFiles.read(marker)).getAsJsonObject();
+                    c.assertTrue(fixture[0].get("writer").getAsLong() != ProcessHandle.current().pid(),
+                            "saved island verification runs in a different JVM");
+                    writerFrame[0] = FrameState.fromJson(fixture[0].get("frame").getAsString(), dimensionDir);
+                    c.assertTrue(state(world).equals(writerFrame[0]), "the writer's exact island frame survives restart");
+                    expected[0] = GameplayAddresses.decode(fixture[0].getAsJsonObject("position"));
+                    probes[0] = new IslandProbes(BlockPos.fromLong(fixture[0].get("underneath").getAsLong()),
+                            BlockPos.fromLong(fixture[0].get("roof").getAsLong()),
+                            BlockPos.fromLong(fixture[0].get("lamp").getAsLong()));
+                    var chunk = probes[0].chunk();
+                    c.assertTrue(world.getChunkManager().getWorldChunk(chunk.x, chunk.z) == null,
+                            "saved edited island starts nonresident in the new JVM");
+                    var storage = (VersionedChunkStorage)(Object)world.getChunkManager().threadedAnvilChunkStorage;
+                    var io = (CanonicalIoAccess)(Object)storage.worker;
+                    savedColumn.set(io.unbound$inspectCaptured(writerFrame[0], chunk));
+                    return true;
+                },
+                until(() -> savedColumn.get().isDone()),
+                once(() -> {
+                    c.assertTrue(savedColumn.get().join().anyStored(), "the edited island has saved canonical data");
+                    player[0] = connect(server, world, playerName);
+                    c.assertTrue(player[0].getUuidAsString().equals(fixture[0].get("player").getAsString()),
+                            "rejoin loads the same saved native player UUID");
+                }),
+                () -> {
+                    c.assertTrue(!engine(world).busy(world) && !TeleportService.hasPending(player[0]),
+                            "the valid native login pose does not start a window or travel transaction");
+                    java.util.function.BooleanSupplier arrived = () -> player[0].getServerWorld() == world
+                            && TeleportService.position(player[0]).equals(expected[0]);
+                    if (arrived.getAsBoolean()) return true;
+                    c.assertTrue(++joinedTicks[0] < 1800, "native login must restore the exact saved island address");
+                    DimensionTicketProbe.pumpNativeTick(world, arrived);
+                    return arrived.getAsBoolean();
+                },
+                once(() -> {
+                    var now = state(world);
+                    c.assertTrue(now.equals(writerFrame[0]),
+                            "native login reuses its valid saved frame without recentering around this island");
+                    ticket[0] = probes[0].chunk();
+                    world.getChunkManager().addTicket(SKY_BEHAVIOR_TICKET, ticket[0], 0, ticket[0]);
+                    loaded.set(TravelChunkRequests.full(world, ticket[0]));
+                }),
+                until(() -> loaded.get().isDone()),
+                once(() -> {
+                    var chunk = loaded.get().join();
+                    c.assertTrue(chunk.getStatus() == ChunkStatus.FULL && chunk.isLightOn(),
+                            "the rejoined player sees a complete native FULL island column");
+                    GenerationLightBarrier.awaitNeighborhood(world, ticket[0].x, ticket[0].z);
+                    assertEditedSky(c, world, probes[0]);
+                    c.assertTrue(world.isAir(probes[0].underneath())
+                                    && world.getBlockState(probes[0].underneath().up()).getOpacity(world, probes[0].underneath().up()) >= 15
+                                    && world.getLightLevel(LightType.SKY, probes[0].underneath()) == fixture[0].get("terrainSky").getAsInt()
+                                    && world.getLightLevel(LightType.SKY, probes[0].sky()) == fixture[0].get("roofSky").getAsInt(),
+                            "native terrain and constructed shadows keep their exact saved light after rejoin");
+                    editSky(world, probes[0], false);
+                    assertOpenSky(c, world, probes[0]);
+                    c.assertTrue(TeleportService.position(player[0]).equals(expected[0]),
+                            "clearing reopened lighting edits preserves the restored player's exact position");
+                    System.out.println("UNBOUND_D35_SKY_REOPEN:" + world.getRegistryKey().getValue()
+                            + " native player position, roof, emitter and light verified in a second JVM");
                     release.run();
                 }));
         run(c, steps.stream().<Step>map(step -> () -> {

@@ -1129,8 +1129,22 @@ The six shipped default preset selections now embed logical dimensions and use t
   underside shade, constructed roof and glowstone light, and restoration
   after removal. Vanilla's spawn helper inserts a real zombie on untouched
   island grass. The zombie acquires, paths toward and approaches the survival
-  player over native ticks. The chase lane is prepared separately. The
-  retained-edit and exact player checks still need a fresh JVM reopen.
+  player over native ticks. The chase lane is prepared separately.
+
+- **D35 native island reopen and frame reuse.** `d35-island-portal-reopen.yEiHlmPQ/`
+  passed both island writers. Its reader passed the exact portal and spawn
+  cases, while direct chunk NBT reads failed before opening either island.
+  The saved canonical window still needed native preparation.
+  `d35-island-reopen-canonical.bFrL4PQ0/` uses the canonical inspection
+  API before ordinary join. Both fixtures restored the exact position,
+  roof, emitter and shadows. The join unnecessarily selected a new frame
+  because Y −551 fell outside the deliberate arrival threshold. The
+  measured login-to-FULL/light checks took roughly 86 s (Amplified)
+  and 80 s (Normal). `d35-login-reuse.eWEVid06/` restores exact authority
+  when the saved address projects to the valid native login pose, with no
+  new trip or frame transaction. The same checks took roughly 35 s
+  and 19 s. Both presets, the legacy vehicle case and boot passed. These
+  are scoped native fixture times, separate from the P5.8 timing matrix.
 
 - **D35 bounded coordinate progression.** `run-obsgpifq/` records
   `GATE 5: PASS (1 pass, 0 fail, 0 todo) | human gate: ACCEPTED` for
@@ -1140,3 +1154,12 @@ The six shipped default preset selections now embed logical dimensions and use t
   2^31 control and the TREE(3) chart. Both entries use explicit setup
   travel. Only these small windows are generated. Compact numeric
   googolplex support and a finite-coordinate approach to TREE(3) remain open.
+
+- **D35 compact googolplex arithmetic.** The scratch sources and oracle in
+  `d35-googolplex-arithmetic.GzhpDfC7/` use a decimal power with finite
+  coefficients and denominator. The oracle passes under 64 MiB, including
+  120 materializable controls and signed googolplex remainders, a carry,
+  inverse scaling and the exact square root. The game still needs the numeric
+  form integrated with durable key identity, the codecs, and native terrain
+  sampling. Do not run general exponentiation on this address in a live
+  fixture.

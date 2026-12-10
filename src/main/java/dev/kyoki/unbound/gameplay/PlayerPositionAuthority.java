@@ -21,9 +21,14 @@ public final class PlayerPositionAuthority {
 
     /** Call after the native placement succeeds and before publishing the new logical position. */
     public static void bind(ServerPlayerEntity player, FrameState frame, GameplayPosition target) {
-        var nativePosition = nativePosition(player);
-        if (!frame.project(target).equals(nativePosition))
+        if (!bindIfProjected(player, frame, target))
             throw new IllegalStateException("Native placement differs from its checked logical projection");
+    }
+
+    /** Restore exact authority at the current native pose when it already represents this address. */
+    static boolean bindIfProjected(ServerPlayerEntity player, FrameState frame, GameplayPosition target) {
+        var nativePosition = nativePosition(player);
+        if (!frame.project(target).equals(nativePosition)) return false;
         var represented = frame.capture(nativePosition.x(), nativePosition.y(), nativePosition.z());
         var owner = (Owner)player;
         if (represented.equals(target)) {
@@ -32,6 +37,7 @@ public final class PlayerPositionAuthority {
             var origin = target.movedByNativeDisplacement(nativePosition, ZERO);
             owner.unbound$setPositionBinding(new Binding(player.getServerWorld(), frame, origin));
         }
+        return true;
     }
 
     /** Player origin with its exact offset. Terrain and other entities use the frame origin. */

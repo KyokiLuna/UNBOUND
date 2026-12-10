@@ -59,7 +59,7 @@ human results are reported separately in `STATUS.md`: *machine-complete* vs *acc
 | 3 | Frame & rebase engine | Correct (visible) rebase of a live world incl. state, save/reopen at nonzero frame, Y rebase | yes | **yes** |
 | 4 | Worldgen over logical coords | Deterministic, frame-independent generation at any magnitude, seam-free, vertical strata | no | no |
 | 5 | Gameplay systems | Big `/tp`, logical HUD, spawn/respawn, portals, void policy, all dimensions | yes | no |
-| 6 | Seamless client | Invisible rebase (live translation), client continuity, Sodium/Iris compatibility | yes | no |
+| 6 | Seamless client | Invisible rebase (live translation), client continuity, Sodium/Iris compatibility | yes | **yes** |
 | 7 | Multiplayer | Multiple frames/clusters in one dimension, merge/split, per-player saves | yes | no |
 | 8 | Soak & release | 24h soak, corruption fuzz, performance budget, docs, reproducible release | yes | no |
 
@@ -107,6 +107,9 @@ statistics near and far, independent charts agree at identical logical positions
 ### Phase 5 — Gameplay systems
 **Deliverables:** exact scalable `/unbound tp`; paged logical HUD/F3 and coordinate inspector; spawn, respawn, bed, lodestone stored logically; map/compass behaviour documented;
 portal scaling (exact ÷8 and ×8); durable continuation pages; no logical build floor/ceiling, bedrock or void damage; Nether and End on the same machinery. Default and Amplified Overworld have underground strata and sky islands, Nether extends both ways in every preset, and End retains islands with harmless vertical void (`D2`, `D33`).
+**Before Phase 6:** meet D34, then complete the regression run in `GATES.md` for portals, ordinary
+movement at extreme coordinates, lighting and shadows, spawning and mob AI. Use in-memory coordinate
+checks and bounded disposable movement fixtures. The planned text-based save storage is separate.
 **Completion statement:** *Normal survival mechanics work at any coordinate in all three dimensions, and no player can be permanently stuck.*
 
 ### Phase 6 — Seamless client

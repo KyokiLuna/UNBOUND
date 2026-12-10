@@ -1,8 +1,13 @@
 /.gradle/
+/.worktrees/
 /build/
 /run/
 /out/
 /logs/
+/mods/
+/releases/
+/saves/
+/crash-reports/
 *.log
 __pycache__/
 *.pyc

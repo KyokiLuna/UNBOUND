@@ -142,6 +142,29 @@ logical positions across borders, preserving natural cliffs (`D21`); vertical be
 | P5.8 | Record actual vanilla and UNBOUND cold and contiguous FULL generation, reload and request-to-visible terrain for Normal, Amplified, Nether and End. Use matched seeds/heaps/settings and 200 alternating samples at 8/5 and 12/12. D34 requires cold and contiguous medians, p95 and mean time per FULL no more than 60 ms above vanilla, with total JVM CPU time, sampled p95 RSS and total disk I/O at or below vanilla. Keep independent reload/render timings, strict verdicts, and native CPU worker and GPU terrain evidence. | `python3 scripts/gen_perf.py --vanilla-parity --release-target` |
 | P5.H | **Human gate:** Kyoki plays a survival session across dimensions at large coordinates | `checks.py human-gate 5` |
 
+### Regression run before Phase 6
+
+After P5.8 meets D34, run these checks on the same candidate before starting Phase 6.
+
+- **Nether travel.** Rerun P5.4 and enter live portals with ordinary movement. Check both
+  8:1 directions at signed near and far coordinates, including fractional X/Z, unchanged
+  logical Y, destination reuse, and a safe return. Use controlled exits to verify exact mapping.
+- **Coordinate progression.** Verify exact successors, carries and local movement across representative
+  magnitude and frame boundaries. Targets include a googolplex (`10^(10^100)`) and `TREE(3)`.
+  Exercise the range in memory and use short native movement segments from prepared frames for
+  actual threshold crossings. A setup jump is fixture preparation. The measured crossing follows
+  ordinary movement. Record compact exact googolplex support, local TREE(3) chart progression,
+  and ordinary travel into the TREE(3) address as separate checks. The current TREE(3) coverage
+  starts inside a named chart. The current general exponentiation path would expand the
+  googolplex expression, so verify a compact representation before using that target in a fixture.
+- **World behavior.** Check sky and block light, terrain and constructed roof shadows, and light
+  restoration after removing an obstruction. Exercise native player spawn and mob spawning on
+  fresh terrain. Let a spawned mob acquire a target and follow a path using its normal AI.
+  Reopen the bounded fixture and check the exact position, edits and lighting again.
+- **Storage bound.** Use disposable local windows around the chosen addresses. Compare visited
+  and persisted owners with the same small footprint near origin. Keep existing saves untouched
+  and exclude any generated journey through the intervening coordinate range.
+
 ---
 
 ## Phase 6 — Seamless client

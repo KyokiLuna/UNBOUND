@@ -36,8 +36,8 @@ The earlier `build/` archive was deleted. Older paths below are historical refer
   and recall across a named-chart arrival. See `build/gates/phase5/recall-repair/p5.5.log`.
 - **P5.8 remains red:** `native-gpu-admission.Jw2BTbyO/` confirms exact native GPU sampling and four consumed fills in a fresh Normal server request.
   `native-base-visible.23adJkgp/` rendered 313 columns in 79.58/23.75 s (UNBOUND/vanilla). It recorded 512 extension GPU fills, zero native GPU fills and seven CPU workers.
-- Historical visible diagnostic `phase5/visible-focused-wtv1r60l/` at872b048 used 313 columns/two GPU frames.
-  Cold 51.686s/23.625s; adjacent 1.928s/1.031s (3 samples).
+- D35 requires the bounded portal, coordinate progression, light, spawn and AI regression run after P5.8 and before Phase 6.
+  Exact googolplex representation and ordinary entry into the TREE(3) address still need evidence. See `GATES.md`.
 - Earlier shared source, saved-light and native initialization diagnostics are preserved in the
   Phase 5.2 history. Those timings predate the upper terrain correction.
 - D28: 23 unit/8 native PASS; Amplified client cold and two adjacent GPU terrain requests, seven workers. Unprofiled cold 59.115s/22.929s, both runtimes exit 0.

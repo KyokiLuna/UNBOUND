@@ -17,17 +17,34 @@ physical frame and rebasing it. Attempt 2 (clean restart; see `SALVAGE.md`).
 | `AGENTS.md` / `CLAUDE.md` | Rules for coding agents |
 | `acceptance/` | Human acceptance records (Kyoki only) |
 
-## Commands
+## Clean checkout
+
+Use JDK 17, Python 3 and the checked-in Gradle 8.8 wrapper. The first build resolves the
+pinned Minecraft, Fabric and Loom dependencies. The paired P5.8 benchmark uses Linux process
+isolation through `/proc` and `SIGSTOP`.
 
 ```
-./gradlew build                      # compile + unit tests (JDK 17+; wrapper pins Gradle 8.8)
+./gradlew --version
+./gradlew test remapJar               # focused entry point for the unit suite and production JAR
+python3 scripts/checks.py jar-clean
 ./gradlew runGametest                # headless dedicated server running GameTests
 python3 scripts/gate.py 0            # run Phase 0 gate (writes gates/results/phase0.json)
 python3 scripts/gate.py 1 --only P1.5
 python3 scripts/gate.py --list
 ```
 
-Never use the system `gradle`: Loom 1.6.12 does not load on Gradle 8.14 (see `WALL_OF_SHAME.md`).
+Use `./gradlew downloadAssets` when setting up a graphical review client. The checkout includes
+the shader source and the compiled SPIR-V used by a normal build.
+
+## Git sync
+
+The current Phase 5 handoff branch is `codex/phase5-island-shores`. Its phase status lives in
+`STATUS.md`. Sync the tracked source, wrapper, plans, acceptance records and gate summaries from
+the selected branch. Worktrees, saves, local mods, generated build files, raw benchmark output
+and packaged JARs stay in their local directories.
+
+The production JAR is written to `build/libs/`. Record its source commit and SHA-256 when
+packaging a checkpoint. The mod metadata declares `All-Rights-Reserved`.
 
 ## Travelling to extreme coordinates
 

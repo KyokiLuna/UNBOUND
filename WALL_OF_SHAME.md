@@ -892,3 +892,15 @@ The six shipped default preset selections now embed logical dimensions and use t
   work and immediately falls back if it is late. It recorded one GPU fill in a warmup and
   zero in both measured fresh requests. The tested patch is archived and was removed.
   Do not infer a live native fill from shader parity or delivery. D34 remains unmet.
+- **P5.8 early solid density fills:** `a2fffb3` certified a positive native aquifer input
+  from the exact cheese and noodle interpolator corners and by checking structure weights and
+  ore viability. `early-solid-density.tOP4jsPD/` retains the initial mistyped fastutil fixture,
+  its correction, 14 passing focused tests and the production JAR check. The Normal 8/5
+  cold comparison ran four measured pairs and two warmups with source drift absent. The
+  two runtime exits were 0. The diagnostic wrapper initially compared the request list to
+  an integer. `cold-summary.log` rechecks the 12 quiescent grants and reads the original reports.
+  UNBOUND skipped 9,670 fills, about 6.4% of the cells in 196 private NOISE columns, and
+  used 34 native GPU grids. Cold median/p95 were 3155.607/3786.087 vs 962.222/1178.709 ms,
+  total CPU 70.290/16.750 s, p95 RSS 1428/1370 MiB and disk I/O 0.988/0.508 MiB.
+  The previous candidate lacked production native GPU consumption. This comparison does
+  not isolate a timing benefit from the solid-cell proof. `194d71d` removed the candidate.

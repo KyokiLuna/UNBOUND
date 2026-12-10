@@ -4,6 +4,7 @@ import dev.kyoki.unbound.spatial.GenerationAtlas;
 import java.lang.ref.WeakReference;
 import java.util.Arrays;
 import java.util.Objects;
+import net.minecraft.world.chunk.Chunk;
 import net.minecraft.world.gen.densityfunction.DensityFunction;
 import net.minecraft.util.math.noise.InterpolatedNoiseSampler;
 
@@ -33,9 +34,40 @@ public final class RawOffsetSamples {
     static double blendNativeInterpolated(GenerationContext context, InterpolatedNoiseSampler source,
                                          int x, int y, int z, GenerationAtlas.Noise3D sampler) {
         WorkerCache cache = worker();
+        var density = cache.nativeDensity;
+        if (density != null) {
+            double ready = density.grid.sample(context, source, x, y, z);
+            if (!Double.isNaN(ready)) {
+                density.used = true;
+                return ready;
+            }
+        }
         var previous = cache.enter(context);
         try { return cache.blend(source, context.address(), x, y, z, sampler); }
         finally { cache.leave(previous); }
+    }
+
+    /** The native sampler may use this result only during this exact private NOISE fill. */
+    static boolean withNativeDensity(GenerationContext context, Chunk target, NativeBaseNoiseHost.Grid candidate, Runnable fill) {
+        var admitted = candidate != null && candidate.matches(context, target) ? new NativeDensity(candidate) : null;
+        WorkerCache cache = WORKER.get();
+        if (cache == null && admitted == null) {
+            fill.run();
+            return false;
+        }
+        if (cache == null) cache = worker();
+        var previous = cache.nativeDensity;
+        cache.nativeDensity = admitted;
+        try {
+            fill.run();
+            return admitted != null && admitted.used;
+        } finally { cache.nativeDensity = previous; }
+    }
+
+    private static final class NativeDensity {
+        final NativeBaseNoiseHost.Grid grid;
+        boolean used;
+        NativeDensity(NativeBaseNoiseHost.Grid grid) { this.grid = grid; }
     }
 
     private static WorkerCache worker() {
@@ -77,6 +109,7 @@ public final class RawOffsetSamples {
         private final boolean[] occupied;
         private WeakReference<GenerationContext> owner = new WeakReference<>(null);
         private WeakReference<GenerationContext> active;
+        private NativeDensity nativeDensity;
 
         WorkerCache(int byteBudget, NativeSample nativeSample) {
             int slots = Integer.highestOneBit((byteBudget - FIXED_BYTES) / SLOT_BYTES);

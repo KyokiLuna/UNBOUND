@@ -43,7 +43,7 @@ final class GpuTerrainQueue {
     private GpuTerrainDevice device;
     private boolean draining, retired, reportedCompletion, reportedNativeCompletion, reportedPipeline;
     private int outstanding;
-    private volatile boolean unavailable;
+    private volatile boolean unavailable, nativeUnavailable;
 
     static CompletableFuture<VerticalTerrain.Sample[]> sample(MinecraftServer server, Supplier<VerticalTerrain.Grid> request) {
         var owner = owner(server);
@@ -52,16 +52,20 @@ final class GpuTerrainQueue {
         return owner.offer(new VerticalRequest(request, result)) ? result : CompletableFuture.completedFuture(null);
     }
 
+    /** A rejected request owns no GPU permit or pending result. */
     static CompletableFuture<NativeBaseNoiseHost.Grid> sampleNative(MinecraftServer server,
             Supplier<NativeBaseNoiseHost.Tables> tables, GenerationContext context, ChunkPos source,
             CompletableFuture<Void> consumed) {
-        if (!Boolean.parseBoolean(System.getProperty("unbound.terrain.gpu.native", "true")))
-            return CompletableFuture.completedFuture(null);
+        if (!nativeEnabled()) return null;
         var owner = owner(server);
-        if (owner == null) return CompletableFuture.completedFuture(null);
+        if (owner == null) return null;
         var result = new CompletableFuture<NativeBaseNoiseHost.Grid>();
-        return owner.offer(new NativeRequest(tables, context, source, result, consumed))
-                ? result : CompletableFuture.completedFuture(null);
+        return owner.offer(new NativeRequest(tables, context, source, result, consumed)) ? result : null;
+    }
+
+    static boolean nativeEnabled() {
+        return Boolean.parseBoolean(System.getProperty("unbound.terrain.gpu", "true"))
+                && Boolean.parseBoolean(System.getProperty("unbound.terrain.gpu.native", "true"));
     }
 
     private static GpuTerrainQueue owner(MinecraftServer server) {
@@ -75,6 +79,9 @@ final class GpuTerrainQueue {
     private synchronized boolean offer(Request request) {
         // At saturation, native workers can continue using the immutable scalar inputs.
         if (unavailable || retired || outstanding >= REQUEST_LIMIT || pending.size() >= WAITING_LIMIT) return false;
+        // Leave room for extension terrain even when optional native requests are still being consumed.
+        if (request instanceof NativeRequest && (nativeUnavailable || outstanding >= REQUEST_LIMIT - 1
+                || pending.size() >= Math.max(1, WAITING_LIMIT - 1))) return false;
         pending.addLast(request);
         outstanding++;
         if (!draining) {
@@ -125,13 +132,13 @@ final class GpuTerrainQueue {
     }
 
     private void nextRequests(List<Request> next) {
-        int before = pending.size();
-        pending.removeIf(request -> request.result().isDone());
-        outstanding -= before - pending.size();
         // Keep visible extension work moving when optional native callers share the queue.
         for (var iterator = pending.iterator(); iterator.hasNext();) {
             var request = iterator.next();
-            if (request instanceof VerticalRequest) {
+            if (request.result().isDone()) {
+                iterator.remove();
+                releaseWhenConsumed(request);
+            } else if (request instanceof VerticalRequest) {
                 next.add(request);
                 iterator.remove();
             }
@@ -169,15 +176,16 @@ final class GpuTerrainQueue {
     private Batch submitNative(List<Request> waiting, NativeRequest request) throws IOException {
         if (!request.result().isDone()) {
             if (device == null) device = GpuTerrainDevice.open();
-            if (device.supportsNativeBaseNoise() && !request.result().isDone()) {
+            if (!device.supportsNativeBaseNoise()) nativeUnavailable = true;
+            if (!nativeUnavailable && !request.result().isDone()) {
                 NativeBaseNoiseHost.Job job;
                 try {
                     var tables = request.tables().get();
                     job = tables == null ? null : device.prepareNative(tables, request.context(), request.source());
                 } catch (RuntimeException failure) {
                     waiting.clear();
-                    released(1);
                     request.result().completeExceptionally(failure);
+                    releaseWhenConsumed(request);
                     return null;
                 }
                 if (job != null && !request.result().isDone()) {
@@ -203,21 +211,26 @@ final class GpuTerrainQueue {
     }
 
     private void completeNative(NativeRequest request, NativeBaseNoiseHost.Grid value) {
-        if (value != null && request.result().complete(value)) {
-            request.consumed().whenComplete((ignored, failure) -> released(1));
-            if (!reportedNativeCompletion) {
-                Unbound.LOGGER.info("GPU native noise grid delivered on {}", device.name());
-                reportedNativeCompletion = true;
-            }
-        } else {
-            request.result().complete(null);
-            released(1);
+        if (request.result().complete(value) && value != null && !reportedNativeCompletion) {
+            Unbound.LOGGER.info("GPU native noise grid delivered on {}", device.name());
+            reportedNativeCompletion = true;
         }
+        releaseWhenConsumed(request);
     }
 
     private void fallback(List<? extends Request> requests) {
-        released(requests.size());
-        for (var request : requests) request.result().complete(null);
+        for (var request : requests) {
+            request.result().complete(null);
+            releaseWhenConsumed(request);
+        }
+    }
+
+    private void releaseWhenConsumed(Request request) {
+        if (request instanceof NativeRequest nativeRequest) {
+            nativeRequest.consumed().whenComplete((ignored, failure) -> released(1));
+        } else {
+            released(1);
+        }
     }
 
     private synchronized void released(int count) { outstanding -= count; }

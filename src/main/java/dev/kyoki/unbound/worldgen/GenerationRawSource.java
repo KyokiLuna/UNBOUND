@@ -3,6 +3,7 @@ package dev.kyoki.unbound.worldgen;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import com.mojang.serialization.Codec;
 import dev.kyoki.unbound.frame.FrameState;
+import dev.kyoki.unbound.spatial.VerticalTerrain;
 import java.math.BigInteger;
 import java.util.AbstractList;
 import java.util.ArrayList;
@@ -12,6 +13,11 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.AbstractExecutorService;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.function.LongFunction;
@@ -80,10 +86,18 @@ public final class GenerationRawSource {
     private final DerivedGenerationStore store;
     private final GenerationDemandPins demand;
     private static final long STAGE_CACHE_BYTES = 32L << 20;
+    // Charge one immutable capture to the existing CARVERS budget.
+    private static final long NATIVE_TABLE_RESERVE = 64L << 10;
+    private static final long NATIVE_WAIT_MS = 30;
+    private final boolean nativeBaseNoise;
+    private final ConcurrentHashMap<Long, NativeNoiseAdmission> nativeNoiseAdmissions = new ConcurrentHashMap<>();
+    private NativeBaseNoiseHost.Tables nativeTables;
+    private boolean capturedNativeTables;
+    private volatile boolean nativeTablesRejected;
     // Keep the existing entry ceilings; bytes add a second bound, never generation input or native admission.
     private final GenerationPayloadCache<Long, Starts> starts = new GenerationPayloadCache<>(4096, STAGE_CACHE_BYTES, Starts::retainedBytes);
     private final GenerationPayloadCache<Long, Biomes> biomeData = new GenerationPayloadCache<>(64, STAGE_CACHE_BYTES, Biomes::retainedBytes);
-    private final GenerationPayloadCache<Long, GenerationChunkSnapshot> raw = new GenerationPayloadCache<>(64, STAGE_CACHE_BYTES, GenerationChunkSnapshot::retainedBytes);
+    private final GenerationPayloadCache<Long, GenerationChunkSnapshot> raw;
 
     public GenerationRawSource(LogicalChunkGenerator generator, ServerWorld world, GenerationContext context) {
         this(generator, world, context, new GenerationStageWork());
@@ -128,6 +142,10 @@ public final class GenerationRawSource {
                 || biomeSource == LogicalEndBiomeSource.class;
         this.nativeFeatures = NativeStructureMetadata.supports(world.getRegistryManager());
         this.demand = demand != null && store != null && nativeBiomes && nativeRawBiomePalettes && nativeFeatures ? demand : null;
+        this.nativeBaseNoise = this.demand != null && generator.verticalProfile() == VerticalTerrain.Profile.NORMAL
+                && GpuTerrainQueue.nativeEnabled();
+        long rawBytes = STAGE_CACHE_BYTES - (nativeBaseNoise ? NATIVE_TABLE_RESERVE : 0);
+        this.raw = new GenerationPayloadCache<>(64, rawBytes, GenerationChunkSnapshot::retainedBytes);
         this.rememberNative = context.frame().originYBlocks().signum() == 0
                 && world.getBottomY() == height.getBottomY() && world.getHeight() == height.getHeight();
         this.generateStructures = world.getServer().getSaveProperties().getGeneratorOptions().shouldGenerateStructures();
@@ -191,10 +209,101 @@ public final class GenerationRawSource {
         });
     }
 
+    /** The genuine projected NOISE root may wait for an optional result without holding a native worker. */
+    CompletableFuture<Chunk> prepareOwnNoise(Chunk recipient, Executor worker) {
+        var pos = recipient.getPos();
+        long key = pos.toLong();
+        if (!nativeBaseNoise || nativeTablesRejected) return CompletableFuture.supplyAsync(() -> {
+            snapshot(pos.x, pos.z);
+            return recipient;
+        }, worker);
+        if (cachedSnapshot(key) != null) return CompletableFuture.completedFuture(recipient);
+
+        var admission = new NativeNoiseAdmission();
+        var existing = nativeNoiseAdmissions.putIfAbsent(key, admission);
+        if (existing != null) return existing.finished.thenApply(ignored -> recipient);
+
+        CompletableFuture<NativeBaseNoiseHost.Grid> hardware;
+        try {
+            hardware = GpuTerrainQueue.sampleNative(world.getServer(),
+                    () -> cachedSnapshot(key) == null ? nativeTables() : null, context, pos, admission.consumed);
+        } catch (RuntimeException | LinkageError unavailable) {
+            hardware = null;
+        }
+        CompletableFuture<NativeBaseNoiseHost.Grid> ready;
+        if (hardware == null) {
+            nativeNoiseAdmissions.remove(key, admission);
+            ready = CompletableFuture.completedFuture(null);
+        } else {
+            admission.attach(hardware);
+            ready = hardware.copy().completeOnTimeout(null, NATIVE_WAIT_MS, TimeUnit.MILLISECONDS)
+                    .handle((grid, failure) -> {
+                        if (failure == null && grid != null) return grid;
+                        admission.cancelHardware();
+                        return null;
+                    });
+        }
+        ready.thenAcceptAsync(grid -> snapshot(pos.x, pos.z, grid, false), worker).whenComplete((ignored, failure) -> {
+            nativeNoiseAdmissions.remove(key, admission);
+            admission.consumed.complete(null);
+            if (failure == null) admission.finished.complete(null);
+            else admission.finished.completeExceptionally(failure);
+        });
+        // Cancellation of a public child cannot release the shared permit ahead of the actual worker.
+        return admission.finished.thenApply(ignored -> recipient);
+    }
+
+    private synchronized NativeBaseNoiseHost.Tables nativeTables() {
+        if (!capturedNativeTables) {
+            // Run on the existing compute worker. Negative results are memoized for this source too.
+            var captured = NativeBaseNoiseHost.capture(context);
+            if (captured != null && GenerationPayloadCache.entryBytes(captured.packedBytes()) <= NATIVE_TABLE_RESERVE)
+                nativeTables = captured;
+            nativeTablesRejected = nativeTables == null;
+            capturedNativeTables = true;
+        }
+        return nativeTables;
+    }
+
+    private static final class NativeNoiseAdmission {
+        final CompletableFuture<Void> consumed = new CompletableFuture<>();
+        final CompletableFuture<Void> finished = new CompletableFuture<>();
+        private volatile CompletableFuture<NativeBaseNoiseHost.Grid> hardware;
+        private volatile boolean cancel;
+
+        void attach(CompletableFuture<NativeBaseNoiseHost.Grid> request) {
+            hardware = request;
+            if (cancel) request.cancel(false);
+        }
+
+        void cancelHardware() {
+            cancel = true;
+            var request = hardware;
+            if (request != null) request.cancel(false);
+        }
+
+        NativeBaseNoiseHost.Grid readyOrCancel() {
+            var request = hardware;
+            if (request != null && request.isDone()) {
+                try { return request.getNow(null); }
+                catch (CompletionException | CancellationException unavailable) { return null; }
+            }
+            // A nested native dependency never waits for accelerator admission or collection.
+            cancelHardware();
+            return null;
+        }
+    }
+
     public GenerationChunkSnapshot snapshot(int cx, int cz) {
+        return snapshot(cx, cz, null, true);
+    }
+
+    private GenerationChunkSnapshot snapshot(int cx, int cz, NativeBaseNoiseHost.Grid prepared, boolean consultHardware) {
         long key = ChunkPos.toLong(cx, cz);
         GenerationChunkSnapshot cached = cachedSnapshot(key);
         if (cached != null) return cached;
+        var admission = consultHardware && nativeBaseNoise ? nativeNoiseAdmissions.get(key) : null;
+        var density = admission == null ? prepared : admission.readyOrCancel();
         return stages.get(GenerationStageWork.Stage.CARVERS, key, () -> scoped(() -> {
             GenerationChunkSnapshot existing = cachedSnapshot(key);
             if (existing != null) return existing;
@@ -211,7 +320,9 @@ public final class GenerationRawSource {
             RawRegion region = region(chunk, ChunkStatus.NOISE, 0, true);
             var access = world.getStructureAccessor().forRegion(region);
             var noise = generator.noise(context);
-            generator.populateNoise(Runnable::run, Blender.getNoBlending(), noise, access, chunk).join();
+            var sourceChunk = chunk;
+            RawOffsetSamples.withNativeDensity(context, sourceChunk, density, () ->
+                    generator.populateNoise(Runnable::run, Blender.getNoBlending(), noise, access, sourceChunk).join());
             chunk.setStatus(ChunkStatus.NOISE);
             generator.buildSurface(region, access, noise, chunk);
             chunk.setStatus(ChunkStatus.SURFACE);

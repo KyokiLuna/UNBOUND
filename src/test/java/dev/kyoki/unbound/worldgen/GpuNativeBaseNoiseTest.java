@@ -10,6 +10,9 @@ import dev.kyoki.unbound.frame.FrameState;
 import dev.kyoki.unbound.spatial.ExactInteger;
 import dev.kyoki.unbound.spatial.FrameConstants;
 import dev.kyoki.unbound.spatial.SimulationOrigin;
+import dev.kyoki.unbound.spatial.VerticalTerrain;
+import java.math.BigInteger;
+import java.util.List;
 import net.minecraft.registry.RegistryKeys;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.ChunkPos;
@@ -62,7 +65,12 @@ class GpuNativeBaseNoiseTest {
             var gpuSeam = gpu.collectNative(two);
             var three = gpu.submitNative(third);
             var gpuInterior = gpu.collectNative(one);
+            var extension = new VerticalTerrain(baseline.seed, WorldgenSampling.SPACE, 2)
+                    .at(BigInteger.valueOf(16), BigInteger.valueOf(320), BigInteger.valueOf(-64));
+            var extensionWork = gpu.submit(List.of(extension.grid(0, 1)));
             var gpuTranslated = gpu.collectNative(three);
+            assertEquals(extension.sample(0, 0, 0), gpu.collect(extensionWork)[0][0],
+                    "extension terrain can reuse the first slot while native noise occupies the second");
             assertNotNull(gpuInterior, "the native interior dispatch must write finite output");
             assertNotNull(gpuSeam, "the native seam dispatch must write finite output");
             assertNotNull(gpuTranslated, "the translated native dispatch must write finite output");

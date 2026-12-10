@@ -345,15 +345,10 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
         GenerationContext context = capture();
         if (projectedBiomes(context, chunk) && nativeStratum.physicalBand(context.frame().verticalOrigin(),
                 chunk.getBottomY(), chunk.getTopY()).isPresent()) {
-            // Admit this source at its real native NOISE barrier instead of first discovering it
-            // inside another owner's feature reads. Only this root is queued; private dependencies
-            // descend inline on the same native worker and retain their existing single-flight keys.
+            // Only this native root may wait asynchronously for an optional density grid.
+            // Private children still descend inline under their existing single-flight keys.
             GenerationRawSource source = sourceRepository(context).source(requireWorld());
-            var pos = chunk.getPos();
-            return CompletableFuture.supplyAsync(() -> {
-                source.snapshot(pos.x, pos.z);
-                return chunk;
-            }, context.executor(Util.getMainWorkerExecutor()));
+            return source.prepareOwnNoise(chunk, context.executor(Util.getMainWorkerExecutor()));
         }
         if (voidStratum(context) || sourceProjection(context, chunk) || projectedBiomes(context, chunk)) return CompletableFuture.completedFuture(chunk);
         return context.call(() -> delegate(context).populateNoise(context.executor(executor), blender, noise(context), structures, chunk));

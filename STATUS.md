@@ -1,9 +1,9 @@
 # STATUS
 
-**Phase: 5.7.6 Default skylands, registered ores and generation performance. Phase 6 remains paused.**
+**Phase: 5.7.7 Default skylands, registered ores and generation performance. Phase 6 remains paused.**
 Kyoki accepted Phase 5 again on 2026-12-01 after playing the packaged Iris/Sodium prerelease.
 Portal ignition and exact mapped arrival have native coverage. D34 requires the revised timing and resource target before Phase 6.
-Content v10: 54 focused units and 11 fresh native cases PASS. Evidence: `build/gates/phase5/default-sky-registered-ores.ExVTtiUC/`.
+Content v11: 21 focused units and 5 fresh native cases PASS, plus spill isolation. Evidence: `build/gates/phase5/captured-atlas-fresh-full.K7t4Xlrh/`.
 The earlier `build/` archive was deleted. Older paths below are historical references; fresh evidence is labelled.
 
 ## Phase table
@@ -34,8 +34,8 @@ The earlier `build/` archive was deleted. Older paths below are historical refer
   passed. See `build/gates/phase5/symbolic-release/` and `build/gates/phase5/run-y03qezhy/`.
 - Phase 5.2 fixes the mixed-chart safe-ground crash in Kyoki’s client. P5.5 now verifies recording
   and recall across a named-chart arrival. See `build/gates/phase5/recall-repair/p5.5.log`.
-- **P5.8 matrix outstanding:** four profiles, 200 alternating samples at 8/5 and 12/12. D34 requires
-  ≤60 ms above vanilla for generation, with native-level CPU time, resident memory and storage I/O.
+- **P5.8 remains red:** the 4-pair Normal 8/5 pilot at `vanilla-parity-bni623ci/` measured median cold
+  3,346/887 ms and contiguous 466/125 ms (UNBOUND/vanilla). D34 still requires ≤60 ms and native-level resources.
 - Historical visible diagnostic `phase5/visible-focused-wtv1r60l/` at872b048 used 313 columns/two GPU frames.
   Cold 51.686s/23.625s; adjacent 1.928s/1.031s (3 samples).
 - Earlier shared source, saved-light and native initialization diagnostics are preserved in the

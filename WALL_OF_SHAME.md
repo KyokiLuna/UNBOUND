@@ -730,3 +730,30 @@ The six shipped default preset selections now embed logical dimensions and use t
   before and 95–96 ms after for 32 decodes of a 96-section diagnostic payload. The sky column
   candidate survey has identical 1,327,104-column fingerprints and 962/783 ms local CPU
   medians (`sky-column-candidate-reuse/quiet/results.log`). Neither is an end-to-end pass.
+- **P5.6 registry bridge:** `default-sky-registered-ores.ExVTtiUC/` preserves the offline dependency
+  failure and the four retired mineral-palette oracle failures before 54 unit and 11 executed native
+  passes. The real datapack test placed 89 registered ores in independent, previously absent FULL
+  chunks with matching translated locations. Opaque Java features and native carving-mask-only
+  placements are not synthesized into extension terrain.
+- **P5.8 exact chart routing:** repeated symbolic splits in the cold store and ore geometry showed
+  up in actual native worker stacks. The cold store now derives the region and slot once with the same
+  persistent routes. Disposable spills use their already isolated frame scope, and extension geometry
+  reuses the exact split atlas. The two native diagnostics spent about 90 s and 40 s from selecting
+  the `2^(10^100)` comparison to matching FULL chunks and entities. The fixture batches differ, so
+  that is not a strict timing comparison. See `ore-conditions-cold-routing.mPAC4oHp/` and
+  `captured-atlas-fresh-full.K7t4Xlrh/` for exact executed cases and stacks.
+- **P5.8 short matched Normal probe at `faa4c38`:** `vanilla-parity-bni623ci/` records four measured
+  pairs after two warmups at 8/5 per workload. Every cold target executed NOISE on both sides.
+  Median/p95 in ms: cold 3346.431/4219.584 vs 886.763/986.913, contiguous
+  465.675/482.830 vs 125.345/133.688, and saved reload 277.608/341.511 vs 246.264/282.893.
+  Scoped cold CPU totals are 77.390/15.780 s, p95 RSS 2034/1310 MiB, disk I/O 8.453/0.652 MiB.
+  The extra private LIGHT/FEATURE ownership neighborhoods include 196 private NOISE calls versus
+  vanilla's 100 cold NOISE calls. That proves additional work, not which call stacks dominate runtime.
+  Exit 2 denotes an intentional incomplete diagnostic, not the required complete D34 matrix.
+- **P5.8 actual rendered Normal at the same source:** `rendered-normal-checkpoint.tpJ69Nbk/` records
+  two matched requests at 8/5 with both clients receiving 313 FULL columns and presenting two
+  GPU-complete frames per request. Cold 77.736 s vs 26.544 s, adjacent 2.672 s vs 1.702 s.
+  UNBOUND used seven private native workers and GPU terrain for 527 and 22 columns. Both runtimes
+  exited 0. These measurements do not resolve the long-corridor sample 59 failure or establish parity.
+  Next performance target is the extra private source work. Audit proven cached height or biome
+  witnesses before skipping any native reads. Do not reduce the required geometry or lighting halo.

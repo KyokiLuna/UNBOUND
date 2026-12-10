@@ -1,7 +1,12 @@
 package dev.kyoki.unbound.frame;
 
 import dev.kyoki.unbound.Unbound;
+import dev.kyoki.unbound.gameplay.GameplayAnchors;
+import dev.kyoki.unbound.gameplay.PlayerPositionAuthority;
+import dev.kyoki.unbound.gameplay.TeleportService;
+import dev.kyoki.unbound.spatial.ExactInteger;
 import dev.kyoki.unbound.spatial.FrameConstants;
+import dev.kyoki.unbound.spatial.GameplayPosition;
 import dev.kyoki.unbound.spatial.LogicalAxis;
 import dev.kyoki.unbound.spatial.PhysicalChunkPosition;
 import dev.kyoki.unbound.spatial.PhysicalPosition;
@@ -9,13 +14,16 @@ import dev.kyoki.unbound.spatial.RebasePolicy;
 import dev.kyoki.unbound.spatial.SimulationOrigin;
 import it.unimi.dsi.fastutil.longs.LongSet;
 import java.io.IOException;
-import dev.kyoki.unbound.spatial.ExactInteger;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -62,6 +70,9 @@ public final class RebaseEngine {
 
     private final MinecraftServer server;
     private final Map<RegistryKey<World>, Job> jobs = new HashMap<>();
+    private final Map<UUID, ServerPlayerEntity> awaitingReturn = new HashMap<>();
+    private final Set<UUID> preparingReturn = new HashSet<>();
+    private final Map<ServerWorld, Job> interrupted = new HashMap<>();
     private final Map<RegistryKey<World>, RebasePolicy> policies = new HashMap<>();
     private final Map<RegistryKey<World>, Path> framePaths = new java.util.concurrent.ConcurrentHashMap<>();
     private long rebases;
@@ -73,8 +84,8 @@ public final class RebaseEngine {
 
     /** The automatic trigger (threshold and vertical window) is on by default. Scripted tests switch it off so that only their own rebases happen. */
     public void setAutoEnabled(boolean enabled) { this.autoEnabled = enabled; }
-    public boolean busy(ServerWorld world) { return jobs.containsKey(world.getRegistryKey()); }
-    public boolean anyBusy() { return !jobs.isEmpty(); }
+    public boolean busy(ServerWorld world) { return jobs.containsKey(world.getRegistryKey()) || interrupted.containsKey(world); }
+    public boolean anyBusy() { return !jobs.isEmpty() || !interrupted.isEmpty(); }
 
     private enum Step { PARKED, DRAINED, FLUSHED, COMMITTED, PURGED, FORCED, RESTORED }
 
@@ -85,8 +96,9 @@ public final class RebaseEngine {
         final RebaseJournal journal;
         final int dxBlocks, dzBlocks, dyPhysical;
         final CompletableFuture<Result> done = new CompletableFuture<>();
-        final List<UUID> parked = new ArrayList<>();
+        final Map<UUID, ServerPlayerEntity> placed = new HashMap<>();
         Step reached = null;
+        Throwable interruptedBy;
         int ticks, quiet;
         long parkedAtNanos;
         Job(ServerWorld world, Path dir, LiveFrame frame, RebaseJournal journal, int dx, int dz, int dy) {
@@ -128,8 +140,13 @@ public final class RebaseEngine {
             int dy = Math.multiplyExact(-slabs, FrameConstants.Y_SECTOR_BLOCKS);
 
             List<PlayerReturn> returns = new ArrayList<>();
+            List<GameplayPosition> exactPositions = new ArrayList<>();
             for (ServerPlayerEntity p : world.getPlayers()) {
-                double nx = p.getX() - dx, nz = p.getZ() - dz, ny = p.getY() + dy;
+                if (TeleportService.hasPending(p) || ownsReturn(p))
+                    return fail(from, "an earlier transition still owns " + p.getName().getString());
+                var exact = PlayerPositionAuthority.capture(p, from);
+                var target = to.project(exact);
+                double nx = target.x(), ny = target.y(), nz = target.z();
                 if (Math.abs(nx) >= SAFE_HORIZONTAL || Math.abs(nz) >= SAFE_HORIZONTAL)
                     return fail(from, "that shift would put " + p.getName().getString() + " outside the vanilla coordinate envelope");
                 if (dy != 0 && (ny < world.getBottomY() + 16 || ny > world.getTopY() - 16))
@@ -137,6 +154,7 @@ public final class RebaseEngine {
                 Vec3d v = p.getVelocity();
                 returns.add(new PlayerReturn(p.getUuid(), new double[]{p.getX(), p.getY(), p.getZ()}, new double[]{nx, ny, nz}, p.getYaw(), p.getPitch(),
                         new double[]{v.x, v.y, v.z}, p.fallDistance));
+                exactPositions.add(exact);
             }
             LongSet forced = world.getForcedChunks();
             List<Long> forcedFrom = new ArrayList<>(), forcedTo = new ArrayList<>();
@@ -150,10 +168,13 @@ public final class RebaseEngine {
                 }
                 forcedFrom.add(l); forcedTo.add(moved);
             }
+            if (hasJournal(dir)) return fail(from, "an earlier rebase journal still owns this dimension");
+            for (int i = 0; i < returns.size(); i++)
+                returns.set(i, returns.get(i).withExactPosition(dir, exactPositions.get(i)));
             RebaseJournal journal = new RebaseJournal(UUID.randomUUID().toString(), from, to, returns, forcedFrom, forcedTo);
             Job job = new Job(world, dir, frame, journal, dx, dz, dy);
             return start(job, limbo);
-        } catch (RuntimeException e) {
+        } catch (IOException | RuntimeException e) {
             Unbound.LOGGER.error("UNBOUND: could not start a rebase", e);
             return fail(none, "could not start: " + e);
         }
@@ -187,6 +208,7 @@ public final class RebaseEngine {
     }
 
     private CompletableFuture<Result> start(Job job, ServerWorld limbo) {
+        if (hasJournal(job.dir)) return fail(job.journal.from(), "an earlier rebase journal still owns this dimension");
         jobs.put(job.world.getRegistryKey(), job);
         Unbound.LOGGER.info("UNBOUND rebase {} of {} started: {} -> {}, {} player(s), {} forced chunk(s)", job.journal.id(),
                 job.world.getRegistryKey().getValue(), job.journal.from(), job.journal.to(), job.journal.players().size(), job.journal.forcedFrom().size());
@@ -216,7 +238,10 @@ public final class RebaseEngine {
     /** Advance this world's job by one tick, or look for an automatic rebase. Call once per world tick (END_WORLD_TICK). */
     public void tick(ServerWorld world) {
         Job job = jobs.get(world.getRegistryKey());
-        if (job == null) { autoTrigger(world); return; }
+        if (job == null) {
+            if (!interrupted.containsKey(world)) autoTrigger(world);
+            return;
+        }
         try {
             job.ticks++;
             if (job.reached == Step.PARKED) drain(job);
@@ -280,13 +305,11 @@ public final class RebaseEngine {
         finish(job, true, "rebased");
     }
 
-    private void finish(Job job, boolean ok, String message) {
-        try {
-            RebaseJournal.delete(job.dir);
-        } catch (IOException e) {
-            Unbound.LOGGER.error("UNBOUND: could not delete the rebase journal (recovery will find a finished rebase)", e);
-        }
+    private void finish(Job job, boolean ok, String message) throws IOException {
+        RebaseJournal.delete(job.dir);
+        reclaimUnownedPositions(job.dir, job.journal.players());
         jobs.remove(job.world.getRegistryKey());
+        interrupted.remove(job.world);
         Unbound.LOGGER.info("UNBOUND rebase {} {}: {}", job.journal.id(), ok ? "finished" : "ended without moving", message);
         if (ok) rebases++;
         job.done.complete(new Result(ok, message, job.journal.from(), job.frame.state()));
@@ -303,56 +326,135 @@ public final class RebaseEngine {
     private void recoverInPlace(Job job, Throwable cause) {
         Unbound.LOGGER.error("UNBOUND: rebase {} interrupted at step {}: {}", job.journal.id(), job.reached, cause.toString());
         try {
-            if (job.committed()) {
-                if (job.reached == null || job.reached.ordinal() < Step.COMMITTED.ordinal()) job.reached = Step.COMMITTED;
-                runAfterFlush(job);
-                return;
-            }
-            restoreForced(job, job.journal.forcedFrom());
-            restorePlayers(job, false);
-            finish(job, false, "rolled back after: " + cause);
+            finishRecovery(job, cause);
         } catch (Throwable second) {
-            Unbound.LOGGER.error("UNBOUND: in-place recovery failed; the journal stays and restart recovery will finish the job", second);
+            Unbound.LOGGER.error("UNBOUND: in-place recovery failed; the journal stays for recovery", second);
+            // Keep the journal authoritative. Movement after a failed retirement must not race its replay.
+            if (hasJournal(job.dir)) deferRecovery(job, cause);
             jobs.remove(job.world.getRegistryKey());
             job.done.complete(new Result(false, "failed: " + cause + " / " + second, job.journal.from(), job.frame.state()));
         }
     }
 
+    private void deferRecovery(Job job, Throwable cause) {
+        job.interruptedBy = cause;
+        interrupted.put(job.world, job);
+        if (job.reached == Step.RESTORED) job.reached = Step.FORCED;
+        for (PlayerReturn row : job.journal.players()) {
+            var player = server.getPlayerManager().getPlayer(row.uuid());
+            if (player != null) park(player, server.getWorld(LIMBO));
+        }
+    }
+
+    private void finishRecovery(Job job, Throwable cause) throws IOException {
+        if (job.committed()) {
+            if (job.reached == null || job.reached.ordinal() < Step.COMMITTED.ordinal()) job.reached = Step.COMMITTED;
+            runAfterFlush(job);
+            return;
+        }
+        restoreForced(job, job.journal.forcedFrom());
+        restorePlayers(job, false);
+        finish(job, false, "rolled back after: " + cause);
+    }
+
     // ------------------------------------------------------------------ steps
 
     private void park(Job job, ServerWorld limbo) {
-        for (ServerPlayerEntity p : new ArrayList<>(job.world.getPlayers())) {
-            p.stopRiding();
-            p.closeHandledScreen();
-            p.teleport(limbo, LIMBO_X, LIMBO_Y, LIMBO_Z, p.getYaw(), p.getPitch());
-            p.setVelocity(Vec3d.ZERO);
-            p.fallDistance = 0;
-            job.parked.add(p.getUuid());
-        }
+        for (ServerPlayerEntity p : new ArrayList<>(job.world.getPlayers())) park(p, limbo);
     }
 
-    private void restorePlayers(Job job, boolean committed) {
+    private static void park(ServerPlayerEntity p, ServerWorld limbo) {
+        if (limbo == null || p.getServerWorld() == limbo) return;
+        p.stopRiding();
+        p.closeHandledScreen();
+        p.teleport(limbo, LIMBO_X, LIMBO_Y, LIMBO_Z, p.getYaw(), p.getPitch());
+        p.setVelocity(Vec3d.ZERO);
+        p.fallDistance = 0;
+    }
+
+    /** A matching native reconnect belongs to the active journal before it can enter a draining world. */
+    boolean holdRebaseJoin(ServerPlayerEntity player) {
+        for (Job job : jobs.values()) for (PlayerReturn row : job.journal.players()) {
+            if (row.uuid().equals(player.getUuid())) {
+                park(player, server.getWorld(LIMBO));
+                return true;
+            }
+        }
+        for (Job job : interrupted.values()) for (PlayerReturn row : job.journal.players()) {
+            if (row.uuid().equals(player.getUuid())) {
+                park(player, server.getWorld(LIMBO));
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void restorePlayers(Job job, boolean committed) throws IOException {
+        var offline = new ArrayList<PlayerReturn>();
+        var frame = job.frame.state();
         for (PlayerReturn r : job.journal.players()) {
             ServerPlayerEntity p = server.getPlayerManager().getPlayer(r.uuid());
-            if (p == null) continue; // left while parked; their file is stamped and PlayerReturns/translation cover the next login
-            place(p, job.world, r, committed, job.dxBlocks, job.dzBlocks, job.dyPhysical);
+            if (p == null) {
+                offline.add(resolveReturn(job.dir, frame, r, committed));
+                continue;
+            }
+            var exact = exactReturn(job.dir, frame, r, committed);
+            boolean firstPlacement = job.placed.get(r.uuid()) != p;
+            if (firstPlacement || p.getServerWorld() != job.world) {
+                place(p, job.world, r, frame, exact, frame.project(exact));
+                if (committed && firstPlacement)
+                    shiftPlayerMeta(p, job.world, job.dxBlocks, job.dzBlocks, job.dyPhysical);
+                job.placed.put(r.uuid(), p);
+            }
+            TeleportService.persistPlayer(p, exact);
         }
+        if (!offline.isEmpty()) PlayerReturns.load(job.dir).putAll(offline);
     }
 
-    static void place(ServerPlayerEntity p, ServerWorld world, PlayerReturn r, boolean committed, int dx, int dz, int dy) {
-        double[] at = r.at(committed);
-        p.teleport(world, at[0], at[1], at[2], r.yaw(), r.pitch());
+    private static void place(ServerPlayerEntity p, ServerWorld world, PlayerReturn r, FrameState frame,
+                              GameplayPosition exact, PhysicalPosition at) {
+        p.teleport(world, at.x(), at.y(), at.z(), r.yaw(), r.pitch());
+        PlayerPositionAuthority.bind(p, frame, exact);
         p.setVelocity(r.velocity()[0], r.velocity()[1], r.velocity()[2]);
         p.velocityModified = true;
         p.fallDistance = r.fallDistance();
-        if (committed) shiftPlayerMeta(p, world, dx, dz, dy);
+    }
+
+    private static boolean hasJournal(Path dir) {
+        return Files.exists(dir.resolve(RebaseJournal.FILE));
+    }
+
+    private static GameplayPosition exactReturn(Path dir, FrameState frame, PlayerReturn row, boolean committed) throws IOException {
+        return row.exactPosition(dir).orElseGet(() -> {
+            var nativePose = row.at(committed);
+            return frame.capture(nativePose[0], nativePose[1], nativePose[2]);
+        });
+    }
+
+    private static PlayerReturn resolveReturn(Path dir, FrameState frame, PlayerReturn row, boolean committed) throws IOException {
+        var resolved = row.resolved(committed);
+        return row.exactAddress() == null ? resolved.withExactPosition(dir, exactReturn(dir, frame, row, committed)) : resolved;
+    }
+
+    private static void reclaimUnownedPositions(Path dir, List<PlayerReturn> rows) {
+        try {
+            if (rows.stream().noneMatch(PlayerReturn::hasPagedPosition) || hasJournal(dir) || !AtomicFiles.fsyncDir(dir)) return;
+            var mailbox = PlayerReturns.load(dir);
+            for (PlayerReturn row : rows) {
+                var retained = mailbox.get(row.uuid());
+                if (retained.isEmpty() || !Objects.equals(row.exactAddress(), retained.get().exactAddress()))
+                    row.discardExactPosition(dir);
+            }
+        } catch (IOException | IllegalArgumentException cleanupFailure) {
+            Unbound.LOGGER.warn("UNBOUND: could not reclaim retired player return pages", cleanupFailure);
+        }
     }
 
     /** Spawn point and last death position are physical block positions in the rebased dimension. */
     private static void shiftPlayerMeta(ServerPlayerEntity p, ServerWorld world, int dx, int dz, int dy) {
         BlockPos spawn = p.getSpawnPointPosition();
         if (spawn != null && world.getRegistryKey().equals(p.getSpawnPointDimension())) {
-            p.setSpawnPoint(world.getRegistryKey(), spawn.add(-dx, dy, -dz), p.getSpawnAngle(), p.isSpawnForced(), false);
+            GameplayAnchors.projectedSpawn(p, world.getRegistryKey(), spawn.add(-dx, dy, -dz));
         }
         p.getLastDeathPos().ifPresent(g -> {
             if (g.getDimension().equals(world.getRegistryKey())) p.setLastDeathPos(Optional.of(net.minecraft.util.math.GlobalPos.create(g.getDimension(), g.getPos().add(-dx, dy, -dz))));
@@ -401,11 +503,10 @@ public final class RebaseEngine {
             LiveFrame frame = FrameRegistry.existing(dir);
             boolean committed = RebaseRecovery.committed(j, frame.state());
             PlayerReturns returns = PlayerReturns.load(dir);
-            // Resolve now, while the journal still says which side of the commit point we are on: the entry keeps one position.
-            for (PlayerReturn r : j.players()) {
-                double[] at = r.at(committed);
-                returns.put(new PlayerReturn(r.uuid(), at, at, r.yaw(), r.pitch(), r.velocity(), r.fallDistance()));
-            }
+            // Promote old records while the two physical poses still have their owning frames.
+            var resolved = new ArrayList<PlayerReturn>();
+            for (PlayerReturn row : j.players()) resolved.add(resolveReturn(dir, frame.state(), row, committed));
+            returns.putAll(resolved);
             for (long l : world.getForcedChunks().toLongArray()) world.setChunkForced(ChunkPos.getPackedX(l), ChunkPos.getPackedZ(l), false);
             for (long l : committed ? j.forcedTo() : j.forcedFrom()) world.setChunkForced(ChunkPos.getPackedX(l), ChunkPos.getPackedZ(l), true);
             RebaseJournal.delete(dir);
@@ -418,21 +519,93 @@ public final class RebaseEngine {
 
     /** Put a player back where an interrupted rebase parked them; false if there is nothing to return. */
     public static boolean applyReturn(MinecraftServer server, ServerPlayerEntity player) {
+        return of(server).returnFromMailbox(player);
+    }
+
+    void retryReturns() {
+        if (server.getTicks() % 20 != 0) return;
+        for (Job job : List.copyOf(interrupted.values())) {
+            try {
+                finishRecovery(job, job.interruptedBy);
+            } catch (IOException | RuntimeException unavailable) {
+                deferRecovery(job, job.interruptedBy);
+            }
+        }
+        for (ServerPlayerEntity player : List.copyOf(awaitingReturn.values())) {
+            if (server.getPlayerManager().getPlayer(player.getUuid()) == player) returnFromMailbox(player);
+            else awaitingReturn.remove(player.getUuid(), player);
+        }
+    }
+
+    /** A return already claimed by the server may not be displaced by a new travel. */
+    public boolean ownsReturn(ServerPlayerEntity player) {
+        return awaitingReturn.containsKey(player.getUuid()) || preparingReturn.contains(player.getUuid());
+    }
+
+    private boolean returnFromMailbox(ServerPlayerEntity player) {
+        UUID uuid = player.getUuid();
+        if (preparingReturn.contains(uuid) || holdRebaseJoin(player)) return true;
         for (ServerWorld world : server.getWorlds()) {
             if (!isUnbound(world.getRegistryKey())) continue;
             Path dir = dimensionDir(server, world.getRegistryKey());
+            boolean claimed = false;
             try {
                 PlayerReturns returns = PlayerReturns.load(dir);
-                Optional<PlayerReturn> r = returns.take(player.getUuid());
-                if (r.isEmpty()) continue;
-                place(player, world, r.get(), true, 0, 0, 0);
-                Unbound.LOGGER.warn("UNBOUND recovery: returned {} to {}", player.getName().getString(), java.util.Arrays.toString(r.get().to()));
+                var entry = returns.get(uuid);
+                if (entry.isEmpty()) continue;
+                claimed = true;
+                awaitingReturn.put(uuid, player);
+                if (busy(world)) {
+                    park(player, server.getWorld(LIMBO));
+                    return true;
+                }
+                var row = entry.get();
+                var frame = frameOf(world).state();
+                var exact = exactReturn(dir, frame, row, true);
+                var target = projectReturn(world, frame, exact);
+                if (target == null) {
+                    prepareReturn(player, world, exact);
+                    return true;
+                }
+                place(player, world, row, frame, exact, target);
+                TeleportService.persistPlayer(player, exact);
+                returns.acknowledge(uuid);
+                awaitingReturn.remove(uuid);
+                reclaimUnownedPositions(dir, List.of(row));
+                Unbound.LOGGER.info("UNBOUND recovery: returned {} to {}", player.getName().getString(), target);
                 return true;
-            } catch (IOException e) {
-                Unbound.LOGGER.error("UNBOUND: could not read player returns for " + dir, e);
+            } catch (IOException | RuntimeException failure) {
+                Unbound.LOGGER.error("UNBOUND: could not complete player return in " + dir, failure);
+                if (claimed || player.getServerWorld().getRegistryKey().equals(LIMBO)) {
+                    awaitingReturn.put(uuid, player);
+                    park(player, server.getWorld(LIMBO));
+                    return true;
+                }
             }
         }
+        awaitingReturn.remove(uuid, player);
         return false;
+    }
+
+    private static PhysicalPosition projectReturn(ServerWorld world, FrameState frame, GameplayPosition exact) {
+        try {
+            var target = frame.project(exact);
+            return target.y() >= world.getBottomY() && target.y() < world.getTopY() ? target : null;
+        } catch (IllegalArgumentException outside) {
+            return null;
+        }
+    }
+
+    private void prepareReturn(ServerPlayerEntity player, ServerWorld world, GameplayPosition exact) {
+        UUID uuid = player.getUuid();
+        park(player, server.getWorld(LIMBO));
+        if (!world.getPlayers().isEmpty() || !world.getForcedChunks().isEmpty()) return;
+        if (!preparingReturn.add(uuid)) return;
+        TeleportService.prepareWindow(world, exact).whenCompleteAsync((result, failure) -> {
+            preparingReturn.remove(uuid);
+            if (failure == null && result.ok() && awaitingReturn.get(uuid) == player
+                    && server.getPlayerManager().getPlayer(uuid) == player) returnFromMailbox(player);
+        }, server);
     }
 
 }

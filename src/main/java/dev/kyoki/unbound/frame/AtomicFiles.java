@@ -41,11 +41,13 @@ public final class AtomicFiles {
         fsyncDir(file.toAbsolutePath().getParent());
     }
 
-    static void fsyncDir(Path dir) {
+    static boolean fsyncDir(Path dir) {
         try (FileChannel ch = FileChannel.open(dir, StandardOpenOption.READ)) {
             ch.force(true);
+            return true;
         } catch (IOException | UnsupportedOperationException e) {
             // Windows cannot open a directory for fsync; the rename itself is still atomic there.
+            return false;
         }
     }
 }

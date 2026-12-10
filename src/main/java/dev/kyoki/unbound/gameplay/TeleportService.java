@@ -7,6 +7,7 @@ import dev.kyoki.unbound.frame.AtomicFiles;
 import dev.kyoki.unbound.frame.FrameState;
 import dev.kyoki.unbound.frame.FaultInjector;
 import dev.kyoki.unbound.frame.RebaseEngine;
+import dev.kyoki.unbound.gameplay.mixin.PlayerManagerSaveAccess;
 import dev.kyoki.unbound.spatial.GameplayPosition;
 import dev.kyoki.unbound.spatial.PhysicalPosition;
 import dev.kyoki.unbound.spatial.SimulationOrigin;
@@ -25,6 +26,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.nbt.NbtCompound;
+import net.minecraft.nbt.NbtElement;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.WorldSavePath;
@@ -99,6 +101,8 @@ public final class TeleportService {
         if (world == null || !RebaseEngine.isUnbound(world.getRegistryKey()) || engine.frameOf(world) == null)
             return refused("The destination is not an available UNBOUND dimension.");
         if (engine.anyBusy() || TRAVELLING.contains(player.getUuid())) return refused("A frame transition is already running.");
+        if (engine.ownsReturn(player) || (!replay && hasPending(player)))
+            return refused("An earlier transition must finish restoring this player first.");
         FrameState destination = centeredFrame(world,target);
         PhysicalPosition at = destination.project(target);
         if (at.y() < world.getBottomY() + 4 || at.y() >= world.getTopY() - 4)
@@ -189,10 +193,11 @@ public final class TeleportService {
         catch(RuntimeException failure){throw new IOException("Could not persist exact travel coordinates",failure);}
     }
 
-    /** Publish the arrived player and integrated host snapshot without saving unrelated world working sets. */
-    private static void persistPlayer(ServerPlayerEntity player, GameplayPosition exact) throws IOException {
+    /** Publish and verify a single arrived player, including the integrated host's login snapshot. */
+    public static void persistPlayer(ServerPlayerEntity player, GameplayPosition exact) throws IOException {
         MinecraftServer server = player.getServer();
-        server.getPlayerManager().saveAllPlayerData();
+        UUID receipt = GameplayAnchors.saveWithReceipt(player,
+                () -> ((PlayerManagerSaveAccess) server.getPlayerManager()).unbound$savePlayerData(player));
         if (server.isHost(player.getGameProfile())) {
             // MinecraftServer.save's level-data tail, after IntegratedPlayerManager updated userData.
             var properties = server.getSaveProperties();
@@ -202,22 +207,27 @@ public final class TeleportService {
                     .backupLevelDataFile(server.getRegistryManager(), properties, server.getPlayerManager().getUserData());
         }
         Path playerFile = server.getSavePath(WorldSavePath.PLAYERDATA).resolve(player.getUuidAsString()+".dat");
-        verifySavedPosition(server, playerFile, exact);
+        requirePosition(player, NbtIo.readCompressed(playerFile.toFile()), exact, receipt);
         forceFile(playerFile);
         if (server.isHost(player.getGameProfile())) {
             Path level = server.getSavePath(WorldSavePath.ROOT).resolve("level.dat");
             NbtCompound saved = NbtIo.readCompressed(level.toFile());
-            requirePosition(server, saved.getCompound("Data").getCompound("Player"), exact);
+            requirePosition(player, saved.getCompound("Data").getCompound("Player"), exact, receipt);
             forceFile(level);
         }
     }
 
-    private static void verifySavedPosition(MinecraftServer server,Path path,GameplayPosition expected) throws IOException {
-        requirePosition(server,NbtIo.readCompressed(path.toFile()),expected);
-    }
-    private static void requirePosition(MinecraftServer server,NbtCompound saved,GameplayPosition expected) throws IOException {
+    private static void requirePosition(ServerPlayerEntity player, NbtCompound saved, GameplayPosition expected, UUID receipt) throws IOException {
+        var nativePose = saved.getList("Pos", NbtElement.DOUBLE_TYPE);
+        var dimension = player.getServerWorld().getRegistryKey().getValue().toString();
+        if (!dimension.equals(saved.getString("Dimension")) || nativePose.size() != 3
+                || nativePose.getDouble(0) != player.getX() || nativePose.getDouble(1) != player.getY()
+                || nativePose.getDouble(2) != player.getZ())
+            throw new IOException("Native player save does not contain the arrived world and physical pose");
         NbtCompound gameplay = saved.getCompound(GameplayAnchors.KEY);
-        if (expected != null && (!gameplay.contains("position") || !expected.equals(GameplayAnchors.decode(server,gameplay.getByteArray("position")))))
+        if (!gameplay.containsUuid("save_receipt") || !receipt.equals(gameplay.getUuid("save_receipt")))
+            throw new IOException("Native player save did not publish the current snapshot");
+        if (expected != null && (!gameplay.contains("position") || !expected.equals(GameplayAnchors.decode(player.getServer(), gameplay.getByteArray("position")))))
             throw new IOException("Native player save does not contain the arrived logical position");
         if (expected == null && gameplay.contains("position")) throw new IOException("Native vanilla player save retained an obsolete logical position");
     }
@@ -235,9 +245,8 @@ public final class TeleportService {
     /** Retry a parked recovery when another transition prevented its first login attempt. */
     public static void tick(MinecraftServer server) {
         if (server.getTicks() % 20 != 0 || RebaseEngine.of(server).anyBusy()) return;
-        for (ServerPlayerEntity player : server.getPlayerManager().getPlayerList()) {
-            if (player.getWorld().getRegistryKey().equals(RebaseEngine.LIMBO) && !TRAVELLING.contains(player.getUuid()) && hasPending(player)) recover(player);
-        }
+        for (ServerPlayerEntity player : server.getPlayerManager().getPlayerList())
+            if (!TRAVELLING.contains(player.getUuid()) && !RebaseEngine.of(server).ownsReturn(player)) recover(player);
     }
     private static void clearPending(MinecraftServer server,UUID player) {
         Path file = pendingFile(server,player);

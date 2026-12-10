@@ -38,11 +38,14 @@ public final class GameplayAnchors {
     private static final ArrayDeque<Runnable> RESPAWN_STARTS = new ArrayDeque<>();
     private static final ThreadLocal<Boolean> NATIVE_RESPAWN = ThreadLocal.withInitial(() -> false);
     private static final ThreadLocal<Boolean> PROJECTING = ThreadLocal.withInitial(() -> false);
+    private static final ThreadLocal<SaveReceipt> SAVING = new ThreadLocal<>();
     private static final RegistryKey<World> OVERWORLD = RegistryKey.of(RegistryKeys.WORLD, new Identifier("unbound", "overworld"));
 
     public record Anchor(GameplayPosition position, float angle, boolean forced) { }
+    private record SaveReceipt(ServerPlayerEntity player, UUID id) { }
     private static final class Data {
         GameplayPosition login;
+        GameplayPosition lastSavedPosition;
         GameplayPosition lastDeath;
         Anchor home;
         LogicalTravel.State travel = new LogicalTravel.State(null, null);
@@ -70,6 +73,18 @@ public final class GameplayAnchors {
         Data data = PLAYERS.computeIfAbsent(player.getUuid(), ignored -> new Data());
         ServerWorld world = player.getServer().getWorld(dimension);
         data.home = pos != null && world != null && RebaseEngine.isUnbound(dimension) ? new Anchor(position(world, pos), angle, forced) : null;
+    }
+
+    /** Translate vanilla's field without resampling the exact home from its physical projection. */
+    public static void projectedSpawn(ServerPlayerEntity player, RegistryKey<World> dimension, BlockPos pos) {
+        boolean previous = PROJECTING.get();
+        PROJECTING.set(true);
+        try {
+            player.setSpawnPoint(dimension, pos, player.getSpawnAngle(), player.isSpawnForced(), false);
+        } finally {
+            if (previous) PROJECTING.set(true);
+            else PROJECTING.remove();
+        }
     }
 
     /** Native onDeath is the authority; read/copy of its physical GlobalPos must not recapture it in another frame. */
@@ -102,9 +117,12 @@ public final class GameplayAnchors {
         Data data = PLAYERS.computeIfAbsent(player.getUuid(), ignored -> new Data());
         NbtCompound stored = new NbtCompound();
         stored.putInt("format", 1);
-        if (RebaseEngine.isUnbound(player.getWorld().getRegistryKey())) data.login = TeleportService.position(player);
-        else if (!player.getWorld().getRegistryKey().equals(RebaseEngine.LIMBO)) data.login = null;
-        if (data.login != null) stored.putByteArray("position", encode(player.getServer(),data.login));
+        if (RebaseEngine.isUnbound(player.getWorld().getRegistryKey())) data.lastSavedPosition = TeleportService.position(player);
+        else if (!player.getWorld().getRegistryKey().equals(RebaseEngine.LIMBO)) data.lastSavedPosition = null;
+        if (data.lastSavedPosition != null)
+            stored.putByteArray("position", encode(player.getServer(), data.lastSavedPosition));
+        SaveReceipt receipt = SAVING.get();
+        if (receipt != null && receipt.player() == player) stored.putUuid("save_receipt", receipt.id());
         if (data.lastDeath != null) stored.putByteArray("last_death", encode(player.getServer(),data.lastDeath));
         if (data.home != null) {
             stored.putByteArray("home", encode(player.getServer(),data.home.position()));
@@ -122,12 +140,26 @@ public final class GameplayAnchors {
         if (stored.getInt("format") != 1) throw new IllegalArgumentException("Unknown UNBOUND gameplay save format");
         Data data = new Data();
         if (stored.contains("last_death", NbtElement.BYTE_ARRAY_TYPE)) data.lastDeath = decode(player.getServer(), stored.getByteArray("last_death"));
-        if (stored.contains("position", NbtElement.BYTE_ARRAY_TYPE)) data.login = decode(player.getServer(),stored.getByteArray("position"));
+        if (stored.contains("position", NbtElement.BYTE_ARRAY_TYPE)) {
+            data.login = decode(player.getServer(), stored.getByteArray("position"));
+            data.lastSavedPosition = data.login;
+        }
         if (stored.contains("home", NbtElement.BYTE_ARRAY_TYPE)) data.home = new Anchor(decode(player.getServer(),stored.getByteArray("home")), stored.getFloat("angle"), stored.getBoolean("forced"));
         data.travel = new LogicalTravel.State(stored.contains("nether_entry", NbtElement.BYTE_ARRAY_TYPE)
                 ? decode(player.getServer(), stored.getByteArray("nether_entry")) : null,
                 stored.containsUuid("completed_journey") ? stored.getUuid("completed_journey") : null);
         PLAYERS.put(player.getUuid(), data);
+    }
+
+    static UUID saveWithReceipt(ServerPlayerEntity player, Runnable save) {
+        UUID id = UUID.randomUUID();
+        SAVING.set(new SaveReceipt(player, id));
+        try {
+            save.run();
+            return id;
+        } finally {
+            SAVING.remove();
+        }
     }
 
     /** Called after travel-journal recovery; callers give durable in-flight travel priority over the older player save. */

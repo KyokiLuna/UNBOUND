@@ -24,6 +24,7 @@ public final class FrameEvents {
             JOINED.clear();
             for (ServerPlayerEntity player : ready)
                 if (server.getPlayerManager().getPlayer(player.getUuid()) == player) restoreJoinedPlayer(server, player);
+            RebaseEngine.of(server).retryReturns();
             dev.kyoki.unbound.gameplay.TeleportService.tick(server);
         });
         // Fabric networking fires JOIN at PlayerManager:196, before playerMap insertion and
@@ -41,6 +42,7 @@ public final class FrameEvents {
     }
 
     private static void restoreJoinedPlayer(MinecraftServer server, ServerPlayerEntity player) {
+        if (RebaseEngine.of(server).holdRebaseJoin(player)) return;
         if (dev.kyoki.unbound.gameplay.TeleportService.recover(player)) return;
         boolean returned = RebaseEngine.applyReturn(server, player);
         if (!returned && player.getWorld().getRegistryKey().equals(RebaseEngine.LIMBO)) {

@@ -39,6 +39,14 @@ public final class GameplayAddressPersistence {
     public static PagedValueStore store(MinecraftServer server){return new PagedValueStore(server.getSavePath(WorldSavePath.ROOT).resolve("unbound-coordinate-values"));}
     public static boolean isReference(byte[] bytes){return bytes.length==20&&ByteBuffer.wrap(bytes).getInt()==REFERENCE_MAGIC;}
 
+    /** Reclaim a descriptor's private continuation chain after its last durable owner is gone. */
+    public static void discard(PagedValueStore store, byte[] bytes) throws IOException {
+        if (!isReference(bytes)) return;
+        var input = ByteBuffer.wrap(bytes);
+        input.getInt();
+        store.discard(new UUID(input.getLong(), input.getLong()));
+    }
+
     /** Explicit finite convenience; production persistence supplies its world context for spill pages. */
     public static byte[] encode(GameplayPosition position) {
         try{return inline(position);}

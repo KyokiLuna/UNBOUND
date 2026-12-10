@@ -3,20 +3,35 @@ package dev.kyoki.unbound.gametest;
 import static dev.kyoki.unbound.gametest.RebaseHarness.*;
 
 import dev.kyoki.unbound.frame.FaultInjector;
+import dev.kyoki.unbound.frame.FrameState;
+import dev.kyoki.unbound.frame.PlayerReturns;
+import dev.kyoki.unbound.frame.RebaseEngine;
+import dev.kyoki.unbound.frame.RebaseJournal;
 import dev.kyoki.unbound.gameplay.GameplayAnchors;
 import dev.kyoki.unbound.gameplay.TeleportService;
+import dev.kyoki.unbound.spatial.ExactDecimal;
+import dev.kyoki.unbound.spatial.ExactInteger;
+import dev.kyoki.unbound.spatial.FrameConstants;
 import dev.kyoki.unbound.spatial.GameplayPosition;
+import dev.kyoki.unbound.spatial.LogicalAxis;
+import dev.kyoki.unbound.spatial.PhysicalPosition;
+import java.io.IOException;
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.BooleanSupplier;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
+import net.minecraft.entity.MovementType;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.test.GameTest;
 import net.minecraft.test.TestContext;
 import net.minecraft.util.WorldSavePath;
+import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.GameMode;
 
 /** Injected native transaction/save failures preserve durable exact travel intent until a real player save is verified. */
 public class GameplayTravelRecoveryGameTest implements FabricGameTest {
@@ -97,5 +112,194 @@ public class GameplayTravelRecoveryGameTest implements FabricGameTest {
             catch (Exception | Error failure) { FaultInjector.disarm(); throw failure; }
         });
         run(c, guarded);
+    }
+
+    @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, batchId = "occupiedExactRebase", tickLimit = 12_000)
+    public void logicalPlayerResidualSurvivesOccupiedRebase(TestContext c) {
+        if (skip(c, "logicalPlayerResidualSurvivesOccupiedRebase", "single", "verify")) return;
+        ServerWorld world = GenerationGameTest.world(c, GenerationGameTest.key("test_rebase_authority"));
+        var server = world.getServer();
+        var manager = server.getPlayerManager();
+        var rebase = engine(world);
+        var dimensionDir = RebaseEngine.dimensionDir(server, world.getRegistryKey());
+        var oldFrame = FrameState.zero(state(world).space());
+        var newFrame = oldFrame.moved(ExactInteger.ONE, ExactInteger.ZERO, ExactInteger.ZERO);
+        // An empty frame selection changes no distant cells. Its origin is beyond native projection of the saved return.
+        var awayFrame = newFrame.moved(ExactInteger.of(256), ExactInteger.ZERO, ExactInteger.ZERO);
+        int threshold = FrameConstants.REBASE_THRESHOLD_BLOCKS;
+        var wholeX = ExactInteger.of(threshold - 1);
+        var base = GameplayPosition.blocks(oldFrame.space(), wholeX, ExactInteger.of(80), ExactInteger.of(8));
+        var exactX = LogicalAxis.ofBlock(wholeX,
+                ExactDecimal.parse("0.75000000000000011102230246251565404236316680908203125"));
+        var start = new GameplayPosition(base.space(), exactX, base.y(), base.z()).offset(new PhysicalPosition(0, 0, .5));
+        var crossed = start.offset(new PhysicalPosition(.5, 0, 0));
+        var player = new ServerPlayerEntity[1];
+        var playerId = new UUID[1];
+        @SuppressWarnings("unchecked") CompletableFuture<TeleportService.Result>[] setup = new CompletableFuture[1];
+        @SuppressWarnings("unchecked") CompletableFuture<RebaseEngine.Result>[] rebaseResult = new CompletableFuture[1];
+        String playerName = "RebaseResidual";
+        int[] previousDistances = new int[2];
+        boolean[] rolledBackFromPark = {false};
+        boolean[] loggedOutWhileParked = {false};
+        boolean[] interruptedAfterCommit = {false};
+        boolean[] joinedWhileParked = {false};
+        long[] connectedAt = {0};
+        Runnable restore = () -> {
+            FaultInjector.disarm();
+            rebase.setAutoEnabled(false);
+            if (player[0] != null && manager.getPlayer(player[0].getUuid()) == player[0]) disconnect(server, player[0]);
+            manager.setViewDistance(previousDistances[0]);
+            manager.setSimulationDistance(previousDistances[1]);
+        };
+        List<Step> steps = List.of(
+                once(() -> {
+                    previousDistances[0] = manager.getViewDistance();
+                    previousDistances[1] = manager.getSimulationDistance();
+                    calm(server);
+                    manager.setViewDistance(2);
+                    manager.setSimulationDistance(2);
+                    rebaseResult[0] = rebase.requestUnoccupied(world, oldFrame);
+                }),
+                waitForNative(c, world, "bounded old frame selection", () -> rebaseResult[0].isDone()),
+                once(() -> {
+                    var result = rebaseResult[0].join();
+                    c.assertTrue(result.ok() && state(world).equals(oldFrame),
+                            "select the old frame: " + result.message() + " (actual " + state(world) + ")");
+                    player[0] = player(server, world, playerName, threshold - .25, 80, 8.5);
+                    playerId[0] = player[0].getUuid();
+                    player[0].changeGameMode(GameMode.SURVIVAL);
+                    player[0].setNoGravity(true);
+                    connectedAt[0] = c.getTick();
+                }),
+                // Let the deferred native JOIN handler finish before creating this session's exact travel save.
+                until(() -> c.getTick() > connectedAt[0]),
+                once(() -> setup[0] = TeleportService.teleport(player[0], start)),
+                waitForNative(c, world, "exact placement", () -> setup[0].isDone()),
+                once(() -> {
+                    var result = setup[0].join();
+                    c.assertTrue(result.ok(), "ordinary exact placement in the selected frame: " + result.message());
+                    c.assertTrue(player[0].getX() == threshold - .25 && TeleportService.position(player[0]).equals(start),
+                            "the native placement rounds X while preserving the exact fraction");
+                    world.getChunk((threshold - 1) >> 4, 0);
+                    world.getChunk(threshold >> 4, 0);
+                    moveResidualX(c, player[0], .5, threshold + .25, crossed);
+                    FaultInjector.arm(boundary -> {
+                        if (!boundary.equals("players-parked")) return;
+                        checkOccupiedJournal(c, world, player[0], oldFrame, newFrame, crossed);
+                        rolledBackFromPark[0] = true;
+                        throw new IllegalStateException("D35 occupied rebase fixture before the frame commit");
+                    });
+                    rebaseResult[0] = rebase.request(world, 1, 0, 0);
+                }),
+                waitForNative(c, world, "old frame rollback", () -> rebaseResult[0].isDone()),
+                once(() -> {
+                    FaultInjector.disarm();
+                    c.assertTrue(rolledBackFromPark[0] && !rebaseResult[0].join().ok() && state(world).equals(oldFrame),
+                            "a native occupied rebase rolls back to its old frame after parking the player");
+                    c.assertTrue(player[0].getWorld() == world && TeleportService.position(player[0]).equals(crossed),
+                            "old-frame rollback restores the original connected player with the exact moved position");
+                    moveResidualX(c, player[0], -.5, threshold - .25, start);
+                    FaultInjector.arm(boundary -> {
+                        if (boundary.equals("players-parked")) {
+                            checkOccupiedJournal(c, world, player[0], oldFrame, newFrame, crossed);
+                            var departed = player[0];
+                            disconnect(server, departed);
+                            c.assertTrue(manager.getPlayer(departed.getUuid()) == null, "native logout removes the parked player");
+                            player[0] = null;
+                            loggedOutWhileParked[0] = true;
+                        } else if (boundary.equals("committed")) {
+                            c.assertTrue(loggedOutWhileParked[0] && state(world).equals(newFrame),
+                                    "the actual automatic rebase committed the new journal frame after logout");
+                            interruptedAfterCommit[0] = true;
+                            throw new IllegalStateException("D35 occupied rebase fixture after the frame commit");
+                        }
+                    });
+                    moveResidualX(c, player[0], .5, threshold + .25, crossed);
+                    rebase.setAutoEnabled(true);
+                }),
+                waitForNative(c, world, "automatic frame commit and recovery",
+                        () -> loggedOutWhileParked[0] && !rebase.busy(world)),
+                () -> {
+                    FaultInjector.disarm();
+                    rebase.setAutoEnabled(false);
+                    c.assertTrue(interruptedAfterCommit[0] && state(world).equals(newFrame) && world.getPlayers().isEmpty(),
+                            "new-frame roll-forward finishes without the disconnected player");
+                    c.assertTrue(RebaseJournal.read(dimensionDir).isEmpty(),
+                            "the completed rebase no longer has a journal");
+                    var queued = PlayerReturns.load(dimensionDir).get(playerId[0]).orElseThrow();
+                    c.assertTrue(queued.exactPosition(dimensionDir).orElseThrow().equals(crossed),
+                            "the offline return retains its exact position after the active journal is removed");
+                    rebaseResult[0] = rebase.requestUnoccupied(world, awayFrame);
+                    return true;
+                },
+                waitForNative(c, world, "a later empty frame selection", () -> rebaseResult[0].isDone()),
+                once(() -> {
+                    c.assertTrue(rebaseResult[0].join().ok() && state(world).equals(awayFrame) && world.getPlayers().isEmpty(),
+                            "a later frame commits while the traveler is still offline");
+                    try {
+                        awayFrame.project(crossed);
+                        c.assertTrue(false, "the later frame must require asynchronous window preparation for this return");
+                    } catch (IllegalArgumentException outside) {
+                        // The exact return is outside this frame's native envelope.
+                    }
+                    player[0] = connect(server, world, playerName);
+                    joinedWhileParked[0] = player[0].getWorld().getRegistryKey().equals(RebaseEngine.LIMBO);
+                    connectedAt[0] = c.getTick();
+                }),
+                waitForNative(c, world, "native login returns the parked player",
+                        () -> c.getTick() > connectedAt[0] && player[0].getWorld() == world && !rebase.busy(world)),
+                () -> {
+                    double shifted = threshold + .25 - FrameConstants.SECTOR_BLOCKS;
+                    c.assertTrue(joinedWhileParked[0] && player[0].getUuid().equals(playerId[0]) && state(world).equals(newFrame)
+                            && player[0].getX() == shifted && TeleportService.position(player[0]).equals(crossed),
+                            "native login reselects the correct frame and returns the same UUID at its exact logical address");
+                    var saveFile = server.getSavePath(WorldSavePath.PLAYERDATA).resolve(playerId[0] + ".dat").toFile();
+                    var saved = NbtIo.readCompressed(saveFile).getCompound(GameplayAnchors.KEY);
+                    c.assertTrue(GameplayAnchors.decode(server, saved.getByteArray("position")).equals(crossed)
+                            && PlayerReturns.load(dimensionDir).get(playerId[0]).isEmpty(),
+                            "the exact logged-in position is durable before the queued return is acknowledged");
+                    moveResidualX(c, player[0], .5, shifted + .5, crossed.offset(new PhysicalPosition(.5, 0, 0)));
+                    System.out.println("UNBOUND_NATIVE_REBASE_RESIDUAL: old rollback, automatic commit, parked logout and exact remote rejoin");
+                    restore.run();
+                    return true;
+                });
+        run(c, steps.stream().<Step>map(step -> () -> {
+            try { return step.run(); }
+            catch (Exception | Error failure) { restore.run(); throw failure; }
+        }).toList());
+    }
+
+    private static void checkOccupiedJournal(TestContext c, ServerWorld world, ServerPlayerEntity player,
+                                             FrameState oldFrame, FrameState newFrame, GameplayPosition expected) {
+        try {
+            var dimensionDir = RebaseEngine.dimensionDir(world.getServer(), world.getRegistryKey());
+            var journal = RebaseJournal.read(dimensionDir).orElseThrow();
+            c.assertTrue(journal.from().equals(oldFrame) && journal.to().equals(newFrame)
+                    && state(world).equals(oldFrame), "the durable journal belongs to the occupied transition");
+            c.assertTrue(journal.players().size() == 1 && player.getWorld().getRegistryKey().equals(RebaseEngine.LIMBO),
+                    "the occupied rebase has one genuinely parked player");
+            var row = journal.players().get(0);
+            c.assertTrue(row.uuid().equals(player.getUuid()) && row.exactPosition(dimensionDir).orElseThrow().equals(expected),
+                    "the actual active journal persists the moved exact position, including its sub-ULP residual");
+        } catch (IOException failure) {
+            throw new IllegalStateException("Could not read the actual occupied rebase journal", failure);
+        }
+    }
+
+    private static void moveResidualX(TestContext c, ServerPlayerEntity player, double dx, double nativeX,
+                                      GameplayPosition exact) {
+        player.move(MovementType.SELF, new Vec3d(dx, 0, 0));
+        c.assertTrue(player.getX() == nativeX && TeleportService.position(player).equals(exact),
+                "accepted native X movement preserves the exact residual across ordinary movement: " + exact.displayX());
+    }
+
+    private static Step waitForNative(TestContext c, ServerWorld world, String stage, BooleanSupplier complete) {
+        int[] ticks = {0};
+        return () -> {
+            if (complete.getAsBoolean()) return true;
+            c.assertTrue(++ticks[0] < 1800, "timed out waiting for " + stage);
+            DimensionTicketProbe.pumpNativeTick(world, complete);
+            return complete.getAsBoolean();
+        };
     }
 }

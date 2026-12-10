@@ -22,6 +22,8 @@ public record RebaseJournal(String id, FrameState from, FrameState to, List<Play
         Path f = dimensionDir.resolve(FILE);
         if (!Files.exists(f)) return Optional.empty();
         JsonObject o = new Gson().fromJson(AtomicFiles.read(f), JsonObject.class);
+        int format = o.get("format").getAsInt();
+        if (format != 1 && format != 2) throw new IOException("Unknown rebase journal format " + format);
         List<PlayerReturn> players = new ArrayList<>();
         for (var e : o.getAsJsonArray("players")) players.add(PlayerReturn.fromJson(e.getAsJsonObject()));
         return Optional.of(new RebaseJournal(o.get("id").getAsString(), FrameState.fromJson(o.get("from").getAsString(), dimensionDir),
@@ -30,7 +32,7 @@ public record RebaseJournal(String id, FrameState from, FrameState to, List<Play
 
     public void write(Path dimensionDir) throws IOException {
         JsonObject o = new JsonObject();
-        o.addProperty("format", 1);
+        o.addProperty("format", 2);
         o.addProperty("id", id);
         o.addProperty("from", from.toJson(dimensionDir));
         o.addProperty("to", to.toJson(dimensionDir));

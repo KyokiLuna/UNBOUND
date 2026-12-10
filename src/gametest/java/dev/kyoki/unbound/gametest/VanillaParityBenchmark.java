@@ -5,10 +5,12 @@ import static dev.kyoki.unbound.gametest.RebaseHarness.*;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import com.sun.management.OperatingSystemMXBean;
 import dev.kyoki.unbound.perf.NativeGenerationProbe;
 import dev.kyoki.unbound.perf.ParityRuntimeControl;
 import dev.kyoki.unbound.worldgen.GenerationContext;
 import dev.kyoki.unbound.worldgen.LogicalChunkGenerator;
+import java.io.IOException;
 import java.lang.management.ManagementFactory;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -28,6 +30,7 @@ import net.minecraft.world.gen.chunk.NoiseChunkGenerator;
 final class VanillaParityBenchmark {
     private static final String[] PROFILES = {"normal", "amplified", "nether", "end"};
     private static final int[][] SETTINGS = {{8, 5}, {12, 12}};
+    private static final boolean GENERATION_RESOURCES = Boolean.getBoolean("unbound.perf.generationResources");
     private VanillaParityBenchmark() { }
 
     static void run(TestContext context, boolean reload) {
@@ -194,15 +197,19 @@ final class VanillaParityBenchmark {
         if (!Boolean.getBoolean("unbound.perf.nativeControl"))
             context.assertTrue(GenerationContext.current() == null, "benchmark enters the genuine native request without a foreign generation context");
         var probe = NativeGenerationProbe.begin(world, x, z);
-        long start = System.nanoTime();
+        long start = 0;
         net.minecraft.world.chunk.WorldChunk chunk;
         long duration;
+        JsonObject resources = null;
         try {
+            var baseline = GENERATION_RESOURCES && !mode.equals("reload") ? GenerationResources.begin() : null;
+            start = System.nanoTime();
             chunk = world.getChunk(x, z);
             duration = System.nanoTime() - start;
+            if (baseline != null) resources = GenerationResources.end(baseline);
         }
         catch (RuntimeException | Error failure) {
-            measured.addProperty("elapsed_until_failure_ns", System.nanoTime() - start);
+            if (start != 0) measured.addProperty("elapsed_until_failure_ns", System.nanoTime() - start);
             measured.addProperty("failure", failure.toString());
             probe.result().entrySet().forEach(entry -> measured.add(entry.getKey(), entry.getValue()));
             throw failure;
@@ -210,6 +217,7 @@ final class VanillaParityBenchmark {
         finally { NativeGenerationProbe.end(probe); }
         probe.result().entrySet().forEach(entry -> measured.add(entry.getKey(), entry.getValue()));
         measured.addProperty("ns", duration);
+        if (resources != null) measured.add("resources", resources);
         measured.addProperty("required_columns", 1);
         measured.addProperty("completed_columns", 1);
         measured.addProperty("loaded_chunks_after", world.getChunkManager().getLoadedChunkCount());
@@ -220,6 +228,70 @@ final class VanillaParityBenchmark {
         if (mode.equals("reload")) {
             context.assertTrue(probe.stages.isEmpty(), "saved reload must not execute any generation stage: " + measured);
             context.assertTrue(chunk.getInhabitedTime() >= 1, "saved FULL simulation state survives the actual JVM restart");
+        }
+    }
+
+    /** The same native FULL interval on both JVMs, before any result/checkpoint serialization. */
+    private static final class GenerationResources {
+        private static final Path PROC_IO = Path.of("/proc/self/io");
+        private static final Path PROC_STATUS = Path.of("/proc/self/status");
+        private static final java.lang.management.OperatingSystemMXBean PLATFORM = ManagementFactory.getOperatingSystemMXBean();
+
+        private record Baseline(long cpuNs, long ioBytes) { }
+
+        static Baseline begin() {
+            long bytes = diskBytes();
+            return new Baseline(cpuTime(), bytes);
+        }
+
+        static JsonObject end(Baseline before) {
+            long cpuNs = cpuTime() - before.cpuNs();
+            long ioBytes = diskBytes() - before.ioBytes();
+            long rssBytes = Math.multiplyExact(counter(read(PROC_STATUS), "VmRSS", "kB"), 1024);
+            if (cpuNs < 0 || ioBytes < 0 || rssBytes <= 0)
+                throw new IllegalStateException("Invalid Linux process resources around the native FULL request");
+            var result = new JsonObject();
+            result.addProperty("cpu_ns", cpuNs);
+            result.addProperty("rss_bytes", rssBytes);
+            result.addProperty("io_bytes", ioBytes);
+            return result;
+        }
+
+        private static long cpuTime() {
+            if (PLATFORM instanceof OperatingSystemMXBean system) {
+                long value = system.getProcessCpuTime();
+                if (value >= 0) return value;
+            }
+            throw new IllegalStateException("This JVM does not expose process CPU time for P5.8");
+        }
+
+        private static long diskBytes() {
+            var lines = read(PROC_IO);
+            return Math.addExact(counter(lines, "read_bytes", ""), counter(lines, "write_bytes", ""));
+        }
+
+        private static List<String> read(Path file) {
+            try {
+                return Files.readAllLines(file);
+            } catch (IOException failure) {
+                throw new IllegalStateException("Missing required Linux resource counters: " + file, failure);
+            }
+        }
+
+        private static long counter(List<String> lines, String key, String unit) {
+            String prefix = key + ':';
+            for (String line : lines) {
+                if (!line.startsWith(prefix)) continue;
+                var parts = line.substring(prefix.length()).trim().split("\\s+");
+                if (unit.isEmpty() ? parts.length != 1 : parts.length != 2 || !parts[1].equals(unit)) break;
+                try {
+                    long value = Long.parseLong(parts[0]);
+                    if (value >= 0) return value;
+                } catch (NumberFormatException invalid) {
+                    break;
+                }
+            }
+            throw new IllegalStateException("Missing or invalid Linux process counter: " + key);
         }
     }
 

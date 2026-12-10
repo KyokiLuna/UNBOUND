@@ -181,7 +181,6 @@ def validate_parity(data, *, client, reload, started_epoch_ms, generation_resour
     if data.get('sample_start', 0) != 0:
         raise ValueError('parity requires the original fixed sample start0; offset replays are diagnostic only')
     runtime_pids = validate_runtime_control(data, client=client)
-    resource_receipts = {(entry['key'], entry['side']): entry.get('resources') for entry in data['runtime_control']['requests']} if generation_resources else {}
     pid = data.get('pid')
     if type(pid) is not int or pid <= 0:
         raise ValueError('missing actual Minecraft JVM identity')
@@ -267,9 +266,9 @@ def validate_parity(data, *, client, reload, started_epoch_ms, generation_resour
                     timings[side].append(duration)
                     work[side] += completed
                     if generation_resources:
-                        reading = resource_receipts.get((request_key(profile, mode, view, simulation, sample), side))
+                        reading = measured.get('resources')
                         if not isinstance(reading, dict) or any(type(reading.get(field)) is not int or reading[field] < 0
-                                for field in ('cpu_ticks', 'rss_bytes', 'io_bytes')) or reading['rss_bytes'] == 0:
+                                for field in ('cpu_ns', 'rss_bytes', 'io_bytes')) or reading['rss_bytes'] == 0:
                             raise ValueError(f'{key}/{index}/{side}: incomplete process resource measurement')
                         resources[side].append(reading)
                     if side == 'unbound':
@@ -288,7 +287,7 @@ def validate_parity(data, *, client, reload, started_epoch_ms, generation_resour
                            'throughput_per_second': work[side] * 1e9 / sum(values)}
             if generation_resources:
                 use = resources[side]
-                stats[side]['generation_resources'] = {'cpu_ticks': sum(r['cpu_ticks'] for r in use),
+                stats[side]['generation_resources'] = {'cpu_ns': sum(r['cpu_ns'] for r in use),
                         'p95_rss_bytes': percentile95([r['rss_bytes'] for r in use]), 'io_bytes': sum(r['io_bytes'] for r in use)}
         passed = (stats['unbound']['median_ns'] <= stats['vanilla']['median_ns']
                   and stats['unbound']['p95_ns'] <= stats['vanilla']['p95_ns']
@@ -377,16 +376,6 @@ def stopped_threads(pid):
         if state not in ('T', 't'):
             return 0
     return len(tasks)
-
-
-def process_resources(pid):
-    """Capture the same stopped, native JVM on both sides outside the timed region."""
-    proc = Path(f'/proc/{pid}')
-    # Skip the comm field, which may contain whitespace and parens. Tail starts at field 3 (state).
-    fields = (proc / 'stat').read_text().rsplit(')', 1)[1].split()
-    io = dict(line.split(':', 1) for line in (proc / 'io').read_text().splitlines())
-    return (int(fields[11]) + int(fields[12]), int(fields[21]) * os.sysconf('SC_PAGE_SIZE'),
-            int(io['read_bytes']) + int(io['write_bytes']))
 
 
 def owns_runtime_pid(runtime, pid):
@@ -573,8 +562,7 @@ def freeze_java_launch(path):
     return plan
 
 
-def run_isolated_lifetime(archive, label, *, client, reload, common, samples, warmups, profile='', view=0, mode='', sample_start=0,
-                          generation_resources=False):
+def run_isolated_lifetime(archive, label, *, client, reload, common, samples, warmups, profile='', view=0, mode='', sample_start=0):
     """The existing request loop in two persistent, matched JVMs; only the granted process runs."""
     if not Path('/proc/self/status').exists() or not hasattr(signal, 'SIGSTOP'):
         raise RuntimeError('isolated parity requires Linux process quiescence; refusing a contaminated fallback')
@@ -655,7 +643,6 @@ def run_isolated_lifetime(archive, label, *, client, reload, common, samples, wa
                     raise RuntimeError('inactive peer must be fully stopped before granting work')
                 serial += 1
                 key = request_key(name, kind, distance, simulation, sample)
-                previous = process_resources(runtime['pid']) if generation_resources else None
                 atomic_json(runtime['control'] / 'grant.json', {'key': key, 'serial': serial, 'nonce': runtime['nonce']})
                 event = {'key': key, 'side': side, 'pid': runtime['pid'], 'peer_quiescent': True,
                          'peer_state': 'exited' if peer.get('exited') else 'stopped', 'peer_thread_count': count,
@@ -668,9 +655,6 @@ def run_isolated_lifetime(archive, label, *, client, reload, common, samples, wa
                 if not peer.get('exited') and not stopped_threads(peer['pid']):
                     raise RuntimeError('idle peer resumed during a timed request')
                 pause_runtime(runtime)
-                if previous is not None:
-                    cpu, rss, io = process_resources(runtime['pid'])
-                    event['resources'] = {'cpu_ticks': cpu - previous[0], 'rss_bytes': rss, 'io_bytes': io - previous[2]}
                 atomic_json(archive / label / 'requests.json', requests)
             if sample == sample_start + warmups + samples - 1:
                 batches[group]['finished'] = time.monotonic_ns()
@@ -764,10 +748,10 @@ def parity_main(argv):
             return 1
         for label, client, reload, filename in jobs:
             try:
-                raw, invocation = run_isolated_lifetime(archive, label, client=client, reload=reload, common=common,
+                job_args = [*common, '-Punbound.perf.generationResources=true'] if args.release_target and label == 'server-write' else common
+                raw, invocation = run_isolated_lifetime(archive, label, client=client, reload=reload, common=job_args,
                         samples=args.samples, warmups=args.warmups, profile=args.profile, view=args.view,
-                        mode='' if client else args.mode, sample_start=args.sample_start,
-                        generation_resources=args.release_target and label == 'server-write')
+                        mode='' if client else args.mode, sample_start=args.sample_start)
             except (OSError, ValueError, RuntimeError, TimeoutError, ET.ParseError) as failure:
                 atomic_json(archive / 'validation-failure.json', {'failure': str(failure), 'lifetime': label})
                 print(f'FAIL: P5.8 {label}: {failure}; evidence: {archive}', flush=True)

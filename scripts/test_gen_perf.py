@@ -90,8 +90,10 @@ class VanillaParityValidationTest(unittest.TestCase):
         args = dict(client=False, reload=False, started_epoch_ms=1000, generation_resources=True)
         with self.assertRaisesRegex(ValueError, 'incomplete process resource measurement'):
             gen_perf.validate_parity(data, **args)
-        for event in data['runtime_control']['requests']:
-            event['resources'] = {'cpu_ticks': 3, 'rss_bytes': 150_000_000, 'io_bytes': 2048}
+        for group in data['groups']:
+            for pair in group['pairs']:
+                for side in gen_perf.SIDES:
+                    pair[side]['resources'] = {'cpu_ns': 3, 'rss_bytes': 150_000_000, 'io_bytes': 2048}
         generation = gen_perf.validate_parity(data, **args)
         clients = {'groups': [{'profile': p, 'view_distance': view, 'gpu_terrain_columns': 8,
                               'native_generation_workers': 3} for p in gen_perf.PROFILES if p != 'end'
@@ -105,8 +107,8 @@ class VanillaParityValidationTest(unittest.TestCase):
         group['unbound']['median_ns'] += 1
         self.assertFalse(verdict()['passed'])
         group['unbound']['median_ns'] -= 1
-        group['unbound']['generation_resources']['cpu_ticks'] += 1
-        self.assertIn('cpu_ticks', verdict()['release_target']['failures'][0]['resource_excess'])
+        group['unbound']['generation_resources']['cpu_ns'] += 1
+        self.assertIn('cpu_ns', verdict()['release_target']['failures'][0]['resource_excess'])
         self.assertFalse(verdict()['passed'])
 
     def test_v1_exception_keeps_strict_results_and_requires_actual_terrain_compute_and_workers(self):

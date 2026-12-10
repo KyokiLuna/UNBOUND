@@ -1237,3 +1237,17 @@ The six shipped default preset selections now embed logical dimensions and use t
   and seven executed reader cases, including the compact paged fixture.
   Its summary was `GATE 5: PASS (1 pass, 0 fail, 0 todo) | human gate: ACCEPTED`
   for `--only P5.1`.
+
+- **D35 portal through the shipped tall preset.** The cold fixture in
+  `googolplex-tall-portal.BEOgEkqv/` timed out at native dwell completion
+  waiting for the existing Nether exit's safety area. The unload warning
+  followed shutdown. The prior fixture had prepared the aperture's center
+  but the production readiness check requests nine FULL columns. The
+  bounded existing-exit fixture in `googolplex-tall-resident.vNNIVRR3/`
+  holds all nine FULL columns and records their separate preparation
+  time (20,401 ms). The survival player lights the entrance normally,
+  walks both directions and preserves signed fractional X/Z, logical Y,
+  a safe exit and the durable player save. Boot and the selected case
+  passed, JVM exit 0. Some native terrain and POI work continued through
+  shutdown; the retained thread snapshot and cold failure remain evidence.
+  This verifies exact travel with a prepared exit and leaves cold latency open.

@@ -3,8 +3,8 @@ package dev.kyoki.unbound.gametest.mixin;
 import com.mojang.serialization.Lifecycle;
 import dev.kyoki.unbound.gametest.CompactCoordinateGameTest;
 import dev.kyoki.unbound.gametest.GameplayPortalGameTest;
-import java.util.List;
 import java.util.Arrays;
+import java.util.List;
 import net.minecraft.registry.DynamicRegistryManager;
 import net.minecraft.registry.Registry;
 import net.minecraft.registry.RegistryKey;
@@ -26,7 +26,6 @@ import org.spongepowered.asm.mixin.injection.ModifyVariable;
 @Mixin(SaveLoading.class)
 public abstract class SaveLoadingMixin {
     private static final RegistryKey<DimensionOptions> UNBOUND = RegistryKey.of(RegistryKeys.DIMENSION, new Identifier("unbound", "overworld"));
-    private static final String COMPACT_PORTAL_FIXTURES = "unbound_compact_portal";
 
     private static boolean ours(Identifier id) { return id.getNamespace().equals("unbound") || id.getNamespace().equals("unbound_limbo")
             || id.getNamespace().equals("unbound_vanilla_perf"); }
@@ -41,8 +40,7 @@ public abstract class SaveLoadingMixin {
             Registry<DimensionOptions> base = loaded.dimensionsRegistryManager().get(RegistryKeys.DIMENSION);
             SimpleRegistry<DimensionOptions> merged = new SimpleRegistry<>(RegistryKeys.DIMENSION, Lifecycle.experimental());
             for (var key : base.getKeys()) {
-                if (key.getValue().getNamespace().equals(COMPACT_PORTAL_FIXTURES)
-                        || ours(key.getValue()) && datapack.contains(key)) continue;
+                if (ours(key.getValue()) && datapack.contains(key)) continue;
                 DimensionOptions value = base.get(key);
                 if (key.equals(DimensionOptions.OVERWORLD)) {
                     // Production replaces the selectable Flat preset. The accepted GameTest primary
@@ -56,23 +54,24 @@ public abstract class SaveLoadingMixin {
                 merged.add(key, value, base.getEntryLifecycle(base.get(key)));
             }
             boolean compactPortals = GameplayPortalGameTest.useCompactPortalWorlds();
+            String only = System.getProperty("unbound.test.only", "");
+            boolean compactTall = only.isBlank() || Arrays.asList(only.split(",")).contains(CompactCoordinateGameTest.FRESH_PRESET_TEST);
+            var normal = compactPortals || compactTall
+                    ? context.worldGenRegistryManager().get(RegistryKeys.WORLD_PRESET)
+                            .get(new Identifier("minecraft", "normal")).createDimensionsRegistryHolder()
+                    : null;
             for (var key : datapack.getKeys()) {
                 var id = key.getValue();
                 if (!ours(id) || merged.contains(key)) continue;
                 var value = datapack.get(key);
                 if (compactPortals && id.getNamespace().equals("unbound")
                         && (id.getPath().equals("overworld") || id.getPath().equals("the_nether"))) {
-                    var fixtureId = new Identifier(COMPACT_PORTAL_FIXTURES, id.getPath());
-                    var fixture = RegistryKey.of(RegistryKeys.DIMENSION, fixtureId);
-                    value = datapack.getOrEmpty(fixture).orElseThrow(() ->
-                            new IllegalStateException("Missing compact portal test dimension " + fixtureId));
+                    value = normal.getOrEmpty(key).orElseThrow();
                 }
                 merged.add(key, value, Lifecycle.stable());
             }
-            String only = System.getProperty("unbound.test.only", "");
-            if (only.isBlank() || Arrays.asList(only.split(",")).contains(CompactCoordinateGameTest.FRESH_PRESET_TEST)) {
-                var normal = context.worldGenRegistryManager().get(RegistryKeys.WORLD_PRESET).get(new Identifier("minecraft", "normal"));
-                var tall = normal.createDimensionsRegistryHolder().getOrEmpty(UNBOUND).orElseThrow();
+            if (compactTall) {
+                var tall = normal.getOrEmpty(UNBOUND).orElseThrow();
                 var fixture = RegistryKey.of(RegistryKeys.DIMENSION, new Identifier("unbound", "d35_compact_tall"));
                 merged.add(fixture, tall, Lifecycle.stable());
             }

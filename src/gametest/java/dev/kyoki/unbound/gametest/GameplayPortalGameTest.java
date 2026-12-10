@@ -7,6 +7,7 @@ import dev.kyoki.unbound.frame.RebaseEngine;
 import dev.kyoki.unbound.gameplay.GameplayAnchors;
 import dev.kyoki.unbound.gameplay.PortalTravel;
 import dev.kyoki.unbound.gameplay.TeleportService;
+import dev.kyoki.unbound.gameplay.TravelChunkRequests;
 import dev.kyoki.unbound.network.LogicalHudNetworking;
 import dev.kyoki.unbound.spatial.CoordinateIdentity;
 import dev.kyoki.unbound.spatial.ExactDecimal;
@@ -20,9 +21,12 @@ import com.mojang.authlib.GameProfile;
 import java.io.IOException;
 import java.math.BigInteger;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
 import net.minecraft.block.Blocks;
 import net.minecraft.entity.MovementType;
@@ -40,6 +44,7 @@ import net.minecraft.network.packet.s2c.play.PlayerRespawnS2CPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayNetworkHandler;
 import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.server.world.ChunkTicketType;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.state.property.Properties;
 import net.minecraft.test.GameTest;
@@ -48,15 +53,20 @@ import net.minecraft.util.Hand;
 import net.minecraft.util.WorldSavePath;
 import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.ChunkPos;
 import net.minecraft.util.math.Direction;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.GameMode;
 import net.minecraft.world.World;
+import net.minecraft.world.chunk.Chunk;
+import net.minecraft.world.chunk.ChunkStatus;
 import net.minecraft.world.dimension.NetherPortal;
 
 /** Actual block collisions and native portal creation, rather than only a coordinate transform. */
 public class GameplayPortalGameTest implements FabricGameTest {
     private static final String COMPACT_PORTAL_TEST = "logicalPortalWalkingAtGoogolplex";
+    private static final ChunkTicketType<ChunkPos> PORTAL_FIXTURE = ChunkTicketType.create(
+            "unbound_test_portal_fixture", Comparator.comparingLong(ChunkPos::toLong));
 
     public static boolean useCompactPortalWorlds() {
         return COMPACT_PORTAL_TEST.equals(System.getProperty("unbound.test.only", "")) && "single".equals(phase());
@@ -304,6 +314,7 @@ public class GameplayPortalGameTest implements FabricGameTest {
         var traveler = new ServerPlayerEntity[1];
         var surface = new WalkingAperture[1];
         var shelter = new WalkingAperture[1];
+        var shelterChunks = new LinkedHashMap<ChunkPos, CompletableFuture<Chunk>>();
         @SuppressWarnings("unchecked") CompletableFuture<TeleportService.Result>[] prepared = new CompletableFuture[1];
         int[] distances = new int[2];
         boolean[] configured = {false};
@@ -313,6 +324,8 @@ public class GameplayPortalGameTest implements FabricGameTest {
                 disconnect(server, traveler[0]);
                 traveler[0] = null;
             }
+            for (var pos : shelterChunks.keySet()) nether.getChunkManager().removeTicket(PORTAL_FIXTURE, pos, 0, pos);
+            shelterChunks.clear();
             manager.setViewDistance(distances[0]);
             manager.setSimulationDistance(distances[1]);
             configured[0] = false;
@@ -327,8 +340,9 @@ public class GameplayPortalGameTest implements FabricGameTest {
         steps.add(once(() -> {
             for (var world : List.of(overworld, nether)) {
                 c.assertTrue(world.getChunkManager().getChunkGenerator() instanceof LogicalChunkGenerator gnr
-                                && gnr.coordinateIdentity() == CoordinateIdentity.COMPACT_NUMERIC && gnr.pagedSections(),
-                        "the real portal key uses canonical sections and compact numeric identity: " + world.getRegistryKey().getValue());
+                                && gnr.coordinateIdentity() == CoordinateIdentity.COMPACT_NUMERIC && !gnr.pagedSections()
+                                && world.getBottomY() == -2032 && world.getHeight() == 4064,
+                        "the actual Normal preset uses compact tall storage for " + world.getRegistryKey().getValue());
             }
             calm(server);
             distances[0] = manager.getViewDistance();
@@ -341,12 +355,44 @@ public class GameplayPortalGameTest implements FabricGameTest {
         steps.add(awaitPortalWindow(c, overworld, prepared));
         steps.add(once(() -> prepared[0] = TeleportService.prepareWindow(nether, netherPoint)));
         steps.add(awaitPortalWindow(c, nether, prepared));
+        long[] preparationStarted = {0};
         steps.add(once(() -> {
             surface[0] = buildWalkingAperture(overworld, surfacePoint, 0);
-            shelter[0] = walkingAperture(nether, netherPoint);
-            c.assertTrue(surface[0].inside().equals(new PhysicalPosition(75.5, 88, 68.5))
-                            && shelter[0].inside().equals(new PhysicalPosition(9.4375, 88, 8.5625)),
+            shelter[0] = walkingApertureGeometry(nether, netherPoint, 0);
+            c.assertTrue(surface[0].inside().equals(new PhysicalPosition(75.5, 600, 68.5))
+                            && shelter[0].inside().equals(new PhysicalPosition(9.4375, 600, 8.5625)),
                     "both signed huge axes project into the expected native windows with bounded physical coordinates");
+            // Verify the exact route to an existing aperture with a prepared local safety area.
+            // Record native FULL preparation independently of the portal transition.
+            var center = new ChunkPos(shelter[0].lower());
+            var chunks = nether.getChunkManager();
+            preparationStarted[0] = System.nanoTime();
+            for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) {
+                var pos = new ChunkPos(center.x + dx, center.z + dz);
+                chunks.addTicket(PORTAL_FIXTURE, pos, 0, pos);
+                shelterChunks.put(pos, TravelChunkRequests.full(nether, pos));
+            }
+        }));
+        steps.add(() -> {
+            DimensionTicketProbe.pumpNativeTick(nether, () -> shelterChunks.values().stream().allMatch(CompletableFuture::isDone));
+            var waiting = shelterChunks.entrySet().stream().filter(entry -> !entry.getValue().isDone()).map(java.util.Map.Entry::getKey).toList();
+            if (!waiting.isEmpty()) {
+                if (System.nanoTime() - preparationStarted[0] >= TimeUnit.MINUTES.toNanos(3)) {
+                    DimensionTicketProbe.captureTarget(nether, "googolplex-safety-deadline", waiting.get(0), null);
+                    c.throwGameTestException("Timed out preparing native Nether safety columns " + waiting);
+                }
+                return false;
+            }
+            for (var pending : shelterChunks.values()) {
+                var chunk = pending.join();
+                c.assertTrue(chunk.getStatus() == ChunkStatus.FULL && chunk.isLightOn(), "prepared safety column has complete terrain and light");
+            }
+            System.out.println("UNBOUND_GOOGOLPLEX_NETHER_SAFETY_FULL_MS:"
+                    + TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - preparationStarted[0]));
+            shelter[0] = walkingAperture(nether, netherPoint);
+            return true;
+        });
+        steps.add(once(() -> {
             var start = surface[0].outside();
             traveler[0] = player(server, overworld, "WalkGoogolplex", start.x(), start.y(), start.z());
             traveler[0].changeGameMode(GameMode.SURVIVAL);

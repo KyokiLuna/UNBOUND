@@ -153,7 +153,8 @@ the measured performance while the remaining Phase 5 checks proceed.
   The bounded native cases are `logicalPortalWalkingAtSignedDistances` and
   `logicalPortalRetainsSubUlpResidual`. Run the latter in both write and verify lifetimes.
   Run `logicalPortalWalkingAtGoogolplex` alone in a fresh native runtime. This dedicated
-  selector enrolls the two real portal dimensions in the compact coordinate format.
+  selector loads both portal dimensions from the Normal preset. It separately records
+  FULL preparation of the existing Nether exit’s safety area before survival ignition.
 - **Coordinate progression.** Verify exact successors, carries and local movement across representative
   magnitude and frame boundaries. Targets include a googolplex (`10^(10^100)`) and `TREE(3)`.
   Exercise the range in memory and use short native movement segments from prepared frames for

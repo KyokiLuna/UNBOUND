@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.mojang.serialization.Lifecycle;
 import dev.kyoki.unbound.frame.FrameState;
+import it.unimi.dsi.fastutil.objects.ObjectListIterator;
+import it.unimi.dsi.fastutil.objects.ObjectLists;
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
@@ -204,6 +206,78 @@ class AquiferNeighborhoodTest {
         }));
     }
 
+    @Test void earlyNativeSolidKeepsSignedCursorAndRepeatsTheNativeFallbackForMixedDensity() throws Exception {
+        var terrain = DensityFunctionTypes.interpolated(DensityFunctionTypes.yClampedGradient(-16, -8, -1, 1));
+        var cheese = DensityFunctionTypes.mul(terrain, DensityFunctionTypes.constant(0.64)).squeeze();
+        var toggle = DensityFunctionTypes.interpolated(DensityFunctionTypes.constant(-0.5));
+        var noodle = DensityFunctionTypes.rangeChoice(toggle, -1000000, 0, DensityFunctionTypes.constant(64),
+                DensityFunctionTypes.constant(-1));
+        var fixture = solidFixture(1, false, false, DensityFunctionTypes.min(cheese, noodle));
+        var beard = new net.minecraft.world.gen.StructureWeightSampler(
+                emptyStructureIterator(), emptyStructureIterator());
+        var nonempty = new net.minecraft.world.gen.StructureWeightSampler(
+                emptyStructureIterator(),
+                it.unimi.dsi.fastutil.objects.ObjectIterators.singleton(new net.minecraft.structure.JigsawJunction(
+                        0, -8, 0, 0, net.minecraft.structure.pool.StructurePool.Projection.RIGID)));
+        var weighted = fixture.sampler(true, nonempty);
+        assertNull(((NativeSolidCells.Input)weighted).unbound$solidCellInput(fixture.chunk(), -8, 48).earlySolid(),
+                "exact native structure weights prevent the early proof");
+        var accelerated = fixture.sampler(true, beard);
+        var scalar = fixture.sampler(false, beard);
+        var method = ChunkNoiseSampler.class.getDeclaredMethod("sampleBlockState");
+        method.setAccessible(true);
+        var cursors = new ArrayList<Field>();
+        for (var name : List.of("cellBlockX", "cellBlockY", "cellBlockZ", "startBlockX", "startBlockY", "startBlockZ",
+                "sampleUniqueIndex", "cacheOnceUniqueIndex", "index"))
+            cursors.add(field(ChunkNoiseSampler.class, name));
+        fixture.context().run(() -> GenerationRawSource.isolated(() -> {
+            var target = fixture.chunk();
+            try (var fill = NativeSolidCells.open(Blender.getNoBlending(), fixture.noise(), target, -8, 48)) {
+                assertNotNull(fill);
+                NativeSolidCells.attach(accelerated, target);
+                accelerated.sampleStartDensity();
+                scalar.sampleStartDensity();
+                try {
+                    accelerated.sampleEndDensity(0);
+                    scalar.sampleEndDensity(0);
+                    accelerated.onSampledCellCorners(7, 0);
+                    scalar.onSampledCellCorners(7, 0);
+                    assertEquals(1, fill.earlyCertifiedCells(), "the actual native final cache was bypassed");
+                    for (var cursor : cursors) assertEquals(cursor.get(scalar), cursor.get(accelerated), cursor.getName());
+                    sampleCell(accelerated, method, -8);
+                    sampleCell(scalar, method, -8);
+                    accelerated.onSampledCellCorners(6, 0);
+                    scalar.onSampledCellCorners(6, 0);
+                    assertEquals(1, fill.earlyCertifiedCells(), "mixed density leaves the actual cache fill intact");
+                    for (int y = -9; y >= -16; y--) {
+                        accelerated.interpolateY(y, (y + 16) / 8.0);
+                        scalar.interpolateY(y, (y + 16) / 8.0);
+                        accelerated.interpolateX(0, 0);
+                        scalar.interpolateX(0, 0);
+                        accelerated.interpolateZ(0, 0);
+                        scalar.interpolateZ(0, 0);
+                        assertSame(method.invoke(scalar), method.invoke(accelerated));
+                        assertEquals(scalar.getAquiferSampler().needsFluidTick(), accelerated.getAquiferSampler().needsFluidTick());
+                    }
+                } catch (ReflectiveOperationException failure) { throw new AssertionError(failure); }
+                finally {
+                    accelerated.stopInterpolation();
+                    scalar.stopInterpolation();
+                }
+            }
+            return null;
+        }));
+        assertFalse(NativeSolidCells.cornerHasSign(Double.NaN, 1));
+        assertFalse(NativeSolidCells.cornerHasSign(Double.POSITIVE_INFINITY, 1));
+        assertFalse(NativeSolidCells.cornerHasSign(0.0, 1));
+        assertFalse(NativeSolidCells.cornerHasSign(-0.0, -1));
+        assertFalse(NativeSolidCells.cornerHasSign(Double.MIN_VALUE, 1));
+    }
+
+    private static <T> ObjectListIterator<T> emptyStructureIterator() {
+        return ObjectLists.<T>emptyList().listIterator();
+    }
+
     @Test void nativeSolidCellsHonorVeinEndpointsAndUnknownToggleWrappers() {
         assertTrue(NativeSolidCells.outsideVeins(-64, -61));
         assertTrue(NativeSolidCells.outsideVeins(-7, -1));
@@ -294,11 +368,15 @@ class AquiferNeighborhoodTest {
         private ProtoChunk chunk() { return AquiferNeighborhoodTest.chunk(new ChunkPos(0, 0), settings.value()); }
 
         private ChunkNoiseSampler sampler(boolean trusted) {
+            return sampler(trusted, NO_BEARD);
+        }
+
+        private ChunkNoiseSampler sampler(boolean trusted, DensityFunctionTypes.Beardifying beard) {
             var target = chunk();
             var blender = Blender.getNoBlending();
             var fluids = CanonicalAquifer.fluids(settings.value());
-            if (!trusted) return ChunkNoiseSampler.create(target, noise, NO_BEARD, settings.value(), fluids, blender);
-            return context.call(() -> ChunkNoiseSampler.create(target, noise, NO_BEARD, settings.value(), fluids, blender));
+            if (!trusted) return ChunkNoiseSampler.create(target, noise, beard, settings.value(), fluids, blender);
+            return context.call(() -> ChunkNoiseSampler.create(target, noise, beard, settings.value(), fluids, blender));
         }
 
         private ProtoChunk populate(ChunkNoiseSampler sampler) {

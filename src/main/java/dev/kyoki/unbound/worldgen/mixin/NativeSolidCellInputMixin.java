@@ -1,9 +1,9 @@
 package dev.kyoki.unbound.worldgen.mixin;
 
 import com.google.common.collect.ImmutableList;
-import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.sugar.Local;
 import dev.kyoki.unbound.worldgen.AquiferNeighborhood;
 import dev.kyoki.unbound.worldgen.NativeSolidCells;
 import java.util.List;
@@ -34,22 +34,33 @@ abstract class NativeSolidCellInputMixin implements NativeSolidCells.Input {
     @Shadow @Final int horizontalCellCount;
     @Shadow @Final int verticalCellCount;
     @Shadow @Final int minimumCellY;
+    @Shadow @Final int horizontalCellBlockCount;
+    @Shadow int cellBlockX;
+    @Shadow int cellBlockY;
+    @Shadow int cellBlockZ;
+    @Shadow int index;
     @Shadow @Final List<ChunkNoiseSampler.CellCache> caches;
     @Shadow @Final List<ChunkNoiseSampler.DensityInterpolator> interpolators;
     @Shadow @Final private ChunkNoiseSampler.BlockStateSampler blockStateSampler;
     @Shadow boolean isInInterpolationLoop;
     @Unique private DensityFunction unbound$finalDensity;
+    @Unique private boolean unbound$isolatedFinalCache;
     @Unique private Object unbound$aquiferBranch;
     @Unique private ChunkNoiseSampler.BlockStateSampler unbound$oreBranch;
     @Unique private DensityFunction unbound$oreToggle;
     @Unique private boolean unbound$nativeOreEnabled;
     @Unique private NativeSolidCells.Fill unbound$fill;
 
-    @ModifyExpressionValue(method = "<init>", at = @At(value = "INVOKE", target =
+    @WrapOperation(method = "<init>", at = @At(value = "INVOKE", target =
             "Lnet/minecraft/world/gen/densityfunction/DensityFunction;apply(Lnet/minecraft/world/gen/densityfunction/DensityFunction$DensityFunctionVisitor;)Lnet/minecraft/world/gen/densityfunction/DensityFunction;"),
             require = 1, expect = 1, allow = 1)
-    private DensityFunction unbound$nativeFinalDensity(DensityFunction density) {
+    private DensityFunction unbound$nativeFinalDensity(DensityFunction input, DensityFunction.DensityFunctionVisitor visitor,
+            Operation<DensityFunction> original) {
+        // All other NoiseRouter fields have already been bound. They cannot alias a newly created cache.
+        boolean unaliased = caches.isEmpty();
+        var density = original.call(input, visitor);
         unbound$finalDensity = density;
+        unbound$isolatedFinalCache = unaliased && caches.size() == 1 && caches.get(0) == density;
         return density;
     }
 
@@ -82,6 +93,24 @@ abstract class NativeSolidCellInputMixin implements NativeSolidCells.Input {
 
     @Override public void unbound$solidCellFill(NativeSolidCells.Fill fill) { unbound$fill = fill; }
 
+    @WrapOperation(method = "onSampledCellCorners", at = @At(value = "INVOKE", target =
+            "Lnet/minecraft/world/gen/densityfunction/DensityFunction;fill([DLnet/minecraft/world/gen/densityfunction/DensityFunction$EachApplier;)V"),
+            require = 1, expect = 1, allow = 1)
+    private void unbound$fillEarlySolid(DensityFunction density, double[] values, DensityFunction.EachApplier applier,
+            Operation<Void> original, @Local(argsOnly = true, ordinal = 0) int cellY,
+            @Local(argsOnly = true, ordinal = 1) int cellZ) {
+        var sampler = (ChunkNoiseSampler)(Object)this;
+        if (applier == sampler && unbound$fill != null && unbound$fill.fillCertifiedDensity(sampler, values, cellY, cellZ)) {
+            // Native BinaryOperation.ADD.fill ends with the beard's Base.fill cursor at this exact state.
+            cellBlockX = horizontalCellBlockCount - 1;
+            cellBlockY = 0;
+            cellBlockZ = horizontalCellBlockCount - 1;
+            index = values.length;
+            return;
+        }
+        original.call(density, values, applier);
+    }
+
     @Inject(method = "onSampledCellCorners", at = @At("RETURN"))
     private void unbound$certifyCell(int y, int z, CallbackInfo ci) {
         if (unbound$fill == null) return;
@@ -102,6 +131,7 @@ abstract class NativeSolidCellInputMixin implements NativeSolidCells.Input {
                 || startCellX != Math.floorDiv(target.getPos().getStartX(), 4)
                 || startCellZ != Math.floorDiv(target.getPos().getStartZ(), 4)) return null;
         return NativeSolidCells.input(sampler, unbound$finalDensity, caches, interpolators, blockStateSampler,
-                unbound$aquiferBranch, unbound$oreBranch, unbound$oreToggle, unbound$nativeOreEnabled);
+                unbound$aquiferBranch, unbound$oreBranch, unbound$oreToggle, unbound$nativeOreEnabled,
+                unbound$isolatedFinalCache);
     }
 }

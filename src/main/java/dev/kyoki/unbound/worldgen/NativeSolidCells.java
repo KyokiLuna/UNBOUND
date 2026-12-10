@@ -1,6 +1,9 @@
 package dev.kyoki.unbound.worldgen;
 
 import dev.kyoki.unbound.spatial.VerticalTerrain;
+import it.unimi.dsi.fastutil.objects.ObjectArrayList;
+import it.unimi.dsi.fastutil.objects.ObjectListIterator;
+import java.util.Arrays;
 import java.util.List;
 import net.minecraft.world.chunk.Chunk;
 import net.minecraft.world.chunk.ChunkStatus;
@@ -9,11 +12,13 @@ import net.minecraft.world.chunk.PalettedContainer;
 import net.minecraft.world.chunk.ProtoChunk;
 import net.minecraft.world.gen.ChainedBlockSource;
 import net.minecraft.world.gen.OreVeinSampler;
+import net.minecraft.world.gen.StructureWeightSampler;
 import net.minecraft.world.gen.chunk.AquiferSampler;
 import net.minecraft.world.gen.chunk.Blender;
 import net.minecraft.world.gen.chunk.ChunkNoiseSampler;
 import net.minecraft.world.gen.chunk.GenerationShapeConfig;
 import net.minecraft.world.gen.densityfunction.DensityFunction;
+import net.minecraft.world.gen.densityfunction.DensityFunctionTypes;
 import net.minecraft.world.gen.noise.NoiseConfig;
 
 /** Exact constant emission after native density and before native materialization. */
@@ -38,7 +43,10 @@ public final class NativeSolidCells {
 
     public record Proof(double[] density, AquiferNeighborhood.Native aquifer,
                         List<ChunkNoiseSampler.DensityInterpolator> interpolators,
-                        ChunkNoiseSampler.DensityInterpolator veinToggle) { }
+                        ChunkNoiseSampler.DensityInterpolator veinToggle, EarlySolid earlySolid) { }
+
+    public record EarlySolid(ChunkNoiseSampler.DensityInterpolator terrain,
+                             ChunkNoiseSampler.DensityInterpolator noodleToggle) { }
 
     private NativeSolidCells() { }
 
@@ -84,7 +92,7 @@ public final class NativeSolidCells {
                               List<ChunkNoiseSampler.DensityInterpolator> interpolators,
                               ChunkNoiseSampler.BlockStateSampler source, Object aquiferBranch,
                               ChunkNoiseSampler.BlockStateSampler oreBranch, DensityFunction oreToggle,
-                              boolean oreEnabled) {
+                              boolean oreEnabled, boolean isolatedFinalCache) {
         AquiferSampler aquifer = sampler.getAquiferSampler();
         if (aquifer.getClass() != AquiferSampler.Impl.class || !(aquifer instanceof AquiferNeighborhood.Native nativeAquifer)
                 || finalDensity == null || finalDensity.getClass() != ChunkNoiseSampler.CellCache.class
@@ -100,8 +108,63 @@ public final class NativeSolidCells {
                     || !interpolators.contains(oreToggle)) return null;
             toggle = (ChunkNoiseSampler.DensityInterpolator)oreToggle;
         } else if (oreBranch != null) return null;
-        double[] density = ((ChunkNoiseSampler.CellCache)finalDensity).cache;
-        return density.length == VOLUME ? new Proof(density, nativeAquifer, interpolators, toggle) : null;
+        var finalCache = (ChunkNoiseSampler.CellCache)finalDensity;
+        double[] density = finalCache.cache;
+        var early = isolatedFinalCache && caches.size() == 1 && caches.get(0) == finalCache
+                ? earlySolid(finalCache.wrapped(), interpolators) : null;
+        return density.length == VOLUME ? new Proof(density, nativeAquifer, interpolators, toggle, early) : null;
+    }
+
+    private static EarlySolid earlySolid(DensityFunction density,
+                                         List<ChunkNoiseSampler.DensityInterpolator> interpolators) {
+        // Pinned constructor: the only consumer of the newly created cache is the aquifer's sign test.
+        if (!(density instanceof DensityFunctionTypes.BinaryOperation add)
+                || add.type() != DensityFunctionTypes.BinaryOperationLike.Type.ADD
+                || !(add.argument2() instanceof StructureWeightSampler weight)
+                || weight.getClass() != StructureWeightSampler.class
+                || !emptyNativeIterator(weight.pieceIterator)
+                || !emptyNativeIterator(weight.junctionIterator)) return null;
+        // Pinned Overworld root: min(squeeze(0.64 * interpolated(blend)), noodle).
+        if (!(add.argument1() instanceof DensityFunctionTypes.BinaryOperation min)
+                || min.type() != DensityFunctionTypes.BinaryOperationLike.Type.MIN
+                || !(min.argument1() instanceof DensityFunctionTypes.UnaryOperation squeeze)
+                || squeeze.type() != DensityFunctionTypes.UnaryOperation.Type.SQUEEZE
+                || !(squeeze.input() instanceof DensityFunctionTypes.LinearOperation scale)
+                || scale.type() != DensityFunctionTypes.BinaryOperationLike.Type.MUL || scale.argument() != 0.64
+                || !(scale.input() instanceof ChunkNoiseSampler.DensityInterpolator terrain)
+                || terrain.getClass() != ChunkNoiseSampler.DensityInterpolator.class || !interpolators.contains(terrain)
+                || !(min.argument2() instanceof DensityFunctionTypes.RangeChoice noodle)
+                || noodle.minInclusive() != -1000000.0 || noodle.maxExclusive() != 0.0
+                || !(noodle.whenInRange() instanceof DensityFunctionTypes.Constant solid) || solid.value() != 64.0
+                || !(noodle.input() instanceof ChunkNoiseSampler.DensityInterpolator noodleToggle)
+                || noodleToggle.getClass() != ChunkNoiseSampler.DensityInterpolator.class
+                || !interpolators.contains(noodleToggle)) return null;
+        return new EarlySolid(terrain, noodleToggle);
+    }
+
+    private static boolean emptyNativeIterator(ObjectListIterator<?> iterator) {
+        var source = ObjectArrayList.class.getProtectionDomain().getCodeSource();
+        return source != null && source.equals(iterator.getClass().getProtectionDomain().getCodeSource())
+                && !iterator.hasNext() && !iterator.hasPrevious();
+    }
+
+    private static boolean cornersHaveSign(ChunkNoiseSampler.DensityInterpolator field, int cellY, int cellZ, int sign) {
+        return planeHasSign(field.startDensityBuffer, cellY, cellZ, sign)
+                && planeHasSign(field.endDensityBuffer, cellY, cellZ, sign);
+    }
+
+    private static boolean planeHasSign(double[][] plane, int y, int z, int sign) {
+        return cornerHasSign(plane[z][y], sign) && cornerHasSign(plane[z + 1][y], sign)
+                && cornerHasSign(plane[z][y + 1], sign) && cornerHasSign(plane[z + 1][y + 1], sign);
+    }
+
+    static boolean cornerHasSign(double value, int sign) {
+        // At |corner| <= 1024, the intermediate values stay below 4096 even with rounding.
+        // Native lerp3 uses three lerps in series with dyadic weights in [0,1].
+        // Each subtraction, product and addition rounds by at most 2^-40.
+        // Three levels of convex interpolation plus these errors stay well inside 2^-24.
+        // A positive cheese input remains positive after 0.64, clamp and squeeze.
+        return Math.abs(value) <= 1024.0 && sign * value >= 0x1.0p-24;
     }
 
     private static boolean nativeLambda(Object callback, Class<?> owner) {
@@ -148,6 +211,7 @@ public final class NativeSolidCells {
         private final boolean suspendedCell;
         private ChunkNoiseSampler sampler;
         private Proof proof;
+        private int earlyCertifiedCells;
 
         private Fill(Fill previous, GenerationContext context, Chunk target, int minimumCellY, int cellHeight) {
             this.previous = previous;
@@ -163,6 +227,23 @@ public final class NativeSolidCells {
                 previous.bindSampler(null);
                 emission.unbound$solidCell(false);
             }
+        }
+
+        public int earlyCertifiedCells() { return earlyCertifiedCells; }
+
+        /** Matches the sole native final cache and certifies only its positive sign. */
+        public boolean fillCertifiedDensity(ChunkNoiseSampler sampler, double[] values, int cellY, int cellZ) {
+            if (this.sampler != sampler || GenerationContext.current() != context || values != proof.density()
+                    || cellY < 0 || cellY >= cellHeight || cellZ < 0 || cellZ >= 16 / WIDTH) return false;
+            var early = proof.earlySolid();
+            if (early == null || !inactiveVeins(proof.veinToggle(), (minimumCellY + cellY) * HEIGHT, cellY, cellZ)
+                    || !cornersHaveSign(early.terrain(), cellY, cellZ, 1)
+                    || !cornersHaveSign(early.noodleToggle(), cellY, cellZ, -1)) return false;
+            // This unique native cache feeds only AquiferSampler.Impl's strictly-positive branch.
+            // The normal late solid-cell proof and scalar aquifer fallback both accept a positive value.
+            Arrays.fill(values, 1.0);
+            earlyCertifiedCells++;
+            return true;
         }
 
         public void beginCell(ChunkNoiseSampler sampler, int cellY, int cellZ) {

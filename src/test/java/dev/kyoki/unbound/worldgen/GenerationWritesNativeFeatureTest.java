@@ -27,12 +27,45 @@ import net.minecraft.world.chunk.ChunkSection;
 import net.minecraft.world.chunk.PalettedContainer;
 import net.minecraft.world.chunk.ProtoChunk;
 import net.minecraft.world.chunk.UpgradeData;
+import net.minecraft.world.gen.feature.DefaultFeatureConfig;
+import net.minecraft.world.gen.feature.DungeonFeature;
 import net.minecraft.world.gen.feature.OreFeature;
 import net.minecraft.world.gen.feature.OreFeatureConfig;
 import net.minecraft.world.gen.feature.util.FeatureContext;
 import org.junit.jupiter.api.Test;
 
 class GenerationWritesNativeFeatureTest {
+    @Test void aCachedNonsolidDungeonFloorProvesStockRejectionWithoutOpeningANeighbor() {
+        var origin = new BlockPos(2, 8, 2);
+        var expectedRandom = Random.create(42);
+        int radiusX = expectedRandom.nextInt(2) + 3, radiusZ = expectedRandom.nextInt(2) + 3;
+        var biomes = biomes();
+        var ready = stoneChunk(biomes, -1, 0);
+        var cached = Map.of(ready.getPos().toLong(), ready);
+        var hole = new BlockPos(origin.getX() - radiusX, origin.getY() - 1, 0);
+        assertFalse(FeatureIsolation.cachedDungeonBoundaryRejection(cached, origin, radiusX, radiusZ));
+        ready.setBlockState(hole, Blocks.TORCH.getDefaultState(), false);
+        assertFalse(ready.getBlockState(hole).isAir());
+        assertTrue(FeatureIsolation.cachedDungeonBoundaryRejection(cached, origin, radiusX, radiusZ));
+        assertEquals(1, cached.size());
+
+        var opened = new HashMap<>(cached);
+        var world = (StructureWorldAccess)Proxy.newProxyInstance(StructureWorldAccess.class.getClassLoader(),
+                new Class<?>[]{StructureWorldAccess.class}, (proxy, method, args) -> {
+                    if (method.getName().equals("getBlockState")) {
+                        var pos = (BlockPos)args[0];
+                        int x = pos.getX() >> 4, z = pos.getZ() >> 4;
+                        return opened.computeIfAbsent(ChunkPos.toLong(x, z), ignored -> stoneChunk(biomes, x, z)).getBlockState(pos);
+                    }
+                    throw new AssertionError("Unexpected native dungeon dependency: " + method);
+                });
+        var random = Random.create(42);
+        var nativePlacement = new FeatureContext<>(Optional.empty(), world, null, random, origin, DefaultFeatureConfig.INSTANCE);
+        assertFalse(new DungeonFeature(DefaultFeatureConfig.CODEC).generate(nativePlacement));
+        assertEquals(expectedRandom.nextLong(), random.nextLong());
+        assertTrue(opened.containsKey(ChunkPos.toLong(-1, -1)));
+    }
+
     @Test void aCachedFloorWitnessAvoidsAHeightOnlyNeighborWithoutChangingNativeOre() {
         var ordinary = stockOreAtChunkEdge(false);
         var accelerated = stockOreAtChunkEdge(true);

@@ -26,6 +26,7 @@ import net.minecraft.world.StructureWorldAccess;
 import net.minecraft.world.chunk.Chunk;
 import net.minecraft.world.chunk.ChunkStatus;
 import net.minecraft.world.chunk.ProtoChunk;
+import net.minecraft.world.gen.feature.DefaultFeatureConfig;
 import net.minecraft.world.gen.feature.OreFeatureConfig;
 import net.minecraft.world.gen.feature.util.FeatureContext;
 import net.minecraft.world.tick.Tick;
@@ -143,6 +144,46 @@ public final class FeatureIsolation {
         // The native region's getTopY adds one. Sampling an unprimed map would build it.
         return chunk != null && chunk.getClass() == ProtoChunk.class && chunk.hasHeightmap(type)
                 && chunk.sampleHeightmap(type, x & 15, z & 15) + 1 >= minimum;
+    }
+
+    /** Stock DungeonFeature rejects as soon as its required floor or ceiling contains a non-solid block. */
+    public static boolean hasDungeonBoundaryRejection(FeatureContext<DefaultFeatureConfig> placement, int radiusX, int radiusZ) {
+        return placement.getWorld() instanceof IsolatedRegion region && region.hasDungeonBoundaryRejection(placement, radiusX, radiusZ);
+    }
+
+    static boolean cachedDungeonBoundaryRejection(Map<Long, ProtoChunk> chunks, BlockPos origin, int radiusX, int radiusZ) {
+        int minX = origin.getX() - radiusX, minZ = origin.getZ() - radiusZ;
+        int maxX = origin.getX() + radiusX, maxZ = origin.getZ() + radiusZ;
+        if (!hasMissingDungeonChunk(chunks, minX, minZ, maxX, maxZ)) return false;
+
+        int floorY = origin.getY() - 1, ceilingY = origin.getY() + 4;
+        var pos = new BlockPos.Mutable();
+        for (int cz = minZ >> 4; cz <= maxZ >> 4; cz++) {
+            for (int cx = minX >> 4; cx <= maxX >> 4; cx++) {
+                ProtoChunk chunk = chunks.get(ChunkPos.toLong(cx, cz));
+                if (chunk == null || chunk.getClass() != ProtoChunk.class) continue;
+                int startX = Math.max(minX, cx << 4), endX = Math.min(maxX, (cx << 4) + 15);
+                int startZ = Math.max(minZ, cz << 4), endZ = Math.min(maxZ, (cz << 4) + 15);
+                for (int z = startZ; ; z++) {
+                    for (int x = startX; ; x++) {
+                        if (!chunk.getBlockState(pos.set(x, floorY, z)).isSolid()
+                                || !chunk.getBlockState(pos.set(x, ceilingY, z)).isSolid()) return true;
+                        if (x == endX) break;
+                    }
+                    if (z == endZ) break;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean hasMissingDungeonChunk(Map<Long, ProtoChunk> chunks, int minX, int minZ, int maxX, int maxZ) {
+        for (int cz = minZ >> 4; cz <= maxZ >> 4; cz++) {
+            for (int cx = minX >> 4; cx <= maxX >> 4; cx++) {
+                if (!chunks.containsKey(ChunkPos.toLong(cx, cz))) return true;
+            }
+        }
+        return false;
     }
 
     private Map<Long, StructureMetadata.Patch> metadata(int cx, int cz) {
@@ -727,9 +768,7 @@ public final class FeatureIsolation {
         @Override public boolean isChunkLoaded(int x, int z) { return Math.abs(x - centerX) <= 8 && Math.abs(z - centerZ) <= 8; }
 
         boolean hasOreFloorWitness(FeatureContext<OreFeatureConfig> placement, int minX, int minY, int minZ, int extent) {
-            if (!stablePopulationBiomes || GenerationContext.current() != source.context()
-                    || placement.getClass() != FeatureContext.class || placement.getGenerator() != generator || placement.getWorld() != this
-                    || extent < 0 || (long)minX + extent > Integer.MAX_VALUE || (long)minZ + extent > Integer.MAX_VALUE)
+            if (!isNativePlacement(placement) || extent < 0 || (long)minX + extent > Integer.MAX_VALUE || (long)minZ + extent > Integer.MAX_VALUE)
                 return false;
             int size = placement.getConfig().size;
             if (placement.getConfig().getClass() != OreFeatureConfig.class || size < 0 || size > 64) return false;
@@ -738,6 +777,25 @@ public final class FeatureIsolation {
             int maxX = minX + extent, maxZ = minZ + extent;
             if (!isChunkLoaded(startX, startZ) || !isChunkLoaded(maxX >> 4, maxZ >> 4)) return false;
             return cachedOreFloorWitness(chunks, centerX, centerZ, placement.getOrigin(), minX, minY, minZ, maxX, maxZ);
+        }
+
+        boolean hasDungeonBoundaryRejection(FeatureContext<DefaultFeatureConfig> placement, int radiusX, int radiusZ) {
+            if (!isNativePlacement(placement) || placement.getConfig().getClass() != DefaultFeatureConfig.class
+                    || radiusX < 3 || radiusX > 4 || radiusZ < 3 || radiusZ > 4) return false;
+            BlockPos origin = placement.getOrigin();
+            int x = origin.getX(), y = origin.getY(), z = origin.getZ();
+            if (x < Integer.MIN_VALUE + radiusX || x > Integer.MAX_VALUE - radiusX
+                    || y == Integer.MIN_VALUE || y > Integer.MAX_VALUE - 4
+                    || z < Integer.MIN_VALUE + radiusZ || z > Integer.MAX_VALUE - radiusZ
+                    || !isChunkLoaded((x - radiusX) >> 4, (z - radiusZ) >> 4)
+                    || !isChunkLoaded((x + radiusX) >> 4, (z + radiusZ) >> 4)) return false;
+            return cachedDungeonBoundaryRejection(chunks, origin, radiusX, radiusZ);
+        }
+
+        private boolean isNativePlacement(FeatureContext<?> placement) {
+            return stablePopulationBiomes && GenerationContext.current() == source.context()
+                    && placement.getClass() == FeatureContext.class && placement.getGenerator() == generator
+                    && placement.getWorld() == this;
         }
 
         @Override public Chunk getChunk(int x, int z) { return getChunk(x, z, ChunkStatus.EMPTY, true); }

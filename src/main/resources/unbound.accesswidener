@@ -49,9 +49,3 @@ accessible field net/minecraft/world/gen/chunk/ChunkNoiseSampler$DensityInterpol
 accessible class net/minecraft/world/gen/OreVeinSampler$VeinType
 accessible field net/minecraft/world/gen/OreVeinSampler$VeinType minY I
 accessible field net/minecraft/world/gen/OreVeinSampler$VeinType maxY I
-
-# Feature predicate probes use the native surface estimate at the same bounded source position.
-accessible class net/minecraft/world/gen/surfacebuilder/MaterialRules$MaterialRuleContext
-accessible method net/minecraft/world/gen/surfacebuilder/MaterialRules$MaterialRuleContext <init> (Lnet/minecraft/world/gen/surfacebuilder/SurfaceBuilder;Lnet/minecraft/world/gen/noise/NoiseConfig;Lnet/minecraft/world/chunk/Chunk;Lnet/minecraft/world/gen/chunk/ChunkNoiseSampler;Ljava/util/function/Function;Lnet/minecraft/registry/Registry;Lnet/minecraft/world/gen/HeightContext;)V
-accessible method net/minecraft/world/gen/surfacebuilder/MaterialRules$MaterialRuleContext initHorizontalContext (II)V
-accessible method net/minecraft/world/gen/surfacebuilder/MaterialRules$MaterialRuleContext estimateSurfaceHeight ()I

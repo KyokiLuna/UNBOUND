@@ -844,3 +844,15 @@ The six shipped default preset selections now embed logical dimensions and use t
   proof can avoid opening a full column, but later feature work still needed the same full
   footprint in this run. The combined changes do not isolate each optimization's timing.
   Diagnostic exit 2 is retained. Cold and contiguous latency and resource use remain open.
+- **P5.8 completed terrain replaces speculative feature sampling:** the sparse sampler proved
+  individual predicates but left all measured private NOISE jobs in place, so its provisional
+  hooks and duplicate native sampling were removed. Stock ore now reads captured, primed
+  OCEAN_FLOOR_WG directly. Stock dungeon validation reads immutable CARVERS blocks
+  directly. Scope misses, absent maps, and a recipe with its own chunk use the native read.
+  No extra terrain jobs or resident snapshots are admitted by these reads.
+  `finished-terrain-checks.SF9A44IK/` records 23 executed unit passes, production JAR build
+  and M4, then three executed generation cases and boot on a fresh server, exit 0.
+  The checks include translated FULL output and 89 matching datapack ore positions.
+  The signed packed-map fixture covers all 256 columns, missing maps, air and void air,
+  and verifies that editing a private copy leaves its immutable input intact.
+  Full generation timing after replacing the sparse sampler is unmeasured.

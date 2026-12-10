@@ -25,6 +25,7 @@ import net.minecraft.structure.StructureStart;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.ChunkPos;
+import net.minecraft.util.math.MathHelper;
 import net.minecraft.world.HeightLimitView;
 import net.minecraft.world.Heightmap;
 import net.minecraft.world.biome.Biome;
@@ -129,6 +130,26 @@ public final class GenerationChunkSnapshot {
     public ChunkPos pos() { return pos; }
     ChunkStatus status() { return status; }
     GenerationContext sourceContext() { return captured; }
+
+    /** Reads the same state as an untouched native ProtoChunk without creating a feature recipient. */
+    BlockState blockState(BlockPos at) {
+        int y = at.getY();
+        if (height.isOutOfHeightLimit(y)) return net.minecraft.block.Blocks.VOID_AIR.getDefaultState();
+        var section = sections[height.getSectionIndex(y)];
+        if (section.isEmpty()) return net.minecraft.block.Blocks.AIR.getDefaultState();
+        return section.getBlockState(at.getX() & 15, y & 15, at.getZ() & 15);
+    }
+
+    /** Native ChunkRegion.getTopY on an already primed map. Missing maps still need native lazy priming. */
+    Integer primedTopY(Heightmap.Type type, int x, int z) {
+        long[] words = heightmaps.get(type);
+        if (words == null) return null;
+        int bits = MathHelper.ceilLog2(height.getHeight() + 1);
+        int perWord = Long.SIZE / bits;
+        int index = (x & 15) + (z & 15) * 16;
+        int shift = (index % perWord) * bits;
+        return height.getBottomY() + (int)((words[index / perWord] >>> shift) & ((1L << bits) - 1));
+    }
 
     /** Disposable repository data, never a live-world chunk serialization or persistent save format. */
     NbtCompound stageNbt(UUID scope) {

@@ -22,8 +22,12 @@ abstract class OreHeightWitnessMixin {
             @Local(index = 22) int minX, @Local(index = 23) int minY, @Local(index = 24) int minZ, @Local(index = 25) int extent) {
         // Yarn OreFeature:42–54. The only consumer compares this sample to minY. The selected
         // column never enters generateVeinPart, and all preceding native random draws have run.
-        if (x == minX && z == minZ && ((Object)this).getClass() == OreFeature.class
-                && FeatureIsolation.hasOreFloorWitness(world, type, placement, minX, minY, minZ, extent)) return minY;
+        if (((Object)this).getClass() == OreFeature.class) {
+            if (x == minX && z == minZ
+                    && FeatureIsolation.hasOreFloorWitness(world, type, placement, minX, minY, minZ, extent)) return minY;
+            Integer completed = FeatureIsolation.completedOreFloor(world, type, x, z);
+            if (completed != null) return completed;
+        }
         return original.call(world, type, x, z);
     }
 }

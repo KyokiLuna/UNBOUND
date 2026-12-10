@@ -470,6 +470,40 @@ class GenerationChunkSnapshotTest {
         assertThrows(IllegalArgumentException.class, () -> snapshot.projectBiomesTo(source, 1));
     }
 
+    @Test void terrainReadsMatchNativeFeatureInputWithoutAChunkView() {
+        var biomes = biomes();
+        var column = new ChunkPos(-3, -7);
+        var height = HeightLimitView.create(-64, 384);
+        var source = new ProtoChunk(column, UpgradeData.NO_UPGRADE_DATA, height, biomes, null);
+        var structures = new StructureContext(null, DynamicRegistryManager.EMPTY, null);
+        var type = Heightmap.Type.OCEAN_FLOOR_WG;
+        source.setStatus(ChunkStatus.CARVERS);
+        var unprimed = GenerationChunkSnapshot.capture(source, biomes, structures);
+        assertNull(unprimed.primedTopY(type, column.getStartX(), column.getStartZ()));
+        assertFalse(source.hasHeightmap(type));
+        source.setStatus(ChunkStatus.SURFACE);
+        for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
+            if ((x + z) % 5 != 0)
+                source.setBlockState(column.getBlockPos(x, -62 + x * 2 + z * 4, z), Blocks.STONE.getDefaultState(), false);
+        }
+        source.setStatus(ChunkStatus.CARVERS);
+        var snapshot = GenerationChunkSnapshot.capture(source, biomes, structures);
+        var featureInput = snapshot.featureView();
+        for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
+            int y = -62 + x * 2 + z * 4;
+            var at = column.getBlockPos(x, y, z);
+            assertEquals(featureInput.sampleHeightmap(type, x, z) + 1, snapshot.primedTopY(type, at.getX(), at.getZ()));
+            for (int sampleY : new int[]{y, y + 1, height.getBottomY() - 1, height.getTopY() - 1, height.getTopY()}) {
+                var sample = at.withY(sampleY);
+                assertSame(featureInput.getBlockState(sample), snapshot.blockState(sample));
+            }
+        }
+        var edited = column.getBlockPos(1, -60, 0);
+        featureInput.setBlockState(edited, Blocks.AIR.getDefaultState(), false);
+        assertTrue(featureInput.getBlockState(edited).isAir());
+        assertTrue(snapshot.blockState(edited).isOf(Blocks.STONE));
+    }
+
     private static ProtoChunk empty(Registry<Biome> biomes) {
         var chunk = new ProtoChunk(new ChunkPos(0, 0), UpgradeData.NO_UPGRADE_DATA, HeightLimitView.create(-64, 384), biomes, null);
         chunk.setStatus(ChunkStatus.CARVERS);

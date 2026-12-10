@@ -21,7 +21,6 @@ import net.minecraft.server.world.ServerWorld;
 import net.minecraft.test.GameTest;
 import net.minecraft.test.TestContext;
 import net.minecraft.util.Identifier;
-import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.ChunkPos;
 import net.minecraft.world.HeightLimitView;
 import net.minecraft.world.ChunkSerializer;
@@ -149,77 +148,6 @@ public class GenerationGameTest implements FabricGameTest {
         } catch (ReflectiveOperationException failure) {
             throw new IllegalStateException("Cannot enter the native raw carver scope", failure);
         }
-    }
-
-    @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, tickLimit = 2000000)
-    public void genNativeCarvingCoverageMatchesMask(TestContext c) {
-        if (skip(c, "genNativeCarvingCoverageMatchesMask", "single", "verify")) return;
-        var world = world(c, A);
-        var generator = (LogicalChunkGenerator)world.getChunkManager().getChunkGenerator();
-        var context = generator.context(new FrameState(generator.context().frame().origin(), BigInteger.ZERO));
-        var source = new dev.kyoki.unbound.worldgen.GenerationRawSource(generator, world, context);
-        int attempted = 0, oreWitnesses = 0, dungeonOpenings = 0;
-        for (var pos : List.of(new ChunkPos(2213, -2286), new ChunkPos(4605, 4093))) {
-            var probe = NativeGenerationProbe.begin(world, pos.x, pos.z);
-            dev.kyoki.unbound.worldgen.NativeCarvingCoverage.Plan plan;
-            var floorWitnesses = new java.util.ArrayList<BlockPos>();
-            var dungeonWitnesses = new java.util.ArrayList<BlockPos>();
-            try {
-                plan = source.planCarving(pos.x, pos.z).orElseThrow();
-                for (int y : new int[]{-64, -57, -24, 7, 31, 192}) {
-                    var point = pos.getBlockPos(15, y, 5);
-                    if (source.provesTerrain(point, dev.kyoki.unbound.worldgen.NativeTerrainProof.Question.ORE_FLOOR))
-                        floorWitnesses.add(point);
-                    if (source.provesTerrain(point, dev.kyoki.unbound.worldgen.NativeTerrainProof.Question.DUNGEON_OPENING))
-                        dungeonWitnesses.add(point);
-                }
-            } finally { NativeGenerationProbe.end(probe); }
-            c.assertTrue(!probe.stages.containsKey("private_noise"), "sparse predicates never start full native NOISE");
-            var expected = source.snapshot(pos.x, pos.z).instantiate();
-            for (var point : floorWitnesses)
-                c.assertTrue(expected.getBlockState(point).blocksMovement(), "ore proof matches completed CARVERS at " + point);
-            for (var point : dungeonWitnesses)
-                c.assertTrue(!expected.getBlockState(point).isSolid(), "dungeon proof matches completed CARVERS at " + point);
-            oreWitnesses += floorWitnesses.size();
-            dungeonOpenings += dungeonWitnesses.size();
-            var mask = expected.getOrCreateCarvingMask(net.minecraft.world.gen.GenerationStep.Carver.AIR);
-            // Select a real uncarved native opening, then require the independent sparse
-            // path to prove at least one without relying on the full-stage sample as input.
-            for (int y = -60, probes = 0; y <= 32 && probes < 12 && dungeonOpenings == 0; y += 3) {
-                for (int i = 0; i < 256; i++) {
-                    int x = i & 15, z = i >> 4;
-                    var point = pos.getBlockPos(x, y, z);
-                    var state = expected.getBlockState(point);
-                    if (state.isSolid() || mask.get(x, y, z) || mask.get(x, y + 1, z)
-                            || state.isAir() && expected.getBlockState(point.up()).isAir()) continue;
-                    probes++;
-                    if (source.provesTerrain(point, dev.kyoki.unbound.worldgen.NativeTerrainProof.Question.DUNGEON_OPENING))
-                        dungeonOpenings++;
-                    break;
-                }
-            }
-            attempted += source.context().withPhysicalY(() -> source.context().call(() -> {
-                int count = 0;
-                for (int y = expected.getBottomY(); y < expected.getTopY(); y++) {
-                    for (int x = 0; x < 16; x++) for (int z = 0; z < 16; z++) {
-                        int worldX = pos.getStartX() + x, worldZ = pos.getStartZ() + z;
-                        boolean actualAttempt = mask.get(x, y, z);
-                        if (actualAttempt) count++;
-                        if (plan.attempted(worldX, y, worldZ) != actualAttempt)
-                            throw new AssertionError("Native AIR mask differs at " + worldX + "," + y + "," + worldZ);
-                        boolean hitOrAbove = actualAttempt || y < expected.getTopY() - 1 && mask.get(x, y + 1, z);
-                        if (plan.mayWrite(worldX, y, worldZ) != hitOrAbove)
-                            throw new AssertionError("Downward repair coverage differs at " + worldX + "," + y + "," + worldZ);
-                    }
-                }
-                return count;
-            }));
-        }
-        c.assertTrue(attempted > 0, "actual control has nonempty native geometry");
-        c.assertTrue(oreWitnesses > 0, "the sparse proof actually certifies native ore floors");
-        c.assertTrue(dungeonOpenings > 0, "the sparse proof actually certifies a native dungeon rejection");
-        System.out.printf("UNBOUND_NATIVE_TERRAIN_WITNESSES: ore=%d dungeon=%d%n", oreWitnesses, dungeonOpenings);
-        c.complete();
     }
 
     @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, tickLimit = 2000000)

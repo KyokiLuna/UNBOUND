@@ -132,7 +132,7 @@ logical positions across borders, preserving natural cliffs (`D21`); vertical be
 
 | ID | Check | How / threshold |
 |---|---|---|
-| P5.1 | `/unbound tp <x> <y> <z>` accepts exact scalable integers (finite magnitudes through 10^100 plus symbolic bit indices beyond Java limits); player arrives at exactly that logical position and moves exactly within named charts; interrupted travel and occupied rebases retain durable exact recovery | `gametest-passed bigTeleportExact logicalTravelRecoveryAtomic nearbyTravelSavesOnlyPlayerSnapshot logicalPlayerResidualSurvivesOccupiedRebase logicalNamedChartWalkingProgression` |
+| P5.1 | `/unbound tp <x> <y> <z>` accepts exact scalable integers (finite magnitudes through 10^100 plus symbolic bit indices beyond Java limits); player arrives at exactly that logical position and moves exactly within named charts; interrupted travel and occupied rebases retain durable exact recovery; opt-in compact worlds preserve native movement and edits at googolplex across restart | `gametest-passed bigTeleportExact logicalTravelRecoveryAtomic nearbyTravelSavesOnlyPlayerSnapshot logicalPlayerResidualSurvivesOccupiedRebase logicalNamedChartWalkingProgression logicalCompactCoordinateFull` |
 | P5.2 | Logical position reaches the client HUD/F3 exactly (packet round trip, no `double`) | `junit-passed LogicalHudPacketTest` |
 | P5.3 | New Overworld spawn prefers dry, exposed ground near logical Y60; respawn, beds, lodestones, ordinary/recovery compasses and maps store/resolve logical positions at 10^12; copied-datafix login vehicles and derived POI caches follow their frame | `gametest-passed logicalInitialSpawnPrefersOpenSurface logicalAnchorsWrite logicalAnchorsFarAway logicalRecoveryCompassAfterRemoteDeathAndRespawn legacyPlayerReturnedVehicleUsesCurrentFrame poiRemoteFramePurgeClearsDerivedCaches` |
 | P5.4 | Portal scaling exact: Nether ↔ Overworld ×8/÷8 on exact scalable integers round-trips for 100,000 random positions; native survival ignition (both items/orientations, unsupported side clicks, invalid frames, far positions), scheduled fire spread, exact safe symbolic arrival, rerouting around a local Nether lava spill and falling blocks, dragon arena, gateways and generic entity transit work | `junit-passed PortalScalingTest` + `gametest-passed logicalPortalIgnition logicalScheduledFireSpread logicalPortalTravel logicalNetherScaleAtSymbolicDistance logicalEndFightLifecycle logicalEndGateways entityTransitWrite entityTransitVerify` |
@@ -158,8 +158,9 @@ the measured performance while the remaining Phase 5 checks proceed.
   actual threshold crossings. A setup jump is fixture preparation. The measured crossing follows
   ordinary movement. Record compact exact googolplex support, local TREE(3) chart progression,
   and ordinary travel into the TREE(3) address as separate checks. The current TREE(3) coverage
-  starts inside a named chart in `logicalNamedChartWalkingProgression`. General exponentiation would expand the
-  googolplex expression, so verify a compact representation before using that target in a fixture.
+  starts inside a named chart in `logicalNamedChartWalkingProgression`.
+  `logicalCompactCoordinateFull` uses the compact identity opt-in for a bounded live googolplex
+  window. Record its separate writer and verifier lifetimes.
 - **World behavior.** Check sky and block light, terrain and constructed roof shadows, and light
   restoration after removing an obstruction. Exercise native player spawn and mob spawning on
   fresh terrain. Let a spawned mob acquire a target and follow a path using its normal AI.

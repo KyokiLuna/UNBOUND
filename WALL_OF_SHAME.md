@@ -1185,3 +1185,17 @@ The six shipped default preset selections now embed logical dimensions and use t
   P4.3 exercised 10,000 source-field comparisons, including 628 corners,
   with zero maximum field or reconstructed-surface disagreement.
   The full Phase 5 machine gate and the D35 coordinate range work remain open.
+
+- **D35 compact numeric integration.** `compact-runtime-build.6vQ6dUSL/` passed
+  67 focused units and compiled GameTests. It covers signed grid arithmetic,
+  compact codecs, seed equivalence across encodings, exact recall distances
+  and pager collision ownership. The first native writer in
+  `compact-googolplex-native.S4dDCxVm/` selected the intended frame and
+  reached GPU terrain work, then lost the chunk before FULL because the
+  fixture did not hold a residency ticket. `compact-googolplex-live.jwIEkeWH/`
+  holds the two working columns and passes both JVM lifetimes. The native
+  command places a survival player one block west of googolplex, a native
+  move reaches the exact value, and the fresh process recovers the player
+  and a saved edit. The disposable dimension occupies 19 MiB. The fixture
+  explicitly opts into compact numeric identity and canonical sections.
+  Legacy file paths and seeds remain on their original identity policy.

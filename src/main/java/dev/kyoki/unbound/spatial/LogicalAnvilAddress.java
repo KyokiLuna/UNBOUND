@@ -91,18 +91,23 @@ public final class LogicalAnvilAddress {
 
     /** Stable filename token shared by native Anvil and the pager, without constructing a native frame. */
     public static String regionDigest(LogicalRegionKey region) {
+        return regionDigest(region, CoordinateIdentity.LEGACY);
+    }
+
+    public static String regionDigest(LogicalRegionKey region, CoordinateIdentity identity) {
         try {
             MessageDigest digest=MessageDigest.getInstance("SHA-256");
             if(region.x().isDense() && region.z().isDense()) {
                 // Existing worlds keep their original bounded routing spelling.
-                String identity=region.space().value()+"\n"+region.x().toBigIntegerExact()+"\n"+region.z().toBigIntegerExact();
-                digest.update(identity.getBytes(StandardCharsets.UTF_8));
+                String coordinates=region.space().value()+"\n"+region.x().toBigIntegerExact()+"\n"+region.z().toBigIntegerExact();
+                digest.update(coordinates.getBytes(StandardCharsets.UTF_8));
             } else {
                 // The digest routes a region; the pager separately checks its complete exact key.
-                digest.update("UNBOUND radix region 1\0".getBytes(StandardCharsets.UTF_8));
+                String domain = identity == CoordinateIdentity.LEGACY ? "UNBOUND radix region 1\0" : "UNBOUND numeric region 2\0";
+                digest.update(domain.getBytes(StandardCharsets.UTF_8));
                 byte[] space=region.space().value().getBytes(StandardCharsets.UTF_8);
                 digest.update(java.nio.ByteBuffer.allocate(Integer.BYTES).putInt(space.length).array());
-                digest.update(space);digest.update(region.x().canonicalDigest());digest.update(region.z().canonicalDigest());
+                digest.update(space);digest.update(identity.digest(region.x()));digest.update(identity.digest(region.z()));
             }
             return HexFormat.of().formatHex(digest.digest());
         } catch (NoSuchAlgorithmException failure) {

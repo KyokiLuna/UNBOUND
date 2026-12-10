@@ -1,0 +1,85 @@
+package dev.kyoki.unbound.spatial;
+
+import static java.math.BigInteger.ONE;
+import static java.math.BigInteger.TEN;
+import static java.math.BigInteger.ZERO;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.math.BigInteger;
+import org.junit.jupiter.api.Test;
+
+class DecimalPowerTest {
+    private static final BigInteger GOOGOL = TEN.pow(100);
+
+    @Test void normalizedGoogolplexArithmeticAgreesWithModularOracle() {
+        var power = DecimalPower.powerOfTen(GOOGOL);
+        assertEquals(power.terms(), DecimalPower.of(TEN, GOOGOL.subtract(ONE), ZERO, ONE).terms());
+        assertEquals(power.terms(), power.subtract(ONE).add(ONE).terms());
+        for (int size : new int[]{3, 8, 37, 192, 384, 131_072}) {
+            var divisor = BigInteger.valueOf(size);
+            var negative = power.negate().subtract(ONE);
+            var positiveResidue = TEN.modPow(GOOGOL, divisor).negate().subtract(ONE).mod(divisor);
+            var floor = negative.floorDivMod(divisor);
+            assertEquals(positiveResidue, floor.remainder());
+            assertEquals(negative.terms(), floor.quotient().scale(divisor).add(floor.remainder()).terms());
+            var truncated = negative.divideAndRemainder(divisor.negate());
+            var signedResidue = positiveResidue.signum() == 0 ? ZERO : positiveResidue.subtract(divisor);
+            assertEquals(signedResidue, negative.remainder(divisor));
+            assertEquals(signedResidue, truncated.remainder());
+            assertEquals(negative.terms(), truncated.quotient().scale(divisor.negate()).add(signedResidue).terms());
+        }
+        var eighth = power.floorDivMod(BigInteger.valueOf(8)).quotient();
+        assertEquals(power.terms(), eighth.scale(BigInteger.valueOf(8)).terms());
+        assertEquals(power.scale(BigInteger.valueOf(9)).floorDivMod(BigInteger.valueOf(8)).quotient().terms(),
+                power.tryAdd(eighth).orElseThrow().terms());
+        assertEquals(ZERO, power.tryAdd(power.negate()).orElseThrow().ordinaryValue());
+        var square = DecimalPower.powerOfTen(GOOGOL.shiftLeft(1));
+        assertEquals(square.terms(), power.tryMultiply(power).orElseThrow().terms());
+        assertEquals(square.subtract(ONE).terms(), power.add(ONE).tryMultiply(power.subtract(ONE)).orElseThrow().terms());
+        assertTrue(power.tryMultiply(power.add(ONE)).isEmpty());
+        var root = DecimalPower.powerOfTen(GOOGOL.shiftRight(1));
+        assertEquals(root.terms(), power.sqrtExact().terms());
+        var sixteenth = power.floorDivMod(BigInteger.valueOf(16)).quotient();
+        assertEquals(root.floorDivMod(BigInteger.valueOf(4)).quotient().terms(), sixteenth.sqrtExact().terms());
+        assertThrows(ArithmeticException.class, eighth::sqrtExact);
+        assertThrows(ArithmeticException.class, () -> DecimalPower.of(ONE, GOOGOL, ZERO, BigInteger.valueOf(3)));
+    }
+
+    @Test void leadingAndLowSlicesStayExactAtAstronomicalIndices() {
+        var power = DecimalPower.powerOfTen(GOOGOL);
+        var head = DecimalPowerBinary.leadingMagnitude(power, 96);
+        assertEquals(new BigInteger("33219280948873623478703194294893901758648313930245806120547563958159347766086252158501397433593701551"),
+                power.bitLength());
+        assertEquals(new BigInteger("ff648ac22cd3d64503ceb3b4", 16), head.bits());
+        assertEquals(GOOGOL, power.lowestSetBit());
+        assertEquals(head.bits(), power.tryBitSlice(head.bitLength().subtract(BigInteger.valueOf(96)), 96, 128).orElseThrow());
+        assertEquals(BigInteger.valueOf(0xffff), power.subtract(ONE).tryBitSlice(GOOGOL.shiftRight(1), 16, 32).orElseThrow());
+        // (10^GOOGOL - 1) / 3 has the low binary residue of -1/3 below the leading term.
+        var divided = power.floorDivMod(BigInteger.valueOf(3)).quotient();
+        var evenBit = GOOGOL.shiftRight(1);
+        assertEquals(BigInteger.valueOf(0x5555), divided.tryBitSlice(evenBit, 16, 32).orElseThrow());
+        assertEquals(BigInteger.valueOf(0xaaaa), divided.negate().tryBitSlice(evenBit.add(ONE), 16, 32).orElseThrow());
+        assertEquals(DecimalPowerBinary.PrefixOrder.UNRESOLVED,
+                DecimalPowerBinary.compareMagnitude(head, DecimalPowerBinary.leadingMagnitude(power.add(ONE), 96)));
+        assertFalse(power.tryBitSlice(head.bitLength().shiftRight(1), 16, 32).isPresent());
+    }
+
+    @Test void finiteDyadicBoundaryAndAffineSlicesMatchBigInteger() {
+        var exponent = BigInteger.valueOf(240);
+        var expanded = TEN.pow(exponent.intValueExact());
+        var denominator = BigInteger.valueOf(24);
+        var compact = DecimalPower.powerOfTen(exponent).negate().add(BigInteger.valueOf(31)).floorDivMod(denominator).quotient();
+        var numerator = expanded.negate().add(BigInteger.valueOf(31));
+        var expected = numerator.subtract(numerator.mod(denominator)).divide(denominator).abs();
+        var mask = ONE.shiftLeft(24).subtract(ONE);
+        for (int first : new int[]{0, 8, 99, 236, 315, expected.bitLength() - 28}) {
+            assertEquals(expected.shiftRight(first).and(mask), compact.tryBitSlice(BigInteger.valueOf(first), 24, 512).orElseThrow());
+        }
+        var atBoundary = expanded.bitLength() - exponent.intValueExact();
+        assertEquals(expanded.shiftRight(exponent.intValueExact()),
+                DecimalPowerBinary.leadingMagnitude(DecimalPower.powerOfTen(exponent), atBoundary).bits());
+    }
+}

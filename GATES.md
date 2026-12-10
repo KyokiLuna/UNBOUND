@@ -144,7 +144,8 @@ logical positions across borders, preserving natural cliffs (`D21`); vertical be
 
 ### Regression run before Phase 6
 
-After P5.8 meets D34, run these checks on the same candidate before starting Phase 6.
+Once the candidate meets the Phase 5 requirements, including D34 through P5.8, run these
+checks on that candidate before starting Phase 6.
 
 - **Nether travel.** Rerun P5.4 and enter live portals with ordinary movement. Check both
   8:1 directions at signed near and far coordinates, including fractional X/Z, unchanged

@@ -9,7 +9,6 @@ import dev.kyoki.unbound.frame.RebaseEngine;
 import dev.kyoki.unbound.gameplay.TeleportService;
 import dev.kyoki.unbound.gameplay.TravelChunkRequests;
 import dev.kyoki.unbound.pager.mc.CanonicalIoAccess;
-import dev.kyoki.unbound.pager.mc.UnboundStorage;
 import dev.kyoki.unbound.spatial.ExactInteger;
 import dev.kyoki.unbound.spatial.GameplayPosition;
 import java.nio.file.Path;
@@ -35,7 +34,7 @@ import net.minecraft.world.chunk.ChunkStatus;
 import net.minecraft.world.storage.VersionedChunkStorage;
 
 public final class CompactCoordinateGameTest implements FabricGameTest {
-    private static final String PLAYER = "CompactAtlas";
+    public static final String FRESH_PRESET_TEST = "logicalCompactTallPresetFull";
     private static final String GOOGOLPLEX = "10^(10^100)";
     private static final BlockPos EDIT = new BlockPos(0, 78, 8);
     private static final ChunkPos EAST = new ChunkPos(0, 0);
@@ -47,7 +46,17 @@ public final class CompactCoordinateGameTest implements FabricGameTest {
     public void logicalCompactCoordinateFull(TestContext context) {
         if (skip(context, "logicalCompactCoordinateFull", "single", "write", "verify")) return;
         var world = GenerationGameTest.world(context, GenerationGameTest.key("d35_compact_numeric"));
-        var fixture = new Fixture(context, world);
+        var fixture = new Fixture(context, world, false);
+        run(context, fixture.steps(phase().equals("verify")));
+    }
+
+    @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, batchId = "compactTallPreset", tickLimit = 16_000)
+    public void logicalCompactTallPresetFull(TestContext context) {
+        if (skip(context, FRESH_PRESET_TEST, "single", "write", "verify")) return;
+        var world = GenerationGameTest.world(context, GenerationGameTest.key("d35_compact_tall"));
+        context.assertTrue(world.getBottomY() == -2032 && world.getHeight() == 4064,
+                "the production Normal preset retains the tall native build window");
+        var fixture = new Fixture(context, world, true);
         run(context, fixture.steps(phase().equals("verify")));
     }
 
@@ -58,8 +67,10 @@ public final class CompactCoordinateGameTest implements FabricGameTest {
         private final GameplayPosition east;
         private final FrameState expectedFrame;
         private final Path marker;
+        private final boolean tall;
+        private final String playerName;
         private CompletableFuture<RebaseEngine.Result> selection;
-        private CompletableFuture<UnboundStorage.WindowRead> inspection;
+        private CompletableFuture<Boolean> inspection;
         private CompletableFuture<Chunk> eastChunk;
         private CompletableFuture<Chunk> westChunk;
         private ServerPlayerEntity player;
@@ -69,14 +80,17 @@ public final class CompactCoordinateGameTest implements FabricGameTest {
         private boolean eastResident;
         private boolean westResident;
 
-        Fixture(TestContext context, ServerWorld world) {
+        Fixture(TestContext context, ServerWorld world, boolean tall) {
             this.context = context;
             this.world = world;
+            this.tall = tall;
+            this.playerName = tall ? "CompactTallAtlas" : "CompactAtlas";
             var space = state(world).space();
             var p = ExactInteger.parse(GOOGOLPLEX);
-            west = GameplayPosition.blocks(space, p.subtract(ExactInteger.ONE), ExactInteger.of(80), p.negate().add(ExactInteger.of(8)));
             var alias = ExactInteger.parse("2*5*10^(10^100-1)");
-            east = GameplayPosition.blocks(space, alias, ExactInteger.of(80), alias.negate().add(ExactInteger.of(8)));
+            var y = ExactInteger.of(80);
+            west = GameplayPosition.blocks(space, p.subtract(ExactInteger.ONE), tall ? p.add(y) : y, p.negate().add(ExactInteger.of(8)));
+            east = GameplayPosition.blocks(space, alias, tall ? alias.add(y) : y, alias.negate().add(ExactInteger.of(8)));
             expectedFrame = TeleportService.centeredFrame(east);
             marker = RebaseEngine.dimensionDir(world.getServer(), world.getRegistryKey()).resolve("compact-numeric-writer");
         }
@@ -113,7 +127,7 @@ public final class CompactCoordinateGameTest implements FabricGameTest {
                     }),
                     waitFor("fresh storage lookup", () -> inspection.isDone()),
                     once(() -> {
-                        context.assertTrue(!inspection.join().anyStored(), "the compact logical chunk starts absent from canonical storage");
+                        context.assertTrue(!inspection.join(), "the compact logical chunk starts absent from storage");
                         eastChunk = keepFull(EAST);
                         westChunk = keepFull(WEST);
                     }),
@@ -127,7 +141,7 @@ public final class CompactCoordinateGameTest implements FabricGameTest {
                             world.setBlockState(new BlockPos(x, 80, 8), Blocks.AIR.getDefaultState());
                             world.setBlockState(new BlockPos(x, 81, 8), Blocks.AIR.getDefaultState());
                         }
-                        player = player(world.getServer(), world, PLAYER, 0, 80, 8);
+                        player = player(world.getServer(), world, playerName, 0, 80, 8);
                         player.changeGameMode(GameMode.SURVIVAL);
                         player.setNoGravity(true);
                         joinTick = context.getTick();
@@ -136,7 +150,7 @@ public final class CompactCoordinateGameTest implements FabricGameTest {
                     () -> {
                         int result = world.getServer().getCommandManager().executeWithPrefix(
                                 player.getCommandSource().withLevel(4),
-                                "unbound tp \"" + GOOGOLPLEX + "-1\" 80 \"-" + GOOGOLPLEX + "+8\"");
+                                "unbound tp \"" + GOOGOLPLEX + "-1\" " + (tall ? "\"" + GOOGOLPLEX + "+80\"" : "80") + " \"-" + GOOGOLPLEX + "+8\"");
                         context.assertTrue(result == 1, "the real command accepts the compact integer expressions");
                         return true;
                     },
@@ -151,7 +165,8 @@ public final class CompactCoordinateGameTest implements FabricGameTest {
                         world.save(null, true, false);
                         ((PhysicalCache) world).unbound$flushPhysical();
                         AtomicFiles.write(marker, Long.toString(ProcessHandle.current().pid()));
-                        System.out.println("UNBOUND_COMPACT_NUMERIC_FULL_WRITER: fresh FULL, native carry, saved edit and player");
+                        System.out.println("UNBOUND_COMPACT_NUMERIC_FULL_WRITER: " + world.getRegistryKey().getValue()
+                                + " fresh FULL, native carry, saved edit and player");
                         return true;
                     });
         }
@@ -161,14 +176,14 @@ public final class CompactCoordinateGameTest implements FabricGameTest {
                     () -> {
                         context.assertTrue(Long.parseLong(AtomicFiles.read(marker)) != ProcessHandle.current().pid(),
                                 "the reader is a fresh JVM");
-                        context.assertTrue(state(world).equals(expectedFrame), "the canonical frame survived process restart");
+                        context.assertTrue(state(world).equals(expectedFrame), "the exact frame survived process restart");
                         inspect();
                         return true;
                     },
                     waitFor("persisted compact storage owner", () -> inspection.isDone()),
                     once(() -> {
-                        context.assertTrue(inspection.join().anyStored(), "the independently expressed frame finds its persisted owner");
-                        player = connect(world.getServer(), world, PLAYER);
+                        context.assertTrue(inspection.join(), "the independently expressed frame finds its persisted owner");
+                        player = connect(world.getServer(), world, playerName);
                     }),
                     waitFor("native exact relog", () -> player.getServerWorld() == world && TeleportService.position(player).equals(east)),
                     once(() -> eastChunk = keepFull(EAST)),
@@ -178,14 +193,20 @@ public final class CompactCoordinateGameTest implements FabricGameTest {
                         context.assertTrue(state(world).equals(expectedFrame) && player.getX() == 0
                                         && world.getBlockState(EDIT).isOf(Blocks.DIAMOND_BLOCK),
                                 "normal login, player position, and the edited block retain the same logical owner");
-                        System.out.println("UNBOUND_COMPACT_NUMERIC_FULL_READER: exact frame, native relog and persisted edit");
+                        System.out.println("UNBOUND_COMPACT_NUMERIC_FULL_READER: " + world.getRegistryKey().getValue()
+                                + " exact frame, native relog and persisted edit");
                     }));
         }
 
         private void inspect() {
+            if (tall) {
+                inspection = world.getChunkManager().threadedAnvilChunkStorage.getNbt(EAST).thenApply(java.util.Optional::isPresent);
+                return;
+            }
             var storage = (VersionedChunkStorage)(Object)world.getChunkManager().threadedAnvilChunkStorage;
             var io = (CanonicalIoAccess)(Object)storage.worker;
-            inspection = io.unbound$inspectCaptured(expectedFrame, EAST);
+            inspection = io.unbound$inspectCaptured(expectedFrame, EAST).thenApply(
+                    dev.kyoki.unbound.pager.mc.UnboundStorage.WindowRead::anyStored);
         }
 
         private Step waitFor(String operation, BooleanSupplier ready) {

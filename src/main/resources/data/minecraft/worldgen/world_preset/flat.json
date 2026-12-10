@@ -26,6 +26,7 @@
       "type": "unbound:tall_overworld",
       "generator": {
         "type": "unbound:logical",
+        "coordinate_identity": "compact_numeric",
         "logical_dimension": "unbound:overworld",
         "settings": "unbound:flat",
         "biome_source": {
@@ -39,6 +40,7 @@
       "type": "unbound:tall_nether",
       "generator": {
         "type": "unbound:logical",
+        "coordinate_identity": "compact_numeric",
         "logical_dimension": "unbound:the_nether",
         "settings": "minecraft:nether",
         "biome_source": {
@@ -51,6 +53,7 @@
       "type": "unbound:tall_end",
       "generator": {
         "type": "unbound:logical",
+        "coordinate_identity": "compact_numeric",
         "logical_dimension": "unbound:the_end",
         "settings": "minecraft:end",
         "biome_source": {

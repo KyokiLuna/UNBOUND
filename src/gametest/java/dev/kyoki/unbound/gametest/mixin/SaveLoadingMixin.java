@@ -1,8 +1,10 @@
 package dev.kyoki.unbound.gametest.mixin;
 
 import com.mojang.serialization.Lifecycle;
+import dev.kyoki.unbound.gametest.CompactCoordinateGameTest;
 import dev.kyoki.unbound.gametest.GameplayPortalGameTest;
 import java.util.List;
+import java.util.Arrays;
 import net.minecraft.registry.DynamicRegistryManager;
 import net.minecraft.registry.Registry;
 import net.minecraft.registry.RegistryKey;
@@ -66,6 +68,13 @@ public abstract class SaveLoadingMixin {
                             new IllegalStateException("Missing compact portal test dimension " + fixtureId));
                 }
                 merged.add(key, value, Lifecycle.stable());
+            }
+            String only = System.getProperty("unbound.test.only", "");
+            if (only.isBlank() || Arrays.asList(only.split(",")).contains(CompactCoordinateGameTest.FRESH_PRESET_TEST)) {
+                var normal = context.worldGenRegistryManager().get(RegistryKeys.WORLD_PRESET).get(new Identifier("minecraft", "normal"));
+                var tall = normal.createDimensionsRegistryHolder().getOrEmpty(UNBOUND).orElseThrow();
+                var fixture = RegistryKey.of(RegistryKeys.DIMENSION, new Identifier("unbound", "d35_compact_tall"));
+                merged.add(fixture, tall, Lifecycle.stable());
             }
             return new SaveLoading.LoadContext<>(loaded.extraData(), new DynamicRegistryManager.ImmutableImpl(List.of(merged.freeze())).toImmutable());
         };

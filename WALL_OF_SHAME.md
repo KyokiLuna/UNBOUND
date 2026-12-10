@@ -1224,3 +1224,16 @@ The six shipped default preset selections now embed logical dimensions and use t
   googolplex slabs, forced digest collisions, overwrite/delete isolation,
   layout validation, reopen and physical stamp translation. D19 still
   applies to overlapping edits while a world uses slabs.
+
+- **D35 production Normal preset.** `compact-tall-preset.E81miXor/` uses
+  the actual preset registry entry with the tall build window and compact
+  slab storage. The writer requests fresh FULL with signed googolplex X/Z
+  and positive googolplex Y, walks across the X carry, saves a diamond block,
+  and saves the survival player. The second JVM confirms the exact frame,
+  player and edit. Its preset check decodes all six selectable presets and
+  all three logical dimensions. The runner archives two executed writer
+  cases and three executed reader cases, zero failures or skips.
+  The earlier scoped `run-3aw3v1ts/` at `f0fb5be` ran two executed writer
+  and seven executed reader cases, including the compact paged fixture.
+  Its summary was `GATE 5: PASS (1 pass, 0 fail, 0 todo) | human gate: ACCEPTED`
+  for `--only P5.1`.

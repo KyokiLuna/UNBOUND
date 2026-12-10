@@ -37,6 +37,9 @@ public class PresetGameTest implements FabricGameTest {
                 var options=holder.getOrEmpty(key).orElseThrow();
                 c.assertTrue(options.chunkGenerator() instanceof LogicalChunkGenerator,name+" has a real logical "+dimension);
                 var generator=(LogicalChunkGenerator)options.chunkGenerator();
+                c.assertTrue(generator.coordinateIdentity() == dev.kyoki.unbound.spatial.CoordinateIdentity.COMPACT_NUMERIC
+                        && !generator.pagedSections() && options.dimensionTypeEntry().value().height() == 4064,
+                        name+" enrolls fresh compact storage with the tall native window for "+dimension);
                 if(dimension.equals("overworld")) {
                     c.assertTrue(generator.preset().equals(name),name+" persists its actual entry/profile identity");
                     c.assertTrue(generator.verticalProfile().extendsAt(java.math.BigInteger.valueOf(2048))

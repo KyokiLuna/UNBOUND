@@ -36,8 +36,8 @@ The earlier `build/` archive was deleted. Older paths below are historical refer
   and recall across a named-chart arrival. See `build/gates/phase5/recall-repair/p5.5.log`.
 - **P5.8 matrix pending.** `post-carver-cold.3BQgsYEI/` records four cold 8/5 pairs per profile. Normal median 2875.75/784.15 ms, Amplified 3699.90/808.61, Nether 805.23/414.39 and End 124.55/151.30 (UNBOUND/vanilla). End still used more CPU.
   `private-leases-render.ba0NGnA0/` retains Normal 8/5 rendered endpoints of 83.99/24.40 s for 313 columns, with 14 native GPU fills and seven workers. Controller exit 143.
-- D35 compact googolplex FULL, a native block crossing and restart pass in `compact-googolplex-live.jwIEkeWH/` with an opt-in generator.
-  Survival ignition and exact googolplex 8:1 travel pass in `googolplex-portal.NsEk0NmJ/`. Standard preset enrollment and ordinary TREE(3) entry remain open.
+- D35 fresh Normal tall preset: signed googolplex XYZ, FULL, a native block crossing and restart pass in `compact-tall-preset.E81miXor/`. Paged compact FULL passes in `compact-googolplex-live.jwIEkeWH/`.
+  Survival ignition and exact googolplex 8:1 travel pass in `googolplex-portal.NsEk0NmJ/` on paged worlds. Ordinary TREE(3) entry remains open.
 - Earlier shared source, saved-light and native initialization diagnostics are preserved in the
   Phase 5.2 history. Those timings predate the upper terrain correction.
 - D28: 23 unit/8 native PASS; Amplified client cold and two adjacent GPU terrain requests, seven workers. Unprofiled cold 59.115s/22.929s, both runtimes exit 0.

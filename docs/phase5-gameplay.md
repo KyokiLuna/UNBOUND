@@ -14,7 +14,7 @@ Native Nether portals use exact logical ×8/÷8 arithmetic, including the divisi
 
 ## World presets and vertical terrain
 
-The six default world presets enter their logical worlds automatically. Normal and Large Biomes retain their native central terrain; Amplified adds varied upper landmasses. Single Biome defaults to Plains. Superflat has a mineable dirt/grass surface. Debug retains the native block-state gallery over a mineable glass floor. Nether terrain extends above and below its native band in every preset. Overworld negative Y contains varied underground rock, caves and ores; ordinary upper Overworld and the End outside its native islands remain harmless void. Generation removes bedrock; the End fountain uses mineable obsidian so native crystal placement and dragon respawn remain available.
+The six default world presets enter their logical worlds automatically. Normal, Large Biomes and Amplified retain their own native central terrain. Normal and Amplified also generate varied sky islands. Single Biome defaults to Plains. Superflat has a mineable dirt/grass surface. Debug retains the native block-state gallery over a mineable glass floor. Nether terrain extends above and below its native band in every preset. Overworld negative Y contains varied underground rock, caves and ores; other presets keep buildable upper void, and the End keeps harmless void above and below its native terrain. Generation removes bedrock; the End fountain uses mineable obsidian so native crystal placement and dragon respawn remain available.
 
 The supported configurations are the defaults: native Superflat layer customization and Single Biome customization currently change only the hidden primary generator, not its embedded logical terrain. Debug gallery generation does not claim the native debug world's tick-suppression/options identity. These limitations remain open rather than being covered by the default-preset claim.
 
@@ -26,9 +26,9 @@ A filled map has a fixed logical chart and slab identity. Native map colors upda
 
 ## Vertical terrain
 
-New Normal and Amplified worlds enter the logical Overworld automatically. Default Overworld terrain continues below the original band; Amplified also generates varied landmasses above it. Nether terrain continues in both vertical directions in every supported preset. End islands, dragon arena and outer islands remain, with harmless buildable void above and below. Logical builds have no floor or ceiling. Bedrock becomes mineable rock; End fountain blocks become obsidian so native crystal placement and dragon respawn still work.
+New Normal and Amplified worlds enter the logical Overworld automatically. Both have underground strata below the original band and separate, explorable islands above it. Nether terrain continues in both vertical directions in every supported preset. End islands, dragon arena and outer islands remain, with harmless buildable void above and below. Logical builds have no floor or ceiling. Bedrock becomes mineable rock; End fountain blocks become obsidian so native crystal placement and dragon respawn still work.
 
-The original vanilla terrain band stays at its exact logical height. Distant underground/Nether slabs have completed dark lighting, and extension terrain uses exact 3D chart addresses. The existing visible frame transition and overlapping-slab edit limitation still apply.
+The original vanilla terrain band stays at its exact logical height. Extension ore placement uses loaded biome, placed-feature and ore definitions. Registry-backed ore recipes retain their placement modifiers, target rules and configured output states, including datapack and Fabric biome additions. An opaque custom generator that does not expose an ore recipe still runs only in its native generation path. Distant underground/Nether slabs have completed dark lighting, and extension terrain uses exact 3D chart addresses. The existing visible frame transition and overlapping-slab edit limitation still apply.
 
 ## Empty space and recovery
 

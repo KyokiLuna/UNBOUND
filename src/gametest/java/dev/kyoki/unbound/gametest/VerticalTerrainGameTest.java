@@ -8,7 +8,9 @@ import dev.kyoki.unbound.spatial.FrameConstants;
 import dev.kyoki.unbound.spatial.SimulationOrigin;
 import dev.kyoki.unbound.spatial.SkyIslands;
 import java.math.BigInteger;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
 import net.minecraft.block.Blocks;
@@ -36,6 +38,11 @@ public class VerticalTerrainGameTest implements FabricGameTest {
     public void genAmplifiedUpperFull(TestContext c) {
         if (skip(c, "genAmplifiedUpperFull", "single", "verify")) return;
         full(c, "amplified", BigInteger.TEN.pow(30), true);
+    }
+    @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, tickLimit = 2000000)
+    public void genDefaultUpperFull(TestContext c) {
+        if (skip(c, "genDefaultUpperFull", "single", "verify")) return;
+        full(c, "normal", BigInteger.TEN.pow(30), true);
     }
     @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, tickLimit = 2000000)
     public void genEndVerticalVoidFull(TestContext c) {
@@ -246,8 +253,11 @@ public class VerticalTerrainGameTest implements FabricGameTest {
         ServerWorld a = GenerationGameTest.world(c, GenerationGameTest.key("testvertical" + profile + "a"));
         ServerWorld b = GenerationGameTest.world(c, GenerationGameTest.key("testvertical" + profile + "b"));
         CompletableFuture<RebaseEngine.Result>[] move = new CompletableFuture[2];
+        List<CompletableFuture<Optional<NbtCompound>>> previous = new ArrayList<>(2);
         NbtCompound[] snapshots = new NbtCompound[2];
-        boolean islands = profile.equals("amplified");
+        boolean normal = profile.equals("normal"), islands = profile.equals("amplified") || normal;
+        ChunkPos[] samples = new ChunkPos[2];
+        BlockPos[] surface = new BlockPos[1];
         run(c, List.of(
                 once(() -> {
                     calm(a.getServer());
@@ -257,11 +267,24 @@ public class VerticalTerrainGameTest implements FabricGameTest {
                 until(() -> move[0].isDone() && move[1].isDone()),
                 once(() -> {
                     c.assertTrue(move[0].join().ok() && move[1].join().ok(), "actual native remote frame selection");
-                    var sample = islands ? new ChunkPos(islandSurface(
+                    if (islands) surface[0] = islandSurface(
                             (dev.kyoki.unbound.worldgen.LogicalChunkGenerator)a.getChunkManager().getChunkGenerator(),
-                            state(a), a.getBottomY() + 64, a.getTopY() - 64, SkyIslands.Biome.FOREST)) : new ChunkPos(13, 17);
-                    int ax = sample.x, az = sample.z;
-                    int bx = ax - FrameConstants.SECTOR_CHUNKS, bz = az + FrameConstants.SECTOR_CHUNKS;
+                            state(a), a.getBottomY() + 64, a.getTopY() - 64, SkyIslands.Biome.FOREST);
+                    samples[0] = islands ? new ChunkPos(surface[0]) : new ChunkPos(13, 17);
+                    samples[1] = new ChunkPos(samples[0].x - FrameConstants.SECTOR_CHUNKS, samples[0].z + FrameConstants.SECTOR_CHUNKS);
+                    if (normal) {
+                        c.assertTrue(a.getChunkManager().getWorldChunk(samples[0].x, samples[0].z) == null
+                                        && b.getChunkManager().getWorldChunk(samples[1].x, samples[1].z) == null,
+                                "the two Normal columns are not already resident");
+                        previous.add(a.getChunkManager().threadedAnvilChunkStorage.getNbt(samples[0]));
+                        previous.add(b.getChunkManager().threadedAnvilChunkStorage.getNbt(samples[1]));
+                    }
+                }),
+                until(() -> !normal || previous.stream().allMatch(CompletableFuture::isDone)),
+                once(() -> {
+                    if (normal) c.assertTrue(previous.stream().allMatch(future -> future.join().isEmpty()),
+                            "both Normal columns are absent from logical storage before fresh generation");
+                    int ax = samples[0].x, az = samples[0].z, bx = samples[1].x, bz = samples[1].z;
                     snapshots[0] = GenerationGameTest.generated(a, ax, az);
                     snapshots[1] = GenerationGameTest.generated(b, bx, bz);
                     GenerationGameTest.compare(c, snapshots[0], snapshots[1], profile + " extension FULL frame pair");
@@ -278,9 +301,16 @@ public class VerticalTerrainGameTest implements FabricGameTest {
                         if (block.isOf(Blocks.OAK_LOG) || block.isOf(Blocks.BIRCH_LOG) || block.isOf(Blocks.SPRUCE_LOG)) trees++;
                     }
                     c.assertTrue(air > 0, "FULL chunk has usable open space");
-                    c.assertTrue(terrain ? rock > 0 && ores > 0 : rock == 0, profile + " actual terrain/ore policy");
+                    // Registry ore distribution is not guaranteed to select this one Normal island column.
+                    c.assertTrue(terrain ? rock > 0 && (normal || ores > 0) : rock == 0,
+                            profile + " actual terrain policy");
                     c.assertTrue(chunk.isLightOn(), "native FULL lighting completed");
-                    if (islands) c.assertTrue(grass > 0 && trees > 0, "upper FULL chunk has native grass and trees");
+                    if (islands) {
+                        c.assertTrue(grass > 0 && trees > 0, "upper FULL chunk has native grass and trees");
+                        c.assertTrue(chunk.getBiomeForNoiseGen(surface[0].getX() >> 2, surface[0].getY() >> 2, surface[0].getZ() >> 2)
+                                        .matchesKey(net.minecraft.world.biome.BiomeKeys.FOREST),
+                                "the native FULL island palette contains its Forest biome");
+                    }
                     for (int y : islands ? new int[]{318, 62, -194} : new int[]{chunk.getBottomY() + 1, (chunk.getBottomY() + chunk.getTopY()) / 2, chunk.getTopY() - 2})
                         for (int z : new int[]{1, 8, 14}) for (int x : new int[]{1, 8, 14}) {
                             pos.set(ax * 16 + x, y, az * 16 + z);

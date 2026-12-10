@@ -50,8 +50,7 @@ public final class CanonicalChunkPreparation {
         // Native body light and both serialized light halos need the two excluded section rows.
         int bottom = world.getBottomY() - 32, top = world.getTopY() + 32;
         var localTerrain = dev.kyoki.unbound.spatial.VerticalTerrain.window(generator.verticalProfile(), target.verticalOrigin(), bottom, top);
-        if (generator.verticalProfile() == dev.kyoki.unbound.spatial.VerticalTerrain.Profile.AMPLIFIED
-                && localTerrain.nativeTop() < world.getTopY())
+        if (localTerrain.skyIslands(world.getTopY() - 1))
             top = Math.max(top, SkyIslandLight.groupTop(world.getTopY() - 1));
         Optional<Stratum.PhysicalBand> sourceBand = generator.nativeStratum().physicalBand(target.verticalOrigin(), bottom, top);
         if (sourceBand.isPresent()) {

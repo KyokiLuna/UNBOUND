@@ -3,12 +3,14 @@ package dev.kyoki.unbound.review;
 import dev.kyoki.unbound.Unbound;
 import dev.kyoki.unbound.client.UnboundClient;
 import dev.kyoki.unbound.frame.AtomicFiles;
+import dev.kyoki.unbound.frame.RebaseEngine;
 import dev.kyoki.unbound.gameplay.GameplayAnchors;
 import dev.kyoki.unbound.gameplay.LogicalCompasses;
 import dev.kyoki.unbound.gameplay.PortalTravel;
 import dev.kyoki.unbound.gameplay.TeleportService;
 import dev.kyoki.unbound.spatial.GameplayPosition;
 import dev.kyoki.unbound.spatial.SpaceId;
+import dev.kyoki.unbound.worldgen.LogicalChunkGenerator;
 import java.io.IOException;
 import java.math.BigInteger;
 import java.util.List;
@@ -144,6 +146,16 @@ public final class ReviewClient implements ClientModInitializer {
     private static void prepare(ServerWorld world, ServerPlayerEntity player) {
         player.changeGameMode(GameMode.SURVIVAL);
         BlockPos top = world.getTopPosition(Heightmap.Type.MOTION_BLOCKING_NO_LEAVES, player.getBlockPos());
+        var generator = (LogicalChunkGenerator)world.getChunkManager().getChunkGenerator();
+        var frame = RebaseEngine.of(world.getServer()).frameOf(world).state();
+        var band = generator.nativeStratum().physicalBand(frame.verticalOrigin(), world.getBottomY(), world.getTopY()).orElseThrow();
+        if (top.getY() > band.maxYExclusive()) {
+            var probe = new BlockPos.Mutable();
+            int y = band.maxYExclusive() - 1;
+            var ground = Heightmap.Type.MOTION_BLOCKING_NO_LEAVES.getBlockPredicate();
+            while (y >= band.minY() && !ground.test(world.getBlockState(probe.set(top.getX(), y, top.getZ())))) y--;
+            top = top.withY(y + 1);
+        }
         BlockPos floor = new BlockPos(top.getX(), Math.max(64, top.getY()) - 1, top.getZ());
         for (BlockPos pos : BlockPos.iterate(floor.add(-8, 0, -8), floor.add(8, 0, 8))) world.setBlockState(pos, Blocks.STONE_BRICKS.getDefaultState());
         for (BlockPos pos : BlockPos.iterate(floor.add(-8, 1, -8), floor.add(8, 5, 8))) world.setBlockState(pos, Blocks.AIR.getDefaultState());
@@ -255,7 +267,7 @@ public final class ReviewClient implements ClientModInitializer {
                 "Bed, furnace, crafting table and supplies are on the left. Lodestone is ahead right.\n\nHotbar 1 points to that lodestone; 2 points to logical spawn; 3 is a vanilla map of this local slice.",
                 "Obsidian portal: logical Nether, lit with survival flint and steel. The chest has ignition tools for your own frames.\n\nFloor portal: End. Defeat its dragon to open the exit and return home.",
                 "Build above or below the old height limits. Bedrock is replaced with mineable blocks; there is no automatic void damage.\n\nDeep Overworld and both Nether directions have terrain.",
-                "The End keeps its islands and dragon arena, with harmless void above/below.\n\nFor extra upper Overworld landmasses, create another fresh Amplified world.\n\nPreset defaults are supported.",
+                "The End keeps its islands and dragon arena, with harmless void above/below.\n\nThis Default world and Amplified both generate upper Overworld islands.\n\nPreset defaults are supported.",
                 "Try symbolic travel with cheats:\n\n/unbound tp \"2^(2147483648)+37\" 100 \"-2^(2147483648)-19\"\n\nI inspects exact integer bits without printing the entire coordinate. Save/reopen should retain that address.",
                 "Hold U for 2 seconds to unstick: kills only you, no cheats needed, 30-second cooldown.\n\nAfter 15 seconds falling in empty space, chat offers recall to a recorded safe spot. /unbound recall uses that offer.",
                 "Try sleeping, death/respawn, compasses, maps, mining/building, dimension travel and save/reopen.\n\nThe world is SURVIVAL with cheats enabled for coordinate experiments.\n\nAcceptance remains yours to record.")) pages.add(NbtString.of(Text.Serializer.toJson(Text.literal(page))));
@@ -273,7 +285,7 @@ public final class ReviewClient implements ClientModInitializer {
                 + "- Press I for the exact coordinate inspector. Low/Top selects either end; Previous/Next moves a 192-bit view. Huge HUD values use bounded previews while the exact origin arrives through continuation pages.\n"
                 + "- With cheats enabled, try `/unbound tp \"2^(2147483648)+37\" 100 \"-2^(2147483648)-19\"`, inspect it with I, build there, then save/reopen. The existing visible frame transition still applies.\n"
                 + "- Build above/below the old height limits. Bedrock is replaced with mineable blocks and empty vertical space causes no automatic void damage. Deep Overworld and both Nether directions contain terrain; the End keeps its islands and dragon arena.\n"
-                + "- This fresh world uses the default Normal preset and its production logical-world entry. Create another fresh Amplified world to inspect upper Overworld landmasses. The six preset defaults are supported; native Superflat layer/Single Biome customization and native debug-world options remain documented limitations in docs/phase5-gameplay.md.\n"
+                + "- This fresh world uses the default Normal preset and its production logical-world entry, including sky islands. Amplified also has sky islands and keeps its usual amplified ground terrain. The six preset defaults are supported; native Superflat layer/Single Biome customization and native debug-world options remain documented limitations in docs/phase5-gameplay.md.\n"
                 + "- Nether scaling is exact; native portal search chooses the exit. Defeat the End dragon to open its return portal.\n"
                 + "- Hold U for 2 seconds to invoke /unbound unstick. Falling through empty space for 15 seconds offers recall to a recorded safe spot; without one, use unstick.\n\n"
                 + "This setup mod stops making changes after preparation. Existing run/saves worlds were not used.\n"

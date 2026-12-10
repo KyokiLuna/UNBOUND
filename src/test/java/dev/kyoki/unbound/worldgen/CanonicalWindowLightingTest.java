@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.mojang.serialization.Lifecycle;
 import dev.kyoki.unbound.pager.mc.CanonicalWindowLighting;
+import dev.kyoki.unbound.pager.mc.SkyIslandLight;
 import dev.kyoki.unbound.spatial.Stratum;
 import dev.kyoki.unbound.spatial.VerticalTerrain;
 import dev.kyoki.unbound.spatial.ExactInteger;
@@ -124,6 +125,14 @@ class CanonicalWindowLightingTest {
     }
 
     @Test void untouchedAmplifiedExtensionSaveCannotDarkenTheExistingNativeBubble() {
+        assertNativeBubbleAndSkyGroup(VerticalTerrain.Profile.AMPLIFIED);
+    }
+
+    @Test void normalSkyGroupShadowsItsOwnTerrainWithoutDarkeningTheNativeBubble() {
+        assertNativeBubbleAndSkyGroup(VerticalTerrain.Profile.NORMAL);
+    }
+
+    private static void assertNativeBubbleAndSkyGroup(VerticalTerrain.Profile profile) {
         var biomes = biomes(); var work = chunks(biomes, -96, 672);
         for (var chunk : work.values()) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
             int bx = chunk.getPos().getStartX() + x, bz = chunk.getPos().getStartZ() + z;
@@ -134,7 +143,7 @@ class CanonicalWindowLightingTest {
         var roofs = new LinkedHashMap<Long, ExactInteger[]>();
         for (long key : work.keySet()) { var cells = new ExactInteger[256]; java.util.Arrays.fill(cells, ExactInteger.of(336)); roofs.put(key, cells); }
         var field = CanonicalWindowLighting.solve(new ChunkPos(0, 0), work, biomes,
-                Optional.of(new Stratum.PhysicalBand(-64, 320)), new VerticalTerrain.Window(VerticalTerrain.Profile.AMPLIFIED, -64, 320), true,
+                Optional.of(new Stratum.PhysicalBand(-64, 320)), new VerticalTerrain.Window(profile, -64, 320), true,
                 FrameState.zero(new SpaceId("unbound:overworld")), roofs);
         var at = new BlockPos.Mutable();
         for (int y = 0; y < 320; y += 7) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
@@ -284,6 +293,36 @@ class CanonicalWindowLightingTest {
         var actual = domainSolve(work, CanonicalSkyDomain.Domain.skyIslands(64, 64));
         assertEquals(0, actual.get(LightType.SKY).getLightLevel(new BlockPos(8, 430, 8)));
         assertEquals(15, actual.get(LightType.SKY).getLightLevel(new BlockPos(8, 285, 8)));
+    }
+
+    @Test void emptyIslandSkyGroupsReadEachSectionOnceAndKeepExcludedRoofs() {
+        var chunk = new ProtoChunk(new ChunkPos(0, 0), UpgradeData.NO_UPGRADE_DATA,
+                HeightLimitView.create(64, 384), biomes(), null) {
+            int sectionReads;
+            @Override public net.minecraft.world.chunk.ChunkSection getSection(int yIndex) {
+                sectionReads++;
+                return super.getSection(yIndex);
+            }
+        };
+        var sky = chunk.getChunkSkyLight();
+        var domain = CanonicalSkyDomain.Domain.skyIslands(64, 64);
+        CanonicalSkyDomain.install(new LightingProvider(new View(Map.of(0L, chunk)), true, true), chunk, domain);
+        int[] outside = new int[256];
+        java.util.Arrays.fill(outside, Integer.MIN_VALUE);
+        outside[8 + 8 * 16] = 464;
+        ((SkyIslandLight.Tracked)sky).unbound$excludedIslandRoof(outside);
+        chunk.sectionReads = 0;
+        chunk.refreshSurfaceY();
+        assertEquals(chunk.countVerticalSections(), chunk.sectionReads, "empty section checks are shared by the whole group");
+        assertEquals(64, SkyIslandLight.floor(sky, domain, 8, 64, 8, Integer.MIN_VALUE));
+        assertEquals(320, SkyIslandLight.floor(sky, domain, 7, 430, 7, Integer.MIN_VALUE));
+        assertEquals(464, SkyIslandLight.floor(sky, domain, 8, 430, 8, Integer.MIN_VALUE));
+
+        var edit = new BlockPos(7, 400, 7);
+        chunk.setBlockState(edit, Blocks.STONE.getDefaultState(), false);
+        assertTrue(sky.isSkyLightAccessible(chunk, 7, 400, 7), "edited geometry invalidates that column's floor");
+        assertEquals(401, SkyIslandLight.floor(sky, domain, 7, 430, 7, Integer.MIN_VALUE));
+        assertEquals(464, SkyIslandLight.floor(sky, domain, 8, 430, 8, Integer.MIN_VALUE));
     }
 
     private static LightingProvider domainSolve(Map<Long, ProtoChunk> chunks, CanonicalSkyDomain.Domain domain) {

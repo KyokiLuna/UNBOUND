@@ -17,7 +17,8 @@ public final class VerticalTerrain {
 
     public enum Profile {
         OVERWORLD(-64, 320, false, true), AMPLIFIED(-64, 320, true, true),
-        NETHER(0, 128, true, true), END(0, 256, false, false), NATIVE(0, 0, false, false);
+        NETHER(0, 128, true, true), END(0, 256, false, false), NATIVE(0, 0, false, false),
+        NORMAL(-64, 320, true, true);
         private final int bottom, top;
         private final boolean above, below;
         Profile(int bottom, int top, boolean above, boolean below) {
@@ -25,6 +26,7 @@ public final class VerticalTerrain {
         }
         public int nativeBottom() { return bottom; }
         public int nativeTop() { return top; }
+        public boolean hasSkyIslands() { return this == NORMAL || this == AMPLIFIED; }
         public boolean extendsAt(java.math.BigInteger y) { return extendsAt(ExactInteger.of(y)); }
         public boolean extendsAt(ExactInteger y) {
             return below && y.compareTo(ExactInteger.of(bottom)) < 0 || above && y.compareTo(ExactInteger.of(top)) >= 0;
@@ -80,6 +82,7 @@ public final class VerticalTerrain {
     public record Window(Profile profile, int nativeBottom, int nativeTop) {
         public boolean terrain(int y) { return profile.below && y < nativeBottom || profile.above && y >= nativeTop; }
         public boolean below(int y) { return y < nativeBottom; }
+        public boolean skyIslands(int y) { return profile.hasSkyIslands() && y >= nativeTop; }
         /** Connect the former bedrock face to solid rock before opening into varied terrain. */
         public double join(int y) {
             int distance = below(y) ? nativeBottom - y : y - nativeTop;

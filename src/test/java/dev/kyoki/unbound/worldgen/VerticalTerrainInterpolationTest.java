@@ -31,7 +31,7 @@ import org.junit.jupiter.api.Test;
 
 class VerticalTerrainInterpolationTest {
     @Test void cellProofAllowsClearThresholdsAndRejectsRoundingAmbiguity() {
-        for (double threshold : new double[]{0, 0.54, -0.58, 0.68, 0.50, -0.60, 0.28, -0.28, 0.30, -0.30}) {
+        for (double threshold : new double[]{0, 0.28, -0.28, 0.30, -0.30}) {
             assertTrue(VerticalTerrainGeneration.InterpolationBounds.enclose(threshold + 0.01, threshold + 0.02).avoids(threshold));
             assertTrue(VerticalTerrainGeneration.InterpolationBounds.enclose(threshold - 0.02, threshold - 0.01).avoids(threshold));
             assertFalse(VerticalTerrainGeneration.InterpolationBounds.enclose(Math.nextUp(threshold), threshold + 0.02).avoids(threshold));
@@ -194,18 +194,20 @@ class VerticalTerrainInterpolationTest {
         var constructor = type.getDeclaredConstructor(VerticalTerrain.Context.class, int.class);
         var evaluate = type.getDeclaredMethod("evaluate", int.class, int.class, int.class, int.class);
         var underground = type.getDeclaredField("underground"); var landmass = type.getDeclaredField("landmass");
-        var material = type.getDeclaredField("material"); var mineral = type.getDeclaredField("mineral");
+        var material = type.getDeclaredField("material");
         constructor.setAccessible(true); evaluate.setAccessible(true);
-        underground.setAccessible(true); landmass.setAccessible(true); material.setAccessible(true); mineral.setAccessible(true);
+        underground.setAccessible(true); landmass.setAccessible(true); material.setAccessible(true);
         BigInteger far = BigInteger.TEN.pow(100).multiply(BigInteger.valueOf(VerticalTerrain.TILE_BLOCKS));
         for (BigInteger base : new BigInteger[]{BigInteger.valueOf(-16), BigInteger.ZERO, far.negate(), far}) {
             var context = terrain.at(base.subtract(BigInteger.valueOf(8)), base.add(BigInteger.valueOf(7)), base.subtract(BigInteger.ONE));
             var field = constructor.newInstance(context, 64);
             var reference = new Reference(context);
             for (int y = 0; y < 67; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
-                evaluate.invoke(field, x, y, z, 15);
-                var actual = new VerticalTerrain.Sample(underground.getDouble(field), landmass.getDouble(field), material.getDouble(field), mineral.getDouble(field));
-                assertEquals(reference.sample(x, y, z), actual, "exact accepted eight-corner arithmetic");
+                evaluate.invoke(field, x, y, z, 7);
+                var expected = reference.sample(x, y, z);
+                assertEquals(expected.undergroundDensity(), underground.getDouble(field), "exact eight-corner underground density");
+                assertEquals(expected.landmassDensity(), landmass.getDouble(field), "exact eight-corner landmass density");
+                assertEquals(expected.material(), material.getDouble(field), "exact eight-corner host material");
             }
         }
     }
@@ -293,14 +295,14 @@ class VerticalTerrainInterpolationTest {
         VerticalTerrain.Sample sample(int x, int y, int z) {
             int ix = Math.floorDiv(x, 8), iy = Math.floorDiv(y, 8), iz = Math.floorDiv(z, 8);
             double fx = Math.floorMod(x, 8) / 8.0, fy = Math.floorMod(y, 8) / 8.0, fz = Math.floorMod(z, 8) / 8.0;
-            double underground = 0, landmass = 0, material = 0, mineral = 0;
+            double underground = 0, landmass = 0, material = 0;
             for (int dy = 0; dy <= 1; dy++) for (int dz = 0; dz <= 1; dz++) for (int dx = 0; dx <= 1; dx++) {
                 double weight = (dx == 0 ? 1 - fx : fx) * (dy == 0 ? 1 - fy : fy) * (dz == 0 ? 1 - fz : fz);
                 var p = point(ix + dx, iy + dy, iz + dz);
                 underground += p.undergroundDensity() * weight; landmass += p.landmassDensity() * weight;
-                material += p.material() * weight; mineral += p.mineral() * weight;
+                material += p.material() * weight;
             }
-            return new VerticalTerrain.Sample(underground, landmass, material, mineral);
+            return new VerticalTerrain.Sample(underground, landmass, material, 0);
         }
 
         BlockState block(VerticalTerrain.Profile profile, VerticalTerrain.Window window, int x, int y, int z, int physicalY) {
@@ -311,26 +313,14 @@ class VerticalTerrainInterpolationTest {
             else density *= join;
             if (density <= 0) return Blocks.AIR.getDefaultState();
             if (profile == VerticalTerrain.Profile.NETHER) {
-                if (sample.mineral() > 0.90 && Math.abs(sample.material()) < 0.035)
-                    return Blocks.ANCIENT_DEBRIS.getDefaultState();
                 if (sample.material() > 0.28) return Blocks.BASALT.getDefaultState();
                 if (sample.material() < -0.28) return Blocks.BLACKSTONE.getDefaultState();
-                if (sample.mineral() > 0.54) return Blocks.NETHER_QUARTZ_ORE.getDefaultState();
-                if (sample.mineral() < -0.58) return Blocks.NETHER_GOLD_ORE.getDefaultState();
                 return Blocks.NETHERRACK.getDefaultState();
             }
             if (!below) {
                 if (sample(x, y + 1, z).landmassDensity() <= 0) return Blocks.GRASS_BLOCK.getDefaultState();
                 if (sample(x, y + 3, z).landmassDensity() <= 0) return Blocks.DIRT.getDefaultState();
             }
-            if (sample.mineral() > 0.85) return Blocks.DEEPSLATE_DIAMOND_ORE.getDefaultState();
-            if (sample.mineral() > 0.77) return Blocks.DEEPSLATE_EMERALD_ORE.getDefaultState();
-            if (sample.mineral() > 0.70) return Blocks.DEEPSLATE_GOLD_ORE.getDefaultState();
-            if (sample.mineral() > 0.62) return Blocks.DEEPSLATE_IRON_ORE.getDefaultState();
-            if (sample.mineral() < -0.83) return Blocks.DEEPSLATE_REDSTONE_ORE.getDefaultState();
-            if (sample.mineral() < -0.75) return Blocks.DEEPSLATE_LAPIS_ORE.getDefaultState();
-            if (sample.mineral() < -0.68) return Blocks.DEEPSLATE_COPPER_ORE.getDefaultState();
-            if (sample.mineral() < -0.60) return Blocks.DEEPSLATE_COAL_ORE.getDefaultState();
             return (sample.material() > 0.30 ? Blocks.TUFF : sample.material() < -0.30 ? Blocks.CALCITE : below ? Blocks.DEEPSLATE : Blocks.STONE).getDefaultState();
         }
     }

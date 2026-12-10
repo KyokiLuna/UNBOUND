@@ -83,7 +83,7 @@ public final class LogicalBiomeQueries {
                 : profile == VerticalTerrain.Profile.NETHER
                 ? Stream.of(BiomeKeys.BASALT_DELTAS, BiomeKeys.SOUL_SAND_VALLEY, BiomeKeys.NETHER_WASTES)
                 : Stream.of(BiomeKeys.LUSH_CAVES, BiomeKeys.DRIPSTONE_CAVES, BiomeKeys.DEEP_DARK);
-        if (profile == VerticalTerrain.Profile.AMPLIFIED)
+        if (profile.hasSkyIslands())
             extension = Stream.concat(extension, Stream.of(BiomeKeys.GROVE, BiomeKeys.TAIGA, BiomeKeys.FOREST,
                     BiomeKeys.BIRCH_FOREST, BiomeKeys.MEADOW, BiomeKeys.PLAINS, BiomeKeys.MUSHROOM_FIELDS));
         return Stream.concat(Stream.of(BiomeKeys.THE_VOID), extension).map(biomes::entryOf);

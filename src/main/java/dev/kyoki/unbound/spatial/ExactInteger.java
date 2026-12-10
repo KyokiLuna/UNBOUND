@@ -341,6 +341,40 @@ public final class ExactInteger extends Number implements Comparable<ExactIntege
         memo.put(node, value);
         return value;
     }
+    /** A bounded positive grid residue without constructing a quotient for dyadic and tripled dyadic grids. */
+    public int floorRemainder(int positive) {
+        requireDigits();
+        if (positive <= 0) throw new ArithmeticException("Nonpositive grid size");
+        if (dense != null) return dense.mod(BigInteger.valueOf(positive)).intValueExact();
+        int binaryDigits = Integer.numberOfTrailingZeros(positive);
+        int odd = positive >>> binaryDigits;
+        if (odd != 1 && odd != 3) return mod(of(positive)).intValueExact();
+        int stride = 1 << binaryDigits;
+        int low = extract(tree, ZERO, binaryDigits).intValueExact();
+        if (sign < 0 && low != 0) low = stride - low;
+        if (odd == 1) return low;
+        int ternary = residue3(tree, new java.util.IdentityHashMap<>());
+        if (sign < 0 && ternary != 0) ternary = 3 - ternary;
+        // 2^b is either +1 or -1 mod 3 and is its own multiplicative inverse.
+        int inverse = (binaryDigits & 1) == 0 ? 1 : -1;
+        return low + stride * Math.floorMod((ternary - low % 3) * inverse, 3);
+    }
+
+    private static int residue3(Node node, Map<Node, Integer> memo) {
+        if (node.kind == 0) return 0;
+        Integer known = memo.get(node);
+        if (known != null) return known;
+        int result = switch (node.kind) {
+            case 1 -> node.length.testBit(0) ? 1 : 0; // (2^length - 1) mod 3
+            case 2 -> node.leaf.mod(BigInteger.valueOf(3)).intValueExact();
+            case 3 -> (residue3(node.low, memo)
+                    + (node.low.length.testBit(0) ? 2 : 1) * residue3(node.high, memo)) % 3;
+            default -> throw new AssertionError("Unexpected radix kind");
+        };
+        memo.put(node, result);
+        return result;
+    }
+
     public ExactInteger mod(BigInteger positive){return mod(of(positive));}
     public ExactInteger[] floorDivRem(int positive) {
         if(positive<=0)throw new ArithmeticException("Nonpositive grid size");

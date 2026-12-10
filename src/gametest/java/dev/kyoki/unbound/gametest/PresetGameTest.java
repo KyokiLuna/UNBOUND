@@ -39,6 +39,9 @@ public class PresetGameTest implements FabricGameTest {
                 var generator=(LogicalChunkGenerator)options.chunkGenerator();
                 if(dimension.equals("overworld")) {
                     c.assertTrue(generator.preset().equals(name),name+" persists its actual entry/profile identity");
+                    c.assertTrue(generator.verticalProfile().extendsAt(java.math.BigInteger.valueOf(2048))
+                            == (name.equals("normal") || name.equals("amplified")),name+" uses the specified upper-terrain policy");
+                    if(name.equals("normal"))c.assertTrue(generator.settings().matchesKey(ChunkGeneratorSettings.OVERWORLD),"Default retains its native Normal router");
                     if(name.equals("amplified"))c.assertTrue(generator.settings().matchesKey(ChunkGeneratorSettings.AMPLIFIED),"Amplified selects the native Amplified router");
                     if(name.equals("large_biomes"))c.assertTrue(generator.settings().matchesKey(ChunkGeneratorSettings.LARGE_BIOMES),"LargeBiomes selects its native router");
                 }

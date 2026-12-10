@@ -200,7 +200,7 @@ public final class UnboundPresets {
     private static int surfaceY(Chunk chunk, int x, int z, int bottom, int skyCeiling) {
         int high = chunk.sampleHeightmap(Heightmap.Type.WORLD_SURFACE, x, z);
         if (high < skyCeiling) return high;
-        // Only Amplified columns with a separate island above the native atmosphere need a capped
+        // Only columns with a separate island above the native atmosphere need a capped
         // scan. Skip air sections and inspect real geometry rather than treating the cutoff as sky.
         for (int sectionY = (skyCeiling - 1) >> 4; sectionY >= bottom >> 4; sectionY--) {
             var section = chunk.getSection(chunk.sectionCoordToIndex(sectionY));

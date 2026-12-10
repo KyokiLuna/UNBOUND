@@ -42,7 +42,7 @@ public final class GenerationContext {
         catch (IllegalArgumentException outsideNativeChart) { offset = null; }
         this.finiteYOffset = offset;
         int limit = FrameConstants.Y_WINDOW_HALF_BLOCKS;
-        this.skyIslandStart = generator.verticalProfile() == VerticalTerrain.Profile.AMPLIFIED
+        this.skyIslandStart = generator.verticalProfile().hasSkyIslands()
                 ? VerticalTerrain.window(generator.verticalProfile(), frame.verticalOrigin(), -limit, limit).nativeTop()
                 : Integer.MAX_VALUE;
     }

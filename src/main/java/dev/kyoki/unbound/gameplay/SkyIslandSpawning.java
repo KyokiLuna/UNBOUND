@@ -1,6 +1,5 @@
 package dev.kyoki.unbound.gameplay;
 
-import dev.kyoki.unbound.spatial.VerticalTerrain;
 import dev.kyoki.unbound.worldgen.LogicalChunkGenerator;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.math.BlockPos;
@@ -17,7 +16,7 @@ public final class SkyIslandSpawning {
     public static BlockPos pick(World world, WorldChunk chunk) {
         if (!(world instanceof ServerWorld server)
                 || !(server.getChunkManager().getChunkGenerator() instanceof LogicalChunkGenerator generator)
-                || generator.verticalProfile() != VerticalTerrain.Profile.AMPLIFIED) return null;
+                || !generator.verticalProfile().hasSkyIslands()) return null;
         var context = generator.context();
         var column = chunk.getPos();
         double closest = (double)SpawnHelper.field_30973 * SpawnHelper.field_30973;

@@ -106,7 +106,7 @@ statistics near and far, independent charts agree at identical logical positions
 
 ### Phase 5 — Gameplay systems
 **Deliverables:** exact scalable `/unbound tp`; paged logical HUD/F3 and coordinate inspector; spawn, respawn, bed, lodestone stored logically; map/compass behaviour documented;
-portal scaling (exact ÷8 and ×8); durable continuation pages; no logical build floor/ceiling, bedrock or void damage; Nether and End on the same machinery. Default Overworld extends underground, Amplified also extends above, Nether extends both ways in every preset, and End retains islands with harmless vertical void (`D2`).
+portal scaling (exact ÷8 and ×8); durable continuation pages; no logical build floor/ceiling, bedrock or void damage; Nether and End on the same machinery. Default and Amplified Overworld have underground strata and sky islands, Nether extends both ways in every preset, and End retains islands with harmless vertical void (`D2`, `D33`).
 **Completion statement:** *Normal survival mechanics work at any coordinate in all three dimensions, and no player can be permanently stuck.*
 
 ### Phase 6 — Seamless client

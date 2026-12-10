@@ -24,5 +24,9 @@ public final class GridMath {
         return new ExactCell(parts[0], parts[1].intValueExact());
     }
     public record ExactCell(ExactInteger index, int offset) { }
+    /** Bounded grid offset in a concrete address or within a named chart's exact local coordinates. */
+    public static int floorOffset(ExactInteger coordinate, int size) {
+        return Objects.requireNonNull(coordinate, "coordinate").chartOffset().floorRemainder(size);
+    }
     public record Cell(BigInteger index, int offset) { }
 }

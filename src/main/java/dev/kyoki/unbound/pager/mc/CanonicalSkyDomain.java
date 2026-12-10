@@ -61,8 +61,7 @@ public final class CanonicalSkyDomain {
         GenerationContext active = GenerationContext.current();
         GenerationContext context = active != null && active.generator() == generator ? active : generator.context();
         var terrain = VerticalTerrain.window(generator.verticalProfile(), context.frame().verticalOrigin(), chunk.getBottomY(), chunk.getTopY());
-        Domain domain = generator.verticalProfile() == VerticalTerrain.Profile.AMPLIFIED && terrain.terrain(chunk.getTopY() - 1)
-                && !terrain.below(chunk.getTopY() - 1) ? Domain.skyIslands(terrain.nativeBottom(), terrain.nativeTop())
+        Domain domain = terrain.skyIslands(chunk.getTopY() - 1) ? Domain.skyIslands(terrain.nativeBottom(), terrain.nativeTop())
                 : Domain.overworld(generator.verticalProfile() == VerticalTerrain.Profile.NATIVE
                         ? chunk.getBottomY() : terrain.nativeBottom());
         Domain old = of(chunk.getChunkSkyLight());

@@ -41,9 +41,9 @@ public final class CanonicalLighting {
 
     public static boolean layeredSky(GenerationContext context, HeightLimitView view) {
         var profile = context.generator().verticalProfile();
-        if (profile != dev.kyoki.unbound.spatial.VerticalTerrain.Profile.AMPLIFIED) return false;
+        if (!profile.hasSkyIslands()) return false;
         var window = dev.kyoki.unbound.spatial.VerticalTerrain.window(profile, context.frame().verticalOrigin(), view.getBottomY(), view.getTopY());
-        return window.terrain(view.getTopY() - 1) && !window.below(view.getTopY() - 1);
+        return window.skyIslands(view.getTopY() - 1);
     }
 
     /** A complete known source band can use native LIGHT over its actual physical geometry. */

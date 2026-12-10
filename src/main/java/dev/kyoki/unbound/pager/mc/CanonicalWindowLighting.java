@@ -41,8 +41,7 @@ public final class CanonicalWindowLighting {
                 || extension.profile() == VerticalTerrain.Profile.OVERWORLD
                     && !extension.terrain(geometry.get(center.toLong()).getTopY() - 1);
         var centerGeometry = geometry.get(center.toLong());
-        CanonicalSkyDomain.Domain islands = hasSky && extension.profile() == VerticalTerrain.Profile.AMPLIFIED
-                && extension.nativeTop() < centerGeometry.getTopY()
+        CanonicalSkyDomain.Domain islands = hasSky && extension.skyIslands(centerGeometry.getTopY() - 1)
                 ? CanonicalSkyDomain.Domain.skyIslands(extension.nativeBottom(), extension.nativeTop()) : null;
         if (islands != null || hasSky && upperVoid) skySources = geometry;
         else if (hasSky && sourceBand.isPresent()) {

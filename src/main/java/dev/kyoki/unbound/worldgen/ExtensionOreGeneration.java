@@ -1,0 +1,376 @@
+package dev.kyoki.unbound.worldgen;
+
+import dev.kyoki.unbound.spatial.ExactInteger;
+import dev.kyoki.unbound.spatial.FrameConstants;
+import dev.kyoki.unbound.spatial.GridMath;
+import dev.kyoki.unbound.spatial.VerticalTerrain;
+import it.unimi.dsi.fastutil.longs.Long2ObjectLinkedOpenHashMap;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.Supplier;
+import net.minecraft.block.BlockState;
+import net.minecraft.block.Blocks;
+import net.minecraft.registry.Registry;
+import net.minecraft.registry.RegistryKeys;
+import net.minecraft.registry.entry.RegistryEntry;
+import net.minecraft.server.world.ServerWorld;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.ChunkPos;
+import net.minecraft.util.math.random.Random;
+import net.minecraft.util.math.random.Xoroshiro128PlusPlusRandom;
+import net.minecraft.world.ChunkRegion;
+import net.minecraft.world.HeightLimitView;
+import net.minecraft.world.Heightmap;
+import net.minecraft.world.biome.Biome;
+import net.minecraft.world.biome.source.BiomeAccess;
+import net.minecraft.world.chunk.Chunk;
+import net.minecraft.world.chunk.ChunkSection;
+import net.minecraft.world.chunk.ChunkStatus;
+import net.minecraft.world.chunk.ProtoChunk;
+import net.minecraft.world.chunk.UpgradeData;
+import net.minecraft.world.gen.feature.Feature;
+import net.minecraft.world.gen.feature.FeaturePlacementContext;
+import net.minecraft.world.gen.feature.OreFeatureConfig;
+import net.minecraft.world.gen.feature.PlacedFeature;
+import net.minecraft.world.gen.feature.util.PlacedFeatureIndexer;
+import net.minecraft.world.gen.placementmodifier.PlacementModifierType;
+
+/** Native placed ore recipes evaluated once per exact extension column/source-band owner. */
+final class ExtensionOreGeneration {
+    private static final long SALT = 0x657874656e646f72L;
+    // ChunkStatus.FEATURES permits writes into the eight adjacent chunks. Geometry is
+    // private, so we can accept and replay those writes without asking live holders.
+    private static final int WRITE_NEIGHBORS = 1;
+    private static final int SECTION_HALO = 16;
+    private static final long CACHE_BYTES = 12L << 20;
+    private static final int CACHE_ENTRIES = 2048;
+    private static final BlockState AIR = Blocks.AIR.getDefaultState();
+
+    private final ServerWorld world;
+    private final LogicalChunkGenerator generator;
+    private final Registry<Biome> biomes;
+    private final int sourceBottom, sourceHeight;
+    private final List<Recipe> recipes;
+    private final Map<Owner, CompletableFuture<Contribution>> building = new java.util.HashMap<>();
+    private final Map<Owner, Contribution> completed = new LinkedHashMap<>(16, .75f, true);
+    private long retainedBytes;
+
+    ExtensionOreGeneration(ServerWorld world, LogicalChunkGenerator generator) {
+        this.world = world;
+        this.generator = generator;
+        this.biomes = world.getRegistryManager().get(RegistryKeys.BIOME);
+        var shape = generator.settings().value().generationShapeConfig();
+        sourceBottom = shape.minimumY();
+        sourceHeight = shape.height();
+        recipes = discover(generator, VerticalTerrainGeneration.oreBiomes(generator.verticalProfile(), biomes));
+    }
+
+    record Recipe(PlacedFeature placed, long salt, boolean biomeFilter) { }
+
+    static List<Recipe> discover(LogicalChunkGenerator generator, Collection<? extends RegistryEntry<Biome>> biomeEntries) {
+        List<RegistryEntry<Biome>> entries = List.copyOf(biomeEntries);
+        var index = PlacedFeatureIndexer.collectIndexedFeatures(entries, biome -> generator.getGenerationSettings(biome).getFeatures(), true);
+        var identifiers = new java.util.HashMap<PlacedFeature, String>();
+        for (var biome : entries) for (var step : generator.getGenerationSettings(biome).getFeatures()) for (var reference : step)
+            reference.getKey().ifPresent(key -> identifiers.putIfAbsent(reference.value(), key.getValue().toString()));
+        var result = new ArrayList<Recipe>();
+        for (int step = 0; step < index.size(); step++) for (var placed : index.get(step).features()) {
+            var configured = placed.feature().value();
+            // These two vanilla implementations have a bounded private read/write contract.
+            // A mod can supply any state, rule and placement through them. An unrelated Java
+            // feature using the same config type can still call live-world APIs.
+            if (!(configured.config() instanceof OreFeatureConfig)
+                    || configured.feature() != Feature.ORE && configured.feature() != Feature.SCATTERED_ORE) continue;
+            String id = identifiers.get(placed);
+            long salt = (id == null ? SALT ^ result.size() : featureSalt(id)) ^ (step * 0x9e3779b97f4a7c15L);
+            boolean filter = placed.placementModifiers().stream().anyMatch(m -> m.getType() == PlacementModifierType.BIOME);
+            result.add(new Recipe(placed, salt, filter));
+        }
+        return List.copyOf(result);
+    }
+
+    private static long featureSalt(String id) {
+        long h = SALT;
+        for (int i = 0; i < id.length(); i++) h = (h ^ id.charAt(i)) * 0x100000001b3L;
+        return h;
+    }
+
+    /**
+     * Take only the bounded remainder. Named addresses use their established chart-local
+     * offset, not a claim about the unknown actual digits of TREE(3).
+     */
+    static int bandOffset(ExactInteger y, int sourceBottom, int sourceHeight) {
+        return Math.floorMod(GridMath.floorOffset(y, sourceHeight) - Math.floorMod(sourceBottom, sourceHeight), sourceHeight);
+    }
+
+    private record Owner(ExactInteger x, ExactInteger y, ExactInteger z) { }
+    private record Write(int x, int y, int z, BlockState host, BlockState state) { }
+    private record Contribution(List<List<Write>> columns, long bytes) {
+        private static final Contribution EMPTY = new Contribution(List.of(), 256);
+        List<Write> at(int x, int z) { return columns.isEmpty() ? List.of() : columns.get((z + 1) * 3 + x + 1); }
+    }
+
+    private static Owner owner(GenerationContext context, int x, ExactInteger y, int z) {
+        var origin = context.frame().origin();
+        var scale = ExactInteger.of(FrameConstants.SECTOR_BLOCKS / 16);
+        return new Owner(origin.sectorX().multiply(scale).add(ExactInteger.of(x)), y,
+                origin.sectorZ().multiply(scale).add(ExactInteger.of(z)));
+    }
+
+    void apply(GenerationContext context, Chunk target, VerticalTerrain.Window window) {
+        if (recipes.isEmpty()) return;
+        int bottom = target.getBottomY(), top = target.getTopY();
+        ExactInteger y0 = context.frame().originYBlocks();
+        int remainder = Math.floorMod(bandOffset(y0, sourceBottom, sourceHeight) + bottom, sourceHeight);
+        int first = bottom - remainder - (remainder < SECTION_HALO ? sourceHeight : 0);
+        var pos = target.getPos();
+        for (int band = first; band < top + SECTION_HALO; band += sourceHeight) {
+            int min = Math.max(bottom, band - SECTION_HALO), max = Math.min(top, band + sourceHeight + SECTION_HALO);
+            if (min >= max || !window.terrain(min) && !window.terrain(max - 1) || !hasHost(target, window, min, max)) continue;
+            // The native-only band's placement stage has already executed. Extension origins
+            // must never duplicate it, even though a legal extension vein can approach its edge.
+            var originBand = VerticalTerrain.window(generator.verticalProfile(), context.frame().verticalOrigin(), band, band + sourceHeight);
+            if (!originBand.terrain(band) && !originBand.terrain(band + sourceHeight - 1)) continue;
+            ExactInteger logicalBand = y0.add(ExactInteger.of(band));
+            int bandStart = band;
+            for (int dz = -WRITE_NEIGHBORS; dz <= WRITE_NEIGHBORS; dz++) for (int dx = -WRITE_NEIGHBORS; dx <= WRITE_NEIGHBORS; dx++) {
+                int ownerX = pos.x + dx, ownerZ = pos.z + dz;
+                var contribution = get(owner(context, ownerX, logicalBand, ownerZ),
+                        () -> build(context, target, ownerX, bandStart, ownerZ));
+                for (var write : contribution.at(-dx, -dz)) {
+                    int y = band + write.y();
+                    if (y < bottom || y >= top || !window.terrain(y)) continue;
+                    var section = target.getSection((y - bottom) >> 4);
+                    if (section.getBlockState(write.x(), y & 15, write.z()) == write.host()) {
+                        section.setBlockState(write.x(), y & 15, write.z(), write.state(), false);
+                    }
+                }
+            }
+        }
+    }
+
+    private static boolean hasHost(Chunk target, VerticalTerrain.Window window, int bottom, int top) {
+        int start = target.getBottomY();
+        for (int section = (bottom - start) >> 4; section < (top - start + 15) >> 4; section++) {
+            int y = start + (section << 4);
+            if ((window.terrain(y) || window.terrain(y + 15)) && !target.getSection(section).isEmpty()) return true;
+        }
+        return false;
+    }
+
+    /** No dependencies await sibling jobs. Only the current native worker constructs an absent payload. */
+    private Contribution get(Owner key, Supplier<Contribution> build) {
+        CompletableFuture<Contribution> work;
+        boolean leader;
+        synchronized (completed) {
+            var cached = completed.get(key);
+            if (cached != null) return cached;
+            work = building.get(key);
+            leader = work == null;
+            if (leader) {
+                work = new CompletableFuture<>();
+                building.put(key, work);
+            }
+        }
+        if (!leader) return work.join();
+        try {
+            var value = build.get();
+            synchronized (completed) {
+                if (value.bytes() <= CACHE_BYTES) {
+                    var eldest = completed.entrySet().iterator();
+                    while (!completed.isEmpty() && (completed.size() >= CACHE_ENTRIES || retainedBytes > CACHE_BYTES - value.bytes())) {
+                        retainedBytes -= eldest.next().getValue().bytes();
+                        eldest.remove();
+                    }
+                    completed.put(key, value);
+                    retainedBytes += value.bytes();
+                }
+            }
+            work.complete(value);
+            return value;
+        } catch (RuntimeException | Error failure) {
+            work.completeExceptionally(failure);
+            throw failure;
+        } finally {
+            synchronized (completed) { building.remove(key, work); }
+        }
+    }
+
+    private Contribution build(GenerationContext context, Chunk anchor, int x, int band, int z) {
+        int worldX = x << 4, worldZ = z << 4;
+        long populationSeed = context.withPhysicalY(() -> context.seed(context.worldSeed(), SALT, worldX, band, worldZ));
+        var region = new OreRegion(context, anchor, worldX, band - sourceBottom, worldZ, populationSeed);
+        if (region.openSkyWithoutHost()) return Contribution.EMPTY;
+        // Native placement height providers see the original bounded source chart. The region
+        // translates only terrain/biome accesses; native math never sees an enormous coordinate.
+        return GenerationContext.raw(() -> {
+            var origin = new BlockPos(0, sourceBottom, 0);
+            for (var recipe : recipes) {
+                if (!recipe.biomeFilter() && !region.containsRegistration(recipe.placed())) continue;
+                var random = new Xoroshiro128PlusPlusRandom(populationSeed ^ recipe.salt());
+                var placement = new FeaturePlacementContext(region, generator, java.util.Optional.of(recipe.placed()));
+                var candidates = java.util.stream.Stream.of(origin);
+                for (var modifier : recipe.placed().placementModifiers())
+                    candidates = candidates.flatMap(pos -> modifier.getPositions(placement, random, pos));
+                candidates.forEachOrdered(pos -> {
+                    if (pos.getY() < sourceBottom || pos.getY() >= sourceBottom + sourceHeight || !region.isValidForSetBlock(pos)) return;
+                    recipe.placed().feature().value().generate(region, generator, random, pos);
+                });
+            }
+            return region.finish();
+        });
+    }
+
+    private final class OreRegion extends ChunkRegion {
+        private final GenerationContext context;
+        private final int realX, realY, realZ;
+        private final int bottom = sourceBottom - SECTION_HALO;
+        private final int top = sourceBottom + sourceHeight + SECTION_HALO;
+        private final Map<Long, VerticalTerrainGeneration.OreGeometry> geometry = new java.util.HashMap<>();
+        private final Map<Long, OreChunk> chunks = new java.util.HashMap<>();
+        private final Long2ObjectLinkedOpenHashMap<BlockState> writes = new Long2ObjectLinkedOpenHashMap<>();
+        private final Map<Heightmap.Type, it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap> heights = new java.util.EnumMap<>(Heightmap.Type.class);
+        private final BiomeAccess actualBiomes;
+        private final BlockPos.Mutable cursor = new BlockPos.Mutable();
+        private final Random random;
+
+        OreRegion(GenerationContext context, Chunk anchor, int realX, int realY, int realZ, long seed) {
+            super(world, List.of(anchor), ChunkStatus.FEATURES, WRITE_NEIGHBORS);
+            this.context = context;
+            this.realX = realX;
+            this.realY = realY;
+            this.realZ = realZ;
+            this.random = new Xoroshiro128PlusPlusRandom(seed);
+            this.actualBiomes = new BiomeAccess((x, y, z) -> geometry((x << 2) - realX, (z << 2) - realZ)
+                    .biome(x << 2, y << 2, z << 2), BiomeAccess.hashSeed(world.getSeed()));
+        }
+
+        private VerticalTerrainGeneration.OreGeometry geometry(int localX, int localZ) {
+            int x = localX >> 4, z = localZ >> 4;
+            return geometry.computeIfAbsent(ChunkPos.toLong(x, z), unused -> new VerticalTerrainGeneration.OreGeometry(
+                    context, biomes, realX + (x << 4), realY + bottom - 8, realZ + (z << 4), realY + top + 8));
+        }
+
+        private boolean openSkyWithoutHost() {
+            if (!generator.verticalProfile().hasSkyIslands()) return false;
+            var min = VerticalTerrain.window(generator.verticalProfile(), context.frame().verticalOrigin(),
+                    realY + bottom, realY + top);
+            if (!min.skyIslands(realY + bottom)) return false;
+            for (int z = -1; z <= 1; z++) for (int x = -1; x <= 1; x++) {
+                if (geometry(x << 4, z << 4).hasSkyHost(realY + bottom, realY + top)) return false;
+            }
+            return true;
+        }
+
+        private boolean containsRegistration(PlacedFeature placed) {
+            // As in native decoration, recipes without a BiomePlacementModifier can place
+            // beyond the matching biome if that biome occurs in the owner and its eight neighbors.
+            for (int y = sourceBottom; y < sourceBottom + sourceHeight; y += 4)
+                for (int z = -16; z < 32; z += 4) for (int x = -16; x < 32; x += 4)
+                    if (generator.getGenerationSettings(getBiomeForNoiseGen(x >> 2, y >> 2, z >> 2)).isFeatureAllowed(placed))
+                        return true;
+            return false;
+        }
+
+        @Override public int getBottomY() { return bottom; }
+        @Override public int getHeight() { return top - bottom; }
+        @Override public ChunkPos getCenterPos() { return new ChunkPos(0, 0); }
+        @Override public Random getRandom() { return random; }
+        @Override public boolean isChunkLoaded(int x, int z) { return Math.abs(x) <= 8 && Math.abs(z) <= 8; }
+        @Override public Chunk getChunk(int x, int z) { return getChunk(x, z, ChunkStatus.FEATURES, true); }
+        @Override public Chunk getChunk(int x, int z, ChunkStatus min, boolean create) {
+            if (!isChunkLoaded(x, z)) {
+                if (!create) return null;
+                throw new IllegalArgumentException("Ore feature read outside the native feature neighborhood");
+            }
+            return chunks.computeIfAbsent(ChunkPos.toLong(x, z), key -> new OreChunk(x, z));
+        }
+
+        @Override public RegistryEntry<Biome> getBiome(BlockPos p) {
+            return context.call(() -> context.withPhysicalY(() -> actualBiomes.getBiome(cursor.set(realX + p.getX(), realY + p.getY(), realZ + p.getZ()))));
+        }
+        @Override public RegistryEntry<Biome> getBiomeForNoiseGen(int x, int y, int z) {
+            int lx = x << 2, lz = z << 2;
+            return geometry(lx, lz).biome(realX + lx, realY + (y << 2), realZ + lz);
+        }
+
+        @Override public boolean isValidForSetBlock(BlockPos p) { return writable(p.getX(), p.getY(), p.getZ()); }
+        private boolean writable(int x, int y, int z) {
+            return y >= bottom && y < top && Math.abs(x >> 4) <= WRITE_NEIGHBORS && Math.abs(z >> 4) <= WRITE_NEIGHBORS
+                    && geometry(x, z).extensionAt(realY + y);
+        }
+
+        @Override public int getTopY(Heightmap.Type type, int x, int z) {
+            // In the native ore pass solidity is queried repeatedly before any write. Memoize
+            // deterministic source geometry, not world state or a live recipient heightmap.
+            var cached = heights.computeIfAbsent(type, ignored -> new it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap());
+            return cached.computeIfAbsent(ChunkPos.toLong(x, z), key ->
+                    geometry(x, z).top(type, realX + x, realZ + z, realY + sourceBottom,
+                            realY + sourceBottom + sourceHeight) - realY);
+        }
+
+        private BlockState base(int x, int y, int z) {
+            if (y < bottom || y >= top) return AIR;
+            return geometry(x, z).block(realX + x, realY + y, realZ + z);
+        }
+        private BlockState read(int x, int y, int z) {
+            var previous = writes.isEmpty() ? null : writes.get(BlockPos.asLong(x, y, z));
+            return previous != null ? previous : base(x, y, z);
+        }
+        @Override public BlockState getBlockState(BlockPos p) { return read(p.getX(), p.getY(), p.getZ()); }
+        @Override public net.minecraft.fluid.FluidState getFluidState(BlockPos p) { return getBlockState(p).getFluidState(); }
+        @Override public boolean setBlockState(BlockPos p, BlockState state, int flags, int depth) {
+            if (!isValidForSetBlock(p)) return false;
+            writes.put(p.asLong(), state);
+            return true;
+        }
+
+        Contribution finish() {
+            if (writes.isEmpty()) return Contribution.EMPTY;
+            var columns = new ArrayList<List<Write>>(9);
+            for (int i = 0; i < 9; i++) columns.add(new ArrayList<>());
+            writes.long2ObjectEntrySet().fastForEach(entry -> {
+                long key = entry.getLongKey();
+                int x = BlockPos.unpackLongX(key), y = BlockPos.unpackLongY(key), z = BlockPos.unpackLongZ(key);
+                var host = base(x, y, z);
+                if (host != entry.getValue()) columns.get(((z >> 4) + 1) * 3 + (x >> 4) + 1)
+                        .add(new Write(x & 15, y - sourceBottom, z & 15, host, entry.getValue()));
+            });
+            return new Contribution(columns.stream().map(List::copyOf).toList(), 1024L + 48L * writes.size());
+        }
+
+        private final class OreChunk extends ProtoChunk {
+            // Native ChunkSectionCache needs getSection only. Keep unrelated native section
+            // arrays absent; individual section views read/write the owner's sparse overlay.
+            private final ChunkSection[] views = new ChunkSection[(top - bottom) / 16];
+            private final int x0, z0;
+
+            OreChunk(int x, int z) {
+                super(new ChunkPos(x, z), UpgradeData.NO_UPGRADE_DATA, HeightLimitView.create(0, 16), biomes, null);
+                x0 = x << 4;
+                z0 = z << 4;
+            }
+            @Override public BlockState getBlockState(BlockPos p) { return OreRegion.this.getBlockState(p); }
+            @Override public ChunkSection getSection(int i) {
+                var section = views[i];
+                if (section != null) return section;
+                int y0 = bottom + (i << 4);
+                return views[i] = new ChunkSection(biomes) {
+                    @Override public BlockState getBlockState(int x, int y, int z) { return read(x0 + x, y0 + y, z0 + z); }
+                    @Override public BlockState setBlockState(int x, int y, int z, BlockState state, boolean lock) {
+                        int bx = x0 + x, by = y0 + y, bz = z0 + z;
+                        var previous = read(bx, by, bz);
+                        if (writable(bx, by, bz)) writes.put(BlockPos.asLong(bx, by, bz), state);
+                        return previous;
+                    }
+                    @Override public void lock() { }
+                    @Override public void unlock() { }
+                };
+            }
+        }
+    }
+}

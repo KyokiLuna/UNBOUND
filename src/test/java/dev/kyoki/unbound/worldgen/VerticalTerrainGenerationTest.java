@@ -82,60 +82,55 @@ class VerticalTerrainGenerationTest {
         throw new AssertionError("No substantial sky terrain for " + biome);
     }
 
-    @Test void extensionMineralBandsCoverEveryVanillaOreFamily() {
-        for (boolean deep : new boolean[]{false, true}) {
-            var blocks = new java.util.HashSet<net.minecraft.block.Block>();
-            for (int i = -100; i <= 100; i++) blocks.add(VerticalTerrainGeneration.solidBlock(
-                    dev.kyoki.unbound.spatial.VerticalTerrain.Profile.AMPLIFIED, deep, 0, i / 100.0).getBlock());
-            assertEquals(8, blocks.stream().filter(block -> net.minecraft.registry.Registries.BLOCK.getId(block).getPath().endsWith("_ore")).count());
-        }
-        assertTrue(VerticalTerrainGeneration.solidBlock(dev.kyoki.unbound.spatial.VerticalTerrain.Profile.NETHER, false, 0, .95)
-                .isOf(Blocks.ANCIENT_DEBRIS));
-    }
-
-    @Test void freshExtensionPalettesActuallyContainAllOreFamilies() {
-        var upper = ores("amplified", 1);
-        var lower = ores("overworld", -1);
-        var netherAbove = ores("nether", 1);
-        var netherBelow = ores("nether", -1);
-        var overworld = java.util.Set.of(Blocks.COAL_ORE, Blocks.COPPER_ORE, Blocks.IRON_ORE, Blocks.GOLD_ORE,
-                Blocks.REDSTONE_ORE, Blocks.LAPIS_ORE, Blocks.DIAMOND_ORE, Blocks.EMERALD_ORE);
-        var deepslate = java.util.Set.of(Blocks.DEEPSLATE_COAL_ORE, Blocks.DEEPSLATE_COPPER_ORE, Blocks.DEEPSLATE_IRON_ORE,
-                Blocks.DEEPSLATE_GOLD_ORE, Blocks.DEEPSLATE_REDSTONE_ORE, Blocks.DEEPSLATE_LAPIS_ORE,
-                Blocks.DEEPSLATE_DIAMOND_ORE, Blocks.DEEPSLATE_EMERALD_ORE);
-        var nether = java.util.Set.of(Blocks.NETHER_GOLD_ORE, Blocks.NETHER_QUARTZ_ORE, Blocks.ANCIENT_DEBRIS);
-        assertEquals(overworld, upper.keySet(), "upper Amplified deposits");
-        assertEquals(deepslate, lower.keySet(), "deep Overworld deposits");
-        for (var counts : java.util.List.of(netherAbove, netherBelow)) {
-            assertEquals(nether, counts.keySet(), "Nether deposits extend in both directions");
-            assertTrue(counts.get(Blocks.ANCIENT_DEBRIS) < Math.min(counts.get(Blocks.NETHER_GOLD_ORE), counts.get(Blocks.NETHER_QUARTZ_ORE)) / 32,
-                    "ancient debris must remain markedly rarer than Nether gold: " + counts);
-        }
-    }
-
-    private static java.util.Map<net.minecraft.block.Block, Integer> ores(String profile, int direction) {
-        var generator = DimensionGenerationProfileTest.generator(profile);
-        var space = new SpaceId(generator.logicalDimension().toString());
-        var frame = new FrameState(SimulationOrigin.zero(space), BigInteger.TEN.pow(30).multiply(BigInteger.valueOf(direction)));
-        var context = generator.context(frame);
+    @Test void deepAndSkyOreRecipesComeFromNativeBiomeRegistrations() {
+        var nether = DimensionGenerationProfileTest.generator("nether");
+        var amplified = DimensionGenerationProfileTest.generator("amplified");
         var registry = biomes();
-        var sampler = generator.noise(generator.context(FrameState.zero(space))).getMultiNoiseSampler();
-        var counts = new java.util.HashMap<net.minecraft.block.Block, Integer>();
-        for (int i = 0; i < 12; i++) {
-            var pos = new ChunkPos(8 + i * 16, 8 + (i * 23 & 3) * 16);
-            var chunk = new ProtoChunk(pos, UpgradeData.NO_UPGRADE_DATA, HeightLimitView.create(-256, 512), registry, null);
-            VerticalTerrainGeneration.apply(context, chunk, registry, sampler);
-            for (var section : chunk.getSectionArray()) section.getBlockStateContainer().count((state, count) -> {
-                var block = state.getBlock();
-                if (net.minecraft.registry.Registries.BLOCK.getId(block).getPath().endsWith("_ore") || block == Blocks.ANCIENT_DEBRIS)
-                    counts.merge(block, count, Integer::sum);
-            });
-        }
-        System.out.println("UNBOUND_ORE_SAMPLE " + profile + "/" + direction + " " + counts);
-        return counts;
+        var netherDefinitions = recipeIds(nether, registry);
+        var skyDefinitions = recipeIds(amplified, registry);
+        assertTrue(netherDefinitions.contains("ore_quartz_nether"));
+        assertTrue(netherDefinitions.contains("ore_debris_small"));
+        assertFalse(netherDefinitions.contains("ore_copper"));
+        assertTrue(skyDefinitions.contains("ore_copper"));
+        assertTrue(skyDefinitions.contains("ore_emerald"), "sky biomes include native mountain ore registrations");
+        assertFalse(skyDefinitions.contains("ore_quartz_nether"));
+        assertTrue(recipeIds(DimensionGenerationProfileTest.generator("end"), registry).isEmpty());
     }
 
-    @Test void realProtoChunksContainDeepRockCavesAndOresAtHugeYAndAgreeAcrossCharts() {
+    private static java.util.Set<String> recipeIds(LogicalChunkGenerator generator,
+            net.minecraft.registry.Registry<net.minecraft.world.biome.Biome> registry) {
+        var expected = new java.util.IdentityHashMap<net.minecraft.world.gen.feature.PlacedFeature, String>();
+        for (var biome : VerticalTerrainGeneration.oreBiomes(generator.verticalProfile(), registry))
+            for (var step : biome.value().getGenerationSettings().getFeatures()) for (var entry : step)
+                entry.getKey().ifPresent(key -> expected.put(entry.value(), key.getValue().getPath()));
+        return ExtensionOreGeneration.discover(generator, VerticalTerrainGeneration.oreBiomes(generator.verticalProfile(), registry))
+                .stream().map(recipe -> expected.get(recipe.placed())).collect(java.util.stream.Collectors.toSet());
+    }
+
+    @Test void nativeHeightBandMappingWorksBeyondAnyPrimitiveAxis() {
+        var huge = dev.kyoki.unbound.spatial.ExactInteger.pow2(dev.kyoki.unbound.spatial.ExactInteger.of(Integer.MAX_VALUE));
+        // 2^(2^31-1) = 128 mod 384 (positive multiple of 128 and 2 mod 3).
+        assertEquals(192, ExtensionOreGeneration.bandOffset(huge, -64, 384));
+        assertEquals(320, ExtensionOreGeneration.bandOffset(huge.negate(), -64, 384));
+        var exponent = dev.kyoki.unbound.spatial.ExactInteger.pow2(dev.kyoki.unbound.spatial.ExactInteger.of(4097));
+        assertFalse(exponent.isDense());
+        var nested = dev.kyoki.unbound.spatial.ExactInteger.pow2(exponent);
+        assertEquals(320, ExtensionOreGeneration.bandOffset(nested, -64, 384));
+        assertEquals(192, ExtensionOreGeneration.bandOffset(nested.negate(), -64, 384));
+        assertEquals(0, ExtensionOreGeneration.bandOffset(nested, 0, 128));
+        var random = new java.util.Random(1478);
+        for (int width : new int[]{1, 16, 128, 272, 384, 512, 1536}) for (int i = 0; i < 48; i++) {
+            var y = new BigInteger(280, random);
+            if ((i & 1) != 0) y = y.negate();
+            int expected = y.add(BigInteger.valueOf(64)).mod(BigInteger.valueOf(width)).intValueExact();
+            assertEquals(expected, ExtensionOreGeneration.bandOffset(dev.kyoki.unbound.spatial.ExactInteger.of(y), -64, width));
+        }
+        var named = dev.kyoki.unbound.spatial.ExactInteger.parse("TREE(3)-65");
+        assertEquals(383, ExtensionOreGeneration.bandOffset(named, -64, 384));
+        assertEquals(0, ExtensionOreGeneration.bandOffset(named.add(dev.kyoki.unbound.spatial.ExactInteger.ONE), -64, 384));
+    }
+
+    @Test void realProtoChunksContainDeepHostRockAndCavesAtHugeYAndAgreeAcrossCharts() {
         var generator = DimensionGenerationProfileTest.generator("overworld");
         var space = new SpaceId("unbound:overworld");
         BigInteger far = BigInteger.TEN.pow(100).negate();
@@ -144,20 +139,18 @@ class VerticalTerrainGenerationTest {
         var left = chunk(0, 0, -128, 256);
         var right = chunk(-8192, 8192, -128, 256);
         apply(a, left); apply(b, right);
-        int rock = 0, cave = 0, ores = 0;
+        int rock = 0, cave = 0;
         var pos = new BlockPos.Mutable();
         for (int y = -128; y < 128; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
             var state = left.getBlockState(pos.set(x, y, z));
             assertEquals(state, right.getBlockState(pos.set(x - 131072, y, z + 131072)));
             assertFalse(state.isOf(Blocks.BEDROCK));
             if (state.isAir()) cave++; else rock++;
-            if (state.isOf(Blocks.DEEPSLATE_DIAMOND_ORE) || state.isOf(Blocks.DEEPSLATE_IRON_ORE) || state.isOf(Blocks.DEEPSLATE_GOLD_ORE)) ores++;
         }
         assertTrue(rock > 0 && cave > 0, "native palettes contain actual rock and open caves");
-        assertTrue(ores > 0, "native palettes contain usable ores");
     }
 
-    @Test void netherExtendsInBothDirectionsWhileDefaultUpperOverworldAndOuterEndStayVoid() {
+    @Test void netherExtendsInBothDirectionsWhileAnArbitraryUpperColumnCanRemainOpenSky() {
         for (String dimension : new String[]{"overworld", "nether", "end"}) {
             var generator = DimensionGenerationProfileTest.generator(dimension);
             for (int sign : new int[]{-1, 1}) {

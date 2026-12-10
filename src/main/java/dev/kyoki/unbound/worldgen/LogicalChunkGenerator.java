@@ -55,7 +55,7 @@ import net.minecraft.world.gen.noise.NoiseRouter;
 /** Vanilla generation stages, with exact logical identity captured before each stage starts. */
 public final class LogicalChunkGenerator extends ChunkGenerator {
     /** Content/pager revision, including exact vertical extension terrain and breakable bedrock replacements. */
-    public static final int WORLDGEN_VERSION = 9;
+    public static final int WORLDGEN_VERSION = 10;
     /** Preserve Phase 4's accepted terrain and position-derived random streams across content-only fixes. */
     public static final int ATLAS_SEED_VERSION = 2;
     public static final Codec<LogicalChunkGenerator> CODEC = RecordCodecBuilder.create(instance -> instance.group(
@@ -83,6 +83,7 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
     private volatile Features features;
     private volatile GenerationSourceRepository sourceRepository;
     private volatile GenerationContext capturedFrameContext;
+    private volatile ExtensionOreGeneration extensionOres;
     private GenerationAtlas atlas;
     private RegistryWrapper<StructureSet> structureSets;
     private RegistryEntryLookup<DoublePerlinNoiseSampler.NoiseParameters> noiseParameters;
@@ -117,6 +118,7 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
         this.verticalProfile = settings.matchesKey(ChunkGeneratorSettings.END) ? VerticalTerrain.Profile.END
                 : settings.matchesKey(ChunkGeneratorSettings.NETHER) ? VerticalTerrain.Profile.NETHER
                 : settings.matchesKey(ChunkGeneratorSettings.AMPLIFIED) ? VerticalTerrain.Profile.AMPLIFIED
+                : settings.matchesKey(ChunkGeneratorSettings.OVERWORLD) && preset.equals("normal") ? VerticalTerrain.Profile.NORMAL
                 : settings.matchesKey(ChunkGeneratorSettings.OVERWORLD) || settings.matchesKey(ChunkGeneratorSettings.LARGE_BIOMES)
                         || preset.equals("flat") || preset.equals("debug_all_block_states")
                         ? VerticalTerrain.Profile.OVERWORLD : VerticalTerrain.Profile.NATIVE;
@@ -158,6 +160,7 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
         this.verticalTerrain = new VerticalTerrain(seed, new SpaceId(logicalDimension.toString()), 1);
         this.samplingIdentity = new Object();
         this.capturedFrameContext = null;
+        this.extensionOres = null;
         this.features = null;
         this.sourceRepository = null;
         this.bound = null;
@@ -472,6 +475,18 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
         var w = requireWorld();
         VerticalTerrainGeneration.apply(context, target, w.getRegistryManager().get(RegistryKeys.BIOME),
                 w.getChunkManager().getNoiseConfig().getMultiNoiseSampler(), prepared);
+    }
+
+    void applyExtensionOres(GenerationContext context, Chunk chunk, VerticalTerrain.Window window) {
+        // Preset/statistical samplers have no live world or finalized Fabric biome registry.
+        ServerWorld boundWorld = world;
+        if (boundWorld == null || !window.terrain(chunk.getBottomY()) && !window.terrain(chunk.getTopY() - 1)) return;
+        var ores = extensionOres;
+        if (ores == null) synchronized (this) {
+            ores = extensionOres;
+            if (ores == null) extensionOres = ores = new ExtensionOreGeneration(boundWorld, this);
+        }
+        ores.apply(context, chunk, window);
     }
 
     /** Private complete source columns for the real native light solve; no live neighbor state is read. */

@@ -2,6 +2,7 @@ package dev.kyoki.unbound.pager.mc;
 
 import dev.kyoki.unbound.spatial.SkyIslands;
 import dev.kyoki.unbound.worldgen.GenerationContext;
+import java.util.Arrays;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
 import net.minecraft.util.math.BlockPos;
@@ -40,8 +41,7 @@ public final class SkyIslandLight {
         int top = target.getTopY();
         var terrain = dev.kyoki.unbound.spatial.VerticalTerrain.window(context.generator().verticalProfile(),
                 context.frame().verticalOrigin(), target.getBottomY(), top);
-        int end = terrain.profile() == dev.kyoki.unbound.spatial.VerticalTerrain.Profile.AMPLIFIED
-                && terrain.nativeTop() < top ? groupTop(top - 1) : top;
+        int end = terrain.skyIslands(top - 1) ? groupTop(top - 1) : top;
         if (end == top)
             return context.generator().unpublishedGeometry(context.frame(), target.getPos(), HeightLimitView.create(top, 16));
         int pages = Math.floorDiv(top, GROUP), shift = pages * GROUP;
@@ -88,8 +88,7 @@ public final class SkyIslandLight {
         int count = Math.max(0, Math.floorDiv(top - first + GROUP - 1, GROUP));
         var owner = (Tracked)sky;
         var profile = new Profile(bottom, top, first, new int[count][256], owner.unbound$excludedIslandRoof());
-        for (int g = 0; g < count; g++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++)
-            profile.floors[g][index(x, z)] = profile.scan(chunk, g, x, z);
+        profile.initialize(chunk);
         owner.unbound$islandSky(profile);
     }
 
@@ -104,6 +103,29 @@ public final class SkyIslandLight {
             this.first = first;
             this.floors = floors;
             this.excluded = excluded;
+        }
+
+        private void initialize(Chunk chunk) {
+            for (int group = 0; group < floors.length; group++) {
+                int base = first + group * GROUP;
+                int low = Math.max(base, bottom), high = Math.min(base + GROUP, top);
+                // A leading empty section sets the scanner's previous block to AIR. Trim
+                // that shared prefix once, rather than rechecking its sections per column.
+                while (high > low && (high & 15) == 0 && chunk.getSection(chunk.getSectionIndex(high - 1)).isEmpty())
+                    high = Math.max(low, high - 16);
+                int[] row = floors[group];
+                int[] outside = group == floors.length - 1 ? excluded : null;
+                if (high == low) {
+                    Arrays.fill(row, low);
+                    if (outside != null) for (int cell = 0; cell < row.length; cell++)
+                        if (outside[cell] > top) row[cell] = outside[cell];
+                } else {
+                    for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
+                        int cell = index(x, z);
+                        row[cell] = outside != null && outside[cell] > top ? outside[cell] : cutoff(chunk, x, z, low, high);
+                    }
+                }
+            }
         }
 
         private int scan(BlockView view, int group, int x, int z) {

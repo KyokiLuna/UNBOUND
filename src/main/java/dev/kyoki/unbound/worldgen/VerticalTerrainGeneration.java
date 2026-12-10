@@ -38,11 +38,7 @@ import net.minecraft.world.gen.chunk.VerticalBlockSample;
 /** Adds bounded three-dimensional extension terrain after immutable native FEATURES are projected. */
 public final class VerticalTerrainGeneration {
     private static final int STEP = VerticalTerrain.GRID_STEP;
-    private static final double NETHER_GOLD = -0.58, NETHER_QUARTZ = 0.54;
-    private static final double DEBRIS_RICHNESS = 0.90, DEBRIS_HOST_BAND = 0.035;
     private static final double NETHER_HOST_CUTOFF = 0.28;
-    private static final double[] NETHER_ORE_THRESHOLDS = {NETHER_GOLD, NETHER_QUARTZ, DEBRIS_RICHNESS};
-    private static final double[] OVERWORLD_ORE_THRESHOLDS = {-0.83, -0.75, -0.68, -0.60, 0.62, 0.70, 0.77, 0.85};
     private VerticalTerrainGeneration() { }
 
     static CompletableFuture<VerticalTerrain.Sample[]> prepare(GenerationContext context, Chunk chunk, MinecraftServer server) {
@@ -110,6 +106,7 @@ public final class VerticalTerrainGeneration {
             // the same immutable 3D field; no noise router ever sees distant logical Y.
             populateBiomes(profile, window, field, upper, target, biomes, sampler, x0, baseY, z0, bottom);
         }
+        generator.applyExtensionOres(context, chunk, window);
         if (upper != null) upper.decorate(context, window, chunk);
         LogicalDebugTerrain.apply(context, chunk);
         for (Heightmap.Type type : Heightmap.Type.values())
@@ -222,7 +219,7 @@ public final class VerticalTerrainGeneration {
         var profile = generator.verticalProfile();
         var window = VerticalTerrain.window(profile, context.frame().verticalOrigin(), y, Math.addExact(y, 1));
         if (!window.terrain(y)) return null;
-        if (profile == VerticalTerrain.Profile.AMPLIFIED && !window.below(y)) {
+        if (window.skyIslands(y)) {
             var islands = skyIslands(context, x, y, z);
             return biomes.entryOf(upperBiome(islands.column(0, 0, 0).biome()));
         }
@@ -278,7 +275,7 @@ public final class VerticalTerrainGeneration {
     }
 
     private static UpperColumns upper(GenerationContext context, VerticalTerrain.Window window, int x, int bottom, int z, int top) {
-        return window.profile() == VerticalTerrain.Profile.AMPLIFIED && window.terrain(top - 1) && !window.below(top - 1)
+        return window.skyIslands(top - 1)
                 ? new UpperColumns(skyIslands(context, x, bottom, z)) : null;
     }
 
@@ -333,8 +330,7 @@ public final class VerticalTerrainGeneration {
                 field.evaluate(x, y, z, Field.UNDERGROUND);
                 if (field.underground < -0.10) return Blocks.AIR.getDefaultState();
             }
-            field.evaluate(x, y, z, Field.MATERIAL | Field.MINERAL);
-            return solidBlock(VerticalTerrain.Profile.AMPLIFIED, false, field.material, field.mineral);
+            return hostBlock(VerticalTerrain.Profile.AMPLIFIED, false, field.material(x, y, z));
         }
 
         private void decorate(GenerationContext context, VerticalTerrain.Window window, Chunk chunk) {
@@ -438,32 +434,93 @@ public final class VerticalTerrainGeneration {
             if (field.landmass(x, y + 1, z) <= 0) return Blocks.GRASS_BLOCK.getDefaultState();
             if (field.landmass(x, y + 3, z) <= 0) return Blocks.DIRT.getDefaultState();
         }
-        // AIR and exposed soil need no mineral/material interpolation. Restore the
-        // original cell after the surface probes before evaluating these components.
-        field.evaluate(x, y, z, Field.MATERIAL | Field.MINERAL);
-        return solidBlock(profile, below, field.material, field.mineral);
+        // Restore the original cell after probing the surface.
+        return hostBlock(profile, below, field.material(x, y, z));
     }
 
-    static BlockState solidBlock(VerticalTerrain.Profile profile, boolean below, double material, double mineral) {
-        if (profile == VerticalTerrain.Profile.NETHER) {
-            // Independent geology and mineral bands intersect in narrow debris deposits.
-            if (mineral > DEBRIS_RICHNESS && Math.abs(material) < DEBRIS_HOST_BAND)
-                return Blocks.ANCIENT_DEBRIS.getDefaultState();
-            if (material > NETHER_HOST_CUTOFF) return Blocks.BASALT.getDefaultState();
-            if (material < -NETHER_HOST_CUTOFF) return Blocks.BLACKSTONE.getDefaultState();
-            if (mineral > NETHER_QUARTZ) return Blocks.NETHER_QUARTZ_ORE.getDefaultState();
-            if (mineral < NETHER_GOLD) return Blocks.NETHER_GOLD_ORE.getDefaultState();
-            return Blocks.NETHERRACK.getDefaultState();
-        }
-        if (mineral > OVERWORLD_ORE_THRESHOLDS[7]) return (below ? Blocks.DEEPSLATE_DIAMOND_ORE : Blocks.DIAMOND_ORE).getDefaultState();
-        if (mineral > OVERWORLD_ORE_THRESHOLDS[6]) return (below ? Blocks.DEEPSLATE_EMERALD_ORE : Blocks.EMERALD_ORE).getDefaultState();
-        if (mineral > OVERWORLD_ORE_THRESHOLDS[5]) return (below ? Blocks.DEEPSLATE_GOLD_ORE : Blocks.GOLD_ORE).getDefaultState();
-        if (mineral > OVERWORLD_ORE_THRESHOLDS[4]) return (below ? Blocks.DEEPSLATE_IRON_ORE : Blocks.IRON_ORE).getDefaultState();
-        if (mineral < OVERWORLD_ORE_THRESHOLDS[0]) return (below ? Blocks.DEEPSLATE_REDSTONE_ORE : Blocks.REDSTONE_ORE).getDefaultState();
-        if (mineral < OVERWORLD_ORE_THRESHOLDS[1]) return (below ? Blocks.DEEPSLATE_LAPIS_ORE : Blocks.LAPIS_ORE).getDefaultState();
-        if (mineral < OVERWORLD_ORE_THRESHOLDS[2]) return (below ? Blocks.DEEPSLATE_COPPER_ORE : Blocks.COPPER_ORE).getDefaultState();
-        if (mineral < OVERWORLD_ORE_THRESHOLDS[3]) return (below ? Blocks.DEEPSLATE_COAL_ORE : Blocks.COAL_ORE).getDefaultState();
+    private static BlockState hostBlock(VerticalTerrain.Profile profile, boolean below, double material) {
+        if (profile == VerticalTerrain.Profile.NETHER)
+            return (material > NETHER_HOST_CUTOFF ? Blocks.BASALT : material < -NETHER_HOST_CUTOFF ? Blocks.BLACKSTONE : Blocks.NETHERRACK).getDefaultState();
         return (material > 0.30 ? Blocks.TUFF : material < -0.30 ? Blocks.CALCITE : below ? Blocks.DEEPSLATE : Blocks.STONE).getDefaultState();
+    }
+
+    static List<RegistryEntry<Biome>> oreBiomes(VerticalTerrain.Profile profile, Registry<Biome> biomes) {
+        if (profile == VerticalTerrain.Profile.END || profile == VerticalTerrain.Profile.NATIVE) return List.of();
+        var keys = profile == VerticalTerrain.Profile.NETHER ? List.of(BiomeKeys.BASALT_DELTAS, BiomeKeys.SOUL_SAND_VALLEY, BiomeKeys.NETHER_WASTES)
+                : List.of(BiomeKeys.LUSH_CAVES, BiomeKeys.DRIPSTONE_CAVES, BiomeKeys.DEEP_DARK);
+        var result = new ArrayList<RegistryEntry<Biome>>();
+        keys.forEach(key -> result.add(biomes.entryOf(key)));
+        if (profile.hasSkyIslands()) for (var sky : SkyIslands.Biome.values()) result.add(biomes.entryOf(upperBiome(sky)));
+        return List.copyOf(result);
+    }
+
+    /** The exact same extension host and biome sampler, without neighbor chunks or finalized ores. */
+    static final class OreGeometry {
+        private final Registry<Biome> biomes;
+        private final VerticalTerrain.Profile profile;
+        private final VerticalTerrain.Window window;
+        private final int x0, y0, z0, end;
+        private final Field field;
+        private final UpperColumns upper;
+
+        OreGeometry(GenerationContext context, Registry<Biome> biomes, int x0, int y0, int z0, int end) {
+            this.biomes = biomes;
+            this.x0 = x0;
+            this.y0 = y0;
+            this.z0 = z0;
+            this.end = end;
+            var generator = context.generator();
+            profile = generator.verticalProfile();
+            window = VerticalTerrain.window(profile, context.frame().verticalOrigin(), y0, end);
+            var frame = context.frame();
+            field = new Field(generator.verticalTerrain().map(frame.origin(), frame.verticalOrigin(), x0, y0, z0), end - y0);
+            upper = upper(context, window, x0, y0, z0, end);
+        }
+
+        boolean extensionAt(int y) { return window.terrain(y); }
+
+        BlockState block(int x, int y, int z) {
+            if (!window.terrain(y)) {
+                // The extension join is solid at the source band's former closed bedrock face.
+                // No write may target this sentinel or replace existing native data.
+                if (profile == VerticalTerrain.Profile.NETHER || y == window.nativeBottom())
+                    return bedrockReplacement(profile);
+                return Blocks.AIR.getDefaultState();
+            }
+            return window.skyIslands(y) ? upper.block(field, x - x0, y - y0, z - z0)
+                    : VerticalTerrainGeneration.block(profile, field, x - x0, y - y0, z - z0, window.below(y), window.join(y));
+        }
+
+        RegistryEntry<Biome> biome(int x, int y, int z) {
+            if (y < y0 || y >= end || !window.terrain(y)) return biomes.entryOf(BiomeKeys.THE_VOID);
+            return window.skyIslands(y) ? biomes.entryOf(upperBiome(upper.column(x - x0, y - y0, z - z0).biome()))
+                    : VerticalTerrainGeneration.biome(profile, field.material(x - x0, y - y0, z - z0), biomes);
+        }
+
+        boolean hasSkyHost(int bottom, int top) {
+            for (int y = upper.islands.groupBottom(bottom - y0); y < top - y0; y += SkyIslands.CELL_BLOCKS)
+                for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
+                    var shape = upper.column(x, y, z);
+                    if (shape.bottom() <= shape.surface() && shape.bottom() < top - y0 && shape.surface() >= bottom - y0) return true;
+                }
+            return false;
+        }
+
+        int top(Heightmap.Type type, int x, int z, int min, int max) {
+            var predicate = type.getBlockPredicate();
+            if (upper != null && window.skyIslands(min)) {
+                // Skip hundreds of empty Y samples when the source chart crosses an open atmosphere group.
+                for (int y = upper.islands.groupBottom(max - 1 - y0); y + SkyIslands.CELL_BLOCKS > min - y0; y -= SkyIslands.CELL_BLOCKS) {
+                    var shape = upper.column(x - x0, y, z - z0);
+                    int surface = Math.min(shape.surface() + y0, max - 1);
+                    for (int at = surface; at >= Math.max(shape.bottom() + y0, min); at--)
+                        if (predicate.test(block(x, at, z))) return at + 1;
+                }
+                return min;
+            }
+            for (int y = max - 1; y >= min; y--) if (predicate.test(block(x, y, z))) return y + 1;
+            return min;
+        }
     }
 
     record InterpolationBounds(double min, double max) {
@@ -479,13 +536,13 @@ public final class VerticalTerrainGeneration {
 
     /** An aligned density grid, shared by all blocks in a chunk and independent of the physical chart. */
     private static final class Field {
-        private static final int UNDERGROUND = 1, LANDMASS = 2, MATERIAL = 4, MINERAL = 8;
+        private static final int UNDERGROUND = 1, LANDMASS = 2, MATERIAL = 4;
         private static final double[] WEIGHTS = weights();
         private final VerticalTerrain.Context context;
         private final VerticalTerrain.Sample[] points;
         private int cellX = -1, cellY = -1, cellZ = -1;
         private VerticalTerrain.Sample p0, p1, p2, p3, p4, p5, p6, p7;
-        private double underground, landmass, material, mineral;
+        private double underground, landmass, material;
         Field(VerticalTerrain.Context context, int height) {
             this(context, height, null);
         }
@@ -536,15 +593,10 @@ public final class VerticalTerrainGeneration {
                 if (!(bounds(VerticalTerrain.Sample::landmassDensity).min() > 0)) return null;
                 selectCell(x, y, z);
             }
-            var mineral = bounds(VerticalTerrain.Sample::mineral);
-            for (double threshold : nether ? NETHER_ORE_THRESHOLDS : OVERWORLD_ORE_THRESHOLDS)
-                if (!mineral.avoids(threshold)) return null;
             var material = bounds(VerticalTerrain.Sample::material);
             double cutoff = nether ? NETHER_HOST_CUTOFF : 0.30;
-            if (nether && mineral.max() > DEBRIS_RICHNESS
-                    && (!material.avoids(DEBRIS_HOST_BAND) || !material.avoids(-DEBRIS_HOST_BAND))) return null;
             if (!material.avoids(cutoff) || !material.avoids(-cutoff)) return null;
-            return solidBlock(profile, below, material.min(), mineral.min());
+            return hostBlock(profile, below, material.min());
         }
 
         private void evaluate(int x, int y, int z, int components) {
@@ -553,7 +605,6 @@ public final class VerticalTerrainGeneration {
             if ((components & UNDERGROUND) != 0) underground = blend(offset, p0.undergroundDensity(), p1.undergroundDensity(), p2.undergroundDensity(), p3.undergroundDensity(), p4.undergroundDensity(), p5.undergroundDensity(), p6.undergroundDensity(), p7.undergroundDensity());
             if ((components & LANDMASS) != 0) landmass = blend(offset, p0.landmassDensity(), p1.landmassDensity(), p2.landmassDensity(), p3.landmassDensity(), p4.landmassDensity(), p5.landmassDensity(), p6.landmassDensity(), p7.landmassDensity());
             if ((components & MATERIAL) != 0) material = blend(offset, p0.material(), p1.material(), p2.material(), p3.material(), p4.material(), p5.material(), p6.material(), p7.material());
-            if ((components & MINERAL) != 0) mineral = blend(offset, p0.mineral(), p1.mineral(), p2.mineral(), p3.mineral(), p4.mineral(), p5.mineral(), p6.mineral(), p7.mineral());
         }
 
         private boolean airOnly(VerticalTerrain.Profile profile, VerticalTerrain.Window window, int physicalY, int localY) {

@@ -1159,10 +1159,15 @@ The six shipped default preset selections now embed logical dimensions and use t
   `d35-googolplex-arithmetic.GzhpDfC7/` use a decimal power with finite
   coefficients and denominator. The oracle passes under 64 MiB, including
   120 materializable controls and signed googolplex remainders, a carry,
-  inverse scaling and the exact square root. The game still needs the numeric
-  form integrated with durable key identity, the codecs, and native terrain
-  sampling. Do not run general exponentiation on this address in a live
-  fixture.
+  inverse scaling and the exact square root. `d35-googolplex-binary.oywqDUZQ/`
+  certifies the bit length and leading bits without expansion. A matching
+  prefix leaves equality unresolved. The game still needs the numeric form
+  integrated with durable key identity, codecs, and native terrain sampling.
+  Legacy cold region paths use the existing coordinate digest without an
+  alias index. Section storage resolves collisions inside a digest bucket.
+  It cannot locate a value already stored under a different digest. Preserve
+  the existing routing when opening legacy saves.
+  Do not run general exponentiation on this address in a live fixture.
 
 - **P5.4 ordinary scheduled fire.** No retained trace identifies the earlier
   fire-spread crash. The native ignition case disables fire ticking, so it

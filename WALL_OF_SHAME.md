@@ -1120,3 +1120,14 @@ The six shipped default preset selections now embed logical dimensions and use t
   current native player snapshot is verified. A fresh-process occupied
   return, unrelated joins during a drain, and durability of recovered forced
   tickets still need their own checks.
+
+- **D35 live island light and AI.** `d35-live-sky-behavior.0Xk62uOp/` passed
+  fresh FULL and light assertions but failed the survival-observer precondition
+  in both presets. The test server creates creative players by default.
+  `d35-live-sky-survival.1LAOatoa/` sets survival explicitly and has three
+  executed native passes including boot. Both presets reproduce generated
+  underside shade, constructed roof and glowstone light, and restoration
+  after removal. Vanilla's spawn helper inserts a real zombie on untouched
+  island grass. The zombie acquires, paths toward and approaches the survival
+  player over native ticks. The chase lane is prepared separately. The
+  retained-edit and exact player checks still need a fresh JVM reopen.

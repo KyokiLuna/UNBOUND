@@ -163,6 +163,7 @@ the measured performance while the remaining Phase 5 checks proceed.
 - **World behavior.** Check sky and block light, terrain and constructed roof shadows, and light
   restoration after removing an obstruction. Exercise native player spawn and mob spawning on
   fresh terrain. Let a spawned mob acquire a target and follow a path using its normal AI.
+  Run `d35NormalSkyIslandBehavior` and `d35AmplifiedSkyIslandBehavior` on fresh worlds.
   Reopen the bounded fixture and check the exact position, edits and lighting again.
 - **Storage bound.** Use disposable local windows around the chosen addresses. Compare visited
   and persisted owners with the same small footprint near origin. Keep existing saves untouched

@@ -3,6 +3,7 @@ package dev.kyoki.unbound.gametest;
 import static dev.kyoki.unbound.gametest.RebaseHarness.*;
 import dev.kyoki.unbound.frame.FrameState;
 import dev.kyoki.unbound.frame.RebaseEngine;
+import dev.kyoki.unbound.gameplay.TravelChunkRequests;
 import dev.kyoki.unbound.spatial.ExactInteger;
 import dev.kyoki.unbound.spatial.FrameConstants;
 import dev.kyoki.unbound.spatial.SimulationOrigin;
@@ -12,15 +13,27 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicReference;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
 import net.minecraft.block.Blocks;
+import net.minecraft.entity.EntityType;
+import net.minecraft.entity.SpawnGroup;
+import net.minecraft.entity.mob.ZombieEntity;
 import net.minecraft.nbt.NbtCompound;
+import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.server.world.ChunkTicketType;
 import net.minecraft.test.GameTest;
 import net.minecraft.test.TestContext;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.ChunkPos;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.GameMode;
+import net.minecraft.world.LightType;
+import net.minecraft.world.SpawnHelper;
+import net.minecraft.world.chunk.Chunk;
+import net.minecraft.world.chunk.ChunkStatus;
+import net.minecraft.world.chunk.WorldChunk;
 
 /** Small native FULL slices for the expanded vertical terrain policy. */
 public class VerticalTerrainGameTest implements FabricGameTest {
@@ -100,6 +113,195 @@ public class VerticalTerrainGameTest implements FabricGameTest {
                         disconnect(world.getServer(), observer);
                     }
                 })));
+    }
+
+    private static final ChunkTicketType<ChunkPos> SKY_BEHAVIOR_TICKET =
+            ChunkTicketType.create("unbound_test_sky_behavior", java.util.Comparator.comparingLong(ChunkPos::toLong));
+
+    @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, tickLimit = 2000000)
+    public void d35AmplifiedSkyIslandBehavior(TestContext c) {
+        if (skip(c, "d35AmplifiedSkyIslandBehavior", "single", "verify")) return;
+        skyIslandBehavior(c, "d35_amplified_sky");
+    }
+
+    @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, tickLimit = 2000000)
+    public void d35NormalSkyIslandBehavior(TestContext c) {
+        if (skip(c, "d35NormalSkyIslandBehavior", "single", "verify")) return;
+        skyIslandBehavior(c, "d35_normal_sky");
+    }
+
+    private static void skyIslandBehavior(TestContext c, String dimension) {
+        ServerWorld world = GenerationGameTest.world(c, GenerationGameTest.key(dimension));
+        var server = world.getServer();
+        var manager = server.getPlayerManager();
+        var primary = server.getOverworld();
+        var selected = new AtomicReference<CompletableFuture<RebaseEngine.Result>>();
+        var resident = new AtomicReference<CompletableFuture<Chunk>>();
+        var stored = new AtomicReference<CompletableFuture<Optional<NbtCompound>>>();
+        BlockPos[] sample = new BlockPos[1];
+        ChunkPos[] ticket = new ChunkPos[1];
+        ServerPlayerEntity[] observer = new ServerPlayerEntity[1];
+        ZombieEntity[] zombie = new ZombieEntity[1];
+        long[] previousTime = new long[1], chaseStart = new long[1];
+        Difficulty[] previousDifficulty = new Difficulty[1];
+        int[] previousDistances = new int[2];
+        double[] startX = new double[1];
+        boolean[] sawPath = new boolean[1];
+
+        Runnable release = () -> {
+            if (zombie[0] != null) zombie[0].discard();
+            if (observer[0] != null && server.getPlayerManager().getPlayer(observer[0].getUuid()) == observer[0])
+                disconnect(server, observer[0]);
+            if (ticket[0] != null) world.getChunkManager().removeTicket(SKY_BEHAVIOR_TICKET, ticket[0], 2, ticket[0]);
+            if (previousDifficulty[0] != null) {
+                primary.setTimeOfDay(previousTime[0]);
+                world.calculateAmbientDarkness();
+                server.setDifficulty(previousDifficulty[0], true);
+            }
+            if (previousDistances[0] != 0) {
+                manager.setViewDistance(previousDistances[0]);
+                manager.setSimulationDistance(previousDistances[1]);
+            }
+        };
+
+        List<Step> steps = List.of(
+                once(() -> {
+                    calm(server);
+                    previousDistances[0] = manager.getViewDistance();
+                    previousDistances[1] = manager.getSimulationDistance();
+                    manager.setViewDistance(2);
+                    manager.setSimulationDistance(2);
+                    var current = state(world);
+                    selected.set(engine(world).requestUnoccupied(world, new FrameState(current.origin(), ExactInteger.ONE)));
+                }),
+                until(() -> selected.get().isDone()),
+                once(() -> {
+                    c.assertTrue(selected.get().join().ok(), "select the logical Y2048 island window");
+                    var generator = (dev.kyoki.unbound.worldgen.LogicalChunkGenerator)world.getChunkManager().getChunkGenerator();
+                    sample[0] = islandSurface(generator, state(world), world.getBottomY() + 128,
+                            world.getTopY() - 64, SkyIslands.Biome.FOREST);
+                    var column = new ChunkPos(sample[0]);
+                    c.assertTrue(world.getChunkManager().getWorldChunk(column.x, column.z) == null,
+                            "island test starts with a nonresident column");
+                    stored.set(world.getChunkManager().threadedAnvilChunkStorage.getNbt(column));
+                }),
+                until(() -> stored.get().isDone()),
+                once(() -> {
+                    c.assertTrue(stored.get().join().isEmpty(), "island test starts without a saved column");
+                    ticket[0] = new ChunkPos(sample[0]);
+                    world.getChunkManager().addTicket(SKY_BEHAVIOR_TICKET, ticket[0], 2, ticket[0]);
+                    resident.set(TravelChunkRequests.full(world, ticket[0]));
+                }),
+                until(() -> resident.get().isDone()),
+                once(() -> {
+                    var chunk = (WorldChunk)resident.get().join();
+                    var at = chunk.getPos();
+                    c.assertTrue(chunk.getStatus() == ChunkStatus.FULL && chunk.isLightOn(),
+                            "fresh native FULL island and its lighting are installed");
+                    c.assertTrue(chunk.getBlockState(sample[0]).isOf(Blocks.GRASS_BLOCK), "generated surface has live grass");
+                    var underside = islandUnderside(world, sample[0]);
+                    c.assertTrue(world.getLightLevel(LightType.SKY, underside) < 15,
+                            "actual generated opaque island terrain casts an underside shadow at " + underside);
+
+                    var ground = openIslandGround(world, sample[0]);
+                    var sky = ground.up(6);
+                    var roof = sky.up();
+                    var lamp = sky.north(3);
+                    c.assertTrue(world.getLightLevel(LightType.SKY, sky) == 15
+                                    && world.getLightLevel(LightType.BLOCK, lamp.east()) == 0,
+                            "before construction, direct sky is 15 and block light is zero");
+                    world.setBlockState(roof, Blocks.STONE.getDefaultState());
+                    world.setBlockState(lamp, Blocks.GLOWSTONE.getDefaultState());
+                    GenerationLightBarrier.awaitNeighborhood(world, at.x, at.z);
+                    c.assertTrue(world.getLightLevel(LightType.SKY, sky) < 15, "a built roof casts its own sky shadow");
+                    c.assertTrue(world.getLightLevel(LightType.BLOCK, lamp) == 15
+                                    && world.getLightLevel(LightType.BLOCK, lamp.east()) == 14,
+                            "the native light engine propagates glowstone emission");
+                    world.setBlockState(roof, Blocks.AIR.getDefaultState());
+                    world.setBlockState(lamp, Blocks.AIR.getDefaultState());
+                    GenerationLightBarrier.awaitNeighborhood(world, at.x, at.z);
+                    c.assertTrue(world.getLightLevel(LightType.SKY, sky) == 15
+                                    && world.getLightLevel(LightType.BLOCK, lamp.east()) == 0,
+                            "after both removals, native sky is restored and block emission is gone");
+
+                    previousTime[0] = primary.getTimeOfDay();
+                    previousDifficulty[0] = server.getSaveProperties().getDifficulty();
+                    server.setDifficulty(Difficulty.NORMAL, true);
+                    primary.setTimeOfDay(18000);
+                    world.calculateAmbientDarkness();
+                    var feet = ground.up();
+                    observer[0] = player(server, world, dimension.equals("d35_normal_sky") ? "SkyD35Normal" : "SkyD35Amp",
+                            ground.getX() + 56.5, feet.getY() + 3.0,
+                            ground.getZ() + 0.5);
+                    observer[0].changeGameMode(GameMode.SURVIVAL);
+                    observer[0].setNoGravity(true);
+                    c.assertTrue(!observer[0].isSpectator() && !observer[0].isCreative(), "native target is a survival player");
+                    for (int attempt = 0; attempt < 1024 && zombie[0] == null; attempt++) {
+                        SpawnHelper.spawnEntitiesInChunk(SpawnGroup.MONSTER, world, chunk, feet,
+                                (type, pos, owner) -> zombie[0] == null && type == EntityType.ZOMBIE && pos.equals(feet),
+                                (mob, owner) -> zombie[0] = (ZombieEntity)mob);
+                    }
+                    c.assertTrue(zombie[0] != null && world.getEntity(zombie[0].getUuid()) == zombie[0],
+                            "native SpawnHelper inserts a zombie onto untouched island footing");
+
+                    // Only prepare the lane the observer will use. The zombie's footing and original pose stay native.
+                    for (int x = 1; x <= 6; x++) for (int z = -1; z <= 1; z++) {
+                        var lane = ground.add(x, 0, z);
+                        world.setBlockState(lane, Blocks.STONE.getDefaultState());
+                        for (int y = 1; y <= 3; y++) world.setBlockState(lane.up(y), Blocks.AIR.getDefaultState());
+                    }
+                    observer[0].teleport(world, ground.getX() + 6.5, feet.getY(), ground.getZ() + 0.5, 0, 0);
+                    observer[0].setNoGravity(false);
+                    startX[0] = zombie[0].getX();
+                    chaseStart[0] = c.getTick();
+                }),
+                () -> {
+                    boolean hasTarget = zombie[0].getTarget() == observer[0];
+                    sawPath[0] |= hasTarget && zombie[0].getNavigation().isFollowingPath();
+                    boolean progressed = zombie[0].getX() > startX[0] + 1;
+                    c.assertTrue(zombie[0].isAlive() && c.getTick() - chaseStart[0] < 200,
+                            "the retained native spawn must acquire a survival target and advance along a native path");
+                    return hasTarget && sawPath[0] && progressed;
+                },
+                once(() -> {
+                    System.out.println("UNBOUND_D35_SKY_BEHAVIOR:" + dimension
+                            + " native terrain shadow, roof removal, block light, zombie targeting and path");
+                    release.run();
+                }));
+        run(c, steps.stream().<Step>map(step -> () -> {
+            try { return step.run(); }
+            catch (Exception | Error failure) {
+                try { release.run(); }
+                catch (RuntimeException | Error cleanup) { failure.addSuppressed(cleanup); }
+                throw failure;
+            }
+        }).toList());
+    }
+
+    /** Select the air just under actual loaded island geometry before making any edits. */
+    private static BlockPos islandUnderside(ServerWorld world, BlockPos surface) {
+        for (int y = -90; y <= -12; y++) for (int z = -3; z <= 3; z++) for (int x = -3; x <= 3; x++) {
+            var air = surface.add(x, y, z);
+            var roof = air.up();
+            if (world.isAir(air) && world.isAir(air.down()) && world.isAir(air.down(4))
+                    && world.getBlockState(roof).getOpacity(world, roof) >= 15) return air;
+        }
+        throw new AssertionError("Selected island chunk has no real opaque underside above a clear probe");
+    }
+
+    private static BlockPos openIslandGround(ServerWorld world, BlockPos surface) {
+        var column = new ChunkPos(surface);
+        for (int y = surface.getY() - 8; y <= surface.getY() + 8; y++)
+            for (int z = 4; z <= 11; z++) for (int x = 4; x <= 8; x++) {
+                var ground = column.getBlockPos(x, y, z);
+                var lamp = ground.up(6).north(3);
+                if (world.getBlockState(ground).isOf(Blocks.GRASS_BLOCK)
+                        && world.isAir(ground.up()) && world.isAir(ground.up(2))
+                        && world.isAir(ground.up(6)) && world.isAir(ground.up(7))
+                        && world.isAir(lamp) && world.isAir(lamp.east())
+                        && world.getLightLevel(LightType.SKY, ground.up(6)) == 15) return ground;
+            }
+        throw new AssertionError("Selected island chunk has no open generated grass for the smoke fixture");
     }
 
     private static BlockPos islandSurface(dev.kyoki.unbound.worldgen.LogicalChunkGenerator generator, FrameState frame,

@@ -44,17 +44,6 @@ accessible method net/minecraft/world/chunk/light/ChunkSkyLight faceBlocksLight 
 # Certify dry solid cells against the exact native density cache and native vein bounds.
 accessible class net/minecraft/world/gen/chunk/ChunkNoiseSampler$CellCache
 accessible field net/minecraft/world/gen/chunk/ChunkNoiseSampler$CellCache cache [D
-# Match the exact native final density components before proving the whole cell positive.
-accessible class net/minecraft/world/gen/densityfunction/DensityFunctionTypes$BinaryOperation
-accessible class net/minecraft/world/gen/densityfunction/DensityFunctionTypes$BinaryOperationLike
-accessible class net/minecraft/world/gen/densityfunction/DensityFunctionTypes$BinaryOperationLike$Type
-accessible class net/minecraft/world/gen/densityfunction/DensityFunctionTypes$UnaryOperation
-accessible class net/minecraft/world/gen/densityfunction/DensityFunctionTypes$UnaryOperation$Type
-accessible class net/minecraft/world/gen/densityfunction/DensityFunctionTypes$LinearOperation
-accessible class net/minecraft/world/gen/densityfunction/DensityFunctionTypes$RangeChoice
-accessible class net/minecraft/world/gen/densityfunction/DensityFunctionTypes$Constant
-accessible field net/minecraft/world/gen/StructureWeightSampler pieceIterator Lit/unimi/dsi/fastutil/objects/ObjectListIterator;
-accessible field net/minecraft/world/gen/StructureWeightSampler junctionIterator Lit/unimi/dsi/fastutil/objects/ObjectListIterator;
 accessible field net/minecraft/world/gen/chunk/ChunkNoiseSampler$DensityInterpolator startDensityBuffer [[D
 accessible field net/minecraft/world/gen/chunk/ChunkNoiseSampler$DensityInterpolator endDensityBuffer [[D
 accessible class net/minecraft/world/gen/OreVeinSampler$VeinType

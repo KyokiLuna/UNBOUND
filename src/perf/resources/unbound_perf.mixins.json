@@ -3,7 +3,7 @@
   "minVersion": "0.8",
   "package": "dev.kyoki.unbound.perf.mixin",
   "compatibilityLevel": "JAVA_17",
-  "mixins": ["NativeGenerationProbeMixin", "PrivateGenerationProbeMixin", "NativeDensityProbeMixin", "NativeSolidCellProbeMixin"],
+  "mixins": ["NativeGenerationProbeMixin", "PrivateGenerationProbeMixin", "NativeDensityProbeMixin"],
   "client": ["NativePresentationProbeMixin"],
   "injectors": {"defaultRequire": 1}
 }

@@ -70,12 +70,6 @@ public final class NativeGenerationProbe {
         generatedPrivate(generator, stage, null);
     }
 
-    public static void countPrivate(LogicalChunkGenerator generator, String stage, long count) {
-        Measurement measurement = active;
-        if (count > 0 && measurement != null && measurement.world.getChunkManager().getChunkGenerator() == generator)
-            measurement.stages.computeIfAbsent(stage, ignored -> new AtomicLong()).addAndGet(count);
-    }
-
     public static void generatedPrivate(LogicalChunkGenerator generator, String stage, Chunk chunk) {
         Measurement measurement = active;
         if (measurement != null && measurement.world.getChunkManager().getChunkGenerator() == generator) {

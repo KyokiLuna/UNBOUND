@@ -825,3 +825,22 @@ The six shipped default preset selections now embed logical dimensions and use t
   reload 263.637/296.226 vs 254.433/291.994. Cold and contiguous private NOISE stay 196 and
   28. Reload generated no stages. This supports reducing cold writes and leaves timing and
   other resource thresholds open. The expected diagnostic exit 2 is retained.
+- **P5.8 shared merged residency, exact solid cells and sparse feature samples:** `bda5810`
+  keeps active merged terrain in the existing stage budget. `801010a` reuses final native density
+  for certified solid cells. The `326be4e` prototype used the native noise cursor, surface top
+  and carving coverage to decide an ore floor or reject a dungeon before opening a donor.
+  `native-top-biome-witness.fUED7xqu/` records nine ore floor proofs and two dungeon rejections
+  against independently completed CARVERS results, zero full NOISE jobs during the proofs,
+  and three executed passing native cases. An early fixture in `dungeon-witness-native.hIrQz9f9/`
+  found no negative dungeon examples. The corrected fixture resolves the actual top biome before
+  deciding whether the surface rule can change the sample.
+- **P5.8 matched follow-up at `326be4e`:** `vanilla-parity-p9l7rzpj/` records four measured
+  pairs and two warmups per Normal 8/5 workload, four exited runtimes and no source drift.
+  Cold median/p95 3088.511/3545.702 vs 891.187/947.786 ms. Contiguous 458.987/679.094
+  vs 138.295/147.410 ms. Reload 235.511/265.688 vs 240.966/335.294 ms with zero generation.
+  Cold CPU 69.220/15.460 s and peak sampled RSS 1771/1295 MiB.
+  Cold disk I/O fell from 2.758 to 1.020 MiB across four UNBOUND requests, compared with
+  0.531 MiB for vanilla. Private NOISE remains 196 cold and 28 contiguous. An individual
+  proof can avoid opening a full column, but later feature work still needed the same full
+  footprint in this run. The combined changes do not isolate each optimization's timing.
+  Diagnostic exit 2 is retained. Cold and contiguous latency and resource use remain open.

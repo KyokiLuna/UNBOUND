@@ -19,6 +19,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
 import net.minecraft.block.Blocks;
+import net.minecraft.entity.MovementType;
 import net.minecraft.entity.boss.dragon.EnderDragonFight;
 import net.minecraft.item.Items;
 import net.minecraft.item.ItemStack;
@@ -33,12 +34,15 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayNetworkHandler;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
+import net.minecraft.state.property.Properties;
 import net.minecraft.test.GameTest;
 import net.minecraft.test.TestContext;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Direction;
+import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.GameMode;
 import net.minecraft.world.World;
+import net.minecraft.world.dimension.NetherPortal;
 
 /** Actual block collisions and native portal creation, rather than only a coordinate transform. */
 public class GameplayPortalGameTest implements FabricGameTest {
@@ -179,6 +183,188 @@ public class GameplayPortalGameTest implements FabricGameTest {
             try { return step.run(); }
             catch (Exception | Error failure) { restoreDistances.run(); throw failure; }
         }).toList());
+    }
+
+    @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, tickLimit = 2_000_000)
+    public void logicalPortalWalkingAtSignedDistances(TestContext c) {
+        if (skip(c, "logicalPortalWalkingAtSignedDistances", "single", "verify")) return;
+        var server = c.getWorld().getServer();
+        var overworld = server.getWorld(PortalTravel.OVERWORLD);
+        var nether = server.getWorld(PortalTravel.NETHER);
+        var manager = server.getPlayerManager();
+        var traveler = new ServerPlayerEntity[1];
+        int[] distances = new int[2];
+        boolean[] configured = {false};
+        Runnable restore = () -> {
+            if (!configured[0]) return;
+            if (traveler[0] != null) {
+                disconnect(server, traveler[0]);
+                traveler[0] = null;
+            }
+            manager.setViewDistance(distances[0]);
+            manager.setSimulationDistance(distances[1]);
+            configured[0] = false;
+        };
+        List<Step> steps = new ArrayList<>();
+        steps.add(once(() -> {
+            calm(server);
+            c.assertTrue(overworld != null && nether != null, "both production logical portal dimensions exist");
+            distances[0] = manager.getViewDistance();
+            distances[1] = manager.getSimulationDistance();
+            configured[0] = true;
+            manager.setViewDistance(2);
+            manager.setSimulationDistance(2);
+        }));
+        for (long radius : new long[]{400, 125_000_000_000L}) {
+            for (int sign : new int[]{1, -1}) {
+                long nx = sign * radius + 9, nz = -sign * radius + 8;
+                String route = (radius == 400 ? "near" : "far") + (sign > 0 ? "Plus" : "Minus");
+                // Independent exact endpoint values. Dyadic fractions remain representable in both native windows.
+                var netherPoint = walkingAddress(nether, nx, nz, .4375, .5625);
+                var surfacePoint = walkingAddress(overworld, 8 * nx + 3, 8 * nz + 4, .5, .5);
+                var surface = new WalkingAperture[1];
+                var shelter = new WalkingAperture[1];
+                @SuppressWarnings("unchecked") CompletableFuture<TeleportService.Result>[] prepared = new CompletableFuture[1];
+                steps.add(once(() -> prepared[0] = TeleportService.prepareWindow(overworld, surfacePoint)));
+                steps.add(awaitPortalWindow(c, overworld, prepared));
+                steps.add(once(() -> prepared[0] = TeleportService.prepareWindow(nether, netherPoint)));
+                steps.add(awaitPortalWindow(c, nether, prepared));
+                steps.add(once(() -> {
+                    surface[0] = walkingAperture(overworld, surfacePoint);
+                    shelter[0] = walkingAperture(nether, netherPoint);
+                    var start = surface[0].outside();
+                    traveler[0] = player(server, overworld, "Walk" + route, start.x(), start.y(), start.z());
+                    traveler[0].changeGameMode(GameMode.SURVIVAL);
+                    traveler[0].setNoGravity(true);
+                    c.assertTrue(!overworld.getBlockState(traveler[0].getBlockPos()).isOf(Blocks.NETHER_PORTAL),
+                            "fixture starts on the apron outside the pre-lit portal");
+                }));
+                steps.add(() -> walkAlongApron(c, traveler[0], surface[0], surface[0].inside()));
+                steps.add(once(() -> c.assertTrue(TeleportService.position(traveler[0]).equals(surfacePoint),
+                        "native underfoot collision must begin at the exact finite Overworld address")));
+                steps.add(tickWalkingPortal(c, traveler, overworld, nether));
+                steps.add(once(() -> {
+                    verifyWalkingArrival(c, traveler[0], shelter[0]);
+                    c.assertTrue(surfacePoint.equals(GameplayAnchors.travel(traveler[0]).netherEntry()),
+                            "production travel retains the exact source before asynchronous exit preparation");
+                    c.assertTrue(traveler[0].hasPortalCooldown(), "outbound travel starts the ordinary portal cooldown");
+                }));
+                steps.add(() -> walkAlongApron(c, traveler[0], shelter[0], shelter[0].outside()));
+                steps.add(() -> {
+                    var p = traveler[0];
+                    c.assertTrue(p.getWorld() == nether && !nether.getBlockState(p.getBlockPos()).isOf(Blocks.NETHER_PORTAL),
+                            "the ordinary cooldown expires on the Nether apron, outside the portal");
+                    if (!p.hasPortalCooldown()) return true;
+                    p.playerTick();
+                    return false;
+                });
+                steps.add(() -> walkAlongApron(c, traveler[0], shelter[0], shelter[0].inside()));
+                steps.add(once(() -> c.assertTrue(TeleportService.position(traveler[0]).equals(netherPoint),
+                        "the native return entry begins at the exact finite Nether address")));
+                steps.add(tickWalkingPortal(c, traveler, nether, overworld));
+                steps.add(once(() -> {
+                    verifyWalkingArrival(c, traveler[0], surface[0]);
+                    c.assertTrue(GameplayAnchors.travel(traveler[0]).netherEntry() == null,
+                            "reverse travel clears the native Nether entry");
+                    System.out.println("UNBOUND_NATIVE_PORTAL_WALK:" + route + " exact 8:1 and 1:8, existing apertures reused");
+                    disconnect(server, traveler[0]);
+                    traveler[0] = null;
+                }));
+            }
+        }
+        steps.add(once(restore));
+        run(c, steps.stream().<Step>map(step -> () -> {
+            try { return step.run(); }
+            catch (Exception | Error failure) { restore.run(); throw failure; }
+        }).toList());
+    }
+
+    private static GameplayPosition walkingAddress(ServerWorld world, long x, long z, double fx, double fz) {
+        return GameplayPosition.blocks(new SpaceId(world.getRegistryKey().getValue().toString()),
+                ExactInteger.of(x), ExactInteger.of(600), ExactInteger.of(z))
+                .offset(new PhysicalPosition(fx, 0, fz));
+    }
+
+    private static Step awaitPortalWindow(TestContext c, ServerWorld world, CompletableFuture<TeleportService.Result>[] prepared) {
+        return () -> {
+            if (!prepared[0].isDone()) DimensionTicketProbe.pumpNativeTick(world, prepared[0]::isDone);
+            if (!prepared[0].isDone()) return false;
+            var result = prepared[0].join();
+            c.assertTrue(result.ok(), "prepare a bounded disposable portal window: " + result.message());
+            return true;
+        };
+    }
+
+    private record WalkingAperture(ServerWorld world, GameplayPosition address, BlockPos lower, PhysicalPosition inside) {
+        PhysicalPosition outside() { return new PhysicalPosition(inside.x(), inside.y(), inside.z() - 2); }
+    }
+
+    private static WalkingAperture walkingAperture(ServerWorld world, GameplayPosition address) {
+        var frame = state(world);
+        var point = frame.project(address);
+        var lower = BlockPos.ofFloored(point.x(), point.y(), point.z());
+        var obsidian = Blocks.OBSIDIAN.getDefaultState();
+        var air = Blocks.AIR.getDefaultState();
+        var corner = lower.west().down();
+        PortalIgnitionGameTest.buildFrame(world, corner, Direction.Axis.X);
+        // A three-wide fixture also distinguishes preserving this aperture from carving a new two-wide exit.
+        for (int y = 0; y <= 4; y++) {
+            world.setBlockState(corner.east(4).up(y), obsidian);
+            if (y > 0 && y < 4) world.setBlockState(corner.east(3).up(y), air);
+        }
+        // The frame helper clears the room, so seal its dry floor and walls afterward.
+        for (int z = -4; z <= 4; z++) for (int x = -4; x <= 4; x++) {
+            world.setBlockState(lower.add(x, -1, z), obsidian);
+            world.setBlockState(lower.add(x, 4, z), obsidian);
+            if (Math.abs(x) == 4 || Math.abs(z) == 4)
+                for (int y = 0; y < 4; y++) world.setBlockState(lower.add(x, y, z), obsidian);
+        }
+        NetherPortal.getNewPortal(world, lower, Direction.Axis.X).orElseThrow().createPortal();
+        return new WalkingAperture(world, address, lower, point);
+    }
+
+    private static boolean walkAlongApron(TestContext c, ServerPlayerEntity p, WalkingAperture room, PhysicalPosition goal) {
+        c.assertTrue(p.getWorld() == room.world(), "native movement stays in the selected physical window");
+        double before = p.getZ();
+        double delta = goal.z() - before;
+        double stride = Math.copySign(Math.min(.25, Math.abs(delta)), delta);
+        p.move(MovementType.SELF, new Vec3d(0, 0, stride));
+        c.assertTrue(p.getX() == goal.x() && p.getY() == goal.y() && p.getZ() == before + stride,
+                "the native collision move reaches its exact unobstructed step");
+        return p.getZ() == goal.z();
+    }
+
+    private static Step tickWalkingPortal(TestContext c, ServerPlayerEntity[] traveler, ServerWorld source, ServerWorld destination) {
+        int[] ticks = {0};
+        return () -> {
+            var p = traveler[0];
+            if (p.getWorld() == destination) return !engine(destination).anyBusy();
+            c.assertTrue(++ticks[0] <= p.getMaxNetherPortalTime() + 800,
+                    "native dwell and its bounded prepared exit complete");
+            c.assertTrue(p.getWorld() == source && source.getBlockState(p.getBlockPos()).isOf(Blocks.NETHER_PORTAL),
+                    "the survival player's real collision box stays in an actual portal during native dwell");
+            // The test's local connection has no network tick. Advance one ordinary player tick per server tick.
+            p.move(MovementType.SELF, Vec3d.ZERO);
+            p.playerTick();
+            if (p.hasPortalCooldown()) DimensionTicketProbe.pumpNativeTick(destination, () -> p.getWorld() == destination);
+            return false;
+        };
+    }
+
+    private static void verifyWalkingArrival(TestContext c, ServerPlayerEntity p, WalkingAperture expected) {
+        var actual = TeleportService.position(p);
+        var address = expected.address();
+        c.assertTrue(p.getWorld() == expected.world() && actual.equals(address),
+                "actual controlled exit preserves exact scaled fractional X/Z and unchanged logical Y. Expected "
+                        + address.displayX() + "," + address.displayY() + "," + address.displayZ() + " but reached "
+                        + actual.displayX() + "," + actual.displayY() + "," + actual.displayZ());
+        c.assertTrue(p.isAlive() && !p.isInLava() && !p.isOnFire() && expected.world().isSpaceEmpty(p),
+                "the exact arrival is a safe unobstructed survival position");
+        for (int x = 0; x < 3; x++) for (int y = 0; y < 3; y++) {
+            var block = expected.world().getBlockState(expected.lower().east(x).up(y));
+            c.assertTrue(block.isOf(Blocks.NETHER_PORTAL) && block.get(Properties.HORIZONTAL_AXIS) == Direction.Axis.X,
+                    "the original complete three-wide native aperture survives reuse");
+        }
     }
 
     @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, tickLimit = 2_000_000)

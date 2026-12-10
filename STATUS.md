@@ -1,6 +1,6 @@
 # STATUS
 
-**Phase: 5.7.7 Default skylands, registered ores and generation performance. Phase 6 remains paused.**
+**Phase: 5.7.7 Default skylands, registered ores and generation performance. Pause at the GitHub prerelease (D38).**
 Kyoki accepted Phase 5 again on 2026-12-01 after playing the packaged Iris/Sodium prerelease.
 Portal ignition and exact mapped arrival have native coverage. Kyoki accepted measured v1 performance under D36. D34 is the v2 target.
 Content v11: 21 focused units and 5 fresh native cases PASS, plus spill isolation. Evidence: `build/gates/phase5/captured-atlas-fresh-full.K7t4Xlrh/`.

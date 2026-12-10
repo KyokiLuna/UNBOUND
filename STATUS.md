@@ -34,8 +34,8 @@ The earlier `build/` archive was deleted. Older paths below are historical refer
   passed. See `build/gates/phase5/symbolic-release/` and `build/gates/phase5/run-y03qezhy/`.
 - Phase 5.2 fixes the mixed-chart safe-ground crash in Kyoki’s client. P5.5 now verifies recording
   and recall across a named-chart arrival. See `build/gates/phase5/recall-repair/p5.5.log`.
-- **P5.8 remains red:** the 4-pair Normal 8/5 pilot at `vanilla-parity-_mlxfssb/` measured median cold
-  3,166/879 ms and contiguous 415/124 ms (UNBOUND/vanilla). Resource gap remains. Outer NOISE callers are in `first-noise-admissions.ZbM2O998/`.
+- **P5.8 remains red:** `vanilla-parity-efm1_c94/` cut UNBOUND cold disk I/O 8.375→2.758 MiB per four requests.
+  At Normal 8/5, median cold 3,240/844 ms and contiguous 427/110 ms (UNBOUND/vanilla). Outer NOISE callers: `first-noise-admissions.ZbM2O998/`.
 - Historical visible diagnostic `phase5/visible-focused-wtv1r60l/` at872b048 used 313 columns/two GPU frames.
   Cold 51.686s/23.625s; adjacent 1.928s/1.031s (3 samples).
 - Earlier shared source, saved-light and native initialization diagnostics are preserved in the

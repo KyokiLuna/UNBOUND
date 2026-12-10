@@ -801,3 +801,27 @@ The six shipped default preset selections now embed logical dimensions and use t
   43 ore height scans, 39 stock dungeon validations, seven ore veins, five other features and two
   structure pieces. This records the first call at each address. A later caller may still need that
   terrain. The probe was removed after the diagnostic and its times do not enter matched measurements.
+
+- **P5.8 cached dungeon and boundary noise timing rejected:** `native-boundary-donors.M63AcbMg/`
+  passes 18 units, five executed native cases including symbolic FULL, and JAR exclusion.
+  Cold-only `vanilla-parity-d40i_nlr/` at `8c09fba` has four matched Normal 8/5 pairs,
+  no source drift and two clean runtime lifetimes. Cold median/p95 3254.071/3619.176 ms
+  vs 885.084/979.308, cold CPU 73.060/15.240 s and disk I/O 10.926/0.848 MiB.
+  The private footprint is unchanged at 196 NOISE. The combined candidate did not show
+  whole-request improvement and was reverted at `b4737f1`. The run cannot isolate each of
+  the two changes. Focus on reducing whole donor demand and exact native cell work.
+- **P5.8 active native stage residency at `36c2765`:** the native upgrade future pins its captured
+  repository's bounded dependency range. Resident immutable BIOMES and CARVERS publish under the
+  existing entries and byte caps. An incoming result that needs backing is written before its
+  single-flight finishes. Backpressure cannot displace another attempt's only valid copy, and a
+  failed spill retains those existing entries. Opaque callback graphs and unscoped work still
+  use the original backing. `demand-resident-stages.5oTTxr83/` passes 29 focused units, five
+  executed native cases (including eviction, translated FULL, native LIGHT and population), and M4.
+- **P5.8 active residency measured:** `vanilla-parity-efm1_c94/` has 36 alternating quiescent
+  grants, four measured pairs and two warmups per Normal 8/5 workload, four runtimes exit 0
+  and source drift empty. Scoped cold disk I/O 2.758/0.547 MiB UNBOUND/vanilla versus prior
+  UNBOUND 8.375 MiB. Cold CPU 74.910/15.820 s and p95 RSS 1871/1391 MiB. Median/p95 ms
+  cold 3240.312/3855.136 vs 843.832/974.193, contiguous 426.618/459.764 vs 110.458/120.008,
+  reload 263.637/296.226 vs 254.433/291.994. Cold and contiguous private NOISE stay 196 and
+  28. Reload generated no stages. This supports reducing cold writes and leaves timing and
+  other resource thresholds open. The expected diagnostic exit 2 is retained.

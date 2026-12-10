@@ -55,7 +55,7 @@ import net.minecraft.world.gen.noise.NoiseRouter;
 /** Vanilla generation stages, with exact logical identity captured before each stage starts. */
 public final class LogicalChunkGenerator extends ChunkGenerator {
     /** Content/pager revision, including exact vertical extension terrain and breakable bedrock replacements. */
-    public static final int WORLDGEN_VERSION = 10;
+    public static final int WORLDGEN_VERSION = 11;
     /** Preserve Phase 4's accepted terrain and position-derived random streams across content-only fixes. */
     public static final int ATLAS_SEED_VERSION = 2;
     public static final Codec<LogicalChunkGenerator> CODEC = RecordCodecBuilder.create(instance -> instance.group(

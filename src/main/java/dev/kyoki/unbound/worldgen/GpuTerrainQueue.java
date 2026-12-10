@@ -29,7 +29,7 @@ final class GpuTerrainQueue {
                                    CompletableFuture<VerticalTerrain.Sample[]> result) implements Request { }
     private record NativeRequest(Supplier<NativeBaseNoiseHost.Tables> tables, GenerationContext context, ChunkPos source,
                                  CompletableFuture<NativeBaseNoiseHost.Grid> result,
-                                 CompletableFuture<Void> consumed) implements Request { }
+                                 CompletableFuture<Void> consumed, CompletableFuture<Void> drained) implements Request { }
     private record Batch(int columns, Runnable collect, Runnable fallback) { }
     private final ArrayDeque<Request> pending = new ArrayDeque<>(WAITING_LIMIT);
     private final ThreadPoolExecutor worker = new ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS,
@@ -55,12 +55,12 @@ final class GpuTerrainQueue {
     /** A rejected request owns no GPU permit or pending result. */
     static CompletableFuture<NativeBaseNoiseHost.Grid> sampleNative(MinecraftServer server,
             Supplier<NativeBaseNoiseHost.Tables> tables, GenerationContext context, ChunkPos source,
-            CompletableFuture<Void> consumed) {
+            CompletableFuture<Void> consumed, CompletableFuture<Void> drained) {
         if (!nativeEnabled()) return null;
         var owner = owner(server);
         if (owner == null) return null;
         var result = new CompletableFuture<NativeBaseNoiseHost.Grid>();
-        return owner.offer(new NativeRequest(tables, context, source, result, consumed)) ? result : null;
+        return owner.offer(new NativeRequest(tables, context, source, result, consumed, drained)) ? result : null;
     }
 
     static boolean nativeEnabled() {
@@ -227,7 +227,10 @@ final class GpuTerrainQueue {
 
     private void releaseWhenConsumed(Request request) {
         if (request instanceof NativeRequest nativeRequest) {
-            nativeRequest.consumed().whenComplete((ignored, failure) -> released(1));
+            nativeRequest.consumed().whenComplete((ignored, failure) -> {
+                released(1);
+                nativeRequest.drained().complete(null);
+            });
         } else {
             released(1);
         }

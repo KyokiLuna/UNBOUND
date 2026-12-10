@@ -996,3 +996,20 @@ The six shipped default preset selections now embed logical dimensions and use t
   70.960/15.030 s, p95 RSS 1611.879/1453.816 MiB and disk I/O 0.898/0.383 MiB.
   UNBOUND consumed 34 native GPU grids and retained 196 private NOISE jobs.
   The result does not isolate a timing gain from the empty-weight elimination.
+
+- **P5.8 private native GPU ownership:** the cold private source claims its
+  ready grid immediately before NOISE. Each elected MERGED task can reserve
+  grids for its already required recipe centers within the existing device
+  budget. A canceled key remains reserved until its device credit is released.
+  `private-native-leases.QsmMQ2sS/` records an initial standalone test failure
+  caused by loading native settings before registry bootstrap. With explicit
+  bootstrap, five focused tests passed, including two on the physical AMD GPU.
+  Two native cases plus boot passed, 58 stage snapshots matched byte for byte
+  and the JAR was clean.
+  `private-leases-cold.xgXRn99d/` records two clean server exits, four Normal
+  8/5 cold pairs after two warmups, 12 alternating grants and no source drift.
+  Per-coordinate receipts prove 75 native grid uses, including 41 keys absent
+  from public NOISE. Median/p95/mean were 3069.083/3637.697/3166.856 vs
+  868.767/1017.659/897.384 ms. CPU was 68.290/15.830 s, p95 RSS
+  1628.492/2043.062 MiB and disk I/O 7.699/1.723 MiB. The private NOISE footprint
+  stayed at 196. Higher GPU usage did not establish a timing gain or D34 parity.

@@ -23,6 +23,7 @@ public final class NativeGenerationProbe {
         private final ConcurrentHashMap<Long, AtomicLong> privateNoiseChunks = new ConcurrentHashMap<>();
         private final ConcurrentHashMap<Long, AtomicLong> privateBiomeChunks = new ConcurrentHashMap<>();
         private final ConcurrentHashMap<Long, AtomicLong> privateFeatureChunks = new ConcurrentHashMap<>();
+        private final ConcurrentHashMap<Long, AtomicLong> nativeGpuChunks = new ConcurrentHashMap<>();
         private final java.util.Set<Long> privateGenerationWorkers = ConcurrentHashMap.newKeySet();
         Measurement(ServerWorld world, int x, int z) { this.world = world; this.x = x; this.z = z; }
         public JsonObject result() {
@@ -35,6 +36,7 @@ public final class NativeGenerationProbe {
             result.add("private_noise_chunk_calls", addresses(privateNoiseChunks));
             result.add("private_biomes_chunk_calls", addresses(privateBiomeChunks));
             result.add("private_features_chunk_calls", addresses(privateFeatureChunks));
+            result.add("native_gpu_chunk_calls", addresses(nativeGpuChunks));
             return result;
         }
 
@@ -79,6 +81,7 @@ public final class NativeGenerationProbe {
                     case "private_noise" -> measurement.privateNoiseChunks;
                     case "private_biomes" -> measurement.privateBiomeChunks;
                     case "private_features" -> measurement.privateFeatureChunks;
+                    case "gpu_native_density" -> measurement.nativeGpuChunks;
                     default -> null;
                 };
                 if (addresses != null) {

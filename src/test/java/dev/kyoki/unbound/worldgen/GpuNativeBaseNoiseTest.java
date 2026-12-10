@@ -19,11 +19,16 @@ import net.minecraft.util.math.ChunkPos;
 import net.minecraft.util.math.noise.InterpolatedNoiseSampler;
 import net.minecraft.world.gen.chunk.ChunkGeneratorSettings;
 import net.minecraft.world.gen.densityfunction.DensityFunction;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 @Tag("physical-gpu")
 class GpuNativeBaseNoiseTest {
+    @BeforeAll static void bootstrapRegistries() {
+        WorldgenSampling.registries();
+    }
+
     @Test void realNormalGpuMatchesNativeLeafBitsAtAnInteriorAndTranslatedSymbolicSeam() throws Exception {
         checkDevice("normal", ChunkGeneratorSettings.OVERWORLD);
     }

@@ -18,10 +18,14 @@ class GenerationStageWorkTest {
                 started.countDown(); await(release); return "first";
             }), workers);
             assertTrue(started.await(5, TimeUnit.SECONDS));
+            assertTrue(work.running(GenerationStageWork.Stage.CARVERS, 1));
+            assertFalse(work.running(GenerationStageWork.Stage.BIOMES, 1));
+            assertFalse(work.running(GenerationStageWork.Stage.CARVERS, 2));
             var second = CompletableFuture.supplyAsync(() -> work.get(GenerationStageWork.Stage.CARVERS, 2, () -> "second"), workers);
             assertEquals("second", second.get(5, TimeUnit.SECONDS), "a stalled column cannot hold unrelated generation work");
             assertFalse(first.isDone()); release.countDown();
             assertEquals("first", first.get(5, TimeUnit.SECONDS));
+            assertFalse(work.running(GenerationStageWork.Stage.CARVERS, 1));
             assertEquals(0, work.inFlightCount());
         } finally {
             release.countDown(); workers.shutdownNow(); assertTrue(workers.awaitTermination(5, TimeUnit.SECONDS));

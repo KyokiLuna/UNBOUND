@@ -34,7 +34,7 @@ The earlier `build/` archive was deleted. Older paths below are historical refer
   passed. See `build/gates/phase5/symbolic-release/` and `build/gates/phase5/run-y03qezhy/`.
 - Phase 5.2 fixes the mixed-chart safe-ground crash in Kyoki’s client. P5.5 now verifies recording
   and recall across a named-chart arrival. See `build/gates/phase5/recall-repair/p5.5.log`.
-- **P5.8 remains red:** `guarded-empty-weights.f5gtEep2/` verifies the exact empty-weight fast path. At `c805fcc`, Normal 8/5 cold median was 3075.82/883.71 ms (UNBOUND/vanilla) in `empty-weights-cold.loGA9q46/`, with 34 native GPU fills.
+- **P5.8 remains red:** `private-leases-cold.xgXRn99d/` records Normal 8/5 cold median 3069.08/868.77 ms (UNBOUND/vanilla), with 75 native GPU fills including 41 outside public NOISE coordinates.
   `amplified-native-render.BQaiAWQ2/` rendered 313 columns in 84.29/25.22 s at 8/5 with three native GPU fills, 510 extension fills and seven CPU workers.
 - D35 requires the bounded portal, coordinate progression, light, spawn and AI regression run after P5.8 and before Phase 6.
   Exact googolplex representation and ordinary entry into the TREE(3) address still need evidence. See `GATES.md`.

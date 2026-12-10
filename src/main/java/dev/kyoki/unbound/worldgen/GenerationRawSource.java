@@ -21,6 +21,7 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.function.LongFunction;
+import java.util.function.LongPredicate;
 import java.util.function.Supplier;
 import net.minecraft.block.BlockState;
 import net.minecraft.entity.Entity;
@@ -90,7 +91,8 @@ public final class GenerationRawSource {
     private static final long NATIVE_TABLE_RESERVE = 64L << 10;
     private static final long NATIVE_WAIT_MS = 30;
     private final boolean nativeBaseNoise;
-    private final ConcurrentHashMap<Long, NativeNoiseAdmission> nativeNoiseAdmissions = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<Long, CompletableFuture<Void>> nativeNoiseAttempts = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<Long, NativeNoiseOffer> nativeNoiseOffers = new ConcurrentHashMap<>();
     private NativeBaseNoiseHost.Tables nativeTables;
     private boolean capturedNativeTables;
     private volatile boolean nativeTablesRejected;
@@ -219,38 +221,73 @@ public final class GenerationRawSource {
         }, worker);
         if (cachedSnapshot(key) != null) return CompletableFuture.completedFuture(recipient);
 
-        var admission = new NativeNoiseAdmission();
-        var existing = nativeNoiseAdmissions.putIfAbsent(key, admission);
-        if (existing != null) return existing.finished.thenApply(ignored -> recipient);
+        var finished = new CompletableFuture<Void>();
+        var existing = nativeNoiseAttempts.putIfAbsent(key, finished);
+        if (existing != null) return existing.thenApply(ignored -> recipient);
 
-        CompletableFuture<NativeBaseNoiseHost.Grid> hardware;
+        NativeNoiseOffer offer;
         try {
-            hardware = GpuTerrainQueue.sampleNative(world.getServer(),
-                    () -> cachedSnapshot(key) == null ? nativeTables() : null, context, pos, admission.consumed);
-        } catch (RuntimeException | LinkageError unavailable) {
-            hardware = null;
+            offer = reserveNativeNoise(pos, true);
+        } catch (RuntimeException | Error failure) {
+            nativeNoiseAttempts.remove(key, finished);
+            finished.completeExceptionally(failure);
+            throw failure;
         }
-        CompletableFuture<NativeBaseNoiseHost.Grid> ready;
-        if (hardware == null) {
-            nativeNoiseAdmissions.remove(key, admission);
-            ready = CompletableFuture.completedFuture(null);
-        } else {
-            admission.attach(hardware);
-            ready = hardware.copy().completeOnTimeout(null, NATIVE_WAIT_MS, TimeUnit.MILLISECONDS)
-                    .handle((grid, failure) -> {
-                        if (failure == null && grid != null) return grid;
-                        admission.cancelHardware();
-                        return null;
-                    });
-        }
-        ready.thenAcceptAsync(grid -> snapshot(pos.x, pos.z, grid, false), worker).whenComplete((ignored, failure) -> {
-            nativeNoiseAdmissions.remove(key, admission);
-            admission.consumed.complete(null);
-            if (failure == null) admission.finished.complete(null);
-            else admission.finished.completeExceptionally(failure);
+        var hardware = offer == null ? null : offer.startUpload();
+        // A public request may join an existing private upload, with the same
+        // asynchronous 30 ms ceiling. A late result never blocks the native source.
+        CompletableFuture<Void> ready = hardware == null ? CompletableFuture.completedFuture(null)
+                : hardware.copy().completeOnTimeout(null, NATIVE_WAIT_MS, TimeUnit.MILLISECONDS)
+                        .handle((grid, failure) -> null);
+        ready.thenRunAsync(() -> snapshot(pos.x, pos.z), worker).whenComplete((ignored, failure) -> {
+            if (offer != null) offer.closePublic();
+            nativeNoiseAttempts.remove(key, finished);
+            if (failure == null) finished.complete(null);
+            else finished.completeExceptionally(failure);
         });
-        // Cancellation of a public child cannot release the shared permit ahead of the actual worker.
-        return admission.finished.thenApply(ignored -> recipient);
+        // Canceling a recipient must not release a lease ahead of the actual worker.
+        return finished.thenApply(ignored -> recipient);
+    }
+
+    interface MergeNoise extends AutoCloseable {
+        @Override void close();
+    }
+
+    /** Only the already-elected, uncached MERGED build can advertise its fixed recipe inputs. */
+    MergeNoise prepareMergeNoise(int cx, int cz, LongPredicate missingRecipe) {
+        if (!nativeBaseNoise || nativeTablesRejected) return EMPTY_MERGE_NOISE;
+        var leases = new ArrayList<NativeNoiseOffer>(9);
+        try {
+            for (int z = cz - 1; z <= cz + 1; z++) for (int x = cx - 1; x <= cx + 1; x++) {
+                var pos = new ChunkPos(x, z);
+                if ((x != cx || z != cz) && !missingRecipe.test(pos.toLong())) continue;
+                var offer = reserveNativeNoise(pos, false);
+                if (offer != null) {
+                    leases.add(offer);
+                    offer.startUpload();
+                }
+            }
+        } catch (RuntimeException | Error failure) {
+            leases.forEach(NativeNoiseOffer::closePrivate);
+            throw failure;
+        }
+        return leases.isEmpty() ? EMPTY_MERGE_NOISE : () -> leases.forEach(NativeNoiseOffer::closePrivate);
+    }
+
+    private static final MergeNoise EMPTY_MERGE_NOISE = () -> { };
+
+    private NativeNoiseOffer reserveNativeNoise(ChunkPos pos, boolean publicOwner) {
+        long key = pos.toLong();
+        var known = nativeNoiseOffers.get(key);
+        if (known != null) return publicOwner && known.holdPublic() ? known : null;
+        if (nativeTablesRejected) return null;
+        // These are advisory misses. The actual stage rechecks both caches and
+        // takes at most one ready grid after acquiring the cold source.
+        if (cachedSnapshot(key) != null || stages.running(GenerationStageWork.Stage.CARVERS, key)) return null;
+        var offer = new NativeNoiseOffer(pos, publicOwner);
+        known = nativeNoiseOffers.putIfAbsent(key, offer);
+        if (known == null) return offer;
+        return publicOwner && known.holdPublic() ? known : null;
     }
 
     private synchronized NativeBaseNoiseHost.Tables nativeTables() {
@@ -265,45 +302,87 @@ public final class GenerationRawSource {
         return nativeTables;
     }
 
-    private static final class NativeNoiseAdmission {
-        final CompletableFuture<Void> consumed = new CompletableFuture<>();
-        final CompletableFuture<Void> finished = new CompletableFuture<>();
-        private volatile CompletableFuture<NativeBaseNoiseHost.Grid> hardware;
-        private volatile boolean cancel;
+    /** One upload per exact repository column. Release credit only after its actual consumer is done. */
+    private final class NativeNoiseOffer {
+        private final ChunkPos pos;
+        private final CompletableFuture<Void> consumed = new CompletableFuture<>();
+        private CompletableFuture<NativeBaseNoiseHost.Grid> hardware;
+        private boolean publicOwner, privateOwner, started, reading, retired;
 
-        void attach(CompletableFuture<NativeBaseNoiseHost.Grid> request) {
-            hardware = request;
-            if (cancel) request.cancel(false);
+        NativeNoiseOffer(ChunkPos pos, boolean publicOwner) {
+            this.pos = pos;
+            this.publicOwner = publicOwner;
+            this.privateOwner = !publicOwner;
         }
 
-        void cancelHardware() {
-            cancel = true;
-            var request = hardware;
-            if (request != null) request.cancel(false);
+        synchronized boolean holdPublic() {
+            if (retired) return false;
+            publicOwner = true;
+            return true;
         }
 
-        NativeBaseNoiseHost.Grid readyOrCancel() {
-            var request = hardware;
-            if (request != null && request.isDone()) {
-                try { return request.getNow(null); }
-                catch (CompletionException | CancellationException unavailable) { return null; }
+        synchronized CompletableFuture<NativeBaseNoiseHost.Grid> startUpload() {
+            if (retired) return null;
+            if (!started) {
+                started = true;
+                var drained = new CompletableFuture<Void>();
+                try {
+                    hardware = GpuTerrainQueue.sampleNative(world.getServer(),
+                            () -> cachedSnapshot(pos.toLong()) == null ? nativeTables() : null,
+                            context, pos, consumed, drained);
+                } catch (RuntimeException | LinkageError unavailable) {
+                    // Failed accelerator admission leaves the original native source intact.
+                }
+                if (hardware == null) retire();
+                else drained.thenRun(() -> nativeNoiseOffers.remove(pos.toLong(), this));
             }
-            // A nested native dependency never waits for accelerator admission or collection.
-            cancelHardware();
-            return null;
+            return hardware;
+        }
+
+        synchronized NativeBaseNoiseHost.Grid takeReadyOrCancel() {
+            if (retired || reading) return null;
+            NativeBaseNoiseHost.Grid ready = null;
+            if (hardware != null) {
+                try { ready = hardware.getNow(null); }
+                catch (CompletionException | CancellationException unavailable) { }
+            }
+            if (ready == null) retire();  // A nested source never waits.
+            else reading = true;
+            return ready;
+        }
+
+        synchronized void finishNoise() {
+            reading = false;
+            retire();
+        }
+
+        synchronized void closePrivate() {
+            privateOwner = false;
+            if (!publicOwner && !reading) retire();
+        }
+
+        synchronized void closePublic() {
+            publicOwner = false;
+            if (!privateOwner && !reading) retire();
+        }
+
+        private void retire() {
+            if (retired) return;
+            retired = true;
+            var request = hardware;
+            hardware = null;
+            if (request == null) nativeNoiseOffers.remove(pos.toLong(), this);
+            // Cancellation can complete the delivery before the Vulkan fence. Keep the
+            // retired key reserved until the existing queue confirms its permit release.
+            else request.cancel(false);
+            consumed.complete(null);
         }
     }
 
     public GenerationChunkSnapshot snapshot(int cx, int cz) {
-        return snapshot(cx, cz, null, true);
-    }
-
-    private GenerationChunkSnapshot snapshot(int cx, int cz, NativeBaseNoiseHost.Grid prepared, boolean consultHardware) {
         long key = ChunkPos.toLong(cx, cz);
         GenerationChunkSnapshot cached = cachedSnapshot(key);
         if (cached != null) return cached;
-        var admission = consultHardware && nativeBaseNoise ? nativeNoiseAdmissions.get(key) : null;
-        var density = admission == null ? prepared : admission.readyOrCancel();
         return stages.get(GenerationStageWork.Stage.CARVERS, key, () -> scoped(() -> {
             GenerationChunkSnapshot existing = cachedSnapshot(key);
             if (existing != null) return existing;
@@ -321,8 +400,14 @@ public final class GenerationRawSource {
             var access = world.getStructureAccessor().forRegion(region);
             var noise = generator.noise(context);
             var sourceChunk = chunk;
-            RawOffsetSamples.withNativeDensity(context, sourceChunk, density, () ->
-                    generator.populateNoise(Runnable::run, Blender.getNoBlending(), noise, access, sourceChunk).join());
+            var offer = nativeBaseNoise ? nativeNoiseOffers.get(key) : null;
+            var density = offer == null ? null : offer.takeReadyOrCancel();
+            try {
+                RawOffsetSamples.withNativeDensity(context, sourceChunk, density, () ->
+                        generator.populateNoise(Runnable::run, Blender.getNoBlending(), noise, access, sourceChunk).join());
+            } finally {
+                if (density != null) offer.finishNoise();
+            }
             chunk.setStatus(ChunkStatus.NOISE);
             generator.buildSurface(region, access, noise, chunk);
             chunk.setStatus(ChunkStatus.SURFACE);

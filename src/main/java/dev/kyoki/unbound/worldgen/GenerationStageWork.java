@@ -66,5 +66,9 @@ final class GenerationStageWork {
         }
     }
 
+    boolean running(Stage stage, long chunk) {
+        synchronized (active) { return active.containsKey(new Key(stage, chunk)); }
+    }
+
     int inFlightCount() { synchronized (active) { return active.size(); } }
 }

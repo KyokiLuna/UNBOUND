@@ -124,6 +124,43 @@ class GenerationChunkSnapshotTest {
         }
     }
 
+    @Test void scopedSpillUsesSparseMasksWithExactDenseAndEmptyFallbacks() {
+        var sampling = new WorldgenSampling(37);
+        var context = sampling.logical.context(dev.kyoki.unbound.frame.FrameState.zero(WorldgenSampling.SPACE));
+        var biomes = biomes();
+        var structures = new StructureContext(null, DynamicRegistryManager.EMPTY, null);
+        var source = empty(biomes);
+        var scope = UUID.randomUUID();
+        var kind = GenerationStep.Carver.AIR;
+        for (var words : List.of(new long[0], new long[1536], new long[]{-1L, -1L})) {
+            if (words.length == 1536) {
+                words[0] = 1L;
+                words[3] = 0x1200ff0000000042L;
+                words[1535] = Long.MIN_VALUE;
+            }
+            source.setCarvingMask(kind, new net.minecraft.world.gen.carver.CarvingMask(words, source.getBottomY()));
+            var snapshot = context.call(() -> GenerationChunkSnapshot.capture(source, biomes, structures));
+            var encoded = snapshot.stageNbt(scope);
+            var masks = encoded.getCompound("masks");
+            if (words.length == 2) assertTrue(masks.contains(kind.name(), NbtElement.LONG_ARRAY_TYPE));
+            else {
+                assertTrue(masks.contains(kind.name(), NbtElement.BYTE_ARRAY_TYPE));
+                assertTrue(masks.getByteArray(kind.name()).length <= 32);
+                if (words.length != 0) {
+                    var corrupt = encoded.copy();
+                    byte[] complete = masks.getByteArray(kind.name());
+                    corrupt.getCompound("masks").putByteArray(kind.name(), java.util.Arrays.copyOf(complete, complete.length - 1));
+                    assertThrows(IllegalArgumentException.class, () -> GenerationChunkSnapshot.fromStageNbt(
+                            corrupt, scope, source.getPos(), ChunkStatus.CARVERS, context, biomes, structures));
+                }
+            }
+            var restored = GenerationChunkSnapshot.fromStageNbt(encoded, scope, source.getPos(),
+                    ChunkStatus.CARVERS, context, biomes, structures);
+            assertArrayEquals(words, restored.instantiate().getCarvingMask(kind).getMask());
+            assertEquals(encoded, restored.stageNbt(scope));
+        }
+    }
+
     @Test void derivedStageCodecRejectsWrongOwnersStagesBoundsAndPartialPalettes() {
         var sampling = new WorldgenSampling(37); var context = sampling.logical.context(dev.kyoki.unbound.frame.FrameState.zero(WorldgenSampling.SPACE));
         var biomes = biomes(); var structures = new StructureContext(null, DynamicRegistryManager.EMPTY, null);

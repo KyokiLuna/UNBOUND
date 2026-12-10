@@ -29,8 +29,13 @@ final class GenerationFeatureSection extends ChunkSection {
 
     private ChunkSection current() { return mutable == null ? immutable : mutable; }
     private ChunkSection writable() {
-        if (mutable == null) mutable = GenerationChunkSnapshot.copySections(new ChunkSection[]{immutable})[0];
+        if (mutable == null) mutable = GenerationChunkSnapshot.copySection(immutable);
         return mutable;
+    }
+
+    /** Untouched data is already sealed. A mutable palette may have escaped through a native accessor. */
+    ChunkSection snapshotSection() {
+        return mutable == null ? immutable : GenerationChunkSnapshot.copySection(mutable);
     }
 
     @Override public BlockState getBlockState(int x, int y, int z) { return current().getBlockState(x, y, z); }

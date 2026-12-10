@@ -47,7 +47,9 @@ import net.minecraft.world.tick.SimpleTickScheduler;
  * Copies follow ProtoChunk:59-66, ChunkSection:32-35, SimpleTickScheduler:63-66 and StructurePiecesList:58-78.
  */
 public final class GenerationChunkSnapshot {
-    private static final int STAGE_FORMAT = 1;
+    private static final int STAGE_FORMAT = 2;
+    // Native CarvingMask packs the two 4-bit horizontal axes below Y.
+    private static final int MASK_WORDS_PER_BLOCK_Y = 16 * 16 / Long.SIZE;
     private static final class StagePalettes {
         private static final Codec<PalettedContainer<BlockState>> BLOCKS = PalettedContainer.createPalettedContainerCodec(
                 Block.STATE_IDS, BlockState.CODEC, PalettedContainer.PaletteProvider.BLOCK_STATE, net.minecraft.block.Blocks.AIR.getDefaultState());
@@ -84,7 +86,12 @@ public final class GenerationChunkSnapshot {
         this.biomes = biomes;
         this.structures = structures;
         this.captured = GenerationContext.current();
-        this.sections = copySections(source.getSectionArray());
+        var incoming = source.getSectionArray();
+        this.sections = new ChunkSection[incoming.length];
+        for (int i = 0; i < incoming.length; i++) {
+            this.sections[i] = incoming[i] instanceof GenerationFeatureSection view
+                    ? view.snapshotSection() : copySection(incoming[i]);
+        }
         this.upgrade = source.getUpgradeData().toNbt().copy();
         this.inhabitedTime = source.getInhabitedTime();
         this.needsSaving = source.needsSaving();
@@ -148,7 +155,14 @@ public final class GenerationChunkSnapshot {
         }
         nbt.put("sections", sectionData);
         var maps = new NbtCompound(); heightmaps.forEach((type, data) -> maps.putLongArray(type.name(), data.clone())); nbt.put("heightmaps", maps);
-        var carving = new NbtCompound(); masks.forEach((step, data) -> carving.putLongArray(step.name(), data.clone())); nbt.put("masks", carving);
+        var carving = new NbtCompound();
+        int maximumMaskWords = Math.multiplyExact(height.getHeight(), MASK_WORDS_PER_BLOCK_Y);
+        masks.forEach((step, data) -> {
+            var sparse = CarvingMaskEncoding.compact(data, maximumMaskWords);
+            if (sparse == null) carving.putLongArray(step.name(), data.clone());
+            else carving.putByteArray(step.name(), sparse);
+        });
+        nbt.put("masks", carving);
         Registry<Structure> registry = starts.isEmpty() && references.isEmpty() ? null : structures.registryManager().get(RegistryKeys.STRUCTURE);
         var startData = new NbtCompound();
         starts.forEach((structure, start) -> {
@@ -230,7 +244,16 @@ public final class GenerationChunkSnapshot {
             heightmaps.put(Heightmap.Type.valueOf(key), data);
         }
         require(nbt, "masks", NbtElement.COMPOUND_TYPE); var carving = nbt.getCompound("masks");
-        for (String key : carving.getKeys()) { require(carving, key, NbtElement.LONG_ARRAY_TYPE); masks.put(GenerationStep.Carver.valueOf(key), carving.getLongArray(key).clone()); }
+        int maximumMaskWords = Math.multiplyExact(height.getHeight(), MASK_WORDS_PER_BLOCK_Y);
+        for (String key : carving.getKeys()) {
+            var step = GenerationStep.Carver.valueOf(key);
+            if (carving.contains(key, NbtElement.BYTE_ARRAY_TYPE))
+                masks.put(step, CarvingMaskEncoding.expand(carving.getByteArray(key), maximumMaskWords));
+            else {
+                require(carving, key, NbtElement.LONG_ARRAY_TYPE);
+                masks.put(step, carving.getLongArray(key).clone());
+            }
+        }
         require(nbt, "starts", NbtElement.COMPOUND_TYPE); var startData = nbt.getCompound("starts");
         require(nbt, "references", NbtElement.COMPOUND_TYPE); var referenceData = nbt.getCompound("references");
         Registry<Structure> registry = startData.isEmpty() && referenceData.isEmpty() ? null : structures.registryManager().get(RegistryKeys.STRUCTURE);
@@ -388,7 +411,8 @@ public final class GenerationChunkSnapshot {
         chunk.setInhabitedTime(inhabitedTime);
         if (access != SectionAccess.PROJECTION_INPUT) {
             heightmaps.forEach((type, data) -> chunk.setHeightmap(type, data.clone()));
-            masks.forEach((step, data) -> chunk.setCarvingMask(step, new CarvingMask(data.clone(), height.getBottomY())));
+            // The native constructor calls BitSet.valueOf(long[]), which copies its input.
+            masks.forEach((step, data) -> chunk.setCarvingMask(step, new CarvingMask(data, height.getBottomY())));
         }
         copyStructuresInto(chunk);
         copyBlockEntitiesInto(chunk);

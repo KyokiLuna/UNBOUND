@@ -76,6 +76,37 @@ class GenerationFeatureViewTest {
         assertEquals(biomes.entryOf(BiomeKeys.PLAINS), second.getBiome(1, 1, 1));
     }
 
+    @Test void mergedSnapshotsReuseOnlyUntouchedImmutableSections() {
+        var biomes = biomes();
+        var source = new ProtoChunk(new ChunkPos(0, 0), UpgradeData.NO_UPGRADE_DATA,
+                HeightLimitView.create(0, 32), biomes, null);
+        var lower = new BlockPos(3, 4, 5);
+        var upper = lower.up(16);
+        source.setBlockState(lower, Blocks.STONE.getDefaultState(), false);
+        source.setBlockState(upper, Blocks.DIRT.getDefaultState(), false);
+        source.setStatus(ChunkStatus.CARVERS);
+        var raw = snapshot(source, biomes);
+        var merge = raw.featureView();
+        merge.setBlockState(lower, Blocks.GOLD_BLOCK.getDefaultState(), false);
+        var escapedPalette = merge.getSection(0).getBlockStateContainer();
+        merge.setStatus(ChunkStatus.FEATURES);
+        var merged = snapshot(merge, biomes);
+
+        var rawSections = raw.lightingView().getSectionArray();
+        var mergedSections = merged.lightingView().getSectionArray();
+        assertNotSame(rawSections[0], mergedSections[0], "a changed section cannot borrow from CARVERS");
+        assertSame(rawSections[1], mergedSections[1], "an untouched section should retain its immutable backing");
+        escapedPalette.swapUnsafe(3, 4, 5, Blocks.DIAMOND_BLOCK.getDefaultState());
+        merge.setBlockState(upper, Blocks.IRON_BLOCK.getDefaultState(), false);
+        var later = merged.instantiate();
+        assertTrue(later.getBlockState(lower).isOf(Blocks.GOLD_BLOCK));
+        assertTrue(later.getBlockState(upper).isOf(Blocks.DIRT));
+        later.setBlockState(upper, Blocks.AIR.getDefaultState(), false);
+        assertTrue(raw.instantiate().getBlockState(lower).isOf(Blocks.STONE));
+        assertTrue(raw.instantiate().getBlockState(upper).isOf(Blocks.DIRT));
+        assertTrue(merged.instantiate().getBlockState(upper).isOf(Blocks.DIRT));
+    }
+
     @Test void actualNativeOreAndItsRecordedContributionMatchAnEagerOwnerExactly() {
         var biomes = biomes(); var source = chunk(biomes, new CountingSection(biomes));
         var snapshot = snapshot(source, biomes);

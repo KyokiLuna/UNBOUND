@@ -288,7 +288,7 @@ public final class FeatureIsolation {
 
     private GenerationChunkSnapshot merged(int cx, int cz) {
         return completed.column(ChunkPos.toLong(cx, cz), () -> source.context().withPhysicalY(() -> source.context().call(() -> {
-            ProtoChunk target = source.snapshot(cx, cz).instantiate();
+            ProtoChunk target = source.snapshot(cx, cz).featureView();
             Heightmap.populateHeightmaps(target, ChunkStatus.FEATURES.getHeightmapTypes());
             for (int z = cz - 1; z <= cz + 1; z++) for (int x = cx - 1; x <= cx + 1; x++) {
                 Contribution contribution = recipe(x, z).chunks().get(target.getPos().toLong());

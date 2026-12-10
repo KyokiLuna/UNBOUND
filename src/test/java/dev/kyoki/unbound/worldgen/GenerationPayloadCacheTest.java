@@ -58,6 +58,98 @@ class GenerationPayloadCacheTest {
         disabled.put(1, first); assertNull(disabled.get(1)); assertEquals(0, disabled.retainedBytes());
     }
 
+    @Test void protectedAdmissionKeepsSixtyFourActiveUnbackedResultsAtTheEntryLimit() {
+        Object pins = new Object();
+        var cache = new GenerationPayloadCache<Payload>(64, Long.MAX_VALUE, payload -> {
+            assertFalse(Thread.holdsLock(pins), "payload weighing runs before acquiring demand pins");
+            return payload.bytes();
+        });
+        var first = new Payload("first", 1);
+        var incoming = new Payload("incoming", 1);
+        long firstBytes = cache.accountedBytes(first);
+        long incomingBytes = cache.accountedBytes(incoming);
+
+        synchronized (pins) {
+            java.util.function.LongPredicate allActive = key -> {
+                assertTrue(Thread.holdsLock(pins));
+                return true;
+            };
+            for (long key = 0; key < 64; key++) assertTrue(cache.tryAdmit(key, first, firstBytes, allActive, false));
+            assertFalse(cache.tryAdmit(64, incoming, incomingBytes, allActive, false));
+            assertEquals(64, cache.size());
+            assertEquals(64 * firstBytes, cache.retainedBytes());
+            assertNull(cache.get(64));
+
+            // One retired root no longer protects key 0. All other entries remain needed.
+            assertTrue(cache.tryAdmit(64, incoming, incomingBytes, key -> key != 0, false));
+            assertNull(cache.get(0));
+            assertSame(incoming, cache.get(64));
+            for (long key = 1; key < 64; key++) assertSame(first, cache.get(key));
+            assertEquals(64 * firstBytes, cache.retainedBytes());
+        }
+    }
+
+    @Test void rejectedByteAdmissionKeepsEvenEligibleVictimsAndLruOrder() {
+        var first = new Payload("backed", 20);
+        var pinned = new Payload("pinned", 80);
+        var third = new Payload("retirable", 10);
+        var large = new Payload("large", 300);
+        var small = new Payload("small", 10);
+        long budget = GenerationPayloadCache.entryBytes(20) + GenerationPayloadCache.entryBytes(80)
+                + GenerationPayloadCache.entryBytes(10);
+        var cache = new GenerationPayloadCache<Payload>(3, budget, Payload::bytes);
+        Object pins = new Object();
+        long firstBytes = cache.accountedBytes(first);
+        long pinnedBytes = cache.accountedBytes(pinned);
+        long thirdBytes = cache.accountedBytes(third);
+        long largeBytes = cache.accountedBytes(large);
+        long smallBytes = cache.accountedBytes(small);
+
+        synchronized (pins) {
+            assertTrue(cache.tryAdmit(1, first, firstBytes, key -> true, true));
+            assertTrue(cache.tryAdmit(2, pinned, pinnedBytes, key -> true, false));
+            assertTrue(cache.tryAdmit(3, third, thirdBytes, key -> true, false));
+            // Even evicting the backed value cannot make enough room.
+            assertFalse(cache.tryAdmit(4, large, largeBytes, key -> true, false));
+            assertEquals(3, cache.size());
+            assertEquals(budget, cache.retainedBytes());
+            assertNull(cache.get(4));
+
+            // Both now qualify. Removing the oldest proves the failed plan did not
+            // move or remove its backed victim, or displace any protected value.
+            assertTrue(cache.tryAdmit(5, small, smallBytes, key -> key == 2, false));
+            assertNull(cache.get(1));
+            assertSame(pinned, cache.get(2));
+            assertSame(third, cache.get(3));
+            assertSame(small, cache.get(5));
+            assertEquals(budget - 10, cache.retainedBytes());
+        }
+    }
+
+    @Test void backedIncomingStillRespectsPinsAndOversizedReplacementKeepsTheOldValue() {
+        var resident = new Payload("resident", 20);
+        var backed = new Payload("backed", 20);
+        long budget = GenerationPayloadCache.entryBytes(20);
+        var cache = new GenerationPayloadCache<Payload>(1, budget, Payload::bytes);
+        Object pins = new Object();
+        var oversized = new Payload("oversized", Long.MAX_VALUE);
+        long residentBytes = cache.accountedBytes(resident);
+        long backedBytes = cache.accountedBytes(backed);
+        long oversizedBytes = cache.accountedBytes(oversized);
+
+        synchronized (pins) {
+            assertTrue(cache.tryAdmit(-1, resident, residentBytes, key -> true, false));
+            assertFalse(cache.tryAdmit(2, backed, backedBytes, key -> true, true));
+            assertFalse(cache.tryAdmit(-1, oversized, oversizedBytes, key -> false, true));
+            assertSame(resident, cache.get(-1));
+            assertEquals(budget, cache.retainedBytes());
+
+            assertTrue(cache.tryAdmit(2, backed, backedBytes, key -> false, true));
+            assertNull(cache.get(-1));
+            assertEquals(budget, cache.retainedBytes());
+        }
+    }
+
     @Test void concurrentStageMissesCoalesceWhileWeighingLeavesUnrelatedCacheWorkAvailable() throws Exception {
         var weighing = new CountDownLatch(1); var release = new CountDownLatch(1); var builds = new AtomicInteger();
         var first = new Payload("first", 16); long budget = 2 * GenerationPayloadCache.entryBytes(16);

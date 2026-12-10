@@ -76,7 +76,7 @@ PHASES = {
         ("P4.8", "Far generation cost <= 1.10x near", "python3 scripts/gen_perf.py"),
     ],
     5: [
-        ("P5.1", "Scalable exact travel and occupied return", f"{C} gametest-passed bigTeleportExact logicalTravelRecoveryAtomic nearbyTravelSavesOnlyPlayerSnapshot logicalPlayerResidualSurvivesOccupiedRebase"),
+        ("P5.1", "Scalable exact travel and occupied return", f"{C} gametest-passed bigTeleportExact logicalTravelRecoveryAtomic nearbyTravelSavesOnlyPlayerSnapshot logicalPlayerResidualSurvivesOccupiedRebase logicalNamedChartWalkingProgression"),
         ("P5.2", "Logical HUD packet exact", f"{C} junit-passed LogicalHudPacketTest"),
         ("P5.3", "Initial spawn safety and spawn/respawn/lodestone/map anchors at 10^12", f"{C} gametest-passed logicalInitialSpawnPrefersOpenSurface logicalAnchorsWrite logicalAnchorsFarAway logicalRecoveryCompassAfterRemoteDeathAndRespawn legacyPlayerReturnedVehicleUsesCurrentFrame poiRemoteFramePurgeClearsDerivedCaches"),
         ("P5.4", "Portal scaling exact and native travel", f"{C} junit-passed PortalScalingTest && {C} gametest-passed logicalPortalIgnition logicalPortalTravel logicalNetherScaleAtSymbolicDistance logicalEndFightLifecycle logicalEndGateways entityTransitWrite entityTransitVerify"),

@@ -1131,3 +1131,12 @@ The six shipped default preset selections now embed logical dimensions and use t
   island grass. The zombie acquires, paths toward and approaches the survival
   player over native ticks. The chase lane is prepared separately. The
   retained-edit and exact player checks still need a fresh JVM reopen.
+
+- **D35 bounded coordinate progression.** `run-obsgpifq/` records
+  `GATE 5: PASS (1 pass, 0 fail, 0 todo) | human gate: ACCEPTED` for
+  `--only P5.1`. Six executed verify cases and one executed writer boot
+  are in the invocation archive. The same survival player walks across a
+  block carry and the actual horizontal rebase threshold in the finite
+  2^31 control and the TREE(3) chart. Both entries use explicit setup
+  travel. Only these small windows are generated. Compact numeric
+  googolplex support and a finite-coordinate approach to TREE(3) remain open.

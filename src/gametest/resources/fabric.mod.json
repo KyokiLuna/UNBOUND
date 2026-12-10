@@ -34,6 +34,7 @@
       "dev.kyoki.unbound.gametest.GenerationSkyLightRestoreGameTest",
       "dev.kyoki.unbound.gametest.GenerationPendingTickGameTest",
       "dev.kyoki.unbound.gametest.GameplayTeleportGameTest",
+      "dev.kyoki.unbound.gametest.CoordinateProgressionGameTest",
       "dev.kyoki.unbound.gametest.SafetyGameTest",
       "dev.kyoki.unbound.gametest.CatchUpGameTest",
       "dev.kyoki.unbound.gametest.EntityTransitGameTest",

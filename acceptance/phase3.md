@@ -2,7 +2,7 @@
 
 Only Kyoki writes the status line. Agents must not edit it.
 
-STATUS: PENDING
+STATUS: ACCEPTED
 
 ## What to do
 
@@ -18,3 +18,7 @@ STATUS: PENDING
 - Date:
 - Build / commit:
 - Notes (what felt wrong, even if you accept):
+
+29/10/26
+p3 build
+works according to spec

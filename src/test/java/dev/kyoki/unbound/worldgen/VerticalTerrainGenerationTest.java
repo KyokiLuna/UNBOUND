@@ -16,6 +16,40 @@ import net.minecraft.world.chunk.UpgradeData;
 import org.junit.jupiter.api.Test;
 
 class VerticalTerrainGenerationTest {
+    @Test void biomeOnlyGenerationMatchesCombinedTerrainPalettesAndRuntimeQueries() {
+        record Window(String dimension, int bottom, int height) { }
+        var registry = biomes();
+        var pos = new ChunkPos(-1, 0);
+        for (var window : java.util.List.of(new Window("overworld", -128, 128),
+                new Window("amplified", -128, 544), new Window("amplified", 448, 64),
+                new Window("nether", -96, 320))) {
+            var generator = DimensionGenerationProfileTest.generator(window.dimension());
+            var context = generator.context(FrameState.zero(new SpaceId(generator.logicalDimension().toString())));
+            var sampler = generator.noise(context).getMultiNoiseSampler();
+            var height = HeightLimitView.create(window.bottom(), window.height());
+            var biomeOnly = new ProtoChunk(pos, UpgradeData.NO_UPGRADE_DATA, height, registry, null);
+            var combined = new ProtoChunk(pos, UpgradeData.NO_UPGRADE_DATA, height, registry, null);
+
+            VerticalTerrainGeneration.populateBiomes(context, biomeOnly, registry, sampler);
+            VerticalTerrainGeneration.apply(context, combined, registry, sampler);
+            for (int index = 0; index < biomeOnly.getSectionArray().length; index++) {
+                var actual = biomeOnly.getSection(index);
+                var expected = combined.getSection(index);
+                assertTrue(actual.isEmpty(), "BIOMES must leave the block palettes untouched");
+                for (int y = 0; y < 4; y++) for (int z = 0; z < 4; z++) for (int x = 0; x < 4; x++)
+                    assertEquals(expected.getBiome(x, y, z), actual.getBiome(x, y, z), window.toString());
+
+                int blockY = window.bottom() + index * 16 + 12;
+                var runtime = VerticalTerrainGeneration.extensionBiome(context, pos.getStartX() + 4, blockY,
+                        pos.getStartZ() + 8, registry);
+                if (runtime != null) assertEquals(actual.getBiome(1, 3, 2), runtime, window.toString());
+            }
+            var band = dev.kyoki.unbound.spatial.VerticalTerrain.window(generator.verticalProfile(),
+                    context.frame().verticalOrigin(), window.bottom(), height.getTopY());
+            assertTrue(band.terrain(window.bottom()) || band.terrain(height.getTopY() - 1), window.toString());
+        }
+    }
+
     @Test void upperAmplifiedUsesVegetatedIslandsAndOverlappingChartsAgree() {
         var generator = DimensionGenerationProfileTest.generator("amplified");
         var space = new SpaceId("unbound:overworld");

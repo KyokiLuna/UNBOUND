@@ -62,6 +62,25 @@ class VerticalTerrainTest {
         }
     }
 
+    @Test void materialOnlySamplingKeepsCombinedBitsAtInteriorAndSignedSymbolicSeams() {
+        var terrain = new VerticalTerrain(34157L, SPACE, 1);
+        var huge = ExactInteger.parse("2^(10^100)");
+        int tile = VerticalTerrain.TILE_BLOCKS;
+        var interior = terrain.at(ExactInteger.of(tile / 2), ExactInteger.of(-tile / 2), ExactInteger.of(3L * tile / 2));
+        for (int i : new int[]{-8, 0, 8})
+            assertEquals(Double.doubleToRawLongBits(interior.sample(i, -i, i).material()),
+                    Double.doubleToRawLongBits(interior.material(i, -i, i)));
+        for (var corner : new ExactInteger[]{ExactInteger.ZERO, huge, huge.negate()}) {
+            var combined = terrain.at(corner, corner.negate(), corner.subtract(ExactInteger.ONE));
+            var material = terrain.at(corner, corner.negate(), corner.subtract(ExactInteger.ONE));
+            for (int x : new int[]{-2049, -2048, -1, 0, 1, 2047, 2048, 2049})
+                for (int y : new int[]{-2049, -8, 0, 8, 2049})
+                    for (int z : new int[]{-2049, -1, 0, 1, 2049})
+                        assertEquals(Double.doubleToRawLongBits(combined.sample(x, y, z).material()),
+                                Double.doubleToRawLongBits(material.material(x, y, z)));
+        }
+    }
+
     @Test void yIdentityDoesNotFoldIntoRepeatingNativeSlabs() {
         var terrain = new VerticalTerrain(123, SPACE, 1);
         var a = terrain.at(BigInteger.ZERO, BigInteger.TEN.pow(100).negate(), BigInteger.ZERO);

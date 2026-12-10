@@ -234,8 +234,11 @@ public final class VerticalTerrainGeneration {
         var profile = generator.verticalProfile();
         int bottom = chunk.getBottomY(), x0 = chunk.getPos().getStartX(), z0 = chunk.getPos().getStartZ();
         var window = VerticalTerrain.window(profile, context.frame().verticalOrigin(), bottom, chunk.getTopY());
-        if (!window.terrain(bottom) && !window.terrain(chunk.getTopY() - 1)) return;
-        var field = new Field(context.extensionTerrain(x0, bottom, z0), chunk.getHeight());
+        int top = chunk.getTopY() - 1;
+        if (!window.terrain(bottom) && !window.terrain(top)) return;
+        boolean usesMaterial = window.terrain(bottom) && !window.skyIslands(bottom)
+                || window.terrain(top) && !window.skyIslands(top);
+        var field = usesMaterial ? new MaterialField(context.extensionTerrain(x0, bottom, z0), chunk.getHeight()) : null;
         var upper = upper(context, window, x0, bottom, z0, chunk.getTopY());
         for (int section = 0; section < chunk.getSectionArray().length; section++)
             populateBiomes(profile, window, field, upper, chunk.getSection(section), biomes, sampler, x0, bottom + section * 16, z0, bottom);
@@ -252,11 +255,11 @@ public final class VerticalTerrainGeneration {
             return biomes.entryOf(upperBiome(islands.column(0, 0, 0).biome()));
         }
         int baseX = Math.floorDiv(x, STEP) * STEP, baseY = Math.floorDiv(y, STEP) * STEP, baseZ = Math.floorDiv(z, STEP) * STEP;
-        var field = new Field(context.extensionTerrain(baseX, baseY, baseZ), STEP);
+        var field = new MaterialField(context.extensionTerrain(baseX, baseY, baseZ), STEP);
         return biome(profile, field.material(x - baseX, y - baseY, z - baseZ), biomes);
     }
 
-    private static void populateBiomes(VerticalTerrain.Profile profile, VerticalTerrain.Window window, Field field, UpperColumns upper, ChunkSection target,
+    private static void populateBiomes(VerticalTerrain.Profile profile, VerticalTerrain.Window window, MaterialSampler field, UpperColumns upper, ChunkSection target,
             Registry<Biome> biomes, MultiNoiseUtil.MultiNoiseSampler sampler, int x0, int baseY, int z0, int bottom) {
         if (!window.terrain(baseY) && !window.terrain(baseY + 15)) return;
         target.populateBiomes((bx, by, bz, ignored) -> {
@@ -559,8 +562,40 @@ public final class VerticalTerrainGeneration {
         boolean avoids(double threshold) { return min > threshold || max < threshold; }
     }
 
+    private interface MaterialSampler {
+        double material(int x, int y, int z);
+    }
+
+    /** A biome-only grid, with no density evaluation or combined sample allocation. */
+    private static final class MaterialField implements MaterialSampler {
+        private final VerticalTerrain.Context context;
+        private final double[] points;
+
+        MaterialField(VerticalTerrain.Context context, int height) {
+            this.context = context;
+            points = new double[(height / STEP + 2) * POINTS_PER_ROW];
+            Arrays.fill(points, Double.NaN); // Normalized material always has a finite value.
+        }
+
+        private double point(int x, int y, int z) {
+            int index = (y * 3 + z) * 3 + x;
+            double value = points[index];
+            if (Double.isNaN(value)) points[index] = value = context.material(x * STEP, y * STEP, z * STEP);
+            return value;
+        }
+
+        @Override public double material(int x, int y, int z) {
+            int ix = x >> 3, iy = y >> 3, iz = z >> 3;
+            return Field.blend(Field.weightOffset(x, y, z),
+                    point(ix, iy, iz), point(ix + 1, iy, iz),
+                    point(ix, iy, iz + 1), point(ix + 1, iy, iz + 1),
+                    point(ix, iy + 1, iz), point(ix + 1, iy + 1, iz),
+                    point(ix, iy + 1, iz + 1), point(ix + 1, iy + 1, iz + 1));
+        }
+    }
+
     /** An aligned density grid, shared by all blocks in a chunk and independent of the physical chart. */
-    private static final class Field {
+    private static final class Field implements MaterialSampler {
         private static final int UNDERGROUND = 1, LANDMASS = 2, MATERIAL = 4;
         private static final double[] WEIGHTS = weights();
         private final VerticalTerrain.Context context;
@@ -585,7 +620,7 @@ public final class VerticalTerrainGeneration {
             return sample;
         }
         double landmass(int x, int y, int z) { evaluate(x, y, z, LANDMASS); return landmass; }
-        double material(int x, int y, int z) { evaluate(x, y, z, MATERIAL); return material; }
+        @Override public double material(int x, int y, int z) { evaluate(x, y, z, MATERIAL); return material; }
 
         private void selectCell(int x, int y, int z) {
             int ix = x >> 3, iy = y >> 3, iz = z >> 3;
@@ -626,7 +661,7 @@ public final class VerticalTerrainGeneration {
 
         private void evaluate(int x, int y, int z, int components) {
             selectCell(x, y, z);
-            int offset = (((y & 7) * STEP + (z & 7)) * STEP + (x & 7)) * 8;
+            int offset = weightOffset(x, y, z);
             if ((components & UNDERGROUND) != 0) underground = blend(offset, p0.undergroundDensity(), p1.undergroundDensity(), p2.undergroundDensity(), p3.undergroundDensity(), p4.undergroundDensity(), p5.undergroundDensity(), p6.undergroundDensity(), p7.undergroundDensity());
             if ((components & LANDMASS) != 0) landmass = blend(offset, p0.landmassDensity(), p1.landmassDensity(), p2.landmassDensity(), p3.landmassDensity(), p4.landmassDensity(), p5.landmassDensity(), p6.landmassDensity(), p7.landmassDensity());
             if ((components & MATERIAL) != 0) material = blend(offset, p0.material(), p1.material(), p2.material(), p3.material(), p4.material(), p5.material(), p6.material(), p7.material());
@@ -644,6 +679,10 @@ public final class VerticalTerrainGeneration {
                     if (!((underground ? p.undergroundDensity() : p.landmassDensity()) <= 0)) return false;
                 }
             return true;
+        }
+
+        private static int weightOffset(int x, int y, int z) {
+            return (((y & 7) * STEP + (z & 7)) * STEP + (x & 7)) * 8;
         }
 
         private static double blend(int offset, double a, double b, double c, double d, double e, double f, double g, double h) {

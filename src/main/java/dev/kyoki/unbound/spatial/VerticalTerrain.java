@@ -237,14 +237,10 @@ public final class VerticalTerrain {
             if (inTileInterior(px) && inTileInterior(py) && inTileInterior(pz)) {
                 // Same single contributor as the loop below. Retain the zero additions
                 // at the accumulator boundary so signed zero is identical.
-                if (!centerSeedReady) {
-                    centerSeed = tileSeed(new Offset(0, 0, 0));
-                    centerSeedReady = true;
-                }
-                long s = centerSeed;
+                long s = centerSeed();
                 return normalize(0.0 + noise(s, px, py, pz, 256), 0.0 + noise(s ^ 0x643681d75a6e59a1L, px, py, pz, 64),
                         0.0 + noise(s ^ 0x139dbaa3476b2c31L, px, py, pz, 32), 0.0 + noise(s ^ 0x71aba7f3b45b213dL, px, py, pz, 64),
-                        0.0 + noise(s ^ 0x781a826fdc41c4efL, px, py, pz, 128), 1.0);
+                        0.0 + materialNoise(s, px, py, pz), 1.0);
             }
             Axis[] xs = axes(px), ys = axes(py), zs = axes(pz);
             double coarseSum = 0, detailSum = 0, tunnelASum = 0, tunnelBSum = 0, material = 0, weightSquares = 0;
@@ -261,10 +257,38 @@ public final class VerticalTerrain {
                 tunnelASum += weight * tunnelA;
                 tunnelBSum += weight * tunnelB;
                 weightSquares += weight * weight;
-                material += weight * noise(tileSeed ^ 0x781a826fdc41c4efL, sx, sy, sz, 128);
+                material += weight * materialNoise(tileSeed, sx, sy, sz);
             }
             return normalize(coarseSum, detailSum, tunnelASum, tunnelBSum, material, weightSquares);
         }
+
+        /** Biome queries need only the material component of the same normalized chart. */
+        public double material(int dx, int dy, int dz) {
+            int px = Math.addExact(x.offset(), dx), py = Math.addExact(y.offset(), dy), pz = Math.addExact(z.offset(), dz);
+            if (inTileInterior(px) && inTileInterior(py) && inTileInterior(pz))
+                return 0.0 + materialNoise(centerSeed(), px, py, pz);
+            Axis[] xs = axes(px), ys = axes(py), zs = axes(pz);
+            double material = 0, weightSquares = 0;
+            for (Axis ax : xs) for (Axis ay : ys) for (Axis az : zs) {
+                long seed = tileSeed(new Offset(ax.tile, ay.tile, az.tile));
+                double weight = ax.weight * ay.weight * az.weight;
+                weightSquares += weight * weight;
+                material += weight * materialNoise(seed, ax.local, ay.local, az.local);
+            }
+            return material * (1 / Math.sqrt(weightSquares));
+        }
+
+        private long centerSeed() {
+            if (!centerSeedReady) {
+                centerSeed = tileSeed(new Offset(0, 0, 0));
+                centerSeedReady = true;
+            }
+            return centerSeed;
+        }
+    }
+
+    private static double materialNoise(long seed, int x, int y, int z) {
+        return noise(seed ^ 0x781a826fdc41c4efL, x, y, z, 128);
     }
 
     private static boolean inTileInterior(int local) {

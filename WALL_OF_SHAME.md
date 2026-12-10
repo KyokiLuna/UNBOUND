@@ -904,3 +904,14 @@ The six shipped default preset selections now embed logical dimensions and use t
   total CPU 70.290/16.750 s, p95 RSS 1428/1370 MiB and disk I/O 0.988/0.508 MiB.
   The previous candidate lacked production native GPU consumption. This comparison does
   not isolate a timing benefit from the solid-cell proof. `194d71d` removed the candidate.
+
+- **P5.8 biome-only material sampling:** public BIOMES and localized extension biome
+  queries now evaluate only the material component. `material-biomes.WlIrd6xh/` retains
+  15 passing focused units, which include exact double bits and full biome palette
+  equality, three executed native cases plus boot on a fresh server, and the JAR check.
+  In `vanilla-parity-rspw8_p_/`, four fresh Normal 8/5 cold pairs after two warmups
+  give median/p95/mean 3169.513/3759.961/3210.552 vs 889.556/1186.509/945.136 ms.
+  Measured CPU 69.420/14.310 s, p95 RSS 1397/1819 MiB, disk I/O 5.730/2.703 MiB.
+  UNBOUND consumed 31 native and 36 extension GPU grids. Public BIOMES ran 36 times
+  and private NOISE 196 times. The comparison does not isolate any elapsed-time
+  benefit from the biome change, and D34 timing, CPU and I/O still miss their limits.

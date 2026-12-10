@@ -1176,3 +1176,12 @@ The six shipped default preset selections now embed logical dimensions and use t
   on the observed deadline and queues the new fire's next tick. Three
   executed cases passed, including ignition and boot. Production remap and
   M4 passed. This checks the spread path exercised by the fixture.
+
+- **Phase 5 checkpoint M1.** `run-ghbotnee/M1.log` built `b6bee9a`.
+  `python3 scripts/gate.py 5 --only M1` printed
+  `GATE 5: PASS (1 pass, 0 fail, 0 todo) | human gate: ACCEPTED`.
+  The invocation produced 835 passing unit tests in 174 classes.
+  `d35-checkpoint-build.Is7BtpBS/unit-reports/` retains its exact XML.
+  P4.3 exercised 10,000 source-field comparisons, including 628 corners,
+  with zero maximum field or reconstructed-surface disagreement.
+  The full Phase 5 machine gate and the D35 coordinate range work remain open.

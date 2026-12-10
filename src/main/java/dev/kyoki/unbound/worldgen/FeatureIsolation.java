@@ -103,7 +103,7 @@ public final class FeatureIsolation {
     private Recipe buildRecipe(int cx, int cz) {
         IsolatedRegion region = new IsolatedRegion(cx, cz);
         ProtoChunk center = region.raw(cx, cz);
-        Heightmap.populateHeightmaps(center, ChunkStatus.FEATURES.getHeightmapTypes());
+        region.centerSource.primePristineFeatureHeights(center, stablePopulationBiomes);
         source.context().withPhysicalY(() -> source.context().call(() -> region.writes.call(() -> {
             generator.runNativeFeatures(source.context(), region, center); return null;
         })));
@@ -115,7 +115,7 @@ public final class FeatureIsolation {
             Contribution changes = Contribution.between(before, after, region.writes.intents(entry.getKey()));
             if (!changes.empty()) results.put(entry.getKey(), changes);
         }
-        return new Recipe(Map.copyOf(results), metadata(region), region.centerSource);
+        return new Recipe(Map.copyOf(results), metadata(region), retainNativeCenters ? region.centerSource : null);
     }
 
     /** Stock OreFeature only needs one sufficiently high column in its native search rectangle. */
@@ -168,7 +168,7 @@ public final class FeatureIsolation {
         ProtoChunk center = region.raw(cx, cz);
         int end = NativeStructureMetadata.end(center);
         if (end == 0) return Map.of();
-        Heightmap.populateHeightmaps(center, ChunkStatus.FEATURES.getHeightmapTypes());
+        region.centerSource.primePristineFeatureHeights(center, stablePopulationBiomes);
         source.context().withPhysicalY(() -> source.context().call(() -> region.writes.call(() -> {
             NativeStructureMetadata.prefix(source.context(), generator, region, end, () -> {
                 generator.runNativeFeatures(source.context(), region, center); return null;
@@ -301,8 +301,9 @@ public final class FeatureIsolation {
     private GenerationChunkSnapshot merged(int cx, int cz) {
         return completed.column(ChunkPos.toLong(cx, cz), () -> source.context().withPhysicalY(() -> source.context().call(() -> {
             try (var hardware = source.prepareMergeNoise(cx, cz, key -> recipes.get(key) == null)) {
-                ProtoChunk target = source.snapshot(cx, cz).featureView();
-                Heightmap.populateHeightmaps(target, ChunkStatus.FEATURES.getHeightmapTypes());
+                var pristine = source.snapshot(cx, cz);
+                ProtoChunk target = pristine.featureView();
+                pristine.primePristineFeatureHeights(target, stablePopulationBiomes);
                 for (int z = cz - 1; z <= cz + 1; z++) for (int x = cx - 1; x <= cx + 1; x++) {
                     Contribution contribution = recipe(x, z).chunks().get(target.getPos().toLong());
                     if (contribution != null) contribution.apply(null, target);
@@ -740,7 +741,7 @@ public final class FeatureIsolation {
         ProtoChunk raw(int x, int z) {
             return chunks.computeIfAbsent(ChunkPos.toLong(x, z), ignored -> {
                 GenerationChunkSnapshot snapshot = source.snapshot(x, z);
-                if (retainNativeCenters && x == centerX && z == centerZ) centerSource = snapshot;
+                if (x == centerX && z == centerZ) centerSource = snapshot;
                 ProtoChunk chunk = snapshot.featureView();
                 ProtoChunk header = structures.get(ChunkPos.toLong(x, z));
                 if (header != null) chunk.setStructureStarts(header.getStructureStarts());

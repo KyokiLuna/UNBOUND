@@ -4,6 +4,7 @@ import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -52,6 +53,8 @@ public final class GenerationChunkSnapshot {
     private static final int STAGE_FORMAT = 2;
     // Native CarvingMask packs the two 4-bit horizontal axes below Y.
     private static final int MASK_WORDS_PER_BLOCK_Y = 16 * 16 / Long.SIZE;
+    private static final EnumSet<Heightmap.Type> FEATURE_HEIGHTMAPS = EnumSet.of(Heightmap.Type.MOTION_BLOCKING,
+            Heightmap.Type.MOTION_BLOCKING_NO_LEAVES, Heightmap.Type.OCEAN_FLOOR, Heightmap.Type.WORLD_SURFACE);
     private static final class StagePalettes {
         private static final Codec<PalettedContainer<BlockState>> BLOCKS = PalettedContainer.createPalettedContainerCodec(
                 Block.STATE_IDS, BlockState.CODEC, PalettedContainer.PaletteProvider.BLOCK_STATE, net.minecraft.block.Blocks.AIR.getDefaultState());
@@ -64,6 +67,7 @@ public final class GenerationChunkSnapshot {
     private final GenerationContext captured;
     private final ChunkSection[] sections;
     private final Map<Heightmap.Type, long[]> heightmaps = new EnumMap<>(Heightmap.Type.class);
+    private volatile Map<Heightmap.Type, long[]> pristineFeatureHeights;
     private final Map<GenerationStep.Carver, long[]> masks = new EnumMap<>(GenerationStep.Carver.class);
     private final Map<Structure, Start> starts = new HashMap<>();
     private final Map<Structure, long[]> references = new HashMap<>();
@@ -387,6 +391,14 @@ public final class GenerationChunkSnapshot {
     /** Conservative retained payload, including native palettes and all privately owned persistent records. */
     long retainedBytes() {
         long bytes = 512L + 8L * sections.length + 96L * (heightmaps.size() + masks.size() + starts.size() + references.size());
+        if (status == ChunkStatus.CARVERS) {
+            // The payload can be admitted before a FEATURES owner first asks for these maps.
+            // Reserve the entire possible memo so a concurrent fill cannot grow the cache charge.
+            int bits = Math.max(1, MathHelper.ceilLog2(height.getHeight() + 1));
+            int perWord = Long.SIZE / bits;
+            int words = (16 * 16 + perWord - 1) / perWord;
+            bytes = StructureMetadata.retainedSum(bytes, 128L + FEATURE_HEIGHTMAPS.size() * (120L + 8L * words));
+        }
         for (var section : sections) bytes = StructureMetadata.retainedSum(bytes, 512L + 4L * section.getPacketSize());
         for (long[] data : heightmaps.values()) bytes = StructureMetadata.retainedSum(bytes, 24L + 8L * data.length);
         for (long[] data : masks.values()) bytes = StructureMetadata.retainedSum(bytes, 24L + 8L * data.length);
@@ -405,6 +417,33 @@ public final class GenerationChunkSnapshot {
 
     /** Private feature metadata with section terrain copied only when that owner actually writes it. */
     ProtoChunk featureView() { return instantiate(SectionAccess.COPY_ON_WRITE); }
+
+    /** Only the explicit native FEATURES priming sites call this with a pristine view of this source. */
+    void primePristineFeatureHeights(ProtoChunk target, boolean nativeCallbacks) {
+        var types = ChunkStatus.FEATURES.getHeightmapTypes();
+        if (!nativeCallbacks || status != ChunkStatus.CARVERS || target.getStatus() != ChunkStatus.CARVERS
+                || target.getClass() != ProtoChunk.class || !pos.equals(target.getPos())
+                || height.getBottomY() != target.getBottomY() || height.getHeight() != target.getHeight()
+                || !FEATURE_HEIGHTMAPS.equals(types)) {
+            Heightmap.populateHeightmaps(target, types);
+            return;
+        }
+        var ready = pristineFeatureHeights;
+        if (ready == null) {
+            synchronized (this) {
+                ready = pristineFeatureHeights;
+                if (ready == null) {
+                    Heightmap.populateHeightmaps(target, types);
+                    var captured = new EnumMap<Heightmap.Type, long[]>(Heightmap.Type.class);
+                    for (var type : types) captured.put(type, target.getHeightmap(type).asLongArray().clone());
+                    pristineFeatureHeights = Map.copyOf(captured);
+                    return;
+                }
+            }
+        }
+        // Native Heightmap.setTo copies the packed words into this recipient's own array.
+        ready.forEach(target::setHeightmap);
+    }
 
     private enum SectionAccess { OWNED, COPY_ON_WRITE, PROJECTION_INPUT }
 

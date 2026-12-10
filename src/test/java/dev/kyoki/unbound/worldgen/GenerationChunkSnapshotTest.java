@@ -5,6 +5,10 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.mojang.serialization.Lifecycle;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
@@ -238,6 +242,64 @@ class GenerationChunkSnapshotTest {
         assertEquals(BiomeKeys.DESERT, second.getSection(second.getSectionIndex(70)).getBiome(1, 1, 1).getKey().orElseThrow());
         assertFalse(second.getCarvingMask(GenerationStep.Carver.AIR).get(4, 70, 4));
         assertTrue(snapshot.instantiate().getBlockState(pos).isOf(Blocks.STONE));
+    }
+
+    @Test void pristineFeatureHeightmapsRemainPrivateAndDoNotPrimeTerrainDonors() throws Exception {
+        var biomes = biomes();
+        var pos = new ChunkPos(-2, -3);
+        var source = new ProtoChunk(pos, UpgradeData.NO_UPGRADE_DATA, HeightLimitView.create(-64, 384), biomes, null);
+        source.setStatus(ChunkStatus.SURFACE);
+        var stone = pos.getBlockPos(3, -1, 5);
+        source.setBlockState(stone, Blocks.STONE.getDefaultState(), false);
+        source.setBlockState(stone.up(8), Blocks.OAK_LEAVES.getDefaultState(), false);
+        source.setBlockState(pos.getBlockPos(4, 15, 5), Blocks.WATER.getDefaultState(), false);
+        source.setBlockState(pos.getBlockPos(5, 16, 5), Blocks.CAVE_AIR.getDefaultState(), false);
+        source.setStatus(ChunkStatus.CARVERS);
+        var snapshot = GenerationChunkSnapshot.capture(source, biomes, new StructureContext(null, DynamicRegistryManager.EMPTY, null));
+        var types = ChunkStatus.FEATURES.getHeightmapTypes();
+        var oracle = snapshot.instantiate();
+        Heightmap.populateHeightmaps(oracle, types);
+        long reserved = snapshot.retainedBytes();
+        var opened = new CountDownLatch(1);
+        var workers = Executors.newFixedThreadPool(2);
+        try {
+            java.util.function.Supplier<ProtoChunk> center = () -> {
+                var view = snapshot.featureView();
+                try {
+                    assertTrue(opened.await(5, TimeUnit.SECONDS));
+                } catch (InterruptedException failure) {
+                    Thread.currentThread().interrupt();
+                    throw new AssertionError(failure);
+                }
+                snapshot.primePristineFeatureHeights(view, true);
+                return view;
+            };
+            var firstOwner = CompletableFuture.supplyAsync(center, workers);
+            var secondOwner = CompletableFuture.supplyAsync(center, workers);
+            opened.countDown();
+            var first = firstOwner.get(5, TimeUnit.SECONDS);
+            var second = secondOwner.get(5, TimeUnit.SECONDS);
+            var donor = snapshot.featureView();
+            for (var type : types) {
+                assertArrayEquals(oracle.getHeightmap(type).asLongArray(), first.getHeightmap(type).asLongArray());
+                assertArrayEquals(oracle.getHeightmap(type).asLongArray(), second.getHeightmap(type).asLongArray());
+                assertNotSame(first.getHeightmap(type).asLongArray(), second.getHeightmap(type).asLongArray());
+                assertFalse(donor.hasHeightmap(type), "a neighboring feature view keeps native lazy priming");
+            }
+            first.setBlockState(stone.up(32), Blocks.GOLD_BLOCK.getDefaultState(), false);
+            assertEquals(stone.getY() + 32, first.sampleHeightmap(Heightmap.Type.MOTION_BLOCKING, 3, 5));
+            assertEquals(stone.getY() + 8, second.sampleHeightmap(Heightmap.Type.MOTION_BLOCKING, 3, 5));
+
+            donor.setBlockState(stone.up(48), Blocks.STONE.getDefaultState(), false);
+            snapshot.primePristineFeatureHeights(donor, false);
+            assertEquals(stone.getY() + 48, donor.sampleHeightmap(Heightmap.Type.MOTION_BLOCKING, 3, 5),
+                    "an unproven caller retains the native scan of its own geometry");
+            assertEquals(reserved, snapshot.retainedBytes(), "lazy publication must fit the initially reserved charge");
+        } finally {
+            opened.countDown();
+            workers.shutdownNow();
+            assertTrue(workers.awaitTermination(5, TimeUnit.SECONDS));
+        }
     }
 
     @Test void liveAndPendingBlockEntitiesAndStructurePiecesAreDeepCopies() {

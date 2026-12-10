@@ -3,6 +3,7 @@
 
     python3 scripts/gate.py 0              run all meta + phase-0 checks, write gates/results/phase0.json
     python3 scripts/gate.py 1 --only P1.5  run one check (no result file written)
+    python3 scripts/gate.py 5 --prerelease  run the Phase 5 prerelease checks with P5.8 deferred
     python3 scripts/gate.py --list         print all definitions
     python3 scripts/gate.py --self-test    prove the runner itself behaves (check P0.6)
 
@@ -155,8 +156,14 @@ def main(argv):
         return 2
     only = argv[argv.index("--only") + 1] if "--only" in argv else None
     skip_build = "--skip-build" in argv
+    prerelease = "--prerelease" in argv
+    if prerelease and (phase != 5 or only or skip_build):
+        print("the prerelease gate requires phase 5 with its complete build and gameplay checks")
+        return 2
     checks = gate_defs.meta_for(phase) + gate_defs.PHASES[phase]
-    if only:
+    if prerelease:
+        checks = [c for c in checks if c[0] != "P5.8"]
+    elif only:
         checks = [c for c in checks if c[0] == only]
         if not checks:
             print(f"no such check {only} in phase {phase}")
@@ -164,20 +171,30 @@ def main(argv):
     parent = os.path.join(ROOT, "build", "gates", f"phase{phase}")
     os.makedirs(parent, exist_ok=True)
     logdir = tempfile.mkdtemp(prefix="run-", dir=parent)
-    print(f"== gate {phase} ==", flush=True)
+    label = f"{phase} PRERELEASE" if prerelease else str(phase)
+    print(f"== gate {label} ==", flush=True)
     results = evaluate(checks, logdir, skip_build=skip_build, extra_pre=True)
     good, counts = verdict(results)
     human = human_status(phase)
-    print(f"GATE {phase}: {'PASS' if good else 'FAIL'} "
-          f"({counts[PASS]} pass, {counts[FAIL]} fail, {counts[TODO]} todo) | human gate: {human}")
+    if prerelease:
+        good = good and human == "ACCEPTED"
+    deferred = " | deferred: P5.8 (D39)" if prerelease else ""
+    print(f"GATE {label}: {'PASS' if good else 'FAIL'} "
+          f"({counts[PASS]} pass, {counts[FAIL]} fail, {counts[TODO]} todo) | human gate: {human}{deferred}")
     if not only:
         sha, dirty = git_state()
-        out = {"phase": phase, "machine_complete": good, "counts": counts, "human": human,
+        verdict_field = "prerelease_complete" if prerelease else "machine_complete"
+        out = {"phase": phase, verdict_field: good, "counts": counts, "human": human,
                "git_sha": sha, "dirty": dirty,
                "time_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
                "checks": results}
-        os.makedirs(os.path.join(ROOT, "gates", "results"), exist_ok=True)
-        with open(os.path.join(ROOT, "gates", "results", f"phase{phase}.json"), "w") as fh:
+        if prerelease:
+            out["deferred"] = ["P5.8"]
+            report = os.path.join(logdir, "prerelease.json")
+        else:
+            os.makedirs(os.path.join(ROOT, "gates", "results"), exist_ok=True)
+            report = os.path.join(ROOT, "gates", "results", f"phase{phase}.json")
+        with open(report, "w") as fh:
             json.dump(out, fh, indent=1)
             fh.write("\n")
     return 0 if good else 1

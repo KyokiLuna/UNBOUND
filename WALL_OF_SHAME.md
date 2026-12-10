@@ -1282,3 +1282,10 @@ The six shipped default preset selections now embed logical dimensions and use t
   controller resumes and terminates its owned paused JVM and terminates
   the second launch session. The regression and all 32 runner tests pass.
   Measurement writes, request order, and verdict requirements are unchanged.
+
+- **D39 Phase 5 prerelease scope.** Kyoki deferred the multi-hour P5.8 matrix
+  for the GitHub checkpoint. `gate.py 5 --prerelease` runs the build, P5.1
+  through P5.7 and accepted human check. Its distinct report records P5.8
+  as deferred. The regression at `prerelease-mode.OvQdR6r0/` preserves the prior
+  full-gate result and verifies that the scoped invocation runs every
+  other check. All 11 gate-report tests passed.

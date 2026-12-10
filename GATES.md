@@ -142,6 +142,13 @@ logical positions across borders, preserving natural cliffs (`D21`); vertical be
 | P5.8 | Record actual vanilla and UNBOUND cold and contiguous FULL generation, reload and request-to-visible terrain for Normal, Amplified, Nether and End. Use the shipped compact tall presets on UNBOUND, and matched seeds/heaps/settings and 200 alternating samples at 8/5 and 12/12. Keep independent reload/render timings, strict comparison results, process resource measurements, and native CPU worker and GPU terrain evidence. D36 accepts the v1 performance differences. D34 retains the v2 target of at most 60 ms above vanilla for cold and contiguous median, p95 and mean, with total JVM CPU time, sampled p95 RSS and total disk I/O at or below vanilla. | v1 `python3 scripts/gen_perf.py --vanilla-parity --v1-timing-exception`. v2 target `python3 scripts/gen_perf.py --vanilla-parity --release-target`. |
 | P5.H | **Human gate:** Kyoki plays a survival session across dimensions at large coordinates | `checks.py human-gate 5` |
 
+### GitHub prerelease checkpoint
+
+D39 defers the multi-hour P5.8 matrix for this prerelease. Run `python3 scripts/gate.py 5 --prerelease`
+for the build, P5.1–P5.7 and accepted human gate. The invocation archives its prerelease result
+separately from the full Phase 5 result. Report the existing measured timing and hardware evidence
+with the sample scope in the release notes. D38 pauses work after syncing and verifying the prerelease.
+
 ### Regression run before Phase 6
 
 Run these gameplay checks on the v1 release candidate before starting Phase 6. D36 accepts

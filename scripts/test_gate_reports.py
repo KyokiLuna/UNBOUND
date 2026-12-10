@@ -2,6 +2,7 @@
 """Focused regression tests for GameTest evidence; no Minecraft process is launched."""
 import contextlib
 import io
+import json
 import os
 from pathlib import Path
 import tempfile
@@ -131,6 +132,32 @@ class GateReportTest(unittest.TestCase):
         with patch.object(gate, 'run_check', side_effect=fake_run), contextlib.redirect_stdout(io.StringIO()):
             gate.evaluate(chosen, str(self.root / 'logs'), extra_pre=True)
         self.assertIn('--only serverBootsAndRunsTests', calls[0])
+
+    def test_phase5_prerelease_defers_only_the_matrix_and_preserves_the_full_gate(self):
+        full_gate = self.root / 'gates' / 'results' / 'phase5.json'
+        full_gate.parent.mkdir(parents=True)
+        full_gate.write_text('full gate evidence')
+        all_checks = gate.gate_defs.meta_for(5) + gate.gate_defs.PHASES[5]
+
+        def pass_checks(checks, logdir, **options):
+            return [dict(id=cid, status=gate.PASS) for cid, _, _ in checks]
+
+        terminal = io.StringIO()
+        with patch.object(gate, 'ROOT', str(self.root)), patch.object(gate, 'evaluate', side_effect=pass_checks) as run, \
+                patch.object(gate, 'git_state', return_value=('fixture-sha', False)), \
+                patch.object(gate, 'human_status', return_value='ACCEPTED'), contextlib.redirect_stdout(terminal):
+            self.assertEqual(2, gate.main(['6', '--prerelease']))
+            self.assertEqual(2, gate.main(['5', '--prerelease', '--skip-build']))
+            self.assertEqual(0, gate.main(['5', '--prerelease']))
+        self.assertEqual([c for c in all_checks if c[0] != 'P5.8'], run.call_args.args[0])
+        self.assertEqual(1, run.call_count)
+        self.assertIn('GATE 5 PRERELEASE: PASS', terminal.getvalue())
+        self.assertEqual('full gate evidence', full_gate.read_text())
+        logdir = Path(run.call_args.args[1])
+        report = json.loads((logdir / 'prerelease.json').read_text())
+        self.assertTrue(report['prerelease_complete'])
+        self.assertEqual(['P5.8'], report['deferred'])
+        self.assertEqual('fixture-sha', report['git_sha'])
 
 
 if __name__ == '__main__':

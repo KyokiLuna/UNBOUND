@@ -43,6 +43,7 @@
 | D36 | Accept the measured generation performance for v1 and continue the remaining Phase 5 gameplay checks. | Accepted (Kyoki, 2026-12-10) | Kyoki deferred further performance improvement to v2. Retain the D34 target, the P5.8 measurement matrix and async CPU/GPU evidence. Use the v1 exception for performance thresholds. Keep D35 and the Phase 5 and 6 gameplay acceptance criteria. |
 | D37 | Publish the verified JAR as a GitHub prerelease after Phase 5 completion. | Authorized (Kyoki, 2026-12-10) | Publish to the configured KyokiLuna/UNBOUND repository after the Phase 5 gates and D35 regressions. List completed features and remaining Phase 6–8 work for v1. Use the tested production JAR and publish its checksum and source commit. |
 | D38 | Pause at the verified Phase 5 GitHub prerelease. | Decided (Kyoki, 2026-12-10) | Sync the release source to GitHub and verify the published prerelease and its assets. Stop project work at that checkpoint so Kyoki can handle device cleanup. Phase 6 remains queued for a future session. |
+| D39 | Defer the multi-hour P5.8 matrix for the Phase 5 prerelease. | Decided (Kyoki, 2026-12-10) | Run the remaining build, gameplay and human checks under the prerelease gate. Include existing measured timing and GPU evidence with its tested scope. The full Phase 5 gate retains P5.8 for future verification. |
 
 ## Open questions
 

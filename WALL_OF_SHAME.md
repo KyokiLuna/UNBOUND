@@ -856,3 +856,14 @@ The six shipped default preset selections now embed logical dimensions and use t
   The signed packed-map fixture covers all 256 columns, missing maps, air and void air,
   and verifies that editing a private copy leaves its immutable input intact.
   Full generation timing after replacing the sparse sampler is unmeasured.
+- **P5.8 completed terrain replay and matched timing:** `finished-terrain-checks.SF9A44IK/native-stage-replay.log`
+  compares all 58 captures for the translated feature probe before and after replacing the sparse sampler.
+  The CARVERS, before/after FEATURES and canonical snapshots are byte-identical.
+  `vanilla-parity-crsxgwq1/` at `70633ac` has 24 alternating quiescent grants across cold
+  and reload, four measured pairs and two warmups per workload, and no source drift.
+  Cold median/p95 3304.505/3697.430 vs 897.057/965.991 ms. Cold CPU 74.520/16.050 s,
+  peak sampled RSS 1875/1191 MiB, disk I/O 0.934/0.305 MiB. Each UNBOUND cold request
+  still opened 49 private NOISE columns. The previous UNBOUND median was 3088.511 ms.
+  This replacement did not demonstrate a cold timing gain. Reload median/p95
+  224.336/283.639 vs 177.408/237.241 ms with zero generation. Exit 2 retained for
+  the diagnostic subset. D34 and the seamless movement gate stay open.

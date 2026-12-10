@@ -1024,3 +1024,16 @@ The six shipped default preset selections now embed logical dimensions and use t
   cases plus boot, exact block, height and fluid output in the source test,
   58 byte-identical downstream captures and a clean JAR. The transient native
   observer confirmed live admission and was removed.
+
+- **P5.8 rendered private-grid diagnostic:** `private-leases-render.ba0NGnA0/`
+  exercises fresh Normal 8/5 generation on `8fbd698`. Both acknowledged requests
+  reached 313 FULL columns and two GPU-complete presented frames. The recovered
+  endpoints were 83.994 s for UNBOUND and 24.400 s for vanilla. UNBOUND used
+  seven CPU workers, 14 native GPU fills and 511 GPU extension fills. All 14
+  native keys also appeared in public NOISE. The outside-public assertion
+  remains red on this workload. The controller exited 143 during retirement,
+  after recording both isolated grants and acknowledgments. The UNBOUND
+  report's retirement flag is false. `recovered-endpoints.json` binds the
+  raw endpoint reports to their requests and unchanged source. The run lacks
+  clean-exit receipts and a controller verdict. The earlier Amplified run
+  `amplified-native-render.BQaiAWQ2/` remains separately scoped at 84.29/25.22 s.

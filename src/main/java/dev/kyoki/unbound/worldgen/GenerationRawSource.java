@@ -74,9 +74,11 @@ public final class GenerationRawSource {
     private final boolean generateStructures;
     private final boolean rememberNative;
     private final boolean nativeRawBiomePalettes;
+    private final boolean nativeFeatures;
     private final GenerationStageWork stages;
     private final LongFunction<GenerationChunkSnapshot> retainedCenters;
     private final DerivedGenerationStore store;
+    private final GenerationDemandPins demand;
     private static final long STAGE_CACHE_BYTES = 32L << 20;
     // Keep the existing entry ceilings; bytes add a second bound, never generation input or native admission.
     private final GenerationPayloadCache<Starts> starts = new GenerationPayloadCache<>(4096, STAGE_CACHE_BYTES, Starts::retainedBytes);
@@ -99,6 +101,12 @@ public final class GenerationRawSource {
     GenerationRawSource(LogicalChunkGenerator generator, ServerWorld world, GenerationContext context,
                         GenerationStageWork stages, LongFunction<GenerationChunkSnapshot> retainedCenters,
                         DerivedGenerationStore store) {
+        this(generator, world, context, stages, retainedCenters, store, null);
+    }
+
+    GenerationRawSource(LogicalChunkGenerator generator, ServerWorld world, GenerationContext context,
+                        GenerationStageWork stages, LongFunction<GenerationChunkSnapshot> retainedCenters,
+                        DerivedGenerationStore store, GenerationDemandPins demand) {
         this.generator = Objects.requireNonNull(generator);
         this.world = Objects.requireNonNull(world);
         this.stages = Objects.requireNonNull(stages);
@@ -112,7 +120,14 @@ public final class GenerationRawSource {
         this.structures = StructureContext.from(world);
         this.height = generator.generationBand();
         this.headerSections = new GenerationHeaderSections(height, biomes);
-        this.nativeRawBiomePalettes = NativeStructureMetadata.supportsRawBiomePalettes(generator.settings().value(), biomes);
+        var settings = generator.settings().value();
+        this.nativeRawBiomePalettes = NativeStructureMetadata.supportsRawBiomePalettes(settings, biomes);
+        var biomeSource = generator.getBiomeSource().getClass();
+        boolean nativeBiomes = biomeSource == net.minecraft.world.biome.source.MultiNoiseBiomeSource.class
+                || biomeSource == net.minecraft.world.biome.source.FixedBiomeSource.class
+                || biomeSource == LogicalEndBiomeSource.class;
+        this.nativeFeatures = NativeStructureMetadata.supports(world.getRegistryManager());
+        this.demand = demand != null && store != null && nativeBiomes && nativeRawBiomePalettes && nativeFeatures ? demand : null;
         this.rememberNative = context.frame().originYBlocks().signum() == 0
                 && world.getBottomY() == height.getBottomY() && world.getHeight() == height.getHeight();
         this.generateStructures = world.getServer().getSaveProperties().getGeneratorOptions().shouldGenerateStructures();
@@ -184,7 +199,11 @@ public final class GenerationRawSource {
             GenerationChunkSnapshot existing = cachedInput(raw, key, retainedCenters);
             if (existing != null) return existing;
             var retained = store == null ? null : store.read(ChunkStatus.CARVERS, cx, cz);
-            if (retained != null) { raw.put(key, retained); return retained; }
+            if (retained != null) {
+                if (demand == null) raw.put(key, retained);
+                else demand.retainBacked(raw, key, retained, GenerationDemandPins.CARVERS_REACH);
+                return retained;
+            }
             var handoff = new BiomeHandoff();
             Biomes completedBiomes = biomes(cx, cz, handoff);
             ProtoChunk chunk = handoff.take();
@@ -200,8 +219,11 @@ public final class GenerationRawSource {
             generator.carve(region, world.getSeed(), noise, region.getBiomeAccess(), access, chunk, GenerationStep.Carver.AIR);
             chunk.setStatus(ChunkStatus.CARVERS);
             GenerationChunkSnapshot result = GenerationChunkSnapshot.capture(chunk, biomes, structures);
-            if (store != null) store.write(ChunkStatus.CARVERS, result);
-            raw.put(key, result);
+            if (demand == null) {
+                if (store != null) store.write(ChunkStatus.CARVERS, result);
+                raw.put(key, result);
+            } else demand.publish(raw, key, result, GenerationDemandPins.CARVERS_REACH,
+                    snapshot -> store.write(ChunkStatus.CARVERS, snapshot));
             return result;
         }));
     }
@@ -250,25 +272,35 @@ public final class GenerationRawSource {
 
     private Biomes biomes(int cx, int cz, BiomeHandoff handoff) {
         long key = ChunkPos.toLong(cx, cz);
-        return completedBiomes(biomeData, stages, store, key, () -> buildBiomes(cx, cz, key, handoff));
+        return completedBiomes(biomeData, stages, store, demand, key, () -> buildBiomes(cx, cz, key, handoff));
     }
 
-    /** Spill before the existing BIOMES single-flight publishes; no mutable public recipient is an input. */
+    /** No mutable recipient is an input to the completed BIOMES cache. */
     static Biomes completedBiomes(GenerationPayloadCache<Biomes> cache, GenerationStageWork stages,
                                  DerivedGenerationStore store, long key, Supplier<Biomes> build) {
+        return completedBiomes(cache, stages, store, null, key, build);
+    }
+
+    private static Biomes completedBiomes(GenerationPayloadCache<Biomes> cache, GenerationStageWork stages,
+                                 DerivedGenerationStore store, GenerationDemandPins demand, long key, Supplier<Biomes> build) {
         Biomes cached = cache.get(key);
         if (cached != null) return cached;
         return stages.get(GenerationStageWork.Stage.BIOMES, key, () -> {
             Biomes existing = cache.get(key);
             if (existing != null) return existing;
             if (store != null) existing = store.readBiomes(ChunkPos.getPackedX(key), ChunkPos.getPackedZ(key));
-            if (existing == null) {
-                existing = build.get();
-                if (existing.headers.pos.toLong() != key) throw new IllegalArgumentException("Biome stage belongs to another column");
-                if (store != null) store.writeBiomes(existing);
+            if (existing != null) {
+                if (demand == null) cache.put(key, existing);
+                else demand.retainBacked(cache, key, existing, GenerationDemandPins.BIOME_REACH);
+                return existing;
             }
-            cache.put(key, existing);
-            return existing;
+            var generated = build.get();
+            if (generated.headers.pos.toLong() != key) throw new IllegalArgumentException("Biome stage belongs to another column");
+            if (demand == null) {
+                if (store != null) store.writeBiomes(generated);
+                cache.put(key, generated);
+            } else demand.publish(cache, key, generated, GenerationDemandPins.BIOME_REACH, store::writeBiomes);
+            return generated;
         });
     }
 
@@ -312,6 +344,7 @@ public final class GenerationRawSource {
     }
 
     boolean supportsRawBiomePalettes() { return nativeRawBiomePalettes; }
+    boolean supportsNativeFeatures() { return nativeFeatures; }
 
     private final class RawColumns extends AbstractList<Chunk> {
         private static final int RADIUS = 8, WIDTH = 2 * RADIUS + 1;

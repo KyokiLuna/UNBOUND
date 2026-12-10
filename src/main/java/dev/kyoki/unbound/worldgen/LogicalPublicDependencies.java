@@ -17,6 +17,25 @@ import net.minecraft.world.gen.chunk.ChunkGenerator;
 public final class LogicalPublicDependencies {
     private LogicalPublicDependencies() { }
 
+    /** Hold the exact native attempt's source result closure until its own generation future settles. */
+    public static <T> CompletableFuture<T> produce(ServerWorld world, ChunkGenerator generator,
+            ChunkHolder holder, ChunkStatus status, Supplier<CompletableFuture<T>> nativeUpgrade) {
+        if (!(generator instanceof LogicalChunkGenerator logical)
+                || !status.isAtLeast(ChunkStatus.STRUCTURE_REFERENCES) || status.isAtLeast(ChunkStatus.FULL))
+            return nativeUpgrade.get();
+        GenerationContext context = logical.capture();
+        if (!logical.projectedWindow(context, world)) return nativeUpgrade.get();
+        var pin = logical.sourceRepository(context).demand().open(holder.getPos().toLong());
+        try {
+            var future = nativeUpgrade.get();
+            future.whenComplete((result, failure) -> pin.close());
+            return future;
+        } catch (RuntimeException | Error failure) {
+            pin.close();
+            throw failure;
+        }
+    }
+
     static boolean eligible(ChunkStatus status) {
         return status == ChunkStatus.STRUCTURE_REFERENCES || status == ChunkStatus.BIOMES
                 || status == ChunkStatus.NOISE || status == ChunkStatus.SURFACE

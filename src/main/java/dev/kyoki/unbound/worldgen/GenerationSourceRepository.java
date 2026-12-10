@@ -19,6 +19,7 @@ final class GenerationSourceRepository {
     private final LogicalChunkGenerator generator;
     private final GenerationContext context;
     private final GenerationStageWork stages = new GenerationStageWork();
+    private final GenerationDemandPins demand = new GenerationDemandPins();
     private final FeatureIsolation.RecipeCache recipes = new FeatureIsolation.RecipeCache(CACHE_ENTRIES, CACHE_BYTES, stages);
     private volatile DerivedGenerationStore store;
     private final FeatureIsolation.CompletedCache completed = new FeatureIsolation.CompletedCache(CACHE_ENTRIES, CACHE_BYTES, stages, () -> store);
@@ -42,6 +43,7 @@ final class GenerationSourceRepository {
 
     GenerationContext context() { return context; }
     GenerationStageWork stages() { return stages; }
+    GenerationDemandPins demand() { return demand; }
     FeatureIsolation.RecipeCache recipes() { return recipes; }
     FeatureIsolation.CompletedCache completed() { return completed; }
 
@@ -66,7 +68,7 @@ final class GenerationSourceRepository {
                     // Native-height carve admission can remember unspilled inputs. Projected source snapshots
                     // already own exact spills and must not promote feature recipes on CARVERS cache misses.
                     source = present = new GenerationRawSource(generator, world, context, stages,
-                            rememberedNativeInputs ? recipes::center : ignored -> null, created);
+                            rememberedNativeInputs ? recipes::center : ignored -> null, created, rememberedNativeInputs ? null : demand);
                 } catch (IOException failed) { throw new UncheckedIOException("Cannot create private generation stage store", failed); }
             }
         }

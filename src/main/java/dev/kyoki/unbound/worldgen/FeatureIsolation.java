@@ -56,7 +56,7 @@ public final class FeatureIsolation {
         var band = generator.generationBand();
         // Native-height carve admission can remember unspilled inputs; projected sources always spill first.
         retainNativeCenters = world.getBottomY() == band.getBottomY() && world.getHeight() == band.getHeight();
-        metadataPrefix = NativeStructureMetadata.supports(world.getRegistryManager());
+        metadataPrefix = source.supportsNativeFeatures();
         stablePopulationBiomes = metadataPrefix && source.supportsRawBiomePalettes();
     }
 

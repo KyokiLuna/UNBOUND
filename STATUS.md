@@ -70,9 +70,9 @@ The earlier `build/` archive was deleted. Older paths below are historical refer
 - The packaged Sodium/Iris client submitted batches of one and four columns on the AMD GPU.
   It rendered the existing Amplified fixture at 8/5. The 180 tick samples measured 23.4 ms median
   and 53.8 ms p95, with catch-up during arrival. Full P5.8 timing remains open.
-- Phase 4's recorded gate is 16 PASS. Phase 5 human acceptance is recorded. The current P5.6
-  recheck matched 1,000 Nether FULL pairs before the Gradle daemon exited during the occupied
-  checksum. The recheck is red and lacks complete XML. See `build/gates/phase5/run-30i82x1j/`.
+- Phase 4's recorded gate is 16 PASS and Phase 5 human acceptance is recorded. The Dec 3 P5.6 gate
+  passed 1,000 fresh FULL pairs and both occupied 32×32 checks per dimension in `run-mjo0xa2w/`.
+  The newer release-candidate recheck is `run-851v9bh_/`; check its own report for the current verdict.
 
 ## Phase 5.7 sky terrain
 

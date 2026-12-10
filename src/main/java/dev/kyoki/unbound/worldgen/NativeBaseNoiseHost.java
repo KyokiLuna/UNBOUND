@@ -15,7 +15,7 @@ import net.minecraft.world.chunk.ChunkStatus;
 import net.minecraft.world.chunk.ProtoChunk;
 import net.minecraft.world.gen.chunk.GenerationShapeConfig;
 
-/** Host side of native_base_noise.comp, confined to the initial canonical Normal band. */
+/** Host side of native_base_noise.comp for the canonical surface noise band. */
 public final class NativeBaseNoiseHost {
     private static final long MAGIC = 0x554e424e41544931L;
     private static final int HEADER_WORDS = 8, OCTAVES = 40, OCTAVE_WORDS = 35;
@@ -75,8 +75,12 @@ public final class NativeBaseNoiseHost {
                 nativeNoise.unbound$baseXzFactor(), packed, yRows);
     }
 
+    static boolean supportedProfile(VerticalTerrain.Profile profile) {
+        return profile == VerticalTerrain.Profile.NORMAL || profile == VerticalTerrain.Profile.AMPLIFIED;
+    }
+
     private static boolean nativeContext(GenerationContext context) {
-        return context.generator().verticalProfile() == VerticalTerrain.Profile.NORMAL
+        return supportedProfile(context.generator().verticalProfile())
                 && context.frame().originYBlocks().signum() == 0
                 && context.generator().samplingIdentity() == context.samplingIdentity();
     }

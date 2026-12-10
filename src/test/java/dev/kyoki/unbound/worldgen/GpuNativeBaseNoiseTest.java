@@ -17,16 +17,27 @@ import net.minecraft.registry.RegistryKeys;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.ChunkPos;
 import net.minecraft.util.math.noise.InterpolatedNoiseSampler;
+import net.minecraft.world.gen.chunk.ChunkGeneratorSettings;
 import net.minecraft.world.gen.densityfunction.DensityFunction;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 @Tag("physical-gpu")
 class GpuNativeBaseNoiseTest {
-    @Test void realPhysicalGpuMatchesNativeLeafBitsAtAnInteriorAndTranslatedSymbolicSeam() throws Exception {
+    @Test void realNormalGpuMatchesNativeLeafBitsAtAnInteriorAndTranslatedSymbolicSeam() throws Exception {
+        checkDevice("normal", ChunkGeneratorSettings.OVERWORLD);
+    }
+
+    @Test void realAmplifiedGpuMatchesNativeLeafBitsAtAnInteriorAndTranslatedSymbolicSeam() throws Exception {
+        checkDevice("amplified", ChunkGeneratorSettings.AMPLIFIED);
+    }
+
+    private static void checkDevice(String profile,
+            net.minecraft.registry.RegistryKey<ChunkGeneratorSettings> settingsKey) throws Exception {
         var baseline = new WorldgenSampling(0x61c2d243a32771b2L);
-        var generator = new LogicalChunkGenerator(baseline.biomes, baseline.settings,
-                new Identifier(WorldgenSampling.SPACE.value()), "normal");
+        var settings = baseline.lookup.getWrapperOrThrow(RegistryKeys.CHUNK_GENERATOR_SETTINGS).getOrThrow(settingsKey);
+        var generator = new LogicalChunkGenerator(baseline.biomes, settings,
+                new Identifier(WorldgenSampling.SPACE.value()), profile);
         generator.initializeSampling(baseline.lookup.getWrapperOrThrow(RegistryKeys.NOISE_PARAMETERS), baseline.seed);
         var source = generator.tile(baseline.seed).nodes().stream()
                 .filter(InterpolatedNoiseSampler.class::isInstance)
@@ -45,7 +56,7 @@ class GpuNativeBaseNoiseTest {
                 seamColumn.z + FrameConstants.SECTOR_CHUNKS);
 
         var tables = NativeBaseNoiseHost.capture(interior);
-        assertNotNull(tables, "the actual stock Normal sampler must supply its own tables");
+        assertNotNull(tables, () -> "the actual stock " + profile + " sampler must supply its own tables");
 
         try (var gpu = GpuTerrainDevice.open()) {
             assertTrue(gpu.supportsNativeBaseNoise(), () -> gpu.name() + " must expose the exact native compute pipeline");
@@ -82,7 +93,7 @@ class GpuNativeBaseNoiseTest {
                 assertTrue(Double.isNaN(gpuTranslated.sample(seam, source, seamColumn.getStartX(), 0, seamColumn.getStartZ())));
                 assertTrue(Double.isNaN(gpuSeam.sample(seam, source, seamColumn.getStartX() + 1, 0, seamColumn.getStartZ())));
             });
-            System.out.println("UNBOUND_NATIVE_BASE_NOISE_DEVICE: " + gpu.name());
+            System.out.println("UNBOUND_NATIVE_BASE_NOISE_DEVICE: " + profile + " " + gpu.name());
         }
     }
 

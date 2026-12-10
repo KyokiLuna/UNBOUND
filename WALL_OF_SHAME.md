@@ -967,3 +967,14 @@ The six shipped default preset selections now embed logical dimensions and use t
   and disk I/O 5.152/4.258 MiB. Private NOISE remains 196. This run consumed 29
   native GPU grids against 36 in the previous run. It establishes neither a
   whole-request timing gain nor D34 parity.
+
+- **P5.8 Amplified native GPU consumption:** the existing surface shader and
+  captured sampler checks also accept the exact Amplified base-noise settings.
+  `empty-weights-amplified-gpu.N8dqf9DS/` records real AMD Vulkan binary64 equality
+  for Normal and Amplified at interior and translated logical seam samples.
+  `amplified-native-render.BQaiAWQ2/` compares one cold Amplified 8/5 pair in matched
+  fresh clients. Both presented two GPU-complete frames with 313 FULL columns.
+  UNBOUND consumed three native density grids and 510 extension grids and used
+  seven CPU workers. Arrival was 84.291/25.222 seconds. Both JVMs exited cleanly
+  and the source hashes matched. The scoped consumption verdict passed. D34
+  remains open.

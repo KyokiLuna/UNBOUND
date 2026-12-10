@@ -26,6 +26,7 @@ import net.minecraft.world.StructureWorldAccess;
 import net.minecraft.world.chunk.Chunk;
 import net.minecraft.world.chunk.ChunkStatus;
 import net.minecraft.world.chunk.ProtoChunk;
+import net.minecraft.world.gen.feature.DefaultFeatureConfig;
 import net.minecraft.world.gen.feature.OreFeatureConfig;
 import net.minecraft.world.gen.feature.util.FeatureContext;
 import net.minecraft.world.tick.Tick;
@@ -136,6 +137,13 @@ public final class FeatureIsolation {
         return (originX >> 4 != centerX || originZ >> 4 != centerZ)
                 && originX >= minX && originX <= maxX && originZ >= minZ && originZ <= maxZ
                 && primedOreFloor(chunks.get(ChunkPos.toLong(originX >> 4, originZ >> 4)), originX, minY, originZ);
+    }
+
+    /** A non-solid required floor block is enough for the native dungeon preflight to reject. */
+    public static boolean hasDungeonFloorRejection(FeatureContext<DefaultFeatureConfig> placement, int radiusX, int radiusZ) {
+        if (placement.getConfig().getClass() != DefaultFeatureConfig.class || radiusX < 3 || radiusX > 4
+                || radiusZ < 3 || radiusZ > 4 || !(placement.getWorld() instanceof IsolatedRegion region)) return false;
+        return region.hasDungeonFloorRejection(placement, radiusX, radiusZ);
     }
 
     private static boolean primedOreFloor(ProtoChunk chunk, int x, int minimum, int z) {
@@ -696,6 +704,7 @@ public final class FeatureIsolation {
         private final Map<Long, Contribution.Before> before = new HashMap<>();
         private final Map<Long, ProtoChunk> structures = new HashMap<>();
         private final GenerationWrites writes = new GenerationWrites();
+        private final java.util.Set<Long> probedTerrain = new java.util.HashSet<>();
         private GenerationChunkSnapshot centerSource;
         IsolatedRegion(int x, int z) {
             super(FeatureIsolation.this.world, List.of(FeatureIsolation.this.source.structures(x, z)), ChunkStatus.FEATURES, 1);
@@ -748,7 +757,31 @@ public final class FeatureIsolation {
             if (chunks.containsKey(ChunkPos.toLong(startX, startZ))) return false;
             int maxX = minX + extent, maxZ = minZ + extent;
             if (!isChunkLoaded(startX, startZ) || !isChunkLoaded(maxX >> 4, maxZ >> 4)) return false;
-            return cachedOreFloorWitness(chunks, centerX, centerZ, placement.getOrigin(), minX, minY, minZ, maxX, maxZ);
+            if (cachedOreFloorWitness(chunks, centerX, centerZ, placement.getOrigin(), minX, minY, minZ, maxX, maxZ))
+                return true;
+            return minY != Integer.MIN_VALUE && sparseTerrainProof(minX, minY - 1, minZ, NativeTerrainProof.Question.ORE_FLOOR);
+        }
+
+        boolean hasDungeonFloorRejection(FeatureContext<DefaultFeatureConfig> placement, int radiusX, int radiusZ) {
+            if (!stablePopulationBiomes || GenerationContext.current() != source.context()
+                    || placement.getClass() != FeatureContext.class || placement.getGenerator() != generator
+                    || placement.getWorld() != this) return false;
+            var at = placement.getOrigin();
+            int x = at.getX(), y = at.getY(), z = at.getZ();
+            if (x < Integer.MIN_VALUE + radiusX || x > Integer.MAX_VALUE - radiusX
+                    || z < Integer.MIN_VALUE + radiusZ || z > Integer.MAX_VALUE - radiusZ || y == Integer.MIN_VALUE
+                    || !isChunkLoaded((x - radiusX) >> 4, (z - radiusZ) >> 4)
+                    || !isChunkLoaded((x + radiusX) >> 4, (z + radiusZ) >> 4)) return false;
+            return sparseTerrainProof(x - radiusX, y - 1, z - radiusZ, NativeTerrainProof.Question.DUNGEON_OPENING);
+        }
+
+        private boolean sparseTerrainProof(int x, int y, int z, NativeTerrainProof.Question question) {
+            long donor = ChunkPos.toLong(x >> 4, z >> 4);
+            // Only speculate once per unopened donor, and cap this recipe's extra probes.
+            // Ordinary full admission remains available for every coordinate.
+            if (chunks.containsKey(donor) || !source.canProbeTerrain(donor) || probedTerrain.size() == 3
+                    || !probedTerrain.add(donor)) return false;
+            return source.provesTerrain(new BlockPos(x, y, z), question);
         }
 
         @Override public Chunk getChunk(int x, int z) { return getChunk(x, z, ChunkStatus.EMPTY, true); }

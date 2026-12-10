@@ -287,7 +287,7 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
                 s.surfaceRule(), s.spawnTarget(), s.seaLevel() - offset, s.mobGenerationDisabled(), s.hasAquifers(), s.oreVeins(), s.usesLegacyRandom());
     }
 
-    private NoiseChunkGenerator delegate(GenerationContext context) {
+    NoiseChunkGenerator delegate(GenerationContext context) {
         noise(context);
         Bound result = bound;
         if (result.frame().equals(context.frame())) return result.delegate();

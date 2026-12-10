@@ -75,6 +75,8 @@ public final class GenerationRawSource {
     private final boolean rememberNative;
     private final boolean nativeRawBiomePalettes;
     private final boolean nativeFeatures;
+    private final boolean nativeCarvingCoverage;
+    private final boolean nativeTerrainProof;
     private final GenerationStageWork stages;
     private final LongFunction<GenerationChunkSnapshot> retainedCenters;
     private final DerivedGenerationStore store;
@@ -127,6 +129,9 @@ public final class GenerationRawSource {
                 || biomeSource == net.minecraft.world.biome.source.FixedBiomeSource.class
                 || biomeSource == LogicalEndBiomeSource.class;
         this.nativeFeatures = NativeStructureMetadata.supports(world.getRegistryManager());
+        this.nativeCarvingCoverage = nativeBiomes && nativeRawBiomePalettes && nativeFeatures
+                && NativeCarvingCoverage.supports(generator.getBiomeSource().getBiomes());
+        this.nativeTerrainProof = nativeCarvingCoverage && NativeTerrainProof.supports(settings);
         this.demand = demand != null && store != null && nativeBiomes && nativeRawBiomePalettes && nativeFeatures ? demand : null;
         this.rememberNative = context.frame().originYBlocks().signum() == 0
                 && world.getBottomY() == height.getBottomY() && world.getHeight() == height.getHeight();
@@ -188,6 +193,61 @@ public final class GenerationRawSource {
             if (known != null) known.projectBiomesTo(target, Math.negateExact(actual.yOffset()));
             else biomes(target.getPos().x, target.getPos().z).data.projectTo(target, Math.negateExact(actual.yOffset()), biomes);
             return null;
+        });
+    }
+
+    /** Capture AIR carver geometry from a fresh canonical source shell without publishing terrain. */
+    public java.util.Optional<NativeCarvingCoverage.Plan> planCarving(int cx, int cz) {
+        if (!nativeCarvingCoverage) return java.util.Optional.empty();
+        return scoped(() -> captureCarving(cx, cz).map(CarvingProbe::plan));
+    }
+
+    private record CarvingProbe(ProtoChunk chunk, RawRegion region, net.minecraft.world.gen.noise.NoiseConfig noise,
+                                NativeCarvingCoverage.Plan plan) { }
+
+    private java.util.Optional<CarvingProbe> captureCarving(int cx, int cz) {
+        var scratch = biomes(cx, cz).instantiate();
+        scratch.setStatus(ChunkStatus.SURFACE);
+        var region = region(scratch, ChunkStatus.NOISE, 0, true);
+        var access = world.getStructureAccessor().forRegion(region);
+        var noise = generator.noise(context);
+        var plan = NativeCarvingCoverage.capture(context, scratch, () ->
+                generator.carve(region, world.getSeed(), noise, region.getBiomeAccess(),
+                        access, scratch, GenerationStep.Carver.AIR));
+        return plan.map(geometry -> new CarvingProbe(scratch, region, noise, geometry));
+    }
+
+    boolean canProbeTerrain(long donor) {
+        return nativeTerrainProof && raw.get(donor) == null;
+    }
+
+    /** An exact predicate proof at one native position. Missing or unsupported evidence uses normal generation. */
+    public boolean provesTerrain(BlockPos at, NativeTerrainProof.Question question) {
+        if (!nativeTerrainProof || height.isOutOfHeightLimit(at)) return false;
+        return scoped(() -> {
+            var found = captureCarving(at.getX() >> 4, at.getZ() >> 4);
+            if (found.isEmpty()) return false;
+            var probe = found.orElseThrow();
+            if (probe.plan().mayWrite(at.getX(), at.getY(), at.getZ())) return false;
+            var delegate = generator.delegate(context);
+            var settings = delegate.getSettings().value();
+            var shape = settings.generationShapeConfig().trimHeight(height);
+            var target = probe.chunk();
+            var region = probe.region();
+            var sampler = target.getOrCreateChunkNoiseSampler(chunk -> ((dev.kyoki.unbound.worldgen.mixin.NativeSourceSamplerAccess) (Object) delegate)
+                    .unbound$privateSourceSampler(chunk, world.getStructureAccessor().forRegion(region), Blender.getNoBlending(), probe.noise()));
+            var surface = new net.minecraft.world.gen.surfacebuilder.MaterialRules.MaterialRuleContext(
+                    probe.noise().getSurfaceBuilder(), probe.noise(), target, sampler, region.getBiomeAccess()::getBiome,
+                    biomes, new net.minecraft.world.gen.HeightContext(delegate, region));
+            surface.initHorizontalContext(at.getX(), at.getZ());
+            int limit = surface.estimateSurfaceHeight();
+            var sample = NativeNoiseCursor.sample(sampler, shape, target.getPos(), at, settings.defaultBlock(),
+                    question == NativeTerrainProof.Question.DUNGEON_OPENING, limit);
+            if (NativeTerrainProof.survivingSurfacePredicate(question, at.getY(), sample, limit, settings.defaultBlock()))
+                return true;
+            return question == NativeTerrainProof.Question.DUNGEON_OPENING && sample.surfaceHeight() != Integer.MIN_VALUE
+                    && NativeTerrainProof.survivingOpening(sample,
+                            region.getBiomeAccess().getBiome(at.withY(sample.surfaceHeight())), settings.defaultBlock());
         });
     }
 

@@ -1,5 +1,6 @@
 package dev.kyoki.unbound.worldgen.mixin;
 
+import dev.kyoki.unbound.worldgen.NativeCellInterpolation;
 import dev.kyoki.unbound.worldgen.NativeInterpolation;
 import dev.kyoki.unbound.worldgen.NativeSolidCells;
 import java.util.List;
@@ -12,7 +13,7 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 
 @Mixin(ChunkNoiseSampler.class)
-public abstract class NativeInterpolationMixin implements NativeSolidCells.Emission {
+public abstract class NativeInterpolationMixin implements NativeSolidCells.Emission, NativeCellInterpolation.Cursor {
     @Shadow private int startBlockX;
     @Shadow int startBlockY;
     @Shadow private int startBlockZ;
@@ -20,9 +21,22 @@ public abstract class NativeInterpolationMixin implements NativeSolidCells.Emiss
     @Shadow int cellBlockY;
     @Shadow int cellBlockZ;
     @Shadow long sampleUniqueIndex;
+    @Shadow int index;
+    @Shadow boolean isInInterpolationLoop;
+    @Shadow boolean isSamplingForCaches;
     @Shadow @Final List<ChunkNoiseSampler.DensityInterpolator> interpolators;
     @Shadow @Final int horizontalCellBlockCount;
     @Unique private boolean unbound$solidCell;
+
+    @Override public boolean unbound$samplesCellCache() { return isInInterpolationLoop && isSamplingForCaches; }
+
+    @Override public void unbound$completeCellCacheCursor() {
+        // Same terminal cursor as the admitted native 4×8×4 EachApplier.fill.
+        cellBlockX = 3;
+        cellBlockY = 0;
+        cellBlockZ = 3;
+        index = 128;
+    }
 
     @Override public boolean unbound$solidCell() { return unbound$solidCell; }
     @Override public void unbound$solidCell(boolean value) { unbound$solidCell = value; }

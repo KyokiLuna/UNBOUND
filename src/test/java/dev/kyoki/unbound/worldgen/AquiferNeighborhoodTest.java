@@ -9,6 +9,7 @@ import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.SplittableRandom;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Predicate;
 import net.minecraft.block.BlockState;
@@ -20,6 +21,7 @@ import net.minecraft.registry.entry.RegistryEntry;
 import net.minecraft.structure.StructureStart;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.ChunkPos;
+import net.minecraft.util.math.MathHelper;
 import net.minecraft.world.HeightLimitView;
 import net.minecraft.world.Heightmap;
 import net.minecraft.world.biome.Biome;
@@ -122,6 +124,110 @@ class AquiferNeighborhoodTest {
             }
         }
         assertNull(GenerationContext.current());
+    }
+
+    @Test void cellInterpolationKeepsVanillaLerp3Bits() {
+        double from = -0x1.42592a3223f1ap-1, to = 0x1.bcae48238eed0p-3;
+        assertNotEquals(Double.doubleToRawLongBits(MathHelper.lerp(0.75, from, to)),
+                Double.doubleToRawLongBits(Math.fma(0.75, to - from, from)),
+                "fixture distinguishes a fused operation");
+        assertCellInterpolation(new double[]{from, to, from, to, from, to, from, to});
+        assertCellInterpolation(new double[]{-0.0, 0.0, 0.0, -0.0, 0.0, -0.0, -0.0, 0.0});
+        assertCellInterpolation(new double[]{-0.0, -0.0, -0.0, -0.0, -0.0, -0.0, -0.0, -0.0});
+        assertCellInterpolation(new double[]{1e300, -1e300, 0.0, -0.0, -Double.MIN_VALUE,
+                Double.MIN_VALUE, 0x1.0p-1000, -0x1.0p-1000});
+        var random = new SplittableRandom(0x63656c6cL);
+        for (int i = 0; i < 256; i++) {
+            double[] corners = new double[8];
+            for (int j = 0; j < corners.length; j++)
+                corners[j] = Math.scalb(random.nextDouble(-1.0, 1.0), random.nextInt(-1060, 1000));
+            assertCellInterpolation(corners);
+        }
+    }
+
+    private static void assertCellInterpolation(double[] c) {
+        double[] actual = new double[128];
+        NativeCellInterpolation.fillCube(actual, c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7]);
+        int index = 0;
+        for (int y = 7; y >= 0; y--) for (int x = 0; x < 4; x++) for (int z = 0; z < 4; z++) {
+            double expected = MathHelper.lerp3(x / 4.0, y / 8.0, z / 4.0, c[0], c[1], c[2], c[3],
+                    c[4], c[5], c[6], c[7]);
+            assertEquals(Double.doubleToRawLongBits(expected), Double.doubleToRawLongBits(actual[index++]));
+        }
+    }
+
+    @Test void boundNativeCellCachesKeepAllValuesAndTheNativeCursor() throws Exception {
+        var sampling = new WorldgenSampling(0x6970656c6c6572L);
+        var logical = new LogicalChunkGenerator(sampling.biomes, sampling.settings,
+                new net.minecraft.util.Identifier(WorldgenSampling.SPACE.value()), "normal");
+        logical.initializeSampling(sampling.lookup.getWrapperOrThrow(RegistryKeys.NOISE_PARAMETERS), sampling.seed);
+        var context = logical.context(FrameState.zero(WorldgenSampling.SPACE));
+        var fixture = new SolidFixture(context, logical.noise(context), sampling.settings);
+        var accelerated = fixture.sampler(true);
+        var scalar = fixture.sampler(false);
+        var cacheList = field(ChunkNoiseSampler.class, "caches");
+        var phase = field(ChunkNoiseSampler.class, "isSamplingForCaches");
+        var interpolatorList = field(ChunkNoiseSampler.class, "interpolators");
+        var cursors = new ArrayList<Field>();
+        for (var name : List.of("cellBlockX", "cellBlockY", "cellBlockZ", "index", "cacheOnceUniqueIndex",
+                "sampleUniqueIndex", "startBlockX", "startBlockY", "startBlockZ"))
+            cursors.add(field(ChunkNoiseSampler.class, name));
+        context.run(() -> GenerationRawSource.isolated(() -> {
+            var target = fixture.chunk();
+            try (var fill = NativeSolidCells.open(Blender.getNoBlending(), fixture.noise(), target, -8, 48)) {
+                assertNotNull(fill);
+                NativeSolidCells.attach(accelerated, target);
+                assertTrue(NativeSolidCells.ownsCellFill(accelerated));
+                assertFalse(NativeSolidCells.ownsCellFill(scalar));
+                accelerated.sampleStartDensity();
+                scalar.sampleStartDensity();
+                try {
+                    accelerated.sampleEndDensity(0);
+                    scalar.sampleEndDensity(0);
+                    for (int y : new int[]{47, 35, 18, 7, 0}) for (int z = 0; z < 4; z++) {
+                        accelerated.onSampledCellCorners(y, z);
+                        scalar.onSampledCellCorners(y, z);
+                        var actual = (List<?>)cacheList.get(accelerated);
+                        var expected = (List<?>)cacheList.get(scalar);
+                        assertEquals(expected.size(), actual.size());
+                        for (int i = 0; i < actual.size(); i++) {
+                            var a = ((ChunkNoiseSampler.CellCache)actual.get(i)).cache;
+                            var e = ((ChunkNoiseSampler.CellCache)expected.get(i)).cache;
+                            for (int j = 0; j < a.length; j++)
+                                assertEquals(Double.doubleToRawLongBits(e[j]), Double.doubleToRawLongBits(a[j]));
+                        }
+                        for (var cursor : cursors)
+                            assertEquals(cursor.get(scalar), cursor.get(accelerated), cursor.getName());
+                    }
+
+                    var interpolators = (List<?>)interpolatorList.get(accelerated);
+                    var source = (ChunkNoiseSampler.DensityInterpolator)interpolators.get(0);
+                    double[] values = new double[128];
+                    assertFalse(NativeCellInterpolation.tryFill(accelerated, accelerated, source, values,
+                            0, 1, 0, 1, 0, 1, 0, 1), "ordinary emission retains the scalar path");
+                    phase.setBoolean(accelerated, true);
+                    try {
+                        assertTrue(NativeCellInterpolation.tryFill(accelerated, accelerated, source, values,
+                                0, 1, 0, 1, 0, 1, 0, 1), "the actual bound cache applier is admitted");
+                        assertFalse(NativeCellInterpolation.tryFill(accelerated, scalar, source, values,
+                                0, 1, 0, 1, 0, 1, 0, 1), "foreign appliers retain native dispatch");
+                        assertFalse(NativeCellInterpolation.tryFill(accelerated, accelerated, source, values,
+                                0, 1, 0, 1, 0, 1, 0, Double.MAX_VALUE), "unsafe intermediate ranges stay native");
+                        try (var nested = NativeSolidCells.open(Blender.getNoBlending(), fixture.noise(), target, -8, 48)) {
+                            assertNotNull(nested);
+                            assertFalse(NativeCellInterpolation.tryFill(accelerated, accelerated, source, values,
+                                    0, 1, 0, 1, 0, 1, 0, 1), "nested native fills cannot advance the outer cursor");
+                        }
+                    } finally { phase.setBoolean(accelerated, false); }
+                } catch (ReflectiveOperationException failure) { throw new AssertionError(failure); }
+                finally {
+                    accelerated.stopInterpolation();
+                    scalar.stopInterpolation();
+                }
+            }
+            assertFalse(NativeSolidCells.ownsCellFill(accelerated));
+            return null;
+        }));
     }
 
     @Test void nativeSolidCellsKeepStateAcrossTheScalarBoundaryAndNestedFill() throws Exception {

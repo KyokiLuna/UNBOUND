@@ -940,3 +940,23 @@ The six shipped default preset selections now embed logical dimensions and use t
   and disk I/O 0.863/0.336 MiB. UNBOUND consumed 36 native and 36 extension GPU
   grids. This confirms narrower ownership work with unchanged native NOISE demand;
   the subset does not establish a timing gain or meet D34.
+
+- **P5.8 early native GPU submission during BIOMES:** `early-native-gpu.a6u0GwbB/`
+  retains the attempted patch, 14 passing focused units and the two actual rendered
+  JVMs with unchanged source hashes. Moving optional submission ahead of NOISE
+  preserved the existing queue bounds and canceled leases on holder completion.
+  In the single cold Normal 8/5 pair, both clients received 313 FULL columns and
+  presented two GPU-complete frames. Arrival was 84.529/22.963 seconds. UNBOUND used
+  seven native workers and consumed 519 extension grids. The native device delivered
+  a native density grid, and the actual fill receipt counted zero native uses.
+  The recorded diagnostic failed and the patch was removed. Moving submissions
+  earlier for public owners alone has not improved native consumption in this workload.
+
+- **P5.8 native cache interpolation:** the private Normal sampler reuses X and Y
+  interpolation terms across each native 128-block cache cell. Each admitted fill
+  uses 208 lerps instead of 896 and retains native X/Y/Z arithmetic, output order
+  and cursor values. `native-cell-interpolation.eUlq3p45/` retains nine passing
+  units including raw binary64 comparison and independent native cache replays.
+  An actual native Normal mineshaft exercised the fast fill and retained exact
+  piece NBT. Two native cases plus boot passed, 58 existing stage snapshots stayed
+  byte-identical, and the JAR check passed. The transient receipt was removed.

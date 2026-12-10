@@ -79,6 +79,11 @@ public final class NativeSolidCells {
         ((Input)sampler).unbound$solidCellFill(fill);
     }
 
+    static boolean ownsCellFill(ChunkNoiseSampler sampler) {
+        Fill fill = CURRENT.get();
+        return fill != null && fill.sampler == sampler && GenerationContext.current() == fill.context;
+    }
+
     public static Proof input(ChunkNoiseSampler sampler, DensityFunction finalDensity,
                               List<ChunkNoiseSampler.CellCache> caches,
                               List<ChunkNoiseSampler.DensityInterpolator> interpolators,

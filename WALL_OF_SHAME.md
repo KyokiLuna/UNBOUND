@@ -933,3 +933,10 @@ The six shipped default preset selections now embed logical dimensions and use t
   targets transferred 4,704 sections total. `owned-carvers.Z4CW2vZh/` retains 23
   passing units, two executed native cases plus boot, 58 byte-identical stage captures
   and the production JAR check. No timing gain is inferred from the tracing run.
+  The uninstrumented `owned-carvers-cold.98aoYTfY/` at `6b04f64` has four measured
+  Normal 8/5 cold pairs after two warmups, 12 alternating grants, no source drift
+  and both JVMs exit 0. Median/p95/mean were 3073.521/3671.621/3138.620 vs
+  850.937/924.018/831.681 ms. CPU 69.760/14.850 s, p95 RSS 1466.508/1137.555 MiB
+  and disk I/O 0.863/0.336 MiB. UNBOUND consumed 36 native and 36 extension GPU
+  grids. This confirms narrower ownership work with unchanged native NOISE demand;
+  the subset does not establish a timing gain or meet D34.

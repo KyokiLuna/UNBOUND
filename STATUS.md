@@ -34,7 +34,7 @@ The earlier `build/` archive was deleted. Older paths below are historical refer
   passed. See `build/gates/phase5/symbolic-release/` and `build/gates/phase5/run-y03qezhy/`.
 - Phase 5.2 fixes the mixed-chart safe-ground crash in Kyoki’s client. P5.5 now verifies recording
   and recall across a named-chart arrival. See `build/gates/phase5/recall-repair/p5.5.log`.
-- **P5.8 remains red:** `owned-carvers.Z4CW2vZh/` preserves stage bytes while eliminating private palette copies. Normal 8/5 cold median before this change was 3169.51/889.56 ms (UNBOUND/vanilla) in `vanilla-parity-rspw8_p_/`, with 31 native GPU fills.
+- **P5.8 remains red:** `owned-carvers.Z4CW2vZh/` preserves stage bytes while eliminating private palette copies. At `6b04f64`, Normal 8/5 cold median was 3073.52/850.94 ms (UNBOUND/vanilla) in `owned-carvers-cold.98aoYTfY/`, with 36 native GPU fills.
   `native-base-visible.23adJkgp/` rendered 313 columns in 79.58/23.75 s (UNBOUND/vanilla), with 512 extension GPU fills, zero native GPU fills and seven CPU workers.
 - D35 requires the bounded portal, coordinate progression, light, spawn and AI regression run after P5.8 and before Phase 6.
   Exact googolplex representation and ordinary entry into the TREE(3) address still need evidence. See `GATES.md`.

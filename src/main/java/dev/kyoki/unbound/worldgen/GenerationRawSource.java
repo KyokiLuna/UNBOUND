@@ -74,7 +74,6 @@ public final class GenerationRawSource {
     private final boolean generateStructures;
     private final boolean rememberNative;
     private final boolean nativeRawBiomePalettes;
-    private final NativeBoundaryNoise boundaryNoise;
     private final GenerationStageWork stages;
     private final LongFunction<GenerationChunkSnapshot> retainedCenters;
     private final DerivedGenerationStore store;
@@ -82,7 +81,7 @@ public final class GenerationRawSource {
     // Keep the existing entry ceilings; bytes add a second bound, never generation input or native admission.
     private final GenerationPayloadCache<Starts> starts = new GenerationPayloadCache<>(4096, STAGE_CACHE_BYTES, Starts::retainedBytes);
     private final GenerationPayloadCache<Biomes> biomeData = new GenerationPayloadCache<>(64, STAGE_CACHE_BYTES, Biomes::retainedBytes);
-    private final GenerationPayloadCache<GenerationChunkSnapshot> raw;
+    private final GenerationPayloadCache<GenerationChunkSnapshot> raw = new GenerationPayloadCache<>(64, STAGE_CACHE_BYTES, GenerationChunkSnapshot::retainedBytes);
 
     public GenerationRawSource(LogicalChunkGenerator generator, ServerWorld world, GenerationContext context) {
         this(generator, world, context, new GenerationStageWork());
@@ -113,12 +112,7 @@ public final class GenerationRawSource {
         this.structures = StructureContext.from(world);
         this.height = generator.generationBand();
         this.headerSections = new GenerationHeaderSections(height, biomes);
-        var settings = generator.settings().value();
-        this.nativeRawBiomePalettes = NativeStructureMetadata.supportsRawBiomePalettes(settings, biomes);
-        this.boundaryNoise = nativeRawBiomePalettes
-                ? NativeBoundaryNoise.create(this.context, settings.generationShapeConfig().trimHeight(height)) : null;
-        long boundaryBytes = boundaryNoise == null ? 0 : boundaryNoise.maximumRetainedBytes();
-        this.raw = new GenerationPayloadCache<>(64, STAGE_CACHE_BYTES - boundaryBytes, GenerationChunkSnapshot::retainedBytes);
+        this.nativeRawBiomePalettes = NativeStructureMetadata.supportsRawBiomePalettes(generator.settings().value(), biomes);
         this.rememberNative = context.frame().originYBlocks().signum() == 0
                 && world.getBottomY() == height.getBottomY() && world.getHeight() == height.getHeight();
         this.generateStructures = world.getServer().getSaveProperties().getGeneratorOptions().shouldGenerateStructures();
@@ -198,15 +192,7 @@ public final class GenerationRawSource {
             RawRegion region = region(chunk, ChunkStatus.NOISE, 0, true);
             var access = world.getStructureAccessor().forRegion(region);
             var noise = generator.noise(context);
-            if (boundaryNoise == null || !generator.hasBoundRouter(context, noise.getNoiseRouter())) {
-                generator.populateNoise(Runnable::run, Blender.getNoBlending(), noise, access, chunk).join();
-            } else {
-                // This native supplier runs inline in the owning CARVERS stage. The scope
-                // cannot reach SURFACE/CARVERS, other workers or public mutable chunks.
-                var owner = chunk;
-                RawOffsetSamples.onBoundary(boundaryNoise.scope(owner.getPos()),
-                        () -> generator.populateNoise(Runnable::run, Blender.getNoBlending(), noise, access, owner).join());
-            }
+            generator.populateNoise(Runnable::run, Blender.getNoBlending(), noise, access, chunk).join();
             chunk.setStatus(ChunkStatus.NOISE);
             generator.buildSurface(region, access, noise, chunk);
             chunk.setStatus(ChunkStatus.SURFACE);

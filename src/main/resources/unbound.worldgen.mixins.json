@@ -63,7 +63,6 @@
     "CanonicalAquiferFactoryMixin",
     "CanonicalOreMixin",
     "OreHeightWitnessMixin",
-    "DungeonBoundaryWitnessMixin",
     "VerticalAnchorMixin",
     "GenerationHeightContextMixin",
     "GenerationSurfaceEstimateMixin",

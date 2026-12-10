@@ -757,3 +757,27 @@ The six shipped default preset selections now embed logical dimensions and use t
   exited 0. These measurements do not resolve the long-corridor sample 59 failure or establish parity.
   Next performance target is the extra private source work. Audit proven cached height or biome
   witnesses before skipping any native reads. Do not reduce the required geometry or lighting halo.
+
+- **P5.8 scoped Normal profiling:** frozen baseline `normal-cpu-profile-c77j1iml/` replayed four
+  measured cold and four contiguous pairs, plus two warmups of each, on isolated actual JVMs.
+  Of 2,038 UNBOUND cold Java execution samples, 436 captured upstream terrain work during the
+  stock ore height precheck, 66 during the actual vein, and 373 during stock dungeon validation.
+  These are attributions, not elapsed savings. Preserve the verified terrain and LIGHT halo.
+- **P5.8 native dependency and GPU work reduction:** commits `ffa1198` and `277e568`.
+  Skip unused native-band extension grid rows and a dead mineral field. Exact cached positive
+  ore witnesses and metadata-only carver neighbor reads preserve native random draws and terrain.
+  Initial `lean-native-lookups.N3DJ9nvD/` failed one ore test because its mock confused the
+  zero-arg height getter with the stock three-arg call. Corrected `lean-native-lookups-green.genBpE87/`
+  passes 28 focused units, five executed native tests on fresh worlds, actual AMD Vulkan component
+  equality, all source-set compilation and M4. The controlled real carver opens zero rather than
+  eight biome donors with identical masks and blocks. No save format or terrain version change.
+- **P5.8 follow-up Normal probe at `277e568`:** `vanilla-parity-kwfgvljg/` records 36 alternating
+  grants across writer/reload lifetimes, four measured pairs and two warmups per workload, 8/5 on
+  isolated actual JVMs. All four runtimes exit 0, source drift empty. Diagnostic exit 2 is intentional.
+  Median/p95 in ms: cold 3433.802/3936.755 vs 867.436/984.363, contiguous 447.232/474.331
+  vs 129.274/144.772, and saved reload 250.114/296.279 vs 278.606/314.296. Every cold target
+  executed NOISE. Reload executed no generation. Scoped cold CPU totals 73.630/15.320 s,
+  p95 RSS 1780/1176 MiB, disk I/O 8.848/0.543 MiB. Normal's distinct private cold footprint remains
+  196 NOISE, 100 FEATURES and 324 BIOMES admissions across four requests. The local work reductions
+  are verified, but this does not establish a cold median gain or D34 parity. Do not propose fewer
+  required columns from these counts without tracing all consumers.

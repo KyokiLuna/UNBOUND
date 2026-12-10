@@ -1102,6 +1102,21 @@ The six shipped default preset selections now embed logical dimensions and use t
   corrected unit exercises the production paged transport. Twenty focused
   units, M4 and both native lifetimes passed. The verifier joined in a fresh
   JVM at the exact saved Nether position and walked back through the saved
-  portal. Old/new occupied rebase return authority is still separate work.
+  portal.
   `d35-portal-compatibility.TZLQNFO8/` passed the existing symbolic Nether,
   injected travel recovery and player-only save cases on `10e9d65`, plus boot.
+
+- **D35 exact occupied returns.** `d35-rebase-residual-red.ljXWoJeE/` reproduced
+  the loss of a sub-ULP position after a real occupied rollback. The first
+  combined run used a shared fixture dimension whose earlier test still had a
+  recovery journal. The failing report remains in
+  `d35-exact-rebase-fix.WvG6TUsP/`. The isolated fixture now lives in its own
+  native batch and dimension. `d35-exact-rebase-recovery.VdhQZMY4/` has four
+  executed native passes, 12 focused units and a clean production remap.
+  Native motion crosses X98304 before rollback and before automatic rebase.
+  The player logs out while parked, stays offline through another frame
+  selection, then reconnects and moves at the exact address. Replay uses the
+  original live recovery stage and acknowledges the queued return after the
+  current native player snapshot is verified. A fresh-process occupied
+  return, unrelated joins during a drain, and durability of recovered forced
+  tickets still need their own checks.

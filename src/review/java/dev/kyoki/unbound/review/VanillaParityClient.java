@@ -115,7 +115,7 @@ final class VanillaParityClient {
         volatile Arrival arrival;
         volatile NativeGenerationProbe.Measurement probe;
         volatile String failure;
-        int readyFrames, requiredColumns, renderCandidates;
+        int readyFrames, requiredColumns, renderCandidates, deferredRenderCandidates;
         boolean readyToPresent;
         Request(Group group, String side, int x, int z, JsonObject measured) {
             this.group = group; this.side = side; this.logicalX = x; this.logicalZ = z; this.measured = measured;
@@ -382,15 +382,23 @@ final class VanillaParityClient {
                     if (client.world.getChunkManager().getChunk(x, z, ChunkStatus.FULL, false) == null) return;
                 }
             int candidates = 0;
+            int deferred = 0;
             for (Object visible : ((WorldRendererPerformanceAccess)render.worldRenderer()).unbound$visibleRenderChunks()) {
                 var built = ((RenderChunkPerformanceAccess)visible).unbound$builtChunk();
                 int x = built.getOrigin().getX() >> 4, z = built.getOrigin().getZ() >> 4;
                 if (!ThreadedAnvilChunkStorage.isWithinDistance(x, z, arrival.x(), arrival.z(), current.group.view)) continue;
+                if (built.getData() == ChunkBuilder.ChunkData.EMPTY) {
+                    // The native renderer requires four neighboring FULL columns to build a distant mesh.
+                    // The complete watched halo above can legitimately leave a boundary mesh ineligible.
+                    if (built.shouldBuild()) return;
+                    deferred++;
+                    continue;
+                }
                 candidates++;
-                if (built.getData() == ChunkBuilder.ChunkData.EMPTY) return;
             }
             if (candidates == 0) return;
             current.requiredColumns = required; current.renderCandidates = candidates;
+            current.deferredRenderCandidates = deferred;
             current.readyToPresent = true;
         } catch (RuntimeException failure) { fail(client, failure); }
     }
@@ -438,6 +446,7 @@ final class VanillaParityClient {
             measured.addProperty("framebuffer_height", client.getWindow().getFramebufferHeight());
             measured.addProperty("required_columns", current.requiredColumns); measured.addProperty("received_columns", current.requiredColumns);
             measured.addProperty("render_candidate_sections", current.renderCandidates); measured.addProperty("ready_rendered_frames", current.readyFrames);
+            measured.addProperty("native_deferred_render_sections", current.deferredRenderCandidates);
             measured.addProperty("ready_presented_frames", current.readyFrames); measured.addProperty("gpu_completed", true);
             measured.addProperty("physical_chunk_x", arrival.x()); measured.addProperty("physical_chunk_z", arrival.z());
             measured.add("native_pipeline", current.probe.result());

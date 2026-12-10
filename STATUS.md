@@ -15,7 +15,7 @@ The earlier `build/` archive was deleted. Older paths below are historical refer
 | 2 Pager | PASS, 15/0/0 | n/a | gates/results/phase2.json |
 | 3 Frame/rebase | recorded PASS, 16/0/0; limits below | ACCEPTED | acceptance/phase3.md |
 | 4 Logical generation | PASS, 16/0/0 | n/a | gates/results/phase4.json; build/gates/phase4/run-ceq_2hc6/ |
-| 5 Gameplay | latest full gate 7/8/0, P5.6 and full P5.8 matrix outstanding | ACCEPTED prerelease and v1 performance | acceptance/phase5.md |
+| 5 Gameplay | Candidate P5.6 passed; prerelease gate pending and P5.8 deferred (D39) | ACCEPTED prerelease and v1 performance | acceptance/phase5.md |
 | 6 Seamless client | paused after initial horizontal retained translation | PENDING | P6.1–P6.5 in GATES.md |
 | 7 Multiplayer | not started | pending | stop before this phase |
 | 8 Soak/release | not started | pending | — |
@@ -72,7 +72,7 @@ The earlier `build/` archive was deleted. Older paths below are historical refer
   and 53.8 ms p95, with catch-up during arrival. Full P5.8 timing remains open.
 - Phase 4's recorded gate is 16 PASS and Phase 5 human acceptance is recorded. The Dec 3 P5.6 gate
   passed 1,000 fresh FULL pairs and both occupied 32×32 checks per dimension in `run-mjo0xa2w/`.
-  The newer release-candidate recheck is `run-851v9bh_/`; check its own report for the current verdict.
+  The candidate recheck also passed in `run-851v9bh_/` with 2 writer and 24 verifier cases.
 
 ## Phase 5.7 sky terrain
 

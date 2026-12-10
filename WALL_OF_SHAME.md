@@ -1289,3 +1289,10 @@ The six shipped default preset selections now embed logical dimensions and use t
   as deferred. The regression at `prerelease-mode.OvQdR6r0/` preserves the prior
   full-gate result and verifies that the scoped invocation runs every
   other check. All 11 gate-report tests passed.
+
+- **P5.6 candidate dimension gate.** `run-851v9bh_/` ran at
+  `46fa3de` with 2 executed writer cases and 24 executed verifier cases
+  with zero failures or skips. Nether and End each matched all 1,000
+  fresh FULL pairs and the three occupied 32×32 photographs, including
+  the return translation. Both JVM lifetimes passed. Scoped summary:
+  `GATE 5: PASS (1 pass, 0 fail, 0 todo) | human gate: ACCEPTED`.

@@ -17,7 +17,7 @@ import org.lwjgl.vulkan.*;
 /** Headless device and queue owned by the terrain compute worker, independent of the client renderer. */
 final class GpuTerrainDevice implements AutoCloseable {
     private static final int HEADER_BYTES = 32 + 27 * Long.BYTES;
-    private static final int COMPONENTS = 7;
+    private static final int COMPONENTS = 6;
     private static final int WORKGROUP_SIZE = 64;
     private VkInstance instance;
     private VkPhysicalDevice physical;
@@ -191,6 +191,7 @@ final class GpuTerrainDevice implements AutoCloseable {
                 mapped.putLong(base, packed(grid.x(), grid.y()));
                 mapped.putLong(base + 8, packed(grid.z(), grid.firstRow()));
                 mapped.putLong(base + 16, grid.rows());
+                mapped.putLong(base + 24, packed(grid.rowsBeforeGap(), grid.gapRows()));
                 for (int seed = 0; seed < grid.seedCount(); seed++) mapped.putLong(base + 32 + seed * Long.BYTES, grid.seed(seed));
             }
             VkCommandBuffer command = free.command;
@@ -227,7 +228,7 @@ final class GpuTerrainDevice implements AutoCloseable {
             for (int i = 0; i < values.length; i++) {
                 int offset = first + i * COMPONENTS;
                 values[i] = VerticalTerrain.normalize(computed.get(offset), computed.get(offset + 1), computed.get(offset + 2),
-                        computed.get(offset + 3), computed.get(offset + 4), computed.get(offset + 5), computed.get(offset + 6));
+                        computed.get(offset + 3), computed.get(offset + 4), computed.get(offset + 5));
             }
         }
         slot.inFlight = null;

@@ -30,6 +30,30 @@ import net.minecraft.util.math.ChunkPos;
 import org.junit.jupiter.api.Test;
 
 class VerticalTerrainInterpolationTest {
+    @Test void compactGridRetainsBothInterpolationCornersForEveryExtensionCell() {
+        var near = VerticalTerrain.window(VerticalTerrain.Profile.NORMAL, BigInteger.ZERO, -768, 768);
+        assertEquals(new VerticalTerrain.GridRows(0, 147, 89, 47), VerticalTerrainGeneration.gridRows(near, -768, 768));
+        for (var profile : VerticalTerrain.Profile.values()) for (int height : new int[]{384, 1536, 4064})
+            for (int offset : new int[]{-8, -2, -1, 0, 1, 2, 8}) {
+                int bottom = -height / 2, top = bottom + height;
+                var vertical = new dev.kyoki.unbound.spatial.VerticalOrigin(dev.kyoki.unbound.spatial.ExactInteger.ZERO, offset);
+                var window = VerticalTerrain.window(profile, vertical, bottom, top);
+                var rows = VerticalTerrainGeneration.gridRows(window, bottom, top);
+                int fullRows = height / VerticalTerrain.GRID_STEP + 2;
+                var compact = new VerticalTerrain.Sample[rows == null ? 0 : rows.count() * 9];
+                for (int i = 0; i < compact.length; i++) compact[i] = new VerticalTerrain.Sample(i, i, i);
+                var full = rows == null ? new VerticalTerrain.Sample[fullRows * 9]
+                        : VerticalTerrainGeneration.scatterGrid(rows, fullRows, compact);
+                if (rows != null) for (int i = 0; i < compact.length; i++)
+                    assertSame(compact[i], full[rows.physical(i / 9) * 9 + i % 9]);
+                for (int y = bottom; y < top; y++) if (window.terrain(y)) {
+                    int cell = (y - bottom) / VerticalTerrain.GRID_STEP;
+                    assertNotNull(full[cell * 9], profile + " base Y " + y);
+                    assertNotNull(full[(cell + 1) * 9], profile + " upper corner Y " + y);
+                }
+            }
+    }
+
     @Test void cellProofAllowsClearThresholdsAndRejectsRoundingAmbiguity() {
         for (double threshold : new double[]{0, 0.28, -0.28, 0.30, -0.30}) {
             assertTrue(VerticalTerrainGeneration.InterpolationBounds.enclose(threshold + 0.01, threshold + 0.02).avoids(threshold));
@@ -302,7 +326,7 @@ class VerticalTerrainInterpolationTest {
                 underground += p.undergroundDensity() * weight; landmass += p.landmassDensity() * weight;
                 material += p.material() * weight;
             }
-            return new VerticalTerrain.Sample(underground, landmass, material, 0);
+            return new VerticalTerrain.Sample(underground, landmass, material);
         }
 
         BlockState block(VerticalTerrain.Profile profile, VerticalTerrain.Window window, int x, int y, int z, int physicalY) {

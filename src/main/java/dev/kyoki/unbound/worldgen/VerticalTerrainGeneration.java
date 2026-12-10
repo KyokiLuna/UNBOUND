@@ -38,6 +38,7 @@ import net.minecraft.world.gen.chunk.VerticalBlockSample;
 /** Adds bounded three-dimensional extension terrain after immutable native FEATURES are projected. */
 public final class VerticalTerrainGeneration {
     private static final int STEP = VerticalTerrain.GRID_STEP;
+    private static final int POINTS_PER_ROW = VerticalTerrain.GRID_WIDTH * VerticalTerrain.GRID_WIDTH;
     private static final double NETHER_HOST_CUTOFF = 0.28;
     private VerticalTerrainGeneration() { }
 
@@ -45,9 +46,38 @@ public final class VerticalTerrainGeneration {
         var generator = context.generator();
         int bottom = chunk.getBottomY(), top = chunk.getTopY();
         var window = VerticalTerrain.window(generator.verticalProfile(), context.frame().verticalOrigin(), bottom, top);
-        if (!window.terrain(bottom) && !window.terrain(top - 1)) return CompletableFuture.completedFuture(null);
-        int x = chunk.getPos().getStartX(), z = chunk.getPos().getStartZ(), rows = chunk.getHeight() / STEP + 2;
-        return GpuTerrainQueue.sample(server, () -> context.extensionTerrain(x, bottom, z).grid(0, rows));
+        var rows = gridRows(window, bottom, top);
+        if (rows == null) return CompletableFuture.completedFuture(null);
+        int x = chunk.getPos().getStartX(), z = chunk.getPos().getStartZ();
+        int fullRows = chunk.getHeight() / STEP + 2;
+        var prepared = GpuTerrainQueue.sample(server, () -> context.extensionTerrain(x, bottom, z).grid(rows));
+        if (rows.first() == 0 && rows.count() == fullRows) return prepared;
+        return prepared.thenApply(points -> scatterGrid(rows, fullRows, points));
+    }
+
+    static VerticalTerrain.GridRows gridRows(VerticalTerrain.Window window, int bottom, int top) {
+        int full = (top - bottom) / STEP + 2;
+        boolean lower = window.terrain(bottom) && window.below(bottom);
+        boolean upper = window.terrain(top - 1) && !window.below(top - 1);
+        if (!lower && !upper) return null;
+        // Two lattice corners support each cell below the native band. The upper strip
+        // retains the original top lookahead. None of the middle native rows are needed.
+        int lowerEnd = lower ? Math.min(full, (Math.min(top, window.nativeBottom()) - 1 - bottom) / STEP + 2) : 0;
+        int upperStart = upper ? Math.max(0, (window.nativeTop() - bottom) / STEP) : full;
+        if (lower && upper && lowerEnd >= upperStart) return new VerticalTerrain.GridRows(0, full, full, 0);
+        if (lower && upper) return new VerticalTerrain.GridRows(0, lowerEnd + full - upperStart, lowerEnd, upperStart - lowerEnd);
+        if (lower) return new VerticalTerrain.GridRows(0, lowerEnd, lowerEnd, 0);
+        return new VerticalTerrain.GridRows(upperStart, full - upperStart, full - upperStart, 0);
+    }
+
+    static VerticalTerrain.Sample[] scatterGrid(VerticalTerrain.GridRows rows, int fullRows, VerticalTerrain.Sample[] points) {
+        if (points == null) return null; // Device fallback still performs exact lazy CPU sampling.
+        var full = new VerticalTerrain.Sample[fullRows * POINTS_PER_ROW];
+        int lower = rows.beforeGap() * POINTS_PER_ROW;
+        System.arraycopy(points, 0, full, rows.first() * POINTS_PER_ROW, lower);
+        if (lower < points.length) System.arraycopy(points, lower, full,
+                lower + (rows.first() + rows.gap()) * POINTS_PER_ROW, points.length - lower);
+        return full;
     }
 
     public static void apply(GenerationContext context, Chunk chunk, Registry<Biome> biomes, MultiNoiseUtil.MultiNoiseSampler sampler) {
@@ -544,7 +574,7 @@ public final class VerticalTerrainGeneration {
 
         Field(VerticalTerrain.Context context, int height, VerticalTerrain.Sample[] prepared) {
             this.context = context;
-            int count = (height / STEP + 2) * 9;
+            int count = (height / STEP + 2) * POINTS_PER_ROW;
             if (prepared != null && prepared.length != count) throw new IllegalArgumentException("Terrain grid has another column height");
             points = prepared == null ? new VerticalTerrain.Sample[count] : prepared;
         }

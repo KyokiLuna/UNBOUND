@@ -158,7 +158,7 @@ class FeatureBarrierTest {
         var workers = new java.util.ArrayDeque<Runnable>();
         var gpu = new CompletableFuture<VerticalTerrain.Sample[]>();
         var light = new CompletableFuture<String>();
-        var points = new VerticalTerrain.Sample[]{new VerticalTerrain.Sample(0.1, 0.2, 0.3, 0.4)};
+        var points = new VerticalTerrain.Sample[]{new VerticalTerrain.Sample(0.1, 0.2, 0.3)};
         var result = FeatureBarrier.initializeAfterTerrain(captured, workers::add, gpu, actual -> {
             assertSame(captured, GenerationContext.current());
             assertSame(points, actual);

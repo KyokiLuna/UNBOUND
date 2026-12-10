@@ -7,7 +7,7 @@ import java.util.Objects;
 
 /** Exact three-dimensional addresses feeding bounded, smoothly joined extension terrain charts. */
 public final class VerticalTerrain {
-    public static final int TILE_BLOCKS = 1 << 20;
+    public static final int TILE_BLOCKS = GenerationAtlas.TILE_BLOCKS;
     public static final int GRID_STEP = 8;
     public static final int GRID_WIDTH = 3;
     private static final int BORDER = 2048;
@@ -152,24 +152,43 @@ public final class VerticalTerrain {
         }
     }
 
-    public record Sample(double undergroundDensity, double landmassDensity, double material, double mineral) { }
+    public record Sample(double undergroundDensity, double landmassDensity, double material) { }
+
+    /** Grid rows to compute, with a possible hole occupied by the separately generated native band. */
+    public record GridRows(int first, int count, int beforeGap, int gap) {
+        public GridRows {
+            if (first < 0 || count <= 0 || beforeGap < 0 || beforeGap > count || gap < 0
+                    || gap != 0 && (beforeGap == 0 || beforeGap == count)
+                    || (long) first + count + gap > Integer.MAX_VALUE)
+                throw new IllegalArgumentException("Invalid terrain grid rows");
+        }
+
+        public int physical(int row) {
+            if (row < 0 || row >= count) throw new IndexOutOfBoundsException(row);
+            return first + row + (row >= beforeGap ? gap : 0);
+        }
+    }
 
     /** Only bounded offsets and already-hashed tile identities may enter a terrain compute device. */
     public static final class Grid {
-        private final int x, y, z, firstRow, rows;
+        private final int x, y, z;
+        private final GridRows rows;
         private final long[] seeds;
 
-        private Grid(int x, int y, int z, int firstRow, int rows, long[] seeds) {
-            this.x = x; this.y = y; this.z = z; this.firstRow = firstRow; this.rows = rows;
+        private Grid(int x, int y, int z, GridRows rows, long[] seeds) {
+            this.x = x; this.y = y; this.z = z; this.rows = rows;
             this.seeds = seeds;
         }
 
         public int x() { return x; }
         public int y() { return y; }
         public int z() { return z; }
-        public int firstRow() { return firstRow; }
-        public int rows() { return rows; }
-        public int points() { return Math.multiplyExact(rows, GRID_WIDTH * GRID_WIDTH); }
+        public int firstRow() { return rows.first(); }
+        public int rows() { return rows.count(); }
+        public int rowsBeforeGap() { return rows.beforeGap(); }
+        public int gapRows() { return rows.gap(); }
+        public int physicalRow(int index) { return rows.physical(index); }
+        public int points() { return Math.multiplyExact(rows.count(), GRID_WIDTH * GRID_WIDTH); }
         public int seedCount() { return seeds.length; }
         public long seed(int index) { return seeds[index]; }
     }
@@ -180,16 +199,22 @@ public final class VerticalTerrain {
     public final class Context {
         private final GridMath.ExactCell x, y, z;
         private final Map<Offset, Long> seeds = new HashMap<>();
+        private boolean centerSeedReady;
+        private long centerSeed;
         private Context(GridMath.ExactCell x, GridMath.ExactCell y, GridMath.ExactCell z) { this.x = x; this.y = y; this.z = z; }
 
         public Grid grid(int firstRow, int rows) {
-            if (firstRow < 0 || rows <= 0 || Math.addExact(firstRow, rows) > (TILE_BLOCKS - BORDER) / GRID_STEP)
+            return grid(new GridRows(firstRow, rows, rows, 0));
+        }
+
+        public Grid grid(GridRows rows) {
+            if ((long)rows.first() + rows.count() + rows.gap() > (TILE_BLOCKS - BORDER) / GRID_STEP)
                 throw new IllegalArgumentException("Terrain grid must fit inside the source tile and its immediate neighbors");
             long[] tileSeeds = new long[27];
             var minX = axes(x.offset());
             var maxX = axes(x.offset() + (GRID_WIDTH - 1) * GRID_STEP);
-            var minY = axes(y.offset() + firstRow * GRID_STEP);
-            var maxY = axes(y.offset() + (firstRow + rows - 1) * GRID_STEP);
+            var minY = axes(y.offset() + rows.first() * GRID_STEP);
+            var maxY = axes(y.offset() + rows.physical(rows.count() - 1) * GRID_STEP);
             var minZ = axes(z.offset());
             var maxZ = axes(z.offset() + (GRID_WIDTH - 1) * GRID_STEP);
             for (int tx = minX[0].tile; tx <= maxX[maxX.length - 1].tile; tx++) {
@@ -199,7 +224,7 @@ public final class VerticalTerrain {
                     }
                 }
             }
-            return new Grid(x.offset(), y.offset(), z.offset(), firstRow, rows, tileSeeds);
+            return new Grid(x.offset(), y.offset(), z.offset(), rows, tileSeeds);
         }
 
         private long tileSeed(Offset offset) {
@@ -208,10 +233,21 @@ public final class VerticalTerrain {
         }
 
         public Sample sample(int dx, int dy, int dz) {
-            Axis[] xs = axes(Math.addExact(x.offset(), dx));
-            Axis[] ys = axes(Math.addExact(y.offset(), dy));
-            Axis[] zs = axes(Math.addExact(z.offset(), dz));
-            double coarseSum = 0, detailSum = 0, tunnelASum = 0, tunnelBSum = 0, material = 0, mineral = 0, weightSquares = 0;
+            int px = Math.addExact(x.offset(), dx), py = Math.addExact(y.offset(), dy), pz = Math.addExact(z.offset(), dz);
+            if (inTileInterior(px) && inTileInterior(py) && inTileInterior(pz)) {
+                // Same single contributor as the loop below. Retain the zero additions
+                // at the accumulator boundary so signed zero is identical.
+                if (!centerSeedReady) {
+                    centerSeed = tileSeed(new Offset(0, 0, 0));
+                    centerSeedReady = true;
+                }
+                long s = centerSeed;
+                return normalize(0.0 + noise(s, px, py, pz, 256), 0.0 + noise(s ^ 0x643681d75a6e59a1L, px, py, pz, 64),
+                        0.0 + noise(s ^ 0x139dbaa3476b2c31L, px, py, pz, 32), 0.0 + noise(s ^ 0x71aba7f3b45b213dL, px, py, pz, 64),
+                        0.0 + noise(s ^ 0x781a826fdc41c4efL, px, py, pz, 128), 1.0);
+            }
+            Axis[] xs = axes(px), ys = axes(py), zs = axes(pz);
+            double coarseSum = 0, detailSum = 0, tunnelASum = 0, tunnelBSum = 0, material = 0, weightSquares = 0;
             for (Axis ax : xs) for (Axis ay : ys) for (Axis az : zs) {
                 long tileSeed = tileSeed(new Offset(ax.tile, ay.tile, az.tile));
                 int sx = ax.local, sy = ay.local, sz = az.local;
@@ -226,15 +262,18 @@ public final class VerticalTerrain {
                 tunnelBSum += weight * tunnelB;
                 weightSquares += weight * weight;
                 material += weight * noise(tileSeed ^ 0x781a826fdc41c4efL, sx, sy, sz, 128);
-                mineral += weight * noise(tileSeed ^ 0x22ab71d95fa24c77L, sx, sy, sz, 16);
             }
-            return normalize(coarseSum, detailSum, tunnelASum, tunnelBSum, material, mineral, weightSquares);
+            return normalize(coarseSum, detailSum, tunnelASum, tunnelBSum, material, weightSquares);
         }
+    }
+
+    private static boolean inTileInterior(int local) {
+        return local >= BORDER && local <= TILE_BLOCKS - BORDER;
     }
 
     /** The CPU and GPU grid paths share the precise Java square root and final density transform. */
     public static Sample normalize(double coarseSum, double detailSum, double tunnelASum, double tunnelBSum,
-                                   double material, double mineral, double weightSquares) {
+                                   double material, double weightSquares) {
         // Blend coherent fields before applying a cave mask. Averaging already-masked densities
         // closes caves at corners; variance compensation also avoids artificial solid seam pillars.
         double normalizer = 1 / Math.sqrt(weightSquares);
@@ -242,7 +281,7 @@ public final class VerticalTerrain {
         double tunnel = Math.max(Math.abs(tunnelASum * normalizer) - 0.075, Math.abs(tunnelBSum * normalizer) - 0.10);
         double underground = Math.min(0.30 + 0.72 * detail + 0.42 * coarse, tunnel * 4);
         double landmass = -0.12 + 0.95 * coarse + 0.50 * detail;
-        return new Sample(underground, landmass, material * normalizer, mineral * normalizer);
+        return new Sample(underground, landmass, material * normalizer);
     }
 
     private static Axis[] axes(int total) {

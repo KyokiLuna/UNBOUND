@@ -68,7 +68,7 @@ def human_status(phase):
         return "PENDING"
 
 
-def evaluate(checks, logdir, skip_build=False, extra_pre=None):
+def evaluate(checks, logdir, skip_build=False, extra_pre=None, stop_on_failure=False):
     """checks: list of (id, desc, cmd). Returns list of dicts."""
     results = []
     pre_done = {}
@@ -98,6 +98,8 @@ def evaluate(checks, logdir, skip_build=False, extra_pre=None):
             status, log = run_check(cid, cmd, logdir, env=run_env)
         results.append({"id": cid, "desc": desc, "status": status, "log": log})
         print(f"{status:4}  {cid:5} {desc}" + (f"   [{log}]" if log and status != PASS else ""), flush=True)
+        if stop_on_failure and status != PASS:
+            break
     return results
 
 
@@ -173,7 +175,7 @@ def main(argv):
     logdir = tempfile.mkdtemp(prefix="run-", dir=parent)
     label = f"{phase} PRERELEASE" if prerelease else str(phase)
     print(f"== gate {label} ==", flush=True)
-    results = evaluate(checks, logdir, skip_build=skip_build, extra_pre=True)
+    results = evaluate(checks, logdir, skip_build=skip_build, extra_pre=True, stop_on_failure=prerelease)
     good, counts = verdict(results)
     human = human_status(phase)
     if prerelease:

@@ -150,6 +150,7 @@ class GateReportTest(unittest.TestCase):
             self.assertEqual(2, gate.main(['5', '--prerelease', '--skip-build']))
             self.assertEqual(0, gate.main(['5', '--prerelease']))
         self.assertEqual([c for c in all_checks if c[0] != 'P5.8'], run.call_args.args[0])
+        self.assertTrue(run.call_args.kwargs['stop_on_failure'])
         self.assertEqual(1, run.call_count)
         self.assertIn('GATE 5 PRERELEASE: PASS', terminal.getvalue())
         self.assertEqual('full gate evidence', full_gate.read_text())
@@ -158,6 +159,15 @@ class GateReportTest(unittest.TestCase):
         self.assertTrue(report['prerelease_complete'])
         self.assertEqual(['P5.8'], report['deferred'])
         self.assertEqual('fixture-sha', report['git_sha'])
+
+    def test_prerelease_stops_before_native_run_on_build_failure(self):
+        chosen = [('M1', 'build', 'false'),
+                  ('P5.1', 'portal fixture', 'python3 scripts/checks.py gametest-passed actualPortal')]
+        with patch.object(gate, 'run_check', return_value=(gate.FAIL, None)) as run, contextlib.redirect_stdout(io.StringIO()):
+            results = gate.evaluate(chosen, str(self.root / 'logs'), extra_pre=True, stop_on_failure=True)
+        self.assertEqual(['M1'], [result['id'] for result in results])
+        self.assertEqual('M1', run.call_args.args[0])
+        self.assertEqual(1, run.call_count)
 
 
 if __name__ == '__main__':

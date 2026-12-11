@@ -65,11 +65,14 @@ import net.minecraft.world.dimension.NetherPortal;
 /** Actual block collisions and native portal creation, rather than only a coordinate transform. */
 public class GameplayPortalGameTest implements FabricGameTest {
     private static final String COMPACT_PORTAL_TEST = "logicalPortalWalkingAtGoogolplex";
+    private static final String COLD_COMPACT_PORTAL_TEST = "logicalPortalWalkingAtColdGoogolplex";
     private static final ChunkTicketType<ChunkPos> PORTAL_FIXTURE = ChunkTicketType.create(
             "unbound_test_portal_fixture", Comparator.comparingLong(ChunkPos::toLong));
 
     public static boolean useCompactPortalWorlds() {
-        return COMPACT_PORTAL_TEST.equals(System.getProperty("unbound.test.only", "")) && "single".equals(phase());
+        String selected = System.getProperty("unbound.test.only", "");
+        return "single".equals(phase())
+                && (selected.equals(COMPACT_PORTAL_TEST) || selected.equals(COLD_COMPACT_PORTAL_TEST));
     }
 
     @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, tickLimit = 2000000)
@@ -300,9 +303,19 @@ public class GameplayPortalGameTest implements FabricGameTest {
 
     @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, tickLimit = 2_000_000)
     public void logicalPortalWalkingAtGoogolplex(TestContext c) {
-        if (skip(c, COMPACT_PORTAL_TEST, "single")) return;
+        compactPortalRoundTrip(c, false);
+    }
+
+    @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, tickLimit = 2_000_000)
+    public void logicalPortalWalkingAtColdGoogolplex(TestContext c) {
+        compactPortalRoundTrip(c, true);
+    }
+
+    private static void compactPortalRoundTrip(TestContext c, boolean cold) {
+        String test = cold ? COLD_COMPACT_PORTAL_TEST : COMPACT_PORTAL_TEST;
+        if (skip(c, test, "single")) return;
         if (!useCompactPortalWorlds()) {
-            System.out.println("UNBOUND_GAME_TEST_SKIPPED:" + COMPACT_PORTAL_TEST);
+            System.out.println("UNBOUND_GAME_TEST_SKIPPED:" + test);
             c.complete();
             return;
         }
@@ -362,6 +375,10 @@ public class GameplayPortalGameTest implements FabricGameTest {
             c.assertTrue(surface[0].inside().equals(new PhysicalPosition(75.5, 600, 68.5))
                             && shelter[0].inside().equals(new PhysicalPosition(9.4375, 600, 8.5625)),
                     "both signed huge axes project into the expected native windows with bounded physical coordinates");
+            if (cold) {
+                shelter[0] = walkingAperture(nether, netherPoint);
+                return;
+            }
             // Verify the exact route to an existing aperture with a prepared local safety area.
             // Record native FULL preparation independently of the portal transition.
             var center = new ChunkPos(shelter[0].lower());
@@ -373,7 +390,7 @@ public class GameplayPortalGameTest implements FabricGameTest {
                 shelterChunks.put(pos, TravelChunkRequests.full(nether, pos));
             }
         }));
-        steps.add(() -> {
+        if (!cold) steps.add(() -> {
             DimensionTicketProbe.pumpNativeTick(nether, () -> shelterChunks.values().stream().allMatch(CompletableFuture::isDone));
             var waiting = shelterChunks.entrySet().stream().filter(entry -> !entry.getValue().isDone()).map(java.util.Map.Entry::getKey).toList();
             if (!waiting.isEmpty()) {
@@ -410,7 +427,7 @@ public class GameplayPortalGameTest implements FabricGameTest {
         steps.add(() -> walkAlongApron(c, traveler[0], surface[0], surface[0].inside()));
         steps.add(once(() -> c.assertTrue(TeleportService.position(traveler[0]).equals(surfacePoint),
                 "ordinary motion reaches the exact positive-X, negative-Z Overworld entry")));
-        steps.add(tickWalkingPortal(c, traveler, overworld, nether));
+        steps.add(tickWalkingPortal(c, traveler, overworld, nether, cold ? new ChunkPos(0, 0) : null));
         steps.add(() -> {
             verifyWalkingArrival(c, traveler[0], shelter[0]);
             c.assertTrue(traveler[0].hasPortalCooldown(), "outbound travel starts the native portal cooldown");
@@ -427,7 +444,8 @@ public class GameplayPortalGameTest implements FabricGameTest {
             verifyWalkingArrival(c, traveler[0], surface[0]);
             verifySavedWalkingPosition(c, traveler[0], surfacePoint, null);
             restore.run();
-            System.out.println("UNBOUND_NATIVE_PORTAL_WALK:googolplex exact signed 8:1 and 1:8, survival ignition and durable arrivals");
+            System.out.println("UNBOUND_NATIVE_PORTAL_WALK:googolplex exact signed 8:1 and 1:8, survival ignition and durable arrivals, "
+                    + (cold ? "cold safety columns" : "prepared safety columns"));
             return true;
         });
         run(c, steps.stream().<Step>map(step -> () -> {
@@ -678,20 +696,86 @@ public class GameplayPortalGameTest implements FabricGameTest {
     }
 
     private static Step tickWalkingPortal(TestContext c, ServerPlayerEntity[] traveler, ServerWorld source, ServerWorld destination) {
-        int[] ticks = {0};
-        return () -> {
-            var p = traveler[0];
-            if (p.getWorld() == destination) return !engine(destination).anyBusy();
-            c.assertTrue(++ticks[0] <= p.getMaxNetherPortalTime() + 800,
-                    "native dwell and its bounded prepared exit complete");
-            c.assertTrue(p.getWorld() == source && source.getBlockState(p.getBlockPos()).isOf(Blocks.NETHER_PORTAL),
-                    "the survival player's real collision box stays in an actual portal during native dwell");
-            // The test's local connection has no network tick. Advance one ordinary player tick per server tick.
-            p.move(MovementType.SELF, Vec3d.ZERO);
-            p.playerTick();
-            if (p.hasPortalCooldown()) DimensionTicketProbe.pumpNativeTick(destination, () -> p.getWorld() == destination);
-            return false;
+        return tickWalkingPortal(c, traveler, source, destination, null);
+    }
+
+    private static Step tickWalkingPortal(TestContext c, ServerPlayerEntity[] traveler, ServerWorld source,
+            ServerWorld destination, ChunkPos coldSafetyCenter) {
+        return new Step() {
+            private int ticks;
+            private long exitStarted;
+            private boolean safetyReady;
+
+            @Override public boolean run() throws Exception {
+                var p = traveler[0];
+                if (p.getWorld() == destination) {
+                    if (engine(destination).anyBusy()) return false;
+                    if (coldSafetyCenter != null) {
+                        c.assertTrue(exitStarted != 0, "native dwell started the cold portal transfer");
+                        var missing = observeColdSafety();
+                        if (!missing.isEmpty()) {
+                            System.out.println("UNBOUND_GOOGOLPLEX_COLD_SAFETY_NOT_RESIDENT_AT_ARRIVAL:" + missing);
+                        }
+                        System.out.println("UNBOUND_GOOGOLPLEX_COLD_ARRIVAL_MS:"
+                                + TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - exitStarted));
+                    }
+                    return true;
+                }
+                if (exitStarted == 0 || coldSafetyCenter == null) {
+                    c.assertTrue(++ticks <= p.getMaxNetherPortalTime() + 800,
+                            "native dwell and its bounded prepared exit complete");
+                }
+                c.assertTrue(p.getWorld() == source && source.getBlockState(p.getBlockPos()).isOf(Blocks.NETHER_PORTAL),
+                        "the survival player's real collision box stays in an actual portal during native dwell");
+                // The test's local connection has no network tick. Advance one ordinary player tick per server tick.
+                var beforeTick = coldSafetyCenter != null && exitStarted == 0
+                        ? missingSafetyColumns(destination, coldSafetyCenter) : List.<ChunkPos>of();
+                long tickStarted = System.nanoTime();
+                p.move(MovementType.SELF, Vec3d.ZERO);
+                p.playerTick();
+                if (!p.hasPortalCooldown()) return false;
+                if (exitStarted == 0) {
+                    exitStarted = tickStarted;
+                    if (coldSafetyCenter != null) {
+                        c.assertTrue(!beforeTick.isEmpty(), "native travel started with safety columns absent");
+                        System.out.println("UNBOUND_GOOGOLPLEX_COLD_MISSING_AT_TRIGGER:" + beforeTick);
+                    }
+                }
+                if (coldSafetyCenter != null) {
+                    long elapsed = System.nanoTime() - exitStarted;
+                    var missing = observeColdSafety();
+                    if (elapsed >= TimeUnit.MINUTES.toNanos(3)) {
+                        ChunkPos stalled = missing.isEmpty() ? coldSafetyCenter : missing.get(0);
+                        DimensionTicketProbe.captureTarget(destination, "googolplex-cold-portal-deadline", stalled, traveler[0].getUuid());
+                        c.throwGameTestException("Cold linked portal arrival timed out with missing FULL columns " + missing);
+                    }
+                }
+                DimensionTicketProbe.pumpNativeTick(destination, () -> p.getWorld() == destination);
+                return false;
+            }
+
+            private List<ChunkPos> observeColdSafety() {
+                var missing = missingSafetyColumns(destination, coldSafetyCenter);
+                if (!safetyReady && missing.isEmpty()) {
+                    safetyReady = true;
+                    System.out.println("UNBOUND_GOOGOLPLEX_COLD_SAFETY_FULL_OBSERVED_MS:"
+                            + TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - exitStarted));
+                }
+                return missing;
+            }
         };
+    }
+
+    private static List<ChunkPos> missingSafetyColumns(ServerWorld world, ChunkPos center) {
+        var chunks = world.getChunkManager();
+        var missing = new ArrayList<ChunkPos>();
+        for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) {
+            int x = center.x + dx;
+            int z = center.z + dz;
+            var chunk = chunks.getWorldChunk(x, z);
+            if (chunk == null || !chunk.isLightOn()) missing.add(new ChunkPos(x, z));
+        }
+        return missing;
     }
 
     private static void verifyWalkingArrival(TestContext c, ServerPlayerEntity p, WalkingAperture expected) {

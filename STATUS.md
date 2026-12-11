@@ -37,7 +37,7 @@ The earlier `build/` archive was deleted. Older paths below are historical refer
 - **P5.8 matrix deferred for the prerelease (D39).** `post-carver-cold.3BQgsYEI/` records four cold 8/5 pairs per profile. Normal median 2875.75/784.15 ms, Amplified 3699.90/808.61, Nether 805.23/414.39 and End 124.55/151.30 (UNBOUND/vanilla). End still used more CPU.
   `tall-visible.O5g7nM18/` renders the shipping Normal 8/5 preset: cold 119.309/23.530 s, adjacent 6.451/1.570 and 7.131/0.946 s. 313 columns, two presented frames, 13 cold GPU fills and seven workers.
 - D35 fresh Normal tall preset: signed googolplex XYZ, FULL, a native block crossing and restart pass in `compact-tall-preset.E81miXor/`. Paged compact FULL passes in `compact-googolplex-live.jwIEkeWH/`.
-  Survival ignition and exact googolplex 8:1 travel pass with a prepared Nether halo. The exact symbolic TREE(3) walk passed in `prerelease-d35-native.RWXVK2O4/`; concrete entry is future work (D40).
+  Cold survival portal scaling passed both ways in `prerelease-cold-arrival.n02lt4uQ/`, and the exact symbolic TREE(3) walk passed in `prerelease-d35-native.RWXVK2O4/`. Concrete entry is future work (D40).
 - Earlier shared source, saved-light and native initialization diagnostics are preserved in the
   Phase 5.2 history. Those timings predate the upper terrain correction.
 - D28: 23 unit/8 native PASS; Amplified client cold and two adjacent GPU terrain requests, seven workers. Unprofiled cold 59.115s/22.929s, both runtimes exit 0.

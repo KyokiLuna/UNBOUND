@@ -1305,3 +1305,12 @@ The six shipped default preset selections now embed logical dimensions and use t
   threshold and retained the exact position. The selected case and
   required boot passed with JVM exit 0. Concrete numeric entry into the
   named chart is deferred under D40.
+
+- **D35 cold linked portal.** `prerelease-d35-native.RWXVK2O4/`
+  reached the Nether but the fixture mistook an observation after landing
+  for a requirement to keep all nine safety columns resident. The
+  rerun `prerelease-cold-arrival.n02lt4uQ/` reports residency separately and verifies ignition,
+  exact fractional arrival in both directions, safe standing space and
+  durable player records. All nine observed safety columns were cold
+  before the native request. Outbound arrival took 49,228 ms after dwell
+  in this bounded fixture. Boot and the selected case passed, JVM exit 0.

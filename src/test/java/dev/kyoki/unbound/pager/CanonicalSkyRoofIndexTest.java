@@ -3,6 +3,7 @@ package dev.kyoki.unbound.pager;
 import static org.junit.jupiter.api.Assertions.*;
 
 import dev.kyoki.unbound.gameplay.PagedValueStore;
+import dev.kyoki.unbound.spatial.CoordinateIdentity;
 import dev.kyoki.unbound.spatial.ExactInteger;
 import dev.kyoki.unbound.spatial.LogicalChunkKey;
 import dev.kyoki.unbound.spatial.LogicalSectionKey;
@@ -336,8 +337,6 @@ class CanonicalSkyRoofIndexTest {
         var probeOwner = new java.util.concurrent.atomic.AtomicBoolean(true);
         var nodeRoutes = new java.util.concurrent.atomic.AtomicInteger();
         var coordinates = new PagedValueStore(directory.resolve("coordinates"));
-        var routeDigest = SectionStore.class.getDeclaredMethod("digest", SpaceId.class, ExactInteger.class);
-        routeDigest.setAccessible(true);
         ColdBacking backing = new ColdBacking() {
             @Override public java.util.Optional<StoredChunk> read(dev.kyoki.unbound.spatial.LogicalChunkKey key) throws java.io.IOException { return cold.read(key); }
             @Override public boolean contains(dev.kyoki.unbound.spatial.LogicalChunkKey key) throws java.io.IOException { return cold.contains(key); }
@@ -370,8 +369,7 @@ class CanonicalSkyRoofIndexTest {
         var other = new LogicalSectionKey(SPACE, ExactInteger.of(15), ExactInteger.ZERO, ExactInteger.of(-11));
         try (var store = new SectionStore(new Pager(backing, config), coordinates, (space, y) -> {
             if (space.value().startsWith("unbound:sky_roof_nodes/")) nodeRoutes.incrementAndGet();
-            try { return (byte[])routeDigest.invoke(null, space, y); }
-            catch (ReflectiveOperationException failure) { throw new AssertionError(failure); }
+            return SectionStore.digest(space, y, CoordinateIdentity.LEGACY);
         })) {
             var roofs = index(store); active.set(roofs);
             roofs.replaceColumn(SPACE, center.x(), center.z(), updates,

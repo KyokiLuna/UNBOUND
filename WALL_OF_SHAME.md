@@ -1314,3 +1314,10 @@ The six shipped default preset selections now embed logical dimensions and use t
   durable player records. All nine observed safety columns were cold
   before the native request. Outbound arrival took 49,228 ms after dwell
   in this bounded fixture. Boot and the selected case passed, JVM exit 0.
+
+- **Prerelease M1 route-probe repair.** `run-q1kz9n8u/M1.log` found a stale
+  reflection call in the batch rollback test. The identity-aware route
+  helper accepts a third coordinate identity argument. The test now
+  calls the production helper directly with the legacy identity and retains
+  its publication, routing and rollback assertions. All 19 SKY roof index
+  tests passed in `prerelease-storage-fix.aq2qME2f/` under Java 17.

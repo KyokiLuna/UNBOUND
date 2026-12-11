@@ -291,7 +291,7 @@ public final class SectionStore implements Closeable {
         return new LogicalChunkKey(plane.values(), key.x(), key.z());
     }
 
-    private static byte[] digest(SpaceId space, ExactInteger y, CoordinateIdentity identity) {
+    static byte[] digest(SpaceId space, ExactInteger y, CoordinateIdentity identity) {
         try {
             var digest = MessageDigest.getInstance("SHA-256");
             String domain = identity == CoordinateIdentity.LEGACY ? "UNBOUND section plane 1\0" : "UNBOUND section plane 2\0";

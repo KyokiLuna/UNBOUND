@@ -1321,3 +1321,10 @@ The six shipped default preset selections now embed logical dimensions and use t
   calls the production helper directly with the legacy identity and retains
   its publication, routing and rollback assertions. All 19 SKY roof index
   tests passed in `prerelease-storage-fix.aq2qME2f/` under Java 17.
+
+- **D41 publication checkpoint.** Kyoki approved publishing the 5.7.8
+  prerelease from the existing test evidence. The earlier combined gate
+  recorded a stale test reflection failure in `run-q1kz9n8u/M1.log`.
+  The focused correction passed all 19 SKY roof index tests. The original
+  run and its queued rerun were stopped at Kyoki's direction. The combined
+  prerelease gate remains incomplete, and P5.8 is deferred under D39.

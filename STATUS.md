@@ -15,7 +15,7 @@ The earlier `build/` archive was deleted. Older paths below are historical refer
 | 2 Pager | PASS, 15/0/0 | n/a | gates/results/phase2.json |
 | 3 Frame/rebase | recorded PASS, 16/0/0; limits below | ACCEPTED | acceptance/phase3.md |
 | 4 Logical generation | PASS, 16/0/0 | n/a | gates/results/phase4.json; build/gates/phase4/run-ceq_2hc6/ |
-| 5 Gameplay | Candidate P5.6 passed; prerelease gate pending and P5.8 deferred (D39) | ACCEPTED prerelease and v1 performance | acceptance/phase5.md |
+| 5 Gameplay | Candidate P5.6 passed; combined gate incomplete; approved to publish using existing evidence (D41) | ACCEPTED prerelease and v1 performance | acceptance/phase5.md |
 | 6 Seamless client | paused after initial horizontal retained translation | PENDING | P6.1–P6.5 in GATES.md |
 | 7 Multiplayer | not started | pending | stop before this phase |
 | 8 Soak/release | not started | pending | — |

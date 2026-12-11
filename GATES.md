@@ -149,6 +149,9 @@ for the build, P5.1–P5.7 and accepted human gate. The invocation archives its 
 separately from the full Phase 5 result. Report the existing measured timing and hardware evidence
 with the sample scope in the release notes. D38 pauses work after syncing and verifying the prerelease.
 
+For the 5.7.8 publication, D41 accepts the existing focused evidence and defers completing the
+combined prerelease gate. Retain the incomplete gate and prior reports as they were observed.
+
 ### Regression run before Phase 6
 
 Run these gameplay checks on the v1 release candidate before starting Phase 6. D36 accepts

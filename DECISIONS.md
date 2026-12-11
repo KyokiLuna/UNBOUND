@@ -45,6 +45,7 @@
 | D38 | Pause at the verified Phase 5 GitHub prerelease. | Decided (Kyoki, 2026-12-10) | Sync the release source to GitHub and verify the published prerelease and its assets. Stop project work at that checkpoint so Kyoki can handle device cleanup. Phase 6 remains queued for a future session. |
 | D39 | Defer the multi-hour P5.8 matrix for the Phase 5 prerelease. | Decided (Kyoki, 2026-12-10) | Run the remaining build, gameplay and human checks under the prerelease gate. Include existing measured timing and GPU evidence with its tested scope. The full Phase 5 gate retains P5.8 for future verification. |
 | D40 | Ship exact symbolic TREE(3) when the native predecessor walk passes. | Decided (Kyoki, 2026-12-10) | Verify ordinary motion from TREE(3)−1 to exactly TREE(3) within the named chart. Document concrete numeric entry into TREE(3) as future work. |
+| D41 | Publish the Phase 5 prerelease using the existing test evidence. | Accepted (Kyoki, 2026-12-10) | Stop the active test run and cancel its rerun. Build and publish the production JAR with the exact source commit and checksum. Label the combined gate incomplete and retain its remaining checks for the next session. |
 
 ## Open questions
 

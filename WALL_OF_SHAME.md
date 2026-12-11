@@ -1296,3 +1296,12 @@ The six shipped default preset selections now embed logical dimensions and use t
   fresh FULL pairs and the three occupied 32×32 photographs, including
   the return translation. Both JVM lifetimes passed. Scoped summary:
   `GATE 5: PASS (1 pass, 0 fail, 0 todo) | human gate: ACCEPTED`.
+
+- **D40 exact native predecessor walk.** In `prerelease-d35-native.RWXVK2O4/logicalNamedChartWalkingProgression/`,
+  the bounded fixture traveled to each predecessor, walked four native
+  quarter-block steps on separate ticks and reached exact whole X.
+  It covered 2^31, the dense-to-radix carry at 2^4096 and the agreed
+  named-chart walk at TREE(3). Each then crossed the automatic rebase
+  threshold and retained the exact position. The selected case and
+  required boot passed with JVM exit 0. Concrete numeric entry into the
+  named chart is deferred under D40.

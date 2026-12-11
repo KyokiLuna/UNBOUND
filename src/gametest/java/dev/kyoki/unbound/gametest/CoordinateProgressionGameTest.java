@@ -26,7 +26,7 @@ public final class CoordinateProgressionGameTest implements FabricGameTest {
     private static final int WALK_Y = 80;
     private static final int WALK_Z = 8;
 
-    /** Explicitly enter each frame, then let native movement cross two boundaries within it. */
+    /** Explicitly prepare each predecessor, then let native movement reach the origin and cross the frame threshold. */
     @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, batchId = "namedChartProgression", tickLimit = 12_000)
     public void logicalNamedChartWalkingProgression(TestContext c) {
         if (skip(c, "logicalNamedChartWalkingProgression", "single", "verify")) return;
@@ -62,37 +62,42 @@ public final class CoordinateProgressionGameTest implements FabricGameTest {
         }));
         // Native login recovery runs at end of server tick. Finish it before deliberate fixture travel.
         steps.add(until(() -> c.getTick() > joinedAt[0]));
-        record Chart(String label, ExactInteger origin) { }
-        for (var chart : List.of(new Chart("finite", ExactInteger.of(1L << 31)),
-                new Chart("TREE(3)", ExactInteger.parse("TREE(3)")))) {
+        record Chart(String label, ExactInteger origin, ExactInteger predecessor, boolean radixCarry) { }
+        for (var chart : List.of(new Chart("finite", ExactInteger.parse("2147483648"), ExactInteger.parse("2147483647"), false),
+                new Chart("radix", ExactInteger.parse("2^4096"), ExactInteger.parse("2^4096-1"), true),
+                new Chart("TREE(3)", ExactInteger.parse("TREE(3)"), ExactInteger.parse("TREE(3)-1"), false))) {
             var origin = GameplayPosition.blocks(state(world).space(), chart.origin(), ExactInteger.of(WALK_Y),
+                    ExactInteger.of(WALK_Z)).offset(new PhysicalPosition(0, 0, .5));
+            var west = GameplayPosition.blocks(state(world).space(), chart.predecessor(), ExactInteger.of(WALK_Y),
                     ExactInteger.of(WALK_Z)).offset(new PhysicalPosition(0, 0, .5));
             var selected = TeleportService.centeredFrame(origin);
             var shifted = selected.moved(ExactInteger.ONE, ExactInteger.ZERO, ExactInteger.ZERO);
-            var west = origin.offset(new PhysicalPosition(-.25, 0, 0));
-            var east = origin.offset(new PhysicalPosition(.25, 0, 0));
             var beforeThreshold = origin.offset(new PhysicalPosition(threshold - .25, 0, 0));
             var afterThreshold = origin.offset(new PhysicalPosition(threshold + .25, 0, 0));
 
-            steps.add(once(() -> travel[0] = TeleportService.teleport(traveler[0], origin)));
-            steps.add(awaitNative(c, world, "deliberate entry into " + chart.label(), () -> travel[0].isDone()));
-            steps.add(once(() -> {
-                assertArrival(c, traveler[0], travel[0].join(), origin);
-                c.assertTrue(state(world).equals(selected) && traveler[0].getX() == 0,
-                        "the explicit fixture travel selected the frame aligned to " + chart.label());
-                travel[0] = TeleportService.teleport(traveler[0], west);
-            }));
-            steps.add(awaitNative(c, world, "west side of " + chart.label(), () -> travel[0].isDone()));
+            steps.add(once(() -> travel[0] = TeleportService.teleport(traveler[0], west)));
+            steps.add(awaitNative(c, world, "predecessor of " + chart.label(), () -> travel[0].isDone()));
             steps.add(once(() -> {
                 assertArrival(c, traveler[0], travel[0].join(), west);
                 prepareWalk(world, -1, 0);
-                c.assertTrue(traveler[0].getBlockPos().getX() == -1
-                        && TeleportService.position(traveler[0]).x().absoluteBlock().equals(chart.origin().subtract(ExactInteger.ONE)),
-                        "the west-side foot voxel is exactly one block before the chart origin");
-                walkEast(c, traveler[0], .25, east);
+                c.assertTrue(state(world).equals(selected) && traveler[0].getX() == -1,
+                        "fixture enters the aligned frame at the exact predecessor");
+                if (chart.radixCarry()) c.assertTrue(TeleportService.position(traveler[0]).x().absoluteBlock().isDense(),
+                        "the actual predecessor is dense before the radix carry");
+            }));
+            int[] walkingTicks = {0};
+            steps.add(() -> {
+                double moved = ++walkingTicks[0] * .25;
+                var expected = moved == 1 ? origin : west.offset(new PhysicalPosition(moved, 0, 0));
+                walkEast(c, traveler[0], .25, -1 + moved, expected);
+                return moved == 1;
+            });
+            steps.add(once(() -> {
                 c.assertTrue(state(world).equals(selected) && traveler[0].getBlockPos().getX() == 0
-                        && TeleportService.position(traveler[0]).x().absoluteBlock().equals(chart.origin()),
-                        "ordinary motion carries across local zero within the selected chart");
+                        && TeleportService.position(traveler[0]).equals(origin),
+                        "ordinary motion reaches the exact logical coordinate and its zero fraction");
+                if (chart.radixCarry()) c.assertTrue(!TeleportService.position(traveler[0]).x().absoluteBlock().isDense(),
+                        "the first block after the dense range has a paged radix identity");
                 System.out.println("UNBOUND_NATIVE_CHART_ORIGIN:" + chart.label());
                 travel[0] = TeleportService.teleport(traveler[0], beforeThreshold);
             }));
@@ -103,7 +108,7 @@ public final class CoordinateProgressionGameTest implements FabricGameTest {
                         "the setup stop remains inside the original frame threshold");
                 prepareWalk(world, threshold - 1, threshold);
                 beforeCrossing[0] = rebase.completedRebases();
-                walkEast(c, traveler[0], threshold + .25, afterThreshold);
+                walkEast(c, traveler[0], .5, threshold + .25, afterThreshold);
                 rebase.setAutoEnabled(true);
             }));
             steps.add(awaitNative(c, world, "the automatic " + chart.label() + " rebase",
@@ -115,7 +120,7 @@ public final class CoordinateProgressionGameTest implements FabricGameTest {
                         && TeleportService.position(traveler[0]).equals(afterThreshold),
                         "the automatic horizontal rebase changes native X and retains the exact logical position");
                 var next = afterThreshold.offset(new PhysicalPosition(.5, 0, 0));
-                walkEast(c, traveler[0], shiftX + .5, next);
+                walkEast(c, traveler[0], .5, shiftX + .5, next);
                 System.out.println("UNBOUND_NATIVE_CHART_THRESHOLD:" + chart.label());
             }));
         }
@@ -141,10 +146,10 @@ public final class CoordinateProgressionGameTest implements FabricGameTest {
         }
     }
 
-    private static void walkEast(TestContext c, ServerPlayerEntity player, double nativeX, GameplayPosition expected) {
-        player.move(MovementType.SELF, new Vec3d(.5, 0, 0));
+    private static void walkEast(TestContext c, ServerPlayerEntity player, double distance, double nativeX, GameplayPosition expected) {
+        player.move(MovementType.SELF, new Vec3d(distance, 0, 0));
         c.assertTrue(player.getX() == nativeX && TeleportService.position(player).equals(expected),
-                "native movement reaches the exact half-block successor " + expected.displayX());
+                "native movement reaches the exact coordinate " + expected.displayX());
     }
 
     private static Step awaitNative(TestContext c, ServerWorld world, String stage, BooleanSupplier complete) {

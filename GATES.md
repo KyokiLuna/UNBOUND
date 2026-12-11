@@ -166,9 +166,9 @@ the measured performance while the remaining Phase 5 checks proceed.
   magnitude and frame boundaries. Targets include a googolplex (`10^(10^100)`) and `TREE(3)`.
   Exercise the range in memory and use short native movement segments from prepared frames for
   actual threshold crossings. A setup jump is fixture preparation. The measured crossing follows
-  ordinary movement. Record compact exact googolplex support, local TREE(3) chart progression,
-  and ordinary travel into the TREE(3) address as separate checks. The current TREE(3) coverage
-  starts inside a named chart in `logicalNamedChartWalkingProgression`.
+  ordinary movement. D40 requires `logicalNamedChartWalkingProgression` to walk from
+  TREE(3)−1 to exactly TREE(3) within the named chart for the prerelease. Record concrete numeric
+  entry into TREE(3) as a separate future check.
   `logicalCompactCoordinateFull` uses the compact identity opt-in for a bounded live googolplex
   window. Record its separate writer and verifier lifetimes.
 - **World behavior.** Check sky and block light, terrain and constructed roof shadows, and light

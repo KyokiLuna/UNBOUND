@@ -2,7 +2,7 @@
 
 **Phase 5 resumed from 5.7.8 (87b02d2). D42 requires D34 before the D43 review.**
 Kyoki accepted Phase 5 again on 2026-12-01 after playing the packaged Iris/Sodium prerelease.
-D42/D43 gate tests pass. D35 is enforced by P5.1 and P5.9. Full gate and fresh review pending.
+Combined gameplay failed scheduled fire. P5.4 rerun PASS in `build/gates/phase5/run-yvuz77d7/`. Full gate and review pending.
 Content v11: 21 focused units and 5 fresh native cases PASS, plus spill isolation. Evidence: `build/gates/phase5/captured-atlas-fresh-full.K7t4Xlrh/`.
 The earlier `build/` archive was deleted. Older paths below are historical references; fresh evidence is labelled.
 
@@ -34,7 +34,7 @@ The earlier `build/` archive was deleted. Older paths below are historical refer
   after restart. Its arrival used Vulkan terrain work and seven native generation workers.
   The packaged trial at the reported scale recorded 30.6 ms median and 56.8 ms p95.
   See `build/gates/phase5/symbolic-release/native-package/` and `build/gates/phase5/run-pwnq_qcd/`.
-- Initial restart build 864/864 passed. Final branch rebuild pending. See `build/gates/phase5/restart/initial-junit/`.
+- 18a4bbe M1 and meta passed with 865/865 tests. See `build/gates/phase5/run-v7td4pax/junit/`.
 - Phase 5.2 fixes the mixed-chart safe-ground crash in Kyoki’s client. P5.5 now verifies recording
   and recall across a named-chart arrival. See `build/gates/phase5/recall-repair/p5.5.log`.
 - **P5.8 matrix deferred for the prerelease (D39).** `post-carver-cold.3BQgsYEI/` records four cold 8/5 pairs per profile. Normal median 2875.75/784.15 ms, Amplified 3699.90/808.61, Nether 805.23/414.39 and End 124.55/151.30 (UNBOUND/vanilla). End still used more CPU.

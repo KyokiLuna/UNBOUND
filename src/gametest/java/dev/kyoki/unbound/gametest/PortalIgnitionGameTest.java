@@ -54,6 +54,10 @@ public final class PortalIgnitionGameTest implements FabricGameTest {
         var forced = new boolean[1];
         var placed = new boolean[1];
         var deadline = new long[1];
+        // ServerWorld.isTickingFutureReady also checks the asynchronous entity load.
+        // Do not start the fire's 30–39 tick clock before the scheduler can dispatch it.
+        java.util.function.BooleanSupplier tickable = () -> world.isChunkLoaded(center.toLong())
+                && manager.isTickingFutureReady(center.toLong());
         Runnable restore = () -> {
             try {
                 if (placed[0]) {
@@ -84,8 +88,8 @@ public final class PortalIgnitionGameTest implements FabricGameTest {
                     world.setChunkForced(center.x, center.z, true);
                 }),
                 () -> {
-                    DimensionTicketProbe.pumpNativeTick(world, () -> manager.isTickingFutureReady(center.toLong()));
-                    return manager.isTickingFutureReady(center.toLong());
+                    DimensionTicketProbe.pumpNativeTick(world, tickable);
+                    return tickable.getAsBoolean();
                 },
                 once(() -> {
                     var chunk = world.getChunk(center.x, center.z);
@@ -109,7 +113,8 @@ public final class PortalIgnitionGameTest implements FabricGameTest {
                 }),
                 until(() -> world.getTime() >= deadline[0] - 1),
                 once(() -> {
-                    c.assertTrue(world.getTime() == deadline[0] - 1 && world.getBlockState(fuel).isOf(Blocks.RED_WOOL),
+                    c.assertTrue(tickable.getAsBoolean() && world.getTime() == deadline[0] - 1
+                                    && world.getBlockState(fuel).isOf(Blocks.RED_WOOL),
                             "the target is still intact before the source fire's deadline");
                     fireRule.set(true, server);
                     // The GameTest runs after worlds tick. This isolated dimension has no other
@@ -120,9 +125,12 @@ public final class PortalIgnitionGameTest implements FabricGameTest {
                 until(() -> world.getTime() >= deadline[0]),
                 once(() -> {
                     var spread = world.getBlockState(fuel);
-                    c.assertTrue(world.getTime() == deadline[0] && spread.isOf(Blocks.FIRE) && spread.get(FireBlock.AGE) == 1
-                                    && world.getBlockTickScheduler().isQueued(fuel, Blocks.FIRE),
-                            "the native scheduled tick replaced east wool with fire and scheduled its next tick");
+                    boolean queued = world.getBlockTickScheduler().isQueued(fuel, Blocks.FIRE);
+                    c.assertTrue(tickable.getAsBoolean() && world.getTime() == deadline[0] && spread.isOf(Blocks.FIRE)
+                                    && spread.get(FireBlock.AGE) == 1 && queued,
+                            "expected east wool to become age-1 fire on its deadline with another tick queued: time="
+                                    + world.getTime() + "/" + deadline[0] + " target=" + spread + " queued=" + queued
+                                    + " tickable=" + tickable.getAsBoolean() + " fireRule=" + fireRule.get());
                     restore.run();
                 }));
         run(c, steps.stream().<Step>map(step -> () -> {

@@ -1380,3 +1380,15 @@ The six shipped default preset selections now embed logical dimensions and use t
   and six D35 native selectors had no combined gate check. Require executed
   reports from both compact lifetimes and use isolated portal and sky saves.
   Python checks include filtered skips, missing stages and broken tick sequences.
+
+- P5.4 scheduled fire. `build/gates/phase5/run-v7td4pax/` began at 18a4bbe.
+  All six writer cases passed and one of 51 verifier cases failed, the east
+  wool's scheduled ignition assertion. That invalidates the whole shared native
+  prerequisite. The unmodified isolated case passed in `restart/fire-single/`.
+  The original failure did not log entity readiness, so the precise cause is
+  unproven. ServerWorld.isTickingFutureReady requires both a loaded entity
+  manager and a ticking chunk future. Require both before placing the source
+  and at the deadline. Keep the original timing, age and next-tick assertions.
+  `restart/fire-reopen/` and `run-yvuz77d7/` passed across two JVMs. The
+  subsequent P5.8 baseline uses this test-only correction. Rerun the combined
+  gate on a single revision for acceptance.

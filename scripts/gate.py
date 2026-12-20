@@ -14,7 +14,6 @@ Check exit codes: 0 PASS, 1 FAIL, 3 TODO.
 import datetime
 import json
 import os
-import re
 import shlex
 import subprocess
 import sys
@@ -23,6 +22,7 @@ import tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
 import gate_defs  # noqa: E402
+from checks import pending_review
 
 PASS, FAIL, TODO = "PASS", "FAIL", "TODO"
 
@@ -59,13 +59,9 @@ def git_state():
 
 
 def human_status(phase):
-    path = os.path.join(ROOT, "acceptance", f"phase{phase}.md")
     if phase not in gate_defs.HUMAN_PHASES:
         return "n/a"
-    try:
-        return "ACCEPTED" if re.search(r"^STATUS: ACCEPTED\s*$", open(path).read(), re.M) else "PENDING"
-    except OSError:
-        return "PENDING"
+    return "PENDING" if pending_review(phase) else "ACCEPTED"
 
 
 def evaluate(checks, logdir, skip_build=False, extra_pre=None, stop_on_failure=False):

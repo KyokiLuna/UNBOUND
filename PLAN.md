@@ -58,7 +58,7 @@ human results are reported separately in `STATUS.md`: *machine-complete* vs *acc
 | 2 | Pager | Tiered logical storage, crash-safe, pristine elision, scale proven | no | **yes** |
 | 3 | Frame & rebase engine | Correct (visible) rebase of a live world incl. state, save/reopen at nonzero frame, Y rebase | yes | **yes** |
 | 4 | Worldgen over logical coords | Deterministic, frame-independent generation at any magnitude, seam-free, vertical strata | no | no |
-| 5 | Gameplay systems | Big `/tp`, logical HUD, spawn/respawn, portals, void policy, all dimensions | yes | no |
+| 5 | Gameplay systems | Exact `/unbound tp`, native `/tp`, HUD, spawn/respawn, portals, all dimensions, D34 | yes | **yes** |
 | 6 | Seamless client | Invisible rebase (live translation), client continuity, Sodium/Iris compatibility | yes | **yes** |
 | 7 | Multiplayer | Multiple frames/clusters in one dimension, merge/split, per-player saves | yes | no |
 | 8 | Soak & release | 24h soak, corruption fuzz, performance budget, docs, reproducible release | yes | no |

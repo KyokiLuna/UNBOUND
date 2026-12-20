@@ -46,6 +46,8 @@
 | D39 | Defer the multi-hour P5.8 matrix for the Phase 5 prerelease. | Decided (Kyoki, 2026-12-10) | Run the remaining build, gameplay and human checks under the prerelease gate. Include existing measured timing and GPU evidence with its tested scope. The full Phase 5 gate retains P5.8 for future verification. |
 | D40 | Ship exact symbolic TREE(3) when the native predecessor walk passes. | Decided (Kyoki, 2026-12-10) | Verify ordinary motion from TREE(3)−1 to exactly TREE(3) within the named chart. Document concrete numeric entry into TREE(3) as future work. |
 | D41 | Publish the Phase 5 prerelease using the existing test evidence. | Accepted (Kyoki, 2026-12-10) | Stop the active test run and cancel its rerun. Build and publish the production JAR with the exact source commit and checksum. Label the combined gate incomplete and retain its remaining checks for the next session. |
+| D42 | Resume from 5.7.8 and require D34 now. | Decided (Kyoki, 2026-12-20) | Supersedes the D36 timing exception and D38–D41 publication pause for this cycle. Complete D35, both teleport command paths, tick-rate checks and the full P5.8 matrix. Give load time and steady gameplay equal priority. |
+| D43 | Stop for fresh client reviews at the ends of Phases 5 and 6. | Decided (Kyoki, 2026-12-20) | Coordinate before visible clients. Use separate fresh paused Sodium/Iris clients. Require new Phase 5 approval in acceptance/phase5-d34.md before entering Phase 6. Preserve existing worlds and installations. Default to seamless paging for fresh worlds after Phase 6 verification. Push verified milestones to the new branch. Stop before Phase 7. |
 
 ## Open questions
 

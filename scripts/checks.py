@@ -75,9 +75,17 @@ def docs_sync(_):
     return out(PASS, f"{len(defs)} check ids agree")
 
 
-def human_accepted(phase):
-    p = os.path.join(ROOT, "acceptance", f"phase{phase}.md")
-    return os.path.exists(p) and re.search(r"^STATUS: ACCEPTED\s*$", open(p).read(), re.M) is not None
+def pending_review(phase):
+    records = [f"acceptance/phase{phase}.md"]
+    if phase == 5:
+        records.append("acceptance/phase5-d34.md")
+    for record in records:
+        try:
+            if "STATUS: ACCEPTED" not in read(record).splitlines():
+                return record
+        except OSError:
+            return record
+    return None
 
 
 def prior_gates(args):
@@ -89,11 +97,12 @@ def prior_gates(args):
     p = os.path.join(ROOT, "gates/results", f"phase{n-1}.json")
     if not os.path.exists(p):
         return out(FAIL, f"gates/results/phase{n-1}.json missing: run `gate.py {n-1}` first")
-    res = json.load(open(p))
+    with open(p, encoding="utf-8") as report:
+        res = json.load(report)
     if not res.get("machine_complete"):
         return out(FAIL, f"phase {n-1} is not machine-complete")
-    if (n - 1) in gate_defs.HUMAN_PHASES and not human_accepted(n - 1):
-        return out(FAIL, f"phase {n-1} awaits human acceptance (acceptance/phase{n-1}.md)")
+    if (n - 1) in gate_defs.HUMAN_PHASES and (record := pending_review(n - 1)):
+        return out(FAIL, f"phase {n-1} awaits human acceptance ({record})")
     return out(PASS, f"phase {n-1} passed at {res.get('git_sha', '?')[:10]}")
 
 
@@ -273,8 +282,9 @@ def decision_recorded(args):
 
 def human_gate(args):
     n = int(args[0])
-    ok = human_accepted(n)
-    return out(PASS if ok else FAIL, f"acceptance/phase{n}.md {'ACCEPTED' if ok else 'not accepted'}")
+    if record := pending_review(n):
+        return out(FAIL, f"{record} awaits human acceptance")
+    return out(PASS, f"phase {n} ACCEPTED")
 
 
 def docs_present(_):

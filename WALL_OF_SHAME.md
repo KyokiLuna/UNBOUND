@@ -1328,3 +1328,10 @@ The six shipped default preset selections now embed logical dimensions and use t
   The focused correction passed all 19 SKY roof index tests. The original
   run and its queued rerun were stopped at Kyoki's direction. The combined
   prerelease gate remains incomplete, and P5.8 is deferred under D39.
+
+### 2026-12-20 Phase 5 restart
+
+- D42 and D43 regressions reproduced at 87b02d2. The full gate selected the v1 timing
+  exception and the old playtest counted as acceptance for a new build. See
+  `build/gates/phase5/restart/{policy-red,review-red}.log`. The runner now selects
+  the release target and requires both Phase 5 reviews. The 46 Python tests pass.

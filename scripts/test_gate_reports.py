@@ -133,6 +133,27 @@ class GateReportTest(unittest.TestCase):
             gate.evaluate(chosen, str(self.root / 'logs'), extra_pre=True)
         self.assertIn('--only serverBootsAndRunsTests', calls[0])
 
+    def test_phase5_requires_full_release_target(self):
+        commands = [cmd for cid, _, cmd in gate.gate_defs.PHASES[5] if cid == 'P5.8']
+        self.assertEqual(['python3 scripts/gen_perf.py --vanilla-parity --release-target'], commands)
+
+    def test_phase5_prerelease_approval_cannot_unlock_phase6(self):
+        records = self.root / 'acceptance'
+        records.mkdir()
+        (records / 'phase5.md').write_text('STATUS: ACCEPTED\n')
+        result = self.root / 'gates/results/phase5.json'
+        result.parent.mkdir(parents=True)
+        result.write_text(json.dumps({'machine_complete': True}))
+        with patch.object(checks, 'ROOT', str(self.root)), patch.object(gate, 'ROOT', str(self.root)), \
+                contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual('PENDING', gate.human_status(5))
+            self.assertEqual(checks.FAIL, checks.prior_gates(['6']))
+            (records / 'phase5-d34.md').write_text('STATUS: ACCEPTED\n')
+            self.assertEqual('ACCEPTED', gate.human_status(5))
+            self.assertEqual(checks.PASS, checks.prior_gates(['6']))
+            (records / 'phase5.md').unlink()
+            self.assertEqual(checks.FAIL, checks.prior_gates(['6']))
+
     def test_phase5_prerelease_defers_only_the_matrix_and_preserves_the_full_gate(self):
         full_gate = self.root / 'gates' / 'results' / 'phase5.json'
         full_gate.parent.mkdir(parents=True)

@@ -139,10 +139,10 @@ logical positions across borders, preserving natural cliffs (`D21`); vertical be
 | P5.5 | Vanilla void kill is disabled in UNBOUND dimensions, unstick works mid-fall, and recall activates after the configured fall time. A native grounded tick records both ordinary and named safe spots, and recall returns to an exact safe spot in the current chart. Travel criteria evaluate finite distance bounds across charts. | `junit-passed RecallLocationIndexTest ExactPredicateRangesTest` + `gametest-passed voidPolicy namedChartSafeGroundAndRecall` |
 | P5.6 | Nether and End each pass the equivalents of P3.2, P4.1 and P2.6; native authored template entity geometry and generated self references remain frame-independent; D2 terrain extensions, bedrock removal and harmless End void work through FULL; Default and Amplified islands keep their lighting and biomes through fresh FULL generation; islands admit native spawns, including mooshrooms; registered ores retain biome and placement rules in extension terrain | `gametest-passed presetDefaultsDecode genSymbolicMagnitudeFull genEntityLogicalDimension genTemplateEntityFrameIndependent genDeepOverworldFull genUpperNetherFull genDefaultUpperFull genAmplifiedUpperFull genAmplifiedUpperNativeMobSpawns genRegisteredExtensionOreFull genEndVerticalVoidFull endBreakableFountainLifecycle canonicalBeaconSavedRoof canonicalBeaconBelowWindowBase canonicalBeaconNetherProceduralRoof canonicalBeaconAmplifiedProceduralRoof activeFixtureLeaseDoesNotExpire idleDimensionUnloadsRetire allDimensionsBaseline genNativePopulationRequestsLightOnlyOnDemand genNativeCompleteBandRetainsUnsavedLowerHalo genAmplifiedCompleteBandUsesNativeInitialization genProjectedBiomesSurviveCacheEvictionBeforeNoise` |
 | P5.7 | Simulation catch-up on load: crops/furnaces/timers advance by elapsed time within tolerance after far-region unload and reload; native furnace and crop oracles agree; pending native piston events retain logical ownership across remote frame selection | `gametest-passed furnaceCatchUpMatchesNative cropCatchUpMatchesNativeDistribution catchUpAfterReload pendingPistonEventFollowsLogicalWindow` |
-| P5.8 | Record actual vanilla and UNBOUND cold and contiguous FULL generation, reload and request-to-visible terrain for Normal, Amplified, Nether and End. Use the shipped compact tall presets on UNBOUND, and matched seeds/heaps/settings and 200 alternating samples at 8/5 and 12/12. Keep independent reload/render timings, strict comparison results, process resource measurements, and native CPU worker and GPU terrain evidence. D36 accepts the v1 performance differences. D34 retains the v2 target of at most 60 ms above vanilla for cold and contiguous median, p95 and mean, with total JVM CPU time, sampled p95 RSS and total disk I/O at or below vanilla. | v1 `python3 scripts/gen_perf.py --vanilla-parity --v1-timing-exception`. v2 target `python3 scripts/gen_perf.py --vanilla-parity --release-target`. |
-| P5.H | **Human gate:** Kyoki plays a survival session across dimensions at large coordinates | `checks.py human-gate 5` |
+| P5.8 | Record actual vanilla and UNBOUND cold and contiguous FULL generation, reload and request-to-visible terrain for Normal, Amplified, Nether and End. Use the shipped compact tall presets on UNBOUND, and matched seeds/heaps/settings and 200 alternating samples at 8/5 and 12/12. Keep independent reload/render timings, strict comparison results, process resource measurements, and native CPU worker and GPU terrain evidence. D42 requires D34 in every generation group, with a gap of at most 60 ms above vanilla for cold and contiguous median, p95 and mean, with total JVM CPU time, sampled p95 RSS and total disk I/O at or below vanilla. | `python3 scripts/gen_perf.py --vanilla-parity --release-target`. |
+| P5.H | **Human gate:** Kyoki reviews a fresh paused Sodium/Iris client after tuning, including survival at large coordinates across dimensions. Preserve the prerelease record and require acceptance/phase5-d34.md too | `checks.py human-gate 5` |
 
-### GitHub prerelease checkpoint
+### Historical 5.7.8 GitHub prerelease checkpoint
 
 D39 defers the multi-hour P5.8 matrix for this prerelease. Run `python3 scripts/gate.py 5 --prerelease`
 for the build, P5.1–P5.7 and accepted human gate. The invocation archives its prerelease result
@@ -154,8 +154,10 @@ combined prerelease gate. Retain the incomplete gate and prior reports as they w
 
 ### Regression run before Phase 6
 
-Run these gameplay checks on the v1 release candidate before starting Phase 6. D36 accepts
-the measured performance while the remaining Phase 5 checks proceed.
+Complete these checks and the full D34 matrix before the Phase 5 review. Coordinate before launching visible clients.
+Verify both `/unbound tp` and native `/tp` dispatch, permission checks, exact arrival,
+repeated requests and failed travel. Record tick rate and tick duration before, during and after travel
+and during continued exploration. Wait for Kyoki’s explicit approval at both review stops (D43).
 
 - **Nether travel.** Rerun P5.4 and enter live portals with ordinary movement. Check both
   8:1 directions at signed near and far coordinates, including fractional X/Z, unchanged

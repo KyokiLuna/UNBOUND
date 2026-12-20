@@ -40,7 +40,7 @@ directions, simulated by vanilla inside a bounded physical frame. Read `PLAN.md`
 - A check that is not implemented counts as **FAIL** (`TODO`). Implementing a check is part of the phase.
 - Gate results are written to `gates/results/phaseN.json` with the git SHA. Never hand-edit them.
 - **Stop at the end of phases 0, 1, 2, 3** and wait for the user's review (see `DECISIONS.md` D5).
-  Later phases: continue to the next gate unless a decision is needed.
+  D43 adds mandatory fresh paused client reviews after Phases 5 and 6. Coordinate before visible launches. Require explicit Phase 5 approval in `acceptance/phase5-d34.md` too. Stop before Phase 7.
 - Failures stay on record. Add to `WALL_OF_SHAME.md`: what was tried, what failed, evidence, what to
   not retry. Read it before choosing an approach.
 

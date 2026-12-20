@@ -1,8 +1,8 @@
 # STATUS
 
-**Phase: 5.7.8 Default skylands, registered ores and generation performance. Pause at the GitHub prerelease (D38).**
+**Phase 5 resumed from 5.7.8 (87b02d2). D42 requires D34 before the D43 review.**
 Kyoki accepted Phase 5 again on 2026-12-01 after playing the packaged Iris/Sodium prerelease.
-Portal ignition and exact mapped arrival have native coverage. Kyoki accepted measured v1 performance under D36. D34 is the v2 target.
+D42/D43 gate tests pass. Full gameplay, benchmark and fresh Phase 5 approval pending.
 Content v11: 21 focused units and 5 fresh native cases PASS, plus spill isolation. Evidence: `build/gates/phase5/captured-atlas-fresh-full.K7t4Xlrh/`.
 The earlier `build/` archive was deleted. Older paths below are historical references; fresh evidence is labelled.
 
@@ -15,7 +15,7 @@ The earlier `build/` archive was deleted. Older paths below are historical refer
 | 2 Pager | PASS, 15/0/0 | n/a | gates/results/phase2.json |
 | 3 Frame/rebase | recorded PASS, 16/0/0; limits below | ACCEPTED | acceptance/phase3.md |
 | 4 Logical generation | PASS, 16/0/0 | n/a | gates/results/phase4.json; build/gates/phase4/run-ceq_2hc6/ |
-| 5 Gameplay | Candidate P5.6 passed; combined gate incomplete; approved to publish using existing evidence (D41) | ACCEPTED prerelease and v1 performance | acceptance/phase5.md |
+| 5 Gameplay | 5.7.8 combined gate incomplete. Strict D34 required | PENDING new review | acceptance/phase5-d34.md |
 | 6 Seamless client | paused after initial horizontal retained translation | PENDING | P6.1–P6.5 in GATES.md |
 | 7 Multiplayer | not started | pending | stop before this phase |
 | 8 Soak/release | not started | pending | — |
@@ -146,4 +146,4 @@ The earlier `build/` archive was deleted. Older paths below are historical refer
 
 ## Phase 6
 
-- Implementation awaits the full Phase 5 gate. See `GATES.md` for pending machine checks.
+- Implementation awaits the full Phase 5 gate and fresh approval. See `GATES.md` for pending machine checks.

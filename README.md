@@ -38,7 +38,7 @@ the shader source and the compiled SPIR-V used by a normal build.
 
 ## Git sync
 
-The current Phase 5 handoff branch is `codex/phase5-island-shores`. Its phase status lives in
+Phase 5 resumed on `codex/phase5-resume-phase6` from `v0.0.1-phase5.7.8`. Current evidence lives in
 `STATUS.md`. Sync the tracked source, wrapper, plans, acceptance records and gate summaries from
 the selected branch. Worktrees, saves, local mods, generated build files, raw benchmark output
 and packaged JARs stay in their local directories.

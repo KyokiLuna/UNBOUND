@@ -130,9 +130,7 @@ public final class TeleportService {
         try { writePending(server,player.getUuid(),journey); }
         catch (IOException e) { return refused("Could not save the travel recovery record: " + e.getMessage()); }
         TRAVELLING.add(player.getUuid());
-        player.closeHandledScreen();
-        player.teleport(limbo,0.5,-63,0.5,player.getYaw(),player.getPitch());
-        player.setVelocity(Vec3d.ZERO); player.fallDistance = 0;
+        RebaseEngine.park(player, limbo);
         CompletableFuture<Result> done = new CompletableFuture<>();
         engine.requestUnoccupied(world,destination).whenComplete((result,error) -> server.execute(() -> {
             TRAVELLING.remove(player.getUuid());
@@ -259,6 +257,9 @@ public final class TeleportService {
     }
     /** Invoked before the generic limbo fallback, also covering integrated-host saves. */
     public static boolean recover(ServerPlayerEntity player) {
+        // JOIN restoration runs at tick end. An earlier command in that tick may already
+        // own this player and journal. The completion handler or a later tick handles rejoin.
+        if (TRAVELLING.contains(player.getUuid())) return true;
         Path file = pendingFile(player.getServer(),player.getUuid());
         if (!Files.exists(file)) return false;
         try {

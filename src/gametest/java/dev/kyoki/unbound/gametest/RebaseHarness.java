@@ -81,8 +81,13 @@ final class RebaseHarness {
 
     /** A connected-looking survival player standing in {@code world} at the given physical spot. */
     static ServerPlayerEntity player(MinecraftServer server, ServerWorld world, String name, double x, double y, double z) {
+        return player(server, world, name, x, y, z, new ClientConnection(NetworkSide.SERVERBOUND));
+    }
+
+    static ServerPlayerEntity player(MinecraftServer server, ServerWorld world, String name,
+                                     double x, double y, double z, ClientConnection connection) {
         ServerPlayerEntity p = new ServerPlayerEntity(server, world, new GameProfile(UUID.nameUUIDFromBytes(name.getBytes()), name));
-        server.getPlayerManager().onPlayerConnect(new ClientConnection(NetworkSide.SERVERBOUND), p);
+        server.getPlayerManager().onPlayerConnect(connection, p);
         if (!Double.isNaN(x)) p.teleport(world, x, y, z, 0f, 0f);
         return p;
     }

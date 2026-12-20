@@ -48,6 +48,12 @@ public final class LogicalTravel {
         return origin.getRegistryKey().equals(RebaseEngine.LIMBO) || player.getWorld().getRegistryKey().equals(RebaseEngine.LIMBO)
                 || RebaseEngine.isUnbound(origin.getRegistryKey()) || RebaseEngine.isUnbound(player.getWorld().getRegistryKey());
     }
+    /** Native teleport replaces the client player without copying creative flight.
+     * Restore only existing flight, after respawn and before the first position packet. */
+    public static void syncFlight(ServerPlayerEntity player, ServerWorld destination) {
+        if (player.getAbilities().flying && player.getAbilities().allowFlying && suppressNative(player, destination))
+            player.sendAbilitiesUpdate();
+    }
     public static Journey nativeBeginning(ServerPlayerEntity player, ServerWorld destination, double x, double y, double z) {
         var from = player.getWorld().getRegistryKey(); var to = destination.getRegistryKey();
         if (PLACEMENT.get() != 0 || from.equals(RebaseEngine.LIMBO) || to.equals(RebaseEngine.LIMBO)

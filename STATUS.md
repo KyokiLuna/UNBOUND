@@ -23,7 +23,7 @@ The earlier `build/` archive was deleted. Older paths below are historical refer
 ## Phase 5 release repair and outstanding evidence
 
 - D35 storage: 9 chunks, 4 owners, 4 logs after reopening at zero and both signed googolplex windows. See `build/gates/phase5/restart/footprint.log`.
-- Native vertical /tp and dispatch passed plus boot. See `build/gates/phase5/restart/vanilla-green/executed.xml`.
+- Native vertical /tp, flight packets, command dispatch and boot pass. See `build/gates/phase5/restart/flight-green/executed.xml`.
 - P5.1 command result fix passed dispatch, large travel, nearby save and injected recovery plus boot. Evidence in `build/gates/phase5/restart/dispatch-green/executed.xml`.
 
 - Remote spawn checks and local projection avoid rebuilding enormous absolute differences.

@@ -371,11 +371,14 @@ public final class RebaseEngine {
         for (ServerPlayerEntity p : new ArrayList<>(job.world.getPlayers())) park(p, limbo);
     }
 
-    private static void park(ServerPlayerEntity p, ServerWorld limbo) {
+    public static void park(ServerPlayerEntity p, ServerWorld limbo) {
         if (limbo == null || p.getServerWorld() == limbo) return;
+        if (!limbo.getRegistryKey().equals(LIMBO)) throw new IllegalArgumentException("Expected the parking dimension");
         p.stopRiding();
         p.closeHandledScreen();
-        p.teleport(limbo, LIMBO_X, LIMBO_Y, LIMBO_Z, p.getYaw(), p.getPitch());
+        // A landing on the barrier would cancel active creative flight on the client.
+        double y = p.getAbilities().flying ? LIMBO_Y + 2 : LIMBO_Y;
+        p.teleport(limbo, LIMBO_X, y, LIMBO_Z, p.getYaw(), p.getPitch());
         p.setVelocity(Vec3d.ZERO);
         p.fallDistance = 0;
     }

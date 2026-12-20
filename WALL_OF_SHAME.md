@@ -1352,3 +1352,19 @@ The six shipped default preset selections now embed logical dimensions and use t
   went from failure to exact (0.5, 60000, 0.5) arrival. Dispatch and boot also
   passed. A same-tick login tried to recover an in-progress journey and logged
   a busy refusal. The original journey finished successfully.
+
+- P5.1 creative flight. In `build/gates/phase5/travel-replay-ek57ttab/` the
+  first run reported Y60000, lost flight in limbo and fell below physical Y−1400.
+  The run was stopped before the native relative command. The initial fixture
+  started on a floor, so this alone cannot isolate the exact tick that lost flight.
+  A native packet test at `build/gates/phase5/restart/flight-red/executed.xml`
+  recorded both respawns with neither flight update. In 1.20.1 teleport creates a
+  replacement client player, and creative mode alone does not set flying. Park
+  airborne players above the barrier and resend the existing flight flag before
+  positioning. The packet, destination, dispatch and boot checks then passed in
+  `flight-green/executed.xml`. The integrated replay now stages in the air.
+  Do not set flight in the test after dispatch, which would conceal the defect.
+- P5.1 same-tick JOIN. The login callback used to replay a pending journey that
+  already had an active owner. Leave that owner in control until its completion
+  handler runs. `restart/login-recovery/executed.xml` records six real cases
+  including injected recovery and no duplicate login replay for the vertical job.

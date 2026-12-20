@@ -18,6 +18,12 @@ import java.util.List;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
+import net.minecraft.network.ClientConnection;
+import net.minecraft.network.NetworkSide;
+import net.minecraft.network.PacketCallbacks;
+import net.minecraft.network.packet.Packet;
+import net.minecraft.network.packet.s2c.play.PlayerAbilitiesS2CPacket;
+import net.minecraft.network.packet.s2c.play.PlayerRespawnS2CPacket;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.test.GameTest;
@@ -32,9 +38,21 @@ public class GameplayTeleportGameTest implements FabricGameTest {
         var server = world.getServer();
         ServerPlayerEntity[] actor = new ServerPlayerEntity[1];
         GameplayPosition[] expected = new GameplayPosition[1];
+        List<String> transitions = new ArrayList<>();
+        var connection = new ClientConnection(NetworkSide.SERVERBOUND) {
+            @Override public void send(Packet<?> packet, PacketCallbacks callbacks) {
+                if (packet instanceof PlayerRespawnS2CPacket respawn)
+                    transitions.add(respawn.getDimension().getValue().toString());
+                if (packet instanceof PlayerAbilitiesS2CPacket abilities)
+                    transitions.add(abilities.isFlying() ? "flying" : "grounded");
+            }
+        };
         run(c, List.of(once(() -> {
-            actor[0] = player(server, world, "tp-vertical", 4, 80, 4);
-            actor[0].setNoGravity(true);
+            actor[0] = player(server, world, "tp-vertical", 4, 80, 4, connection);
+            actor[0].changeGameMode(net.minecraft.world.GameMode.CREATIVE);
+            actor[0].getAbilities().flying = true;
+            actor[0].sendAbilitiesUpdate();
+            transitions.clear();
             expected[0] = state(world).capture(0.5, 0, 0.5).offset(
                     new dev.kyoki.unbound.spatial.PhysicalPosition(0, 60000, 0));
             var source = actor[0].getCommandSource().withLevel(2);
@@ -49,6 +67,9 @@ public class GameplayTeleportGameTest implements FabricGameTest {
             c.assertTrue(expected[0].equals(TeleportService.position(actor[0])) && !TeleportService.hasPending(actor[0]),
                     "native block centering and exact vertical travel survive a frame change");
             disconnect(server, actor[0]);
+            c.assertTrue(transitions.equals(List.of(RebaseEngine.LIMBO.getValue().toString(), "flying",
+                    world.getRegistryKey().getValue().toString(), "flying")),
+                    "each replacement client player needs flight restored: " + transitions);
         })));
     }
 

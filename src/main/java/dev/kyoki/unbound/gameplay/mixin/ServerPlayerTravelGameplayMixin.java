@@ -28,6 +28,11 @@ public abstract class ServerPlayerTravelGameplayMixin {
     private void unbound$captureNativeTravel(ServerWorld destination, double x, double y, double z, float yaw, float pitch, CallbackInfo ci) {
         unbound$nativeJourney = LogicalTravel.nativeBeginning((ServerPlayerEntity)(Object)this, destination, x, y, z);
     }
+    @Inject(method = "teleport(Lnet/minecraft/server/world/ServerWorld;DDDFF)V",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/server/network/ServerPlayerEntity;setServerWorld(Lnet/minecraft/server/world/ServerWorld;)V"))
+    private void unbound$restoreFlight(ServerWorld destination, double x, double y, double z, float yaw, float pitch, CallbackInfo ci) {
+        LogicalTravel.syncFlight((ServerPlayerEntity)(Object)this, destination);
+    }
     @Inject(method = "teleport(Lnet/minecraft/server/world/ServerWorld;DDDFF)V", at = @At("RETURN"))
     private void unbound$completeNativeTravel(ServerWorld destination, double x, double y, double z, float yaw, float pitch, CallbackInfo ci) {
         var journey = unbound$nativeJourney; unbound$nativeJourney = null;

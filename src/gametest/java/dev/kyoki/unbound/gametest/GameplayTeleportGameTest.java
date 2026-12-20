@@ -25,6 +25,33 @@ import net.minecraft.test.TestContext;
 
 /** The actual command, a connected native player, and the journaled live frame transaction. */
 public class GameplayTeleportGameTest implements FabricGameTest {
+    @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, batchId = "tpVertical", tickLimit = 16000)
+    public void vanillaVerticalTeleport(TestContext c) {
+        if (skip(c, "vanillaVerticalTeleport", "single", "verify")) return;
+        var world = tall(c);
+        var server = world.getServer();
+        ServerPlayerEntity[] actor = new ServerPlayerEntity[1];
+        GameplayPosition[] expected = new GameplayPosition[1];
+        run(c, List.of(once(() -> {
+            actor[0] = player(server, world, "tp-vertical", 4, 80, 4);
+            actor[0].setNoGravity(true);
+            expected[0] = state(world).capture(0.5, 0, 0.5).offset(
+                    new dev.kyoki.unbound.spatial.PhysicalPosition(0, 60000, 0));
+            var source = actor[0].getCommandSource().withLevel(2);
+            int result = server.getCommandManager().executeWithPrefix(source, "/tp 0 60000 0");
+            // Don't allow an unsafe pose into the next native tick or the player's saved record.
+            if (actor[0].getServerWorld() == world && world.isOutOfHeightLimit(actor[0].getBlockPos())) {
+                actor[0].teleport(world, 4, 80, 4, 0, 0);
+                c.assertTrue(false, "native tp placed player beyond the active vertical window");
+            }
+            c.assertTrue(result == 1, "native tp accepts vertical travel");
+        }), until(() -> !engine(world).busy(world) && actor[0].getServerWorld() == world), once(() -> {
+            c.assertTrue(expected[0].equals(TeleportService.position(actor[0])) && !TeleportService.hasPending(actor[0]),
+                    "native block centering and exact vertical travel survive a frame change");
+            disconnect(server, actor[0]);
+        })));
+    }
+
     @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, batchId = "tpCommands", tickLimit = 12000)
     public void teleportCommandDispatch(TestContext c) {
         if (skip(c, "teleportCommandDispatch", "single", "verify")) return;

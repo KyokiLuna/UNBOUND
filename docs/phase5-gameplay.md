@@ -6,6 +6,13 @@ Phase 5 adds survival systems to the logical Overworld, Nether and End. Kyoki re
 
 `/unbound tp <x> <y> <z>` accepts three integer logical coordinates in the current dimension and requires cheats or operator permission. Quote symbolic expressions, for example `/unbound tp "10^(10^100)-1" 80 "-10^(10^100)+8"` in a fresh standard world. Travel prepares the destination physical frame before placing the player. **Options → UNBOUND Settings** has independent controls for logical F3 coordinates and the coordinate overlay. Press **I** to inspect exact integer bits for X, Y or Z. Low/Top jumps to either end, and Previous/Next moves a 192-bit viewport. **Copy exact coordinate** copies the selected value or saves larger output to a text file and copies its path, subject to available disk space. A `TREE(3)` chart preserves exact signed offsets. The inspector displays and exports its exact symbolic expression because the decimal digits of its origin are unavailable.
 
+Vanilla `/tp` and `/teleport` retain their native coordinate parser, limits and block centering.
+In an UNBOUND dimension their coordinates refer to the active physical frame. If the resolved
+Y is outside that frame's height, a single player uses the recoverable travel path from the
+current frame origin. The destination may require a visible transition. Multi-target, non-player
+and `facing` variants that would place entities outside the window are rejected before moving
+anything. For absolute logical destinations across frames use `/unbound tp`.
+
 Exact origin descriptors travel through bounded continuation packets with client acknowledgements; walking updates only the bounded physical displacement. A coordinate is not restricted to one packet or byte array. Persistent addresses use compact descriptors where possible and durable world-local continuation pages otherwise. These formats are independent of HUD transport; finite legacy address records remain readable.
 
 Beds, respawn anchors, world spawn and player saves store exact logical addresses. Returning to a remote bed prepares its frame and then uses native bed or anchor validation and respawn placement. An invalid home falls back to logical world spawn. The fresh standard presets enroll their dimensions in compact coordinate storage with the 4,064-block native build window. Legacy worlds continue to use their original storage format.

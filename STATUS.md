@@ -21,6 +21,8 @@ The earlier `build/` archive was deleted. Older paths below are historical refer
 | 8 Soak/release | not started | pending | — |
 
 ## Phase 5 release repair and outstanding evidence
+
+- Native vertical /tp and dispatch passed plus boot. See `build/gates/phase5/restart/vanilla-green/executed.xml`.
 - P5.1 command result fix passed dispatch, large travel, nearby save and injected recovery plus boot. Evidence in `build/gates/phase5/restart/dispatch-green/executed.xml`.
 
 - Remote spawn checks and local projection avoid rebuilding enormous absolute differences.
@@ -145,6 +147,4 @@ The earlier `build/` archive was deleted. Older paths below are historical refer
 - Pristine elision stays conservative; uncertain/default aquifer terrain persists. ARCHIVE/HOT loader
   integration and outside-envelope cases retain D14/D15 limits. No broadened completion claims.
 
-## Phase 6
-
-- Implementation awaits the full Phase 5 gate and fresh approval. See `GATES.md` for pending machine checks.
+Phase 6 awaits the full Phase 5 gate and fresh approval.

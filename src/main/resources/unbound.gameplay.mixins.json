@@ -21,6 +21,7 @@
     "SpawnHelperGameplayMixin",
     "ServerWorldOverworldGameplayMixin",
     "TimeCommandOverworldGameplayMixin",
+    "TeleportCommandGameplayMixin",
     "ZombieSiegeGameplayMixin",
     "ChangedDimensionPredicateGameplayMixin",
     "LocationDimensionPredicateGameplayMixin",

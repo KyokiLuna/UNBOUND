@@ -1343,3 +1343,12 @@ The six shipped default preset selections now embed logical dimensions and use t
   dispatch, exact travel, nearby save, recovery and boot passed, 113 filtered cases
   excluded. Evidence in `build/gates/phase5/restart/dispatch-{red,green}/executed.xml`.
   This checks refusal semantics. The real tall preset can represent this destination.
+
+- P5.1 vanilla `/tp 0 60000 0` placed the native player at physical Y60000.
+  Vanilla validates the wider world limits before creating a ticket, while UNBOUND
+  needs a bounded pose before capture or save. Keep native argument resolution,
+  then select the remote frame through the existing player travel transaction.
+  In `build/gates/phase5/restart/vanilla-{red,green}/executed.xml` the new test
+  went from failure to exact (0.5, 60000, 0.5) arrival. Dispatch and boot also
+  passed. A same-tick login tried to recover an in-progress journey and logged
+  a busy refusal. The original journey finished successfully.

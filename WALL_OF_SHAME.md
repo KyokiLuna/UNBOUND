@@ -1368,3 +1368,15 @@ The six shipped default preset selections now embed logical dimensions and use t
   already had an active owner. Leave that owner in control until its completion
   handler runs. `restart/login-recovery/executed.xml` records six real cases
   including injected recovery and no duplicate login replay for the vertical job.
+
+- P5.1 integrated flight replay. In `build/gates/phase5/travel-replay-ho7c1j_q/`
+  both commands passed and 400 ticks of exploration took 20 seconds. The 8/8
+  world took 44.18 seconds to reach the airborne pre-command stage. Spawn tick
+  intervals included an overload warning of 273 ticks. Travel took 4.68 seconds
+  with up to 2.149 seconds of work in one tick. Do not infer smooth transitions
+  from steady gameplay. `restart/login-recovery/dump-1.txt` also samples the
+  server thread serializing old chunks in RebaseEngine.drain on a separate fixture.
+- P5.9 gate coverage. Combined reports could mask an omitted restart lifetime,
+  and six D35 native selectors had no combined gate check. Require executed
+  reports from both compact lifetimes and use isolated portal and sky saves.
+  Python checks include filtered skips, missing stages and broken tick sequences.

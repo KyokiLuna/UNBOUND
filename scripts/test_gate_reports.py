@@ -133,6 +133,19 @@ class GateReportTest(unittest.TestCase):
             gate.evaluate(chosen, str(self.root / 'logs'), extra_pre=True)
         self.assertIn('--only serverBootsAndRunsTests', calls[0])
 
+    def test_archiving_requires_each_restart_case_in_each_lifetime(self):
+        source = self.root / 'junit.xml'
+        source.write_text(xml('serverBootsAndRunsTests', 'logicalCompactCoordinateFull'))
+        for skipped, expected in [({'logicalCompactCoordinateFull'}, False), (set(), True)]:
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(expected, run_gametest.archive_report(
+                    source, self.reports / 'verify.xml', skipped, required=['logicalCompactCoordinateFull']))
+
+    def test_phase5_includes_d35_before_the_matrix(self):
+        checks = [cmd for _, _, cmd in gate.gate_defs.PHASES[5]]
+        self.assertLess(checks.index('python3 scripts/run_d35.py'),
+                        checks.index('python3 scripts/gen_perf.py --vanilla-parity --release-target'))
+
     def test_phase5_requires_full_release_target(self):
         commands = [cmd for cid, _, cmd in gate.gate_defs.PHASES[5] if cid == 'P5.8']
         self.assertEqual(['python3 scripts/gen_perf.py --vanilla-parity --release-target'], commands)

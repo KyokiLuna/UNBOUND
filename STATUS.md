@@ -2,7 +2,7 @@
 
 **Phase 5 resumed from 5.7.8 (87b02d2). D42 requires D34 before the D43 review.**
 Kyoki accepted Phase 5 again on 2026-12-01 after playing the packaged Iris/Sodium prerelease.
-D42/D43 gate tests pass. Full gameplay, benchmark and fresh Phase 5 approval pending.
+D42/D43 gate tests pass. D35 is enforced by P5.1 and P5.9. Full gate and fresh review pending.
 Content v11: 21 focused units and 5 fresh native cases PASS, plus spill isolation. Evidence: `build/gates/phase5/captured-atlas-fresh-full.K7t4Xlrh/`.
 The earlier `build/` archive was deleted. Older paths below are historical references; fresh evidence is labelled.
 
@@ -21,9 +21,9 @@ The earlier `build/` archive was deleted. Older paths below are historical refer
 | 8 Soak/release | not started | pending | — |
 
 ## Phase 5 release repair and outstanding evidence
-
 - D35 storage: 9 chunks, 4 owners, 4 logs after reopening at zero and both signed googolplex windows. See `build/gates/phase5/restart/footprint.log`.
 - Native vertical /tp, flight packets, command dispatch and boot pass. See `build/gates/phase5/restart/flight-green/executed.xml`.
+- Integrated replay `travel-replay-ho7c1j_q`: both commands and 212 blocks of flight pass. Exploration 20 TPS. Startup 9.17 TPS and transition 3.41 TPS remain open.
 - P5.1 command result fix passed dispatch, large travel, nearby save and injected recovery plus boot. Evidence in `build/gates/phase5/restart/dispatch-green/executed.xml`.
 
 - Remote spawn checks and local projection avoid rebuilding enormous absolute differences.

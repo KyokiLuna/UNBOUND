@@ -59,6 +59,22 @@ The [D19 storage limitation](../DECISIONS.md) also remains: vertical slab window
 
 P5.6 compares 1,000 complete translated FULL chunk snapshots per Nether/End profile, checks native profile features and their complete generation bands, performs the occupied 32×32 rebase checksum, and checks far edge edits across two JVM lifetimes. The bulk A/B charts use a test-only 512-block window (Y −128 through 383, 32 sections), as permitted by D17: this includes the complete native 0–255 feature band, Nether terrain extensions on both sides and End void outside the band. This baseline does not volume-test all 254 sections of the production 4,064-block window. Production dimensions, dedicated full-height D2/symbolic FULL checks and two-lifetime persistence charts retain their full 4,064 blocks. The central End spike has an additional actual generated comparison. Both profiles have no skylight; their lighting unit guard checks native block-light propagation and the absence of SKY light. The accepted Overworld regressions continue to cover the shared generation, post-processing, tick and lighting code, but each named P4.1 regression is not individually parameterized through both additional dimensions. The retained gate reports identify what was actually executed; this applicability statement does not add evidence or change any gate threshold.
 
+## Integrated command replay
+
+Coordinate visible launches with Kyoki first. Run `python3 scripts/travel_replay.py` in
+a separate session from other workloads. It opens a disposable creative Normal world at
+view and simulation distance 8. The fixture starts airborne six blocks above the selected
+spawn. After 200 server ticks it sends `/unbound tp 0 60000 0` over the client connection.
+It checks exact server and HUD position and rendered terrain, holds for 200 ticks, sends
+`/tp ~1 ~ ~`, then holds forward for at least 400 server ticks and measures displacement.
+
+Each invocation writes its inputs, console output and, on normal probe termination, raw
+tick intervals and native tick work under `build/gates/phase5/travel-replay-*/`.
+Intervals include time outside the tick, including pauses and stalls. The native work
+counter covers MinecraftServer.tick. The stage field identifies the stage at tick start.
+A replay pass confirms the command sequence and sample coverage only. Review the timing
+evidence separately and retain failed runs. D34 still requires the full paired matrix.
+
 ## Fresh review client
 
 The development-only review launcher is `./gradlew runReviewClient`. It creates an isolated `build/review-client-<timestamp>/` directory, with render distance 2, simulation distance 5 and a 6 GiB client heap. `-PunboundReviewDir=build/<new-directory>` selects an explicit isolated directory; use a project-relative path with this Loom version. Review code is excluded from the production JAR.

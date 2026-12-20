@@ -18,10 +18,12 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RUN = os.path.join(ROOT, "build", "gametest")
 
 
-def gradle(phase, only):
+def gradle(phase, only, *, runtime=None, report=None):
     cmd = ["./gradlew", "runGametest", "--no-daemon", "--console=plain",
            *os.environ.get("UNBOUND_GRADLE_ARGS", "").split(), f"-PunboundPhase={phase}",
            f"-PunboundOnly={only or ''}"]
+    if runtime is not None:
+        cmd.extend([f"-PunboundPerfRunDir={runtime.relative_to(ROOT)}", f"-PunboundPerfReport={report}"])
     print("$", " ".join(cmd), flush=True)
     skipped = set()
     with subprocess.Popen(cmd, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True) as proc:
@@ -33,7 +35,7 @@ def gradle(phase, only):
         return proc.wait(), skipped
 
 
-def archive_report(source, destination, skipped):
+def archive_report(source, destination, skipped, *, required=()):
     """Keep an immutable report without the harness's filtered-out complete() entries."""
     destination = Path(destination)
     destination.unlink(missing_ok=True)
@@ -53,6 +55,11 @@ def archive_report(source, destination, skipped):
         return False
     destination.parent.mkdir(parents=True, exist_ok=True)
     tree.write(destination, encoding='utf-8', xml_declaration=True)
+    executed = {case.get('name', '').lower().split('.')[-1] for case in cases}
+    missing = [name for name in required if name.lower() not in executed]
+    if missing:
+        print(f"FAIL: required tests absent in {destination}: {missing}")
+        return False
     return all(not any(case.find(tag) is not None for tag in ('failure', 'error', 'skipped')) for case in cases)
 
 
@@ -81,10 +88,12 @@ def main(argv=None):
         print(f'FAIL: cannot prepare a fresh GameTest world: {exc}; evidence: {reports}', flush=True)
         return 1
     report = Path(RUN) / 'junit.xml'
+    selected = set((args.only or '').split(','))
+    restart_cases = selected & {'logicalCompactCoordinateFull', 'logicalCompactTallPresetFull'}
     for phase, filename in (('write', 'GAMETEST_JUNIT_WRITE.xml'), ('verify', 'GAMETEST_JUNIT.xml')):
         report.unlink(missing_ok=True)  # A missing report must never reuse an earlier lifetime's XML.
         rc, skipped = gradle(phase, args.only)
-        valid = archive_report(report, reports / filename, skipped)
+        valid = archive_report(report, reports / filename, skipped, required=restart_cases)
         if phase == 'write' and report.exists():
             shutil.copy(report, Path(RUN) / 'junit-write.xml')
         if rc != 0 or not valid:

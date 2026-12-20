@@ -25,6 +25,47 @@ import net.minecraft.test.TestContext;
 
 /** The actual command, a connected native player, and the journaled live frame transaction. */
 public class GameplayTeleportGameTest implements FabricGameTest {
+    @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, batchId = "tpCommands", tickLimit = 12000)
+    public void teleportCommandDispatch(TestContext c) {
+        if (skip(c, "teleportCommandDispatch", "single", "verify")) return;
+        var world = flat(c);
+        var server = world.getServer();
+        run(c, List.of(once(() -> {
+            var player = player(server, world, "tp-dispatch", 4, 80, 4);
+            try {
+                var commands = server.getCommandManager();
+                var guest = player.getCommandSource().withLevel(0);
+                var operator = player.getCommandSource().withLevel(2);
+                var initial = TeleportService.position(player);
+                c.assertTrue(commands.executeWithPrefix(guest, "/tp 2 80 2") == 0
+                        && commands.executeWithPrefix(guest, "/unbound tp 2 80 2") == 0,
+                        "both commands require operator permission");
+                c.assertTrue(commands.executeWithPrefix(operator, "/unbound tp 1 oops 3") == 0
+                        && commands.executeWithPrefix(operator, "/tp 30000001 80 0") == 0,
+                        "invalid coordinates fail dispatch");
+                c.assertTrue(initial.equals(TeleportService.position(player)) && !TeleportService.hasPending(player),
+                        "invalid commands leave the connected player and recovery state untouched");
+                c.assertTrue(commands.executeWithPrefix(operator, "/tp ~1.25 ~2 ~-3") == 1
+                        && state(world).capture(5.25, 82, 1).equals(TeleportService.position(player)),
+                        "native relative teleport preserves the fractional target");
+                for (int y : new int[]{81, 80}) {
+                    var target = state(world).capture(4, y, 4);
+                    c.assertTrue(commands.executeWithPrefix(operator, "/unbound tp " + target.displayX() + " "
+                            + target.displayY() + " " + target.displayZ()) == 1
+                            && target.equals(TeleportService.position(player)) && !TeleportService.hasPending(player),
+                            "repeated nearby command arrival is exact and durable");
+                }
+                // Y=60000 projects to 608, outside this deliberately short native test dimension.
+                int refused = commands.executeWithPrefix(operator, "/unbound tp 0 60000 0");
+                c.assertTrue(!engine(world).busy(world) && initial.equals(TeleportService.position(player))
+                        && !TeleportService.hasPending(player), "refused travel never claimed a transaction");
+                c.assertTrue(refused == 0, "immediate travel refusal must fail command dispatch");
+            } finally {
+                disconnect(server, player);
+            }
+        })));
+    }
+
     @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, tickLimit = 2000000)
     public void bigTeleportExact(TestContext c) {
         if (skip(c, "bigTeleportExact", "single", "verify")) return;

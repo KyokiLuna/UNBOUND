@@ -21,6 +21,7 @@ The earlier `build/` archive was deleted. Older paths below are historical refer
 | 8 Soak/release | not started | pending | — |
 
 ## Phase 5 release repair and outstanding evidence
+- P5.1 command result fix passed dispatch, large travel, nearby save and injected recovery plus boot. Evidence in `build/gates/phase5/restart/dispatch-green/executed.xml`.
 
 - Remote spawn checks and local projection avoid rebuilding enormous absolute differences.
   Matched 180-tick clients at X=`2^(2147483647)-61402` recorded median/p95 of 408/624 ms before

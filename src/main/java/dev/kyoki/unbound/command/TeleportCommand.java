@@ -24,11 +24,15 @@ public final class TeleportCommand {
                                                 GameplayPosition target = GameplayPosition.blocks(new SpaceId(source.getWorld().getRegistryKey().getValue().toString()),
                                                         ExactInteger.parse(StringArgumentType.getString(context,"x")),ExactInteger.parse(StringArgumentType.getString(context,"y")),
                                                         ExactInteger.parse(StringArgumentType.getString(context,"z")));
-                                                TeleportService.teleport(player,target).thenAccept(result -> {
+                                                var travel = TeleportService.teleport(player, target);
+                                                travel.thenAccept(result -> {
                                                     if (result.ok()) source.sendFeedback(() -> Text.literal("Logical position: " + target.displayX()+" "+target.displayY()+" "+target.displayZ()),false);
                                                     else source.sendError(Text.literal(result.message()));
                                                 });
-                                                return 1;
+                                                // A remote transition is accepted for later completion. A synchronous
+                                                // refusal must already be a failure for /execute and command blocks.
+                                                var immediate = travel.getNow(null);
+                                                return immediate == null || immediate.ok() ? 1 : 0;
                                             } catch (IllegalArgumentException | ArithmeticException invalid) {
                                                 source.sendError(Text.literal("Use three integer logical coordinates (quote symbolic expressions): " + invalid.getMessage()));
                                                 return 0;

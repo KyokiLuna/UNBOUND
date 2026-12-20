@@ -1335,3 +1335,11 @@ The six shipped default preset selections now embed logical dimensions and use t
   exception and the old playtest counted as acceptance for a new build. See
   `build/gates/phase5/restart/{policy-red,review-red}.log`. The runner now selects
   the release target and requires both Phase 5 reviews. The 46 Python tests pass.
+
+- P5.1 `teleportCommandDispatch` reproduced a successful Brigadier result for a
+  rejected `/unbound tp 0 60000 0` in a short fixture where physical Y608 is unavailable.
+  The dispatcher returned 1 regardless of immediate failure. It now returns 0 for
+  completed refusals and retains asynchronous acceptance for remote travel. Native
+  dispatch, exact travel, nearby save, recovery and boot passed, 113 filtered cases
+  excluded. Evidence in `build/gates/phase5/restart/dispatch-{red,green}/executed.xml`.
+  This checks refusal semantics. The real tall preset can represent this destination.

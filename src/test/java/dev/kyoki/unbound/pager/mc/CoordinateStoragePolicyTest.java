@@ -102,6 +102,51 @@ class CoordinateStoragePolicyTest {
         }
     }
 
+    @Test void d35CompactStorageBoundAcrossSignedGoogolplexWindows() throws IOException {
+        var magnitude = ExactInteger.parse("10^(10^100)");
+        var near = footprint("near", ExactInteger.ZERO);
+        assertEquals(new Footprint(9, 4, 4), near);
+        assertEquals(near, footprint("positive", magnitude));
+        assertEquals(near, footprint("negative", magnitude.negate()));
+    }
+
+    private record Footprint(int visitedChunks, long owners, long logs) { }
+
+    private Footprint footprint(String name, ExactInteger offset) throws IOException {
+        Path dimension = root.resolve("dimensions/unbound/" + name);
+        CoordinateIdentityStorage.enroll(dimension, CoordinateIdentity.COMPACT_NUMERIC);
+        SectionStorageFormat.enableCompactSlabs(dimension, -2032, 4064);
+        Path region = dimension.resolve("region");
+        var visited = new java.util.HashSet<ChunkPos>();
+        FrameState frame;
+        Path directory;
+        try (var store = UnboundStorage.forDirectory(region, true).orElseThrow()) {
+            var position = dev.kyoki.unbound.spatial.GameplayPosition.blocks(
+                    store.captureFrame().space(), offset, offset, offset.negate());
+            frame = dev.kyoki.unbound.gameplay.TeleportService.centeredFrame(position);
+            directory = store.root();
+            for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++) {
+                var pos = new ChunkPos(x, z);
+                assertNull(store.readCaptured(frame, pos));
+                store.writeCaptured(frame, pos, body(pos, pos.toString()));
+                visited.add(pos);
+            }
+        }
+        try (var store = UnboundStorage.forDirectory(region, true).orElseThrow()) {
+            for (var pos : visited)
+                assertEquals(pos.toString(), store.readCaptured(frame, pos).getString("fixture"));
+            assertNull(store.readCaptured(frame, new ChunkPos(32, 32)));
+            if (offset.signum() != 0) assertNull(store.readCaptured(store.captureFrame(), new ChunkPos(0, 0)));
+        }
+        try (var paths = Files.walk(directory)) {
+            var files = paths.filter(Files::isRegularFile).map(Path::toString).toList();
+            var result = new Footprint(visited.size(), files.stream().filter(f -> f.endsWith(".owner")).count(),
+                    files.stream().filter(f -> f.endsWith(".ubr")).count());
+            System.out.println("D35 storage " + name + " " + result);
+            return result;
+        }
+    }
+
     private static FrameState slab(FrameState frame, ExactInteger sector) {
         return new FrameState(frame.origin(), sector);
     }

@@ -22,6 +22,7 @@ The earlier `build/` archive was deleted. Older paths below are historical refer
 
 ## Phase 5 release repair and outstanding evidence
 
+- D35 storage: 9 chunks, 4 owners, 4 logs after reopening at zero and both signed googolplex windows. See `build/gates/phase5/restart/footprint.log`.
 - Native vertical /tp and dispatch passed plus boot. See `build/gates/phase5/restart/vanilla-green/executed.xml`.
 - P5.1 command result fix passed dispatch, large travel, nearby save and injected recovery plus boot. Evidence in `build/gates/phase5/restart/dispatch-green/executed.xml`.
 
@@ -33,8 +34,7 @@ The earlier `build/` archive was deleted. Older paths below are historical refer
   after restart. Its arrival used Vulkan terrain work and seven native generation workers.
   The packaged trial at the reported scale recorded 30.6 ms median and 56.8 ms p95.
   See `build/gates/phase5/symbolic-release/native-package/` and `build/gates/phase5/run-pwnq_qcd/`.
-- The latest checkpoint M1 passed 835 tests with zero failures or skips. See
-  `build/gates/phase5/run-ghbotnee/M1.log` and `d35-checkpoint-build.Is7BtpBS/unit-reports/`.
+- Initial restart build 864/864 passed. Final branch rebuild pending. See `build/gates/phase5/restart/initial-junit/`.
 - Phase 5.2 fixes the mixed-chart safe-ground crash in Kyoki’s client. P5.5 now verifies recording
   and recall across a named-chart arrival. See `build/gates/phase5/recall-repair/p5.5.log`.
 - **P5.8 matrix deferred for the prerelease (D39).** `post-carver-cold.3BQgsYEI/` records four cold 8/5 pairs per profile. Normal median 2875.75/784.15 ms, Amplified 3699.90/808.61, Nether 805.23/414.39 and End 124.55/151.30 (UNBOUND/vanilla). End still used more CPU.

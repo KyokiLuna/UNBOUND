@@ -1402,3 +1402,12 @@ The six shipped default preset selections now embed logical dimensions and use t
   All 16 generation groups had excess p95 RSS. Normal 8/5 contiguous median
   was 531.27 vs 49.70 ms, CPU 123.60 vs 15.82 seconds over 200 pairs.
   Neither reload nor rendered work ran. Start again with fresh lifetimes.
+
+- P5.8 second full gate at 2014049. `build/gates/phase5/run-jrxfhuv_/`
+  passed all machine checks except P5.8. See `observations.jsonl` and
+  `memory.events-after`. The session cgroup OOM kill count went from zero
+  to one as the logical writer disappeared during Normal 8/5 cold in
+  `vanilla-parity-6ahwlr4w/`. The last observation had 795020 KiB available,
+  no swap and about 5.5 GiB RSS across both servers. Keep the whole 3 GiB
+  maximum for each peer. Repeating the default heap growth on this host
+  risks another kill. Do not stitch runs together or grade a diagnostic.

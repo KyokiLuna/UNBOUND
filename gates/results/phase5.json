@@ -2,116 +2,116 @@
  "phase": 5,
  "machine_complete": false,
  "counts": {
-  "PASS": 9,
-  "FAIL": 7,
+  "PASS": 15,
+  "FAIL": 1,
   "TODO": 0
  },
  "human": "PENDING",
- "git_sha": "49feac1a0545e0855e7195b9e9001df01f1e09f7",
+ "git_sha": "2014049490bc074f778a0bcab12f2f915b6b603d",
  "dirty": false,
- "time_utc": "2026-12-21T01:46:26+00:00",
+ "time_utc": "2026-12-21T06:20:31+00:00",
  "checks": [
   {
    "id": "M1",
    "desc": "Build green, all unit tests pass",
    "status": "PASS",
-   "log": "build/gates/phase5/run-v7td4pax/M1.log"
+   "log": "build/gates/phase5/run-jrxfhuv_/M1.log"
   },
   {
    "id": "M2",
    "desc": "STATUS.md <= 150 lines",
    "status": "PASS",
-   "log": "build/gates/phase5/run-v7td4pax/M2.log"
+   "log": "build/gates/phase5/run-jrxfhuv_/M2.log"
   },
   {
    "id": "M4",
    "desc": "Production JAR has no test-mod classes",
    "status": "PASS",
-   "log": "build/gates/phase5/run-v7td4pax/M4.log"
+   "log": "build/gates/phase5/run-jrxfhuv_/M4.log"
   },
   {
    "id": "M5",
    "desc": "No BigInteger narrowing in spatial/",
    "status": "PASS",
-   "log": "build/gates/phase5/run-v7td4pax/M5.log"
+   "log": "build/gates/phase5/run-jrxfhuv_/M5.log"
   },
   {
    "id": "M6",
    "desc": "GATES.md and gate_defs.py agree",
    "status": "PASS",
-   "log": "build/gates/phase5/run-v7td4pax/M6.log"
+   "log": "build/gates/phase5/run-jrxfhuv_/M6.log"
   },
   {
    "id": "M7",
    "desc": "Previous phase passed (and accepted if human-gated)",
    "status": "PASS",
-   "log": "build/gates/phase5/run-v7td4pax/M7.log"
+   "log": "build/gates/phase5/run-jrxfhuv_/M7.log"
   },
   {
    "id": "M8",
    "desc": "No disabled/skipped tests",
    "status": "PASS",
-   "log": "build/gates/phase5/run-v7td4pax/M8.log"
+   "log": "build/gates/phase5/run-jrxfhuv_/M8.log"
   },
   {
    "id": "P5.1",
    "desc": "Scalable exact travel and occupied return",
-   "status": "FAIL",
-   "log": "build/gates/phase5/run-v7td4pax/P5_1.log"
+   "status": "PASS",
+   "log": "build/gates/phase5/run-jrxfhuv_/P5_1.log"
   },
   {
    "id": "P5.2",
    "desc": "Logical HUD packet exact",
    "status": "PASS",
-   "log": "build/gates/phase5/run-v7td4pax/P5_2.log"
+   "log": "build/gates/phase5/run-jrxfhuv_/P5_2.log"
   },
   {
    "id": "P5.3",
    "desc": "Initial spawn safety and spawn/respawn/lodestone/map anchors at 10^12",
-   "status": "FAIL",
-   "log": "build/gates/phase5/run-v7td4pax/P5_3.log"
+   "status": "PASS",
+   "log": "build/gates/phase5/run-jrxfhuv_/P5_3.log"
   },
   {
    "id": "P5.4",
    "desc": "Portal scaling exact, native travel and fire",
-   "status": "FAIL",
-   "log": "build/gates/phase5/run-v7td4pax/P5_4.log"
+   "status": "PASS",
+   "log": "build/gates/phase5/run-jrxfhuv_/P5_4.log"
   },
   {
    "id": "P5.5",
    "desc": "Void policy and mixed-chart recall",
-   "status": "FAIL",
-   "log": "build/gates/phase5/run-v7td4pax/P5_5.log"
+   "status": "PASS",
+   "log": "build/gates/phase5/run-jrxfhuv_/P5_5.log"
   },
   {
    "id": "P5.6",
    "desc": "Dimension baselines, sky islands and registered ores",
-   "status": "FAIL",
-   "log": "build/gates/phase5/run-v7td4pax/P5_6.log"
+   "status": "PASS",
+   "log": "build/gates/phase5/run-jrxfhuv_/P5_6.log"
   },
   {
    "id": "P5.7",
    "desc": "Simulation catch-up after reload",
-   "status": "FAIL",
-   "log": "build/gates/phase5/run-v7td4pax/P5_7.log"
+   "status": "PASS",
+   "log": "build/gates/phase5/run-jrxfhuv_/P5_7.log"
   },
   {
    "id": "P5.9",
    "desc": "D35 portal and sky island regressions across isolated saves",
    "status": "PASS",
-   "log": "build/gates/phase5/run-v7td4pax/P5_9.log"
+   "log": "build/gates/phase5/run-jrxfhuv_/P5_9.log"
   },
   {
    "id": "P5.8",
    "desc": "Matched generation timing and resource limits (D34)",
    "status": "FAIL",
-   "log": "build/gates/phase5/run-v7td4pax/P5_8.log"
+   "log": "build/gates/phase5/run-jrxfhuv_/P5_8.log"
   },
   {
    "id": "P5.H",
    "desc": "Human gate",
    "status": "FAIL",
-   "log": "build/gates/phase5/run-v7td4pax/P5_H.log"
+   "log": "build/gates/phase5/run-jrxfhuv_/P5_H.log"
   }
  ]
 }

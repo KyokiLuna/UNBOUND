@@ -2,7 +2,7 @@
 
 **Phase 5 resumed from 5.7.8 (87b02d2). D42 requires D34 before the D43 review.**
 Kyoki accepted Phase 5 again on 2026-12-01 after playing the packaged Iris/Sodium prerelease.
-Combined gameplay failed scheduled fire. P5.4 rerun PASS in `build/gates/phase5/run-yvuz77d7/`. Full gate and review pending.
+Combined gameplay PASS at 2014049. 6 write, 51 verify (including scheduled fire), 9 isolated D35 runs. D34 and review pending.
 Content v11: 21 focused units and 5 fresh native cases PASS, plus spill isolation. Evidence: `build/gates/phase5/captured-atlas-fresh-full.K7t4Xlrh/`.
 The earlier `build/` archive was deleted. Older paths below are historical references; fresh evidence is labelled.
 
@@ -15,7 +15,7 @@ The earlier `build/` archive was deleted. Older paths below are historical refer
 | 2 Pager | PASS, 15/0/0 | n/a | gates/results/phase2.json |
 | 3 Frame/rebase | recorded PASS, 16/0/0; limits below | ACCEPTED | acceptance/phase3.md |
 | 4 Logical generation | PASS, 16/0/0 | n/a | gates/results/phase4.json; build/gates/phase4/run-ceq_2hc6/ |
-| 5 Gameplay | FAIL 9/7/0 in `run-v7td4pax`. P5.9 passed. P5.8 writers incomplete in `vanilla-parity-z2fzp180` | PENDING new review | acceptance/phase5-d34.md |
+| 5 Gameplay | FAIL 15/1/0 in `run-jrxfhuv_`. P5.8 incomplete in `vanilla-parity-6ahwlr4w` | PENDING new review | acceptance/phase5-d34.md |
 | 6 Seamless client | paused after initial horizontal retained translation | PENDING | P6.1–P6.5 in GATES.md |
 | 7 Multiplayer | not started | pending | stop before this phase |
 | 8 Soak/release | not started | pending | — |

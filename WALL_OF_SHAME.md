@@ -1392,3 +1392,13 @@ The six shipped default preset selections now embed logical dimensions and use t
   `restart/fire-reopen/` and `run-yvuz77d7/` passed across two JVMs. The
   subsequent P5.8 baseline uses this test-only correction. Rerun the combined
   gate on a single revision for acceptance.
+
+- P5.8 first D34 baseline on 49feac1. The combined gate in
+  `build/gates/phase5/run-v7td4pax/` failed 9/7/0. The server pair in
+  `vanilla-parity-z2fzp180/` acknowledged 6,912 grants including warmups.
+  Vanilla exited on signal 9 after the finish grant. Both writers still
+  report complete=false. Cause unknown. Keep the saves and raw observations
+  for diagnosis only. Never merge these partial files into a passing matrix.
+  All 16 generation groups had excess p95 RSS. Normal 8/5 contiguous median
+  was 531.27 vs 49.70 ms, CPU 123.60 vs 15.82 seconds over 200 pairs.
+  Neither reload nor rendered work ran. Start again with fresh lifetimes.

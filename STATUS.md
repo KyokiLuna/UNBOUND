@@ -15,7 +15,7 @@ The earlier `build/` archive was deleted. Older paths below are historical refer
 | 2 Pager | PASS, 15/0/0 | n/a | gates/results/phase2.json |
 | 3 Frame/rebase | recorded PASS, 16/0/0; limits below | ACCEPTED | acceptance/phase3.md |
 | 4 Logical generation | PASS, 16/0/0 | n/a | gates/results/phase4.json; build/gates/phase4/run-ceq_2hc6/ |
-| 5 Gameplay | 5.7.8 combined gate incomplete. Strict D34 required | PENDING new review | acceptance/phase5-d34.md |
+| 5 Gameplay | FAIL 9/7/0 in `run-v7td4pax`. P5.9 passed. P5.8 writers incomplete in `vanilla-parity-z2fzp180` | PENDING new review | acceptance/phase5-d34.md |
 | 6 Seamless client | paused after initial horizontal retained translation | PENDING | P6.1–P6.5 in GATES.md |
 | 7 Multiplayer | not started | pending | stop before this phase |
 | 8 Soak/release | not started | pending | — |

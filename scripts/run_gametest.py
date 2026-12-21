@@ -14,8 +14,48 @@ import sys
 import tempfile
 import xml.etree.ElementTree as ET
 
+from gen_perf import freeze_java_launch, require_memory_reserve
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RUN = os.path.join(ROOT, "build", "gametest")
+SKIPPED = re.compile(r"UNBOUND_GAME_TEST_SKIPPED:([A-Za-z0-9_]+)")
+
+
+def standalone(cmd, phase, runtime):
+    """Retire Gradle before starting its exported GameTest JVM. Keep a log even on abort."""
+    launch = runtime.parent / f'{phase}-launch.json'
+    console = runtime.parent / f'{phase}-console.log'
+    if launch.exists() or console.exists():
+        raise RuntimeError(f'refusing to reuse a GameTest launch in {runtime.parent}')
+    require_memory_reserve()
+    export = subprocess.run([*cmd, f'-PunboundPerfLaunchFile={launch}'], cwd=ROOT)
+    if export.returncode:
+        return export.returncode, set()
+    plan = freeze_java_launch(launch)
+    if Path(plan['working_dir']).resolve() != runtime.resolve() or '-Xmx3g' not in plan['command']:
+        raise RuntimeError(f'unexpected GameTest directory or heap in {launch}')
+    runtime.mkdir(exist_ok=True)
+    require_memory_reserve()
+    print(f'Running standalone GameTest, log at {console}', flush=True)
+    with console.open('x') as log:
+        proc = subprocess.Popen(plan['command'], cwd=runtime, stdout=log, stderr=subprocess.STDOUT)
+        try:
+            while proc.poll() is None:
+                require_memory_reserve()
+                try:
+                    proc.wait(timeout=.1)
+                except subprocess.TimeoutExpired:
+                    pass
+        finally:
+            if proc.poll() is None:
+                proc.terminate()
+                try:
+                    proc.wait(timeout=20)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait()
+    with console.open() as log:
+        return proc.returncode, {name for line in log for name in SKIPPED.findall(line)}
 
 
 def gradle(phase, only, *, runtime=None, report=None):
@@ -25,13 +65,17 @@ def gradle(phase, only, *, runtime=None, report=None):
     if runtime is not None:
         cmd.extend([f"-PunboundPerfRunDir={runtime.relative_to(ROOT)}", f"-PunboundPerfReport={report}"])
     print("$", " ".join(cmd), flush=True)
+    if runtime is not None and os.environ.get('UNBOUND_PARITY_LOW_MEMORY') == '1':
+        try:
+            return standalone(cmd, phase, runtime)
+        except (OSError, ValueError, RuntimeError) as error:
+            print(f'FAIL: standalone GameTest {phase}: {error}', flush=True)
+            return 1, set()
     skipped = set()
     with subprocess.Popen(cmd, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True) as proc:
         for line in proc.stdout:
             print(line, end="", flush=True)
-            match = re.search(r"UNBOUND_GAME_TEST_SKIPPED:([A-Za-z0-9_]+)", line)
-            if match:
-                skipped.add(match.group(1))
+            skipped.update(SKIPPED.findall(line))
         return proc.wait(), skipped
 
 
@@ -78,24 +122,30 @@ def main(argv=None):
         print(f"FAIL: refusing to reuse a GameTest archive: {reports}")
         return 1
     print(f"GameTest archive: {reports}", flush=True)
-    world = Path(RUN) / 'world'
+    isolated = os.environ.get('UNBOUND_PARITY_LOW_MEMORY') == '1'
+    # checks.junit_cases scans recursively. Never expose raw skipped cases to that reader.
+    runtime = reports.resolve().with_name(reports.name + '-launch') / 'runtime' if isolated else Path(RUN)
+    world = runtime / 'world'
     try:
-        if world.exists():
+        if isolated:
+            runtime.parent.mkdir()
+        elif world.exists():
             shutil.rmtree(world)
         if world.exists():
             raise OSError(f'previous GameTest world still exists: {world}')
     except OSError as exc:
         print(f'FAIL: cannot prepare a fresh GameTest world: {exc}; evidence: {reports}', flush=True)
         return 1
-    report = Path(RUN) / 'junit.xml'
+    report = runtime / 'junit.xml'
     selected = set((args.only or '').split(','))
     restart_cases = selected & {'logicalCompactCoordinateFull', 'logicalCompactTallPresetFull'}
     for phase, filename in (('write', 'GAMETEST_JUNIT_WRITE.xml'), ('verify', 'GAMETEST_JUNIT.xml')):
         report.unlink(missing_ok=True)  # A missing report must never reuse an earlier lifetime's XML.
-        rc, skipped = gradle(phase, args.only)
+        kwargs = dict(runtime=runtime, report=report) if isolated else {}
+        rc, skipped = gradle(phase, args.only, **kwargs)
         valid = archive_report(report, reports / filename, skipped, required=restart_cases)
         if phase == 'write' and report.exists():
-            shutil.copy(report, Path(RUN) / 'junit-write.xml')
+            shutil.copy(report, runtime / 'junit-write.xml')
         if rc != 0 or not valid:
             print(f"FAIL: {phase}-phase run failed")
             return 1

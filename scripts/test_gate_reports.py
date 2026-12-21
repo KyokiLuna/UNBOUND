@@ -11,6 +11,7 @@ from unittest.mock import patch
 
 import checks
 import gate
+import gen_perf
 import reopen_nonzero
 import run_gametest
 
@@ -39,6 +40,73 @@ class GateReportTest(unittest.TestCase):
         (self.reports / 'verify.xml').write_text(xml('actuallyRan'))
         self.assertEqual(0, self.check(['actuallyRan'], UNBOUND_GAMETEST_REPORTS=str(self.reports)))
         self.assertEqual(3, self.check(['filteredNoOp'], UNBOUND_GAMETEST_REPORTS=str(self.reports)))
+
+    def test_low_memory_gameplay_isolated_with_same_world_and_filtered_reports(self):
+        import sys
+        gradle = self.root / 'gradlew'
+        gradle.write_text("""#!/usr/bin/env python3
+from pathlib import Path
+import sys, json
+props = dict(a[2:].split('=',1) for a in sys.argv if a.startswith('-P'))
+runtime = Path(props['unboundPerfRunDir']).resolve()
+runtime.mkdir(exist_ok=True)
+Path(props['unboundPerfLaunchFile']).write_text(json.dumps(dict(
+    format=1,main_class='net.fabricmc.devlaunchinjector.Main',working_dir=str(runtime),
+    jvm_args=['-Xmx3g'],classpath=[],executable='java',args=[])))
+""")
+        gradle.chmod(0o700)
+        def launch(path):
+            plan = gen_perf.freeze_java_launch(path)
+            self.assertIn('-Xmx3g', plan['command'])
+            self.assertIn('-XX:+UseG1GC', plan['command'])
+            runtime = Path(plan['working_dir'])
+            self.assertEqual(self.reports.with_name('reports-launch') / 'runtime', runtime)
+            phase = 'verify' if (runtime / 'written').exists() else 'write'
+            plan['command'] = [sys.executable, '-c',
+                f"from pathlib import Path; Path('written').touch(); print('UNBOUND_GAME_TEST_SKIPPED:filteredNoOp'); "
+                f"Path('junit.xml').write_text({xml(phase, 'filteredNoOp')!r})", '-Xmx3g']
+            return plan
+        with patch.object(run_gametest, 'ROOT', str(self.root)), patch.dict(os.environ, {
+                'UNBOUND_GAMETEST_REPORTS':str(self.reports), 'UNBOUND_PARITY_LOW_MEMORY':'1'}), \
+                patch.object(run_gametest, 'freeze_java_launch', side_effect=launch), \
+                patch.object(run_gametest, 'require_memory_reserve') as reserve, contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(0, run_gametest.main(['--only', 'write,verify']))
+            self.assertTrue(reserve.called)
+        for suffix, phase in [('_WRITE', 'write'), ('', 'verify')]:
+            report = (self.reports / f'GAMETEST_JUNIT{suffix}.xml').read_text()
+            self.assertIn(f'fixture.{phase}', report)
+            self.assertNotIn('filteredNoOp', report)
+        self.assertEqual(3, self.check(['filteredNoOp'], UNBOUND_GAMETEST_REPORTS=str(self.reports)))
+
+    def test_low_memory_gameplay_fails_closed_on_export_or_reserve_failure(self):
+        with patch.object(run_gametest, 'ROOT', str(self.root)), patch.dict(os.environ, {'UNBOUND_PARITY_LOW_MEMORY':'1'}), \
+                patch.object(run_gametest.subprocess, 'run') as export, \
+                patch.object(run_gametest, 'require_memory_reserve') as reserve, \
+                patch.object(run_gametest.subprocess, 'Popen') as start, contextlib.redirect_stdout(io.StringIO()):
+            export.return_value.returncode = 2
+            for name in ('export', 'reserve'):
+                runtime = self.reports / name
+                if name == 'reserve':
+                    reserve.side_effect = RuntimeError('reserve')
+                status, _ = run_gametest.gradle('single', 'example', runtime=runtime, report=runtime/'out.xml')
+                self.assertNotEqual(0, status)
+            self.assertTrue(reserve.called)
+            start.assert_not_called()
+
+    def test_standalone_memory_abort_reaps_the_game_and_rejects_its_report(self):
+        runtime = self.reports / 'runtime'
+        plan = {'command': ['java', '-Xmx3g'], 'working_dir': str(runtime)}
+        with patch.object(run_gametest, 'ROOT', str(self.root)), patch.dict(os.environ, {'UNBOUND_PARITY_LOW_MEMORY':'1'}), \
+                patch.object(run_gametest.subprocess, 'run') as export, \
+                patch.object(run_gametest, 'freeze_java_launch', return_value=plan), \
+                patch.object(run_gametest, 'require_memory_reserve', side_effect=[None, None, RuntimeError('reserve')]), \
+                patch.object(run_gametest.subprocess, 'Popen') as start, contextlib.redirect_stdout(io.StringIO()):
+            export.return_value.returncode = 0
+            start.return_value.poll.return_value = None
+            status, _ = run_gametest.gradle('single', 'example', runtime=runtime, report=runtime/'out.xml')
+            self.assertNotEqual(0, status)
+            start.return_value.terminate.assert_called_once()
+            start.return_value.wait.assert_called_once()
 
     def test_checker_rejects_implicit_shared_report(self):
         self.assertEqual(1, self.check(['filteredNoOp']))

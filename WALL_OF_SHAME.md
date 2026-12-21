@@ -1483,3 +1483,12 @@ The six shipped default preset selections now embed logical dimensions and use t
   In `native-recovery-rb3f5rd2/`, all ten named halts logged the requested
   boundary and exited 137. Ten independent 2 GiB verifiers executed
   killRecover and exited 0. This checks crash recovery separately from P5.8.
+
+- P5.1 and P5.9 standalone server runner. Gradle and Minecraft together
+  exhausted host memory in `restart/writes-native/`. The first split-launch
+  prototype put the runtime inside the filtered report directory. The
+  recursive reader falsely accepted an excluded method from raw XML in
+  `restart/standalone-raw-red.log`. Keep the runtime and raw reports in a
+  sibling directory and the filtered reports alone in the checker's input.
+  The regression checks the real reader, including its missing-test result.
+  A failed export or memory abort must fail the run even if XML exists.

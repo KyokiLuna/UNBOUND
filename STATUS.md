@@ -22,7 +22,7 @@ The earlier `build/` archive was deleted. Older paths below are historical refer
 
 ## Phase 5 release repair and outstanding evidence
 - D35 storage: 9 chunks, 4 owners, 4 logs after reopening at zero and both signed googolplex windows. See `build/gates/phase5/restart/footprint.log`.
-- Native /tp, limbo, flight and dispatch passed in `restart/parking-green/`. All 10 hard-crash restarts passed in `native-recovery-rb3f5rd2/` with 2 GiB servers.
+- P5.1 passed with standalone 3 GiB servers in `run-ajdf5n7w/` (2 writer and 9 verifier cases plus boot). All 10 crash restarts passed at 2 GiB in `native-recovery-rb3f5rd2/`.
 - Packaged Sodium/Iris replay `package-ix9r5d7f/` passed both commands and 212 blocks at 20 TPS. Worst tick 13.03 s at spawn, 1.55 s during travel. No shader pack.
 - Save drain: 870 units PASS in `run-9_rpucad/`, 7 cases + boot in `native-drain-4ojf4clk/`. `tps-05qsqe1_/` travel 6.45 s at 19.99 TPS, worst tick 1491 ms.
 

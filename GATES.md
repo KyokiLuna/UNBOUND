@@ -157,6 +157,8 @@ combined prerelease gate. Retain the incomplete gate and prior reports as they w
 
 On memory-constrained hosts, `UNBOUND_PARITY_LOW_MEMORY=1` opts both Minecraft peers into the same G1 settings with the original 3 GiB maximum. The driver records the JVM options and aborts if Linux available memory minus reclaimable slab falls below 320 MiB. A stopped run is incomplete. Start a fresh archive and keep failures. Compare results only within matched runs.
 
+With this option the combined GameTests and D35 also wait for Gradle to exit before launching each server. The exported game command retains the 3 GiB maximum. The combined run keeps its world, logs and raw XML in a sibling `gametest-…-launch/` directory. Only the filtered XML in `gametest-…/` is checked. A low memory abort fails the run.
+
 Complete these checks and the full D34 matrix before the Phase 5 review. Coordinate before launching visible clients.
 Verify both `/unbound tp` and native `/tp` dispatch, permission checks, exact arrival,
 repeated requests and failed travel. Record tick rate and tick duration before, during and after travel

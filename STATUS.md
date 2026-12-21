@@ -1,6 +1,6 @@
 # STATUS
 
-**Phase 5 resumed from 5.7.8 (87b02d2). D42 requires D34 before the D43 review.**
+**Phase 5 resumed from 5.7.8 (87b02d2). D44 timing first. D42 requires full D34 before the D43 review.**
 Kyoki accepted Phase 5 again on 2026-12-01 after playing the packaged Iris/Sodium prerelease.
 At 487c369 P5.1–7 and P5.9 passed. 400 measured pairs in `vanilla-parity-67x85jep/` before the guard stopped P5.8. See [earlier evidence](docs/phase5-resume.md).
 P5.8 at 292ed3c: `vanilla-parity-bvj2blon/` generation 3200 pairs validated, all 16 groups exceed RSS. Low memory stopped reload.
@@ -34,7 +34,7 @@ The earlier `build/` archive was deleted. Older paths below are historical refer
   after restart. Its arrival used Vulkan terrain work and seven native generation workers.
   The packaged trial at the reported scale recorded 30.6 ms median and 56.8 ms p95.
   See `build/gates/phase5/symbolic-release/native-package/` and `build/gates/phase5/run-pwnq_qcd/`.
-- 18a4bbe M1 and meta passed with 865/865 tests. See `build/gates/phase5/run-v7td4pax/junit/`.
+- D45: 874/874 including GPU in `run-rn02ii6a/junit/`, M4 `run-t83_w0ki/`, 57 Python tests. `travel-replay-vuy80b6c/` both commands, 400 ticks at 20 TPS, both slider ends, tracking, no map pause. Travel max tick 3175 ms.
 - Phase 5.2 fixes the mixed-chart safe-ground crash in Kyoki’s client. P5.5 now verifies recording
   and recall across a named-chart arrival. See `build/gates/phase5/recall-repair/p5.5.log`.
 - **P5.8 matrix deferred for the prerelease (D39).** `post-carver-cold.3BQgsYEI/` records four cold 8/5 pairs per profile. Normal median 2875.75/784.15 ms, Amplified 3699.90/808.61, Nether 805.23/414.39 and End 124.55/151.30 (UNBOUND/vanilla). End still used more CPU.
@@ -98,7 +98,7 @@ The earlier `build/` archive was deleted. Older paths below are historical refer
 | Area | Implemented / evidence under build/gates/phase6 unless noted |
 |---|---|
 | P5.1/2 | P5.1 passes in `run-obsgpifq/` with occupied recovery and live TREE(3) chart walking. HUD paging retains earlier evidence |
-| P5.3 anchors | Exposed near-Y60 initial spawn; prior two-JVM home/bed/login/lodestone/map persistence retained |
+| P5.3 anchors | `phase5/run-uprb1jkl/` passed both server lifetimes including Y 60–200, island, tracked and locked maps, restored ground colors and remote edit rejection |
 | Recovery compass omission | `recovery-compass-native-red/` reproduces missing logical direction after real death/remote respawn; `recovery-compass-native-green/`:2 actual PASS, source/runtime drift empty; exact symbolic death anchor, native replacement, player-file save/read, return travel and native death controls;3 direction units pass |
 | P5.4 Nether | Four signed portal walks and fractional save/reopen pass in the D35 portal archives. Native ignition and scheduled fire spread pass in `d35-fire-spread.hf3F1Xfp/` |
 | P5.5/6 dimensions | Fresh island lighting and native pursuit pass in `d35-live-sky-survival.1LAOatoa/`. Both presets reopen with exact position and edits in `d35-login-reuse.eWEVid06/` |

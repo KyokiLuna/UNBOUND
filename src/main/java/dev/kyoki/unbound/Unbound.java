@@ -21,6 +21,7 @@ public final class Unbound implements ModInitializer {
         FrameCommand.register();
         TeleportCommand.register();
         LogicalHudNetworking.register();
+        dev.kyoki.unbound.network.MapAltitudeNetworking.register();
         FrameEvents.register();
         dev.kyoki.unbound.gameplay.GameplayAnchors.register();
         dev.kyoki.unbound.gameplay.LogicalEndFight.register();

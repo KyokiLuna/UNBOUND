@@ -5,6 +5,7 @@ import net.minecraft.server.MinecraftServer;
 
 /** Exact chart identity carried by a native MapState. */
 public interface LogicalMap {
+    MapAltitude unbound$altitude();
     GameplayPosition unbound$center();
     void unbound$center(GameplayPosition center);
     boolean unbound$active();

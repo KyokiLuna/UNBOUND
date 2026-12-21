@@ -5,5 +5,17 @@
   "unbound.options.title": "UNBOUND Settings",
   "unbound.options.logical_f3": "Logical F3 Coordinates",
   "unbound.options.coordinate_overlay": "Coordinate Overlay",
-  "unbound.debug.waiting": "Waiting for logical coordinates"
+  "unbound.debug.waiting": "Waiting for logical coordinates",
+  "key.unbound.map_altitude": "Adjust held map altitude",
+  "unbound.map.title": "Map altitude",
+  "unbound.map.band": "Map slice from Y %s to Y %s",
+  "unbound.map.height": "Top height   Y %s",
+  "unbound.map.ground": "Ground",
+  "unbound.map.lower": "< Lower",
+  "unbound.map.higher": "Higher >",
+  "unbound.map.saved": "Map height set to Y %s",
+  "unbound.map.unavailable": "Hold an unlocked map in its original world slice.",
+  "unbound.map.track": "Track player",
+  "unbound.map.tracking": "Tracking: on",
+  "unbound.map.following": "Map follows the holder’s altitude."
 }

@@ -1502,3 +1502,15 @@ The six shipped default preset selections now embed logical dimensions and use t
   Both JVMs retired with complete=false and no additional cgroup OOM
   kill. Retain the incomplete results. Do not splice these samples or
   count either writer as complete. Prioritize contiguous generation timing.
+
+- 2026-12-21 · P5.3 D45. The original surface scan drew the island at Y 201
+  over a ground chart capped at 200 (`run-ftsw5ut3/`, logicalAnchorsWrite).
+  Filtering icons alone cannot fix pixel sampling. Check the actual filled
+  map at both edges and check the restored colors in a fresh process.
+  The two server runs in `run-uprb1jkl/` passed after clipping the scan.
+- 2026-12-21 · P5.3 D45. `travel-replay-ttypkxti/` passed flight but
+  timed out at map step 1. Three integrated save-and-pause events followed
+  the flight. Do not restore automatic pause before the end of the replay
+  or use the default pausing Screen for a held map. Require separate map
+  evidence and reject pauses even if both reports exist. See
+  `restart/map-stage/{receipt-red,pause-red,pause-green}.log`.

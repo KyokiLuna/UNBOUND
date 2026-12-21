@@ -87,6 +87,7 @@ public final class UnboundClient implements ClientModInitializer {
     @Override public void onInitializeClient() {
         settings = new UnboundClientSettings(FabricLoader.getInstance().getConfigDir().resolve("unbound-client.properties"));
         UnboundSettingsScreen.register(settings);
+        MapAltitudeScreen.register();
         pages=new HudPageReceiverWorker(new HudPageTransport.Receiver(new PagedValueStore(MinecraftClient.getInstance().runDirectory.toPath().resolve("unbound-hud-pages"))), net.minecraft.util.Util.getIoWorkerExecutor());
         ClientPlayNetworking.registerGlobalReceiver(LogicalHudNetworking.CHANNEL, (client, handler, buffer, response) -> {
             var received=HudPageTransport.Local.read(buffer);
@@ -138,6 +139,7 @@ public final class UnboundClient implements ClientModInitializer {
     }
 
     private static void tick(MinecraftClient client) {
+        MapAltitudeScreen.poll(client);
         while(inspect.wasPressed())if(client.player!=null&&client.currentScreen==null&&logicalPosition!=null)client.setScreen(new CoordinateInspectorScreen(logicalPosition.position()));
         if (client.player == null || client.currentScreen != null || !unstick.isPressed()) { resetHold(); return; }
         if (!sentUnstick && ++heldTicks >= UNSTICK_HOLD_TICKS) {

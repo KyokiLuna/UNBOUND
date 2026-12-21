@@ -59,3 +59,16 @@ bits. TREE(3)'s actual digits and residues are unavailable.
 Use **Options → UNBOUND Settings** to choose logical coordinates in F3 and
 toggle the coordinate overlay independently. Press **I** to inspect exact
 bits or the offset bits for a named origin.
+
+## Mapping the ground and sky
+
+Hold an unlocked filled map in its original UNBOUND world slice and press **M**.
+Ground maps start at Y 60 through 200, so islands above Y 200 stay off the map.
+The slider sets the highest block the map can show. Use **Higher** or **Lower**
+to change the slider range. Hold either end of the slider or the **Up** or
+**Down** arrow to keep scrolling. The heights are relative to the map’s original slice.
+
+Choose **Track player** to follow the holder’s height as they move. Adjusting the
+slider turns tracking off. **Ground** restores the original range and its explored
+colors. Select **Done** to save changes to that map. Copies with the same map ID
+share the setting. The world keeps running while you adjust the map.

@@ -40,6 +40,7 @@ final class TravelReplay {
     private long start = System.nanoTime();
     private long progress = start;
     private boolean staged;
+    private MapAltitudeReplay mapReplay;
     private volatile boolean serverFlying;
     private boolean previousPause;
     private double initialX, initialZ;
@@ -109,7 +110,10 @@ final class TravelReplay {
     }
 
     private void advance(MinecraftClient client) {
-        if (stage == Stage.DONE) return;
+        if (stage == Stage.DONE) {
+            if (mapReplay != null) mapReplay.advance(client);
+            return;
+        }
         if (System.nanoTime() - progress >= TimeUnit.SECONDS.toNanos(15)) {
             progress = System.nanoTime();
             Unbound.LOGGER.info("UNBOUND_TRAVEL_REPLAY {} ticks={} screen={} client={} flight={} visible={} server={}",
@@ -180,7 +184,6 @@ final class TravelReplay {
     private void finish(MinecraftClient client, String verdict) {
         enter(Stage.DONE);
         client.options.forwardKey.setPressed(false);
-        client.options.pauseOnLostFocus = previousPause;
         StringBuilder raw = new StringBuilder("stage,tick,interval_ns,work_ns\n");
         StringBuilder report = new StringBuilder(verdict).append('\n');
         synchronized (ticks) {
@@ -200,6 +203,10 @@ final class TravelReplay {
             AtomicFiles.write(client.runDirectory.toPath().resolve("travel-result.txt"), report.toString());
         } catch (IOException e) { throw new java.io.UncheckedIOException(e); }
         Unbound.LOGGER.info("UNBOUND_TRAVEL_REPLAY {}", report);
-        client.scheduleStop();
+        if (verdict.startsWith("PASS") && Boolean.getBoolean("unbound.perf.map")) mapReplay = new MapAltitudeReplay(client, previousPause);
+        else {
+            client.options.pauseOnLostFocus = previousPause;
+            client.scheduleStop();
+        }
     }
 }

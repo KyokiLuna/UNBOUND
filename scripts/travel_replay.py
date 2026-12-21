@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Run the opt-in P5.1 integrated client and retain tick data in a new disposable world."""
+import argparse
 import csv
 import json
 from pathlib import Path
@@ -20,11 +21,12 @@ def validate_transfer(console):
         raise ValueError(f'integrated server paused {pauses} times during automatic travel')
 
 
-def validate(directory):
+def validate(directory, *, require_map=False):
     report = (directory / 'travel-result.txt').read_text()
     if not report.startswith('PASS distance='):
         raise ValueError(report)
-    validate_transfer((directory / 'console.log').read_text())
+    console = (directory / 'console.log').read_text()
+    validate_transfer(console)
     with (directory / 'travel-ticks.csv').open() as stream:
         samples = list(csv.DictReader(stream))
     stages = []
@@ -46,16 +48,30 @@ def validate(directory):
     for stage, size in [('BEFORE', 200), ('AFTER', 200), ('EXPLORE', 400)]:
         if counts[stage] < size:
             raise ValueError(f'insufficient {stage} samples')
+    if require_map:
+        _, boundary, controls = console.partition('UNBOUND_TRAVEL_REPLAY PASS distance=')
+        if not boundary or 'Saving and pausing game...' in controls:
+            raise ValueError('missing flight boundary or unexpected pause during map replay')
+        receipt = (directory / 'map-result.txt').read_text()
+        if receipt.strip() != ('PASS held map, M, default 200, higher slider 270, reopen 270, '
+                               'tracking, held up, ground, reopen 200'):
+            raise ValueError(f'Incomplete held-map replay: {receipt}')
+        report += receipt
     return report
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--map', action='store_true', help='exercise held map controls after flight')
+    args = parser.parse_args()
     parent = ROOT / 'build' / 'gates' / 'phase5'
     parent.mkdir(parents=True, exist_ok=True)
     directory = Path(tempfile.mkdtemp(prefix='travel-replay-', dir=parent))
     print(f'Replay directory: {directory}', flush=True)
     command = ['./gradlew', '--no-daemon', '--console=plain', 'runReviewClient',
                '-Punbound.perf.travel=true', f'-PunboundReviewDir={directory.relative_to(ROOT)}']
+    if args.map:
+        command.append('-Punbound.perf.map=true')
     inputs = source_manifest()
     commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
     provenance = {'command': command, 'git_sha': commit, 'source_manifest': inputs}
@@ -66,7 +82,7 @@ def main():
         print(f'FAIL: client exit {result.returncode} or changed inputs. See {directory}')
         return 1
     try:
-        print(validate(directory))
+        print(validate(directory, require_map=args.map))
     except (OSError, ValueError, KeyError) as error:
         print(f'FAIL: {error}')
         return 1

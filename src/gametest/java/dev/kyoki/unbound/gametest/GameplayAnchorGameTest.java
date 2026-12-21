@@ -6,6 +6,7 @@ import com.mojang.authlib.GameProfile;
 import dev.kyoki.unbound.gameplay.GameplayAnchors;
 import dev.kyoki.unbound.gameplay.LogicalCompasses;
 import dev.kyoki.unbound.gameplay.LogicalMap;
+import dev.kyoki.unbound.gameplay.LogicalMaps;
 import dev.kyoki.unbound.gameplay.TeleportService;
 import dev.kyoki.unbound.spatial.GameplayPosition;
 import dev.kyoki.unbound.spatial.FrameConstants;
@@ -92,8 +93,59 @@ public class GameplayAnchorGameTest implements FabricGameTest {
             ItemStack map = p[0].getInventory().getStack(1);
             MapState chart = FilledMapItem.getMapState(map, world);
             c.assertTrue(((LogicalMap)chart).unbound$center() != null, "native map allocation records logical chart center");
+            // Three distinct heights in the captured slice. The island starts one block above the initial ceiling.
+            BlockPos column = base.south(3);
+            BlockPos below = base.north(4);
+            world.setBlockState(below.withY(63), Blocks.AIR.getDefaultState());
+            world.setBlockState(below.withY(59), Blocks.GOLD_BLOCK.getDefaultState());
+            world.setBlockState(column.withY(60), Blocks.GOLD_BLOCK.getDefaultState());
+            world.setBlockState(column.withY(200), Blocks.DIAMOND_BLOCK.getDefaultState());
+            world.setBlockState(column.withY(201), Blocks.REDSTONE_BLOCK.getDefaultState());
+            world.setBlockState(column.withY(63), Blocks.AIR.getDefaultState());
+            int pixel = column.getX() - chart.centerX + 64 + (column.getZ() - chart.centerZ + 64) * 128;
             for (int i = 0; i < 16; i++) Items.FILLED_MAP.inventoryTick(map, world, p[0], 1, true);
+            c.assertTrue((chart.colors[pixel] & 255) >> 2 == Blocks.DIAMOND_BLOCK.getDefaultState().getMapColor(world, column.withY(200)).id,
+                    "default map includes Y 200 but excludes the island at 201");
             c.assertTrue(nonzero(chart.colors), "native map colors sample the current far logical world slice");
+            int low = below.getX() - chart.centerX + 64 + (below.getZ() - chart.centerZ + 64) * 128;
+            c.assertTrue((chart.colors[low] & 255) >> 2 == 0, "nothing below the map floor at 60 is visible");
+            int id = FilledMapItem.getMapId(map);
+            c.assertTrue(!LogicalMaps.setHeight(p[0], id, 201), "map must actually be held");
+            p[0].getInventory().selectedSlot = 1;
+            c.assertTrue(!LogicalMaps.setHeight(p[0], id, world.getBottomY() - 1) && !LogicalMaps.setHeight(p[0], id, world.getTopY()),
+                    "reject out-of-slice requests");
+            byte[] ground = chart.colors.clone();
+            c.assertTrue(LogicalMaps.setHeight(p[0], id, 60), "select first eligible row");
+            for (int i = 0; i < 16; i++) Items.FILLED_MAP.inventoryTick(map, world, p[0], 1, true);
+            c.assertTrue((chart.colors[pixel] & 255) >> 2 == Blocks.GOLD_BLOCK.getDefaultState().getMapColor(world, column.withY(60)).id,
+                    "floor at 60 is inclusive");
+            c.assertTrue(LogicalMaps.setHeight(p[0], id, 201), "raise top past default");
+            for (int i = 0; i < 16; i++) Items.FILLED_MAP.inventoryTick(map, world, p[0], 1, true);
+            c.assertTrue((chart.colors[pixel] & 255) >> 2 == Blocks.REDSTONE_BLOCK.getDefaultState().getMapColor(world, column.withY(201)).id,
+                    "higher layer shows the selected island");
+            var locked = chart.copy();
+            var lockedStack = FilledMapItem.createMap(world, base.getX(), base.getZ(), (byte)0, true, false);
+            int lockedId = FilledMapItem.getMapId(lockedStack);
+            world.putMapState(FilledMapItem.getMapName(lockedId), locked);
+            p[0].getInventory().setStack(2, lockedStack);
+            p[0].getInventory().selectedSlot = 2;
+            c.assertTrue(locked.locked && !LogicalMaps.setHeight(p[0], lockedId, 200), "cannot change a locked chart");
+            p[0].getInventory().selectedSlot = 1;
+            c.assertTrue(((LogicalMap)locked).unbound$altitude().height() == 201
+                    && ((LogicalMap)chart.zoomOut(1)).unbound$altitude().height() == 201, "lock and zoom keep selected ceiling");
+            c.assertTrue(LogicalMaps.setHeight(p[0], id, 200) && Arrays.equals(ground, chart.colors), "restore original colors before repaint");
+            c.assertTrue(LogicalMaps.setHeight(p[0], id, dev.kyoki.unbound.gameplay.MapAltitude.TRACK),
+                    "enable holder tracking");
+            var layer = ((LogicalMap)chart).unbound$altitude();
+            c.assertTrue(layer.tracking() && layer.height() == base.getY(), "tracking starts at the holder");
+            p[0].teleport(world, base.getX(), 207, base.getZ(), 0, 0);
+            Items.FILLED_MAP.inventoryTick(map, world, p[0], 1, true);
+            c.assertTrue(layer.height() == 207, "height follows a moving holder");
+            p[0].teleport(world, base.getX(), base.getY(), base.getZ(), 0, 0);
+            c.assertTrue(LogicalMaps.setHeight(p[0], id, 201) && !layer.tracking(), "manual slider ends tracking");
+            c.assertTrue((chart.colors[pixel] & 255) >> 2 == Blocks.REDSTONE_BLOCK.getDefaultState().getMapColor(world, column.withY(201)).id,
+                    "dynamic tracking did not overwrite the fixed island palette");
+            p[0].getInventory().selectedSlot = 0;
             world.save(null, true, false);
             disconnect(world.getServer(), p[0]);
         }));
@@ -147,6 +199,15 @@ public class GameplayAnchorGameTest implements FabricGameTest {
             ItemStack compass = p[0].getInventory().getStack(0);
             c.assertTrue(GameplayAnchors.decode(compass.getNbt().getByteArray(LogicalCompasses.LODESTONE)).equals(expectedLodestone(world)), "lodestone item survives fresh JVM");
             MapState chart = FilledMapItem.getMapState(p[0].getInventory().getStack(1), world);
+            c.assertTrue(((LogicalMap)chart).unbound$altitude().height() == 201, "custom map height survives fresh JVM");
+            p[0].getInventory().selectedSlot = 1;
+            int id = FilledMapItem.getMapId(p[0].getMainHandStack());
+            c.assertTrue(LogicalMaps.setHeight(p[0], id, 200), "reopen original ground layer");
+            BlockPos column = p[0].getBlockPos().south(3).withY(200);
+            int pixel = column.getX() - chart.centerX + 64 + (column.getZ() - chart.centerZ + 64) * 128;
+            c.assertTrue((chart.colors[pixel] & 255) >> 2 == Blocks.DIAMOND_BLOCK.getDefaultState().getMapColor(world, column).id,
+                    "saved ground layer survives a restart under the island layer");
+            p[0].getInventory().selectedSlot = 0;
             chartIdentity[0] = ((LogicalMap)chart).unbound$center();
             colors[0] = chart.colors.clone();
             c.assertTrue(chartIdentity[0] != null && nonzero(colors[0]), "logical chart and native colors survive fresh JVM");
@@ -161,6 +222,9 @@ public class GameplayAnchorGameTest implements FabricGameTest {
             ItemStack map = p[0].getInventory().getStack(1);
             MapState chart = FilledMapItem.getMapState(map, world);
             c.assertTrue(!((LogicalMap)chart).unbound$active(), "remote chart cannot sample unrelated local terrain");
+            p[0].getInventory().selectedSlot = 1;
+            c.assertTrue(!LogicalMaps.setHeight(p[0], FilledMapItem.getMapId(map), 205), "reject held out-of-frame chart edits");
+            p[0].getInventory().selectedSlot = 0;
             Items.FILLED_MAP.inventoryTick(map, world, p[0], 1, true);
             c.assertTrue(Arrays.equals(colors[0], chart.colors) && chartIdentity[0].equals(((LogicalMap)chart).unbound$center()), "remote chart retains colors and exact logical center");
             p[0].setHealth(0);

@@ -34,7 +34,8 @@ class RegressionReports(unittest.TestCase):
     def test_replay_needs_unbroken_timing_each_command_and_movement(self):
         (self.root / 'travel-result.txt').write_text('PASS distance=100\n')
         (self.root / 'console.log').write_text('UNBOUND_TRAVEL_REPLAY BEFORE -> TRAVEL\n'
-                                               'UNBOUND_TRAVEL_REPLAY TRAVEL -> AFTER\n')
+                                               'UNBOUND_TRAVEL_REPLAY TRAVEL -> AFTER\n'
+                                               'UNBOUND_TRAVEL_REPLAY PASS distance=100\n')
         csv = self.root / 'travel-ticks.csv'
         for missing in (None, 'NATIVE', 'TRAVEL', 'BEFORE', 'AFTER', 'EXPLORE', 'gap', 'zero'):
             with self.subTest(missing=missing):
@@ -53,6 +54,18 @@ class RegressionReports(unittest.TestCase):
                         travel_replay.validate(self.root)
                 else:
                     travel_replay.validate(self.root)
+                    with self.assertRaises(FileNotFoundError):
+                        travel_replay.validate(self.root, require_map=True)
+                    receipt = self.root / 'map-result.txt'
+                    receipt.write_text('FAIL slider did not reopen')
+                    with self.assertRaises(ValueError):
+                        travel_replay.validate(self.root, require_map=True)
+                    receipt.write_text('PASS held map, M, default 200, higher slider 270, reopen 270, tracking, held up, ground, reopen 200\n')
+                    self.assertIn('reopen 200', travel_replay.validate(self.root, require_map=True))
+                    with (self.root / 'console.log').open('a') as log:
+                        log.write('Saving and pausing game...\n')
+                    with self.assertRaisesRegex(ValueError, 'map'):
+                        travel_replay.validate(self.root, require_map=True)
 
     def test_only_explicit_pause_outside_command_is_allowed(self):
         start = 'UNBOUND_TRAVEL_REPLAY BEFORE -> TRAVEL\n'

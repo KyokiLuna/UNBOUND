@@ -48,6 +48,8 @@
 | D41 | Publish the Phase 5 prerelease using the existing test evidence. | Accepted (Kyoki, 2026-12-10) | Stop the active test run and cancel its rerun. Build and publish the production JAR with the exact source commit and checksum. Label the combined gate incomplete and retain its remaining checks for the next session. |
 | D42 | Resume from 5.7.8 and require D34 now. | Decided (Kyoki, 2026-12-20) | Supersedes the D36 timing exception and D38–D41 publication pause for this cycle. Complete D35, both teleport command paths, tick-rate checks and the full P5.8 matrix. Give load time and steady gameplay equal priority. |
 | D43 | Stop for fresh client reviews at the ends of Phases 5 and 6. | Decided (Kyoki, 2026-12-20) | Coordinate before visible clients. Use separate fresh paused Sodium/Iris clients. Require new Phase 5 approval in acceptance/phase5-d34.md before entering Phase 6. Preserve existing worlds and installations. Default to seamless paging for fresh worlds after Phase 6 verification. Push verified milestones to the new branch. Stop before Phase 7. |
+| D44 | Give timing parity first priority in Phase 5. | Decided (Kyoki, 2026-12-21) | Address loading and steady gameplay together. Track timing and resource measurements throughout. Tune CPU time, memory and disk I/O after the speed work. All D42 limits still apply. |
+| D45 | Keep ground maps clear of islands by default. | Decided (Kyoki, 2026-12-21) | Extend D18 before Phase 6. Default each map to Y 60 through 200 in its captured slice. Use one adjustable height, allow higher views, offer player-height tracking, and scroll continuously while held. |
 
 ## Open questions
 

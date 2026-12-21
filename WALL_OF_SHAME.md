@@ -1514,3 +1514,10 @@ The six shipped default preset selections now embed logical dimensions and use t
   or use the default pausing Screen for a held map. Require separate map
   evidence and reject pauses even if both reports exist. See
   `restart/map-stage/{receipt-red,pause-red,pause-green}.log`.
+- 2026-12-21 · P5.1/P5.3. The 1536 MiB Sodium/Iris diagnostic
+  `package-_0moufv9/` reported 400 exploration ticks but a lighting
+  worker ran out of Java heap before flight finished. The server then
+  waited for a chunk in filled map inventoryTick at step 1. Stopped that
+  failed disposable client. See `restart/map-stage/package-first-stack.log`.
+  Reject worker failures even with a flight report. The 1536 MiB path
+  remains unverified. Keep the matched 3 GiB policy for the full benchmark.

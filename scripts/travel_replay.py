@@ -12,6 +12,10 @@ from gen_perf import ROOT, source_manifest
 
 
 def validate_transfer(console):
+    # A failed lighting worker can leave the client running and the flight CSV complete.
+    for marker in ('Caught exception in thread ', 'Exception in thread "', 'java.lang.OutOfMemoryError'):
+        if marker in console:
+            raise ValueError(f'Minecraft runtime failure during replay: {marker}')
     start = 'UNBOUND_TRAVEL_REPLAY BEFORE -> TRAVEL'
     end = 'UNBOUND_TRAVEL_REPLAY TRAVEL -> AFTER'
     if console.count(start) != 1 or console.count(end) != 1 or console.index(start) >= console.index(end):

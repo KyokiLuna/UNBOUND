@@ -75,3 +75,11 @@ class RegressionReports(unittest.TestCase):
         for invalid in (start, end, end + start, start + pause + end, start + end + start):
             with self.assertRaises(ValueError):
                 travel_replay.validate_transfer(invalid)
+
+    def test_replay_rejects_background_failures_outside_transfer(self):
+        flight = 'UNBOUND_TRAVEL_REPLAY BEFORE -> TRAVEL\nUNBOUND_TRAVEL_REPLAY TRAVEL -> AFTER\n'
+        for error in ('[Worker-Main-4/ERROR]: Caught exception in thread Thread[Worker-Main-4,5,main]',
+                      'java.lang.OutOfMemoryError: Java heap space',
+                      'Exception in thread "Worker-Main-4" java.lang.IllegalStateException'):
+            with self.subTest(error=error), self.assertRaisesRegex(ValueError, 'runtime failure'):
+                travel_replay.validate_transfer(flight + error)

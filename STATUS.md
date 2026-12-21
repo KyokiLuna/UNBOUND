@@ -23,7 +23,7 @@ The earlier `build/` archive was deleted. Older paths below are historical refer
 ## Phase 5 release repair and outstanding evidence
 - D35 storage: 9 chunks, 4 owners, 4 logs after reopening at zero and both signed googolplex windows. See `build/gates/phase5/restart/footprint.log`.
 - P5.1 passed with standalone 3 GiB servers in `run-ajdf5n7w/` (2 writer and 9 verifier cases plus boot). All 10 crash restarts passed at 2 GiB in `native-recovery-rb3f5rd2/`.
-- Packaged Sodium/Iris replay `package-ix9r5d7f/` passed both commands and 212 blocks at 20 TPS. Worst tick 13.03 s at spawn, 1.55 s during travel. No shader pack.
+- 0bbbd7e packaged Sodium/Iris 3 GiB `package-idis613t/` passed both commands, 212 blocks at 20 TPS and D45 controls. Travel 3.93 s, worst tick 712 ms, spawn max 13.19 s. No shader pack. 1536 MiB failed in `package-_0moufv9/`.
 - Save drain: 870 units PASS in `run-9_rpucad/`, 7 cases + boot in `native-drain-4ojf4clk/`. `tps-05qsqe1_/` travel 6.45 s at 19.99 TPS, worst tick 1491 ms.
 
 - Remote spawn checks and local projection avoid rebuilding enormous absolute differences.
@@ -34,7 +34,7 @@ The earlier `build/` archive was deleted. Older paths below are historical refer
   after restart. Its arrival used Vulkan terrain work and seven native generation workers.
   The packaged trial at the reported scale recorded 30.6 ms median and 56.8 ms p95.
   See `build/gates/phase5/symbolic-release/native-package/` and `build/gates/phase5/run-pwnq_qcd/`.
-- D45: 874/874 including GPU in `run-rn02ii6a/junit/`, M4 `run-t83_w0ki/`, 57 Python tests. `travel-replay-vuy80b6c/` both commands, 400 ticks at 20 TPS, both slider ends, tracking, no map pause. Travel max tick 3175 ms.
+- D45: 874/874 including GPU in `run-rn02ii6a/junit/`, M4 `run-t83_w0ki/`, 58 Python tests. `travel-replay-vuy80b6c/` both commands, 400 ticks at 20 TPS, both slider ends, tracking, no map pause. Travel max tick 3175 ms.
 - Phase 5.2 fixes the mixed-chart safe-ground crash in Kyoki’s client. P5.5 now verifies recording
   and recall across a named-chart arrival. See `build/gates/phase5/recall-repair/p5.5.log`.
 - **P5.8 matrix deferred for the prerelease (D39).** `post-carver-cold.3BQgsYEI/` records four cold 8/5 pairs per profile. Normal median 2875.75/784.15 ms, Amplified 3699.90/808.61, Nether 805.23/414.39 and End 124.55/151.30 (UNBOUND/vanilla). End still used more CPU.

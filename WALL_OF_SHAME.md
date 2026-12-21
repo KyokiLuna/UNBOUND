@@ -1411,3 +1411,16 @@ The six shipped default preset selections now embed logical dimensions and use t
   no swap and about 5.5 GiB RSS across both servers. Keep the whole 3 GiB
   maximum for each peer. Repeating the default heap growth on this host
   risks another kill. Do not stitch runs together or grade a diagnostic.
+
+- P5.8 memory diagnostics after fccccca. In `vanilla-parity-wkgg_ofm/`
+  both short server lifetimes passed using 3 GiB maxima and a 1536 MiB
+  Shenandoah soft target. The first rendered UNBOUND request ended with
+  another cgroup OOM kill. An 896 MiB target with faster heap uncommit
+  still hit the new reserve in `client-memory-arpz59nu/`. A diagnostic
+  logging option was incorrectly included in the expected memory policy
+  in `client-memory-go1t31h5/`. The launcher rejected it before measuring.
+  The matched G1 trial in `client-memory-smzl7xih/` lasted longer but
+  exhausted the reserve during the first rendered Normal 8/5 warmup too.
+  Both guarded runs retired their peers with no further OOM kills. Never
+  treat a guarded exit as a successful run. Keep full workloads, real
+  watched columns and both independent JVMs. No host settings changed.

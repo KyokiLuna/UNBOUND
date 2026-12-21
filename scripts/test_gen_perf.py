@@ -76,6 +76,7 @@ def parity_result(*, client=False, reload=False, factor=.9):
         mods['unbound' if production else 'unbound_native_perf'] = 'fixture'
         runtimes[side] = {'role': 'client' if client else 'server', 'side': side, 'pid': pid,
                           'heap_max_bytes': 3 << 30, 'java_version': '17-test', 'processors': 8, 'loaded_mods': mods,
+                          'jvm_arguments': '[-Xmx3g]',
                           **{field: production for field in ('production_mod_loaded', 'production_mixins', 'production_initializers', 'production_access_widener')}}
     requests = []
     for profile, mode, view, simulation, sample in gen_perf.request_plan(client=client, reload=reload, samples=200, warmups=16):
@@ -88,6 +89,51 @@ def parity_result(*, client=False, reload=False, factor=.9):
 
 
 class VanillaParityValidationTest(unittest.TestCase):
+    def test_low_memory_launch_is_identical_for_both_sides_and_retains_heap(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for native in (True, False):
+                for enabled in ('0', '1'):
+                    path = root / f'{native}-{enabled}.json'
+                    gen_perf.atomic_json(path, {'format': 1, 'executable': '/java17', 'jvm_args': ['-Xmx3g'],
+                        'classpath': [], 'main_class': 'net.fabricmc.devlaunchinjector.Main',
+                        'args': [], 'working_dir': directory, 'native_control': native})
+                    with patch.dict(gen_perf.os.environ, UNBOUND_PARITY_LOW_MEMORY=enabled):
+                        plan = gen_perf.freeze_java_launch(path)
+                    expected = ['-Xmx3g']
+                    if enabled == '1':
+                        expected.extend(['-XX:+UseG1GC', '-XX:GCTimeRatio=2', '-XX:MinHeapFreeRatio=10',
+                                         '-XX:MaxHeapFreeRatio=20', '-XX:MaxGCPauseMillis=30',
+                                         '-XX:InitiatingHeapOccupancyPercent=20', '-XX:G1PeriodicGCInterval=1000'])
+                    self.assertEqual(expected, plan['jvm_args'])
+                    self.assertEqual(expected, plan['command'][1:1 + len(expected)])
+                    self.assertEqual(plan, json.loads(path.read_text()))
+
+    def test_mismatched_collector_and_soft_limits_fail_validation(self):
+        data = parity_result()
+        runtimes = data['runtime_control']['runtimes']
+        for runtime in runtimes.values():
+            runtime['jvm_arguments'] = '[-Xmx3g, -XX:+UseShenandoahGC, -XX:SoftMaxHeapSize=1536m]'
+        gen_perf.validate_runtime_control(data, client=False)
+        for args in ('[-Xmx3g]', '[-Xmx3g, -XX:+UseShenandoahGC, -XX:SoftMaxHeapSize=2048m]'):
+            runtimes['vanilla']['jvm_arguments'] = args
+            with self.assertRaisesRegex(ValueError, 'memory policy'):
+                gen_perf.validate_runtime_control(data, client=False)
+        for runtime in runtimes.values():
+            del runtime['jvm_arguments']
+        with self.assertRaisesRegex(ValueError, 'memory policy'):
+            gen_perf.validate_runtime_control(data, client=False)
+
+    def test_constrained_peer_wait_aborts_cleanly_before_oom(self):
+        class Running:
+            def poll(self): return None
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'ack.json'
+            with patch.dict(gen_perf.os.environ, UNBOUND_PARITY_LOW_MEMORY='1'), \
+                    patch.object(Path, 'read_text', return_value='MemAvailable: 795020 kB\nSReclaimable: 798980 kB\n'):
+                with self.assertRaisesRegex(RuntimeError, 'memory reserve'):
+                    gen_perf.await_control({'process': Running(), 'side': 'unbound', 'log_path': path}, path, lambda _: True, timeout=.1)
+
     def test_release_target_requires_resource_receipts_and_enforces_timing_and_resources(self):
         data = parity_result()
         args = dict(client=False, reload=False, started_epoch_ms=1000, generation_resources=True)
@@ -310,7 +356,8 @@ class VanillaParityValidationTest(unittest.TestCase):
             def wait(self, timeout=None): self.done = True; return 0
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory); archive = root / 'archive'; archive.mkdir()
-            states = [{'pid': 1001, 'runtime_control': {}}, RuntimeError('second boot failed')]
+            control = {'heap_max_bytes': 3 << 30, 'jvm_arguments': '[-Xmx3g, ' + ', '.join(gen_perf.LOW_MEMORY_ARGS) + ']'}
+            states = [{'pid': 1001, 'runtime_control': control}, RuntimeError('second boot failed')]
             order = []
             def pause(runtime):
                 runtime.update(paused=True, owned_pid=True)

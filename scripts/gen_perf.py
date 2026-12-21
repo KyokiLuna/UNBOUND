@@ -26,6 +26,20 @@ PROFILES = ('normal', 'amplified', 'nether', 'end')
 SETTINGS = ((8, 5), (12, 12))
 SIDES = ('vanilla', 'unbound')
 RELEASE_GAP_NS = 60_000_000
+LOW_MEMORY_ARGS = ('-XX:+UseG1GC', '-XX:GCTimeRatio=2', '-XX:MinHeapFreeRatio=10',
+                   '-XX:MaxHeapFreeRatio=20', '-XX:MaxGCPauseMillis=30',
+                   '-XX:InitiatingHeapOccupancyPercent=20', '-XX:G1PeriodicGCInterval=1000')
+
+
+def memory_policy(runtime):
+    """Compare the options recorded by the running JVM, including inherited VM options."""
+    raw = runtime.get('jvm_arguments')
+    if not isinstance(raw, str) or not raw.startswith('[') or not raw.endswith(']'):
+        raise ValueError('missing JVM memory policy')
+    args = raw[1:-1].split(', ')
+    if not any(arg.startswith('-Xmx') for arg in args):
+        raise ValueError('no maximum heap in JVM memory policy')
+    return tuple(arg for arg in args if arg.startswith(('-XX:', '-Xm', '-Xss')))
 
 
 def validate(data, *, started_epoch_ms):
@@ -128,6 +142,8 @@ def validate_runtime_control(data, *, client):
             raise ValueError('native/production loaded-mod provenance is missing or inconsistent')
     if len(set(pids)) != 2 or runtimes['vanilla'].get('java_version') != runtimes['unbound'].get('java_version'):
         raise ValueError('parity needs independent matched Java runtimes')
+    if memory_policy(runtimes['vanilla']) != memory_policy(runtimes['unbound']):
+        raise ValueError('parity JVM memory policy differs between peers')
     for field in ('processors',):
         if runtimes['vanilla'].get(field) != runtimes['unbound'].get(field):
             raise ValueError(f'parity runtime {field} differs')
@@ -467,15 +483,30 @@ def terminate_runtime(runtime):
             process.wait()
 
 
+def require_memory_reserve():
+    if os.environ.get('UNBOUND_PARITY_LOW_MEMORY') != '1':
+        return
+    # Slab reported as reclaimable did not become available before OOM on the no-swap host.
+    info = {line.split(':')[0]: int(line.split()[1]) for line in Path('/proc/meminfo').read_text().splitlines()
+            if line.startswith(('MemAvailable:', 'SReclaimable:'))}
+    if info['MemAvailable'] - info.get('SReclaimable', 0) < 320 * 1024:
+        raise RuntimeError(f'low memory reserve, aborting both peers without resampling (KiB): {info}')
+
+
 def await_control(runtime, path, predicate, timeout=600):
     deadline = time.monotonic() + timeout
+    next_check = 0
     while time.monotonic() < deadline:
+        if time.monotonic() >= next_check:
+            require_memory_reserve()
+            next_check = time.monotonic() + .1
         if path.exists():
             value = json.loads(path.read_text())
             if value.get('nonce') == runtime['nonce'] and value.get('side') == runtime['side'] and predicate(value):
                 return value
-        if runtime['process'].poll() is not None:
-            raise RuntimeError(f'{runtime["side"]} benchmark exited before the required acknowledgement; see {runtime["log_path"]}')
+        code = runtime['process'].poll()
+        if code is not None:
+            raise RuntimeError(f'{runtime["side"]} benchmark exited ({code}) before the required acknowledgement; see {runtime["log_path"]}')
         time.sleep(.02)
     raise TimeoutError(f'{runtime["side"]} timed out waiting for {path.name}; see {runtime["log_path"]}')
 
@@ -568,6 +599,10 @@ def freeze_java_launch(path):
         forbidden = {str((ROOT / 'build' / 'resources' / source_set).resolve()) for source_set in ('main', 'gametest', 'review')}
         if any(str(Path(entry).resolve()) in forbidden for entry in plan['classpath']):
             raise ValueError('production/test resource directory leaked into native Java classpath')
+    # Apply only to the two Minecraft peers, never the build JVM or a user's installation.
+    # Keep the real 3 GiB maximum. Give G1 less free space to retain between collections.
+    if os.environ.get('UNBOUND_PARITY_LOW_MEMORY') == '1':
+        args.extend(LOW_MEMORY_ARGS)
     command = [plan['executable'], *args]
     if not has_classpath:
         command += ['-classpath', os.pathsep.join(plan['classpath'])]
@@ -643,7 +678,13 @@ def run_isolated_lifetime(archive, label, *, client, reload, common, samples, wa
             if runtime['pid'] != runtime['process'].pid:
                 raise ValueError('ready PID differs from the directly launched Minecraft JVM')
             record['runtime_control'] = ready['runtime_control']
+            if os.environ.get('UNBOUND_PARITY_LOW_MEMORY') == '1':
+                policy = memory_policy(ready['runtime_control'])
+                if any(flag not in policy for flag in LOW_MEMORY_ARGS) or ready['runtime_control'].get('heap_max_bytes') != 3 << 30:
+                    raise ValueError(f'{side} did not start with the requested memory policy and 3 GiB maximum')
             pause_runtime(runtime)
+        if len({memory_policy(record['runtime_control']) for record in invocation['runtimes'].values()}) != 1:
+            raise ValueError('parity JVM memory policy differs between peers')
         serial = 0
         for name, kind, distance, simulation, sample in request_plan(client=client, reload=reload, samples=samples, warmups=warmups,
                                                                    profile=profile, view=view, mode=mode, sample_start=sample_start):
@@ -678,7 +719,13 @@ def run_isolated_lifetime(archive, label, *, client, reload, common, samples, wa
             runtime = runtimes[side]
             atomic_json(runtime['control'] / 'grant.json', {'key': 'finish', 'serial': serial + 1, 'nonce': runtime['nonce']})
             resume_runtime(runtime)
-            code = runtime['process'].wait(timeout=600)
+            deadline = time.monotonic() + 600
+            while runtime['process'].poll() is None:
+                require_memory_reserve()
+                if time.monotonic() >= deadline:
+                    raise TimeoutError(f'{label}/{side} did not exit after the finish grant')
+                time.sleep(.1)
+            code = runtime['process'].returncode
             record = invocation['runtimes'][side]
             record.update(exit_code=code, finished_epoch_ms=time.time_ns() // 1_000_000,
                           runtime_inputs=archive_runtime_inputs(archive, label + '-' + side, client, side == 'vanilla'))
@@ -798,7 +845,7 @@ def parity_main(argv):
             raise ValueError('expected all four actual writer/restart/client invocations')
         if any(command.get('exit_code') != 0 for command in commands):
             raise ValueError('a benchmark JVM invocation failed')
-        summaries, pids, seeds = {}, set(), set()
+        summaries, pids, seeds, policies = {}, set(), set(), set()
         for label, client, reload, filename in (
                 ('server-write', False, False, 'gen-vanilla-parity-write.json'),
                 ('server-reload', False, True, 'gen-vanilla-parity-reload.json'),
@@ -808,6 +855,7 @@ def parity_main(argv):
             command = next(command for command in commands if command['name'] == label)
             summary = validate_parity(raw, client=client, reload=reload, started_epoch_ms=command['started_epoch_ms'],
                                      generation_resources=collect_resources and label == 'server-write')
+            policies.add(memory_policy(raw['runtime_control']['runtimes']['unbound']))
             if raw['finished_epoch_ms'] > command['finished_epoch_ms']:
                 raise ValueError('raw measurements extend beyond the corresponding completed JVM invocation')
             if pids.intersection(summary['runtime_pids']):
@@ -818,6 +866,8 @@ def parity_main(argv):
                 raise ValueError('writer/reload native heaps differ')
         if len(seeds) != 1:
             raise ValueError('native/client lifetimes used different seeds')
+        if len(policies) != 1:
+            raise ValueError('JVM memory policy changed across parity lifetimes')
         verdict = parity_verdict(summaries, args.v1_timing_exception, release_target=args.release_target)
         (archive / 'summary.json').write_text(json.dumps(verdict, indent=2) + '\n')
     except (OSError, ValueError, ET.ParseError) as failure:

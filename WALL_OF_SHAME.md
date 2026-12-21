@@ -1492,3 +1492,13 @@ The six shipped default preset selections now embed logical dimensions and use t
   sibling directory and the filtered reports alone in the checker's input.
   The regression checks the real reader, including its missing-test result.
   A failed export or memory abort must fail the run even if XML exists.
+
+- P5.8 at 487c369. The full guarded run `run-y231sw0e/` passed all
+  15 other machine checks, including both combined servers and all nine
+  D35 lifetimes. In `vanilla-parity-67x85jep/` both sides returned 200
+  measured Normal 8/5 cold pairs and 200 contiguous pairs. Contiguous
+  median was 594.8 vs 56.5 ms, p95 742.5 vs 112.0 and mean 592.0 vs
+  64.0. The reserve reached 313204 KiB during the first Amplified warmup.
+  Both JVMs retired with complete=false and no additional cgroup OOM
+  kill. Retain the incomplete results. Do not splice these samples or
+  count either writer as complete. Prioritize contiguous generation timing.

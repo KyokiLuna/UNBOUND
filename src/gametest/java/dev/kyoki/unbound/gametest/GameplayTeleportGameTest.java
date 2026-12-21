@@ -38,6 +38,10 @@ public class GameplayTeleportGameTest implements FabricGameTest {
         var server = world.getServer();
         ServerPlayerEntity[] actor = new ServerPlayerEntity[1];
         GameplayPosition[] expected = new GameplayPosition[1];
+        int view = server.getPlayerManager().getViewDistance();
+        int simulation = server.getPlayerManager().getSimulationDistance();
+        var limbo = server.getWorld(RebaseEngine.LIMBO);
+        boolean[] boundedParking = {false};
         List<String> transitions = new ArrayList<>();
         var connection = new ClientConnection(NetworkSide.SERVERBOUND) {
             @Override public void send(Packet<?> packet, PacketCallbacks callbacks) {
@@ -53,6 +57,8 @@ public class GameplayTeleportGameTest implements FabricGameTest {
             actor[0].getAbilities().flying = true;
             actor[0].sendAbilitiesUpdate();
             transitions.clear();
+            // Simulate a server-wide view update before entering the transient barrier world.
+            limbo.getChunkManager().applyViewDistance(12);
             expected[0] = state(world).capture(0.5, 0, 0.5).offset(
                     new dev.kyoki.unbound.spatial.PhysicalPosition(0, 60000, 0));
             var source = actor[0].getCommandSource().withLevel(2);
@@ -63,10 +69,20 @@ public class GameplayTeleportGameTest implements FabricGameTest {
                 c.assertTrue(false, "native tp placed player beyond the active vertical window");
             }
             c.assertTrue(result == 1, "native tp accepts vertical travel");
+            var parking = limbo.getChunkManager().threadedAnvilChunkStorage;
+            var center = actor[0].getChunkPos();
+            boundedParking[0] = actor[0].getServerWorld() == limbo
+                    && parking.getPlayersWatchingChunk(center, false).contains(actor[0])
+                    && !parking.getPlayersWatchingChunk(new net.minecraft.util.math.ChunkPos(center.x + 5, center.z), false)
+                            .contains(actor[0]);
         }), until(() -> !engine(world).busy(world) && actor[0].getServerWorld() == world), once(() -> {
             c.assertTrue(expected[0].equals(TeleportService.position(actor[0])) && !TeleportService.hasPending(actor[0]),
                     "native block centering and exact vertical travel survive a frame change");
             disconnect(server, actor[0]);
+            limbo.getChunkManager().applyViewDistance(view);
+            c.assertTrue(boundedParking[0], "parked players need the barrier without distant temporary chunks");
+            c.assertTrue(server.getPlayerManager().getViewDistance() == view
+                    && server.getPlayerManager().getSimulationDistance() == simulation, "parking changed global settings");
             c.assertTrue(transitions.equals(List.of(RebaseEngine.LIMBO.getValue().toString(), "flying",
                     world.getRegistryKey().getValue().toString(), "flying")),
                     "each replacement client player needs flight restored: " + transitions);

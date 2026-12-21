@@ -22,7 +22,7 @@ The earlier `build/` archive was deleted. Older paths below are historical refer
 
 ## Phase 5 release repair and outstanding evidence
 - D35 storage: 9 chunks, 4 owners, 4 logs after reopening at zero and both signed googolplex windows. See `build/gates/phase5/restart/footprint.log`.
-- Native vertical /tp, flight packets, command dispatch and boot pass. See `build/gates/phase5/restart/flight-green/executed.xml`.
+- Native /tp, bounded limbo, flight, recovery and dispatch PASS in `restart/parking-green/`. `tps-qmksnvli/` 6.75 s transfer still has long ticks.
 - Join pause fix: 867 units PASS in `run-7i6cpvd_/`. `tps-dwasfw7o/` and `tps-ud2fgb2b/`: no automatic pauses, 212 blocks at 20 TPS. Spawn and travel stalls still open.
 - P5.1 command result fix passed dispatch, large travel, nearby save and injected recovery plus boot. Evidence in `build/gates/phase5/restart/dispatch-green/executed.xml`.
 

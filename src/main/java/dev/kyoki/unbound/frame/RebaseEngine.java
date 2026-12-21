@@ -374,6 +374,9 @@ public final class RebaseEngine {
     public static void park(ServerPlayerEntity p, ServerWorld limbo) {
         if (limbo == null || p.getServerWorld() == limbo) return;
         if (!limbo.getRegistryKey().equals(LIMBO)) throw new IllegalArgumentException("Expected the parking dimension");
+        // Only this private, flat barrier world needs a minimal watch radius. Apply it before
+        // admitting the player so no distant tickets compete with retiring the old window.
+        limbo.getChunkManager().applyViewDistance(2);
         p.stopRiding();
         p.closeHandledScreen();
         // A landing on the barrier would cancel active creative flight on the client.

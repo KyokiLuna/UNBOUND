@@ -1450,3 +1450,13 @@ The six shipped default preset selections now embed logical dimensions and use t
   The latter sampled PlayerEntity.updatePose waiting on collision chunks
   while parked and another 766 ms chunk save wait. These smaller diagnostic
   heaps cannot establish D34 or a comparative speedup.
+
+- P5.1 temporary window. In `restart/parking-red/` the native vertical
+  command subscribed the parked player to a chunk five chunks away on
+  the empty barrier plane. A view refresh to 12 reproduced this. Apply
+  the minimum native radius only to limbo before admission. The adjacent
+  origin is still watched. `restart/parking-green/` ran four actual cases
+  and boot, including flight packets and injected rollback. The integrated
+  `tps-qmksnvli/` replay exited 0. At 1536 MiB its 6.75 s transfer averaged
+  20 TPS but two ticks took 2218 and 1738 ms. Never infer a smooth crossing
+  from catch-up ticks or reduce the view in the measured game worlds.

@@ -33,6 +33,8 @@ class RegressionReports(unittest.TestCase):
 
     def test_replay_needs_unbroken_timing_each_command_and_movement(self):
         (self.root / 'travel-result.txt').write_text('PASS distance=100\n')
+        (self.root / 'console.log').write_text('UNBOUND_TRAVEL_REPLAY BEFORE -> TRAVEL\n'
+                                               'UNBOUND_TRAVEL_REPLAY TRAVEL -> AFTER\n')
         csv = self.root / 'travel-ticks.csv'
         for missing in (None, 'NATIVE', 'TRAVEL', 'BEFORE', 'AFTER', 'EXPLORE', 'gap', 'zero'):
             with self.subTest(missing=missing):
@@ -51,3 +53,12 @@ class RegressionReports(unittest.TestCase):
                         travel_replay.validate(self.root)
                 else:
                     travel_replay.validate(self.root)
+
+    def test_only_explicit_pause_outside_command_is_allowed(self):
+        start = 'UNBOUND_TRAVEL_REPLAY BEFORE -> TRAVEL\n'
+        end = 'UNBOUND_TRAVEL_REPLAY TRAVEL -> AFTER\n'
+        pause = '[Server thread/INFO] (Minecraft) Saving and pausing game...\n'
+        travel_replay.validate_transfer(start + end + pause)
+        for invalid in (start, end, end + start, start + pause + end, start + end + start):
+            with self.assertRaises(ValueError):
+                travel_replay.validate_transfer(invalid)

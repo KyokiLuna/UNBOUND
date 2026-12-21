@@ -10,10 +10,21 @@ import tempfile
 from gen_perf import ROOT, source_manifest
 
 
+def validate_transfer(console):
+    start = 'UNBOUND_TRAVEL_REPLAY BEFORE -> TRAVEL'
+    end = 'UNBOUND_TRAVEL_REPLAY TRAVEL -> AFTER'
+    if console.count(start) != 1 or console.count(end) != 1 or console.index(start) >= console.index(end):
+        raise ValueError('missing or repeated transfer boundaries')
+    pauses = console[console.index(start):console.index(end)].count('Saving and pausing game...')
+    if pauses:
+        raise ValueError(f'integrated server paused {pauses} times during automatic travel')
+
+
 def validate(directory):
     report = (directory / 'travel-result.txt').read_text()
     if not report.startswith('PASS distance='):
         raise ValueError(report)
+    validate_transfer((directory / 'console.log').read_text())
     with (directory / 'travel-ticks.csv').open() as stream:
         samples = list(csv.DictReader(stream))
     stages = []

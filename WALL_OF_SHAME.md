@@ -1424,3 +1424,29 @@ The six shipped default preset selections now embed logical dimensions and use t
   Both guarded runs retired their peers with no further OOM kills. Never
   treat a guarded exit as a successful run. Keep full workloads, real
   watched columns and both independent JVMs. No host settings changed.
+
+- P5.8 G1 run at 292ed3c, `build/gates/phase5/vanilla-parity-bvj2blon/`.
+  Both server writers saved and exited 0. No source drift. The generation
+  validator accepted 3,200 measured pairs across 16 groups. Every group
+  exceeded the RSS limit. Normal 8/5 contiguous median 594.35 / 56.78 ms,
+  CPU 288.21 / 32.32 s and p95 resident memory 1250 / 904 MiB. The guard
+  aborted reload after 72 complete pairs. Available memory less reclaimable
+  slab fell to 312752 KiB. Neither rendered lifetime ran. Do not use the
+  generation-only result as complete D34 evidence.
+
+- P5.1 integrated server pauses. The original command replay in
+  `travel-replay-ho7c1j_q/` failed the new automatic-pause check twice
+  between command dispatch and arrival. MinecraftClient.joinWorld forces
+  one render with a pausing progress screen before DownloadingTerrainScreen.
+  IntegratedServer.tick saves all dimensions on that transition. The
+  diagnostic recording in `tps-wo95g3yt/` also caught 784 and 194 ms waits
+  in RebaseEngine.drain. This separate wait must not be fixed by deleting
+  save barriers. The guard stopped this recording during exploration.
+  With the join-screen change `tps-o9rsipbp/` and `tps-amu5jvb8/` reached
+  flight completion but were stopped during shutdown. The two 1536 MiB
+  diagnostic replays `tps-dwasfw7o/` and `tps-ud2fgb2b/` including one JFR
+  capture both saved and exited 0 with both commands, no automatic pause,
+  and 212 blocks of flight at 20 TPS. Transfers still took 10.18 and 12.35 s.
+  The latter sampled PlayerEntity.updatePose waiting on collision chunks
+  while parked and another 766 ms chunk save wait. These smaller diagnostic
+  heaps cannot establish D34 or a comparative speedup.

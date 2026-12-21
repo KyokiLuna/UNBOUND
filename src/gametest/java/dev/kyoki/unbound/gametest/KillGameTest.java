@@ -5,6 +5,8 @@ import static dev.kyoki.unbound.gametest.RebaseHarness.*;
 
 import dev.kyoki.unbound.frame.FaultInjector;
 import dev.kyoki.unbound.frame.FrameState;
+import dev.kyoki.unbound.frame.PlayerReturns;
+import dev.kyoki.unbound.frame.RebaseEngine;
 import dev.kyoki.unbound.spatial.FrameConstants;
 import java.io.IOException;
 import java.math.BigDecimal;
@@ -123,7 +125,19 @@ public class KillGameTest implements FabricGameTest {
         steps.add(once(() -> {
             try { RebaseFixture.expectEntities = Snapshot.read(root.resolve(SNAP)).entities.size(); } catch (IOException e) { throw new RuntimeException(e); }
         }));
-        steps.add(once(() -> p[0] = connect(w.getServer(), w, "kill-player")));
+        // FrameEvents restores JOINs at END_SERVER_TICK, after native player registration.
+        // Yield exactly once, even if the player already appears in the destination world.
+        steps.add(() -> {
+            if (p[0] != null) return true;
+            p[0] = connect(w.getServer(), w, "kill-player");
+            return false;
+        });
+        steps.add(() -> {
+            Path dir = RebaseEngine.dimensionDir(w.getServer(), w.getRegistryKey());
+            context.assertTrue(PlayerReturns.load(dir).get(p[0].getUuid()).isEmpty() && !engine(w).ownsReturn(p[0]),
+                    "the first login tick completed and acknowledged the recovered return at " + boundary);
+            return true;
+        });
         steps.add(once(() -> {
             context.assertTrue(p[0].getWorld() == w, "the player is back in the UNBOUND dimension, not stranded in limbo");
             context.assertTrue(logical(now.origin().sectorX(), p[0].getX()).compareTo(new BigDecimal(m.get("x"))) == 0,

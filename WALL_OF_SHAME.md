@@ -1471,3 +1471,15 @@ The six shipped default preset selections now embed logical dimensions and use t
   two original synchronous durability barriers. In `tps-05qsqe1_/`, travel
   took 6.45 seconds at 19.99 TPS, with 1491 and 640 ms ticks. Startup still
   had an 11 s tick. Do not remove durability barriers to improve that number.
+
+- P5.1 crash regression after the new drain. In `native-recovery-rx8tpjk4/`
+  the writer halted at the requested drained boundary and startup chose
+  the old frame. The verifier immediately tested the parked player's world
+  inside the connection tick. FrameEvents defers JOIN until the end of
+  that tick to avoid a second registration in the old world. Check after
+  exactly one tick, require the durable return and in-memory claim to be
+  gone, and retain the exact player, inventory, snapshot and subsequent
+  rebase assertions. Never call recovery manually in the test.
+  In `native-recovery-rb3f5rd2/`, all ten named halts logged the requested
+  boundary and exited 137. Ten independent 2 GiB verifiers executed
+  killRecover and exited 0. This checks crash recovery separately from P5.8.

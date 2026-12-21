@@ -1,6 +1,7 @@
 package dev.kyoki.unbound.frame;
 
 import dev.kyoki.unbound.Unbound;
+import dev.kyoki.unbound.frame.mixin.ChunkUnloadAccess;
 import dev.kyoki.unbound.gameplay.GameplayAnchors;
 import dev.kyoki.unbound.gameplay.PlayerPositionAuthority;
 import dev.kyoki.unbound.gameplay.TeleportService;
@@ -96,6 +97,7 @@ public final class RebaseEngine {
         final RebaseJournal journal;
         final int dxBlocks, dzBlocks, dyPhysical;
         final CompletableFuture<Result> done = new CompletableFuture<>();
+        final OldFrameWrites writes = new OldFrameWrites();
         final Map<UUID, ServerPlayerEntity> placed = new HashMap<>();
         Step reached = null;
         Throwable interruptedBy;
@@ -263,15 +265,28 @@ public final class RebaseEngine {
         boolean timedOut = System.nanoTime() - job.parkedAtNanos >= DRAIN_TIMEOUT_NANOS;
         boolean empty = w.getChunkManager().getLoadedChunkCount() == 0 && !w.iterateEntities().iterator().hasNext();
         job.quiet = empty ? job.quiet + 1 : 0;
+        var storage = w.getChunkManager().threadedAnvilChunkStorage;
+        // An empty holder map can still have hundreds of unload callbacks. The regular
+        // tick may have exhausted its budget before it reached this parked world.
+        boolean queued = job.quiet >= 2 && !w.isSavingDisabled() && storage.shouldDelayShutdown();
+        if (queued) {
+            long start = System.nanoTime();
+            ((ChunkUnloadAccess) storage).unbound$progressUnloads(
+                    () -> System.nanoTime() - start < TimeUnit.MILLISECONDS.toNanos(4));
+        }
+        boolean ready = job.writes.ready(job.quiet >= 2 && !queued, () -> storage.worker.completeAll(false));
         if (job.quiet < 2) {
             if (job.ticks % 100 == 0) Unbound.LOGGER.info("UNBOUND rebase {}: waiting for unload, {} chunk(s) loaded", job.journal.id(), w.getChunkManager().getLoadedChunkCount());
             if (timedOut) throw new IllegalStateException("the dimension did not unload within " + DRAIN_TIMEOUT_SECONDS + " seconds ("
                     + w.getChunkManager().getLoadedChunkCount() + " chunks still loaded)");
             return;
         }
-        // "No chunk is loaded" is not "nothing is still being saved": an unloading chunk's save is queued behind its saving future and runs on a later tick, and
-        // a save that runs after the commit would be keyed by the NEW frame (the wrong logical chunk). Vanilla's own shutdown test says whether such work remains;
-        // flush every tick until it reports none.
+        if (!ready) {
+            if (timedOut) throw new IllegalStateException("the dimension still had chunk saves pending after " + DRAIN_TIMEOUT_SECONDS + " seconds");
+            return;
+        }
+        // This is still the OLD frame. Flush entities, chunks and POIs synchronously,
+        // then recheck for work admitted since the worker reported completion.
         w.save(null, true, false);
         ((PhysicalCache) w).unbound$flushPhysical();
         if (w.getChunkManager().threadedAnvilChunkStorage.shouldDelayShutdown()) {

@@ -1460,3 +1460,14 @@ The six shipped default preset selections now embed logical dimensions and use t
   `tps-qmksnvli/` replay exited 0. At 1536 MiB its 6.75 s transfer averaged
   20 TPS but two ticks took 2218 and 1738 ms. Never infer a smooth crossing
   from catch-up ticks or reduce the view in the measured game worlds.
+
+- P5.1 old-frame save wait. The in-Gradle native suite `restart/writes-native/`
+  exited 137 during the round trip. The cgroup OOM counter increased again.
+  With the build process retired, a fresh 2 GiB diagnostic server in
+  `native-drain-4ojf4clk/` completed all seven requested methods and boot.
+  This includes fault injection at each journal boundary, occupied checksum,
+  vertical falling, connected commands and travel rollback. No hard-crash
+  check is implied. The queued writes now finish between ticks before the
+  two original synchronous durability barriers. In `tps-05qsqe1_/`, travel
+  took 6.45 seconds at 19.99 TPS, with 1491 and 640 ms ticks. Startup still
+  had an 11 s tick. Do not remove durability barriers to improve that number.

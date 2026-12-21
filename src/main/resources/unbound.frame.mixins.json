@@ -6,6 +6,7 @@
   "mixins": [
     "RaidManagerMixin",
     "ServerChunkManagerMixin",
+    "ChunkUnloadAccess",
     "SerializingRegionBasedStorageMixin",
     "PointOfInterestStorageMixin",
     "ServerWorldMixin",

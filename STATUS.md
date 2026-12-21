@@ -2,7 +2,7 @@
 
 **Phase 5 resumed from 5.7.8 (87b02d2). D42 requires D34 before the D43 review.**
 Kyoki accepted Phase 5 again on 2026-12-01 after playing the packaged Iris/Sodium prerelease.
-Combined gameplay PASS at 2014049. 6 write, 51 verify (including scheduled fire), 9 isolated D35 runs. D34 and review pending.
+At 8299189 the isolated gameplay rerun passed 5 write and 50 verify cases plus boot in both, and 9 D35 runs. See [evidence](docs/phase5-resume.md).
 P5.8 at 292ed3c: `vanilla-parity-bvj2blon/` generation 3200 pairs validated, all 16 groups exceed RSS. Low memory stopped reload.
 The earlier `build/` archive was deleted. Older paths below are historical references; fresh evidence is labelled.
 
@@ -23,7 +23,7 @@ The earlier `build/` archive was deleted. Older paths below are historical refer
 ## Phase 5 release repair and outstanding evidence
 - D35 storage: 9 chunks, 4 owners, 4 logs after reopening at zero and both signed googolplex windows. See `build/gates/phase5/restart/footprint.log`.
 - Native /tp, bounded limbo, flight, recovery and dispatch PASS in `restart/parking-green/`. `tps-qmksnvli/` 6.75 s transfer still has long ticks.
-- Join pause fix: 867 units PASS in `run-7i6cpvd_/`. `tps-dwasfw7o/` and `tps-ud2fgb2b/`: no automatic pauses, 212 blocks at 20 TPS. Spawn and travel stalls still open.
+- Packaged Sodium/Iris replay `package-ix9r5d7f/` passed both commands and 212 blocks at 20 TPS. Worst tick 13.03 s at spawn, 1.55 s during travel. No shader pack.
 - Save drain: 870 units PASS in `run-9_rpucad/`, 7 cases + boot in `native-drain-4ojf4clk/`. `tps-05qsqe1_/` travel 6.45 s at 19.99 TPS, worst tick 1491 ms.
 
 - Remote spawn checks and local projection avoid rebuilding enormous absolute differences.

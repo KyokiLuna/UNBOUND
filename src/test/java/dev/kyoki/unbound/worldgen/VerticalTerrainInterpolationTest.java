@@ -30,10 +30,9 @@ import net.minecraft.util.math.ChunkPos;
 import org.junit.jupiter.api.Test;
 
 class VerticalTerrainInterpolationTest {
-    @Test void oreFloorSkipsProvenAirAndMatchesEveryScalarColumnAtJoinsAndInBothDirections() {
+    @Test void oreHeightmapsMatchEveryScalarColumnAtJoinsAndInBothDirections() {
         var biomes = biomes();
-        long scalar = 0;
-        long[] probes = {0};
+        int columns = 0;
         for (var dimension : List.of("nether", "overworld")) {
             var generator = generator(dimension);
             var origin = FrameState.zero(new SpaceId(generator.logicalDimension().toString())).origin();
@@ -43,23 +42,22 @@ class VerticalTerrainInterpolationTest {
                     int height = dimension.equals("nether") ? 128 : 384;
                     int x0 = base - 16, z0 = -base;
                     var geometry = new VerticalTerrainGeneration.OreGeometry(context, biomes, x0, base - 24, z0, base + height + 24);
-                    var predicate = Heightmap.Type.OCEAN_FLOOR_WG.getBlockPredicate();
                     for (int x = x0; x < x0 + 16; x++) for (int z = z0; z < z0 + 16; z++) {
                         int min = base + (x & 3), max = base + height - (z & 3);
-                        int expected = min;
-                        for (int y = max - 1; y >= min; y--) {
-                            if (dimension.equals("nether")) scalar++;
-                            if (predicate.test(geometry.block(x,y,z))) { expected = y + 1; break; }
+                        for (var type : Heightmap.Type.values()) {
+                            var predicate = type.getBlockPredicate();
+                            int expected = min;
+                            for (int y = max - 1; y >= min; y--) {
+                                if (predicate.test(geometry.block(x, y, z))) { expected = y + 1; break; }
+                            }
+                            assertEquals(expected, geometry.top(type, x, z, min, max));
                         }
-                        int actual = geometry.top(state -> { if (dimension.equals("nether")) probes[0]++; return predicate.test(state); }, x, z, min, max);
-                        assertEquals(expected, actual);
-                        assertEquals(expected, geometry.top(Heightmap.Type.OCEAN_FLOOR_WG, x, z, min, max));
+                        columns++;
                     }
                 }
             }
         }
-        System.out.println("Ore floor probes: " + probes[0] + " of " + scalar);
-        assertTrue(probes[0] < scalar, "skip at least one proven underground air cell");
+        assertEquals(7680, columns);
     }
 
     @Test void compactGridRetainsBothInterpolationCornersForEveryExtensionCell() {

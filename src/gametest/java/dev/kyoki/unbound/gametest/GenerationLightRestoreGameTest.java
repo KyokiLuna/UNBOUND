@@ -453,6 +453,12 @@ public final class GenerationLightRestoreGameTest implements FabricGameTest {
     public void genFreshLightBatchRetainsMixedNativeNeighbors(TestContext c) {
         if (skip(c, "genFreshLightBatchRetainsMixedNativeNeighbors", "single", "verify")) return;
         var world = GenerationGameTest.world(c, GenerationGameTest.key("testgenlightrestoresky"));
+        for (var type : LightType.values()) {
+            var provider = world.getChunkManager().getLightingProvider().get(type);
+            c.assertTrue(provider instanceof net.minecraft.world.chunk.light.ChunkLightProvider<?, ?> engine
+                    && engine.lightStorage.storage instanceof dev.kyoki.unbound.worldgen.GenerationLightColumns.Access access
+                    && access.unbound$columns() != null, "logical server initialized the " + type + " column directory");
+        }
         final int ax = -47, az = 31;
         var aPos = new ChunkPos(ax, az); var bPos = new ChunkPos(ax + 1, az);
         @SuppressWarnings("unchecked") CompletableFuture<Chunk>[] lit = new CompletableFuture[2];

@@ -492,3 +492,53 @@ The 40-pair Nether 8/5 diagnostic `vanilla-parity-mlmns81u/` measured
 29.50, 127.29 and 47.00 ms. Reload median was 39.01 versus 0.97 ms.
 The diagnostic returned INCOMPLETE. Reduced allocation has not established
 a reliable end-to-end speedup or D34 compliance.
+
+## P5.8 tall server light snapshots after 59bcf85
+
+The contiguous server diagnostic at 59bcf85, `vanilla-parity-nvxsuqo_/`,
+finished 1,600 generation and 1,600 restart pairs without source drift
+or measured generation work on reload. Only the two End groups met all
+three timing limits. All eight exceeded vanilla CPU time and p95 RSS.
+All eight stayed below vanilla disk I/O. The worst p95 generation gap
+was 286.96 ms in Normal 12/12. Nether reload median gaps were 33.79 ms
+and 35.94 ms. These partial diagnostics are INCOMPLETE by design.
+
+Native light publication copied both full section maps on dirty updates.
+A single changed section in a 42,926-section window allocated 789,224
+bytes during edit and publication in `restart/time-focus/block/shards-red-junit/`.
+Logical server light stores now share a 256-entry directory of tables by
+column at publication. The first write after sharing clones only the
+selected table. Keys retain all three packed section coordinates.
+Vanilla still owns section nibble copies, sky boundaries, caches, queued
+data, unloads and publication to readers. Existing nonempty maps, clients
+and unrelated worlds keep the native table.
+
+The focused suite in `restart/time-focus/block/shards-wide-junit/`
+passed 182 tests including the 128 KiB single-edit ceiling, collisions,
+independent snapshot writes and concurrent readers. All four selected
+native tests ran in `native-drain-3anqdl35/`, including a live check of
+both server stores and mixed fresh and restored neighbors.
+
+Normal 8/5 diagnostic traces used 16 warmups and 200 contiguous requests.
+Counts include allocations of at least 512 KiB outside thread-local
+buffers during measurement. The last column counts only light map clones
+in that size class. These are separate UNBOUND runs without vanilla.
+
+| Revision | timing-profile suffix | Median ms | p95 ms | Mean ms | CPU s | GC pauses ms | Large allocations | Light clones |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| 50043ed | `a72hfoe6` | 122.29 | 325.13 | 149.16 | 75.52 | 837.5 | 1091 | see trace |
+| 59bcf85 | `s7wbrhsi` | 140.31 | 378.25 | 165.42 | 102.17 | 1400.3 | 1119 | 998 |
+| Shared columns | `s8y_fs3v` | 111.28 | 305.21 | 135.40 | 62.35 | 446.3 | 116 | 0 |
+
+The smaller 40-pair Nether 8/5 run `vanilla-parity-lnzrvmcw/` measured
+168.59 ms median, 350.46 ms p95 and 187.64 ms mean against vanilla
+29.36, 128.58 and 45.95 ms. CPU time was 18.31 versus 5.33 seconds.
+Reload median rose from 39.01 ms on 59bcf85 to 42.03 ms, against
+1.21 ms vanilla. The strict performance target remains open.
+
+Separate instrumented copies of 50043ed and the shared-column build
+produced byte-identical data for all 56 FULL requests per profile in
+`voxel-comparison-at5isz3c/` (Normal) and `voxel-comparison-mbid3t6t/`
+(Nether). The streams included ordered block states, biome keys and
+effective published light for every section, including sky in Normal.
+These comparison runs supply no timing samples.

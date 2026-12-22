@@ -1683,3 +1683,14 @@ The six shipped default preset selections now embed logical dimensions and use t
   and 402 ms p95. The weights-only trial `vanilla-parity-s98oepux/`
   had 183 and 397 ms respectively. Do not treat sampled allocation as
   resident memory or the isolated sampler speed as generation parity.
+- **P5.8 light publication copied the full window.** One edit allocated
+  789,224 bytes in `restart/time-focus/block/shards-red-junit/`.
+  In `timing-profile-s7wbrhsi/`, 998 large light-table allocations
+  accounted for about 640 MiB. Sharing columns removed these large
+  copies in `timing-profile-s8y_fs3v/`. Nether reload still took 42 ms
+  median versus 1.21 ms vanilla in `vanilla-parity-lnzrvmcw/`. Do not
+  extrapolate from the Normal trace to restart speed or a matrix pass.
+- **Discarded voxel comparison `voxel-comparison-zv4oqd8a/`.** The
+  throwaway launcher retained a Nether argument while issuing Normal
+  requests. Stopped before the first sample. Match the profile in the
+  actual Java argument list to the request key before comparing output.

@@ -1647,3 +1647,19 @@ The six shipped default preset selections now embed logical dimensions and use t
   returned them unchanged and lease rejection retried indefinitely.
   The worker restart test failed in `scratch-red-junit/`. Never retry
   an unchanged partial record in place of restoring its lighting.
+
+- **P5.8 contiguous timings still miss D34 at b2d99d8.** In
+  `vanilla-parity-cchgau22/`, six of eight groups missed timing and
+  all eight used more CPU and memory. In Nether profile
+  `timing-profile-3_d55m9a/`, 58 of 148 reload worker samples went
+  through the second light-source search. The settled magma section
+  in `restart/time-focus/block/source-scan-red-junit/` took 8,192 reads
+  for 4,096 blocks. Do not assume checking fewer emitters eliminates
+  the expense of looking them up.
+
+- **P5.8 one scan alone was slower on the matched Nether route.**
+  `vanilla-parity-eb_od1f4/` had a 209 ms generation median and 58 ms
+  reload versus the earlier 194 and 54 ms. Palette reads still dominated
+  the scan. Row filtering in `vanilla-parity-n9x3_e2o/` improved the
+  sample to 188 and 38 ms but still missed all generation timing limits.
+  Keep the paired comparison alongside the local read-count regression.

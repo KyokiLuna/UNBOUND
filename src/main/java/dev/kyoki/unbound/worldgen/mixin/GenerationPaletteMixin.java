@@ -1,6 +1,7 @@
 package dev.kyoki.unbound.worldgen.mixin;
 
 import dev.kyoki.unbound.worldgen.GenerationPaletteAccess;
+import dev.kyoki.unbound.worldgen.BlockLightCandidates;
 import dev.kyoki.unbound.worldgen.GenerationPaletteCopies;
 import dev.kyoki.unbound.worldgen.LocalPaletteCounts;
 import dev.kyoki.unbound.worldgen.NativePaletteEncoding;
@@ -42,5 +43,12 @@ public abstract class GenerationPaletteMixin<T> implements GenerationPaletteAcce
     }
     @Override public boolean unbound$countLocal(PalettedContainer.Counter<T> counter) {
         return LocalPaletteCounts.count(data, counter);
+    }
+    @Override public boolean unbound$matchingRows(java.util.function.Predicate<T> predicate, long[] rows) {
+        if (paletteProvider != PalettedContainer.PaletteProvider.BLOCK_STATE) return false;
+        var captured = data;
+        int size = captured.palette().getSize();
+        return BlockLightCandidates.matchingRows(captured, predicate, rows)
+                && data == captured && captured.palette().getSize() == size;
     }
 }

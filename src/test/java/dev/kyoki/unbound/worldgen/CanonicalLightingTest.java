@@ -24,6 +24,7 @@ import net.minecraft.world.biome.Biome;
 import net.minecraft.world.biome.BiomeKeys;
 import net.minecraft.world.chunk.ChunkProvider;
 import net.minecraft.world.chunk.ChunkNibbleArray;
+import net.minecraft.world.chunk.ChunkSection;
 import net.minecraft.world.chunk.ChunkStatus;
 import net.minecraft.world.chunk.ProtoChunk;
 import net.minecraft.world.chunk.Chunk;
@@ -35,6 +36,30 @@ import net.minecraft.world.chunk.light.LightingProvider;
 import org.junit.jupiter.api.Test;
 
 class CanonicalLightingTest {
+    @Test void settledEmitterSectionIsReadOnlyOnceDuringRestore() {
+        var target = lightChamber(true);
+        var at = new BlockPos.Mutable();
+        for (int y = 16; y < 32; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++)
+            target.setBlockState(at.set(x, y, z), Blocks.MAGMA_BLOCK.getDefaultState(), false);
+        var lighting = lightChamberProvider(target);
+        lighting.propagateLight(target.getPos());
+        drain(lighting);
+        var expected = blockLightValues(lighting, target);
+        var section = target.getSection(1);
+        var counted = new ChunkSection(section.getBlockStateContainer(), section.getBiomeContainer()) {
+            int reads;
+            @Override public BlockState getBlockState(int x, int y, int z) {
+                reads++;
+                return super.getBlockState(x, y, z);
+            }
+        };
+        target.getSectionArray()[1] = counted;
+        GenerationLightRestore.reconcileEdgesOnLightThread(lighting, target);
+        assertEquals(4096, counted.reads, "a settled emitter needs no second source search");
+        drain(lighting);
+        assertArrayEquals(expected, blockLightValues(lighting, target));
+    }
+
     @Test void settledLavaDoesNotQueueInteriorRepairs() {
         assertSettledEmission(Blocks.LAVA.getDefaultState());
     }

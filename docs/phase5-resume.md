@@ -374,3 +374,70 @@ server lifetimes and all 23 required cases. The verifier reached
 completed three 1,024-cell checksum sweeps across the occupied frame
 round trip. All four beacon cases passed. The remaining Phase 5
 checks and new human review are separate.
+
+## P5.8 contiguous generation and restart at b2d99d8
+
+`vanilla-parity-cchgau22/` ran all eight contiguous server groups with
+16 warmups and 200 measured pairs each. Both fresh processes used 3 GiB
+heaps. The 1,600 paired reloads ran no generation stages. Source drift
+was empty. This diagnostic exited 2 and excludes cold and rendered runs.
+
+All values are UNBOUND minus vanilla. Times are in ms except total JVM CPU
+in seconds. Memory is p95 RSS. The three generation limits are +60 ms each.
+CPU, memory and I/O must each be at or below zero. Reload is separate.
+
+| World | Distances | Median | p95 | Mean | CPU (s) | p95 RSS (MiB) | I/O (MiB) | Reload median | Reload p95 |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Normal | 8/5 | +60.69 | +218.00 | +77.72 | +35.19 | +484.16 | -6.48 | +35.38 | +201.55 |
+| Amplified | 8/5 | +59.06 | +192.73 | +77.86 | +40.06 | +511.26 | -7.09 | +34.81 | +206.88 |
+| Nether | 8/5 | +154.59 | +257.60 | +160.96 | +69.63 | +464.95 | -5.33 | +50.98 | +68.66 |
+| End | 8/5 | +3.72 | -20.36 | +2.09 | +4.48 | +704.75 | -3.12 | +6.59 | +14.01 |
+| Normal | 12/12 | +54.38 | +185.40 | +73.99 | +22.65 | +693.43 | -2.39 | +29.32 | +206.74 |
+| Amplified | 12/12 | +72.99 | +216.79 | +85.30 | +44.38 | +560.54 | -3.89 | +26.47 | +197.02 |
+| Nether | 12/12 | +138.89 | +182.10 | +137.15 | +88.90 | +620.55 | -2.30 | +51.75 | +73.95 |
+| End | 12/12 | +9.72 | +1.58 | +8.28 | +5.80 | +548.93 | -1.16 | +6.88 | +12.58 |
+
+Only the two End groups met all three timing limits. Every group was over
+CPU and memory and under disk I/O. In Normal and Amplified, 56 of 800
+requests ran FEATURES for three columns, including 37 of the 40 slowest
+when taking the ten slowest per group. In the Nether the one-column
+requests alone still had a median above 150 ms at both settings.
+
+## P5.8 block-light candidate filtering
+
+In the Nether profile `timing-profile-3_d55m9a/`, 58 of 148 sampled
+reload worker stacks were in the light-source search after the positive
+light scan. A fully lit magma section reproduced 8,192 block reads for
+4,096 positions. Combining the scans fixed that case, but median timings
+increased in the first 40-pair test. The follow-up profile
+`timing-profile-t22n9ezi/` still had 45 of 133 sampled reload worker
+stacks in the section scan.
+
+The combined path now checks the sixteen X positions of each row for
+positive light or an emitter. Native four-bit local palettes are checked
+against the emitting IDs. Wider palettes, changing palette sizes and
+nonstandard section layouts keep direct reads. Custom chunk/provider
+enumeration is preserved. No row data survives the light reconciliation
+call. A queued array distinct from published light still requires native
+checks for positives and published-level checks for dark emitters.
+Mutable FULL sources continue to use deferred checks.
+
+Each measurement below used the same Nether 8/5 contiguous route with 16
+warmups and 40 measured pairs. Times are ms except total process CPU in
+seconds. These separate runs include normal run-to-run variation.
+
+| Archive | Generation median | p95 | Mean | CPU (s) | Reload median | Reload p95 |
+|---|---:|---:|---:|---:|---:|---:|
+| `vanilla-parity-5_pemwfy/` earlier | 193.59 | 427.92 | 219.85 | 21.28 | 53.63 | 73.01 |
+| `vanilla-parity-eb_od1f4/` one scan | 209.12 | 379.72 | 228.04 | 22.68 | 58.19 | 72.04 |
+| `vanilla-parity-n9x3_e2o/` with row filtering | 187.99 | 340.22 | 207.47 | 20.00 | 37.75 | 54.82 |
+| Matched vanilla for the last run | 27.88 | 128.72 | 44.57 | 5.05 | 1.24 | 2.07 |
+
+All 184 focused cases passed in
+`restart/time-focus/block/candidate-mask-green-junit/`. The row test
+checks 61,440 positions against direct reads, plus fallback at the
+palette width transition. `voxel-comparison-tpm54zpf/` matched all 56
+FULL chunks against `vanilla-parity-481c_f3v/` for block states, biomes
+and published BLOCK values. All four selected native lighting tests ran
+and passed in `native-drain-1mfsckob/`. The paired diagnostics exited
+2 as expected. All three generation gaps and CPU still exceed D34.

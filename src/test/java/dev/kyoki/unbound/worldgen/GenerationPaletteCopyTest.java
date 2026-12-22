@@ -22,6 +22,40 @@ import net.minecraft.world.chunk.PalettedContainer;
 import org.junit.jupiter.api.Test;
 
 class GenerationPaletteCopyTest {
+    @Test void fourBitRowsSelectExactEmitterAndLightPositionsAcrossPaletteChanges() {
+        WorldgenSampling.registries();
+        var blocks = new PalettedContainer<>(Block.STATE_IDS, Blocks.AIR.getDefaultState(),
+                PalettedContainer.PaletteProvider.BLOCK_STATE);
+        var light = new net.minecraft.world.chunk.ChunkNibbleArray();
+        long[] rows = new long[256];
+        var values = StreamSupport.stream(Block.STATE_IDS.spliterator(), false)
+                .filter(s -> s != Blocks.AIR.getDefaultState() && s.getLuminance() == 0).limit(16).toList();
+        var random = new java.util.Random(956);
+        assertFalse(BlockLightCandidates.emitters(blocks, rows));
+        for (int size = 2; size <= 16; size++) {
+            var added = size == 2 ? Blocks.MAGMA_BLOCK.getDefaultState()
+                    : size == 16 ? Blocks.LAVA.getDefaultState() : values.get(size - 1);
+            for (int i = 0; i < 4096; i++) {
+                int x = i & 15, y = i >>> 8, z = i >>> 4 & 15;
+                if (i == 4095 || random.nextInt(size) == 0) blocks.swapUnsafe(x, y, z, added);
+                light.set(x, y, z, random.nextBoolean() ? 0 : random.nextInt(16));
+            }
+            assertTrue(BlockLightCandidates.emitters(blocks, rows));
+            for (int row = 0; row < 256; row++) {
+                int y = row >>> 4, z = row & 15;
+                long positive = BlockLightCandidates.positive(light.asByteArray(), row);
+                for (int x = 0; x < 16; x++) {
+                    long bit = 1L << (x * 4);
+                    assertEquals(blocks.get(x, y, z).getLuminance() != 0, (rows[row] & bit) != 0);
+                    assertEquals(light.get(x, y, z) != 0, (positive & bit) != 0);
+                }
+            }
+        }
+        blocks.swapUnsafe(0, 0, 0, values.get(0));
+        assertFalse(BlockLightCandidates.emitters(blocks, rows));
+        assertFalse(BlockLightCandidates.emitters(new CountedBlocks(), rows));
+    }
+
     @Test void packedCopiesVisitNoVoxelsAndKeepEveryResizeListenerWithItsNewOwner() {
         var lookup = WorldgenSampling.registries().getWrapperOrThrow(RegistryKeys.BIOME);
         var biomes = new SimpleRegistry<Biome>(RegistryKeys.BIOME, Lifecycle.stable());

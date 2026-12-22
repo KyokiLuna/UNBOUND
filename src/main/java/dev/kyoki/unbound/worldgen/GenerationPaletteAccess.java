@@ -9,4 +9,6 @@ import net.minecraft.world.chunk.PalettedContainer;
 public interface GenerationPaletteAccess<T> {
     PalettedContainer<T> unbound$independentCopy();
     boolean unbound$countLocal(PalettedContainer.Counter<T> counter);
+    /** Take a one-pass read of the current local palette. A false return requires ordinary section reads. */
+    boolean unbound$matchingRows(java.util.function.Predicate<T> predicate, long[] rows);
 }

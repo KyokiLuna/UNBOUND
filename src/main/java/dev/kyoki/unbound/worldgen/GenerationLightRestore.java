@@ -17,6 +17,7 @@ import net.minecraft.world.chunk.ChunkNibbleArray;
 import net.minecraft.world.chunk.ChunkSection;
 import net.minecraft.world.chunk.ChunkStatus;
 import net.minecraft.world.chunk.ProtoChunk;
+import net.minecraft.world.chunk.WorldChunk;
 import net.minecraft.world.chunk.WrapperProtoChunk;
 import net.minecraft.world.chunk.light.BlockLightStorage;
 import net.minecraft.world.chunk.light.ChunkBlockLightProvider;
@@ -130,6 +131,7 @@ public final class GenerationLightRestore {
             // increases run together. A 16-block halo covers BLOCK's 14-block reach.
             // Excluded-Y light halos remain authoritative; never check them as AIR.
             var at = new BlockPos.Mutable();
+            long[] emitterRows = new long[256];
             for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) {
                 var column = new net.minecraft.util.math.ChunkPos(chunk.x + dx, chunk.z + dz);
                 var geometry = blockEngine.getChunk(column.x, column.z);
@@ -148,27 +150,25 @@ public final class GenerationLightRestore {
                 Chunk owner = geometry instanceof Chunk c ? c : null;
                 boolean nativeBlock = owner != null && blockEngine.getClass() == ChunkBlockLightProvider.class
                         && blockEngine.lightStorage.getClass() == BlockLightStorage.class;
+                // Only vanilla's own chunks enumerate exactly the section palettes. Custom views
+                // and chunk subclasses can override forEachBlockMatchingPredicate.
+                boolean scanSources = nativeBlock && (owner.getClass() == ProtoChunk.class || owner.getClass() == WorldChunk.class);
                 for (int section = bounds.bottom(); section < bounds.top(); section++) {
                     var sectionPos = ChunkSectionPos.from(column, section);
-                    if (blockEngine.getStatus(sectionPos.asLong()) == LightStorage.Status.EMPTY) continue;
+                    var status = blockEngine.getStatus(sectionPos.asLong());
+                    if (status == LightStorage.Status.EMPTY) continue;
                     var data = block.getLightSection(sectionPos);
-                    if (data == null || data.isUninitialized()) continue;
                     ChunkSection states = nativeBlock && section >= owner.getBottomSectionCoord() && section < owner.getTopSectionCoord()
-                            && blockEngine.lightStorage.uncachedStorage.get(sectionPos.asLong()) == data
                             ? owner.getSection(owner.sectionCoordToIndex(section)) : null;
-                    for (int y = 0; y < 16; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
-                        int level = data.get(x, y, z);
-                        if (level == 0) continue;
-                        at.set(column.getStartX() + x, section * 16 + y, column.getStartZ() + z);
-                        if (states == null || !supported(states, data, x, y, z, level)) {
-                            block.checkBlock(at);
-                        } else if (level > 1 && exposed(states, data, x, y, z, level)) {
-                            // Propagate into dark holes and across section faces. Vanilla
-                            // drops this non-source increase if a decrease removes it.
-                            blockEngine.method_51566(at.asLong(), ChunkLightProvider.class_8531.packWithAllDirectionsSet(level));
-                        }
-                    }
+                    boolean sources = scanSources && states != null && status == LightStorage.Status.LIGHT_AND_DATA
+                            && states.hasAny(state -> state.getLuminance() != 0);
+                    if (!sources && (data == null || data.isUninitialized())) continue;
+                    // A queued section can differ from getLightLevel's published array. In that
+                    // case retain native checks for positives and use published light for sources.
+                    var published = states == null ? null : blockEngine.lightStorage.uncachedStorage.get(sectionPos.asLong());
+                    scanBlockSection(blockEngine, owner, sectionPos, states, data, published, sources, at, emitterRows);
                 }
+                if (scanSources) continue;
                 geometry.forEachLightSource((position, state) -> {
                     int section = ChunkSectionPos.getSectionCoord(position.getY());
                     // Positive installed values were handled above. Missing/dark emission
@@ -177,12 +177,8 @@ public final class GenerationLightRestore {
                             || nativeBlock && block.getLightLevel(position) > 0
                             || blockEngine.getStatus(ChunkSectionPos.fromBlockPos(position.asLong())) != LightStorage.Status.LIGHT_AND_DATA)
                         return;
-                    // Seed fresh geometry like native propagateLight. Mutable FULL chunks
-                    // retain the deferred state read in checkBlock for intervening edits.
-                    if (nativeBlock && owner instanceof ProtoChunk && !owner.getStatus().isAtLeast(ChunkStatus.FULL)
-                            && dominatesIncoming(state, state.getLuminance())) {
-                        var states = owner.getSection(owner.sectionCoordToIndex(section));
-                        blockEngine.method_51566(position.asLong(), emissionFlags(states, position, state));
+                    if (nativeBlock && section >= owner.getBottomSectionCoord() && section < owner.getTopSectionCoord()) {
+                        activateSource(blockEngine, owner, owner.getSection(owner.sectionCoordToIndex(section)), position, state);
                     } else {
                         block.checkBlock(position);
                     }
@@ -248,6 +244,54 @@ public final class GenerationLightRestore {
             }
         }
         return skyEdges;
+    }
+
+    private static void scanBlockSection(ChunkLightProvider<?, ?> engine, Chunk owner, ChunkSectionPos section,
+            ChunkSection states, ChunkNibbleArray data, ChunkNibbleArray published, boolean sources, BlockPos.Mutable at,
+            long[] emitterRows) {
+        int x0 = section.getMinX(), y0 = section.getMinY(), z0 = section.getMinZ();
+        boolean installed = data == published;
+        boolean packed = sources && states.getClass() == ChunkSection.class
+                && BlockLightCandidates.emitters(states.getBlockStateContainer(), emitterRows);
+        // Do not allocate a byte array for a uniform section. Unknown implementations
+        // must still observe every native read, even if they expose an empty backing array.
+        boolean nativeData = data != null && data.getClass() == ChunkNibbleArray.class;
+        byte[] bytes = nativeData && !data.isArrayUninitialized() ? data.asByteArray() : null;
+        long uniform = data == null || nativeData && data.isUninitialized() ? 0L : BlockLightCandidates.ALL;
+        for (int row = 0; row < 256; row++) {
+            long candidates = bytes == null ? uniform : BlockLightCandidates.positive(bytes, row);
+            if (sources) candidates |= packed ? emitterRows[row] : BlockLightCandidates.ALL;
+            int y = row >>> 4, z = row & 15;
+            for (; candidates != 0; candidates &= candidates - 1) {
+                int x = Long.numberOfTrailingZeros(candidates) >>> 2;
+                int level = data == null ? 0 : data.get(x, y, z);
+                if (sources && (installed ? level == 0 : published == null || published.get(x, y, z) == 0)) {
+                    var state = states.getBlockState(x, y, z);
+                    if (state.getLuminance() != 0)
+                        activateSource(engine, owner, states, at.set(x0 + x, y0 + y, z0 + z), state);
+                }
+                if (level == 0) continue;
+                if (states == null || !installed || !supported(states, data, x, y, z, level)) {
+                    engine.checkBlock(at.set(x0 + x, y0 + y, z0 + z));
+                } else if (level > 1 && exposed(states, data, x, y, z, level)) {
+                    // Vanilla drops this non-source increase if a decrease removes it.
+                    engine.method_51566(BlockPos.asLong(x0 + x, y0 + y, z0 + z),
+                            ChunkLightProvider.class_8531.packWithAllDirectionsSet(level));
+                }
+            }
+        }
+    }
+
+    private static void activateSource(ChunkLightProvider<?, ?> engine, Chunk owner, ChunkSection states,
+            BlockPos position, BlockState state) {
+        // Seed fresh geometry like native propagateLight. Mutable FULL chunks
+        // retain the deferred state read in checkBlock for intervening edits.
+        if (owner instanceof ProtoChunk && !owner.getStatus().isAtLeast(ChunkStatus.FULL)
+                && dominatesIncoming(state, state.getLuminance())) {
+            engine.method_51566(position.asLong(), emissionFlags(states, position, state));
+        } else {
+            engine.checkBlock(position);
+        }
     }
 
     private static long emissionFlags(ChunkSection states, BlockPos position, BlockState state) {

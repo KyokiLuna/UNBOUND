@@ -4,7 +4,7 @@
 Kyoki accepted Phase 5 again on 2026-12-01 after playing the packaged Iris/Sodium prerelease.
 At 842dfc9 P5.1–7 and P5.9 passed. `vanilla-parity-z5j2lxof/` stopped after 3,062 generation pairs on loss of peer isolation. See [earlier evidence](docs/phase5-resume.md).
 P5.8 at 03153ca: `vanilla-parity-8f7uc293/` 3200 pairs validated, 7/16 timing misses, 16/16 over RSS. Vanilla reload heap failure. Matching write waits passed `reload-pair-7jcbsmpy/` and 59 Python tests.
-P5.8 open. [Lighting diagnostic](docs/phase5-resume.md) `vanilla-parity-5_pemwfy/` Nether 194 ms, reload 54 ms. P5.6 stalled at 9c31c93 in `run-o56gmigi/`. Copied beacon dimension passed in `beacon-replay-ni24xun0/` after scratch repair.
+P5.8 open. [Lighting diagnostic](docs/phase5-resume.md) `vanilla-parity-5_pemwfy/` Nether 194 ms, reload 54 ms. P5.6 passed at 942682d in `run-4jem8iva/` after repairing saved partial chunks from `run-o56gmigi/`.
 
 ## Phase table
 

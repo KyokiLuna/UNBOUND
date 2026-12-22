@@ -367,3 +367,10 @@ The test covers restart, a valid lease, and a subsequent neighbor edit.
 In `beacon-replay-ni24xun0/` the same saved dimension was copied into a
 fresh runtime with input hashes verified. The saved-roof case executed
 and passed in 14.514 seconds.
+
+At 942682d the complete focused P5.6 run `run-4jem8iva/` passed both
+server lifetimes and all 23 required cases. The verifier reached
+1,000 fresh FULL pairs in each of Nether and End. Each dimension
+completed three 1,024-cell checksum sweeps across the occupied frame
+round trip. All four beacon cases passed. The remaining Phase 5
+checks and new human review are separate.

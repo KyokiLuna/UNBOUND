@@ -1694,3 +1694,8 @@ The six shipped default preset selections now embed logical dimensions and use t
   throwaway launcher retained a Nether argument while issuing Normal
   requests. Stopped before the first sample. Match the profile in the
   actual Java argument list to the request key before comparing output.
+- **P5.8 contiguous diagnostic 0729c6c.** Shared light columns reduced
+  the p95 RSS gap in all eight groups, but all still exceeded CPU and
+  RSS ceilings. `vanilla-parity-ywixuu7q/` shows Normal 8/5 median
+  +59.09 ms alongside p95 +179.65 ms. Do not drop multi-column requests
+  or use median alone. See the complete group table in the restart log.

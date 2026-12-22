@@ -568,3 +568,35 @@ and shifted views in both Nether and End.
 
 This result covers P5.6 only. The full Phase 5 gate, performance and
 the new paused review remain open.
+
+## P5.8 contiguous generation and restart at 0729c6c
+
+`vanilla-parity-ywixuu7q/` finished 16 warmups and 200 matched
+measurements per group, 1,600 pairs each for generation and reload.
+Source drift was empty. Neither side entered a measured generation
+stage during reload. This server-only subset returned exit 2,
+INCOMPLETE. Cold generation and rendered clients are still required.
+
+Values are UNBOUND minus vanilla. Generation median, p95 and mean
+each have a +60 ms ceiling. The CPU, p95 RSS and I/O ceilings are
+zero. Reload is measured separately.
+
+| World | View/simulation | Median ms | p95 ms | Mean ms | CPU s | p95 RSS MiB | I/O MiB | Reload median ms | Reload p95 ms | Reload mean ms |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Normal | 8/5 | 59.09 | 179.65 | 75.18 | 41.79 | 380.14 | -6.76 | 33.09 | 213.72 | 64.93 |
+| Amplified | 8/5 | 61.55 | 203.21 | 78.83 | 49.08 | 400.54 | -5.65 | 30.01 | 211.06 | 63.20 |
+| Nether | 8/5 | 134.10 | 190.78 | 130.65 | 72.57 | 478.62 | -5.70 | 33.38 | 57.65 | 35.09 |
+| End | 8/5 | 5.24 | 9.62 | 5.18 | 4.25 | 459.45 | -2.96 | 6.23 | 13.35 | 6.96 |
+| Normal | 12/12 | 66.79 | 207.97 | 80.77 | 54.97 | 544.14 | -4.10 | 27.20 | 194.50 | 60.98 |
+| Amplified | 12/12 | 70.28 | 209.93 | 77.11 | 61.48 | 585.50 | -3.17 | 21.92 | 191.51 | 56.06 |
+| Nether | 12/12 | 107.29 | 127.09 | 104.89 | 66.57 | 686.02 | -2.43 | 34.93 | 50.65 | 35.45 |
+| End | 12/12 | 11.09 | 2.40 | 7.03 | 4.68 | 556.58 | -1.05 | 5.78 | 11.77 | 6.41 |
+
+Relative to `vanilla-parity-nvxsuqo_/`, all eight p95 RSS and median
+reload gaps narrowed. Only End met every timing limit at both settings.
+All groups exceeded the CPU and p95 RSS limits and stayed below vanilla
+disk I/O. In each Normal and Amplified group 14 of 200 requests recorded
+three GPU terrain columns. Among the ten longest UNBOUND requests in
+each of these four groups, 38 of 40 recorded three. The corresponding
+Nether count was 13 of 20. This correlation warrants checking the work
+per column and how multiple columns are scheduled.

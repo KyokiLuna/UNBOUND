@@ -4,14 +4,22 @@ import java.util.function.Supplier;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import net.minecraft.block.BlockState;
+import net.minecraft.block.Blocks;
 import net.minecraft.server.world.ServerLightingProvider;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.ChunkSectionPos;
 import net.minecraft.util.math.Direction;
+import net.minecraft.world.EmptyBlockView;
 import net.minecraft.world.LightType;
 import net.minecraft.world.chunk.Chunk;
+import net.minecraft.world.chunk.ChunkNibbleArray;
+import net.minecraft.world.chunk.ChunkSection;
 import net.minecraft.world.chunk.ChunkStatus;
+import net.minecraft.world.chunk.ProtoChunk;
 import net.minecraft.world.chunk.WrapperProtoChunk;
+import net.minecraft.world.chunk.light.BlockLightStorage;
+import net.minecraft.world.chunk.light.ChunkBlockLightProvider;
 import net.minecraft.world.chunk.light.LightingProvider;
 import net.minecraft.world.chunk.light.ChunkLightProvider;
 import net.minecraft.world.chunk.light.ChunkSkyLight;
@@ -26,6 +34,7 @@ public final class GenerationLightRestore {
     private static final ThreadLocal<Boolean> LOADING = ThreadLocal.withInitial(() -> false);
     private static final ThreadLocal<Runnable> EDGE_TASK = new ThreadLocal<>();
     private static final Direction[] FACES = {Direction.NORTH, Direction.SOUTH, Direction.WEST, Direction.EAST};
+    private static final Direction[] DIRECTIONS = Direction.values();
     private static final long SOURCE_FLAG = ChunkLightProvider.class_8531.method_51573(0, false)
             ^ ChunkLightProvider.class_8531.packWithAllDirectionsSet(0);
     private GenerationLightRestore() { }
@@ -117,7 +126,7 @@ public final class GenerationLightRestore {
         var chunk = bounds.chunk();
         if (blockEngine != null) {
             // Checking only an imported boundary can reseed obsolete neighboring
-            // gradients. Queue all positive real data before native decreases and
+            // gradients. Validate all positive real data before native decreases and
             // increases run together. A 16-block halo covers BLOCK's 14-block reach.
             // Excluded-Y light halos remain authoritative; never check them as AIR.
             var at = new BlockPos.Mutable();
@@ -136,20 +145,47 @@ public final class GenerationLightRestore {
                 if (!ready) continue;
                 if (scan != null && !scan.columns.add(new Bounds(column, bounds.bottom(), bounds.top()))) continue;
                 blockEngine.setColumnEnabled(column, true);
+                Chunk owner = geometry instanceof Chunk c ? c : null;
+                boolean nativeBlock = owner != null && blockEngine.getClass() == ChunkBlockLightProvider.class
+                        && blockEngine.lightStorage.getClass() == BlockLightStorage.class;
                 for (int section = bounds.bottom(); section < bounds.top(); section++) {
                     var sectionPos = ChunkSectionPos.from(column, section);
                     if (blockEngine.getStatus(sectionPos.asLong()) == LightStorage.Status.EMPTY) continue;
                     var data = block.getLightSection(sectionPos);
                     if (data == null || data.isUninitialized()) continue;
-                    for (int y = 0; y < 16; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++)
-                        if (data.get(x, y, z) > 0)
-                            block.checkBlock(at.set(column.getStartX() + x, section * 16 + y, column.getStartZ() + z));
+                    ChunkSection states = nativeBlock && section >= owner.getBottomSectionCoord() && section < owner.getTopSectionCoord()
+                            && blockEngine.lightStorage.uncachedStorage.get(sectionPos.asLong()) == data
+                            ? owner.getSection(owner.sectionCoordToIndex(section)) : null;
+                    for (int y = 0; y < 16; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
+                        int level = data.get(x, y, z);
+                        if (level == 0) continue;
+                        at.set(column.getStartX() + x, section * 16 + y, column.getStartZ() + z);
+                        if (states == null || !supported(states, data, x, y, z, level)) {
+                            block.checkBlock(at);
+                        } else if (level > 1 && exposed(states, data, x, y, z, level)) {
+                            // Propagate into dark holes and across section faces. Vanilla
+                            // drops this non-source increase if a decrease removes it.
+                            blockEngine.method_51566(at.asLong(), ChunkLightProvider.class_8531.packWithAllDirectionsSet(level));
+                        }
+                    }
                 }
                 geometry.forEachLightSource((position, state) -> {
                     int section = ChunkSectionPos.getSectionCoord(position.getY());
-                    if (section >= bounds.bottom() && section < bounds.top()
-                            && blockEngine.getStatus(ChunkSectionPos.fromBlockPos(position.asLong())) == LightStorage.Status.LIGHT_AND_DATA)
+                    // Positive installed values were handled above. Missing/dark emission
+                    // still needs native activation even when the entire array was absent.
+                    if (section < bounds.bottom() || section >= bounds.top()
+                            || nativeBlock && block.getLightLevel(position) > 0
+                            || blockEngine.getStatus(ChunkSectionPos.fromBlockPos(position.asLong())) != LightStorage.Status.LIGHT_AND_DATA)
+                        return;
+                    // Seed fresh geometry like native propagateLight. Mutable FULL chunks
+                    // retain the deferred state read in checkBlock for intervening edits.
+                    if (nativeBlock && owner instanceof ProtoChunk && !owner.getStatus().isAtLeast(ChunkStatus.FULL)
+                            && dominatesIncoming(state, state.getLuminance())) {
+                        var states = owner.getSection(owner.sectionCoordToIndex(section));
+                        blockEngine.method_51566(position.asLong(), emissionFlags(states, position, state));
+                    } else {
                         block.checkBlock(position);
+                    }
                 });
             }
         }
@@ -212,6 +248,69 @@ public final class GenerationLightRestore {
             }
         }
         return skyEdges;
+    }
+
+    private static long emissionFlags(ChunkSection states, BlockPos position, BlockState state) {
+        int level = state.getLuminance();
+        boolean trivial = !state.isOpaque() || !state.hasSidedTransparency();
+        long flags = ChunkLightProvider.class_8531.method_51573(level, trivial);
+        // Keep the native source bit even if every neighbor lights itself. The entire
+        // section is enabled and enumerated. Always send unknown faces to vanilla.
+        for (var direction : DIRECTIONS) {
+            int x = (position.getX() & 15) + direction.getOffsetX();
+            int y = (position.getY() & 15) + direction.getOffsetY();
+            int z = (position.getZ() & 15) + direction.getOffsetZ();
+            if (((x | y | z) & ~15) != 0) continue;
+            var adjacent = states.getBlockState(x, y, z);
+            if (adjacent.getLuminance() + opacityFloor(adjacent) >= level)
+                flags &= ~ChunkLightProvider.class_8531.method_51579(0, false, direction);
+        }
+        return flags;
+    }
+
+    // Each witness is strictly brighter and in the same checked section. A chain must
+    // terminate at a real emitter or a native check, whose decreases visit dimmer neighbors.
+    private static boolean supported(ChunkSection states, ChunkNibbleArray light, int x, int y, int z, int level) {
+        var state = states.getBlockState(x, y, z);
+        if (state.getLuminance() == level) return dominatesIncoming(state, level);
+        if (level == 15) return false;
+        if (state != Blocks.AIR.getDefaultState() && state != Blocks.CAVE_AIR.getDefaultState()
+                && state != Blocks.VOID_AIR.getDefaultState()) return false;
+        int above = level + 1;
+        return x > 0 && feedsAir(states, light, x - 1, y, z, above)
+                || x < 15 && feedsAir(states, light, x + 1, y, z, above)
+                || z > 0 && feedsAir(states, light, x, y, z - 1, above)
+                || z < 15 && feedsAir(states, light, x, y, z + 1, above)
+                || y > 0 && feedsAir(states, light, x, y - 1, z, above)
+                || y < 15 && feedsAir(states, light, x, y + 1, z, above);
+    }
+
+    private static boolean feedsAir(ChunkSection states, ChunkNibbleArray light, int x, int y, int z, int above) {
+        if (light.get(x, y, z) != above) return false;
+        var state = states.getBlockState(x, y, z);
+        return !state.isOpaque() || !state.hasSidedTransparency();
+    }
+
+    // The brightest possible neighbor is 15. Static shape caches use the same
+    // opacity as the native solver, and every propagation loses at least one.
+    private static boolean dominatesIncoming(BlockState state, int level) {
+        return level >= 14 || level + opacityFloor(state) >= 15;
+    }
+
+    private static int opacityFloor(BlockState state) {
+        return state.getBlock().hasDynamicBounds() ? 1 : Math.max(1, state.getOpacity(EmptyBlockView.INSTANCE, BlockPos.ORIGIN));
+    }
+
+    private static boolean exposed(ChunkSection states, ChunkNibbleArray light, int x, int y, int z, int level) {
+        return x == 0 || x == 15 || y == 0 || y == 15 || z == 0 || z == 15
+                || canIncrease(states, light, x - 1, y, z, level) || canIncrease(states, light, x + 1, y, z, level)
+                || canIncrease(states, light, x, y - 1, z, level) || canIncrease(states, light, x, y + 1, z, level)
+                || canIncrease(states, light, x, y, z - 1, level) || canIncrease(states, light, x, y, z + 1, level);
+    }
+
+    private static boolean canIncrease(ChunkSection states, ChunkNibbleArray light, int x, int y, int z, int level) {
+        int difference = level - light.get(x, y, z);
+        return difference > 1 && difference > opacityFloor(states.getBlockState(x, y, z));
     }
 
     static boolean stableUniformFace(GenerationLightSerialization.PublishedSky own, GenerationLightSerialization.PublishedSky neighbor,

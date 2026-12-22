@@ -309,3 +309,43 @@ These results do not establish D34 parity or satisfy the human gate.
 The replay validator now reports each stage's maximum interval from
 `travel-ticks.csv`. All 59 Python tests passed and the validator still
 rejected the lighting worker failure in `package-waqxjieh/`.
+
+The full build at bc8b1c1 passed 882 Java tests with zero skipped
+(`restart/time-focus/park/junit-bc8b1c1/`), M4 and spatial narrowing.
+The production JAR hash matched both replays.
+
+## P5.8 Nether block light
+
+Reconciliation still visits positive data throughout the nine columns.
+Within an installed native section, a correct emitter can support its own
+light if no neighbor can make it brighter. Air can also retain light
+from a strictly brighter adjacent cell with a clear face. The chain
+must end at emission or a native check. A stale root triggers native
+decreases. Only surviving increases can refill holes. Unknown faces
+and unsupported states go through the native solver. Dark sources in
+mutable FULL chunks keep the deferred state read.
+
+The initial lava test queued 31,232 operations for a settled section.
+The new tests require at most 1,352 for settled lava or magma and at
+most 4,096 for dark recovery, with every value matching vanilla.
+Twelve further comparisons cover removals, barriers, slabs, new
+emitters and corrupted light. All 176 focused tests passed without
+skips in `restart/time-focus/block/magma-edges-junit/`. All four native
+light cases executed in `native-drain-v4_non0e/`. The separate
+`voxel-comparison-ahk55j4l/` validation compared all 56 FULL chunks
+between the control and candidate, including warmups. Block states,
+biomes and published BLOCK nibbles matched exactly.
+
+Forty alternating contiguous Nether requests at 8/5, after 16 warmups.
+Times are milliseconds. CPU is the total generation JVM CPU in seconds.
+
+| Archive under build/gates/phase5 | Generation median | p95 | Mean | CPU | Reload median | Reload p95 |
+|---|---:|---:|---:|---:|---:|---:|
+| `vanilla-parity-481c_f3v/` control | 255.87 | 415.47 | 272.95 | 21.76 | 126.10 | 170.73 |
+| `vanilla-parity-pf0es4w4/` lava and air | 262.07 | 506.19 | 291.49 | 31.88 | 102.10 | 121.13 |
+| `vanilla-parity-5_pemwfy/` including opaque sources | 193.59 | 427.92 | 219.85 | 21.28 | 53.63 | 73.01 |
+| Matched vanilla for that last run | 30.83 | 128.52 | 46.60 | 5.12 | 1.12 | 1.53 |
+
+The last run improved the median and mean but the generation p95
+exceeded the earlier control. All three generation gaps and CPU still
+miss D34. These server-only subsets are diagnostic and exit 2.

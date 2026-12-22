@@ -1625,3 +1625,15 @@ The six shipped default preset selections now embed logical dimensions and use t
   Worst intervals still reached 595 and 736 ms. Preserve the old-frame
   save barrier while investigating the remaining latency. Keep reporting
   wall time alongside TPS and maximum intervals.
+
+- **P5.8 Nether BLOCK reconciliation.** The first fixture needed
+  registry bootstrap. After correction `restart/time-focus/block/lava-native-red-junit/`
+  counted 31,232 updates for unchanged lava. The first optimization
+  improved reloads but increased generation CPU to 31.88 s in
+  `vanilla-parity-pf0es4w4/`. The separate profile `timing-profile-yy1ns2_b/`
+  counted 2,370,691 magma visits against 673,909 lava visits. New
+  dark recovery tests counted 8,192 operations, then 8,191 for lava
+  until the source directions accounted for adjacent emitters.
+  `vanilla-parity-5_pemwfy/` reduced typical times but p95 was still
+  427.92 ms versus vanilla 128.52 ms. Do not infer D34 from a local
+  work bound or a generation median.

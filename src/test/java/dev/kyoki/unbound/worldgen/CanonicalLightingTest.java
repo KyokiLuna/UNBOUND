@@ -35,6 +35,97 @@ import net.minecraft.world.chunk.light.LightingProvider;
 import org.junit.jupiter.api.Test;
 
 class CanonicalLightingTest {
+    @Test void settledLavaDoesNotQueueInteriorRepairs() {
+        assertSettledEmission(Blocks.LAVA.getDefaultState());
+    }
+
+    @Test void opaqueEmittersRecoverFromDarknessThenStaySettled() {
+        assertSettledEmission(Blocks.MAGMA_BLOCK.getDefaultState());
+    }
+
+    private static void assertSettledEmission(BlockState source) {
+        var target = lightChamber(true);
+        var at = new BlockPos.Mutable();
+        for (int y = 16; y < 32; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++)
+            target.setBlockState(at.set(x, y, z), source, false);
+        var oracle = lightChamberProvider(target);
+        oracle.propagateLight(target.getPos());
+        drain(oracle);
+        var expected = blockLightValues(oracle, target);
+        var lighting = lightChamberProvider(target);
+        GenerationLightRestore.reconcileEdgesOnLightThread(lighting, target);
+        int recovery = ((ChunkLightProvider<?, ?>) lighting.get(LightType.BLOCK)).doLightUpdates();
+        drain(lighting);
+        assertArrayEquals(expected, blockLightValues(lighting, target));
+        assertTrue(recovery <= 4096, "a dark section only needs one increase per emitter, got " + recovery);
+        assertEquals(source.getLuminance(), lighting.get(LightType.BLOCK).getLightLevel(new BlockPos(8, 24, 8)));
+        GenerationLightRestore.reconcileEdgesOnLightThread(lighting, target);
+        int work = ((ChunkLightProvider<?, ?>) lighting.get(LightType.BLOCK)).doLightUpdates();
+        drain(lighting);
+        assertArrayEquals(expected, blockLightValues(lighting, target));
+        int shell = 16 * 16 * 16 - 14 * 14 * 14;
+        assertTrue(work <= shell, "unchanged emission should need at most one increase per boundary cell, got " + work);
+    }
+
+    @Test void restoredGradientsSurviveDarkHolesButLoseRemovedAndObstructedSources() {
+        var random = new java.util.Random(845719);
+        var at = new BlockPos.Mutable();
+        for (int trial = 0; trial < 12; trial++) {
+            var target = lightChamber(false);
+            var oldSource = new BlockPos(8, 16, 8);
+            var retained = new BlockPos(4, 31, 8);
+            target.setBlockState(oldSource, Blocks.LAVA.getDefaultState(), false);
+            target.setBlockState(retained, Blocks.GLOWSTONE.getDefaultState(), false);
+            for (int n = 0; n < 160; n++) {
+                at.set(1 + random.nextInt(14), 3 + random.nextInt(42), 1 + random.nextInt(14));
+                if (at.equals(oldSource) || at.equals(retained)) continue;
+                target.setBlockState(at,
+                        (n % 2 == 0 ? Blocks.NETHERRACK : Blocks.STONE_SLAB).getDefaultState(), false);
+            }
+            var original = lightChamberProvider(target);
+            original.propagateLight(target.getPos());
+            drain(original);
+            target.setBlockState(oldSource, Blocks.AIR.getDefaultState(), false);
+            target.setBlockState(retained.east(), Blocks.NETHERRACK.getDefaultState(), false);
+            target.setBlockState(new BlockPos(9, 4, 4), Blocks.TORCH.getDefaultState(), false);
+            target.setBlockState(new BlockPos(4, 30, 8), Blocks.MAGMA_BLOCK.getDefaultState(), false);
+            var oracle = lightChamberProvider(target);
+            oracle.propagateLight(target.getPos());
+            drain(oracle);
+            var restored = lightChamberProvider(target);
+            for (int y = 0; y < 3; y++) {
+                var pos = ChunkSectionPos.from(target.getPos(), y);
+                var saved = original.get(LightType.BLOCK).getLightSection(pos).copy();
+                for (int i = 0; i < 160; i++) saved.set(random.nextInt(16), random.nextInt(16),
+                        random.nextInt(16), i % 4 == 0 ? 15 : 0);
+                restored.enqueueSectionData(LightType.BLOCK, pos, saved);
+            }
+            GenerationLightRestore.reconcileEdgesOnLightThread(restored, target);
+            drain(restored);
+            assertArrayEquals(blockLightValues(oracle, target), blockLightValues(restored, target), "trial " + trial);
+        }
+    }
+
+    private static ProtoChunk lightChamber(boolean sealMiddleSection) {
+        var lookup = WorldgenSampling.registries();
+        var biomes = new SimpleRegistry<Biome>(RegistryKeys.BIOME, Lifecycle.stable());
+        Registry.register(biomes, BiomeKeys.PLAINS, lookup.getWrapperOrThrow(RegistryKeys.BIOME).getOrThrow(BiomeKeys.PLAINS).value());
+        var target = chunk(biomes, 0, 0, 0, 48);
+        var at = new BlockPos.Mutable();
+        for (int y = 0; y < 48; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++)
+            if (x == 0 || x == 15 || z == 0 || z == 15 || y == 0 || y == 47 || sealMiddleSection && (y == 15 || y == 32))
+                target.setBlockState(at.set(x, y, z), Blocks.NETHERRACK.getDefaultState(), false);
+        return target;
+    }
+
+    private static LightingProvider lightChamberProvider(ProtoChunk target) {
+        var lighting = new LightingProvider(new View(target), true, false);
+        for (int section = 0; section < 3; section++)
+            lighting.setSectionStatus(ChunkSectionPos.from(target.getPos(), section), false);
+        drain(lighting);
+        return lighting;
+    }
+
     @Test void restoredBlockEdgesRetainQueuedNeighborLight() {
         assertRestoredBlockEdges(false);
     }

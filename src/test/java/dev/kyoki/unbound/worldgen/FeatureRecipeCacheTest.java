@@ -30,6 +30,73 @@ import net.minecraft.world.tick.TickPriority;
 import org.junit.jupiter.api.Test;
 
 class FeatureRecipeCacheTest {
+    @Test void aBusyOwnerDoesNotStallIndependentNeighborsOrReorderTheirApplication() throws Exception {
+        exerciseBusyOwner(false);
+        exerciseBusyOwner(true);
+    }
+
+    private static void exerciseBusyOwner(boolean failOwner) throws Exception {
+        var stages = new GenerationStageWork();
+        // No completed-cache capacity. A deferred wait must retain this exact attempt, even on failure.
+        var cache = new FeatureIsolation.RecipeCache(1, 0, stages);
+        var expected = new ArrayList<FeatureIsolation.Recipe>();
+        for (int i = 0; i < 9; i++) expected.add(new FeatureIsolation.Recipe(Map.of(), Map.of()));
+        var started = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var independent = new CountDownLatch(8);
+        var applied = new java.util.concurrent.CopyOnWriteArrayList<FeatureIsolation.Recipe>();
+        var failure = new IllegalStateException("injected feature failure");
+        var workers = Executors.newFixedThreadPool(2);
+        try {
+            int cx = -23, cz = 42;
+            long busy = ChunkPos.toLong(cx - 1, cz - 1);
+            var owner = CompletableFuture.supplyAsync(() -> cache.compute(busy, () -> {
+                started.countDown();
+                try { assertTrue(release.await(10, TimeUnit.SECONDS)); }
+                catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new AssertionError(e); }
+                if (failOwner) throw failure;
+                return expected.get(0);
+            }), workers);
+            assertTrue(started.await(5, TimeUnit.SECONDS));
+            var recipient = CompletableFuture.supplyAsync(() -> stages.get(GenerationStageWork.Stage.MERGED,
+                    ChunkPos.toLong(cx, cz), () -> {
+                        Thread worker = Thread.currentThread();
+                        cache.visitNeighborhood(cx, cz, (x, z) -> {
+                            assertSame(worker, Thread.currentThread());
+                            int index = (z - cz + 1) * 3 + x - cx + 1;
+                            assertNotEquals(0, index, "an active owner must never be rebuilt");
+                            assertTrue(stages.running(GenerationStageWork.Stage.FEATURES, ChunkPos.toLong(x, z)));
+                            independent.countDown();
+                            return expected.get(index);
+                        }, applied::add);
+                        return true;
+                    }), workers);
+            assertTrue(independent.await(3, TimeUnit.SECONDS), "ready owners were stalled behind the first in-flight owner");
+            assertTrue(applied.isEmpty());
+            assertFalse(recipient.isDone());
+            release.countDown();
+            if (failOwner) {
+                assertSame(failure, assertThrows(java.util.concurrent.ExecutionException.class,
+                        () -> owner.get(5, TimeUnit.SECONDS)).getCause());
+                assertSame(failure, assertThrows(java.util.concurrent.ExecutionException.class,
+                        () -> recipient.get(5, TimeUnit.SECONDS)).getCause());
+                assertTrue(applied.isEmpty());
+                assertSame(expected.get(0), cache.compute(busy, () -> expected.get(0)));
+            } else {
+                assertSame(expected.get(0), owner.get(5, TimeUnit.SECONDS));
+                assertTrue(recipient.get(5, TimeUnit.SECONDS));
+                assertEquals(9, applied.size());
+                for (int i = 0; i < 9; i++) assertSame(expected.get(i), applied.get(i));
+            }
+            assertEquals(0, cache.size());
+            assertEquals(0, stages.inFlightCount());
+        } finally {
+            release.countDown();
+            workers.shutdownNow();
+            assertTrue(workers.awaitTermination(5, TimeUnit.SECONDS));
+        }
+    }
+
     @Test void completedRecipeCenterOwnsPristineCarversAndUsesTheSameByteBudget() {
         var biomes = sourceBiomeRegistry();
         ProtoChunk source = new ProtoChunk(new ChunkPos(0, 0), UpgradeData.NO_UPGRADE_DATA, HeightLimitView.create(0, 16), biomes, null);

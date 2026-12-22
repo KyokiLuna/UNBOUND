@@ -600,3 +600,52 @@ three GPU terrain columns. Among the ten longest UNBOUND requests in
 each of these four groups, 38 of 40 recorded three. The corresponding
 Nether count was 13 of 20. This correlation warrants checking the work
 per column and how multiple columns are scheduled.
+
+## P5.8 biome selection and overlapping feature owners after 650fc25
+
+The accepted logical Voronoi query resolves one context and one Y mode
+for the entire search. A table for the 64 possible subcell offsets orders
+the eight corners by a lower bound on squared distance. Jitter on each
+axis is bounded by 0.45. Search stops only when the next bound exceeds
+the best distance so far. Exact seed derivation, sum order, ties by
+original corner index and checked upper coordinates are retained.
+Native queries without a logical context remain in vanilla.
+
+The eight-corner control in `restart/time-focus/jitter/red-junit/`
+required 32,768 exact derivations over 4,096 queries. The bounded search
+required 22,483 for identical choices, including symbolic origins and
+both Y modes. All 95 focused tests passed in `jitter/green-junit/`.
+
+When adjacent projected recipients need the same active feature recipe,
+a follower retains the original attempt and computes later independent
+owners inline before waiting. The private recipient still applies changes
+in (Z,X) order. No new executor, task submission or completed-cache space
+is involved. Opaque sources keep the original evaluation order.
+The blocked-first-owner fixture in `neighborhood/red-junit/` failed
+before deferral. The fixed code passed both successful and failing
+attempts with zero cache capacity. All 142 focused tests passed in
+`neighborhood/green-junit/` with the physical GPU required.
+
+Normal and Nether 8/5 diagnostic traces, 16 warmups followed by 200
+requests each. Wait is the sum of logged worker park durations on the
+recipe cache (at least 5 ms). Durations can overlap. These separate
+UNBOUND traces are for diagnosis only.
+
+| World | Change | timing-profile suffix | Median ms | p95 ms | Mean ms | CPU s | Recipe wait ms |
+|---|---|---|---:|---:|---:|---:|---:|
+| Normal | prior | `s8y_fs3v` | 111.28 | 305.21 | 135.40 | 62.35 | 1579 |
+| Normal | biome | `jhpjz30c` | 123.05 | 324.18 | 147.35 | 73.72 | 1667 |
+| Normal | both | `j7im5epz` | 114.83 | 288.48 | 142.52 | 68.45 | 239 |
+| Nether | prior | `yc53rrae` | 178.99 | 325.71 | 188.04 | 98.15 | 1562 |
+| Nether | biome | `ntzhy56r` | 169.44 | 304.30 | 179.50 | 93.73 | 1415 |
+| Nether | both | `3bspn4rc` | 176.71 | 283.49 | 181.49 | 96.04 | 73 |
+
+In the shorter 40-pair Nether runs `vanilla-parity-rfgtoznv/` and
+`vanilla-parity-v86cgpyz/`, UNBOUND generation medians were 166.26
+and 170.63 ms, p95 323.53 and 324.69 ms, CPU 18.01 and 20.63 s,
+and reload medians 40.67 and 38.03 ms. Both were INCOMPLETE.
+The combined code reproduced 56 FULL Normal and 56 FULL Nether
+columns byte for byte in `voxel-comparison-z_cubc63/` and
+`voxel-comparison-7sselj_n/`, against the archived shared-light build
+streams from `voxel-comparison-at5isz3c/` and `voxel-comparison-mbid3t6t/`.
+These streams include block states, biomes and published light.

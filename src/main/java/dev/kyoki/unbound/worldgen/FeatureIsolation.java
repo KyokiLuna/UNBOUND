@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.function.Function;
 import net.minecraft.block.Block;
@@ -304,9 +305,16 @@ public final class FeatureIsolation {
                 var pristine = source.snapshot(cx, cz);
                 ProtoChunk target = pristine.featureView();
                 pristine.primePristineFeatureHeights(target, stablePopulationBiomes);
-                for (int z = cz - 1; z <= cz + 1; z++) for (int x = cx - 1; x <= cx + 1; x++) {
-                    Contribution contribution = recipe(x, z).chunks().get(target.getPos().toLong());
+                Consumer<Recipe> apply = owner -> {
+                    Contribution contribution = owner.chunks().get(target.getPos().toLong());
                     if (contribution != null) contribution.apply(null, target);
+                };
+                if (source.provenDemand() != null) {
+                    recipes.visitNeighborhood(cx, cz, this::buildRecipe, apply);
+                } else {
+                    // Opaque callbacks and native-height centers keep their original evaluation order.
+                    for (int z = cz - 1; z <= cz + 1; z++) for (int x = cx - 1; x <= cx + 1; x++)
+                        apply.accept(recipe(x, z));
                 }
                 finishStructureMetadata(target);
                 target.setStatus(ChunkStatus.FEATURES);
@@ -385,14 +393,39 @@ public final class FeatureIsolation {
             var recipe = get(key);
             return recipe == null ? null : recipe.center();
         }
+        @FunctionalInterface
+        interface RecipeBuilder { Recipe build(int x, int z); }
+
+        /**
+         * A sibling may already be building one owner for its own merge. Keep that exact
+         * attempt and use this worker for the other independent owners before joining it.
+         * Only the private recipient is mutated, always in the original (Z,X) order.
+         */
+        void visitNeighborhood(int cx, int cz, RecipeBuilder build, Consumer<Recipe> apply) {
+            var pending = new ArrayList<Supplier<Recipe>>(9);
+            Consumer<Supplier<Recipe>> defer = pending::add;
+            for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) {
+                int x = cx + dx, z = cz + dz;
+                var ready = compute(ChunkPos.toLong(x, z), () -> build.build(x, z), defer);
+                if (ready == null) continue;
+                if (pending.isEmpty()) apply.accept(ready);
+                else pending.add(() -> ready);
+            }
+            for (var owner : pending) apply.accept(owner.get());
+        }
+
         Recipe compute(long key, Supplier<Recipe> build) {
+            return compute(key, build, null);
+        }
+
+        private Recipe compute(long key, Supplier<Recipe> build, Consumer<Supplier<Recipe>> defer) {
             var cached = get(key);
             if (cached != null) return cached;
-            return stages.get(GenerationStageWork.Stage.FEATURES, key, () -> {
+            return stages.getOrDefer(GenerationStageWork.Stage.FEATURES, key, () -> {
                 var present = get(key);
                 if (present != null) return present;
                 var result = build.get(); put(key, result); return result;
-            });
+            }, defer);
         }
         Map<Long, StructureMetadata.Patch> metadata(long key, Supplier<Map<Long, StructureMetadata.Patch>> build) {
             var known = getMetadata(key);

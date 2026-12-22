@@ -94,7 +94,57 @@ class BiomeJitterSeedsTest {
         assertThrows(IllegalArgumentException.class, () -> new BiomeJitterSeeds.WorkerCache(540, BiomeJitterSeedsTest::exact));
     }
 
-    @Test void installedBiomeAccessRedirectSelectsExactLogicalCornersAndRetainsNativeFallback() {
+    @Test void allFractionalOffsetsKeepTheExactWinnerWithoutDerivingEverySeed() {
+        var sampling = new WorldgenSampling(71);
+        var huge = ExactInteger.parse("2^(10^100)");
+        var calls = new AtomicInteger();
+        var cache = new BiomeJitterSeeds.WorkerCache(32 << 10, (c, seed, x, y, z) -> {
+            calls.incrementAndGet();
+            return exact(c, seed, x, y, z);
+        });
+        int requests = 0;
+        var random = new java.util.Random(38106);
+        for (var frame : new FrameState[]{FrameState.zero(WorldgenSampling.SPACE),
+                new FrameState(new SimulationOrigin(WorldgenSampling.SPACE, huge.negate(), huge), huge).movedPages(-2)}) {
+            var context = sampling.logical.context(frame);
+            for (int i = 0; i < 1024; i++) {
+                int x = random.nextInt(-30000, 30000) * 4 + (i & 3);
+                int y = random.nextInt(-500, 500) * 4 + ((i >> 2) & 3);
+                int z = random.nextInt(-30000, 30000) * 4 + ((i >> 4) & 3);
+                long seed = random.nextLong();
+                var position = new BlockPos(x + 2, y + 2, z + 2);
+                Runnable check = () -> {
+                    int[] expected = referenceCorner(context, seed, position);
+                    int corner = cache.closest(context, seed, x, y, z);
+                    assertArrayEquals(expected, new int[]{(x >> 2) + (corner >> 2),
+                            (y >> 2) + ((corner >> 1) & 1), (z >> 2) + (corner & 1)});
+                };
+                check.run();
+                context.withCanonicalY(() -> { check.run(); return null; });
+                requests += 2;
+            }
+        }
+        System.out.println("Biome jitter exact derivations: " + calls.get() + " for " + requests + " queries");
+        assertTrue(calls.get() < 7 * requests, "exact corner derivations " + calls.get() + " for " + requests + " queries");
+    }
+
+    @Test void equalDistancesPreferTheFirstNativeCornerAndPruningCannotHideOverflow() {
+        var sampling = new WorldgenSampling(71);
+        var context = sampling.logical.context(FrameState.zero(WorldgenSampling.SPACE));
+        // Set X jitter to zero in every cell. At half X the lower and upper X faces tie.
+        var cache = new BiomeJitterSeeds.WorkerCache(32 << 10, (c, seed, x, y, z) -> 512L << 24);
+        for (int i = 0; i < 64; i++)
+            assertEquals(0, cache.closest(context, i, 2, i & 3, (i >> 2) & 3) & 4);
+        var plains = sampling.lookup.getWrapperOrThrow(RegistryKeys.BIOME).getOrThrow(BiomeKeys.PLAINS);
+        var access = new BiomeAccess((x,y,z) -> plains, 71);
+        context.run(() -> {
+            for (var position : new BlockPos[]{new BlockPos(Integer.MAX_VALUE, 2, 2),
+                    new BlockPos(2, Integer.MIN_VALUE, 2), new BlockPos(2, 2, Integer.MAX_VALUE)})
+                assertThrows(ArithmeticException.class, () -> access.getBiome(position));
+        });
+    }
+
+    @Test void installedBiomeAccessSelectsExactLogicalCornersAndRetainsNativeFallback() {
         var sampling = new WorldgenSampling(71);
         var huge = ExactInteger.parse("2^(10^100)");
         var near = FrameState.zero(WorldgenSampling.SPACE);
@@ -122,12 +172,12 @@ class BiomeJitterSeedsTest {
                     context.call(() -> {
                         int[] logical = referenceCorner(context, sourceSeed, pos);
                         access.getBiome(pos);
-                        assertArrayEquals(logical, selected, "installed redirect must select the exact captured logical corner at " + pos);
+                        assertArrayEquals(logical, selected, "installed hook must select the exact captured logical corner at " + pos);
                         if (!Arrays.equals(nativeCorner, logical)) changedSelections.incrementAndGet();
                         context.withCanonicalY(() -> {
                             int[] canonical = referenceCorner(context, sourceSeed, pos);
                             access.getBiome(pos);
-                            assertArrayEquals(canonical, selected, "installed redirect must honor canonical source Y");
+                            assertArrayEquals(canonical, selected, "installed hook must honor canonical source Y");
                             return null;
                         });
                         access.getBiome(pos);

@@ -1699,3 +1699,11 @@ The six shipped default preset selections now embed logical dimensions and use t
   RSS ceilings. `vanilla-parity-ywixuu7q/` shows Normal 8/5 median
   +59.09 ms alongside p95 +179.65 ms. Do not drop multi-column requests
   or use median alone. See the complete group table in the restart log.
+- **P5.8 overlapping owners.** The first pending recipe stalled eight
+  independent owners in `restart/time-focus/neighborhood/red-junit/`.
+  Deferring the wait cut recorded recipe parks in the Normal trace from
+  1,667 to 239 ms, but 1,503 ms remained in CARVERS waits
+  (`timing-profile-j7im5epz/`). The biome control used 32,768 exact
+  seed derivations in `jitter/red-junit/`. Pruning reduced work but
+  Normal median rose in the isolated trial. Do not treat fewer calls
+  or summed overlapping waits as end-to-end latency reductions.

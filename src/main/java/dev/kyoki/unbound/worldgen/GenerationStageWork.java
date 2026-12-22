@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
@@ -24,6 +25,15 @@ final class GenerationStageWork {
     private final ThreadLocal<Deque<Key>> stack = ThreadLocal.withInitial(ArrayDeque::new);
 
     <T> T get(Stage stage, long chunk, Supplier<T> build) {
+        return getOrDefer(stage, chunk, build, null);
+    }
+
+    /**
+     * A new owner still finishes synchronously. Only followers may receive a
+     * read-only wait for the existing result, indicated by returning null.
+     * Consume the wait inside the same parent stage, before publishing it.
+     */
+    <T> T getOrDefer(Stage stage, long chunk, Supplier<T> build, Consumer<Supplier<T>> defer) {
         Objects.requireNonNull(stage); Objects.requireNonNull(build);
         var key = new Key(stage, chunk);
         var path = stack.get();
@@ -38,7 +48,10 @@ final class GenerationStageWork {
             if (owner) { result = new CompletableFuture<>(); active.put(key, result); }
         }
         if (!owner) {
-            return await(result);
+            if (defer == null) return await(result);
+            var existing = result;
+            defer.accept(() -> await(existing));
+            return null;
         }
         path.push(key);
         try {

@@ -35,6 +35,7 @@ def validate(directory, *, require_map=False):
         samples = list(csv.DictReader(stream))
     stages = []
     counts = {}
+    max_interval = {}
     previous = None
     for sample in samples:
         tick = int(sample['tick'])
@@ -47,6 +48,7 @@ def validate(directory, *, require_map=False):
         if not stages or stages[-1] != stage:
             stages.append(stage)
         counts[stage] = counts.get(stage, 0) + 1
+        max_interval[stage] = max(max_interval.get(stage, 0), int(sample['interval_ns']))
     if stages != ['SPAWN', 'BEFORE', 'TRAVEL', 'AFTER', 'NATIVE', 'EXPLORE']:
         raise ValueError(f'incomplete stage sequence {stages}')
     for stage, size in [('BEFORE', 200), ('AFTER', 200), ('EXPLORE', 400)]:
@@ -61,7 +63,9 @@ def validate(directory, *, require_map=False):
                                'tracking, held up, ground, reopen 200'):
             raise ValueError(f'Incomplete held-map replay: {receipt}')
         report += receipt
-    return report
+    # Tick work alone misses stalls during network dispatch between server ticks.
+    return report.rstrip() + '\n' + ''.join(
+        f'{stage} max_interval_ms={max_interval[stage] / 1e6:.3f}\n' for stage in stages)
 
 
 def main():

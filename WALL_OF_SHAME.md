@@ -1618,3 +1618,10 @@ The six shipped default preset selections now embed logical dimensions and use t
   Do not count this replay as passed. A check for FULL alone missed
   the biome wait in `native-drain-nru95shb/`. A native advancement
   listener caught it in `native-drain-0ehfz4tx/`.
+
+- **P5.1 transfer time remains open at c0aa94b.** Two fresh production
+  clients (`package-5lvt_rfc/` and `package-s8w48fj1/`) averaged almost
+  20 TPS during travel but needed 7.27 and 7.70 seconds to arrive.
+  Worst intervals still reached 595 and 736 ms. Preserve the old-frame
+  save barrier while investigating the remaining latency. Keep reporting
+  wall time alongside TPS and maximum intervals.

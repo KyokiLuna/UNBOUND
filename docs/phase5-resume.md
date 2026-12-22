@@ -286,3 +286,26 @@ shutdown. The location trigger runs separately from the player body.
 The cold guard now also covers that trigger. The test uses an actual
 advancement listener on a twentieth tick and checks that it runs on
 arrival. Red in `native-drain-0ehfz4tx/`, green in `native-drain-ae45_wz1/`.
+
+## P5.1 packaged transfer checkpoint at c0aa94b
+
+The focused P5.1 gate passed both server lifetimes in `run-mk87bupv/`
+including all three cold checks and the post-arrival assertions.
+M4 and spatial narrowing passed. Production JAR SHA-256
+`3b6fcc1b36266ad32711a29c5874b40f0090e97f4f6234d8006db5b89ece3e23`.
+Both fresh 3 GiB Sodium/Iris runs without shaders passed long travel,
+native relative teleport, held map controls and 212 blocks of flight.
+The earlier control and both repeats used the automatic client.
+
+| Package | Travel seconds | Travel TPS | Longest tick interval (ms) | Flight TPS | Flight p95 work (ms) |
+|---|---:|---:|---:|---:|---:|
+| `package-ism6k4_3/` before | 6.601 | 13.635 | 2047.496 | 19.999 | 48.60 |
+| `package-5lvt_rfc/` | 7.267 | 19.953 | 595.395 | 20.000 | 49.44 |
+| `package-s8w48fj1/` | 7.704 | 19.990 | 736.345 | 20.000 | 48.35 |
+
+Travel tick spacing improved. End-to-end travel remains slow, with
+long individual ticks, and spawn tick work peaked at 7.22 seconds.
+These results do not establish D34 parity or satisfy the human gate.
+The replay validator now reports each stage's maximum interval from
+`travel-ticks.csv`. All 59 Python tests passed and the validator still
+rejected the lighting worker failure in `package-waqxjieh/`.

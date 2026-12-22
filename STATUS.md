@@ -23,7 +23,7 @@ P5.6 passed in `run-cwpe4sa5/`. At 580a070 `vanilla-parity-ckqiqbva/` completed 
 ## Phase 5 release repair and outstanding evidence
 - D35 storage: 9 chunks, 4 owners, 4 logs after reopening at zero and both signed googolplex windows. See `build/gates/phase5/restart/footprint.log`.
 - P5.1 passed with standalone 3 GiB servers in `run-ajdf5n7w/` (2 writer and 9 verifier cases plus boot). All 10 crash restarts passed at 2 GiB in `native-recovery-rb3f5rd2/`.
-- P5.1 passed at 23f759a in `run-jvugg9xl/`, P5.9 at 350ffa5 in `run-73x1ag1k/`. Three cold parking checks and arrival passed in `native-drain-ae45_wz1/`. See [replay](docs/phase5-resume.md).
+- P5.1 passed at c0aa94b in `run-mk87bupv/`, P5.9 at 350ffa5 in `run-73x1ag1k/`. [Two packaged replays](docs/phase5-resume.md) 19.95–19.99 TPS in travel, 20 in flight. Travel still 7.27–7.70 s.
 - Save drain: 870 units PASS in `run-9_rpucad/`, 7 cases + boot in `native-drain-4ojf4clk/`. `tps-05qsqe1_/` travel 6.45 s at 19.99 TPS, worst tick 1491 ms.
 
 - Remote spawn checks and local projection avoid rebuilding enormous absolute differences.

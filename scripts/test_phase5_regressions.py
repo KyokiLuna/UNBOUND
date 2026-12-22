@@ -48,12 +48,17 @@ class RegressionReports(unittest.TestCase):
                     del lines[2]
                 if missing == 'zero':
                     lines[1] = 'SPAWN,1,50000000,0'
+                if missing is None:
+                    # A movement handler can block between ticks with little measured tick work.
+                    lines[202] = 'TRAVEL,202,3647950000,11000000'
+                    lines[1] = 'SPAWN,1,7200000000,7100000000'
                 csv.write_text('\n'.join(lines))
                 if missing:
                     with self.assertRaises(ValueError):
                         travel_replay.validate(self.root)
                 else:
-                    travel_replay.validate(self.root)
+                    report = travel_replay.validate(self.root)
+                    self.assertIn('TRAVEL max_interval_ms=3647.950', report)
                     with self.assertRaises(FileNotFoundError):
                         travel_replay.validate(self.root, require_map=True)
                     receipt = self.root / 'map-result.txt'

@@ -1777,3 +1777,12 @@ The six shipped default preset selections now embed logical dimensions and use t
   `package-tdmx30_2/` passed on a 1,280 MiB heap but had a 414 ms
   post-transfer and 371 ms flight interval. Preserve both. Never use
   the smaller heap to claim matched parity.
+- **P5.8 biome jitter and light writer diagnostics.** The first jitter
+  shutdown logger in `jitter-probe-v21j_540/` lost the counters. Use the
+  per-thread files in `jitter-probe-esdcz1rc/`. Both 200-pair Nether
+  comparisons (`vanilla-parity-7_isqylq/` and `vanilla-parity-kdr5nhkj/`)
+  missed generation median, p95, mean, CPU and RSS. Reducing adjacent
+  light table reads to 27 did not close the gap. The second p95 gap
+  grew to 143.38 ms and UNBOUND p95 RSS rose 122.05 MiB. Keep peer
+  measurements together. Do not infer parity from cache hits, lower
+  standalone timings or zero regeneration calls during reload.

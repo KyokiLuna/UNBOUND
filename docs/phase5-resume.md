@@ -996,3 +996,94 @@ to 270 and reopening, tracking, held up, ground reset and reopening
 at 200. It saved and exited cleanly. Its longest post-transfer interval
 was 414.108 ms. The smaller heap is functional evidence only. The
 strict matched matrix, sustained gameplay and review remain open.
+
+### P5.8 biome jitter at 80a1536
+
+The writer profile in `timing-profile-nv4ac3p7/` included 610 of 3,428
+worker samples in biome jitter and 807 in lighting. In the instrumented
+Nether route `jitter-probe-esdcz1rc/`, 26,291,559 lookups gave 2,669,981
+misses with the previous layout and 1,897,343 with six-wide strides.
+Both compare the complete key. The zero-height shortcut reuses seeds
+only when both projections already share the same object. The adjacent
+corner test went from 4,185 and 5,768 derivations to 935 and zero on
+successive passes. All nine biome jitter tests passed. See
+`restart/time-focus/jitter-cache/`. The 56 Normal and 56 Nether FULL
+column streams in `voxel-comparison-fbbmwss3/` and
+`voxel-comparison-s5nu_qek/` matched the existing controls after
+decompression, including biomes, block states and lighting.
+
+The contiguous Nether 8/5 server comparison used 16 warmups, 200
+alternating pairs and 3 GiB per peer. Time columns are milliseconds.
+The 341eae2 control is in `restart/time-focus/ore-writes/control-341eae2/build/control-t94q6vc5/`.
+
+| Generation run | Median | p95 | Mean | CPU s | p95 RSS MiB | I/O MiB |
+|---|---:|---:|---:|---:|---:|---:|
+| UNBOUND 341eae2 | 159.15 | 265.85 | 166.77 | 83.14 | 1030.41 | 4.67 |
+| Vanilla control | 35.36 | 101.73 | 43.12 | 20.39 | 683.02 | 6.27 |
+| UNBOUND 80a1536 | 146.90 | 260.83 | 156.54 | 69.01 | 1034.23 | 4.67 |
+| Vanilla 7_isqylq | 34.10 | 121.91 | 45.09 | 20.14 | 684.55 | 8.42 |
+
+`vanilla-parity-7_isqylq/` recorded zero reload generation calls and
+no source drift. Reload median, p95 and mean rose from 34.63/55.22/36.13
+to 36.17/58.68/38.31 against vanilla 0.91/1.40/1.33. A single comparison
+does not establish a sustained improvement. All three generation times,
+CPU and RSS missed D34. The server subset exited 2 and P5.8 remains open.
+
+### Local test data retention on December 22
+
+Seventy older generated server world directories were compressed under
+`_compact/` in four archives. Each passed tar comparison against its
+original files before removal. All SHA-256 checks passed and the restored
+400-file UNBOUND world from `vanilla-parity-481c_f3v/` passed comparison.
+See `_compact/README.md`, the path manifests and verification logs.
+Twenty disposable client Fabric caches were cleared. Preserved reports
+and logs remain in place. These local archives live under build and
+would be removed by a clean build that deletes that tree.
+
+### P5.8 lighting at fd5adaf
+
+The `light-lookup-h3867axx/` diagnostic compared both complete section
+keys and array identity after native cache misses. It found 1,147,702
+reusable reads among 1,224,819 on the server writer and 324,942 among
+371,890 on other cached maps. These are instrumented counts only.
+The selected implementation keeps 256 slots on mutable logical light
+writers and private canonical solves. Entries are invalidated on writes,
+cleared on native resets and dropped when caching is disabled.
+Publication does not copy the mutable cache.
+
+Under `restart/time-focus/light-lookup/`, the 27-section traversal fell
+from 6,912 backing reads in `red-junit/` to 27 in `green-junit/`.
+All six light table tests passed including full key collisions, reset,
+writer edits, disabled views and snapshot isolation. The wider selection
+in `wide-junit/` passed 267 tests with zero skips. JAR isolation and
+spatial narrowing checks passed. The decompressed 56 Normal and 56
+Nether FULL columns in `voxel-comparison-ifovxnzk/` and
+`voxel-comparison-tp9oefuj/` exactly matched the respective
+`at5isz3c` and `mbid3t6t` control streams for block states,
+biomes, block lighting and applicable sky lighting.
+
+`vanilla-parity-kdr5nhkj/` repeated the same 200-pair Nether 8/5
+contiguous diagnostic with no source drift and zero generation calls
+on reload. Times are milliseconds.
+
+| Generation | Median | p95 | Mean | CPU s | p95 RSS MiB | I/O MiB |
+|---|---:|---:|---:|---:|---:|---:|
+| UNBOUND fd5adaf | 144.16 | 244.95 | 153.79 | 66.78 | 1156.28 | 4.97 |
+| Vanilla | 35.15 | 101.56 | 44.82 | 19.18 | 654.52 | 7.39 |
+
+Reload median/p95/mean measured 34.57/55.29/36.41 against vanilla
+0.91/1.38/1.35. UNBOUND's generation and reload times and generation
+CPU were lower than the 80a1536 run. However the paired generation p95
+gap widened by 4.46 ms and UNBOUND generation p95 RSS rose 122.05 MiB.
+These are individual observations with different peers. Repeat on
+other profiles and examine allocation and memory before attributing
+effects. The subset exited 2. The full matrix, rendered measurements,
+steady gameplay and fresh review remain open.
+
+The isolated P5.6 gate at fd5adaf in `run-uplj82qk/` passed all 119
+required tests on each server lifetime. The Nether and End occupied
+32×32 checksums and shifted views matched. The verification log has
+all 32 monster trials. The synthetic generation load produced server
+lag warnings, so this result does not establish steady gameplay TPS.
+
+`GATE 5: PASS (1 pass, 0 fail, 0 todo) | human gate: PENDING`

@@ -975,3 +975,24 @@ This reproduces double counting without duplicate dispatch in the
 diagnostic. The earlier archives lack dispatch instrumentation.
 No benchmark results were adjusted. The diagnostic overlay exists only
 in the separate test runtime and supplies no parity timing.
+
+### Packaged replay at 11cbcc8
+
+The staged and remapped production JARs matched SHA-256
+`05b700204c1422a2091e4a83d6b94720e92a8f25c2927c7efd45b441c3a6a2b6`.
+Both disposable clients used Sodium 0.5.13 and Iris 1.7.6 with the
+separate replay harness. Neither is a human review.
+
+| Archive | Heap | Spawn s | Spawn max interval ms | Travel s | Travel max interval ms | Flight TPS | Flight p95 work ms | Flight max interval ms |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| package-mq1yhct7 | 3 GiB | 30.072 | 964.246 | 6.374 | 134.067 | 20.000 | 42.938 | 71.697 |
+| package-tdmx30_2 | 1280 MiB | 35.597 | 729.174 | 7.349 | 140.980 | 19.999 | 42.718 | 371.029 |
+
+The first client completed both commands and 400 flight ticks. The
+reserve check stopped it at map step 0. The saved travel-only receipt
+validated independently. The second client passed the combined replay
+including 401 flight ticks, held map, M, initial ceiling 200, raising
+to 270 and reopening, tracking, held up, ground reset and reopening
+at 200. It saved and exited cleanly. Its longest post-transfer interval
+was 414.108 ms. The smaller heap is functional evidence only. The
+strict matched matrix, sustained gameplay and review remain open.

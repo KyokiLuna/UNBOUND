@@ -1771,3 +1771,9 @@ The six shipped default preset selections now embed logical dimensions and use t
   those counts. See `restart/time-focus/ore-writes/isolated-analysis.txt`.
   The first selected Java suite exited 137 in `selected.log`. Discard
   old XML and rerun all tests, as in `selected-small.log`.
+- **P5.8 packaged replay at 11cbcc8.** In `package-mq1yhct7/` memory
+  reserve fell to 326,132 KiB and the guard stopped the 3 GiB client
+  at map step 0. Travel completed with a 964 ms spawn interval.
+  `package-tdmx30_2/` passed on a 1,280 MiB heap but had a 414 ms
+  post-transfer and 371 ms flight interval. Preserve both. Never use
+  the smaller heap to claim matched parity.

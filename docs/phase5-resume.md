@@ -1270,3 +1270,22 @@ would need to preserve mutable array access, palette resizing, copying,
 serialization, networking and renderer behavior. No native dependency
 ships. This is a CPU comparison for a single operation. GPU performance,
 live RAM and parity remain unproven.
+
+### P5.8 host memory reserve
+
+D55 sets a 2 GiB floor. On the Linux test host the supervisor subtracts
+SReclaimable from MemAvailable, budgets the peak before admission and
+stops at 3 GiB to allow for bursts. It samples at 50 ms intervals.
+There is no system-wide page reservation or delegated memory controller
+on this host. Use the wrapper only for disposable jobs. It can terminate
+its entire child tree, including detached workers.
+
+`restart/time-focus/resources/zig/reserve-integration.log` records
+65 Python tests. They include the GC-independent reserve boundary,
+missing counters, admission refusal, command exit propagation and a
+simulated pressure abort with a detached stopped worker. The paired
+Amplified 8/5 server run in `vanilla-parity-113btreq/` reported a
+minimum passing sample of 8,535 MiB after the slab deduction. See
+`restart/time-focus/resources/zig/guard-paired.log`. This was a
+diagnostic run with the pending palette changes and a frozen source
+manifest. Both server stages finished without source drift.

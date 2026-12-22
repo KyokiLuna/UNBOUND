@@ -150,6 +150,12 @@ text-based save storage is separate.
 
 #### Additional requirements for the Phase 5 review
 
+Under D55, keep at least 2 GiB for the host throughout builds, tests
+and profiling. Use the Linux supervisor for disposable runs. Its early
+stop adds 1 GiB of headroom and the preflight also budgets the job's
+expected peak. The supervisor samples available memory and cannot reserve
+pages from unrelated processes. Keep review saves separate.
+
 Under D53, prioritize RAM while tuning timing, CPU time and disk I/O
 together for loading and sustained play. Each cold and contiguous
 generation group must use strictly less p95 resident memory than its

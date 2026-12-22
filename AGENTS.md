@@ -22,6 +22,16 @@ directions, simulated by vanilla inside a bounded physical frame. Read `PLAN.md`
 6. **No silent narrowing of scope.** If a requirement cannot be met, record it in `WALL_OF_SHAME.md` and
    tell the user. Do not redefine the gate to match what you built.
 
+## System RAM on the Linux development host (D55)
+
+Leave at least 2 GiB for the system. Run disposable builds, tests and benchmarks through
+`python3 scripts/memory_reserve.py --peak-mib N -- COMMAND ...` with a conservative
+peak estimate for the whole job, including all workers. For example, use 4096 for a
+single Gradle test build or 7168 for paired 3 GiB headless peers. Increase the estimate
+for larger jobs. Run jobs sequentially. The supervisor checks before launch and throughout
+execution and may kill its own descendants under pressure. Never point it at existing saves.
+Keep interrupted results separate from complete evidence. Do not lower the reserve to retry.
+
 ## Working loop
 
 1. Read `STATUS.md` (short, capped) and the current phase in `GATES.md`.

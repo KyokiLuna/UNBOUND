@@ -59,6 +59,7 @@
 | D52 | Tune resource use alongside timing in P5.8. | Decided (Kyoki, 2026-12-22) | Supersedes the sequencing in D44. Optimize loading and sustained play together. Evaluate CPU time, resident memory and disk I/O with every timing comparison. Retain D34, D42 and both D43 review stops. |
 | D53 | Prioritize RAM and require p95 resident memory strictly below vanilla. | Decided (Kyoki, 2026-12-22) | Tightens the D34/D42 memory limit. Compare unrounded sampled process p95 RSS bytes separately for every matched cold and contiguous generation group. Equality fails. Keep CPU and disk I/O at or below vanilla, all timing and hardware requirements, and loading and sustained play under D52. |
 | D54 | Prefer Zig for native performance experiments and test large batches. | Decided (Kyoki, 2026-12-22) | Prioritize RAM under D53. Profile CPU, GPU and disk too. Compare exact outputs and end-to-end costs including transfers, fallback and compatibility before adoption. |
+| D55 | Always leave at least 2 GiB of RAM for the system. | Decided (Kyoki, 2026-12-22) | Supersedes the 320 MiB test reserve. On this Linux host deduct reclaimable slab, allow another GiB for bursts, and admit work only with room for the expected peak. Monitor through teardown. Preserve failures and never count aborted measurements. |
 
 ## Open questions
 

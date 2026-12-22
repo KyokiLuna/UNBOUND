@@ -1818,3 +1818,9 @@ The six shipped default preset selections now embed logical dimensions and use t
   failed its local 272-count assertion. Verify identities against XML
   before interpreting a count discrepancy. Keep forced GC, heap walks,
   palette extraction and JNI diagnostics outside acceptance workloads.
+- **P5.8 D55 reserve.** The previous 320 MiB limit was disabled
+  outside low-memory mode. Both modes accepted simulated pressure in
+  `restart/time-focus/resources/zig/reserve-red.log`. Never use the GC
+  option as the switch for host protection. The Linux supervisor also
+  covers builds and worker shutdown. Preserve failed runs and allow
+  extra room for sampling and unrelated applications.

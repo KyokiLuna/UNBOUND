@@ -126,6 +126,17 @@ class VanillaParityValidationTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'memory policy'):
             gen_perf.validate_runtime_control(data, client=False)
 
+    def test_linux_system_reserve_is_independent_of_gc_tuning(self):
+        for low_memory in ('0', '1'):
+            with self.subTest(low_memory=low_memory), patch.dict(gen_perf.os.environ, UNBOUND_PARITY_LOW_MEMORY=low_memory):
+                # Stop before reaching the 2 GiB floor. Discount reclaimable slab.
+                for kib in (2 * 1024**2 - 1, 2 * 1024**2, 3 * 1024**2 - 1):
+                    with patch.object(Path, 'read_text', return_value=f'MemAvailable: {kib + 512} kB\nSReclaimable: 512 kB\n'):
+                        with self.assertRaisesRegex(RuntimeError, 'memory reserve'):
+                            gen_perf.require_memory_reserve()
+                with patch.object(Path, 'read_text', return_value='MemAvailable: 3146240 kB\nSReclaimable: 512 kB\n'):
+                    gen_perf.require_memory_reserve()
+
     def test_constrained_peer_wait_aborts_cleanly_before_oom(self):
         class Running:
             def poll(self): return None

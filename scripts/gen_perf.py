@@ -19,6 +19,8 @@ import tempfile
 import time
 import xml.etree.ElementTree as ET
 
+from memory_reserve import require_memory_reserve
+
 ROOT = Path(__file__).resolve().parents[1]
 RUN = ROOT / 'build' / 'gametest'
 FAR_SECTOR = str((10**12 // 2**20) * 8)
@@ -370,7 +372,7 @@ def parity_verdict(summaries, v1_timing_exception, release_target=False):
 
 def source_manifest():
     files = [path for path in (ROOT / 'src').rglob('*') if path.is_file()]
-    files += [ROOT / name for name in ('build.gradle', 'gradle.properties', 'gradlew', 'scripts/gen_perf.py', 'scripts/parity_launch.gradle')]
+    files += [ROOT / name for name in ('build.gradle', 'gradle.properties', 'gradlew', 'scripts/gen_perf.py', 'scripts/memory_reserve.py', 'scripts/parity_launch.gradle')]
     files += [path for path in (ROOT / 'gradle').rglob('*') if path.is_file()]
     return {str(path.relative_to(ROOT)): hashlib.sha256(path.read_bytes()).hexdigest() for path in sorted(files)}
 
@@ -500,16 +502,6 @@ def terminate_runtime(runtime):
             process.wait()
 
 
-def require_memory_reserve():
-    if os.environ.get('UNBOUND_PARITY_LOW_MEMORY') != '1':
-        return
-    # Slab reported as reclaimable did not become available before OOM on the no-swap host.
-    info = {line.split(':')[0]: int(line.split()[1]) for line in Path('/proc/meminfo').read_text().splitlines()
-            if line.startswith(('MemAvailable:', 'SReclaimable:'))}
-    if info['MemAvailable'] - info.get('SReclaimable', 0) < 320 * 1024:
-        raise RuntimeError(f'low memory reserve, aborting both peers without resampling (KiB): {info}')
-
-
 def await_control(runtime, path, predicate, timeout=600):
     deadline = time.monotonic() + timeout
     next_check = 0
@@ -570,6 +562,7 @@ def prepare_isolated_classes(archive, common):
     command = [*common, 'classes', 'gametestClasses', 'reviewClasses', 'nativeParityClasses']
     started = time.time_ns() // 1_000_000
     with (archive / 'prepare.log').open('w') as log:
+        require_memory_reserve()
         code = subprocess.run(command, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT).returncode
     if code:
         raise RuntimeError(f'parity build failed ({code}); see {archive / "prepare.log"}')
@@ -676,6 +669,7 @@ def run_isolated_lifetime(archive, label, *, client, reload, common, samples, wa
             runtimes[side] = runtime
             export_log = archive / f'{label}-{side}-prepare.log'
             with export_log.open('w') as preparation:
+                require_memory_reserve()
                 code = subprocess.run(command, cwd=ROOT, stdout=preparation, stderr=subprocess.STDOUT).returncode
             if code or not launch_path.exists():
                 raise RuntimeError(f'{side} JavaExec export failed; see {export_log}')
@@ -689,6 +683,7 @@ def run_isolated_lifetime(archive, label, *, client, reload, common, samples, wa
             plan, record = runtime['launch'], invocation['runtimes'][side]
             print(f'Launching prepared {label}/{side} Java17 runtime [console: {runtime["log_path"]}]', flush=True)
             record['started_epoch_ms'] = time.time_ns() // 1_000_000
+            require_memory_reserve()
             runtime['process'] = subprocess.Popen(plan['command'], cwd=plan['working_dir'], stdout=runtime['log'], stderr=subprocess.STDOUT, start_new_session=True)
             ready = await_control(runtime, runtime['control'] / 'state.json', lambda value: value.get('state') == 'waiting')
             runtime['pid'] = ready['pid']

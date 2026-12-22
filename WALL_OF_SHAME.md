@@ -1824,3 +1824,11 @@ The six shipped default preset selections now embed logical dimensions and use t
   option as the switch for host protection. The Linux supervisor also
   covers builds and worker shutdown. Preserve failed runs and allow
   extra room for sampling and unrelated applications.
+- **P5.8 palette guards.** The initial class comparison did not compile.
+  The first constructor selector matched one of three constructors,
+  caught by the required injection count. Keep the wildcard and require
+  all three. See `restart/time-focus/resources/zig/guard-injection-junit/`.
+  The interrupted full job left old XML in the output directory. Check
+  successful completion and identities in the dedicated replay archive.
+  Even after the heap reduction, `vanilla-parity-113btreq/` missed p95
+  RSS by 342.812 MiB. Keep timing and resource gates open.

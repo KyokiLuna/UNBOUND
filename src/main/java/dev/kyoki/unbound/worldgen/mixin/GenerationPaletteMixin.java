@@ -5,12 +5,16 @@ import dev.kyoki.unbound.worldgen.BlockLightCandidates;
 import dev.kyoki.unbound.worldgen.GenerationPaletteCopies;
 import dev.kyoki.unbound.worldgen.LocalPaletteCounts;
 import dev.kyoki.unbound.worldgen.NativePaletteEncoding;
+import dev.kyoki.unbound.worldgen.PaletteGuard;
 import net.minecraft.util.collection.IndexedIterable;
+import net.minecraft.util.thread.LockHelper;
 import net.minecraft.world.chunk.PalettedContainer;
 import net.minecraft.world.chunk.ReadableContainer;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
+import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
@@ -23,6 +27,28 @@ public abstract class GenerationPaletteMixin<T> implements GenerationPaletteAcce
     @Shadow private volatile PalettedContainer.Data<T> data;
     @Shadow public abstract void lock();
     @Shadow public abstract void unlock();
+
+    @Unique private final PaletteGuard unbound$guard = new PaletteGuard();
+
+    // The private vanilla field is read only at the two call sites below.
+    // Leave custom subclasses and their native helpers alone.
+    @Redirect(method = "<init>*", at = @At(value = "NEW", target = "net/minecraft/util/thread/LockHelper"), require = 3)
+    private LockHelper unbound$paletteGuard(String name) {
+        if (!PalettedContainer.class.equals(getClass()) || !"PalettedContainer".equals(name)) return new LockHelper(name);
+        return PaletteGuard.placeholder();
+    }
+
+    @Redirect(method = "lock", at = @At(value = "INVOKE", target = "Lnet/minecraft/util/thread/LockHelper;lock()V"))
+    private void unbound$acquirePalette(LockHelper nativeGuard) {
+        if (nativeGuard != PaletteGuard.placeholder()) nativeGuard.lock();
+        else unbound$guard.lock();
+    }
+
+    @Redirect(method = "unlock", at = @At(value = "INVOKE", target = "Lnet/minecraft/util/thread/LockHelper;unlock()V"))
+    private void unbound$releasePalette(LockHelper nativeGuard) {
+        if (nativeGuard != PaletteGuard.placeholder()) nativeGuard.unlock();
+        else unbound$guard.unlock();
+    }
 
     @Inject(method = "serialize", at = @At("HEAD"), cancellable = true)
     private void unbound$encodeUniformPalette(IndexedIterable<T> ids, PalettedContainer.PaletteProvider provider,

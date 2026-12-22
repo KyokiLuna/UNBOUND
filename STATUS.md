@@ -4,7 +4,7 @@
 Kyoki accepted Phase 5 again on 2026-12-01 after playing the packaged Iris/Sodium prerelease.
 At 842dfc9 P5.1–7 and P5.9 passed. `vanilla-parity-z5j2lxof/` stopped after 3,062 generation pairs on loss of peer isolation. See [earlier evidence](docs/phase5-resume.md).
 P5.8 at 03153ca: `vanilla-parity-8f7uc293/` 3200 pairs validated, 7/16 timing misses, 16/16 over RSS. Vanilla reload heap failure. Matching write waits passed `reload-pair-7jcbsmpy/` and 59 Python tests.
-P5.8 open. [D55](docs/phase5-resume.md#p58-host-memory-reserve) reserves 2 GiB for the host with a 3 GiB stop threshold. 65 Python tests passed. [Dark skylight at 0a5997d](docs/phase5-resume.md#p58-initialized-dark-skylight-at-0a5997d) passed 910 Java and 61 Python tests. Live heap fell 83.43 MiB, isolated p95 RSS rose 21.39 MiB, paired run hit reserve. D53 requires RSS below vanilla. Restart lighting differs in 193/216 held columns. [Zig batch results](docs/phase5-resume.md#p58-zig-batch-comparison) are diagnostic only. Last P5.6 pass at 699d5a5.
+P5.8 open. [Palette guards](docs/phase5-resume.md#p58-palette-guards) passed 913 regular Java and 65 Python tests. D55 keeps 2 GiB for the host with a 3 GiB stop. Amplified 8/5 paired generation gaps +49.11/+158.03/+68.21 ms. CPU and p95 RSS (+342.81 MiB) missed. Restart lighting differs in 193/216 held columns. [Zig batch results](docs/phase5-resume.md#p58-zig-batch-comparison) are diagnostic only. Last P5.6 pass at 699d5a5.
 [v2 steering](docs/UNBOUND-v2-Steering.md) is recorded for later under [D51](PLAN.md#v2-architecture-directive-d51). The proposed limits audit and travel stats tests have not started.
 ## Phase table
 

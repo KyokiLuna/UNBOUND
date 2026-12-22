@@ -1289,3 +1289,74 @@ minimum passing sample of 8,535 MiB after the slab deduction. See
 `restart/time-focus/resources/zig/guard-paired.log`. This was a
 diagnostic run with the pending palette changes and a frozen source
 manifest. Both server stages finished without source drift.
+
+### P5.8 palette guards
+
+Yarn 1.20.1 PalettedContainer has three constructors and a private
+LockHelper field used in lock and unlock. The original detector includes
+a semaphore, a reentrant lock and two synchronizers. A fresh palette now
+has a single independent state slot. A successful atomic acquire and
+release need no new objects. On collision, publish a native detector
+with the owner's permit already acquired. Future calls use this same
+detector, including its crash reporting. The shared field marker is
+never acquired. Subclasses retain their native helper. Invalid unmatched
+unlock on the fast path raises an error. Third-party access to the private
+field and mixed renderer installations still need compatibility review.
+
+The original 32,768-detector allocation test failed at 4,194,360 bytes.
+The compact path used 524,344 bytes. Two writer threads saw the same
+native crash exception, including on a real transformed palette and its
+copy. Independent palettes can be held simultaneously. See
+`restart/time-focus/resources/zig/guard-{red,green3}-junit/`.
+
+The retained heap comparison used the same forced-GC histogram protocol
+as the dark skylight test. The new `retained-memory-7oa_k2zm/` final
+histogram had 397,320 PaletteGuard objects and one LockHelper.
+
+| Amplified 8/5 build | Start MiB | After 16 | After 116 | After 216 |
+|---|---:|---:|---:|---:|
+| Before dark layers | 259.8 | 340.6 | 456.1 | 558.8 |
+| Dark layers | 259.7 | 316.4 | 401.4 | 475.3 |
+| Dark layers and palette guards | 247.1 | 299.1 | 373.0 | 436.0 |
+
+Each unprofiled fresh process ran 16 warmups and 200 measured contiguous
+Amplified requests at 8/5. The repeat reversed the order. The previous
+classes came from `sky-validation-kygrlm91/fresh/` for the repeat control.
+
+| Process | Median ms | p95 ms | Mean ms | CPU s | p95 RSS MiB | I/O MiB |
+|---|---:|---:|---:|---:|---:|---:|
+| ram-solo-giln0ye0 before | 111.82 | 307.91 | 136.51 | 71.56 | 1085.32 | 5.45 |
+| ram-solo-u8fxdhk6 after | 108.42 | 292.57 | 133.83 | 64.58 | 918.41 | 5.27 |
+| ram-solo-zhi860cm after | 111.04 | 296.33 | 135.23 | 68.54 | 1013.36 | 5.48 |
+| ram-solo-ob3vk5tc before | 111.36 | 297.58 | 139.11 | 74.22 | 1043.23 | 5.74 |
+
+The p95 RSS reductions were 166.91 and 29.87 MiB. These single-process
+runs do not measure the gap to vanilla. In `guard-validation-lfbog0n3/`
+all 216 FULL streams matched the previous build on fresh generation
+and all 216 matched on restart. Reload had no generation stage calls.
+The same 213 first-generation versus reload differences remain.
+
+The first full test job stopped during the structure-density test.
+The D55 replay passed 913 regular Java tests with no skips. The XML
+identities cover all 910 preceding cases and three new tests. Minimum
+available memory after the slab deduction was 8,332 MiB. See
+`restart/time-focus/resources/zig/guard-replay-junit/` and
+`guard-replay-reserve.log`. JAR isolation and spatial narrowing passed.
+The JAR SHA-256 was
+`16ceb00e1bae8e43d6b65b7e112da29de9e15b457512dc3a61cc6b50482e40ed`.
+
+In `vanilla-parity-113btreq/`, both stages completed 16 warmups and
+200 alternating pairs with identical frozen inputs to the tested tree.
+No generation calls occurred on reload, including during warmup.
+
+| Amplified 8/5 | Median ms | p95 ms | Mean ms | CPU s | p95 RSS MiB | I/O MiB |
+|---|---:|---:|---:|---:|---:|---:|
+| Vanilla generation | 55.765 | 112.172 | 63.780 | 31.60 | 724.641 | 10.840 |
+| UNBOUND generation | 104.876 | 270.198 | 131.994 | 65.34 | 1067.453 | 5.367 |
+| Vanilla reload | 0.977 | 1.930 | 1.798 | — | — | — |
+| UNBOUND reload | 32.353 | 220.409 | 67.813 | — | — | — |
+
+D53 missed by 342.812 MiB. Median generation and disk I/O met their
+thresholds in this group. Mean, p95 and CPU time failed. The diagnostic
+exited 2 as expected for one profile and no rendered clients. The full
+P5.8 gate and the D43 review remain open.

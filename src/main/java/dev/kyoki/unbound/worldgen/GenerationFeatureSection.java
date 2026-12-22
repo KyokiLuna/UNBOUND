@@ -21,7 +21,7 @@ final class GenerationFeatureSection extends ChunkSection {
 
     GenerationFeatureSection(ChunkSection immutable, Registry<Biome> registry) {
         // This constructor neither scans terrain nor calls calculateCounts. Its private AIR palette
-        // supplies a per-owner native LockHelper for OreFeature's section-cache lock/unlock pair.
+        // supplies an independent detector for OreFeature's section-cache lock/unlock pair.
         super(registry);
         this.immutable = immutable;
         this.biomes = new GenerationFeatureBiomes(() -> current().getBiomeContainer());

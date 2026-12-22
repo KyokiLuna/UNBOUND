@@ -542,3 +542,29 @@ produced byte-identical data for all 56 FULL requests per profile in
 (Nether). The streams included ordered block states, biome keys and
 effective published light for every section, including sky in Normal.
 These comparison runs supply no timing samples.
+
+### Packaged and dimension regression checkpoint at 60fd6f7
+
+The offline build and review classes completed with the physical GPU
+required. All 895 default tests ran without failures or skips
+(`restart/time-focus/park/junit-60fd6f7/`). The production JAR passed
+the test-code exclusion check and the spatial narrowing check passed.
+The replay copy and build both had SHA-256
+`cb6bf858cc433fd4ddb32a776c910d1931e5c6d74497423877dbd560495a9614`.
+
+The isolated Sodium/Iris replay `package-i1y2ip4e/` passed both commands,
+flight and the held map controls, including persistence, tracking and
+continuous upward adjustment. Travel took 6.855 s at 19.984 TPS with
+a 557.931 ms maximum tick interval. Flight held 20.000 TPS with a
+48.132 ms work p95. Initial spawn averaged 13.773 TPS and included a
+6,197.819 ms interval. The offline client logged an authentication error
+and lacked the flite narrator library. This automatic replay closed.
+
+The focused P5.6 run `run-3vjonoah/` passed all 23 named cases,
+including saved beacon checks and 32 by 32 occupied rebase checksums
+and shifted views in both Nether and End.
+
+`GATE 5: PASS (1 pass, 0 fail, 0 todo) | human gate: PENDING`
+
+This result covers P5.6 only. The full Phase 5 gate, performance and
+the new paused review remain open.

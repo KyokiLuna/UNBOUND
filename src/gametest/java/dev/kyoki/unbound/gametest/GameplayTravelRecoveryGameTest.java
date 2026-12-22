@@ -105,7 +105,34 @@ public class GameplayTravelRecoveryGameTest implements FabricGameTest {
                 } catch (java.io.IOException error) { throw new RuntimeException(error); }
             }));
         }
-        steps.add(once(() -> { FaultInjector.disarm(); disconnect(world.getServer(), p[0]); }));
+        // The empty-window commit can finish while the destination FULL requests are still pending.
+        boolean[] leftDuringLanding = {false};
+        steps.add(once(() -> {
+            var far = BigInteger.TEN.pow(12).multiply(BigInteger.valueOf(3));
+            target[0] = GameplayPosition.blocks(state(world).space(), far.negate(), BigInteger.valueOf(80), far)
+                    .offset(new PhysicalPosition(-.25, .5, .125));
+            FaultInjector.arm(boundary -> {
+                if (!boundary.equals("journal-deleted")) return;
+                leftDuringLanding[0] = p[0].getServerWorld().getRegistryKey().equals(RebaseEngine.LIMBO)
+                        && TeleportService.hasPending(p[0]) && !travel[0].isDone();
+                disconnect(world.getServer(), p[0]);
+            });
+            travel[0] = TeleportService.teleport(p[0], target[0]);
+        }));
+        steps.add(until(() -> travel[0].isDone()));
+        steps.add(once(() -> {
+            FaultInjector.disarm();
+            c.assertTrue(leftDuringLanding[0] && !travel[0].join().ok() && TeleportService.hasPending(p[0]),
+                    "disconnect during landing retains exact intent and rejects stale placement");
+            p[0] = connect(world.getServer(), world, "travel-recovery");
+            p[0].setNoGravity(true);
+        }));
+        steps.add(until(() -> !TeleportService.hasPending(p[0])));
+        steps.add(once(() -> {
+            c.assertTrue(p[0].getServerWorld() == world && TeleportService.position(p[0]).equals(target[0]),
+                    "reconnect completes a prepared landing with the exact negative fractional target");
+            disconnect(world.getServer(), p[0]);
+        }));
         List<Step> guarded = new ArrayList<>();
         for (Step step : steps) guarded.add(() -> {
             try { return step.run(); }

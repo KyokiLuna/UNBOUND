@@ -75,13 +75,21 @@ public class GameplayTeleportGameTest implements FabricGameTest {
         boolean[] forcedParkingLoad = {false};
         boolean[] forcedMoveLoad = {false};
         boolean[] sampledParking = {false};
+        int[] readyOnReturn = {0};
         int[] teleportId = {-1};
         List<String> transitions = new ArrayList<>();
         var connection = new ClientConnection(NetworkSide.SERVERBOUND) {
             @Override public void send(Packet<?> packet, PacketCallbacks callbacks) {
                 if (packet instanceof PlayerPositionLookS2CPacket look) teleportId[0] = look.getTeleportId();
-                if (packet instanceof PlayerRespawnS2CPacket respawn)
+                if (packet instanceof PlayerRespawnS2CPacket respawn) {
                     transitions.add(respawn.getDimension().getValue().toString());
+                    // Observe before the first player tick can force the destination to FULL.
+                    // At (0.5, 0.5) the pose scan reaches both negative neighbors and the diagonal.
+                    if (respawn.getDimension().equals(world.getRegistryKey()) && transitions.contains(RebaseEngine.LIMBO.getValue().toString())) {
+                        for (int x = -1; x <= 0; x++) for (int z = -1; z <= 0; z++)
+                            if (world.getChunkManager().getWorldChunk(x, z) != null) readyOnReturn[0]++;
+                    }
+                }
                 if (packet instanceof PlayerAbilitiesS2CPacket abilities)
                     transitions.add(abilities.isFlying() ? "flying" : "grounded");
             }
@@ -139,6 +147,7 @@ public class GameplayTeleportGameTest implements FabricGameTest {
             c.assertTrue(!sampledParking[0], "location criterion ran on unavailable parking terrain");
             c.assertTrue(sampledDestination, "location criterion must run on arrival");
             c.assertTrue(resumed, "native player simulation resumes on arrival");
+            c.assertTrue(readyOnReturn[0] == 4, "destination pose chunks ready before return packet: " + readyOnReturn[0] + "/4");
             c.assertTrue(boundedParking[0], "parked players need the barrier without distant temporary chunks");
             c.assertTrue(server.getPlayerManager().getViewDistance() == view
                     && server.getPlayerManager().getSimulationDistance() == simulation, "parking changed global settings");

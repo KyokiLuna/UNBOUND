@@ -133,6 +133,9 @@ public final class TeleportService {
             if (fitsPreparedWindow(world, local.x(), local.y(), local.z())) {
                 try { writePending(server,player.getUuid(),journey); }
                 catch (IOException e) { return refused("Could not save the travel recovery record: " + e.getMessage()); }
+                // Bootstrap entry and a retry from parking have no player tickets in the destination.
+                if (!RebaseEngine.isUnbound(player.getServerWorld().getRegistryKey()))
+                    return prepareArrival(player, world, old, local, target, journey, replay);
                 return CompletableFuture.completedFuture(arrive(player,world,local,target,journey,replay));
             }
         } catch (IllegalArgumentException outside) { /* A remote address needs the journal transaction below. */ }
@@ -152,7 +155,8 @@ public final class TeleportService {
             TRAVELLING.remove(player.getUuid());
             if (error == null && result.ok()) {
                 if (server.getPlayerManager().getPlayer(player.getUuid()) == player) {
-                    done.complete(arrive(player,world,at,target,journey,replay));
+                    prepareArrival(player, world, result.after(), at, target, journey, replay)
+                            .thenAccept(done::complete);
                 } else {
                     done.complete(new Result(true,"The window is ready; durable travel recovery will place the player on their next login."));
                 }
@@ -178,6 +182,34 @@ public final class TeleportService {
             }
         }));
         return done;
+    }
+
+    private static CompletableFuture<Result> prepareArrival(ServerPlayerEntity player, ServerWorld world,
+            FrameState frame, PhysicalPosition at, GameplayPosition exact, LogicalTravel.Journey journey, boolean replay) {
+        var server = world.getServer();
+        var source = player.getServerWorld();
+        var engine = RebaseEngine.of(server);
+        UUID id = player.getUuid();
+        TRAVELLING.add(id);
+        CompletableFuture<Result> arrival;
+        try {
+            arrival = TravelChunkRequests.withLanding(player, world, at, () -> {
+                if (server.getPlayerManager().getPlayer(id) != player || player.getServerWorld() != source)
+                    return new Result(false, "Player left during arrival. Durable travel recovery remains pending.");
+                if (engine.busy(world) || engine.frameOf(world).state() != frame)
+                    return new Result(false, "Destination changed during arrival. Durable travel recovery remains pending.");
+                return arrive(player, world, at, exact, journey, replay);
+            });
+        } catch (RuntimeException failure) {
+            arrival = CompletableFuture.failedFuture(failure);
+        }
+        // Cleanup belongs to the transaction even if a command stops observing its result.
+        return arrival.handle((result, failure) -> {
+            TRAVELLING.remove(id);
+            if (failure == null) return result;
+            Unbound.LOGGER.error("UNBOUND: failed to prepare landing for {}", id, failure);
+            return new Result(false, "Destination terrain failed. Durable travel recovery remains pending: " + failure);
+        }).copy();
     }
 
     private static void place(ServerPlayerEntity player,ServerWorld world,PhysicalPosition at,LogicalTravel.Journey journey) {

@@ -50,6 +50,7 @@ public final class GenerationLightColumns {
             if (!(provider.get(type) instanceof ChunkLightProvider<?, ?> engine)) continue;
             var storage = engine.lightStorage;
             if (storage.getClass() == BlockLightStorage.class || storage.getClass() == SkyLightStorage.class) {
+                ((GenerationLightQueue.Access) engine).unbound$installLightQueues();
                 if (shard) enable(storage.storage);
                 else cacheWorkingSections(storage.storage);
             }

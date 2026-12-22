@@ -53,6 +53,7 @@
     "LightStorageNotificationsMixin",
     "LightColumnMapMixin",
     "LightColumnOwnerMixin",
+    "LightQueueMixin",
     "SkyLightColumnCopyMixin",
     "BlockLightColumnCopyMixin",
     "EndFountainMixin",

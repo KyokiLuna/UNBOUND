@@ -23,7 +23,7 @@ P5.6 passed in `run-cwpe4sa5/`. At 580a070 `vanilla-parity-ckqiqbva/` completed 
 ## Phase 5 release repair and outstanding evidence
 - D35 storage: 9 chunks, 4 owners, 4 logs after reopening at zero and both signed googolplex windows. See `build/gates/phase5/restart/footprint.log`.
 - P5.1 passed with standalone 3 GiB servers in `run-ajdf5n7w/` (2 writer and 9 verifier cases plus boot). All 10 crash restarts passed at 2 GiB in `native-recovery-rb3f5rd2/`.
-- 0bbbd7e packaged Sodium/Iris 3 GiB `package-idis613t/` passed both commands, 212 blocks at 20 TPS and D45 controls. Travel 3.93 s, worst tick 712 ms, spawn max 13.19 s. No shader pack. 1536 MiB failed in `package-_0moufv9/`.
+- P5.1/D45 at d0c53d2, 882 tests and M4 passed. Packaged Sodium/Iris `package-ism6k4_3/` passed commands, map and 212 blocks at 20 TPS. Travel 6.60 s vs earlier 3.93 s. See [replay](docs/phase5-resume.md).
 - Save drain: 870 units PASS in `run-9_rpucad/`, 7 cases + boot in `native-drain-4ojf4clk/`. `tps-05qsqe1_/` travel 6.45 s at 19.99 TPS, worst tick 1491 ms.
 
 - Remote spawn checks and local projection avoid rebuilding enormous absolute differences.

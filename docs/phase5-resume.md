@@ -227,3 +227,25 @@ shown separately for diagnosis. Times are in milliseconds except CPU.
 The earlier isolated Normal 8/5 median pass did not repeat. Only the two
 End groups met all three timing limits. All eight groups exceeded CPU and
 memory limits. Disk I/O passed in all eight. No group passed D34 overall.
+
+## P5.1 packaged replay on d0c53d2
+
+The full Gradle build ran 882 Java tests with no failures, errors or
+skips (`restart/time-focus/full-junit/`). The production JAR passed
+M4 and the spatial narrowing check. Its SHA-256 is
+`a9e320313b4597985840ae5bd2cc4bedfa6f526fd99216702cf977cfb8c25976`.
+
+In `package-ism6k4_3/` a fresh 3 GiB Sodium 0.5.13 and Iris 1.7.6 client
+without shaders passed the long logical and native relative commands,
+flew 211.73 blocks over 400 ticks at 19.999 TPS and passed the held map
+controls, including reopening at 270, player tracking and return to 200.
+Spawn's longest tick was 6.28 s. Travel took 6.60 s at 13.64 TPS with
+a 2.02 s maximum tick. Steady flight p95 was 48.60 ms. The earlier
+packaged run took 3.93 s to travel. This is a regression to investigate.
+
+The profiled repeat in `package-hytsts_s/` passed both commands, flight
+and maps. Between rebase start and the overload warning, three server
+thread parks show the player eye-fluid check synchronously requesting
+a chunk. This identifies a blocking path but does not account for the
+whole stall. Preserve the profile separately from comparative timings.
+Both runs were automated and closed. Neither satisfies human review.

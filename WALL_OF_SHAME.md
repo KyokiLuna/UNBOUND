@@ -1586,3 +1586,11 @@ The six shipped default preset selections now embed logical dimensions and use t
   Reload median went from 126.10 ms to 131.06 ms and generation CPU
   rose from 21.76 s to 29.37 s. Removed the experimental hooks.
   A hot hash lookup alone does not establish a cache benefit.
+
+- **P5.1 travel latency remains open at d0c53d2.** The packaged
+  `package-ism6k4_3/` run passed commands, maps and 20 TPS flight while
+  taking 6.60 s for travel, up from 3.93 s. In the separate instrumented
+  `package-hytsts_s/` run, playerTick reached a blocking getChunk through
+  updateSubmergedInWaterState during parking. The observed waits alone do
+  not explain the 5.62 s worst profiled tick. Do not conflate arrival
+  correctness or post-arrival TPS with transition latency.

@@ -22,7 +22,10 @@ import net.minecraft.network.ClientConnection;
 import net.minecraft.network.NetworkSide;
 import net.minecraft.network.PacketCallbacks;
 import net.minecraft.network.packet.Packet;
+import net.minecraft.network.packet.c2s.play.PlayerMoveC2SPacket;
+import net.minecraft.network.packet.c2s.play.TeleportConfirmC2SPacket;
 import net.minecraft.network.packet.s2c.play.PlayerAbilitiesS2CPacket;
+import net.minecraft.network.packet.s2c.play.PlayerPositionLookS2CPacket;
 import net.minecraft.network.packet.s2c.play.PlayerRespawnS2CPacket;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
@@ -43,9 +46,12 @@ public class GameplayTeleportGameTest implements FabricGameTest {
         var limbo = server.getWorld(RebaseEngine.LIMBO);
         boolean[] boundedParking = {false};
         boolean[] forcedParkingLoad = {false};
+        boolean[] forcedMoveLoad = {false};
+        int[] teleportId = {-1};
         List<String> transitions = new ArrayList<>();
         var connection = new ClientConnection(NetworkSide.SERVERBOUND) {
             @Override public void send(Packet<?> packet, PacketCallbacks callbacks) {
+                if (packet instanceof PlayerPositionLookS2CPacket look) teleportId[0] = look.getTeleportId();
                 if (packet instanceof PlayerRespawnS2CPacket respawn)
                     transitions.add(respawn.getDimension().getValue().toString());
                 if (packet instanceof PlayerAbilitiesS2CPacket abilities)
@@ -82,6 +88,13 @@ public class GameplayTeleportGameTest implements FabricGameTest {
                 actor[0].playerTick();
                 forcedParkingLoad[0] = limbo.getChunkManager().getWorldChunk(center.x, center.z) != null;
                 System.out.println("UNBOUND_COLD_PARKING_TICK: forced=" + forcedParkingLoad[0]);
+                var p = actor[0];
+                c.assertTrue(teleportId[0] >= 0, "expected a parking teleport request");
+                p.networkHandler.onTeleportConfirm(new TeleportConfirmC2SPacket(teleportId[0]));
+                p.networkHandler.onPlayerMove(new PlayerMoveC2SPacket.Full(
+                        p.getX(), p.getY(), p.getZ(), p.getYaw(), p.getPitch(), false));
+                forcedMoveLoad[0] = limbo.getChunkManager().getWorldChunk(center.x, center.z) != null;
+                System.out.println("UNBOUND_COLD_PARKING_MOVE: forced=" + forcedMoveLoad[0]);
             }
         }), until(() -> !engine(world).busy(world) && actor[0].getServerWorld() == world), once(() -> {
             c.assertTrue(expected[0].equals(TeleportService.position(actor[0])) && !TeleportService.hasPending(actor[0]),
@@ -92,6 +105,7 @@ public class GameplayTeleportGameTest implements FabricGameTest {
             disconnect(server, actor[0]);
             limbo.getChunkManager().applyViewDistance(view);
             c.assertTrue(!forcedParkingLoad[0], "player tick forced a synchronous parking chunk load");
+            c.assertTrue(!forcedMoveLoad[0], "movement packet forced a synchronous parking chunk load");
             c.assertTrue(resumed, "native player simulation resumes on arrival");
             c.assertTrue(boundedParking[0], "parked players need the barrier without distant temporary chunks");
             c.assertTrue(server.getPlayerManager().getViewDistance() == view

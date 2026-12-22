@@ -1601,3 +1601,11 @@ The six shipped default preset selections now embed logical dimensions and use t
   player tick immediately after /tp in `native-drain-082g7i8p/` forced
   a previously missing parking chunk. Reducing view distance alone
   leaves this synchronous load in place. Test a cold world explicitly.
+
+- **P5.1 movement also loads parking terrain.** At 23f759a
+  `package-ziot3qtv/` the longest travel tick work fell to 600 ms but
+  the longest tick interval reached 3,648 ms. In `package-l1z6vjdp/`
+  movement after confirmation entered Entity.move and blocked loading
+  chunks. The native reproduction `native-drain-vlkh8ltx/` observed
+  forced=false for tick and forced=true for move. Always compare actual
+  inter-tick intervals and elapsed time alongside tick work.

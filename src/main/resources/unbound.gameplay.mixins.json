@@ -29,6 +29,7 @@
     "TravelConditionsGameplayMixin",
     "DistancePredicateGameplayMixin",
     "ServerPlayerTravelGameplayMixin",
+    "ServerPlayTravelGameplayMixin",
     "DedicatedServerSpawnGameplayMixin",
     "EndReturnPlayerGameplayMixin",
     "EndReturnNetworkGameplayMixin"

@@ -265,3 +265,15 @@ body tick, including cooldowns. Player tickets continue loading terrain.
 The network tick and native inventory and health sync still run.
 The same fresh test in `native-drain-_pemy2s_/` observed no forced load,
 exact arrival, flight restoration and a ticking pickup delay on arrival.
+
+At 23f759a P5.1 passed in `run-jvugg9xl/`. The production replay
+`package-ziot3qtv/` took 8.001 s (13.37 TPS). Its 600 ms maximum tick
+work hid a 3.648 s interval between ticks. Sampling `package-l1z6vjdp/`
+showed a second synchronous load in the movement handler. After the
+client confirmed its temporary teleport, even a stationary movement
+packet reproduced it in `native-drain-vlkh8ltx/`.
+
+The movement guard runs after native invalid-coordinate and pending
+teleport checks. It discards movement in the same unloaded parking
+window as the body tick guard. No input is queued for the destination.
+`native-drain-pp5kl_dh/` passed both cold probes and the arrival checks.

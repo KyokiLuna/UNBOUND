@@ -1663,3 +1663,23 @@ The six shipped default preset selections now embed logical dimensions and use t
   the scan. Row filtering in `vanilla-parity-n9x3_e2o/` improved the
   sample to 188 and 38 ms but still missed all generation timing limits.
   Keep the paired comparison alongside the local read-count regression.
+
+- **P5.8 unanimous ore biome checks discarded after 50043ed.** The
+  registry shortcut passed 51 tests including join handling, but the
+  Nether diagnostic `vanilla-parity-i01w6nkw/` took 203 ms median,
+  494 ms p95 and 28.2 CPU seconds for 40 samples. In separate 200-request
+  JFR runs, median and CPU increased in both Normal (116 to 122 ms,
+  66.87 to 83.54 s) and Nether (202 to 207 ms, 108.69 to 115.89 s).
+  Normal ore-biome samples fell from 299 to 90 while Nether stayed at
+  472 to 474. See `timing-profile-{3bb186qc,ejypmf1_,irdvsa3g,q4xw_6vl}/`
+  and `restart/time-focus/ore-filter/discarded.patch`. Do not ship this
+  shortcut on the strength of fewer biome calls.
+
+- **P5.8 timing varied despite less allocation.** In
+  `restart/time-focus/addresses/red-junit/` both allocation tests failed
+  before reuse. Afterward the 200-request Nether JFR estimate dropped
+  from 25,025 to 12,052 MiB allocated, but the separate 40-pair
+  `vanilla-parity-mlmns81u/` generation time rose to 196 ms median
+  and 402 ms p95. The weights-only trial `vanilla-parity-s98oepux/`
+  had 183 and 397 ms respectively. Do not treat sampled allocation as
+  resident memory or the isolated sampler speed as generation parity.

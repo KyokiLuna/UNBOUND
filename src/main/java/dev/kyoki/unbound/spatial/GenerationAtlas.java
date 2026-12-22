@@ -100,14 +100,19 @@ public final class GenerationAtlas {
         private final OffsetAxis x;
         private final OffsetAxis y;
         private final OffsetAxis z;
+        private final boolean zeroOrigin;
 
         private PositionSeeds(ExactInteger baseX, ExactInteger baseY, ExactInteger baseZ) {
+            zeroOrigin = baseX.signum() == 0 && baseY.signum() == 0 && baseZ.signum() == 0;
             x = new OffsetAxis(baseX);
             y = new OffsetAxis(baseY);
             z = new OffsetAxis(baseZ);
         }
 
         public long seed(long sourceSeed, long salt, int physicalX, int physicalY, int physicalZ) {
+            // All three inputs already are the full signed coordinates in this frame.
+            // A nonzero origin always goes through exact addition and canonical encoding.
+            if (zeroOrigin) return positionStream.hashOffsets(sourceSeed, salt, physicalX, physicalY, physicalZ);
             return positionStream.hash(sourceSeed, salt, x.at(physicalX), y.at(physicalY), z.at(physicalZ));
         }
     }

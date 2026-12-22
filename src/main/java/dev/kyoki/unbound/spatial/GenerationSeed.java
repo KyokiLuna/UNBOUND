@@ -36,15 +36,28 @@ final class GenerationSeed {
             } catch (java.io.IOException impossible) { throw new AssertionError(impossible); }
         }
 
-        long hash(long sourceSeed, long salt, ExactInteger x, ExactInteger y, ExactInteger z) {
+        private Worker begin(long sourceSeed, long salt) {
             Worker worker = WORKER.get();
             worker.hash.reset(); worker.hash.update(header);
             worker.updateLong(sourceSeed);
             worker.updateLong(salt);
+            return worker;
+        }
+
+        long hashOffsets(long sourceSeed, long salt, int x, int y, int z) {
+            Worker worker = begin(sourceSeed, salt);
+            worker.updateLong(x);
+            worker.updateLong(y);
+            worker.updateLong(z);
+            return worker.finish();
+        }
+
+        long hash(long sourceSeed, long salt, ExactInteger x, ExactInteger y, ExactInteger z) {
+            Worker worker = begin(sourceSeed, salt);
             worker.updateInteger(identity, x);
             worker.updateInteger(identity, y);
             worker.updateInteger(identity, z);
-            return ByteBuffer.wrap(worker.hash.digest()).getLong();
+            return worker.finish();
         }
     }
 
@@ -91,6 +104,16 @@ final class GenerationSeed {
     private static final class Worker {
         private final MessageDigest hash = sha256();
         private final byte[] field = new byte[Integer.BYTES + Long.BYTES];
+        private final ByteBuffer result = ByteBuffer.allocate(32);
+
+        private long finish() {
+            try {
+                hash.digest(result.array(), 0, result.capacity());
+                return result.getLong(0);
+            } catch (java.security.DigestException impossible) {
+                throw new AssertionError("SHA-256 must fit in 32 bytes", impossible);
+            }
+        }
 
         private void updateInteger(CoordinateIdentity identity, ExactInteger value) {
             if (value.isDense()) {
@@ -102,7 +125,7 @@ final class GenerationSeed {
             }
         }
 
-        /** Bounded seed bits, encoded exactly like BigInteger.valueOf(value).toByteArray(). */
+        /** Bounded seed bits or physical offsets, encoded exactly like BigInteger.valueOf(value).toByteArray(). */
         private void updateLong(long value) {
             int bytes = Long.BYTES;
             while (bytes > 1) {

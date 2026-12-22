@@ -12,6 +12,38 @@ import org.junit.jupiter.api.Test;
 
 /** The real generator must sample a logical column before clipping its translated physical window. */
 class VerticalGenerationTest {
+    @Test void repeatedHeightAnchorsReuseTheCapturedProjectionAndRespectCanonicalScopes() {
+        var sampling = new WorldgenSampling(0x71ca1L);
+        var frame = FrameState.zero(WorldgenSampling.SPACE).movedPages(1);
+        var context = sampling.logical.context(frame);
+        context.run(() -> {
+            int sea = sampling.logical.getSeaLevel(), minimum = sampling.logical.getMinimumY();
+            assertEquals(63 - 256, sea);
+            assertEquals(-64 - 256, minimum);
+            assertEquals(128, context.physicalGenerationHeight(63, 128, 256));
+            assertEquals(256, context.physicalGenerationHeight(63, 256, 512));
+            assertEquals(-400, context.physicalGenerationHeight(-64, -512, -400));
+            assertEquals(-448, context.physicalGenerationHeight(-64, -512, -448));
+            assertEquals(sea, sampling.logical.getSeaLevel());
+            assertEquals(minimum, sampling.logical.getMinimumY());
+            context.withCanonicalY(() -> {
+                assertEquals(63, sampling.logical.getSeaLevel());
+                assertEquals(-64, sampling.logical.getMinimumY());
+                return null;
+            });
+            var bean = java.lang.management.ManagementFactory.getThreadMXBean();
+            if (!(bean instanceof com.sun.management.ThreadMXBean allocation) || !allocation.isThreadAllocatedMemoryEnabled()) return;
+            long thread = Thread.currentThread().getId();
+            int sum = 0;
+            for (int i = 0; i < 4096; i++) sum += sampling.logical.getSeaLevel() + sampling.logical.getMinimumY();
+            long start = allocation.getThreadAllocatedBytes(thread);
+            for (int i = 0; i < 4096; i++) sum += sampling.logical.getSeaLevel() + sampling.logical.getMinimumY();
+            long bytes = allocation.getThreadAllocatedBytes(thread) - start;
+            assertEquals((sea + minimum) * 8192, sum);
+            assertTrue(bytes < 8192L * 32, "bytes per generation height query " + bytes / 8192);
+        });
+    }
+
     @Test void adjacentVerticalFrameProjectsTheSameSurface() {
         var sampling = new WorldgenSampling(0x71ca1L);
         var view = HeightLimitView.create(-2032, 4064);

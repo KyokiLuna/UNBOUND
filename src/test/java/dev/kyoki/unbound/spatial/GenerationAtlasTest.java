@@ -19,6 +19,27 @@ class GenerationAtlasTest {
     private static final BigInteger TILE = BigInteger.valueOf(1 << 20);
     private static final BigInteger SECTOR = BigInteger.valueOf(FrameConstants.SECTOR_BLOCKS);
 
+    @Test void zeroOriginPositionSeedsRetainSignedFramingWithoutAllocatingThreeExactAxes() throws Exception {
+        for (var identity : new CoordinateIdentity[]{CoordinateIdentity.LEGACY, CoordinateIdentity.COMPACT_NUMERIC}) {
+            var atlas = new GenerationAtlas(731, SPACE, 2, identity);
+            var positions = atlas.positionSeeds(SimulationOrigin.zero(SPACE), ExactInteger.ZERO);
+            for (int v : new int[]{Integer.MIN_VALUE,-8388609,-8388608,-32769,-32768,-129,-128,-1,0,1,127,128,32767,32768,8388607,8388608,Integer.MAX_VALUE}) {
+                var xyz = new ExactInteger[]{ExactInteger.of(v), ExactInteger.of(~v), ExactInteger.of(v >> 8)};
+                assertEquals(canonicalPositionSeedReference(731, -31, 82, xyz), positions.seed(-31, 82, v, ~v, v >> 8));
+            }
+            var bean = java.lang.management.ManagementFactory.getThreadMXBean();
+            if (!(bean instanceof com.sun.management.ThreadMXBean allocation) || !allocation.isThreadAllocatedMemoryEnabled()) continue;
+            long thread = Thread.currentThread().getId();
+            long expected = 0, actual = 0;
+            for (int i = 0; i < 8192; i++) expected ^= positions.seed(i, -91, 256000+i, -1024-i, 256000-i);
+            long start = allocation.getThreadAllocatedBytes(thread);
+            for (int i = 0; i < 8192; i++) actual ^= positions.seed(i, -91, 256000+i, -1024-i, 256000-i);
+            long bytes = allocation.getThreadAllocatedBytes(thread) - start;
+            assertEquals(expected, actual);
+            assertTrue(bytes < 8192L * 128, "bytes per zero-origin position " + bytes / 8192);
+        }
+    }
+
     @Test void negativeCoordinatesUseFloorTilesAndExactRemainders() {
         var a = new GenerationAtlas(7, SPACE, 2);
         var p = a.address(BigInteger.valueOf(-1), TILE.negate(), BigInteger.TEN);

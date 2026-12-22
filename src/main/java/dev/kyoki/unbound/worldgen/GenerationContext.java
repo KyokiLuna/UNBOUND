@@ -28,6 +28,9 @@ public final class GenerationContext {
     private final GenerationStructureCell.Grid structureGrid;
     private final Integer finiteYOffset;
     private final int skyIslandStart;
+    private volatile HeightAnchor seaLevel, minimumY;
+
+    private record HeightAnchor(int source, int bottom, int top, int projected) { }
 
     GenerationContext(LogicalChunkGenerator generator, FrameState frame, GenerationAtlas atlas) {
         this.generator = generator;
@@ -69,6 +72,23 @@ public final class GenerationContext {
         return GenerationProjection.sampleYFromCheckedOffset(finiteYOffset, physicalY);
     }
     public int sourceY(int physicalY) { return canonicalY() ? physicalY : logicalFromPhysicalY(physicalY); }
+    /** Only the two native height anchors are reused within this captured generator and frame. */
+    int physicalGenerationHeight(int sourceY, int bottom, int top) {
+        boolean minimum = sourceY == generator.generationBand().getBottomY();
+        var cached = minimum ? minimumY : seaLevel;
+        if (cached != null && cached.source == sourceY && cached.bottom == bottom && cached.top == top)
+            return cached.projected;
+        var origin = frame.verticalOrigin();
+        int projected = generator.nativeStratum().physicalBand(origin, bottom, top).isEmpty()
+                ? GenerationProjection.physicalYClamped(origin, sourceY, bottom, top)
+                : GenerationProjection.physicalY(origin, sourceY);
+        // Concurrent misses can repeat the same pure projection. Publish its key and value together.
+        var anchor = new HeightAnchor(sourceY, bottom, top, projected);
+        if (minimum) minimumY = anchor;
+        else seaLevel = anchor;
+        return projected;
+    }
+
     public boolean canonicalY() { return CANONICAL_Y.get(); }
 
     public <T> T withCanonicalY(Supplier<T> action) { return yScope(true, action); }

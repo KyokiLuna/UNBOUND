@@ -624,8 +624,6 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
         ServerWorld w = world;
         int bottom = w == null ? -FrameConstants.Y_WINDOW_HALF_BLOCKS : w.getBottomY();
         int top = w == null ? FrameConstants.Y_WINDOW_HALF_BLOCKS : w.getTopY();
-        if (nativeStratum.physicalBand(context.frame().verticalOrigin(), bottom, top).isEmpty())
-            return GenerationProjection.physicalYClamped(context.frame().verticalOrigin(), sourceY, bottom, top);
-        return GenerationProjection.physicalY(context.frame().verticalOrigin(), sourceY);
+        return context.physicalGenerationHeight(sourceY, bottom, top);
     }
 }

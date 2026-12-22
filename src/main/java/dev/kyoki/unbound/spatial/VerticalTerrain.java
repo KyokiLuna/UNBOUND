@@ -328,11 +328,34 @@ public final class VerticalTerrain {
     }
 
     /** Each lattice and its interpolation use only bounded chart coordinates. */
+    // The five 3D fields use widths 32, 64, 128 and 256. Every local
+    // fraction on these grids is an exact multiple of 1/256.
+    private static final double[] GRID_WEIGHTS = gridWeights();
+
+    private static double[] gridWeights() {
+        double[] weights = new double[256];
+        for (int i = 0; i < weights.length; i++) weights[i] = smooth(i / 256.0);
+        return weights;
+    }
+
     static double noise(long seed, int x, int y, int z, int scale) {
+        int mask = scale - 1;
+        if (scale > 0 && scale <= 256 && (scale & mask) == 0) {
+            // Arithmetic shift and low bits are floorDiv and floorMod even
+            // for negative local coordinates on the other side of a tile.
+            int bits = Integer.numberOfTrailingZeros(scale);
+            int shift = 8 - bits;
+            return interpolate(seed, x >> bits, y >> bits, z >> bits,
+                    GRID_WEIGHTS[(x & mask) << shift], GRID_WEIGHTS[(y & mask) << shift], GRID_WEIGHTS[(z & mask) << shift]);
+        }
         int ix = Math.floorDiv(x, scale), iy = Math.floorDiv(y, scale), iz = Math.floorDiv(z, scale);
         double fx = smooth(Math.floorMod(x, scale) / (double) scale);
         double fy = smooth(Math.floorMod(y, scale) / (double) scale);
         double fz = smooth(Math.floorMod(z, scale) / (double) scale);
+        return interpolate(seed, ix, iy, iz, fx, fy, fz);
+    }
+
+    private static double interpolate(long seed, int ix, int iy, int iz, double fx, double fy, double fz) {
         double a = lerp(fx, value(seed, ix, iy, iz), value(seed, ix + 1, iy, iz));
         double b = lerp(fx, value(seed, ix, iy + 1, iz), value(seed, ix + 1, iy + 1, iz));
         double c = lerp(fx, value(seed, ix, iy, iz + 1), value(seed, ix + 1, iy, iz + 1));

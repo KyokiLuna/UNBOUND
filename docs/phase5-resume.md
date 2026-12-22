@@ -441,3 +441,54 @@ FULL chunks against `vanilla-parity-481c_f3v/` for block states, biomes
 and published BLOCK values. All four selected native lighting tests ran
 and passed in `native-drain-1mfsckob/`. The paired diagnostics exited
 2 as expected. All three generation gaps and CPU still exceed D34.
+
+## P5.8 terrain arithmetic and frame-local allocation after 50043ed
+
+The trial ore placement shortcut is excluded. See WALL_OF_SHAME.md for
+the discarded patch and both failed timing comparisons.
+
+For the 3D extension fields, widths that divide 256 use exact signed floor
+shifts and a 256-entry table of the existing smooth weights. Other widths
+retain scalar division. The interpolation order and lattice values are
+unchanged. `restart/time-focus/octave/` contains 693,875 raw binary64
+results for 13 widths using signed extrema and pseudorandom points. Before
+and after streams matched, SHA-256
+`5d363a1125ac77012d8febd77cbc94dc67b0b14b0eb55ca949145b78fb22753c`.
+Median time for five field samples in the isolated loop fell from 220 to
+114 ns. Whole-world timing includes other costs.
+
+At exactly zero XYZ origin the physical offsets already have the correct
+signed representation. The position stream uses the existing signed field
+encoder and a per-worker output buffer. Nonzero bases still add arbitrary
+precision coordinates. The generator reuses its projected minimum Y and sea
+level only for the same captured frame, input and window. The canonical
+source path continues to return the original Y.
+
+The allocation tests initially measured 576 bytes per zero-origin position
+and 1,236 bytes per height getter. Both now pass their respective limits
+of 128 and 32 bytes. All 76 focused tests passed with the physical GPU in
+`restart/time-focus/addresses/first-junit/`. A separate fresh comparison
+against `vanilla-parity-481c_f3v/` matched all 56 Nether FULL chunks,
+including published BLOCK values, block states and biomes
+(`voxel-comparison-pokjcwpc/`).
+
+The following JFR runs used separate UNBOUND servers, 16 warmups and
+200 contiguous requests at 8/5. Allocation is the sum of sampled weights
+during the request sequence, in MiB. It is neither retained heap nor RSS.
+Pause time is the sum of recorded GC pauses. CPU is the sampled process
+time during measured generation. The recorded runs are diagnostics only.
+
+| World | Trial | Profile suffix | Allocated (MiB) | GC pauses (ms) | Generation median (ms) | p95 (ms) | CPU (s) |
+|---|---|---|---:|---:|---:|---:|---:|
+| Normal | 50043ed | `3bb186qc` | 16536 | 666 | 116.33 | 320.02 | 66.87 |
+| Normal | weights | `pe67ogro` | 16565 | 1724 | 147.44 | 399.38 | 107.47 |
+| Normal | combined | `5lnm2lp7` | 12907 | 1456 | 140.32 | 382.30 | 102.29 |
+| Nether | 50043ed | `irdvsa3g` | 25025 | 1554 | 201.81 | 364.56 | 108.69 |
+| Nether | weights | `2_yoa_ww` | 25018 | 1839 | 198.45 | 364.78 | 115.69 |
+| Nether | combined | `y6j1dtvs` | 12052 | 1528 | 191.90 | 339.95 | 123.18 |
+
+The 40-pair Nether 8/5 diagnostic `vanilla-parity-mlmns81u/` measured
+196.25 ms median, 402.06 ms p95 and 218.08 ms mean against vanilla
+29.50, 127.29 and 47.00 ms. Reload median was 39.01 versus 0.97 ms.
+The diagnostic returned INCOMPLETE. Reduced allocation has not established
+a reliable end-to-end speedup or D34 compliance.

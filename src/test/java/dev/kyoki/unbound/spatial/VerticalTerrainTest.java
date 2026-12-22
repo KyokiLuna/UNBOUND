@@ -7,6 +7,37 @@ import static org.junit.jupiter.api.Assertions.*;
 class VerticalTerrainTest {
     private static final SpaceId SPACE = new SpaceId("unbound:overworld");
 
+    @Test void octaveInterpolationMatchesFloorArithmeticInEveryResidueAndAcrossNegativeTiles() {
+        var random = new java.util.Random(1478);
+        for (int scale : new int[]{2, 15, 32, 37, 64, 128, 256, 512}) {
+            for (int i = -scale; i < 3 * scale; i++) {
+                int x = i, y = Integer.MIN_VALUE + i, z = Integer.MAX_VALUE - i;
+                if (i >= scale) {
+                    x = random.nextInt();
+                    y = random.nextInt();
+                    z = random.nextInt();
+                }
+                long seed = random.nextLong();
+                int ix = Math.floorDiv(x, scale), iy = Math.floorDiv(y, scale), iz = Math.floorDiv(z, scale);
+                double fx = VerticalTerrain.smooth(Math.floorMod(x, scale) / (double)scale);
+                double fy = VerticalTerrain.smooth(Math.floorMod(y, scale) / (double)scale);
+                double fz = VerticalTerrain.smooth(Math.floorMod(z, scale) / (double)scale);
+                // Scale one samples the exact lattice value at an integer corner.
+                double[] v = new double[4];
+                for (int corner = 0; corner < 4; corner++) {
+                    int cy = iy + (corner & 1), cz = iz + (corner >>> 1);
+                    double left = VerticalTerrain.noise(seed, ix, cy, cz, 1);
+                    double right = VerticalTerrain.noise(seed, ix + 1, cy, cz, 1);
+                    v[corner] = left + fx * (right - left);
+                }
+                double north = v[0] + fy * (v[1] - v[0]);
+                double south = v[2] + fy * (v[3] - v[2]);
+                assertEquals(Double.doubleToRawLongBits(north + fz * (south - north)),
+                        Double.doubleToRawLongBits(VerticalTerrain.noise(seed, x, y, z, scale)));
+            }
+        }
+    }
+
     @Test void profilesSelectRealInfiniteTerrainWithoutNarrowingLogicalY() {
         BigInteger huge = BigInteger.TEN.pow(100);
         assertTrue(VerticalTerrain.Profile.OVERWORLD.extendsAt(huge.negate()));

@@ -1578,3 +1578,11 @@ The six shipped default preset selections now embed logical dimensions and use t
   Treat the server subset as diagnostic. See `docs/phase5-resume.md`.
   Nether profiling in `timing-profile-869d0b1j/` placed all 425 sampled
   reload worker stacks in the native lighting batch.
+
+- **P5.8 Nether light map cache rejected.** An extra 2,048-entry direct
+  lookup on native worker maps passed all 94 focused tests. On the
+  40-pair Nether 8/5 route the generation median went from 255.87 ms
+  (`vanilla-parity-481c_f3v/`) to 273.79 ms (`vanilla-parity-u8h1ae4p/`).
+  Reload median went from 126.10 ms to 131.06 ms and generation CPU
+  rose from 21.76 s to 29.37 s. Removed the experimental hooks.
+  A hot hash lookup alone does not establish a cache benefit.

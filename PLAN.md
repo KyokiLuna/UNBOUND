@@ -51,6 +51,16 @@ retain the last valid state, expose delays or failures and support safe retry
 or cancellation. Never round, wrap, truncate or alias authoritative values to
 fit a budget. This v2 directive leaves the current Phase 5 gates in force.
 
+Kyoki’s [full v2 steering brief](docs/UNBOUND-v2-Steering.md) supplies the
+proposed scope, fixtures and source references. Treat its vanilla findings
+as hypotheses to reproduce with the pinned Yarn sources and active mixins.
+The proposed v2 order is to audit non-coordinate limits in a separate ledger,
+then follow a travel statistic from award to client display and durable save.
+Verify saturation first, independent movement categories, zero distance for a
+frame shift, exact totals after disconnect and restart, and client resync.
+Keep gameplay changes opt-in, preserve legacy saves and give unsupported
+clients and mods explicit compatibility behavior. See [v2 verification](GATES.md#v2-architecture-verification-d51-planned).
+
 ### Tiers ("every flavor")
 
 - **Residency:** hot / warm / cold / archive (Phase 2).

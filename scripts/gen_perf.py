@@ -241,6 +241,7 @@ def validate_parity(data, *, client, reload, started_epoch_ms, generation_resour
         timings = {'vanilla': [], 'unbound': []}
         work = {'vanilla': 0, 'unbound': 0}
         resources = {side: [] for side in SIDES}
+        drains = {side: 0 for side in SIDES}
         gpu_terrain_columns = 0
         native_generation_workers = 0
         for sample, pair in enumerate(warm + pairs):
@@ -253,6 +254,14 @@ def validate_parity(data, *, client, reload, started_epoch_ms, generation_resour
             for side in timings:
                 measured = pair.get(side, {})
                 duration = positive_number(measured.get('ns'), f'{key}/{index}/{side} latency')
+                if not client and reload and ((sample + 1) % 16 == 0 or sample + 1 == len(warm) + len(pairs)):
+                    drain = measured.get('reload_write_drain_ns')
+                    if type(drain) is not int or drain <= 0:
+                        raise ValueError(f'{key}/{index}/{side}: missing reload write drain time')
+                    if index >= 0:
+                        drains[side] += drain
+                elif 'reload_write_drain_ns' in measured:
+                    raise ValueError(f'{key}/{index}/{side}: unexpected reload write drain')
                 if (measured.get('view_distance'), measured.get('simulation_distance')) != (view, simulation):
                     raise ValueError(f'{key}: actual runtime render/simulation settings differ')
                 pipeline = measured.get('native_pipeline', {}) if client else measured
@@ -301,10 +310,14 @@ def validate_parity(data, *, client, reload, started_epoch_ms, generation_resour
         batch_elapsed = positive_number(group.get('measured_pair_batch_elapsed_ns'), f'{key} whole alternating batch duration')
         if batch_elapsed < sum(sum(values) for values in timings.values()):
             raise ValueError(f'{key}: recorded batch duration omits measured native work')
+        if batch_elapsed < sum(sum(values) for values in timings.values()) + sum(drains.values()):
+            raise ValueError(f'{key}: measured batch omits reload write drains')
         for side, values in timings.items():
             stats[side] = {'median_ns': statistics.median(values), 'p95_ns': percentile95(values),
                            'total_request_ns': sum(values), 'completed_work': work[side],
                            'throughput_per_second': work[side] * 1e9 / sum(values)}
+            if reload and not client:
+                stats[side]['reload_write_drain_ns'] = drains[side]
             if generation_resources:
                 use = resources[side]
                 stats[side]['generation_resources'] = {'cpu_ns': sum(r['cpu_ns'] for r in use),

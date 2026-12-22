@@ -1529,3 +1529,16 @@ The six shipped default preset selections now embed logical dimensions and use t
   reports. There were 3,062 matched observations before the failure,
   with 15 other machine checks passing in `run-sbf6p7rx/`. Do not
   splice the last group or waive isolation. Rerun all four lifetimes.
+
+- 2026-12-22 · P5.8 at 03153ca. The 3 GiB vanilla control exhausted its
+  heap at Normal 8/5 reload after 164 measured pairs in
+  `vanilla-parity-8f7uc293/`. Both render phases remain unmeasured.
+  The 3,200 generation pairs validated. See `docs/phase5-resume.md`.
+  `reload-probe-w6_8gixf/` reproduced the heap failure with 67,981
+  queued storage results at request 160. Do not rely on automatic
+  background writes during peer suspension. Wait for both peers' writes
+  on matching reload boundaries. Retain the elapsed time in the batch.
+  `reload-probe-i3_25te8/` passed the full Normal 8/5 vanilla group.
+  `reload-pair-7jcbsmpy/` passed 16 warmup and 16 measured paired
+  reloads with both waits recorded and no generation. Neither diagnostic
+  substitutes for a fresh full gate.

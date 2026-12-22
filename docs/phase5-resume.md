@@ -1,12 +1,55 @@
 # Phase 5 restart evidence
 
-The last combined run at `2014049` in `run-jrxfhuv_` reported
+The combined gate at `842dfc9` in `run-sbf6p7rx/` reported
 
 `GATE 5: FAIL (15 pass, 1 fail, 0 todo) | human gate: PENDING`
 
 P5.8 remains open. The diagnostics below cover different revisions and cannot
 be combined into a passing gate. Paths refer to local archives under
 `build/gates/phase5/`. The new human review is still required.
+
+## P5.8 generation at 03153ca
+
+Both writers in `vanilla-parity-8f7uc293/` completed 16 warmups and 200
+measured requests in each of 16 groups on matched 3 GiB heaps. The
+generation validator accepted all 3,200 pairs. The table shows UNBOUND
+minus vanilla. Positive values mean UNBOUND used more time or resources.
+The first three limits are +60 ms each. The other three limits are zero.
+
+| World | Distances | Pattern | Median (ms) | p95 (ms) | Mean (ms) | CPU (s) | p95 RSS (MiB) | I/O (MiB) |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| Normal | 8/5 | cold | -2308.11 | -6434.20 | -3048.79 | +1345.96 | +457.00 | -1518.65 |
+| Normal | 8/5 | contiguous | +489.80 | +576.07 | +482.97 | +173.34 | +910.59 | -4.94 |
+| Amplified | 8/5 | cold | -2153.31 | -6890.33 | -3094.07 | +1651.27 | +455.30 | -1539.09 |
+| Amplified | 8/5 | contiguous | +543.75 | +606.46 | +526.51 | +241.48 | +601.79 | -3.16 |
+| Nether | 8/5 | cold | -3306.86 | -7320.06 | -3858.60 | +773.48 | +647.42 | -1557.62 |
+| Nether | 8/5 | contiguous | +312.34 | +367.57 | +310.84 | +134.81 | +775.99 | -5.38 |
+| End | 8/5 | cold | -4013.37 | -9335.16 | -4867.97 | -277.20 | +465.59 | -1598.89 |
+| End | 8/5 | contiguous | -6.52 | -126.52 | -24.12 | +1.67 | +534.54 | -1.53 |
+| Normal | 12/12 | cold | -2583.23 | -7063.46 | -3709.79 | +1345.37 | +496.25 | -1511.74 |
+| Normal | 12/12 | contiguous | +510.27 | +508.66 | +485.03 | +189.61 | +767.50 | -2.11 |
+| Amplified | 12/12 | cold | -2631.00 | -7110.58 | -3642.18 | +1546.36 | +511.20 | -1543.61 |
+| Amplified | 12/12 | contiguous | +523.94 | +621.80 | +503.62 | +188.65 | +762.33 | -1.30 |
+| Nether | 12/12 | cold | -3363.72 | -7868.67 | -4333.22 | +717.30 | +618.14 | -1559.73 |
+| Nether | 12/12 | contiguous | +336.26 | +327.88 | +309.27 | +121.89 | +746.77 | +3.86 |
+| End | 12/12 | cold | -4270.44 | -9675.91 | -5339.00 | -341.78 | +569.00 | -1588.86 |
+| End | 12/12 | contiguous | +20.18 | +148.34 | +35.46 | +6.92 | +584.08 | +1.55 |
+| **Over limit** | | | **6/16** | **7/16** | **6/16** | **14/16** | **16/16** | **2/16** |
+
+The vanilla JVM exhausted its heap after 164 measured Normal reloads.
+Neither rendered lifetime ran. In a separate reproduction from a copy,
+live StorageIoWorker results rose from 2,959 after 16 requests to 67,981
+after 160. Chunk holders stayed at 7,459. See the heap histograms in
+`reload-probe-w6_8gixf/`.
+
+The revised harness waits for outstanding region writes every 16 server
+reload requests and at the last request on each side. The FULL timer
+still measures the entire synchronous chunk request. The alternating
+batch includes the waits, and the report lists their durations separately.
+No generation or rendered request has these added waits. In the copied
+vanilla save `reload-probe-i3_25te8/`, all 216 requests finished without
+regeneration and the final live heap was 395 MB. Heap histograms force
+collection, so the diagnostic only tests the backlog and correctness.
 
 ## Gameplay and travel at 8299189
 

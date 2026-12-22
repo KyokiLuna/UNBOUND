@@ -53,6 +53,8 @@ def parity_result(*, client=False, reload=False, factor=.9):
                         pipeline = {'target_noise_calls': 0 if reload else 1, 'generation_stage_calls': stages}
                         measured = {'ns': duration, 'view_distance': view, 'simulation_distance': simulation,
                                     'required_columns': 1, 'completed_columns': 1, **pipeline}
+                        if reload and not client and ((sample + 1) % 16 == 0 or sample == 215):
+                            measured['reload_write_drain_ns'] = 100
                         if client:
                             measured = {'ns': duration, 'native_pipeline': pipeline, 'server_ready_ns': duration // 2,
                                         'view_distance': view, 'simulation_distance': simulation,
@@ -435,6 +437,20 @@ class VanillaParityValidationTest(unittest.TestCase):
             data['groups'][0][side][field] = wrong
             with self.subTest(side=side, field=field, wrong=wrong), self.assertRaises(ValueError):
                 gen_perf.validate_parity(data, client=False, reload=False, started_epoch_ms=1000)
+
+    def test_server_reload_drain_is_symmetric_and_included_in_batch(self):
+        for side in ('vanilla', 'unbound'):
+            for sample, value in ((15, None), (31, 0), (215, None), (32, 10), (31, 10**12)):
+                with self.subTest(side=side, sample=sample, value=value):
+                    data = parity_result(reload=True)
+                    group = data['groups'][0]
+                    row = (group['warmup_pairs'] + group['pairs'])[sample][side]
+                    if value is None:
+                        del row['reload_write_drain_ns']
+                    else:
+                        row['reload_write_drain_ns'] = value
+                    with self.assertRaisesRegex(ValueError, 'drain'):
+                        gen_perf.validate_parity(data, client=False, reload=True, started_epoch_ms=1000)
 
     def test_saved_reload_cannot_pass_after_silent_regeneration(self):
         for client in (False, True):

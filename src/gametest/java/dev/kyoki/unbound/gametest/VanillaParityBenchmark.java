@@ -138,7 +138,15 @@ final class VanillaParityBenchmark {
                             checkpoint(output, result);
                             full(context, vanilla, coordinate, mode, pair.getAsJsonObject("vanilla"));
                         }
-                        if (ordinal == warmups + samples - 1)
+                        // Parked JVMs cannot drain asynchronous region writes while their peer runs.
+                        // Keep the FULL timer unchanged. Account for the same barriers on both sides
+                        // in the alternating batch, including the last partial block of requests.
+                        boolean last = ordinal == warmups + samples - 1;
+                        if (reload && ((ordinal + 1) % 16 == 0 || last)) {
+                            if (vanilla != null) drainWrites(vanilla, pair.getAsJsonObject("vanilla"));
+                            if (unbound != null) drainWrites(unbound, pair.getAsJsonObject("unbound"));
+                        }
+                        if (last)
                             group.addProperty("measured_pair_batch_elapsed_ns", System.nanoTime() - batchStarted[0]);
                         if (!reload) for (ServerWorld world : worlds) {
                             var chunk = world.getChunk(coordinate[0], coordinate[1]);
@@ -185,6 +193,12 @@ final class VanillaParityBenchmark {
                 throw failure;
             }
         }).toList());
+    }
+
+    private static void drainWrites(ServerWorld world, JsonObject measured) {
+        long start = System.nanoTime();
+        world.getChunkManager().threadedAnvilChunkStorage.completeAll();
+        measured.addProperty("reload_write_drain_ns", System.nanoTime() - start);
     }
 
     private static void full(TestContext context, ServerWorld world, int[] coordinate, String mode, JsonObject measured) {

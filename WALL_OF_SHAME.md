@@ -1725,3 +1725,13 @@ The six shipped default preset selections now embed logical dimensions and use t
   Average travel TPS still rounds to 20. Retain intervals, profile the
   server thread during both transitions and repeat before attributing
   the difference to a particular change.
+- **P5.1/P5.8 first player tick.** In `package-mg9b_bk1/` at 9d5533e,
+  spawn blocked on a pose scan and travel blocked on a fluid read.
+  `native-drain-wz1ub34z/test.xml` observed zero of four FULL chunks
+  at the return packet. At fc4ac5b all four were ready, but the sampled
+  `package-98_eq4gu/` still stalled for a 3,988 ms interval at spawn and
+  regressed to 2,996 ms during travel (15.003 TPS). The former waited in
+  getPosWithYOffset reading the previous floor, the latter in fluid and
+  suffocation reads. `native-drain-4a74d2pv/` confirmed stale support
+  at the destination. Check both the saved physical contact and the
+  handoff to player tickets. Packet readiness alone cannot prove either.

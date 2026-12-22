@@ -46,7 +46,15 @@ public final class TravelChunkRequests {
             return CompletableFuture.failedFuture(failure);
         }
         return CompletableFuture.allOf(ready.toArray(CompletableFuture[]::new))
-                .thenApplyAsync(ignored -> admit.get(), world.getServer())
+                .thenApplyAsync(ignored -> {
+                    T result = admit.get();
+                    // Player tickets propagate on later ticks. Bridge only the prepared footprint
+                    // with vanilla's five-tick tickets before releasing our non-expiring ones.
+                    if (player.getServerWorld() == world) {
+                        for (var pos : held) chunks.addTicket(ChunkTicketType.POST_TELEPORT, pos, 0, player.getId());
+                    }
+                    return result;
+                }, world.getServer())
                 .whenCompleteAsync((result, failure) -> {
                     for (var pos : held) chunks.removeTicket(ARRIVAL, pos, 0, owner);
                 }, world.getServer());

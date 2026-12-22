@@ -713,3 +713,27 @@ with a maximum tick interval of 890.407 ms. Spawn averaged 13.431 TPS
 with a maximum interval of 7,124.321 ms. The offline authentication and
 missing narrator messages recurred. This test closed automatically.
 No clipboard behavior or human approval was exercised.
+
+### P5.1 and P5.8 arrival checks
+
+The production client in `package-mg9b_bk1/` at 9d5533e stalled during
+PlayerEntity.updatePose at initial entry and Entity.updateSubmergedInWaterState
+on remote return. The connected vanilla command fixture in
+`native-drain-wz1ub34z/test.xml` counted zero of four FULL chunks at the
+return packet. At a chunk corner BlockCollisionSpliterator can read the
+two adjacent chunks and the diagonal even for a stationary player.
+
+At fc4ac5b the new preparation held FULL tickets over the first pose scan
+area before placement. `native-drain-m5ybx4mt/` verified the return packet
+and `native-drain-cga0hhd4/` passed four selected cases. Disconnect after
+the destination commit during terrain preparation prevented placement
+of the stale player. The replacement session recovered the exact negative
+fractional position from durable intent. The nearby same-world path still
+completed synchronously and saved only the player snapshot.
+
+In `package-98_eq4gu/` spawn now blocked on a supporting block from the
+bootstrap world. The first network tick after remote return also blocked
+in fluid and suffocation checks. `native-drain-4a74d2pv/` reproduced the
+stale floor while all four chunks were resident. The fixture observes the
+first tick manually and does not reproduce the integrated server's ticket
+timing. Keep both tests.

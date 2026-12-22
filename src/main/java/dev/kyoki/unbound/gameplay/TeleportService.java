@@ -150,6 +150,8 @@ public final class TeleportService {
         catch (IOException e) { return refused("Could not save the travel recovery record: " + e.getMessage()); }
         TRAVELLING.add(player.getUuid());
         RebaseEngine.park(player, limbo);
+        // A supporting block belongs to the old physical world, including on a parking leg.
+        player.setOnGround(false);
         CompletableFuture<Result> done = new CompletableFuture<>();
         engine.requestUnoccupied(world,destination).whenComplete((result,error) -> server.execute(() -> {
             TRAVELLING.remove(player.getUuid());
@@ -198,6 +200,8 @@ public final class TeleportService {
                     return new Result(false, "Player left during arrival. Durable travel recovery remains pending.");
                 if (engine.busy(world) || engine.frameOf(world).state() != frame)
                     return new Result(false, "Destination changed during arrival. Durable travel recovery remains pending.");
+                // getLandingBlockState otherwise queries the bootstrap or parking floor in the new world.
+                player.setOnGround(false);
                 return arrive(player, world, at, exact, journey, replay);
             });
         } catch (RuntimeException failure) {

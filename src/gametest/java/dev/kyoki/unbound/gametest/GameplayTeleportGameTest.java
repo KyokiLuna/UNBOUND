@@ -76,6 +76,7 @@ public class GameplayTeleportGameTest implements FabricGameTest {
         boolean[] forcedMoveLoad = {false};
         boolean[] sampledParking = {false};
         int[] readyOnReturn = {0};
+        var sourceFloor = new net.minecraft.util.math.BlockPos(4, 79, 4);
         int[] teleportId = {-1};
         List<String> transitions = new ArrayList<>();
         var connection = new ClientConnection(NetworkSide.SERVERBOUND) {
@@ -96,6 +97,9 @@ public class GameplayTeleportGameTest implements FabricGameTest {
         };
         run(c, List.of(once(() -> {
             actor[0] = player(server, world, "tp-vertical", 4, 80, 4, connection);
+            world.setBlockState(sourceFloor, Blocks.STONE.getDefaultState());
+            actor[0].setOnGround(true);
+            c.assertTrue(actor[0].isSupportedBy(sourceFloor), "fixture starts with a known supporting block");
             actor[0].changeGameMode(net.minecraft.world.GameMode.CREATIVE);
             actor[0].getAbilities().flying = true;
             actor[0].sendAbilitiesUpdate();
@@ -138,6 +142,11 @@ public class GameplayTeleportGameTest implements FabricGameTest {
             c.assertTrue(expected[0].equals(TeleportService.position(actor[0])) && !TeleportService.hasPending(actor[0]),
                     "native block centering and exact vertical travel survive a frame change");
             actor[0].experiencePickUpDelay = 2;
+            boolean oldSupport = actor[0].isSupportedBy(sourceFloor);
+            int retained = 0;
+            for (int x = -1; x <= 0; x++) for (int z = -1; z <= 0; z++)
+                if (world.getChunkManager().getWorldChunk(x, z) != null) retained++;
+            System.out.println("UNBOUND_RETURN_SUPPORT: stale=" + oldSupport + " retained=" + retained);
             boolean sampledDestination = locationTick(actor[0]);
             boolean resumed = actor[0].experiencePickUpDelay == 1;
             disconnect(server, actor[0]);
@@ -148,6 +157,8 @@ public class GameplayTeleportGameTest implements FabricGameTest {
             c.assertTrue(sampledDestination, "location criterion must run on arrival");
             c.assertTrue(resumed, "native player simulation resumes on arrival");
             c.assertTrue(readyOnReturn[0] == 4, "destination pose chunks ready before return packet: " + readyOnReturn[0] + "/4");
+            c.assertTrue(!oldSupport, "destination must not inherit the source supporting block");
+            c.assertTrue(retained == 4, "destination chunks still ready at first tick: " + retained + "/4");
             c.assertTrue(boundedParking[0], "parked players need the barrier without distant temporary chunks");
             c.assertTrue(server.getPlayerManager().getViewDistance() == view
                     && server.getPlayerManager().getSimulationDistance() == simulation, "parking changed global settings");

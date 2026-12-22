@@ -1418,3 +1418,43 @@ diagnostics matched the working sources. Both diagnostic reloads had
 zero measured generation calls. Production isolation, spatial narrowing
 and gate-definition checks passed. The tested build SHA-256 was
 `039dd59f0d8158ab5574d171b49f0c196a586cdc77bdc77ecd6aa822e6d4fb92`.
+
+### P5.8 shared palette metadata
+
+The chunk palette Data record now reuses the standard factory and
+bit-count pair for local widths. Only exact native EmptyPaletteStorage
+instances of size 64 or 4096 are shared. Their only instance field is
+the size and native copy returns the same object. Writable indices,
+palette entries, registry references, listeners and guards stay per
+owner. The table has nine slots and holds no world or registry.
+
+The unmodified build failed the zero-bit identity check. All 34 focused
+tests passed after the change, including packet replacement, growth,
+private writable words and custom storage. See
+`restart/time-focus/resources/zig/metadata-{red2,green}-junit/`.
+JAR isolation, spatial narrowing and docs sync passed.
+
+The forced-GC Amplified 8/5 live heap comparison after 216 requests
+used `retained-memory-7p1jm_ne/` and `retained-memory-nivjpt2r/`.
+DataProvider count fell from 383,247 to 7 and EmptyPaletteStorage
+from 284,184 to 2. Total live bytes fell from 457,095,528 to
+443,285,696. The timing runs below omit the heap walk. They each ran
+16 warmups and 200 measured contiguous requests in a fresh server.
+
+| UNBOUND process | Median ms | p95 ms | Mean ms | CPU s | p95 RSS MiB | I/O MiB |
+|---|---:|---:|---:|---:|---:|---:|
+| ram-solo-qlpoja_j before | 114.56 | 303.70 | 137.81 | 71.39 | 1094.39 | 5.25 |
+| ram-solo-ry84z6rf after | 108.63 | 313.04 | 135.49 | 64.37 | 925.02 | 5.23 |
+
+p95 timing worsened in this sample. The RSS difference exceeds the
+13.17 MiB live heap change. Keep the two measurements distinct.
+The full matched result remains outstanding.
+
+All 216 settled light fields in `pinned-layers-u2joqin2/` agreed on
+restart and with `pinned-layers-hkebgurc/` in both lifetimes with
+66 extra neighbors. A fresh four-bit capture differed by one record.
+In `metadata-voxel-ttj1pfih/`, isolated servers ran the same classes
+with either the previous mixin list from cef3d0d or the new list.
+All 216 decoded FULL streams agreed across builds for generation and
+all 216 for restart, with no reload generation calls. The supervisor
+recorded a minimum 7,881 MiB available after slab on this comparison.

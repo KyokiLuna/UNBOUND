@@ -1840,3 +1840,10 @@ The six shipped default preset selections now embed logical dimensions and use t
   the separate first-arrival differences. The D55 preflight refused
   the paired post-fix launch. The previous performance result cannot
   certify this build.
+- **P5.8 metadata retention.** The initial test tried to call the
+  package-private PaletteResizeListener interface directly. Use the
+  real PalettedContainer listener. A raw four-bit-only capture differed
+  by one section in two fresh runs. Compare decoded complete streams
+  before drawing conclusions about changes to world content. See
+  `metadata-voxel-ttj1pfih/`. Isolated p95 rose by 9.34 ms despite
+  lower heap use. Keep the matched timing and RAM gates open.

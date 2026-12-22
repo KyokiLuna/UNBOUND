@@ -111,7 +111,7 @@ public class VerticalTerrainGameTest implements FabricGameTest {
                         assertNativeSpawn(c, world, chunk, net.minecraft.entity.SpawnGroup.CREATURE, surface.getY());
                         primary.setTimeOfDay(18000);
                         world.calculateAmbientDarkness();
-                        assertNativeSpawn(c, world, chunk, net.minecraft.entity.SpawnGroup.MONSTER, surface.getY());
+                        assertNightSpawns(c, world, chunk, surface.getY());
 
                         var fungal = islandSurface(generator, frame, -704, 680, SkyIslands.Biome.MUSHROOM_FIELDS);
                         var fungalColumn = new ChunkPos(fungal);
@@ -509,14 +509,42 @@ public class VerticalTerrainGameTest implements FabricGameTest {
         throw new AssertionError("Fixture requires substantial sky terrain for " + biome);
     }
 
+    // This disposable dimension is private to this test. Vanilla selects a random
+    // height, pack and light threshold. Even at midnight a valid island can have
+    // no admission in one sequence. Replay the full control set from 650fc25.
+    private static void assertNightSpawns(TestContext c, ServerWorld world, WorldChunk chunk, int surfaceY) {
+        int[] firstAdmission = {
+                0, 0, 348, 317, 680, 128, 169, 372, 407, 937, 328, 0, 438, 31, 224, 74,
+                95, 0, 999, 213, 28, 70, 157, 0, 236, 533, 0, 219, 331, 525, 245, 100
+        };
+        for (int seed = 0; seed < firstAdmission.length; seed++) {
+            var types = nativeSpawns(c, world, chunk, SpawnGroup.MONSTER, surfaceY, seed, firstAdmission[seed]);
+            if (firstAdmission[seed] != 0)
+                c.assertTrue(!types.isEmpty(), "native monster admission lost for seed " + seed);
+        }
+    }
+
     private static List<net.minecraft.entity.EntityType<?>> assertNativeSpawn(TestContext c, ServerWorld world, net.minecraft.world.chunk.WorldChunk chunk,
             net.minecraft.entity.SpawnGroup group, int surfaceY) {
+        var types = nativeSpawns(c, world, chunk, group, surfaceY, world.getSeed(), -1);
+        c.assertTrue(!types.isEmpty(), "native " + group + " spawning admits a mob around the high island");
+        return types;
+    }
+
+    private static List<EntityType<?>> nativeSpawns(TestContext c, ServerWorld world, WorldChunk chunk,
+            SpawnGroup group, int surfaceY, long seed, int expectedAttempt) {
+        world.random.setSeed(seed);
         var admitted = new java.util.ArrayList<net.minecraft.entity.mob.MobEntity>();
-        for (int attempt = 0; attempt < 1024 && admitted.isEmpty(); attempt++) {
+        int attempt = 0;
+        for (; attempt < 1024 && admitted.isEmpty(); attempt++) {
             net.minecraft.world.SpawnHelper.spawnEntitiesInChunk(group, world, chunk, (type, at, owner) -> true,
                     (mob, owner) -> admitted.add(mob));
         }
-        c.assertTrue(!admitted.isEmpty(), "native " + group + " spawning admits a mob around the high island");
+        int first = admitted.isEmpty() ? 0 : attempt;
+        System.out.println("UNBOUND_SKY_ISLAND_TRIAL:" + group + " seed=" + seed + " first=" + first);
+        if (expectedAttempt >= 0)
+            c.assertTrue(first == expectedAttempt, "native " + group + " seed " + seed
+                    + " expected first admission " + expectedAttempt + ", got " + first);
         for (var mob : admitted) {
             c.assertTrue(world.getEntity(mob.getUuid()) == mob && mob.getType().getSpawnGroup() == group
                             && Math.abs(mob.getY() - surfaceY) < 128,

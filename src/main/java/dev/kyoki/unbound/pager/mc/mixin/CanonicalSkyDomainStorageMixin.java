@@ -1,6 +1,7 @@
 package dev.kyoki.unbound.pager.mc.mixin;
 
 import dev.kyoki.unbound.pager.mc.CanonicalSkyDomain;
+import dev.kyoki.unbound.pager.mc.InitializedDarkSky;
 import net.minecraft.world.chunk.ChunkNibbleArray;
 import net.minecraft.world.chunk.light.SkyLightStorage;
 import org.spongepowered.asm.mixin.Mixin;
@@ -21,6 +22,6 @@ public abstract class CanonicalSkyDomainStorageMixin implements CanonicalSkyDoma
     }
     @Inject(method = "createSection", at = @At("HEAD"), cancellable = true)
     private void unbound$darkSparseSection(long section, CallbackInfoReturnable<ChunkNibbleArray> ci) {
-        if (!CanonicalSkyDomain.allowsSection(this, section)) ci.setReturnValue(new ChunkNibbleArray(new byte[ChunkNibbleArray.BYTES_LENGTH]));
+        if (!CanonicalSkyDomain.allowsSection(this, section)) ci.setReturnValue(new InitializedDarkSky());
     }
 }

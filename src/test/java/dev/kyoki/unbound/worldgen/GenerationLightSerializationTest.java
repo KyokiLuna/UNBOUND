@@ -3,6 +3,7 @@ package dev.kyoki.unbound.worldgen;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.mojang.serialization.Lifecycle;
+import dev.kyoki.unbound.pager.mc.CanonicalSkyDomain;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
 import net.minecraft.block.entity.BlockEntity;
@@ -33,6 +34,58 @@ import net.minecraft.world.chunk.light.SkyLightStorage;
 import org.junit.jupiter.api.Test;
 
 class GenerationLightSerializationTest {
+    private static CountingSkyStorage limitedSky() {
+        WorldgenSampling.registries();
+        var storage = new CountingSkyStorage(null);
+        ((CanonicalSkyDomain.Tracked)(Object)storage).unbound$skyDomain(CanonicalSkyDomain.Domain.amplified(0, 64));
+        return storage;
+    }
+
+    @Test void darkRowsRetainInitializedSkySemanticsAcrossCopiesEditsAndClears() {
+        var storage = limitedSky();
+        for (int y : new int[]{-2, 5}) {
+            var row = storage.create(ChunkSectionPos.asLong(-15, y, 100));
+            var copy = row.copy();
+            for (var layer : new ChunkNibbleArray[]{row, copy}) {
+                assertFalse(layer.isUninitialized(), "native column enabling must never promote this row to sky 15");
+                assertFalse(layer.isUninitialized(0));
+                assertFalse(layer.isArrayUninitialized());
+                for (int i = 0; i < 4096; i++) assertEquals(0, layer.get(i & 15, i >> 8, (i >> 4) & 15));
+            }
+            copy.set(0, 0, 0, 9);
+            assertEquals(9, copy.copy().get(0, 0, 0));
+            assertArrayEquals(new byte[2048], row.asByteArray());
+            row.asByteArray()[0] = (byte)0xa3;
+            assertEquals(10, row.get(1, 0, 0));
+            assertEquals(9, copy.get(0, 0, 0));
+            var untouched = storage.create(ChunkSectionPos.asLong(-15, y, 101));
+            untouched.clear(15);
+            assertTrue(untouched.isUninitialized(15));
+            assertFalse(untouched.isUninitialized());
+            assertEquals(15, untouched.copy().get(4, 7, 8));
+            untouched.clear(0);
+            assertTrue(untouched.isUninitialized());
+            assertTrue(untouched.copy().isArrayUninitialized());
+        }
+    }
+
+    @Test void creatingAndCopyingDarkSkyRowsDoesNotMaterializeTheWholeColumn() {
+        var storage = limitedSky();
+        var rows = new ChunkNibbleArray[4096];
+        var bean = java.lang.management.ManagementFactory.getThreadMXBean();
+        if (!(bean instanceof com.sun.management.ThreadMXBean allocation) || !allocation.isThreadAllocatedMemoryEnabled()) return;
+        long thread = Thread.currentThread().getId();
+        long start = allocation.getThreadAllocatedBytes(thread);
+        for (int i = 0; i < rows.length; i += 2) {
+            rows[i] = storage.create(ChunkSectionPos.asLong(i >> 6, -2 - i % 64, -5));
+            rows[i + 1] = rows[i].copy();
+        }
+        long bytes = allocation.getThreadAllocatedBytes(thread) - start;
+        for (var row : rows) assertEquals(0, row.get(2, 6, 1));
+        System.out.println("Dark layer allocation " + bytes);
+        assertTrue(bytes < 1024 * 1024, "dark layers allocated " + bytes);
+    }
+
     @Test void uniformEdgeShortcutRequiresDirectFullLightOnBothMatchingFaces() {
         WorldgenSampling.registries();
         ChunkProvider source = new ChunkProvider() {
@@ -186,6 +239,7 @@ class GenerationLightSerializationTest {
     private static final class CountingSkyStorage extends SkyLightStorage {
         int queries;
         CountingSkyStorage(ChunkProvider source) { super(source); }
+        ChunkNibbleArray create(long key) { return createSection(key); }
         @Override protected int getLight(long pos) { queries++; return super.getLight(pos); }
     }
 }

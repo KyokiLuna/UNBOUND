@@ -16,6 +16,73 @@ class GenerationLightColumnsTest {
         return new SkyLightStorage.Data(new Long2ObjectOpenHashMap<>(), new Long2IntOpenHashMap(), -127);
     }
 
+    private static final class CountingTable extends Long2ObjectOpenHashMap<ChunkNibbleArray> {
+        int reads;
+        @Override public ChunkNibbleArray get(long key) {
+            reads++;
+            return super.get(key);
+        }
+    }
+
+    @Test void adjacentSectionFrontierDoesNotThrashTheWorkingLightTable() {
+        var table = new CountingTable();
+        var writer = new BlockLightStorage.Data(table);
+        GenerationLightColumns.cacheWorkingSections(writer);
+        long[] keys = new long[27];
+        var values = new ChunkNibbleArray[keys.length];
+        int i = 0;
+        for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++) for (int y = -1; y <= 1; y++) {
+            keys[i] = ChunkSectionPos.asLong(x, y, z);
+            values[i] = new ChunkNibbleArray(i & 15);
+            writer.put(keys[i], values[i]);
+            i++;
+        }
+        writer.clearCache();
+        for (int step = 0; step < 256; step++)
+            for (int n = 0; n < keys.length; n++) assertSame(values[n], writer.get(keys[n]));
+        System.out.println("Working light table reads: " + table.reads);
+        assertEquals(keys.length, table.reads);
+
+        // Evict the native two entries without an explicit reset after each write.
+        long a = keys[0], b = keys[1], c = keys[2];
+        writer.put(a, new ChunkNibbleArray(7));
+        assertEquals(7, writer.get(a).get(2, 2, 2));
+        writer.get(b);
+        writer.get(c);
+        assertNotNull(writer.removeChunk(a));
+        assertNull(writer.get(a));
+        writer.put(a, values[0]);
+        assertSame(values[0], writer.get(a));
+        var copy = writer.replaceWithCopy(a);
+        assertNotSame(values[0], copy);
+        assertSame(copy, writer.get(a));
+        writer.get(b);
+        writer.get(c);
+        writer.disableCache();
+        int reads = table.reads;
+        for (int n = 0; n < 10; n++) assertSame(copy, writer.get(a));
+        assertEquals(reads + 10, table.reads);
+    }
+
+    @Test void workingSlotsCompareTheFullKeyAndHonorNativeReset() {
+        var table = new CountingTable();
+        var writer = new BlockLightStorage.Data(table);
+        GenerationLightColumns.cacheWorkingSections(writer);
+        long[] keys = {ChunkSectionPos.asLong(-256, -5, 7), ChunkSectionPos.asLong(0, -5, 7),
+                ChunkSectionPos.asLong(256, -5, 7)};
+        for (int i = 0; i < keys.length; i++) writer.put(keys[i], new ChunkNibbleArray(i + 1));
+        for (int cycle = 0; cycle < 3; cycle++)
+            for (int i = 0; i < keys.length; i++) assertEquals(i + 1, writer.get(keys[i]).get(0, 0, 0));
+        int reads = table.reads;
+        writer.clearCache();
+        assertNotNull(writer.get(keys[2]));
+        assertEquals(reads + 1, table.reads);
+        writer.disableCache();
+        GenerationLightColumns.cacheWorkingSections(writer);
+        for (int i = 0; i < 4; i++) assertNotNull(writer.get(keys[2]));
+        assertEquals(reads + 5, table.reads);
+    }
+
     @Test void singleColumnPublicationDoesNotCloneTheWholeTallWindow() {
         var writer = sky();
         GenerationLightColumns.enable(writer);

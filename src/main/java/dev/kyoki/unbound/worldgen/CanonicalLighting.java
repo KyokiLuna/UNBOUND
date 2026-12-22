@@ -173,6 +173,7 @@ public final class CanonicalLighting {
             chunk.refreshSurfaceY();
         }
         LightingProvider lighting = new LightingProvider(new Source(neighbors, bottom, height), true, hasSkyLight);
+        GenerationLightColumns.configureWriters(lighting, false);
         for (ProtoChunk chunk : neighbors.values()) for (int section = 0; section < chunk.getSectionArray().length; section++)
             if (!chunk.getSectionArray()[section].isEmpty())
                 lighting.setSectionStatus(ChunkSectionPos.from(chunk.getPos(), chunk.sectionIndexToCoord(section)), false);

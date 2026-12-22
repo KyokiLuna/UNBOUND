@@ -4,7 +4,7 @@
 Kyoki accepted Phase 5 again on 2026-12-01 after playing the packaged Iris/Sodium prerelease.
 At 842dfc9 P5.1–7 and P5.9 passed. `vanilla-parity-z5j2lxof/` stopped after 3,062 generation pairs on loss of peer isolation. See [earlier evidence](docs/phase5-resume.md).
 P5.8 at 03153ca: `vanilla-parity-8f7uc293/` 3200 pairs validated, 7/16 timing misses, 16/16 over RSS. Vanilla reload heap failure. Matching write waits passed `reload-pair-7jcbsmpy/` and 59 Python tests.
-P5.8 open. [Biome and light tests](docs/phase5-resume.md#p58-biome-jitter-at-80a1536) through fd5adaf passed 267 selected Java tests, 112 FULL comparisons and P5.6 on both server lifetimes (run-uplj82qk). Nether 8/5 median/p95/mean gaps were +109.01/+143.38/+108.97 ms. CPU and RSS still missed. [Archive recovery](docs/phase5-resume.md#local-test-data-retention-on-december-22) and [earlier client replay](docs/phase5-resume.md#packaged-replay-at-11cbcc8).
+P5.8 open under D52. [Light queue at 699d5a5](docs/phase5-resume.md#p58-light-queue-at-699d5a5) passed 270 selected Java tests, 216 Amplified FULL comparisons and P5.6 on both server lifetimes (run-3a2asono). Partial Amplified 8/5 gaps +56.91/+178.49/+73.89 ms. CPU and RSS still missed. Reserve stopped the paired run. [Archive recovery](docs/phase5-resume.md#local-test-data-retention-on-december-22) and [earlier client replay](docs/phase5-resume.md#packaged-replay-at-11cbcc8).
 [v2 steering](docs/UNBOUND-v2-Steering.md) is recorded for later under [D51](PLAN.md#v2-architecture-directive-d51). The proposed limits audit and travel stats tests have not started.
 ## Phase table
 

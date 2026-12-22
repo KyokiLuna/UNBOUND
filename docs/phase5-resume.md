@@ -1087,3 +1087,89 @@ all 32 monster trials. The synthetic generation load produced server
 lag warnings, so this result does not establish steady gameplay TPS.
 
 `GATE 5: PASS (1 pass, 0 fail, 0 todo) | human gate: PENDING`
+
+### P5.8 timing and resource comparison at 2c36368
+
+Timing and resource use now have equal priority. The generation limits
+and the full cold, contiguous and rendered requirements remain unchanged.
+The following are separate 8/5 contiguous diagnostics with matched 3 GiB
+heaps. Timing columns show milliseconds. The Normal row comes from an
+aborted run and is retained only for diagnosis.
+
+| Group | Side | Median | p95 | Mean | CPU s | p95 RSS MiB | I/O MiB |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Normal | UNBOUND | 117.90 | 321.70 | 137.97 | 80.11 | 1100.41 | 5.77 |
+| Normal | Vanilla | 58.18 | 136.96 | 68.99 | 30.97 | 767.08 | 10.38 |
+| Amplified | UNBOUND | 108.53 | 299.98 | 134.03 | 65.37 | 1056.79 | 5.41 |
+| Amplified | Vanilla | 55.30 | 115.40 | 62.48 | 30.15 | 663.34 | 11.68 |
+
+The memory guard stopped `vanilla-parity-jn78utqm/` after 200 Normal
+generation pairs and `vanilla-parity-u5cu6lk4/` before usable End pairs.
+The Amplified subset in `vanilla-parity-yqq5fl9p/` finished 200 generation
+and 200 reload pairs with no source drift or measured reload generation.
+Reload median/p95/mean were 34.16/225.93/68.05 vs 1.04/2.72/2.03.
+Each profile's ten slowest generation requests came from the 14 requests
+with three public noise columns. No requests have been excluded or combined
+to obtain a pass.
+
+A separate Amplified JVM recording in `timing-profile-tffnxosm/`
+sampled 46.17 MiB per one-column generation request and 186.52 MiB per
+three-column request. Reloads over 100 ms accounted for 41 of 200 calls.
+The LightStorage.set callback and fastutil queue resizing accounted for
+29.5% and 24.0% of sampled allocation respectively on those 41 calls.
+The isolated callback probe allocated zero bytes after warmup, so the
+server observation needs further investigation. The recorded allocation
+weights are estimates of churn, distinct from resident memory.
+
+### P5.8 light queue at 699d5a5
+
+The light writer's two fastutil FIFO queues store position and flag pairs.
+On large bursts, reducing capacity during every drain repeatedly copied
+the remaining work. Logical writers and private solves now install the
+queue only in empty, exact native slots. An oversized buffer is released
+when empty. Pending work has no new length limit. Idle array retention
+is at most 1,024 longs per queue. Existing nonempty and third-party
+queues stay in place.
+
+The warmed drain of 131,072 pairs fell from 4,194,544 bytes to 56 bytes.
+See `restart/time-focus/resources/queue-red-junit/` and
+`queue-green-junit/`. Interleaved propagation matched native order and
+the wider selection in `wide-junit/` passed all 270 tests with no skips.
+The production JAR isolation and logical narrowing checks passed.
+The 216 decompressed Amplified FULL columns in `voxel-comparison-rnj57kg0/`
+matched 2c36368 for blocks, properties, biomes, block light and sky light.
+
+The guard stopped `vanilla-parity-xnr6oecx/` at 325,684 KiB after
+200 Amplified generation pairs. There is no paired reload result.
+
+| Partial generation | Median ms | p95 ms | Mean ms | CPU s | p95 RSS MiB | I/O MiB |
+|---|---:|---:|---:|---:|---:|---:|
+| UNBOUND 699d5a5 | 112.73 | 290.67 | 137.01 | 70.99 | 1174.86 | 5.61 |
+| Vanilla | 55.82 | 112.18 | 63.12 | 34.82 | 765.97 | 11.84 |
+
+The next table compares separate instrumented Amplified processes over
+200 writes and 200 reloads each. The allocation column sums sampled
+weights, including benchmark overhead. GC is total pause time during
+the measured window. CPU and RSS are available for generation only.
+
+| Trace suffix | Stage | Allocated MiB | GC ms | Median ms | p95 ms | Mean ms | CPU s | p95 RSS MiB |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| tffnxosm | Generation before | 11199.5 | 964.94 | 119.24 | 311.61 | 146.12 | 75.77 | 1155.80 |
+| km3mgo4s | Generation after | 11000.0 | 636.15 | 118.91 | 293.33 | 143.51 | 69.08 | 1236.83 |
+| tffnxosm | Reload before | 3302.3 | 442.55 | 34.60 | 236.35 | 72.84 | — | — |
+| km3mgo4s | Reload after | 3082.1 | 389.02 | 33.95 | 219.54 | 68.88 | — | — |
+
+Reload shrink copies accounted for an estimated 287.6 MiB before and
+had no samples after. Neither reload invoked generation. Write counts
+differed by two private noise and one private biome call. Generation
+post-GC median heap use rose from 509.20 to 573.09 MiB and the final
+post-GC sample fell from 634.93 to 624.56 MiB. Reduced churn did not
+establish lower resident memory. Check live retention over longer runs
+and repeat the complete paired matrix. P5.8 remains open.
+
+The isolated P5.6 gate at 699d5a5 in `run-3a2asono/` passed all 119
+required GameTests in each server lifetime. Both Nether and End
+occupied checksums and shifted views matched. All 32 monster trials
+ran. This check does not clear P5.8 or either human review.
+
+`GATE 5: PASS (1 pass, 0 fail, 0 todo) | human gate: PENDING`

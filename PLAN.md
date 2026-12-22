@@ -150,6 +150,10 @@ text-based save storage is separate.
 
 #### Additional requirements for the Phase 5 review
 
+Under D52, tune timing, CPU time, memory and disk I/O together for both
+loading and sustained play. Keep the per-group D34 limits in GATES.md.
+Track allocation separately from resident memory.
+
 Complete the current P5.8 tuning first. Then implement D46–D50, remeasure
 affected workloads and rerun the entire Phase 5 gate, including P5.8, on
 the candidate for the fresh paused review. Do not enter Phase 6 before

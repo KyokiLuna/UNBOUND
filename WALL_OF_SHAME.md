@@ -1786,3 +1786,17 @@ The six shipped default preset selections now embed logical dimensions and use t
   grew to 143.38 ms and UNBOUND p95 RSS rose 122.05 MiB. Keep peer
   measurements together. Do not infer parity from cache hits, lower
   standalone timings or zero regeneration calls during reload.
+- **P5.8 resource diagnostics at 2c36368.** The 320 MiB reserve stopped
+  `vanilla-parity-jn78utqm/` after the Normal group at 216,736 KiB and
+  `vanilla-parity-u5cu6lk4/` before usable End pairs at 296,728 KiB.
+  Keep both failed archives. Amplified `vanilla-parity-yqq5fl9p/`
+  completed but missed p95, mean, CPU and RSS. The standalone light
+  callback probe in `restart/time-focus/resources/red-junit/` measured
+  zero bytes on warmed writes despite the real reload JFR samples.
+  Do not infer a callback fix or force one from the isolated test.
+- **P5.8 queue memory at 699d5a5.** Amplified `vanilla-parity-xnr6oecx/`
+  stopped at 325,684 KiB after 200 generation pairs. The paired median
+  and mean gaps grew, and UNBOUND p95 RSS rose from 1056.79 to 1174.86
+  MiB. Separate `timing-profile-km3mgo4s/` also recorded higher generation
+  RSS despite lower sampled churn and shorter total GC pauses. Retest
+  memory and throughput together. Keep the reserve and every peer result.

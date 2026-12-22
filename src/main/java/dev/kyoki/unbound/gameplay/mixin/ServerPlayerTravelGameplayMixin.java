@@ -5,6 +5,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.kyoki.unbound.gameplay.LogicalTravel;
 import dev.kyoki.unbound.gameplay.TeleportService;
 import dev.kyoki.unbound.spatial.GameplayPosition;
+import net.minecraft.advancement.criterion.TickCriterion;
 import net.minecraft.entity.Entity;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
@@ -28,6 +29,14 @@ public abstract class ServerPlayerTravelGameplayMixin {
             target = "Lnet/minecraft/entity/player/PlayerEntity;tick()V"), require = 1, allow = 1)
     private void unbound$tickOnReadyFloor(ServerPlayerEntity player, Operation<Void> original) {
         if (!TeleportService.awaitingParkingTerrain(player)) original.call(player);
+    }
+
+    // LOCATION runs outside the body tick and can itself synchronously request BIOMES.
+    @WrapOperation(method = "playerTick", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/advancement/criterion/TickCriterion;trigger(Lnet/minecraft/server/network/ServerPlayerEntity;)V"),
+            require = 1, allow = 1)
+    private void unbound$sampleReadyLocation(TickCriterion criterion, ServerPlayerEntity player, Operation<Void> original) {
+        if (!TeleportService.awaitingParkingTerrain(player)) original.call(criterion, player);
     }
 
     @Inject(method = "worldChanged", at = @At("HEAD"), cancellable = true)

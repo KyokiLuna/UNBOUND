@@ -277,3 +277,12 @@ The movement guard runs after native invalid-coordinate and pending
 teleport checks. It discards movement in the same unloaded parking
 window as the body tick guard. No input is queued for the destination.
 `native-drain-pp5kl_dh/` passed both cold probes and the arrival checks.
+
+At 259a9d1 `package-hu4fa2ch/` passed both commands, maps and flight
+but retained a 2.17 s tick interval during the 8.15 s transfer. A trace
+in `package-waqxjieh/` showed the periodic LOCATION trigger waiting
+on biome data. That replay failed on a lighting worker heap error at
+shutdown. The location trigger runs separately from the player body.
+The cold guard now also covers that trigger. The test uses an actual
+advancement listener on a twentieth tick and checks that it runs on
+arrival. Red in `native-drain-0ehfz4tx/`, green in `native-drain-ae45_wz1/`.

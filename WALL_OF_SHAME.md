@@ -1609,3 +1609,12 @@ The six shipped default preset selections now embed logical dimensions and use t
   chunks. The native reproduction `native-drain-vlkh8ltx/` observed
   forced=false for tick and forced=true for move. Always compare actual
   inter-tick intervals and elapsed time alongside tick work.
+
+- **P5.1 parking biome wait and lighting OOM at 259a9d1.**
+  `package-hu4fa2ch/` passed the replay in 8.15 s travel with a 2.17 s
+  maximum tick interval. In `package-waqxjieh/` location advancement
+  evaluation blocked on BIOMES. The sampled run failed with a 3 GiB
+  Java heap exhaustion cloning a light storage map at shutdown.
+  Do not count this replay as passed. A check for FULL alone missed
+  the biome wait in `native-drain-nru95shb/`. A native advancement
+  listener caught it in `native-drain-0ehfz4tx/`.

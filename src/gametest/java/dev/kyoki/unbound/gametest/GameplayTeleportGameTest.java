@@ -16,6 +16,10 @@ import net.minecraft.block.Blocks;
 import java.util.ArrayList;
 import java.util.List;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
+import net.minecraft.advancement.Advancement;
+import net.minecraft.advancement.criterion.Criteria;
+import net.minecraft.advancement.criterion.Criterion;
+import net.minecraft.advancement.criterion.TickCriterion;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 import net.minecraft.network.ClientConnection;
@@ -27,13 +31,36 @@ import net.minecraft.network.packet.c2s.play.TeleportConfirmC2SPacket;
 import net.minecraft.network.packet.s2c.play.PlayerAbilitiesS2CPacket;
 import net.minecraft.network.packet.s2c.play.PlayerPositionLookS2CPacket;
 import net.minecraft.network.packet.s2c.play.PlayerRespawnS2CPacket;
+import net.minecraft.predicate.entity.EntityPredicate;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.test.GameTest;
 import net.minecraft.test.TestContext;
+import net.minecraft.util.Identifier;
 
 /** The actual command, a connected native player, and the journaled live frame transaction. */
 public class GameplayTeleportGameTest implements FabricGameTest {
+    private static boolean locationTick(ServerPlayerEntity player) {
+        // A biome-only request can block on BIOMES without ever promoting the chunk to FULL.
+        // Observe the actual location criterion independently of the installed data packs.
+        var condition = TickCriterion.Conditions.createLocation(EntityPredicate.ANY);
+        var probe = Advancement.Builder.create().criterion("visited", condition)
+                .build(new Identifier("unbound_test", "location_" + java.util.UUID.randomUUID()));
+        var tracker = player.getAdvancementTracker();
+        var progress = tracker.getProgress(probe);
+        var listener = new Criterion.ConditionsContainer<>(condition, probe, "visited");
+        int age = player.age;
+        Criteria.LOCATION.beginTrackingCondition(tracker, listener);
+        try {
+            player.age = 20;
+            player.playerTick();
+            return progress.isDone();
+        } finally {
+            player.age = age;
+            Criteria.LOCATION.endTrackingCondition(tracker, listener);
+        }
+    }
+
     @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, batchId = "tpVertical", tickLimit = 16000)
     public void vanillaVerticalTeleport(TestContext c) {
         if (skip(c, "vanillaVerticalTeleport", "single", "verify")) return;
@@ -47,6 +74,7 @@ public class GameplayTeleportGameTest implements FabricGameTest {
         boolean[] boundedParking = {false};
         boolean[] forcedParkingLoad = {false};
         boolean[] forcedMoveLoad = {false};
+        boolean[] sampledParking = {false};
         int[] teleportId = {-1};
         List<String> transitions = new ArrayList<>();
         var connection = new ClientConnection(NetworkSide.SERVERBOUND) {
@@ -95,17 +123,21 @@ public class GameplayTeleportGameTest implements FabricGameTest {
                         p.getX(), p.getY(), p.getZ(), p.getYaw(), p.getPitch(), false));
                 forcedMoveLoad[0] = limbo.getChunkManager().getWorldChunk(center.x, center.z) != null;
                 System.out.println("UNBOUND_COLD_PARKING_MOVE: forced=" + forcedMoveLoad[0]);
+                sampledParking[0] = locationTick(p);
+                System.out.println("UNBOUND_COLD_PARKING_LOCATION: sampled=" + sampledParking[0]);
             }
         }), until(() -> !engine(world).busy(world) && actor[0].getServerWorld() == world), once(() -> {
             c.assertTrue(expected[0].equals(TeleportService.position(actor[0])) && !TeleportService.hasPending(actor[0]),
                     "native block centering and exact vertical travel survive a frame change");
             actor[0].experiencePickUpDelay = 2;
-            actor[0].playerTick();
+            boolean sampledDestination = locationTick(actor[0]);
             boolean resumed = actor[0].experiencePickUpDelay == 1;
             disconnect(server, actor[0]);
             limbo.getChunkManager().applyViewDistance(view);
             c.assertTrue(!forcedParkingLoad[0], "player tick forced a synchronous parking chunk load");
             c.assertTrue(!forcedMoveLoad[0], "movement packet forced a synchronous parking chunk load");
+            c.assertTrue(!sampledParking[0], "location criterion ran on unavailable parking terrain");
+            c.assertTrue(sampledDestination, "location criterion must run on arrival");
             c.assertTrue(resumed, "native player simulation resumes on arrival");
             c.assertTrue(boundedParking[0], "parked players need the barrier without distant temporary chunks");
             c.assertTrue(server.getPlayerManager().getViewDistance() == view

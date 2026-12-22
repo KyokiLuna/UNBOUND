@@ -4,7 +4,7 @@
 Kyoki accepted Phase 5 again on 2026-12-01 after playing the packaged Iris/Sodium prerelease.
 At 842dfc9 P5.1–7 and P5.9 passed. `vanilla-parity-z5j2lxof/` stopped after 3,062 generation pairs on loss of peer isolation. See [earlier evidence](docs/phase5-resume.md).
 P5.8 at 03153ca: `vanilla-parity-8f7uc293/` 3200 pairs validated, 7/16 timing misses, 16/16 over RSS. Vanilla reload heap failure. Matching write waits passed `reload-pair-7jcbsmpy/` and 59 Python tests.
-P5.8 open. [Contiguous data](docs/phase5-resume.md) at f431d48 in `vanilla-parity-u6nyosev/`: 4/8 medians, 2/8 all timings, none within CPU/RSS. Passed 898 Java tests, 112 FULL comparisons and P5.6 in `run-wtvcyhkg/`. At fc4ac5b travel regressed to 15 TPS in `package-98_eq4gu/`. Follow-up native checks passed in `native-drain-udl2je53/`.
+P5.8 open. [Contiguous data](docs/phase5-resume.md) at f431d48 in `vanilla-parity-u6nyosev/`: 4/8 medians, 2/8 all timings, none within CPU/RSS. Passed 898 Java tests, 112 FULL comparisons and P5.6 in `run-wtvcyhkg/`. At 54dd51e max travel intervals fell to 163–185 ms. Travel still took 7.31–7.56 s.
 [v2 steering](docs/UNBOUND-v2-Steering.md) is recorded for later under [D51](PLAN.md#v2-architecture-directive-d51). The proposed limits audit and travel stats tests have not started.
 ## Phase table
 
@@ -25,7 +25,7 @@ P5.8 open. [Contiguous data](docs/phase5-resume.md) at f431d48 in `vanilla-parit
 - P5.12–13 TODO. UnboundPresets uses a specific Overworld. CoordinateInspectorScreen copies paths for large exports. New gate checks and evidence in `restart/requirements/`.
 - D35 storage: 9 chunks, 4 owners, 4 logs after reopening at zero and both signed googolplex windows. See `build/gates/phase5/restart/footprint.log`.
 - P5.1 passed with standalone 3 GiB servers in `run-ajdf5n7w/` (2 writer and 9 verifier cases plus boot). All 10 crash restarts passed at 2 GiB in `native-recovery-rb3f5rd2/`.
-- P5.1 passed at c0aa94b in `run-mk87bupv/`, P5.9 at 350ffa5 in `run-73x1ag1k/`. [Two packaged replays](docs/phase5-resume.md) 19.95–19.99 TPS in travel, 20 in flight. Travel still 7.27–7.70 s.
+- P5.1 passed at 54dd51e in `run-el3r1f7_/` including interrupted arrival. [Packaged flight and maps](docs/phase5-resume.md) passed in `package-9mmi53f1/` and `package-gp_ssi54/`. P5.9 at 350ffa5 in `run-73x1ag1k/`.
 - Save drain: 870 units PASS in `run-9_rpucad/`, 7 cases + boot in `native-drain-4ojf4clk/`. `tps-05qsqe1_/` travel 6.45 s at 19.99 TPS, worst tick 1491 ms.
 - Remote spawn checks and local projection avoid rebuilding enormous absolute differences.
   Matched 180-tick clients at X=`2^(2147483647)-61402` recorded median/p95 of 408/624 ms before

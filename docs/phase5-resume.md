@@ -737,3 +737,40 @@ in fluid and suffocation checks. `native-drain-4a74d2pv/` reproduced the
 stale floor while all four chunks were resident. The fixture observes the
 first tick manually and does not reproduce the integrated server's ticket
 timing. Keep both tests.
+
+At 54dd51e the parking and arrival paths clear the previous support before
+native simulation uses the new world. Vanilla five-tick POST_TELEPORT
+tickets hold only the prepared columns as normal player tickets propagate.
+The two selected tests in `native-drain-udl2je53/` passed, including
+`UNBOUND_RETURN_SUPPORT: stale=false retained=4` and interrupted travel.
+M4 and M5 passed. Production SHA-256
+`60a46a7e5f0fdc9e5e622aa0b6a8fce0d35ebeb3f208688406bfdb05c76b7841`.
+
+Fresh automatic 3 GiB Sodium/Iris clients ran both commands, flight and
+map controls. The client stage timers include screen transitions. Maximum
+intervals are from consecutive server ticks in `travel-ticks.csv`. The
+flight p95 measures server work per tick and excludes idle time.
+
+| Package | Commit | Server sampler | Client spawn s | Spawn max ms | Client travel s | Travel max ms | Flight TPS | Flight p95 ms |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| mg9b_bk1 | 9d5533e | yes | 32.262 | 6405.352 | 8.182 | 821.582 | 20.000 | 39.603 |
+| 98_eq4gu | fc4ac5b | yes | 34.291 | 3988.379 | 11.827 | 2996.189 | 19.998 | 41.311 |
+| 9mmi53f1 | 54dd51e | yes | 29.715 | 793.712 | 7.309 | 163.176 | 19.993 | 39.823 |
+| gp_ssi54 | 54dd51e | no | 30.332 | 659.371 | 7.564 | 185.231 | 20.000 | 43.278 |
+
+Sampled playerTick stacks containing ServerChunkManager.getChunk fell
+from 435 to one in the final sampled run. That last sample was during
+map use. Sample counts do not measure call counts or establish that a
+wait can never occur. The two final runs still had intervals over 250 ms
+early in spawn and took over seven seconds for travel. The offline auth
+and narrator warnings recurred. These automatic runs establish neither
+D34 performance parity nor a human review.
+
+At 54dd51e, `python3 scripts/gate.py 5 --only P5.1` passed in
+`run-el3r1f7_/`. The archived XML contains two writers and nine
+verifiers plus one server boot per lifetime. Both compact fixtures
+confirmed the exact frame, relog and saved edit. The vanilla command
+reported `UNBOUND_RETURN_SUPPORT: stale=false retained=4`. The
+named chart test still covers chart-local movement only.
+
+`GATE 5: PASS (1 pass, 0 fail, 0 todo) | human gate: PENDING`

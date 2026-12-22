@@ -8,7 +8,6 @@ import it.unimi.dsi.fastutil.objects.Reference2IntOpenHashMap;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumSet;
-import java.util.HashMap;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.ToDoubleFunction;
@@ -307,7 +306,7 @@ public final class VerticalTerrainGeneration {
 
     private static UpperColumns upper(GenerationContext context, VerticalTerrain.Window window, int x, int bottom, int z, int top) {
         return window.skyIslands(top - 1)
-                ? new UpperColumns(skyIslands(context, x, bottom, z)) : null;
+                ? new UpperColumns(skyIslands(context, x, bottom, z), top - bottom) : null;
     }
 
     private static net.minecraft.registry.RegistryKey<Biome> upperBiome(SkyIslands.Biome biome) {
@@ -323,14 +322,22 @@ public final class VerticalTerrainGeneration {
     }
 
     /** One height range per horizontal column and logical island group. */
-    private static final class UpperColumns {
+    static final class UpperColumns {
         private final SkyIslands.Context islands;
-        private final HashMap<Integer, SkyIslands.Column[]> columns = new HashMap<>();
+        private final int firstGroup;
+        private final SkyIslands.Column[][] columns;
 
-        private UpperColumns(SkyIslands.Context islands) { this.islands = islands; }
+        UpperColumns(SkyIslands.Context islands, int height) {
+            this.islands = islands;
+            // Include both partial groups. Ore scans can query the group start below local Y zero.
+            firstGroup = islands.groupBottom(0);
+            columns = new SkyIslands.Column[1 + (height - 1 - firstGroup) / SkyIslands.CELL_BLOCKS][];
+        }
 
-        private SkyIslands.Column column(int x, int y, int z) {
-            var group = columns.computeIfAbsent(islands.groupBottom(y), unused -> new SkyIslands.Column[256]);
+        SkyIslands.Column column(int x, int y, int z) {
+            int slot = (y - firstGroup) / SkyIslands.CELL_BLOCKS;
+            var group = columns[slot];
+            if (group == null) columns[slot] = group = new SkyIslands.Column[256];
             int index = z * 16 + x;
             var result = group[index];
             if (result == null) group[index] = result = islands.column(x, y, z);

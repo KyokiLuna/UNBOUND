@@ -1542,3 +1542,14 @@ The six shipped default preset selections now embed logical dimensions and use t
   `reload-pair-7jcbsmpy/` passed 16 warmup and 16 measured paired
   reloads with both waits recorded and no generation. Neither diagnostic
   substitutes for a fresh full gate.
+
+- **P5.8 rendered memory and adjacent timing remain open.** Normal 12/12
+  client warmup in `client-memory-32suw2o8/` stopped with 314,676 KiB
+  available after subtracting reclaimable slab. Keep the memory guard.
+  In `vanilla-parity-w66dtwyq/`, indexing island groups alone left the
+  contiguous median at 561.85 ms. Ore owners were still being rebuilt
+  repeatedly. Packing the writes in the same cache budget brought the
+  median to 243.92 ms in `vanilla-parity-oxdb5zfe/`, still 192.60 ms
+  above vanilla. See `docs/phase5-resume.md` for the controls and
+  `restart/time-focus/{cache-red,ore-red}.log` for the initial test builds.
+  Do not count the short server runs as release evidence.

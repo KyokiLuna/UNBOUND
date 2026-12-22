@@ -59,8 +59,8 @@ final class ExtensionOreGeneration {
     private final Registry<Biome> biomes;
     private final int sourceBottom, sourceHeight;
     private final List<Recipe> recipes;
-    private final Map<Owner, CompletableFuture<Contribution>> building = new java.util.HashMap<>();
-    private final Map<Owner, Contribution> completed = new LinkedHashMap<>(16, .75f, true);
+    private final Map<Owner, CompletableFuture<OreContribution>> building = new java.util.HashMap<>();
+    private final Map<Owner, OreContribution> completed = new LinkedHashMap<>(16, .75f, true);
     private long retainedBytes;
 
     ExtensionOreGeneration(ServerWorld world, LogicalChunkGenerator generator) {
@@ -123,12 +123,6 @@ final class ExtensionOreGeneration {
     }
 
     private record Owner(ExactInteger x, ExactInteger y, ExactInteger z) { }
-    private record Write(int x, int y, int z, BlockState host, BlockState state) { }
-    private record Contribution(List<List<Write>> columns, long bytes) {
-        private static final Contribution EMPTY = new Contribution(List.of(), 256);
-        List<Write> at(int x, int z) { return columns.isEmpty() ? List.of() : columns.get((z + 1) * 3 + x + 1); }
-    }
-
     private static Owner owner(GenerationContext context, int x, ExactInteger y, int z) {
         var origin = context.frame().origin();
         var scale = ExactInteger.of(FrameConstants.SECTOR_BLOCKS / 16);
@@ -156,12 +150,13 @@ final class ExtensionOreGeneration {
                 int ownerX = pos.x + dx, ownerZ = pos.z + dz;
                 var contribution = get(owner(context, ownerX, logicalBand, ownerZ),
                         () -> build(context, target, ownerX, bandStart, ownerZ));
-                for (var write : contribution.at(-dx, -dz)) {
-                    int y = band + write.y();
+                int column = OreContribution.column(-dx, -dz);
+                for (int i = contribution.start(column); i < contribution.end(column); i++) {
+                    int y = band + contribution.y(i);
                     if (y < bottom || y >= top || !window.terrain(y)) continue;
                     var section = target.getSection((y - bottom) >> 4);
-                    if (section.getBlockState(write.x(), y & 15, write.z()) == write.host()) {
-                        section.setBlockState(write.x(), y & 15, write.z(), write.state(), false);
+                    if (section.getBlockState(contribution.x(i), y & 15, contribution.z(i)) == contribution.host(i)) {
+                        section.setBlockState(contribution.x(i), y & 15, contribution.z(i), contribution.state(i), false);
                     }
                 }
             }
@@ -178,8 +173,8 @@ final class ExtensionOreGeneration {
     }
 
     /** No dependencies await sibling jobs. Only the current native worker constructs an absent payload. */
-    private Contribution get(Owner key, Supplier<Contribution> build) {
-        CompletableFuture<Contribution> work;
+    private OreContribution get(Owner key, Supplier<OreContribution> build) {
+        CompletableFuture<OreContribution> work;
         boolean leader;
         synchronized (completed) {
             var cached = completed.get(key);
@@ -215,14 +210,14 @@ final class ExtensionOreGeneration {
         }
     }
 
-    private Contribution build(GenerationContext context, Chunk anchor, int x, int band, int z) {
+    private OreContribution build(GenerationContext context, Chunk anchor, int x, int band, int z) {
         int worldX = x << 4, worldZ = z << 4;
         long populationSeed = context.withPhysicalY(() -> context.seed(context.worldSeed(), SALT, worldX, band, worldZ));
         // Native placement height providers see the original bounded source chart. The region
         // translates only terrain/biome accesses; native math never sees an enormous coordinate.
         return GenerationContext.raw(() -> {
             var region = new OreRegion(context, anchor, worldX, band - sourceBottom, worldZ, populationSeed);
-            if (region.openSkyWithoutHost()) return Contribution.EMPTY;
+            if (region.openSkyWithoutHost()) return OreContribution.EMPTY;
             var origin = new BlockPos(0, sourceBottom, 0);
             for (var recipe : recipes) {
                 if (!recipe.biomeFilter() && !region.containsRegistration(recipe.placed())) continue;
@@ -248,7 +243,8 @@ final class ExtensionOreGeneration {
         private final int top = sourceBottom + sourceHeight + SECTION_HALO;
         private final VerticalTerrain.Window window;
         private Set<PlacedFeature> registered;
-        private final Map<Long, VerticalTerrainGeneration.OreGeometry> geometry = new java.util.HashMap<>();
+        private final VerticalTerrainGeneration.OreGeometry[] nearby = new VerticalTerrainGeneration.OreGeometry[9];
+        private Map<Long, VerticalTerrainGeneration.OreGeometry> distant;
         private final Map<Long, OreChunk> chunks = new java.util.HashMap<>();
         private final Long2ObjectLinkedOpenHashMap<BlockState> writes = new Long2ObjectLinkedOpenHashMap<>();
         private final Map<Heightmap.Type, it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap> heights = new java.util.EnumMap<>(Heightmap.Type.class);
@@ -273,8 +269,19 @@ final class ExtensionOreGeneration {
 
         private VerticalTerrainGeneration.OreGeometry geometry(int localX, int localZ) {
             int x = localX >> 4, z = localZ >> 4;
-            return geometry.computeIfAbsent(ChunkPos.toLong(x, z), unused -> new VerticalTerrainGeneration.OreGeometry(
-                    context, biomes, realX + (x << 4), realY + bottom - 8, realZ + (z << 4), realY + top + 8));
+            if (x >= -1 && x <= 1 && z >= -1 && z <= 1) {
+                int slot = OreContribution.column(x, z);
+                if (nearby[slot] == null) nearby[slot] = createGeometry(x, z);
+                return nearby[slot];
+            }
+            // Wider read-only queries, including biome jitter beyond the write neighborhood.
+            if (distant == null) distant = new java.util.HashMap<>();
+            return distant.computeIfAbsent(ChunkPos.toLong(x, z), unused -> createGeometry(x, z));
+        }
+
+        private VerticalTerrainGeneration.OreGeometry createGeometry(int x, int z) {
+            return new VerticalTerrainGeneration.OreGeometry(context, biomes, realX + (x << 4),
+                    realY + bottom - 8, realZ + (z << 4), realY + top + 8);
         }
 
         private boolean openSkyWithoutHost() {
@@ -354,18 +361,8 @@ final class ExtensionOreGeneration {
             return true;
         }
 
-        Contribution finish() {
-            if (writes.isEmpty()) return Contribution.EMPTY;
-            var columns = new ArrayList<List<Write>>(9);
-            for (int i = 0; i < 9; i++) columns.add(new ArrayList<>());
-            writes.long2ObjectEntrySet().fastForEach(entry -> {
-                long key = entry.getLongKey();
-                int x = BlockPos.unpackLongX(key), y = BlockPos.unpackLongY(key), z = BlockPos.unpackLongZ(key);
-                var host = base(x, y, z);
-                if (host != entry.getValue()) columns.get(((z >> 4) + 1) * 3 + (x >> 4) + 1)
-                        .add(new Write(x & 15, y - sourceBottom, z & 15, host, entry.getValue()));
-            });
-            return new Contribution(columns.stream().map(List::copyOf).toList(), 1024L + 48L * writes.size());
+        OreContribution finish() {
+            return OreContribution.freeze(writes, sourceBottom, this::base);
         }
 
         private final class OreChunk extends ProtoChunk {

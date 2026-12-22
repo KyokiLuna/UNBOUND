@@ -117,3 +117,45 @@ CPU and disk I/O are totals per group. The distances are view and simulation.
 
 The source file is `generation-only-validated.json` (SHA-256
 `1902f8e456d1a5bf198cd942530b662239fab286e14f47ae6b60ccbf84560e14`).
+
+## P5.8 adjacent terrain experiment after d79328e
+
+Normal at view distance 8 and simulation distance 5, with 16 warmup pairs
+and 40 measured pairs per run. The columns below report generation times
+in milliseconds and total sampled process CPU time in seconds. These
+server-only diagnostics intentionally return INCOMPLETE.
+
+| Archive | Side | Median | p95 | Mean | CPU |
+|---|---|---:|---:|---:|---:|
+| `vanilla-parity-fb7dqx1b` | Vanilla | 54.24 | 111.57 | 61.76 | 7.30 |
+| | Original | 558.62 | 650.52 | 567.57 | 35.54 |
+| `vanilla-parity-w66dtwyq` | Vanilla | 54.45 | 127.63 | 65.78 | 9.08 |
+| | Island lookup only | 561.85 | 721.13 | 573.15 | 39.58 |
+| `vanilla-parity-oxdb5zfe` | Vanilla | 51.32 | 121.81 | 63.69 | 7.93 |
+| | Island lookup and packed ore writes | 243.92 | 444.47 | 251.95 | 24.77 |
+
+The combined change cut the observed UNBOUND median by 56%. All three
+generation metrics still exceed the allowed gap. Contiguous reload median
+was 158.03 ms versus 1.17 ms. The separate release reload workload, visible
+clients and remaining generation groups all require new measurements.
+
+The ore cache still admits at most 2,048 owners and 12 MiB. It retains the
+ordered final writes for each recipient and checks the original host state
+when replaying them. A wide palette falls back to full references. Two
+instrumented server runs on the same route recorded 4,944 builds and 662
+cache hits before packing, then 1,628 builds and 4,846 hits afterwards
+(`timing-profile-wps9piqf` and `timing-profile-z2l5jfmu`). Concurrent
+workers can also join a pending build. These counts include warmup and
+depend on task order.
+
+All 49 focused tests passed in `restart/time-focus/packed-junit/`.
+Separate JVMs using copies of the original and combined builds generated
+the same 56 FULL chunks. The ordered block states (including properties)
+and biomes matched exactly after decompression in
+`voxel-comparison-y9u_z00_/`. That comparison covers this route only.
+
+The focused P5.6 gate passed in `run-t6axz3qv/`. Nether and End each
+matched 1,000 fresh FULL pairs, then matched 1,024 cells in the original,
+shifted and returned frames with the player present.
+
+`GATE 5: PASS (1 pass, 0 fail, 0 todo) | human gate: PENDING`

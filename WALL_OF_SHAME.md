@@ -1719,3 +1719,9 @@ The six shipped default preset selections now embed logical dimensions and use t
   are TODO and block completion. Never infer numerical continuity from
   TreeAddress's offset-only residues, general enrollment from preset
   bootstrap, or exact paste from an export that copies a file path.
+- **P5.8 packaged stalls at 28cac51.** Compared with `package-i1y2ip4e/`,
+  `package-5djxizd4/` showed a longer single spawn interval (6.20 to
+  7.12 s) and travel interval (558 to 890 ms). Flight work p95 improved.
+  Average travel TPS still rounds to 20. Retain intervals, profile the
+  server thread during both transitions and repeat before attributing
+  the difference to a particular change.

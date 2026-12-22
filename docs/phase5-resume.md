@@ -701,3 +701,15 @@ failed both checks, then all 60 Python tests passed
 prerelease approval is unchanged. No independent Lean verification,
 continuous numerical entry, general enrollment or universal clipboard
 round-trip is claimed by this checkpoint.
+
+### Automatic packaged replay at 28cac51
+
+`package-5djxizd4/` used the same SHA-256 as the f431d48 build.
+The fresh Sodium/Iris world passed both command paths, 400 flight ticks
+and the held-map sequence including height adjustment, reopen, tracking,
+held input and return to ground. Flight sustained 20.000 TPS with a
+43.120 ms work p95. Travel averaged 20.005 TPS over 7.198 seconds
+with a maximum tick interval of 890.407 ms. Spawn averaged 13.431 TPS
+with a maximum interval of 7,124.321 ms. The offline authentication and
+missing narrator messages recurred. This test closed automatically.
+No clipboard behavior or human approval was exercised.

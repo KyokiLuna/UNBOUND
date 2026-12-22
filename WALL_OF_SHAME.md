@@ -1570,3 +1570,11 @@ The six shipped default preset selections now embed logical dimensions and use t
   registry bootstrap in `restart/time-focus/compact-red.log`. The fixture
   now initializes Minecraft independently. The former format then failed
   only the tighter size check in `compact-only-red.log`.
+
+- **P5.8 adjacent retest at 580a070.** `vanilla-parity-ckqiqbva/`
+  completed 1,600 pairs and 1,600 saved reload pairs. Normal 8/5 median
+  was 72.75 ms over vanilla. The single-profile result did not repeat.
+  Both End settings passed timing. CPU and RSS missed in all groups.
+  Treat the server subset as diagnostic. See `docs/phase5-resume.md`.
+  Nether profiling in `timing-profile-869d0b1j/` placed all 425 sampled
+  reload worker stacks in the native lighting batch.

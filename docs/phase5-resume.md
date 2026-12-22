@@ -200,3 +200,30 @@ because the earlier scheduler leaked context. See `WALL_OF_SHAME.md`.
 A separate replay with the corrected build in `voxel-comparison-p403i_qn/`
 matched the original 56 FULL chunks from `voxel-comparison-y9u_z00_/`
 for every block state and biome.
+
+## P5.8 contiguous generation and restart at 580a070
+
+`vanilla-parity-ckqiqbva/` completed all 1,600 adjacent generation pairs
+and 1,600 paired reloads in separate JVMs. Every group had 16 warmup
+and 200 measured pairs. Source drift was empty. No measured reload called
+a generation stage on either side. The subset returned INCOMPLETE as
+expected. Cold generation, cold reload and rendered comparisons are separate.
+
+Values are UNBOUND minus vanilla. Each generation timing limit is +60 ms.
+CPU, p95 resident memory and disk I/O each have a zero limit. Reload is
+shown separately for diagnosis. Times are in milliseconds except CPU.
+
+| World | Distances | Median | p95 | Mean | CPU (s) | p95 RSS (MiB) | I/O (MiB) | Reload median | Reload p95 |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Normal | 8/5 | +72.75 | +219.58 | +85.36 | +62.12 | +414.11 | -6.39 | +37.07 | +223.13 |
+| Amplified | 8/5 | +61.21 | +198.72 | +78.66 | +40.69 | +473.08 | -7.46 | +37.87 | +197.36 |
+| Nether | 8/5 | +244.33 | +353.38 | +250.22 | +122.57 | +669.97 | -4.59 | +125.45 | +168.11 |
+| End | 8/5 | +6.13 | +14.31 | +7.40 | +4.68 | +589.38 | -2.95 | +7.00 | +13.44 |
+| Normal | 12/12 | +73.26 | +200.98 | +83.73 | +48.07 | +658.23 | -1.38 | +32.41 | +202.51 |
+| Amplified | 12/12 | +84.26 | +275.03 | +100.62 | +61.07 | +701.08 | -5.72 | +26.54 | +195.47 |
+| Nether | 12/12 | +214.65 | +258.60 | +214.28 | +117.10 | +764.37 | -0.68 | +130.20 | +173.39 |
+| End | 12/12 | +8.49 | -16.52 | +2.77 | +4.08 | +687.56 | -1.57 | +7.01 | +13.95 |
+
+The earlier isolated Normal 8/5 median pass did not repeat. Only the two
+End groups met all three timing limits. All eight groups exceeded CPU and
+memory limits. Disk I/O passed in all eight. No group passed D34 overall.

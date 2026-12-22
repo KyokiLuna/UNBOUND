@@ -1832,3 +1832,11 @@ The six shipped default preset selections now embed logical dimensions and use t
   successful completion and identities in the dedicated replay archive.
   Even after the heap reduction, `vanilla-parity-113btreq/` missed p95
   RSS by 342.812 MiB. Keep timing and resource gates open.
+- **P5.6 D30 independent island lighting.** The initial source sweep
+  respected group floors, but a later native SKY check lit the shaded
+  floor to 14. See `floor-red-junit/` and `pinned-layers-25csij1i/`.
+  Test both queue directions and sparse propagation. Equalize the
+  neighboring FULL column set before comparing settled light. Preserve
+  the separate first-arrival differences. The D55 preflight refused
+  the paired post-fix launch. The previous performance result cannot
+  certify this build.

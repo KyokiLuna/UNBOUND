@@ -266,6 +266,31 @@ class CanonicalWindowLightingTest {
         assertEquals(15, lighting.get(LightType.BLOCK).getLightLevel(edge.west()));
     }
 
+    @Test void independentAtmospheresStayDarkAboveALitGroupAfterSkyChecks() {
+        for (int floor : new int[] {320, -192}) {
+            var work = chunks(biomes(), floor - 256, 512);
+            for (var chunk : work.values()) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++)
+                chunk.setBlockState(new BlockPos(chunk.getPos().getStartX() + x, floor + 32,
+                        chunk.getPos().getStartZ() + z), Blocks.STONE.getDefaultState(), false);
+            var actual = domainSolve(work, CanonicalSkyDomain.Domain.skyIslands(floor - 256, floor - 256));
+            var sky = actual.get(LightType.SKY);
+            var edge = new BlockPos(0, floor, 8);
+            assertEquals(15, sky.getLightLevel(edge.down()));
+            assertEquals(0, sky.getLightLevel(edge));
+            // A native decrease can ask the direct source below to refill this row.
+            actual.checkBlock(edge);
+            publish(actual);
+            assertEquals(0, sky.getLightLevel(edge), "a sky check crossed the group floor at " + floor);
+            assertEquals(15, sky.getLightLevel(edge.down()));
+            var roof = edge.up(32);
+            nativeEdit(work, actual, roof, Blocks.AIR.getDefaultState());
+            assertEquals(15, sky.getLightLevel(edge));
+            nativeEdit(work, actual, roof, Blocks.STONE.getDefaultState());
+            for (int y = 0; y < 16; y++) assertEquals(0, sky.getLightLevel(edge.up(y)));
+            assertEquals(15, sky.getLightLevel(edge.down()));
+        }
+    }
+
     @Test void logicalIslandGroupsHaveDaylightAndRespectNativeRoofEdits() {
         var work = chunks(biomes(), 64, 512);
         for (var chunk : work.values()) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {

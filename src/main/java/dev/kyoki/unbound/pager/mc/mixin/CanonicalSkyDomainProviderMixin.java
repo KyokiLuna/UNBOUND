@@ -63,10 +63,21 @@ public abstract class CanonicalSkyDomainProviderMixin extends ChunkLightProvider
     private void unbound$darkSparsePropagation(long position, Direction direction, int light, boolean increase, int below, CallbackInfo ci) {
         if (!CanonicalSkyDomain.allowsBlock(this, position)) ci.cancel();
     }
-    @Redirect(method = {"method_51531", "method_51530", "method_51587"}, at = @At(value = "INVOKE",
+    @Redirect(method = "method_51531", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/world/chunk/light/SkyLightStorage;hasSection(J)Z"))
-    private boolean unbound$stayInDomain(SkyLightStorage storage, long section) {
-        return CanonicalSkyDomain.allowsSection(this, section) && storage.hasSection(section);
+    private boolean unbound$skyIncrease(SkyLightStorage storage, long section, long position, long flags, int level) {
+        return CanonicalSkyDomain.allowsSkyTransfer(unbound$domain, position, section) && storage.hasSection(section);
+    }
+    @Redirect(method = "method_51530", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/world/chunk/light/SkyLightStorage;hasSection(J)Z"))
+    private boolean unbound$skyDecrease(SkyLightStorage storage, long section, long position, long flags) {
+        return CanonicalSkyDomain.allowsSkyTransfer(unbound$domain, position, section) && storage.hasSection(section);
+    }
+    @Redirect(method = "method_51587", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/world/chunk/light/SkyLightStorage;hasSection(J)Z"))
+    private boolean unbound$sparseSky(SkyLightStorage storage, long section, long position,
+            Direction direction, int level, boolean increase, int below) {
+        return CanonicalSkyDomain.allowsSkyTransfer(unbound$domain, position, section) && storage.hasSection(section);
     }
     @Redirect(method = "method_51586", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/world/chunk/light/SkyLightStorage;isAboveMinHeight(I)Z"))

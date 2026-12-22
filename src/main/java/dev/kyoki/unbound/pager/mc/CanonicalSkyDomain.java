@@ -80,6 +80,21 @@ public final class CanonicalSkyDomain {
     public static boolean allowsSection(Object tracked, long section) {
         Domain domain = of(tracked); return domain == null || domain.section(ChunkSectionPos.unpackY(section));
     }
+    /** A native SKY decrease can re-enqueue a direct source on the other side of a
+     * group floor. Keep both queue directions and sparse downward copies inside
+     * the atmosphere used by the original source sweep. BLOCK is independent. */
+    public static boolean allowsSkyTransfer(Domain domain, long source, long targetSection) {
+        if (domain == null) return true;
+        int sectionY = ChunkSectionPos.unpackY(targetSection);
+        if (!domain.section(sectionY)) return false;
+        if (!domain.layered()) return true;
+        int from = BlockPos.unpackLongY(source);
+        if ((from >> 4) == sectionY) return true;
+        int to = sectionY * 16;
+        if (!domain.island(from)) return !domain.island(to);
+        return domain.island(to) && SkyIslandLight.groupBottom(from) == SkyIslandLight.groupBottom(to);
+    }
+
     public static boolean allowsBlock(Object tracked, long position) {
         Domain domain = of(tracked); return domain == null || domain.light(BlockPos.unpackLongY(position));
     }

@@ -1360,3 +1360,61 @@ D53 missed by 342.812 MiB. Median generation and disk I/O met their
 thresholds in this group. Mean, p95 and CPU time failed. The diagnostic
 exited 2 as expected for one profile and no rendered clients. The full
 P5.8 gate and the D43 review remain open.
+
+### P5.6 island atmosphere boundaries
+
+An isolated roof over the first row of a sky group started at level
+zero. A native check on that row caused a decrease to consult daylight
+from the group below and refill the shaded position to 14. See
+`restart/time-focus/resources/zig/floor-red-junit/`. The native SKY
+increase, decrease and sparse downward paths now use the same logical
+atmosphere boundaries as the source sweep. BLOCK retains native
+propagation across those floors. All 24 focused tests passed in
+`floor-green-junit/`, including the check and roof removal and
+replacement at positive and negative group floors.
+
+The Amplified diagnostic kept each of 216 contiguous FULL columns
+resident with a ticket on receipt. In each lifetime it captured the
+effective block and sky light after all requests and 30 ticks later.
+Both captures agreed within each lifetime. Counts below compare the two
+settled snapshots across restart. Columns can differ in both fields.
+
+| Local run | Different SKY | Different BLOCK | Different in either |
+|---|---:|---:|---:|
+| pinned-layers-fq3blap6 before | 178 | 45 | 193 |
+| pinned-layers-25csij1i after | 2 | 45 | 46 |
+| pinned-layers-hkebgurc after with identical FULL neighbors | 0 | 0 | 0 |
+
+After the fix all 158 interior columns matched even without forcing
+neighbors. The last diagnostic loaded the 66 surrounding columns in
+both lifetimes and awaited the native lighting barrier over each 3 by 3
+neighborhood. All 216 settled columns matched exactly. At initial
+receipt 196 columns still differed between lifetimes in that run.
+Do not extend the settled result to first arrival. Capture diagnostics
+are excluded from performance results.
+
+P5.6 alone in `run-1a4d65y8/` passed all 119 required tests in both
+server lifetimes. Nether and End each generated 1,000 FULL pairs and
+matched the occupied rebase checksum and shifted views. The gate logged
+ten server lag warnings across both lifetimes. The largest was 427 ticks
+during the Nether generation stress workload. This does not establish
+normal-play TPS. Minimum sampled available RAM after slab was 8,163 MiB.
+
+`GATE 5: PASS (1 pass, 0 fail, 0 todo) | human gate: PENDING`
+
+The D55 admission check refused the subsequent-build comparison
+before launch. At 10,424,220 KiB usable, the host was 61,540 KiB short
+of the paired 7 GiB peak budget plus 3 GiB for the reserve and headroom.
+See `restart/time-focus/resources/zig/floor-paired.log`. The earlier
+paired result predates this lighting change.
+
+The single-server `ram-solo-qlpoja_j/` run completed 16 warmups and
+200 measured requests at 114.56 ms median, 303.70 ms p95, 137.81 ms
+mean, 71.39 s CPU, 1,094.39 MiB p95 RSS and 5.25 MiB I/O.
+The higher RSS versus the two previous isolated samples warrants a
+repeat. This result cannot establish a causal regression or replace a
+matched pair. Source manifests for this run and both post-fix lighting
+diagnostics matched the working sources. Both diagnostic reloads had
+zero measured generation calls. Production isolation, spatial narrowing
+and gate-definition checks passed. The tested build SHA-256 was
+`039dd59f0d8158ab5574d171b49f0c196a586cdc77bdc77ecd6aa822e6d4fb92`.

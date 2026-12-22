@@ -8,6 +8,18 @@ its human gate (if any) holds `STATUS: ACCEPTED` in `acceptance/phaseN.md` (Kyok
 
 Check IDs in the tables below must match `scripts/gate_defs.py`; `M6` fails on any drift.
 
+## v2 architecture verification (D51, planned)
+
+Inventory every gameplay value that can grow. For each, exercise its actual
+producer and consumers across representation changes, persistence, restart
+and migration. Compare against an independent exact oracle. Include a local
+operation on an enormous value and an operation whose full output must be
+streamed. Measure simulation, rendering, networking and storage independently
+and together. Record limits and peak usage for each budget in PLAN.md.
+Saturate each subsystem separately, interrupt work and verify bounded queues,
+recovery, correct ordering and exact results without lost or duplicate updates.
+Keep these future checks separate from current Phase 5 acceptance.
+
 ## Meta-checks (run with every phase)
 
 M3 is retired: Kyoki removed the mixin count restriction on 2026-10-31. Other IDs remain stable.

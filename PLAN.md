@@ -25,6 +25,32 @@ vanilla stores. The hard part is **state**, not arithmetic: structures, block en
 item frames, lodestones, leashes, brain memories, respawn positions and so on all store absolute positions.
 Phase 3 builds one generic **position-bearing-state registry** and uses it for save, load and rebase.
 
+### v2 architecture directive (D51)
+
+Every logical value that can grow through legitimate gameplay needs an exact,
+extensible representation. Apply this rule to coordinates and to other growing
+state such as elapsed ticks, cumulative distances and counters. For each
+value, document its meaning, owner, producers, consumers and persisted form.
+Distinguish intentional game rules from accidental limits of a machine type.
+Keep the ordinary fast path exact through promotion, arithmetic, comparison,
+save, restart and migration.
+
+Give each subsystem its own enforceable budget. A small simulation window
+alone cannot bound the cost of rendering, transmitting or saving a value.
+
+| Subsystem | Bound independently | When work exceeds a budget |
+|---|---|---|
+| Physical simulation | Resident state, work per tick and queued work | Schedule resumable work and preserve logical event order |
+| Rendering | Visible working set, frame time, upload bytes and GPU memory | Defer updates and label abbreviated displays. Keep exact copy data separate |
+| Networking | Bytes per message, in-flight state and processing per peer | Stream validated pieces with backpressure and bounded reassembly |
+| Storage | Buffer sizes, outstanding operations and bytes per batch | Page or stream writes and publish only recoverable complete versions |
+
+Avoid materializing an entire magnitude to process a local change. Account
+for aggregate queues as well as individual operations. Under exhaustion,
+retain the last valid state, expose delays or failures and support safe retry
+or cancellation. Never round, wrap, truncate or alias authoritative values to
+fit a budget. This v2 directive leaves the current Phase 5 gates in force.
+
 ### Tiers ("every flavor")
 
 - **Residency:** hot / warm / cold / archive (Phase 2).

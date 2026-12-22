@@ -55,6 +55,7 @@
 | D48 | Enroll all fresh worlds and dimensions automatically. | Decided (Kyoki, 2026-12-22) | Cover every preset, server type, custom generator, data pack, mod and dynamic dimension without manual setup or silent bounded fallback. Keep existing worlds intact and require safe migration. |
 | D49 | Every coordinate copy must parse back to the exact original logical position. | Decided (Kyoki, 2026-12-22) | Include signed floors and all fractions at every magnitude. Display summaries and bare file paths cannot stand in for exact clipboard text. Verify real client copy actions and parser consumers. Complete D46–D49 after current P5.8 work, rerun affected performance measurements and the full gate before D43 review. |
 | D50 | Investigate general exact modular evaluation for mathematical coordinates under P5.10. | Decided (Kyoki, 2026-12-22) | Cover googolplex, power towers, Graham’s number, TREE(n), factorials and composite expressions. Generalize only verified results. State proof conditions per family and modulus. No residue or finite test suite alone certifies identity or continuous entry. |
+| D51 | v2 gives every logical value that can grow through legitimate gameplay an exact, extensible representation. | Decided (Kyoki, 2026-12-22) | Bound physical simulation, rendering, networking and storage operations independently. Preserve exact state under resource pressure. See the v2 architecture directive in PLAN.md. Current Phase 5 obligations and review stops remain unchanged. |
 
 ## Open questions
 

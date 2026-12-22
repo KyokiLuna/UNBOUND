@@ -10,6 +10,11 @@ import net.minecraft.util.math.BlockPos;
 import org.junit.jupiter.api.Test;
 
 class OreContributionTest {
+    @org.junit.jupiter.api.BeforeAll static void bootstrap() {
+        net.minecraft.SharedConstants.createGameVersion();
+        net.minecraft.Bootstrap.initialize();
+    }
+
     @Test void orderedWritesPreserveNegativeCoordinatesHalosAndLastValue() {
         var writes = new Long2ObjectLinkedOpenHashMap<BlockState>();
         var host = Blocks.STONE.getDefaultState();
@@ -39,8 +44,26 @@ class OreContributionTest {
         for (int i = 0; i < 10000; i++) writes.put(BlockPos.asLong(i & 15, i >> 8, i >> 4 & 15),
                 Blocks.DIAMOND_ORE.getDefaultState());
         var data = OreContribution.freeze(writes, 0, (x,y,z) -> Blocks.STONE.getDefaultState());
-        assertTrue(data.bytes() < 80000);
+        assertTrue(data.bytes() < 32000);
         assertEquals(10000, data.end(4) - data.start(4));
+    }
+
+    @Test void repeatedStatePairsPreserveAllHeightBitsAndOrder() {
+        var writes = new Long2ObjectLinkedOpenHashMap<BlockState>();
+        var stone = Blocks.STONE.getDefaultState();
+        var other = Blocks.DEEPSLATE.getDefaultState();
+        var ore = Blocks.GOLD_ORE.getDefaultState();
+        for (int y = -2048; y < 2048; y++)
+            writes.put(BlockPos.asLong(y & 15, y, (y >> 4) & 15), ore);
+        var data = OreContribution.freeze(writes, -2032, (x,y,z) -> (y & 1) == 0 ? stone : other);
+        assertEquals(4096, data.end(4));
+        for (int i = 0; i < 4096; i++) {
+            assertEquals(i - 16, data.y(i));
+            assertEquals(i & 15, data.x(i));
+            assertEquals(i >> 4 & 15, data.z(i));
+            assertSame((i & 1) == 0 ? stone : other, data.host(i));
+            assertSame(ore, data.state(i));
+        }
     }
 
     @Test void unusualRegistriesDoNotTruncateStateIdentities() {

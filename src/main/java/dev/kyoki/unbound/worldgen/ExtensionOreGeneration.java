@@ -137,19 +137,34 @@ final class ExtensionOreGeneration {
         int remainder = Math.floorMod(bandOffset(y0, sourceBottom, sourceHeight) + bottom, sourceHeight);
         int first = bottom - remainder - (remainder < SECTION_HALO ? sourceHeight : 0);
         var pos = target.getPos();
+        record Band(int start, int min, int max, ExactInteger logical, OreContribution[] prepared) { }
+        var bands = new ArrayList<Band>();
+        var builds = new ArrayList<Runnable>();
         for (int band = first; band < top + SECTION_HALO; band += sourceHeight) {
             int min = Math.max(bottom, band - SECTION_HALO), max = Math.min(top, band + sourceHeight + SECTION_HALO);
-            if (min >= max || !window.terrain(min) && !window.terrain(max - 1) || !hasHost(target, window, min, max)) continue;
-            // The native-only band's placement stage has already executed. Extension origins
-            // must never duplicate it, even though a legal extension vein can approach its edge.
+            if (min >= max || !window.terrain(min) && !window.terrain(max - 1)) continue;
+            // The native-only band's placement stage has already executed.
             var originBand = VerticalTerrain.window(generator.verticalProfile(), context.frame().verticalOrigin(), band, band + sourceHeight);
             if (!originBand.terrain(band) && !originBand.terrain(band + sourceHeight - 1)) continue;
-            ExactInteger logicalBand = y0.add(ExactInteger.of(band));
-            int bandStart = band;
-            for (int dz = -WRITE_NEIGHBORS; dz <= WRITE_NEIGHBORS; dz++) for (int dx = -WRITE_NEIGHBORS; dx <= WRITE_NEIGHBORS; dx++) {
-                int ownerX = pos.x + dx, ownerZ = pos.z + dz;
-                var contribution = get(owner(context, ownerX, logicalBand, ownerZ),
-                        () -> build(context, target, ownerX, bandStart, ownerZ));
+            // No earlier band can touch an entire section above its last writable halo row.
+            // A host confined to that halo must be checked after earlier writes instead.
+            int stableMin = Math.max(bottom, (band + SECTION_HALO + 15) & ~15);
+            boolean independent = stableMin < max && hasHost(target, window, stableMin, max);
+            var work = new Band(band, min, max, y0.add(ExactInteger.of(band)), independent ? new OreContribution[9] : null);
+            bands.add(work);
+            if (independent) builds.add(() -> {
+                for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++)
+                    work.prepared()[OreContribution.column(dx, dz)] = contribution(context, target,
+                            pos.x + dx, work.start(), work.logical(), pos.z + dz);
+            });
+        }
+        OreBandWork.run(context, net.minecraft.util.Util.getMainWorkerExecutor(), builds);
+        for (var work : bands) {
+            if (work.prepared() == null && !hasHost(target, window, work.min(), work.max())) continue;
+            int band = work.start();
+            for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) {
+                var contribution = work.prepared() != null ? work.prepared()[OreContribution.column(dx, dz)]
+                        : contribution(context, target, pos.x + dx, band, work.logical(), pos.z + dz);
                 int column = OreContribution.column(-dx, -dz);
                 for (int i = contribution.start(column); i < contribution.end(column); i++) {
                     int y = band + contribution.y(i);
@@ -161,6 +176,10 @@ final class ExtensionOreGeneration {
                 }
             }
         }
+    }
+
+    private OreContribution contribution(GenerationContext context, Chunk target, int x, int band, ExactInteger logicalBand, int z) {
+        return get(owner(context, x, logicalBand, z), () -> build(context, target, x, band, z));
     }
 
     private static boolean hasHost(Chunk target, VerticalTerrain.Window window, int bottom, int top) {

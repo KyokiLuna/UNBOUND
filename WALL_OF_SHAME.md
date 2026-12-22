@@ -1553,3 +1553,20 @@ The six shipped default preset selections now embed logical dimensions and use t
   above vanilla. See `docs/phase5-resume.md` for the controls and
   `restart/time-focus/{cache-red,ore-red}.log` for the initial test builds.
   Do not count the short server runs as release evidence.
+
+- **P5.8 / P5.6 worker isolation.** Reject the parallel variants in
+  `vanilla-parity-odfzy4de/` and `vanilla-parity-n3mepdue/`. The latter
+  matched 56 Normal chunks but `run-k8kxy5xn/` failed Nether pair 40 in
+  sections, heightmaps and fluid ticks. The verifier also logged missing
+  SKY boundary errors and stalled during shutdown. After collecting the
+  failure XML and two thread dumps, we terminated that disposable server.
+  ForkJoinTask.invokeAll let a waiting worker run unrelated generation
+  with its current frame and recursion guard. The two-worker regression
+  reproduced that leak in `restart/time-focus/band-isolation-red-junit/`.
+  Do not join arbitrary worker tasks inside a generation scope. Claim
+  private work once, finish every claimed build and only then replay writes.
+  All 61 focused tests and P5.6 (`run-cwpe4sa5/`) passed with that change.
+- **Ore test order.** Running OreContributionTest first exposed missing
+  registry bootstrap in `restart/time-focus/compact-red.log`. The fixture
+  now initializes Minecraft independently. The former format then failed
+  only the tighter size check in `compact-only-red.log`.

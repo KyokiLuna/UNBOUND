@@ -1,7 +1,7 @@
 package dev.kyoki.unbound.worldgen;
 
 import it.unimi.dsi.fastutil.longs.Long2ObjectLinkedOpenHashMap;
-import it.unimi.dsi.fastutil.objects.Reference2IntOpenHashMap;
+import java.util.Arrays;
 import net.minecraft.block.BlockState;
 import net.minecraft.util.math.BlockPos;
 
@@ -12,7 +12,8 @@ final class OreContribution {
 
     static final OreContribution EMPTY = new OreContribution();
     private final int[] starts = new int[9], ends = new int[9];
-    private final int[] positions;
+    private final char[] positions;
+    private final int[] highY;
     private final BlockState[] states;
     private final byte[] indices;
 
@@ -21,16 +22,17 @@ final class OreContribution {
     int end(int column) { return ends[column]; }
     int x(int i) { return positions[i] & 15; }
     int z(int i) { return positions[i] >> 4 & 15; }
-    int y(int i) { return positions[i] >> 8; }
-    BlockState host(int i) { return lookup(2 * i); }
-    BlockState state(int i) { return lookup(2 * i + 1); }
-    private BlockState lookup(int i) { return states[indices == null ? i : indices[i] & 255]; }
+    int y(int i) { return highY[index(i)] | (positions[i] >>> 8); }
+    BlockState host(int i) { return states[2 * index(i)]; }
+    BlockState state(int i) { return states[2 * index(i) + 1]; }
+    private int index(int i) { return indices == null ? i : indices[i] & 255; }
 
     // Include unused slots, array headers, cache entry and conservative uncompressed references.
-    long bytes() { return 1024L + 4L * positions.length + 8L * states.length + (indices == null ? 0 : indices.length); }
+    long bytes() { return 1024L + 2L * positions.length + 4L * highY.length + 8L * states.length + (indices == null ? 0 : indices.length); }
 
     private OreContribution() {
-        positions = new int[0];
+        positions = new char[0];
+        highY = new int[0];
         states = new BlockState[0];
         indices = null;
     }
@@ -52,7 +54,8 @@ final class OreContribution {
             starts[c] = ends[c] = total;
             total += count;
         }
-        positions = new int[total];
+        positions = new char[total];
+        var upper = new int[total];
         var raw = new BlockState[2 * total];
         var entries = writes.long2ObjectEntrySet().fastIterator();
         while (entries.hasNext()) {
@@ -63,31 +66,46 @@ final class OreContribution {
             if (before == entry.getValue()) continue;
             int i = ends[column(x >> 4, z >> 4)]++;
             // All coordinates are bounded offsets in the native placement chart.
-            positions[i] = ((y - sourceBottom) << 8) | ((z & 15) << 4) | (x & 15);
+            positions[i] = (char)(((y - sourceBottom) << 8) | ((z & 15) << 4) | (x & 15));
+            upper[i] = (y - sourceBottom) & ~255;
             raw[2 * i] = before;
             raw[2 * i + 1] = entry.getValue();
         }
 
-        var palette = new Reference2IntOpenHashMap<BlockState>();
-        palette.defaultReturnValue(-1);
-        byte[] ids = new byte[raw.length];
-        for (int i = 0; i < raw.length; i++) {
-            if (raw[i] == null) continue;
-            int id = palette.getInt(raw[i]);
-            if (id < 0) {
-                id = palette.size();
+        // Veins commonly repeat the same host, output and high Y bits for many
+        // consecutive positions. Keep one byte per tuple reference, including negative halos.
+        int capacity = Math.min(total, 256);
+        var palette = new BlockState[2 * capacity];
+        var heights = new int[capacity];
+        byte[] ids = new byte[total];
+        int size = 0, last = 0;
+        for (int i = 0; i < total; i++) {
+            var before = raw[2 * i];
+            if (before == null) continue;
+            var after = raw[2 * i + 1];
+            int id = last;
+            if (palette[2 * id] != before || palette[2 * id + 1] != after || heights[id] != upper[i]) {
+                id = 0;
+                while (id < size && (palette[2 * id] != before || palette[2 * id + 1] != after || heights[id] != upper[i])) id++;
                 if (id == 256) {
                     // Preserve arbitrary modded states and identity checks without truncation.
                     states = raw;
+                    highY = upper;
                     indices = null;
                     return;
                 }
-                palette.put(raw[i], id);
+                if (id == size) {
+                    palette[2 * id] = before;
+                    palette[2 * id + 1] = after;
+                    heights[id] = upper[i];
+                    size++;
+                }
+                last = id;
             }
             ids[i] = (byte)id;
         }
-        states = new BlockState[palette.size()];
-        for (var entry : palette.reference2IntEntrySet()) states[entry.getIntValue()] = entry.getKey();
+        states = Arrays.copyOf(palette, size * 2);
+        highY = Arrays.copyOf(heights, size);
         indices = ids;
     }
 }

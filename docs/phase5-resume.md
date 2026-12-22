@@ -159,3 +159,44 @@ matched 1,000 fresh FULL pairs, then matched 1,024 cells in the original,
 shifted and returned frames with the player present.
 
 `GATE 5: PASS (1 pass, 0 fail, 0 todo) | human gate: PENDING`
+
+## P5.8 isolated ore preparation after 5794777
+
+Independent ore bands use the existing native worker pool. The caller
+claims any unstarted work before waiting, and waits only for its own
+tasks. Bands with hosts confined to an earlier band's write halo still
+check their eligibility in replay order. Only the recipient thread updates
+the chunk. The same 12 MiB cache now stores a two-byte position and one
+byte indexing a host, replacement and upper Y bits. Oversize palettes
+retain full references.
+
+`vanilla-parity-7b7fjmmn/` contains 16 warmups and 200 measured pairs
+at Normal 8/5, contiguous, with matched 3 GiB heaps. Generation results
+follow. This diagnostic subset exits 2 by design and P5.8 remains open.
+
+| Metric | Vanilla | UNBOUND | Meets D34 in this sample |
+|---|---:|---:|---|
+| Median (ms) | 55.47 | 113.19 | Yes |
+| p95 (ms) | 109.87 | 300.47 | No |
+| Mean (ms) | 62.59 | 142.72 | No |
+| CPU (s) | 32.41 | 72.62 | No |
+| p95 RSS (MiB) | 758.17 | 1275.89 | No |
+| Disk I/O (MiB) | 11.91 | 5.61 | Yes |
+
+Fourteen requests prepared three GPU terrain columns each. Their median
+was 348.15 ms against 115.20 ms on the matching vanilla requests. The
+other 186 prepared one column each and took 111.62 ms versus 54.33 ms.
+Contiguous reload median was 34.42 ms versus 1.00 ms and p95 was 190.33 ms
+versus 1.86 ms. No rendered or cold comparison is implied.
+
+The isolation regression and 60 other focused tests passed in
+`restart/time-focus/band-isolation-green-junit/`. P5.6 passed in
+`run-cwpe4sa5/` with all 1,000 FULL pairs per dimension and both occupied
+32 by 32 round trips. Both earlier parallel timing runs are rejected
+because the earlier scheduler leaked context. See `WALL_OF_SHAME.md`.
+
+`GATE 5: PASS (1 pass, 0 fail, 0 todo) | human gate: PENDING`
+
+A separate replay with the corrected build in `voxel-comparison-p403i_qn/`
+matched the original 56 FULL chunks from `voxel-comparison-y9u_z00_/`
+for every block state and biome.

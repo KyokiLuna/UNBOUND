@@ -156,6 +156,11 @@ generation group must use strictly less p95 resident memory than its
 vanilla peer. Track allocation separately. Keep all other D34 and D52
 requirements in GATES.md.
 
+Under D54, profile the largest RAM, CPU, GPU and disk costs. Prefer
+Zig for native experiments. Replay large batches against Java, verify
+exact results, and include copying and call overhead. Establish actual
+gameplay gains and compatibility before shipping native changes.
+
 Complete the current P5.8 tuning first. Then implement D46–D50, remeasure
 affected workloads and rerun the entire Phase 5 gate, including P5.8, on
 the candidate for the fresh paused review. Do not enter Phase 6 before

@@ -58,6 +58,7 @@
 | D51 | v2 gives every logical value that can grow through legitimate gameplay an exact, extensible representation. | Decided (Kyoki, 2026-12-22) | Bound physical simulation, rendering, networking and storage operations independently. Preserve exact state under resource pressure. See the v2 architecture directive in PLAN.md. Current Phase 5 obligations and review stops remain unchanged. |
 | D52 | Tune resource use alongside timing in P5.8. | Decided (Kyoki, 2026-12-22) | Supersedes the sequencing in D44. Optimize loading and sustained play together. Evaluate CPU time, resident memory and disk I/O with every timing comparison. Retain D34, D42 and both D43 review stops. |
 | D53 | Prioritize RAM and require p95 resident memory strictly below vanilla. | Decided (Kyoki, 2026-12-22) | Tightens the D34/D42 memory limit. Compare unrounded sampled process p95 RSS bytes separately for every matched cold and contiguous generation group. Equality fails. Keep CPU and disk I/O at or below vanilla, all timing and hardware requirements, and loading and sustained play under D52. |
+| D54 | Prefer Zig for native performance experiments and test large batches. | Decided (Kyoki, 2026-12-22) | Prioritize RAM under D53. Profile CPU, GPU and disk too. Compare exact outputs and end-to-end costs including transfers, fallback and compatibility before adoption. |
 
 ## Open questions
 

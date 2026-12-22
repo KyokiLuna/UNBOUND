@@ -1173,3 +1173,100 @@ occupied checksums and shifted views matched. All 32 monster trials
 ran. This check does not clear P5.8 or either human review.
 
 `GATE 5: PASS (1 pass, 0 fail, 0 todo) | human gate: PENDING`
+
+### P5.8 initialized dark skylight at 0a5997d
+
+D53 now treats equality as a failure for resident RAM. The comparator
+test uses the 190th of 200 raw byte readings for each of 16 generation
+groups. It checks a one-byte advantage, exact equality and one group
+one byte over. All 61 Python tests passed.
+
+The native SKY source domain previously allocated a 2,048-byte payload
+for every explicitly dark layer. The new layer preserves the initialized
+flags used for column enabling, packet inclusion and saving. The native
+writer allocates a private array on first mutation or byte access.
+A copy of an untouched layer stays compact. Native clear semantics apply
+after clearing. The allocation test for 4,096 created and copied rows
+fell from 8,759,440 bytes to 354,744 bytes. See
+`restart/time-focus/resources/sky-{red,green}-junit/`.
+
+The regular Java suite passed 910 tests with no skips, including all
+272 intended cases. The broader run came from a mistyped local
+selection glob. The original count assertion failed after Gradle
+succeeded. The independent XML check compared class and test names
+and found all 270 previous cases plus the two new ones. See
+`restart/time-focus/resources/sky-wide-junit/` and `sky-verified.txt`.
+Spatial narrowing and production JAR isolation passed.
+
+The retained-memory runs forced GC for heap inspection with Java native
+memory tracking enabled. They give no parity timing.
+
+| Amplified 8/5 run | Live heap at start MiB | After 16 | After 116 | After 216 |
+|---|---:|---:|---:|---:|
+| retained-memory-n8hlcl__ | 259.8 | 340.6 | 456.1 | 558.8 |
+| retained-memory-okvwciuh | 259.7 | 316.4 | 401.4 | 475.3 |
+
+The final live heap fell by 87,485,632 bytes. The second run had
+42,850 compact dark layers. Process residency still needs work.
+The following are separate unprofiled UNBOUND processes, 16 warmups
+and 200 measured Amplified contiguous requests each. Neither can
+substitute for the full matched comparison.
+
+| Process | Median ms | p95 ms | Mean ms | CPU s | p95 RSS MiB | I/O MiB |
+|---|---:|---:|---:|---:|---:|---:|
+| ram-solo-i_mx031u before | 111.15 | 301.52 | 136.67 | 69.40 | 1063.93 | 5.81 |
+| ram-solo-giln0ye0 after | 111.82 | 307.91 | 136.51 | 71.56 | 1085.32 | 5.45 |
+
+`sky-validation-kygrlm91/` compares the 216 instrumented FULL columns
+with `voxel-comparison-rnj57kg0/after/`. The generation streams matched
+byte for byte after decompression. Both separately restarted worlds also
+matched across builds for all 216 columns, without regeneration. Within
+each build 213 first-generation streams differed from their own first
+reload. Inspection found zero block state and biome differences.
+Skylight differed at 678,066 positions in 185 chunks and block light at
+31,712 positions in 166 chunks. Keep this open until the cause is
+established against equivalent neighboring light sources.
+
+In `pinned-layers-fq3blap6/` the diagnostic kept all 216 columns FULL.
+Each lifetime was stable for 30 additional ticks. Comparing those final
+snapshots still found changes in 193 columns. Skylight was brighter on
+reload in 178, including interior columns. Differences concentrated in
+the bottom sections of 256-block island groups. Block light changed
+in 45 outer columns. These counts overlap. The diagnostic did not prove
+which snapshot has correct lighting or identical outer source coverage.
+
+The new matched Amplified 8/5 attempt `vanilla-parity-jy58diny/` stopped
+during startup. MemAvailable minus SReclaimable was 326,700 KiB, below
+the 327,680 KiB reserve. No timing or resource verdict.
+
+### P5.8 Zig batch comparison
+
+The 216-request Amplified live heap histogram in
+`retained-memory-okvwciuh/write/216-heap.txt` showed 397,354 palette
+containers and as many lock helpers. A separate diagnostic JVMTI walk
+in `array-probe-kfzqxyuy/write/console.log` found 34,047 arrays of 256
+longs (70,273,008 bytes). Array length alone cannot establish ownership.
+
+For a measured sample of actual block palettes, see
+[the standalone replay](../scripts/ram/README.md). The inputs come from
+`layer-probe-1yrp0o01/` and `pinned-layers-fq3blap6/`, each with 23,678
+fresh sections and 23,693 reloaded sections. The two reload captures
+have identical SHA-256. All 24 processes in `build/ram/compare-OAU3UtoR/`
+passed the width, scalar index and checksum checks. Here are medians
+across those four inputs at batch size 16.
+
+| Implementation | Median pass ms | p95 pass ms | CPU for 64 passes ms | p95 RSS KiB |
+|---|---:|---:|---:|---:|
+| Java 17 | 13.918 | 14.949 | 975 | 94,076 |
+| Zig 0.17.1 via JNI | 12.378 | 13.222 | 875 | 92,626 |
+
+No observed JNI copies or physical I/O during the warmed measurement.
+The default 257-record fixture passed all six configurations in
+`build/ram/compare-dohbHqot/`. A 2,047-byte file was rejected.
+The first fresh capture had 3,166 one-bit, 5,385 two-bit and 15,127
+four-bit sections. These widths could save 9.90 MiB of index data before
+headers. The harness still allocates full-width scratch. Integration
+would need to preserve mutable array access, palette resizing, copying,
+serialization, networking and renderer behavior. No native dependency
+ships. This is a CPU comparison for a single operation. GPU performance,
+live RAM and parity remain unproven.

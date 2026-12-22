@@ -1805,3 +1805,16 @@ The six shipped default preset selections now embed logical dimensions and use t
   in `restart/time-focus/resources/rss-{red,green}.log`. Preserve a
   zero-byte delta as an explicit failure. Compare the raw bytes before
   display rounding. CPU and I/O equality still satisfy their limits.
+- **P5.8 dark layers and restart.** Live heap fell 83.43 MiB but
+  isolated p95 RSS rose 21.39 MiB. In `vanilla-parity-jy58diny/` the
+  reserve stopped both peers during startup. Keep the reserve. The old
+  and new builds agree per lifetime, yet the pinned reload changed SKY
+  in 178 columns and BLOCK in 45. See `pinned-layers-fq3blap6/`. Include
+  island floors and the full neighbor halo in follow-up checks.
+- **P5.8 batch diagnostics.** The first classpath overlay in
+  `array-probe-9hghe8_j/` produced no heap records. Replace the full
+  gametest classpath group in the temporary diagnostic copy and check
+  sample counts. The initial Java selector expanded to 910 tests and
+  failed its local 272-count assertion. Verify identities against XML
+  before interpreting a count discrepancy. Keep forced GC, heap walks,
+  palette extraction and JNI diagnostics outside acceptance workloads.

@@ -649,3 +649,55 @@ columns byte for byte in `voxel-comparison-z_cubc63/` and
 `voxel-comparison-7sselj_n/`, against the archived shared-light build
 streams from `voxel-comparison-at5isz3c/` and `voxel-comparison-mbid3t6t/`.
 These streams include block states, biomes and published light.
+
+### Contiguous comparison at f431d48
+
+`vanilla-parity-u6nyosev/` returned INCOMPLETE (server-only contiguous
+diagnostic). All eight groups finished 16 warmups and 200 generation
+and reload pairs. No source drift occurred. Both sides reported zero
+generation calls on measured reloads. Values are UNBOUND minus vanilla.
+The final column is the UNBOUND median for the 14 requests that each
+generated three terrain columns, compared to `vanilla-parity-ywixuu7q/`.
+The End has no such requests.
+
+| World | View/simulation | Median ms | p95 ms | Mean ms | CPU s | p95 RSS MiB | I/O MiB | Reload median ms | Reload p95 ms | Reload mean ms | Three-column ms before → after |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| Normal | 8/5 | 50.72 | 180.72 | 69.54 | 42.76 | 440.76 | -6.28 | 31.94 | 209.63 | 64.93 | 338.68 → 333.29 |
+| Amplified | 8/5 | 53.18 | 169.32 | 66.90 | 36.43 | 462.75 | -5.92 | 30.77 | 205.85 | 62.87 | 323.88 → 283.03 |
+| Nether | 8/5 | 125.27 | 170.36 | 124.04 | 59.98 | 573.89 | -4.98 | 32.20 | 48.98 | 32.96 | 308.76 → 261.59 |
+| End | 8/5 | 5.09 | -36.41 | 2.29 | 4.10 | 635.80 | -3.29 | 6.03 | 13.51 | 6.81 | — |
+| Normal | 12/12 | 70.38 | 193.88 | 77.54 | 54.32 | 619.88 | -4.56 | 27.32 | 199.05 | 59.24 | 386.67 → 352.38 |
+| Amplified | 12/12 | 62.69 | 170.30 | 75.97 | 41.91 | 698.79 | -3.11 | 23.51 | 198.11 | 57.88 | 419.21 → 373.12 |
+| Nether | 12/12 | 105.89 | 104.44 | 92.65 | 64.69 | 729.43 | -3.55 | 36.04 | 48.81 | 36.59 | 225.81 → 194.01 |
+| End | 12/12 | 8.04 | -60.92 | -0.79 | 4.12 | 616.00 | -1.61 | 5.90 | 11.20 | 6.08 | — |
+
+Four generation medians met the limit. Only both End groups met all
+three timing limits. Compared with the previous run, the generation
+mean gap narrowed in every group while the p95 RSS gap widened in
+every group. CPU and RSS still exceed vanilla across the board.
+Disk I/O was lower for all eight. The full cold, contiguous and
+rendered matrix remains open.
+
+P5.6 passed at f431d48 in `run-wtvcyhkg/` with 23 named checks,
+including 1,000 fresh FULL pairs and three 1,024-cell checksum passes
+per dimension in Nether and End.
+
+`GATE 5: PASS (1 pass, 0 fail, 0 todo) | human gate: PENDING`
+
+The f431d48 build and review classes passed all 898 default Java tests
+with physical GPU required, zero skipped, and passed M4 and M5
+(`restart/time-focus/park/junit-f431d48/`). Production JAR SHA-256
+`5a6b6b8378eba4460826f8e93789eb8339817da07a1db0c108f47e517fbf0803`.
+
+### Additional acceptance requirements D46–D50
+
+P5.10–P5.13 now count as mandatory machine checks. All four returned
+TODO and a failing verdict in `restart/requirements/P5.*.log`. They
+still require implementation after the ongoing P5.8 work. The gate
+runner rejects predecessor summaries missing any current Phase 5
+machine check and duplicate or incomplete rows. The initial fixture
+failed both checks, then all 60 Python tests passed
+(`restart/requirements/tests-red.log`, `tests.log`). The historical
+prerelease approval is unchanged. No independent Lean verification,
+continuous numerical entry, general enrollment or universal clipboard
+round-trip is claimed by this checkpoint.

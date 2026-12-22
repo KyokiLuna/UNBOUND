@@ -1,10 +1,10 @@
 # STATUS
 
-**Phase 5 resumed from 5.7.8 (87b02d2). D44 timing first. D42 requires full D34 before the D43 review.**
+**Phase 5 from 5.7.8. Finish P5.8 first, then D46–D50, remeasure and rerun all gates before D43 review.**
 Kyoki accepted Phase 5 again on 2026-12-01 after playing the packaged Iris/Sodium prerelease.
 At 842dfc9 P5.1–7 and P5.9 passed. `vanilla-parity-z5j2lxof/` stopped after 3,062 generation pairs on loss of peer isolation. See [earlier evidence](docs/phase5-resume.md).
 P5.8 at 03153ca: `vanilla-parity-8f7uc293/` 3200 pairs validated, 7/16 timing misses, 16/16 over RSS. Vanilla reload heap failure. Matching write waits passed `reload-pair-7jcbsmpy/` and 59 Python tests.
-P5.8 open. [Contiguous evidence](docs/phase5-resume.md) at 0729c6c in `vanilla-parity-ywixuu7q/`, 2/8 within timing limits, all over CPU/RSS. At 60fd6f7 light columns passed 895 tests, 112 FULL comparisons, P5.6 in `run-3vjonoah/` and packaged travel/map in `package-i1y2ip4e/`. New biome and feature scheduling trials passed 142 focused tests and 112 FULL comparisons, see `vanilla-parity-v86cgpyz/`.
+P5.8 open. [Contiguous data](docs/phase5-resume.md) at f431d48 in `vanilla-parity-u6nyosev/`: 4/8 medians, 2/8 all timings, none within CPU/RSS. Passed 898 Java tests, 112 FULL comparisons and P5.6 in `run-wtvcyhkg/`. Earlier packaged travel/map `package-i1y2ip4e/` still had a 6.2 s spawn stall.
 
 ## Phase table
 
@@ -15,17 +15,18 @@ P5.8 open. [Contiguous evidence](docs/phase5-resume.md) at 0729c6c in `vanilla-p
 | 2 Pager | PASS, 15/0/0 | n/a | gates/results/phase2.json |
 | 3 Frame/rebase | recorded PASS, 16/0/0; limits below | ACCEPTED | acceptance/phase3.md |
 | 4 Logical generation | PASS, 16/0/0 | n/a | gates/results/phase4.json; build/gates/phase4/run-ceq_2hc6/ |
-| 5 Gameplay | FAIL 15/1/0 at 842dfc9 in `run-sbf6p7rx/`. P5.8 interrupted | PENDING new review | acceptance/phase5-d34.md |
+| 5 Gameplay | FAIL P5.8, P5.10–13 TODO. Historical 15/1/0 at 842dfc9 | PENDING new review | acceptance/phase5-d34.md |
 | 6 Seamless client | paused after initial horizontal retained translation | PENDING | P6.1–P6.5 in GATES.md |
 | 7 Multiplayer | not started | pending | stop before this phase |
 | 8 Soak/release | not started | pending | — |
 
-## Phase 5 release repair and outstanding evidence
+## Phase 5 evidence and open requirements (see GATES.md)
+- P5.10–11 TODO. TreeAddress aligns a named origin using offsets. Numerical entry, independent equality, formal proof replay, D50 residue families and signed gameplay across boundaries remain unproved.
+- P5.12–13 TODO. UnboundPresets uses a specific Overworld. CoordinateInspectorScreen copies paths for large exports. New gate checks and evidence in `restart/requirements/`.
 - D35 storage: 9 chunks, 4 owners, 4 logs after reopening at zero and both signed googolplex windows. See `build/gates/phase5/restart/footprint.log`.
 - P5.1 passed with standalone 3 GiB servers in `run-ajdf5n7w/` (2 writer and 9 verifier cases plus boot). All 10 crash restarts passed at 2 GiB in `native-recovery-rb3f5rd2/`.
 - P5.1 passed at c0aa94b in `run-mk87bupv/`, P5.9 at 350ffa5 in `run-73x1ag1k/`. [Two packaged replays](docs/phase5-resume.md) 19.95–19.99 TPS in travel, 20 in flight. Travel still 7.27–7.70 s.
 - Save drain: 870 units PASS in `run-9_rpucad/`, 7 cases + boot in `native-drain-4ojf4clk/`. `tps-05qsqe1_/` travel 6.45 s at 19.99 TPS, worst tick 1491 ms.
-
 - Remote spawn checks and local projection avoid rebuilding enormous absolute differences.
   Matched 180-tick clients at X=`2^(2147483647)-61402` recorded median/p95 of 408/624 ms before
   and 41/70 ms after the first repair. See `build/gates/phase5/symbolic-release/ticks/`.
@@ -40,12 +41,11 @@ P5.8 open. [Contiguous evidence](docs/phase5-resume.md) at 0729c6c in `vanilla-p
 - **P5.8 matrix deferred for the prerelease (D39).** `post-carver-cold.3BQgsYEI/` records four cold 8/5 pairs per profile. Normal median 2875.75/784.15 ms, Amplified 3699.90/808.61, Nether 805.23/414.39 and End 124.55/151.30 (UNBOUND/vanilla). End still used more CPU.
   `tall-visible.O5g7nM18/` renders the shipping Normal 8/5 preset: cold 119.309/23.530 s, adjacent 6.451/1.570 and 7.131/0.946 s. 313 columns, two presented frames, 13 cold GPU fills and seven workers.
 - D35 fresh Normal tall preset: signed googolplex XYZ, FULL, a native block crossing and restart pass in `compact-tall-preset.E81miXor/`. Paged compact FULL passes in `compact-googolplex-live.jwIEkeWH/`.
-  Cold survival portal scaling passed both ways in `prerelease-cold-arrival.n02lt4uQ/`, and the exact symbolic TREE(3) walk passed in `prerelease-d35-native.RWXVK2O4/`. Concrete entry is future work (D40).
+  Cold survival portal scaling passed both ways in `prerelease-cold-arrival.n02lt4uQ/`, and the exact symbolic TREE(3) walk passed in `prerelease-d35-native.RWXVK2O4/`. Numerical entry is now mandatory under D46.
 - Earlier shared source, saved-light and native initialization diagnostics are preserved in the
   Phase 5.2 history. Those timings predate the upper terrain correction.
 - D28: 23 unit/8 native PASS; Amplified client cold and two adjacent GPU terrain requests, seven workers. Unprofiled cold 59.115s/22.929s, both runtimes exit 0.
 - Packaged client: user accepted at X40,000,000/Y−4,000 with Iris/Sodium, including build at Y355. Artifact fingerprint in `acceptance/phase5.md`.
-
 ## Phase 5.3 skylands checkpoint
 
 - Amplified uses separate logical island bodies, surface climate and trees. Upper atmosphere

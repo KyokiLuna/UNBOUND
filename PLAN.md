@@ -58,7 +58,7 @@ human results are reported separately in `STATUS.md`: *machine-complete* vs *acc
 | 2 | Pager | Tiered logical storage, crash-safe, pristine elision, scale proven | no | **yes** |
 | 3 | Frame & rebase engine | Correct (visible) rebase of a live world incl. state, save/reopen at nonzero frame, Y rebase | yes | **yes** |
 | 4 | Worldgen over logical coords | Deterministic, frame-independent generation at any magnitude, seam-free, vertical strata | no | no |
-| 5 | Gameplay systems | Exact `/unbound tp`, native `/tp`, HUD, spawn/respawn, portals, all dimensions, D34 | yes | **yes** |
+| 5 | Gameplay systems | Exact `/unbound tp`, native `/tp`, HUD, spawn/respawn, portals, all dimensions, D34 and D46–D50 | yes | **yes** |
 | 6 | Seamless client | Invisible rebase (live translation), client continuity, Sodium/Iris compatibility | yes | **yes** |
 | 7 | Multiplayer | Multiple frames/clusters in one dimension, merge/split, per-player saves | yes | no |
 | 8 | Soak & release | 24h soak, corruption fuzz, performance budget, docs, reproducible release | yes | no |
@@ -111,7 +111,85 @@ Before Phase 6 starts, meet D34 and complete the regression run in `GATES.md` fo
 ordinary movement at extreme coordinates, lighting and shadows, spawning and mob AI. Use
 in-memory coordinate checks and bounded disposable movement fixtures. The planned
 text-based save storage is separate.
-**Completion statement:** *Normal survival mechanics work at any coordinate in all three dimensions, and no player can be permanently stuck.*
+
+#### Additional requirements for the Phase 5 review
+
+Complete the current P5.8 tuning first. Then implement D46–D50, remeasure
+affected workloads and rerun the entire Phase 5 gate, including P5.8, on
+the candidate for the fresh paused review. Do not enter Phase 6 before
+Kyoki explicitly accepts that candidate. No Phase 7 cluster work or Phase 8
+release work is authorized by this addition.
+
+1. **One numerical space per dimension.** Preserve exact signed axes and
+   fractions across ordinary integers, arbitrary precision, paged values,
+   compact exponentials, googolplex, TREE(3) and future supported terms.
+   Investigate lazy arithmetic, canonical expression DAGs, simplification,
+   modular evaluation, symbolic carries and checkable equality certificates.
+   Keep local movement independent of magnitude wherever mathematically
+   possible. State costs in terms of the live offset and touched expression
+   nodes, pages and carries. No artificial magnitude cutoffs, wrapping,
+   approximation, separate symbolic worlds or duplicate persistent identities.
+   Keep vanilla positions bounded and exact arithmetic in `spatial`.
+2. **Separate proof obligations.** An exact symbolic operation preserves the
+   value of an expression. Exact local alignment proves offsets and residues
+   for specific grids. Continuous numerical progression requires a numerical
+   predecessor and successor with actual crossings in both directions.
+   Cross-representation equality needs an independent proof of the same
+   value and a single canonical persistent owner. Test each separately.
+   Unknown equivalence must not allocate an alternate owner or silently
+   coalesce data. Record unresolved comparisons and missing proofs precisely.
+3. **Independent verification.** Review the definitions, assumptions and
+   proofs in [Barstein, version 1, 17 December 2026](https://hexagonmath.org/2612.03285v1).
+   Section 9 identifies Lean 4.19.0 and source revision
+   `9ee5e48e06eb868be19577b70ce8b858c5b86f43`. Verify source provenance,
+   definitions of the game and embedding, theorem dependencies, axioms and
+   trust boundaries. Rebuild and check the relevant proofs independently,
+   including negative controls. Reproduce the alignment deductions with
+   independent arithmetic and manageable finite analogues. Do not use a
+   claimed residue or an author's build log as a proof of the full value.
+   The paper leaves the numerical height unknown. Its claims are unverified
+   here and supply no production alignment constant.
+4. **Consumer validation.** Exercise the signed boundary matrix in GATES.md
+   on actual worlds, with persistent state, interdimensional transfers and
+   independent multiplayer envelopes. Tie each failure to an exact expression,
+   seed, ownership transition, world version and replay. Audit every copy
+   action and parser consumer. Require lossless copy and paste, including
+   sub-block components, with no dependency on truncated presentation text.
+5. **Automatic enrollment.** Trace fresh creation, registry freeze, server
+   startup, late registration, dimension entry and reopen. Use generator
+   capabilities and dimension metadata to select a compatible adapter for
+   every new dimension. Preserve seeds, intended terrain and rules, including
+   changes from data packs and mods. Surface any unsupported case explicitly
+   before bounded state is written. A rejected case still fails coverage.
+   Distinguish pre-existing worlds from new dimensions. Preserve old saves,
+   provide explicit reversible migration with conflict detection and recovery,
+   and test interrupted migration on copies.
+
+#### General exact residue evaluation (D50)
+
+After the current performance work, investigate one representation-neutral
+interface for obtaining a certified Euclidean remainder or a precise unresolved
+obligation for a requested positive grid modulus. Record the expression,
+modulus, proof dependencies and validity conditions. Share exact subresults
+through the expression DAG. Never treat an unresolved result as zero or a
+matching residue as proof of identity. Keep small local movement and carries
+independent of the original expression size wherever possible.
+
+| Expression family | Candidate evaluation and verification |
+|---|---|
+| Googolplex | Use modular exponentiation for `10^(10^100)` and verify independently against tractable decimal powers. |
+| Finite power towers | Recurse over base, exponent and modulus. Check the small-exponent cases and non-coprime factors explicitly before using periodicity. |
+| Graham’s number | Specify the arrow convention and recurrence. Investigate specialized hyperoperation residues with certified bounds for every reduction or stabilization. Cross-check small ranks and terms by direct construction. |
+| TREE(n) | Validate the paper's precise function, parameter range, height assumptions and formal derivations before using any structural reduction. Handle small n separately. A lower bound on height alone needs a proof of stabilization for the requested modulus. |
+| Factorials | Use proved divisibility when applicable and exact modular products otherwise. Test zero factorial and values on both sides of divisibility thresholds. |
+| Composite expressions | Normalize signs, simplify with justified identities and evaluate shared subexpressions recursively. Test cancellation, carries, floor division and negative remainders. Keep exact and floor division distinct. |
+
+The proposed families are research targets. Generalize any useful verified
+method only over its proven domain and document unresolved cases. Derive
+chunk, section, region, storage and portal alignment from the exact
+coordinate. Keep a separate proof for canonical equality and ownership.
+
+**Completion statement:** *Normal survival and exact continuous movement work across representations in every enrolled dimension. All new worlds and dimensions enroll automatically. Every copy round-trips exactly, and the full gameplay, performance and human gates pass.*
 
 ### Phase 6 — Seamless client
 **Deliverables:** asynchronous incoming preparation and one retained-state server-thread translation across signed X/Y/Z/diagonals,

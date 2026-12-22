@@ -1707,3 +1707,15 @@ The six shipped default preset selections now embed logical dimensions and use t
   seed derivations in `jitter/red-junit/`. Pruning reduced work but
   Normal median rose in the isolated trial. Do not treat fewer calls
   or summed overlapping waits as end-to-end latency reductions.
+- **P5.8 at f431d48.** All six three-column medians fell, but only
+  two of eight groups met all timing limits in `vanilla-parity-u6nyosev/`.
+  Every p95 RSS gap increased compared with `vanilla-parity-ywixuu7q/`.
+  Keep both matched reports and do not claim memory parity or assume
+  a cause from the between-run difference.
+- **P5.10–P5.13 scope and stale evidence.** Before D46–D49 the gate
+  runner had no corresponding checks and accepted a previous summary
+  with no individual check results in a test fixture with both review
+  records. See `restart/requirements/tests-red.log`. The new checks
+  are TODO and block completion. Never infer numerical continuity from
+  TreeAddress's offset-only residues, general enrollment from preset
+  bootstrap, or exact paste from an export that copies a file path.

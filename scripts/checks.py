@@ -101,6 +101,17 @@ def prior_gates(args):
         res = json.load(report)
     if not res.get("machine_complete"):
         return out(FAIL, f"phase {n-1} is not machine-complete")
+    if n == 6:
+        # A historical machine_complete flag predates the current Phase 5 contract.
+        required = {cid for cid, _, _ in gate_defs.meta_for(5) + gate_defs.PHASES[5]
+                    if not cid.endswith(".H")}
+        rows = res.get("checks")
+        if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
+            return out(FAIL, "phase 5 has no complete machine check report")
+        missing = sorted(cid for cid in required
+                         if [row.get("status") for row in rows if row.get("id") == cid] != ["PASS"])
+        if missing:
+            return out(FAIL, f"phase 5 needs exactly one pass per current check, review {missing}")
     if (n - 1) in gate_defs.HUMAN_PHASES and (record := pending_review(n - 1)):
         return out(FAIL, f"phase {n-1} awaits human acceptance ({record})")
     return out(PASS, f"phase {n-1} passed at {res.get('git_sha', '?')[:10]}")

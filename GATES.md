@@ -128,7 +128,7 @@ logical positions across borders, preserving natural cliffs (`D21`); vertical be
 
 ## Phase 5 — Gameplay systems
 
-**Done means:** normal survival works at any coordinate in all three dimensions, and no player can be permanently stuck.
+**Done means:** normal survival works at every logical coordinate, all new worlds and dimensions enroll automatically, D46–D50 pass and no player can be permanently stuck.
 
 | ID | Check | How / threshold |
 |---|---|---|
@@ -141,7 +141,94 @@ logical positions across borders, preserving natural cliffs (`D21`); vertical be
 | P5.7 | Simulation catch-up on load: crops/furnaces/timers advance by elapsed time within tolerance after far-region unload and reload; native furnace and crop oracles agree; pending native piston events retain logical ownership across remote frame selection | `gametest-passed furnaceCatchUpMatchesNative cropCatchUpMatchesNativeDistribution catchUpAfterReload pendingPistonEventFollowsLogicalWindow` |
 | P5.9 | Run the additional D35 native portal and sky island cases in isolated saves. Require executed reports for each lifetime, including both halves of each restart. | `python3 scripts/run_d35.py` |
 | P5.8 | Record actual vanilla and UNBOUND cold and contiguous FULL generation, reload and request-to-visible terrain for Normal, Amplified, Nether and End. Use the shipped compact tall presets on UNBOUND, and matched seeds/heaps/settings and 200 alternating samples at 8/5 and 12/12. Keep independent reload/render timings, strict comparison results, process resource measurements, and native CPU worker and GPU terrain evidence. D42 requires D34 in every generation group, with a gap of at most 60 ms above vanilla for cold and contiguous median, p95 and mean, with total JVM CPU time, sampled p95 RSS and total disk I/O at or below vanilla. | `python3 scripts/gen_perf.py --vanilla-parity --release-target`. |
+| P5.10 | Universal coordinate continuity, exact alignment and independent equality proofs (D46, D50) | TODO. Arithmetic oracle and independent proof replay below. |
+| P5.11 | Continuous numerical entry and gameplay across representations on all six signed directions (D47) | TODO. Native boundary, persistence and multiplayer matrix below. |
+| P5.12 | Automatic enrollment for every fresh world and dimension, with safe handling of existing data (D48) | TODO. Creation and migration matrix below. |
+| P5.13 | Every copied coordinate parses to the original exact position including fractions (D49) | TODO. Parser and real clipboard matrix below. |
 | P5.H | **Human gate:** Kyoki reviews a fresh paused Sodium/Iris client after tuning, including survival at large coordinates across dimensions. Preserve the prerelease record and require acceptance/phase5-d34.md too | `checks.py human-gate 5` |
+
+### Required after the current P5.8 work and before review
+
+All four checks below are mandatory. TODO counts as failure. Prior reports
+predate this scope. Revalidate performance on the final code, then require
+the entire gate and D43 review. Keep raw results, versions, seeds, coordinates,
+proof artifacts, generated storage keys, before/after state and failed trials.
+
+**P5.10 — arithmetic and proof evidence**
+
+- Test ordinary, arbitrary-precision, paged, compact exponential and named
+  inputs, including googolplex, TREE(3) and each new supported magnitude.
+  Use independent numerical oracles for tractable analogues, including
+  small towers and independently constructed expressions. Check signed
+  carries, borrows, simplification, floor division, exact remainders,
+  fractions, comparison and serialization. Test alternate construction
+  orders with both equal and unequal values. Include performance evidence
+  for repeated local steps as absolute magnitude grows.
+- Independently verify the relevant mathematics and formal proofs in the
+  [17 December 2026 paper](https://hexagonmath.org/2612.03285v1) before
+  using any derived alignment. Record pinned sources, toolchain, definitions,
+  axioms, theorem statements, build and negative controls, and independent
+  derivations for every required modulus. Distinguish symbolic arithmetic,
+  proven local alignment, continuous numerical progression and proven
+  equality across representations. Each requires its own evidence.
+  No unproved equality may choose a new or duplicate persistent identity.
+
+- D50 requires an evaluation and proof record for each family in PLAN.md,
+  including googolplex, power towers, Graham’s number, TREE(n), factorials
+  and composite expressions. Compare with independently computed small
+  cases, including negative inputs to supported operations, modulus one,
+  powers of two, odd prime powers, mixed factors and non-coprime bases.
+  Exercise cuts just below, at and above reduction thresholds and both
+  signed carry directions. Verify actual consumer moduli, including those
+  for portal scaling and fractional positions. Reject unjustified reductions
+  and report open mathematical obligations for any unsupported case.
+
+**P5.11 — continuous movement and persistent consumers**
+
+- For every boundary, cross through the predecessor, boundary and successor
+  and back on X, Y and Z at both signs. Include walking, flight and vehicle
+  movement as appropriate to each axis, sub-block offsets, carries and
+  negative floors. A teleport, an injected named offset or a symbolic
+  predecessor derived from the same chart does not prove numerical entry.
+  Require independently established boundary values and actual successive
+  movement. Smaller analogues validate the machinery separately.
+- Match dimension, block and fractional player coordinates, chunk, section,
+  region and storage owner, deterministic terrain, biomes and lighting.
+  Edit blocks, move entities and schedule events. Compare persistence after
+  save and restart and after fault injection and recovery. Check simultaneous
+  multiplayer interaction, independent envelopes, both Nether scaling
+  directions, other dimension travel, navigation, maps, compasses and anchors.
+  Resolve equivalent expressions to one world and the same edits and queues.
+  Verify no alias, duplication, wrap, drift or disconnected symbolic chart.
+
+**P5.12 — creation and migration**
+
+- Inventory every vanilla preset and dimension including Overworld, Nether
+  and End. Run fresh creation, entry, movement, save and reopen on integrated
+  and dedicated servers. Repeat with datapack-defined worlds and dimensions,
+  modded presets and dimensions, dynamic registration and custom generators.
+  Exercise unknown identifiers. Verify automatic logical ownership before
+  first use, original terrain and gameplay semantics wherever compatible,
+  dimension identity, lifecycle cleanup and no silent bounded fallback.
+- Exercise incompatible generators and require an explicit diagnosis.
+  Record unsupported cases as failures. Check existing saves for unintended
+  changes. On disposable copies verify opt-in migration, interrupted conversion,
+  collisions, rollback, restart and new dimensions added to older saves.
+
+**P5.13 — lossless copy and paste**
+
+- Inventory every copy path, including the inspector, keyboard shortcuts
+  and coordinate text actions. Capture actual clipboard text and feed it
+  through the real coordinate parser and command consumer. Check each axis
+  and complete positions, exact signed integer and fractional components,
+  symbols, equivalent forms, negative sub-block values, rational values,
+  sparse long decimals, display truncation and both sides of the current
+  65,536-character export threshold. Verify compact text for immense inputs.
+- Reject ellipses, rounded previews, display summaries, bare paths and
+  ambiguous or incomplete text. Exercise asynchronous selection changes,
+  clipboard write/read failures and platform limits. Require exact equality
+  with the position selected at copy time. An explicit failure is safer than
+  silent substitution and still leaves the affected case outstanding.
 
 ### Historical 5.7.8 GitHub prerelease checkpoint
 
@@ -179,8 +266,8 @@ and during continued exploration. Wait for Kyoki’s explicit approval at both r
   Exercise the range in memory and use short native movement segments from prepared frames for
   actual threshold crossings. A setup jump is fixture preparation. The measured crossing follows
   ordinary movement. D40 requires `logicalNamedChartWalkingProgression` to walk from
-  TREE(3)−1 to exactly TREE(3) within the named chart for the prerelease. Record concrete numeric
-  entry into TREE(3) as a separate future check.
+  TREE(3)−1 to exactly TREE(3) within the named chart for the prerelease. D46 now requires independent numerical
+  entry evidence in this phase under P5.10 and P5.11.
   `logicalCompactCoordinateFull` uses the compact identity opt-in for a bounded live googolplex
   window. Record its separate writer and verifier lifetimes.
 - **World behavior.** Check sky and block light, terrain and constructed roof shadows, and light

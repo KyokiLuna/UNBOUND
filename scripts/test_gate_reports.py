@@ -218,6 +218,16 @@ Path(props['unboundPerfLaunchFile']).write_text(json.dumps(dict(
         commands = [cmd for cid, _, cmd in gate.gate_defs.PHASES[5] if cid == 'P5.8']
         self.assertEqual(['python3 scripts/gen_perf.py --vanilla-parity --release-target'], commands)
 
+    def test_phase5_continuity_enrollment_and_copy_are_mandatory(self):
+        ids = [cid for cid, _, _ in gate.gate_defs.PHASES[5]]
+        for cid in ('P5.10', 'P5.11', 'P5.12', 'P5.13'):
+            self.assertEqual(1, ids.count(cid))
+            self.assertLess(ids.index('P5.8'), ids.index(cid))
+            self.assertLess(ids.index(cid), ids.index('P5.H'))
+            for state in (gate.FAIL, gate.TODO):
+                report = [{'id': c, 'status': state if c == cid else gate.PASS} for c in ids]
+                self.assertFalse(gate.verdict(report)[0])
+
     def test_phase5_prerelease_approval_cannot_unlock_phase6(self):
         records = self.root / 'acceptance'
         records.mkdir()
@@ -231,6 +241,20 @@ Path(props['unboundPerfLaunchFile']).write_text(json.dumps(dict(
             self.assertEqual(checks.FAIL, checks.prior_gates(['6']))
             (records / 'phase5-d34.md').write_text('STATUS: ACCEPTED\n')
             self.assertEqual('ACCEPTED', gate.human_status(5))
+            self.assertEqual(checks.FAIL, checks.prior_gates(['6']), "a stale summary is insufficient")
+            required = gate.gate_defs.meta_for(5) + gate.gate_defs.PHASES[5]
+            rows = [{'id': cid, 'status': gate.PASS} for cid, _, _ in required]
+            for missing in ('P5.8', 'P5.10', 'P5.11', 'P5.12', 'P5.13'):
+                incomplete = [r for r in rows if r['id'] != missing]
+                result.write_text(json.dumps({'machine_complete': True, 'checks': incomplete}))
+                self.assertEqual(checks.FAIL, checks.prior_gates(['6']))
+                incomplete.append({'id': missing, 'status': gate.TODO})
+                result.write_text(json.dumps({'machine_complete': True, 'checks': incomplete}))
+                self.assertEqual(checks.FAIL, checks.prior_gates(['6']))
+                duplicate = rows + [{'id': missing, 'status': gate.PASS}]
+                result.write_text(json.dumps({'machine_complete': True, 'checks': duplicate}))
+                self.assertEqual(checks.FAIL, checks.prior_gates(['6']))
+            result.write_text(json.dumps({'machine_complete': True, 'checks': rows}))
             self.assertEqual(checks.PASS, checks.prior_gates(['6']))
             (records / 'phase5.md').unlink()
             self.assertEqual(checks.FAIL, checks.prior_gates(['6']))

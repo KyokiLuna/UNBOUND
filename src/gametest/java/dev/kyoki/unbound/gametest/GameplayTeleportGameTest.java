@@ -42,6 +42,7 @@ public class GameplayTeleportGameTest implements FabricGameTest {
         int simulation = server.getPlayerManager().getSimulationDistance();
         var limbo = server.getWorld(RebaseEngine.LIMBO);
         boolean[] boundedParking = {false};
+        boolean[] forcedParkingLoad = {false};
         List<String> transitions = new ArrayList<>();
         var connection = new ClientConnection(NetworkSide.SERVERBOUND) {
             @Override public void send(Packet<?> packet, PacketCallbacks callbacks) {
@@ -75,11 +76,23 @@ public class GameplayTeleportGameTest implements FabricGameTest {
                     && parking.getPlayersWatchingChunk(center, false).contains(actor[0])
                     && !parking.getPlayersWatchingChunk(new net.minecraft.util.math.ChunkPos(center.x + 5, center.z), false)
                             .contains(actor[0]);
+            // A native network tick can follow dispatch before the first support chunk exists.
+            // Inspect only ready chunks so the observation cannot itself force a load.
+            if (limbo.getChunkManager().getWorldChunk(center.x, center.z) == null) {
+                actor[0].playerTick();
+                forcedParkingLoad[0] = limbo.getChunkManager().getWorldChunk(center.x, center.z) != null;
+                System.out.println("UNBOUND_COLD_PARKING_TICK: forced=" + forcedParkingLoad[0]);
+            }
         }), until(() -> !engine(world).busy(world) && actor[0].getServerWorld() == world), once(() -> {
             c.assertTrue(expected[0].equals(TeleportService.position(actor[0])) && !TeleportService.hasPending(actor[0]),
                     "native block centering and exact vertical travel survive a frame change");
+            actor[0].experiencePickUpDelay = 2;
+            actor[0].playerTick();
+            boolean resumed = actor[0].experiencePickUpDelay == 1;
             disconnect(server, actor[0]);
             limbo.getChunkManager().applyViewDistance(view);
+            c.assertTrue(!forcedParkingLoad[0], "player tick forced a synchronous parking chunk load");
+            c.assertTrue(resumed, "native player simulation resumes on arrival");
             c.assertTrue(boundedParking[0], "parked players need the barrier without distant temporary chunks");
             c.assertTrue(server.getPlayerManager().getViewDistance() == view
                     && server.getPlayerManager().getSimulationDistance() == simulation, "parking changed global settings");

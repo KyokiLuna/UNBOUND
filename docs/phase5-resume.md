@@ -249,3 +249,19 @@ thread parks show the player eye-fluid check synchronously requesting
 a chunk. This identifies a blocking path but does not account for the
 whole stall. Preserve the profile separately from comparative timings.
 Both runs were automated and closed. Neither satisfies human review.
+
+## P5.1 cold parking tick
+
+At 350ffa5 the focused P5.1 and D35 gates passed in `run-cy1ggimt/`
+and `run-73x1ag1k/`. A separate sampled Sodium/Iris replay in
+`package-mp65x3ef/` took 8.805 s for travel with a 3.692 s longest
+tick. The server was waiting for the parking chunk in the player's
+water check. The fresh native /tp test in `native-drain-082g7i8p/`
+reproduced that synchronous load.
+
+Only while the travelling player is in the temporary dimension and
+the floor or its collision margin is unavailable, defer that player's
+body tick, including cooldowns. Player tickets continue loading terrain.
+The network tick and native inventory and health sync still run.
+The same fresh test in `native-drain-_pemy2s_/` observed no forced load,
+exact arrival, flight restoration and a ticking pickup delay on arrival.

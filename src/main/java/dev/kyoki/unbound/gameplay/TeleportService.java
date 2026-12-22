@@ -30,6 +30,7 @@ import net.minecraft.nbt.NbtElement;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.WorldSavePath;
+import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.World;
 
@@ -38,6 +39,21 @@ public final class TeleportService {
     public record Result(boolean ok, String message) { }
     private static final Set<UUID> TRAVELLING = new HashSet<>();
     private TeleportService() { }
+
+    /** Player tickets load the temporary floor. Never wait on generation from a network tick. */
+    public static boolean awaitingParkingTerrain(ServerPlayerEntity player) {
+        ServerWorld world = player.getServerWorld();
+        if (!RebaseEngine.LIMBO.equals(world.getRegistryKey()) || !TRAVELLING.contains(player.getUuid())) return false;
+        // Fluid and collision checks can reach across the corner at the parking position.
+        var bounds = player.getBoundingBox().expand(1.0);
+        var chunks = world.getChunkManager();
+        for (int x = MathHelper.floor(bounds.minX) >> 4; x <= MathHelper.floor(bounds.maxX) >> 4; x++) {
+            for (int z = MathHelper.floor(bounds.minZ) >> 4; z <= MathHelper.floor(bounds.maxZ) >> 4; z++) {
+                if (chunks.getWorldChunk(x, z) == null) return true;
+            }
+        }
+        return false;
+    }
 
     public static GameplayPosition position(ServerPlayerEntity player) {
         var frame = RebaseEngine.of(player.getServer()).frameOf(player.getServerWorld());

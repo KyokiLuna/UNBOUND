@@ -1594,3 +1594,10 @@ The six shipped default preset selections now embed logical dimensions and use t
   updateSubmergedInWaterState during parking. The observed waits alone do
   not explain the 5.62 s worst profiled tick. Do not conflate arrival
   correctness or post-arrival TPS with transition latency.
+
+- **P5.1 cold parking at 350ffa5.** The server sampler in
+  `package-mp65x3ef/server.sample` captured 241 samples on the player
+  eye-fluid path waiting for terrain during travel. Exercising a real
+  player tick immediately after /tp in `native-drain-082g7i8p/` forced
+  a previously missing parking chunk. Reducing view distance alone
+  leaves this synchronous load in place. Test a cold world explicitly.

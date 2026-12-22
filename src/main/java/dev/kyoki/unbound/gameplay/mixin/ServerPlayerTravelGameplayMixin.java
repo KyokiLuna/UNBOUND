@@ -1,6 +1,9 @@
 package dev.kyoki.unbound.gameplay.mixin;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.kyoki.unbound.gameplay.LogicalTravel;
+import dev.kyoki.unbound.gameplay.TeleportService;
 import dev.kyoki.unbound.spatial.GameplayPosition;
 import net.minecraft.entity.Entity;
 import net.minecraft.server.network.ServerPlayerEntity;
@@ -20,6 +23,13 @@ public abstract class ServerPlayerTravelGameplayMixin {
     @Unique private LogicalTravel.Journey unbound$nativeJourney;
     @Unique private GameplayPosition unbound$moveSource;
     @Shadow private Vec3d enteredNetherPos;
+    // Keep the surrounding inventory, health and scoreboard synchronization running.
+    @WrapOperation(method = "playerTick", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/entity/player/PlayerEntity;tick()V"), require = 1, allow = 1)
+    private void unbound$tickOnReadyFloor(ServerPlayerEntity player, Operation<Void> original) {
+        if (!TeleportService.awaitingParkingTerrain(player)) original.call(player);
+    }
+
     @Inject(method = "worldChanged", at = @At("HEAD"), cancellable = true)
     private void unbound$semanticWorldChange(ServerWorld origin, CallbackInfo ci) {
         if (LogicalTravel.suppressNative((ServerPlayerEntity)(Object)this, origin)) { enteredNetherPos = null; ci.cancel(); }

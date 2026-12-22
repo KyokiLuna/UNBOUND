@@ -1735,3 +1735,39 @@ The six shipped default preset selections now embed logical dimensions and use t
   suffocation reads. `native-drain-4a74d2pv/` confirmed stale support
   at the destination. Check both the saved physical contact and the
   handoff to player tickets. Packet readiness alone cannot prove either.
+- **P5.8 private ore host sampling.** The extracted native read, section
+  write and freeze path in `restart/time-focus/ore-writes/initial.java`
+  failed `red-junit/` with 12,288 samples for 4,096 writes. Reuse brought
+  that to 4,096 but the 40-pair Nether run `vanilla-parity-qgh_i4uv/`
+  still missed all D34 generation limits. Median reload also increased
+  from 38.03 to 40.06 ms compared with `vanilla-parity-v86cgpyz/`.
+  Do not extrapolate from the synthetic read count to end-to-end parity.
+- **P5.8 height scan at f8f7e6a.** The scalar fixture performed 89,977
+  predicate checks in `restart/time-focus/ore-writes/floor-red-junit/`.
+  Skipping proven air cut checks to 18,297, but `vanilla-parity-lpg1jz9y/`
+  regressed from 167 to 196 ms median and from 19.53 to 28.65 CPU seconds
+  against `vanilla-parity-qgh_i4uv/`. The longer UNBOUND-only JFR
+  comparison went the other way. Keep both and repeat the matched
+  200-pair workload before claiming a speedup.
+- **P5.8 / P5.6 at f8f7e6a.** The standalone 200-pair Nether run
+  `vanilla-parity-s3ftngyl/` missed all three timings, CPU and RSS.
+  Do not compare its first group to a later group of a multigroup JVM
+  as evidence of an optimization. The dimension suite `run-o8riigyd/`
+  failed genAmplifiedUpperNativeMobSpawns with no admitted monsters
+  despite passing the Nether and End comparisons. Retain the failure
+  and investigate the native selection inputs before rerunning.
+- **P5.6 random admissions.** The 32-seed diagnostic failed on six
+  sequences on both the earlier and current production code, with
+  identical recorded inputs and outputs in `restart/time-focus/sky-spawn/`.
+  A single unrecorded stream cannot distinguish a natural miss from a
+  regression. Compare all fixed sequences with their original results
+  and preserve native lighting, group, altitude and world checks.
+- **P5.8 selection at 970f2a8.** Standalone 200-pair controls
+  `3c77k34b` and `t94q6vc5` both beat `s3ftngyl` in generation median,
+  p95, mean and CPU. Retired the height skip despite lower local
+  probe counts. The ore-write control still missed every generation
+  timing, CPU and RSS. Four native stage entry counts doubled. Resolve
+  reentrant hook order versus actual dispatches before relying on
+  those counts. See `restart/time-focus/ore-writes/isolated-analysis.txt`.
+  The first selected Java suite exited 137 in `selected.log`. Discard
+  old XML and rerun all tests, as in `selected-small.log`.

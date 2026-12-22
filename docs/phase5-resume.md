@@ -774,3 +774,204 @@ reported `UNBOUND_RETURN_SUPPORT: stale=false retained=4`. The
 named chart test still covers chart-local movement only.
 
 `GATE 5: PASS (1 pass, 0 fail, 0 todo) | human gate: PENDING`
+
+### P5.8 private ore placement at 341eae2
+
+In the earlier `timing-profile-3bspn4rc/` trace, 1,156 of 3,445 Nether
+generation worker execution samples included ExtensionOreGeneration.
+The Normal trace `timing-profile-j7im5epz/` recorded 1,226 of 2,918.
+Stacks overlap and these counts do not measure exclusive elapsed time.
+
+The former sparse overlay sampled the original host on a native read,
+a subsequent section write and the final conversion to a contribution.
+The 4,096-position regression recorded 12,288 host samples before the
+change and 4,096 after it. OreWrites holds the original host separately
+from the last replacement in first-write order. Only bounded private
+placement coordinates are packed. The owner key, write radius, native
+placement, random draws and 12 MiB cache budget are unchanged. In
+`restart/time-focus/ore-writes/`, `red-junit/` reproduces the excess
+reads and `green-junit/` records 97 focused tests with no skips. The
+randomized comparison used 24,000 operations with rewrites, restorations
+and halo reads. The physical GPU test used the AMD RADV VANGOGH device.
+
+The 56 Normal and 56 Nether FULL chunks in `voxel-comparison-_cmpsge9/`
+and `voxel-comparison-xt7wrw29/` matched the decompressed reference
+streams for all block states, biomes, block light and available skylight.
+
+### P5.8 underground height checks at f8f7e6a
+
+For a private underground interpolation cell, all eight density samples
+must be nonpositive. All weights are nonnegative. The weighted sum
+cannot become positive in the existing scalar evaluation order. Both
+ends must be in extension terrain and beyond the solid transition, so
+the native join cannot add density. A proven cell therefore has only
+air. Cache that result per private geometry. Check the predicate once
+on air, or scan the mixed cell in native descending order. Native
+terrain, the sky-island search and actual placement rules are unchanged.
+
+The scalar and optimized queries agreed on 7,680 columns across Nether
+and Overworld with partial cells, native joins and signed remote charts.
+Nether predicate calls fell from 89,977 to 18,297. The 98 focused tests
+passed with no skips. See `restart/time-focus/ore-writes/floor-red-junit/`
+and `floor-green-junit/`.
+
+#### Matched Nether 8/5, contiguous
+
+Each archive has 16 warmups and 40 measured alternating pairs, separate
+reload and empty source drift. The 3 GiB server-only diagnostics returned
+exit 2 (INCOMPLETE). Timing columns are milliseconds. CPU is generation
+JVM seconds, RSS is sampled p95 in MiB and I/O is generation MiB.
+
+| Archive | Side | Median | p95 | Mean | CPU | RSS | I/O | Reload median | Reload p95 |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| v86cgpyz | Before | 170.63 | 324.69 | 186.28 | 20.63 | 943.48 | 3.79 | 38.03 | 64.18 |
+| v86cgpyz | Vanilla | 29.69 | 142.12 | 45.47 | 5.12 | 649.79 | 0.32 | 1.10 | 1.31 |
+| qgh_i4uv | 341eae2 | 167.34 | 315.23 | 180.66 | 19.53 | 909.51 | 1.09 | 40.06 | 59.64 |
+| qgh_i4uv | Vanilla | 30.34 | 129.51 | 43.70 | 4.42 | 688.70 | 0.33 | 1.11 | 1.67 |
+| lpg1jz9y | f8f7e6a | 196.29 | 302.71 | 204.23 | 28.65 | 943.66 | 2.50 | 42.58 | 57.58 |
+| lpg1jz9y | Vanilla | 30.20 | 131.34 | 46.65 | 5.23 | 661.86 | 0.64 | 0.93 | 1.39 |
+
+The short run with the height change regressed in median, mean and CPU.
+The two frozen build inputs differ only in VerticalTerrainGeneration
+and its test. In separate 200-request UNBOUND-only JFR runs with the
+order reversed, all three generation times and CPU improved. Stack
+samples under the ore height query fell from 259 out of 3,428 to
+95 out of 3,342. These observations support reduced local work.
+The conflicting durations leave the paired speedup unconfirmed.
+
+| JFR archive | Build | Median ms | p95 ms | Mean ms | CPU s | Three-column median ms |
+|---|---|---:|---:|---:|---:|---:|
+| timing-profile-3bspn4rc | Earlier baseline | 176.71 | 283.49 | 181.49 | 96.04 | 282.55 |
+| timing-profile-bcsj2a3s | f8f7e6a | 157.62 | 267.63 | 168.39 | 76.07 | 256.31 |
+| timing-profile-nv4ac3p7 | 341eae2 | 164.14 | 281.98 | 174.86 | 85.79 | 285.57 |
+
+At f8f7e6a the decompressed FULL streams matched the earlier reference
+builds for 56 Normal and 56 Nether columns, including block properties,
+biomes and light. See `voxel-comparison-m3ydm3pu/` against `at5isz3c`
+and `voxel-comparison-dmjttvt_/` against `mbid3t6t`.
+
+The standalone 200-pair Nether 8/5 comparison in `vanilla-parity-s3ftngyl/`
+at f8f7e6a used 16 warmups, the same heap and no profiler. No source drift.
+No measured reload invoked generation. Exit 2, INCOMPLETE.
+
+| Side | Median ms | p95 ms | Mean ms | CPU s | p95 RSS MiB | I/O MiB | Reload median ms | Reload p95 ms | Reload mean ms |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| UNBOUND | 166.91 | 292.34 | 178.20 | 110.70 | 1020.70 | 4.78 | 35.47 | 58.21 | 37.18 |
+| Vanilla | 29.29 | 98.09 | 37.50 | 20.73 | 666.42 | 10.52 | 0.87 | 1.22 | 1.25 |
+
+Generation missed median, p95, mean, CPU and RSS. The median gap rose
+from 125.27 ms in `u6nyosev` to 137.62 ms. The earlier run had already
+exercised other dimensions in the same JVM. This comparison cannot
+attribute the change to ore generation or demonstrate a speedup.
+
+#### P5.6 high island spawn investigation
+
+At f8f7e6a `run-o8riigyd/` passed both 1,000-pair FULL comparisons
+and all three 1,024-cell occupied checksums per dimension. One of the
+23 requested cases failed. The high island admitted passive animals and
+no monsters in 1,024 calls. The writer logged one overload warning and
+the verifier logged eleven during this synchronous suite. Keep these
+warnings separate from the timed command and gameplay measurements.
+
+The original test drew from an unseeded world random stream. The native
+SpawnHelper and HostileEntity paths select a random height, pack and
+nighttime light threshold. In `restart/time-focus/sky-spawn/`, the
+diagnostic `probe.java` used each of seeds 0–31 in a fresh sequence
+on the same untouched forest island. The time was 18000, difficulty
+NORMAL, sky 15, block 0 and effective light 4. Both the earlier
+`vanilla-parity-v86cgpyz/` runtime (HEAD 650fc25 with local changes)
+and f8f7e6a admitted monsters in 26 sequences. Seeds 0, 1, 11, 17, 23
+and 26 admitted none. The 97 lines of inputs, first admissions, counts
+and monster types in `before/probe.txt` and `distribution/probe.txt`
+were identical. Both diagnostic runs failed the all-32 assertion.
+The original failing RNG state was never recorded.
+
+At 9a9cf06 the isolated test dimension replays the entire control set,
+including the six misses. Each first admission must match the control
+within the original 1,024 attempts per sequence. The test still requires
+real native mobs in the expected group and altitude neighborhood and
+checks every mushroom-field admission is a mooshroom. The daytime calls
+use the fixture world seed. No gameplay spawn rules changed.
+`fixed/executed.xml` passed boot and the selected GameTest.
+
+The P5.6 rerun at 9a9cf06 in `run-2eazncf6/` passed the writer
+(boot plus persistence) and verifier (boot plus all 23 requested cases).
+The verifier logged all 32 monster trials and the mooshroom admission.
+The writer again logged one overload warning and the verifier eleven.
+This summary covers only `python3 scripts/gate.py 5 --only P5.6`.
+
+`GATE 5: PASS (1 pass, 0 fail, 0 todo) | human gate: PENDING`
+
+### P5.8 selection at 970f2a8
+
+Rebuilt ac9c81a and 341eae2 from separate Git source archives and used
+the repository's isolated server runner for the same standalone Nether
+8/5 route as `s3ftngyl`. Each used 3 GiB per JVM, 16 warmups and 200
+alternating pairs on generation and reload, without JFR. No source drift.
+The controls are in `restart/time-focus/ore-writes/` under
+`control-ac9c81a/build/control-3c77k34b/` and
+`control-341eae2/build/control-t94q6vc5/`. All three are incomplete
+server diagnostics. No release gate passed from these runs.
+
+| Source | Side | Median ms | p95 ms | Mean ms | CPU s | p95 RSS MiB | I/O MiB | Reload median ms | Reload p95 ms | Reload mean ms |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| ac9c81a | UNBOUND | 162.95 | 272.18 | 168.47 | 86.51 | 1017.64 | 4.53 | 36.14 | 58.15 | 38.27 |
+| ac9c81a | Vanilla | 34.90 | 106.64 | 44.59 | 18.89 | 669.04 | 9.17 | 0.87 | 1.25 | 1.58 |
+| 341eae2 | UNBOUND | 159.15 | 265.85 | 166.77 | 83.14 | 1030.41 | 4.67 | 34.63 | 55.22 | 36.13 |
+| 341eae2 | Vanilla | 35.36 | 101.73 | 43.12 | 20.39 | 683.02 | 6.27 | 0.88 | 1.53 | 1.30 |
+
+Only the private ore write change survived. It had the lowest observed
+UNBOUND median, p95, mean and CPU of the three, including reload timings.
+The 14 three-column requests measured 282.36, 265.05 and 310.48 ms
+median for the original, ore writes and combined builds respectively.
+The first 40 requests in the ore writes run were slower than the original
+(186.10 vs 173.94 ms median). The next 160 were faster (145.44 vs
+155.33 ms). Keep all 200 for comparison. This single set of runs cannot
+establish a repeatable speedup. The retained version missed D34 by
+having median, p95 and mean gaps of 123.79, 164.12 and 123.65 ms above
+vanilla, 62.75 extra CPU seconds and 347.40 MiB extra p95 RSS. I/O was
+1.60 MiB lower. None of the measured reloads generated terrain.
+
+All three groups completed 200 FULL requests, 228 GPU columns, 400
+private noise and 256 private feature calls. The ore writes control
+reported double the entries for structure references, features, light
+initialization and lighting. NativeGenerationProbeMixin observes entry
+to runGenerationTask. ChunkStatusFeatureBarrierMixin can reenter that
+method for these four stages. Hook order is a possible explanation.
+The counts alone cannot establish whether actual native work doubled.
+Preserve the raw counts and compare with dispatches to
+GenerationTask.doWork before attributing timing differences.
+
+At 970f2a8 `git diff 341eae2 -- src/main` was empty. The cell skip
+experiment is retired. The independent scalar comparison now covers all
+six vanilla heightmaps over the same 7,680 columns. The first Gradle
+test worker exited 137. The one-worker retry with a 1,280 MiB test
+heap passed all 98 focused tests including physical GPU with no skips.
+See `ore-writes/selected-small.log` and `selected-junit/`. The test
+heap override does not apply to Minecraft benchmarks. Remapping, JAR
+cleanliness and spatial narrowing checks passed.
+
+The selected build at 970f2a8 passed both lifetimes of P5.6 in
+`run-hub7mhua/`, including 1,000 fresh FULL pairs and three occupied
+checksum passes per dimension, 32 monster trials and mooshroom
+admission. The two XML files held 2 writer and 24 verifier cases
+including boot, with no skips or failures. One writer and eleven
+verifier overload warnings remain. The following result covers P5.6 only.
+
+`GATE 5: PASS (1 pass, 0 fail, 0 todo) | human gate: PENDING`
+
+#### Counting generation dispatches
+
+The isolated test overlay `restart/time-focus/ore-writes/dispatch.py`
+replayed the archived 341eae2 production classes in a fresh Nether
+server. In `stage-dispatch-2tmvqd7j/write/result.json`, all 16 warmups
+and 16 subsequent requests had the same number of calls at the native
+GenerationTask.doWork invocation and one of the two entry probes.
+The other entry probe and the original stage counter counted twice
+as many for the four reentrant stages. For the 16 measured requests,
+features, references and initialize_light each had 52 entries vs 26
+dispatches, light had 32 vs 16. All other native stages agreed.
+This reproduces double counting without duplicate dispatch in the
+diagnostic. The earlier archives lack dispatch instrumentation.
+No benchmark results were adjusted. The diagnostic overlay exists only
+in the separate test runtime and supplies no parity timing.

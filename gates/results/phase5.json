@@ -7,111 +7,111 @@
   "TODO": 0
  },
  "human": "PENDING",
- "git_sha": "487c3690445c9bfdc1278566e4165eef6fd72f00",
+ "git_sha": "842dfc9bf328653215d59169d7183fa11a081f02",
  "dirty": false,
- "time_utc": "2026-12-21T14:54:04+00:00",
+ "time_utc": "2026-12-21T20:28:14+00:00",
  "checks": [
   {
    "id": "M1",
    "desc": "Build green, all unit tests pass",
    "status": "PASS",
-   "log": "build/gates/phase5/run-y231sw0e/M1.log"
+   "log": "build/gates/phase5/run-sbf6p7rx/M1.log"
   },
   {
    "id": "M2",
    "desc": "STATUS.md <= 150 lines",
    "status": "PASS",
-   "log": "build/gates/phase5/run-y231sw0e/M2.log"
+   "log": "build/gates/phase5/run-sbf6p7rx/M2.log"
   },
   {
    "id": "M4",
    "desc": "Production JAR has no test-mod classes",
    "status": "PASS",
-   "log": "build/gates/phase5/run-y231sw0e/M4.log"
+   "log": "build/gates/phase5/run-sbf6p7rx/M4.log"
   },
   {
    "id": "M5",
    "desc": "No BigInteger narrowing in spatial/",
    "status": "PASS",
-   "log": "build/gates/phase5/run-y231sw0e/M5.log"
+   "log": "build/gates/phase5/run-sbf6p7rx/M5.log"
   },
   {
    "id": "M6",
    "desc": "GATES.md and gate_defs.py agree",
    "status": "PASS",
-   "log": "build/gates/phase5/run-y231sw0e/M6.log"
+   "log": "build/gates/phase5/run-sbf6p7rx/M6.log"
   },
   {
    "id": "M7",
    "desc": "Previous phase passed (and accepted if human-gated)",
    "status": "PASS",
-   "log": "build/gates/phase5/run-y231sw0e/M7.log"
+   "log": "build/gates/phase5/run-sbf6p7rx/M7.log"
   },
   {
    "id": "M8",
    "desc": "No disabled/skipped tests",
    "status": "PASS",
-   "log": "build/gates/phase5/run-y231sw0e/M8.log"
+   "log": "build/gates/phase5/run-sbf6p7rx/M8.log"
   },
   {
    "id": "P5.1",
    "desc": "Scalable exact travel and occupied return",
    "status": "PASS",
-   "log": "build/gates/phase5/run-y231sw0e/P5_1.log"
+   "log": "build/gates/phase5/run-sbf6p7rx/P5_1.log"
   },
   {
    "id": "P5.2",
    "desc": "Logical HUD packet exact",
    "status": "PASS",
-   "log": "build/gates/phase5/run-y231sw0e/P5_2.log"
+   "log": "build/gates/phase5/run-sbf6p7rx/P5_2.log"
   },
   {
    "id": "P5.3",
    "desc": "Initial spawn safety and spawn/respawn/lodestone/map anchors at 10^12",
    "status": "PASS",
-   "log": "build/gates/phase5/run-y231sw0e/P5_3.log"
+   "log": "build/gates/phase5/run-sbf6p7rx/P5_3.log"
   },
   {
    "id": "P5.4",
    "desc": "Portal scaling exact, native travel and fire",
    "status": "PASS",
-   "log": "build/gates/phase5/run-y231sw0e/P5_4.log"
+   "log": "build/gates/phase5/run-sbf6p7rx/P5_4.log"
   },
   {
    "id": "P5.5",
    "desc": "Void policy and mixed-chart recall",
    "status": "PASS",
-   "log": "build/gates/phase5/run-y231sw0e/P5_5.log"
+   "log": "build/gates/phase5/run-sbf6p7rx/P5_5.log"
   },
   {
    "id": "P5.6",
    "desc": "Dimension baselines, sky islands and registered ores",
    "status": "PASS",
-   "log": "build/gates/phase5/run-y231sw0e/P5_6.log"
+   "log": "build/gates/phase5/run-sbf6p7rx/P5_6.log"
   },
   {
    "id": "P5.7",
    "desc": "Simulation catch-up after reload",
    "status": "PASS",
-   "log": "build/gates/phase5/run-y231sw0e/P5_7.log"
+   "log": "build/gates/phase5/run-sbf6p7rx/P5_7.log"
   },
   {
    "id": "P5.9",
    "desc": "D35 portal and sky island regressions across isolated saves",
    "status": "PASS",
-   "log": "build/gates/phase5/run-y231sw0e/P5_9.log"
+   "log": "build/gates/phase5/run-sbf6p7rx/P5_9.log"
   },
   {
    "id": "P5.8",
    "desc": "Matched generation timing and resource limits (D34)",
    "status": "FAIL",
-   "log": "build/gates/phase5/run-y231sw0e/P5_8.log"
+   "log": "build/gates/phase5/run-sbf6p7rx/P5_8.log"
   },
   {
    "id": "P5.H",
    "desc": "Human gate",
    "status": "FAIL",
-   "log": "build/gates/phase5/run-y231sw0e/P5_H.log"
+   "log": "build/gates/phase5/run-sbf6p7rx/P5_H.log"
   }
  ]
 }

@@ -2,7 +2,7 @@
 
 **Phase 5 resumed from 5.7.8 (87b02d2). D44 timing first. D42 requires full D34 before the D43 review.**
 Kyoki accepted Phase 5 again on 2026-12-01 after playing the packaged Iris/Sodium prerelease.
-At 487c369 P5.1–7 and P5.9 passed. 400 measured pairs in `vanilla-parity-67x85jep/` before the guard stopped P5.8. See [earlier evidence](docs/phase5-resume.md).
+At 842dfc9 P5.1–7 and P5.9 passed. `vanilla-parity-z5j2lxof/` stopped after 3,062 generation pairs on loss of peer isolation. See [earlier evidence](docs/phase5-resume.md).
 P5.8 at 292ed3c: `vanilla-parity-bvj2blon/` generation 3200 pairs validated, all 16 groups exceed RSS. Low memory stopped reload.
 The earlier `build/` archive was deleted. Older paths below are historical references; fresh evidence is labelled.
 
@@ -15,7 +15,7 @@ The earlier `build/` archive was deleted. Older paths below are historical refer
 | 2 Pager | PASS, 15/0/0 | n/a | gates/results/phase2.json |
 | 3 Frame/rebase | recorded PASS, 16/0/0; limits below | ACCEPTED | acceptance/phase3.md |
 | 4 Logical generation | PASS, 16/0/0 | n/a | gates/results/phase4.json; build/gates/phase4/run-ceq_2hc6/ |
-| 5 Gameplay | FAIL 15/1/0 at 487c369 in `run-y231sw0e/`. P5.8 stopped by memory guard | PENDING new review | acceptance/phase5-d34.md |
+| 5 Gameplay | FAIL 15/1/0 at 842dfc9 in `run-sbf6p7rx/`. P5.8 interrupted | PENDING new review | acceptance/phase5-d34.md |
 | 6 Seamless client | paused after initial horizontal retained translation | PENDING | P6.1–P6.5 in GATES.md |
 | 7 Multiplayer | not started | pending | stop before this phase |
 | 8 Soak/release | not started | pending | — |

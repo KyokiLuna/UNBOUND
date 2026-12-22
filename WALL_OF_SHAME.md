@@ -1521,3 +1521,11 @@ The six shipped default preset selections now embed logical dimensions and use t
   failed disposable client. See `restart/map-stage/package-first-stack.log`.
   Reject worker failures even with a flight report. The 1536 MiB path
   remains unverified. Keep the matched 3 GiB policy for the full benchmark.
+
+- 2026-12-21 · P5.8 at 842dfc9. In `vanilla-parity-z5j2lxof/` the
+  inactive JVM was no longer verifiably stopped during grant 6637,
+  End contiguous 12/12 sample 78. See `server-write/requests.json`
+  through grant 6636, `validation-failure.json` and both incomplete raw
+  reports. There were 3,062 matched observations before the failure,
+  with 15 other machine checks passing in `run-sbf6p7rx/`. Do not
+  splice the last group or waive isolation. Rerun all four lifetimes.

@@ -500,6 +500,7 @@ public final class VerticalTerrainGeneration {
         private final int x0, y0, z0, end;
         private final Field field;
         private final UpperColumns upper;
+        private byte[] airCells;
 
         OreGeometry(GenerationContext context, Registry<Biome> biomes, int x0, int y0, int z0, int end) {
             this.biomes = biomes;
@@ -542,7 +543,10 @@ public final class VerticalTerrainGeneration {
         }
 
         int top(Heightmap.Type type, int x, int z, int min, int max) {
-            var predicate = type.getBlockPredicate();
+            return top(type.getBlockPredicate(), x, z, min, max);
+        }
+
+        int top(java.util.function.Predicate<BlockState> predicate, int x, int z, int min, int max) {
             if (upper != null && window.skyIslands(min)) {
                 // Skip hundreds of empty Y samples when the source chart crosses an open atmosphere group.
                 for (int y = upper.islands.groupBottom(max - 1 - y0); y + SkyIslands.CELL_BLOCKS > min - y0; y -= SkyIslands.CELL_BLOCKS) {
@@ -553,8 +557,33 @@ public final class VerticalTerrainGeneration {
                 }
                 return min;
             }
-            for (int y = max - 1; y >= min; y--) if (predicate.test(block(x, y, z))) return y + 1;
+            for (int y = max - 1; y >= min;) {
+                int cellBottom = y - ((y - y0) & (STEP - 1));
+                if (undergroundAir(x - x0, cellBottom, z - z0)) {
+                    if (predicate.test(Blocks.AIR.getDefaultState())) return y + 1;
+                } else {
+                    for (int at = y; at >= Math.max(min, cellBottom); at--)
+                        if (predicate.test(block(x, at, z))) return at + 1;
+                }
+                y = cellBottom - 1;
+            }
             return min;
+        }
+
+        /** A negative-density cell can still contain a solid native join. Cache only proofs
+         * for this private geometry, never a mutable recipient's height or block states. */
+        private boolean undergroundAir(int x, int bottom, int z) {
+            if (airCells == null) airCells = new byte[4 * ((end - y0 + STEP - 1) / STEP)];
+            int i = ((bottom - y0) / STEP * 2 + z / STEP) * 2 + x / STEP;
+            if (airCells[i] == 0) {
+                int top = bottom + STEP - 1;
+                boolean clear = (profile == VerticalTerrain.Profile.NETHER || window.below(top))
+                        && window.terrain(bottom) && window.terrain(top)
+                        && window.join(bottom) == 1 && window.join(top) == 1
+                        && field.nonpositiveUndergroundCell(x, bottom - y0, z);
+                airCells[i] = (byte)(clear ? 1 : -1);
+            }
+            return airCells[i] == 1;
         }
     }
 
@@ -638,6 +667,15 @@ public final class VerticalTerrainGeneration {
                 p6 = point(ix, iy + 1, iz + 1); p7 = point(ix + 1, iy + 1, iz + 1);
                 cellX = ix; cellY = iy; cellZ = iz;
             }
+        }
+
+        private boolean nonpositiveUndergroundCell(int x, int y, int z) {
+            selectCell(x, y, z);
+            // Every term in blend is nonpositive, including after rounding.
+            return p0.undergroundDensity() <= 0 && p1.undergroundDensity() <= 0
+                    && p2.undergroundDensity() <= 0 && p3.undergroundDensity() <= 0
+                    && p4.undergroundDensity() <= 0 && p5.undergroundDensity() <= 0
+                    && p6.undergroundDensity() <= 0 && p7.undergroundDensity() <= 0;
         }
 
         private InterpolationBounds bounds(ToDoubleFunction<VerticalTerrain.Sample> component) {

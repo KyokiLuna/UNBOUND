@@ -100,8 +100,12 @@ public final class GenerationContext {
         finally { CANONICAL_Y.set(previous); }
     }
 
+    // Only the seed projections coincide at zero vertical origin. Keep the
+    // actual Y scope intact for all other generation and nested callbacks.
+    boolean useCanonicalSeeds() { return physicalSeeds != canonicalSeeds && canonicalY(); }
+
     public long seed(long sourceSeed, long salt, int physicalX, int physicalY, int physicalZ) {
-        return (canonicalY() ? canonicalSeeds : physicalSeeds).seed(sourceSeed, salt, physicalX, physicalY, physicalZ);
+        return (useCanonicalSeeds() ? canonicalSeeds : physicalSeeds).seed(sourceSeed, salt, physicalX, physicalY, physicalZ);
     }
 
     public long columnSeed(long sourceSeed, long salt, int physicalX, int physicalZ) {

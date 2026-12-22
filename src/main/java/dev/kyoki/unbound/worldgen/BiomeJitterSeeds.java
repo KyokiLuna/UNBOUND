@@ -117,11 +117,15 @@ public final class BiomeJitterSeeds {
                 Arrays.fill(tags, (byte)0);
                 owner = new WeakReference<>(context);
             }
-            return context.canonicalY() ? (byte)2 : (byte)1;
+            return context.useCanonicalSeeds() ? (byte)2 : (byte)1;
         }
 
         private long lookup(GenerationContext context, long sourceSeed, int cellX, int cellY, int cellZ, byte tag) {
-            int index = index(sourceSeed, cellX, cellY, cellZ, tag) & mask;
+            // A 16-block span touches at most six quart corners per horizontal
+            // axis (two-block shift plus the upper neighbor). Consecutive layers
+            // of that footprint occupy consecutive slots. Only the slot wraps,
+            // even on int overflow. All coordinates, the seed and mode must match.
+            int index = ((cellY * 6 + cellX) * 6 + cellZ) & mask;
             if (tags[index] == tag && sourceSeeds[index] == sourceSeed
                     && xs[index] == cellX && ys[index] == cellY && zs[index] == cellZ) {
                 return seeds[index];
@@ -162,13 +166,5 @@ public final class BiomeJitterSeeds {
         }
 
         int retainedBytes() { return FIXED_BYTES + tags.length * ENTRY_BYTES; }
-
-        private static int index(long sourceSeed, int x, int y, int z, byte tag) {
-            long hash = sourceSeed ^ (long)x * 0x9e3779b97f4a7c15L ^ (long)y * 0xc2b2ae3d27d4eb4fL
-                    ^ (long)z * 0x165667b19e3779f9L ^ tag;
-            hash = (hash ^ (hash >>> 30)) * 0xbf58476d1ce4e5b9L;
-            hash = (hash ^ (hash >>> 27)) * 0x94d049bb133111ebL;
-            return (int)(hash ^ (hash >>> 31));
-        }
     }
 }

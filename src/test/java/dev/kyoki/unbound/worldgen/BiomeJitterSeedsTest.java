@@ -94,6 +94,56 @@ class BiomeJitterSeedsTest {
         assertThrows(IllegalArgumentException.class, () -> new BiomeJitterSeeds.WorkerCache(540, BiomeJitterSeedsTest::exact));
     }
 
+    @Test void neighboringSurfaceQueriesReuseTheirExactCellSeedsAcrossTheZeroYChart() {
+        var sampling = new WorldgenSampling(71);
+        var huge = ExactInteger.parse("2^(10^100)");
+        var context = sampling.logical.context(new FrameState(
+                new SimulationOrigin(WorldgenSampling.SPACE, huge.negate(), huge), ExactInteger.ZERO));
+        var calls = new AtomicInteger();
+        var cache = new BiomeJitterSeeds.WorkerCache(32 << 10, (c, seed, x, y, z) -> {
+            calls.incrementAndGet();
+            return exact(c, seed, x, y, z);
+        });
+        // Sweep a chunk-width footprint across the zero planes. Every lookup must
+        // read the same seed in either Y mode because the two origins coincide.
+        var cells = new java.util.HashSet<BlockPos>();
+        Runnable sweep = () -> {
+            for (int x = -8; x < 8; x++) for (int z = -8; z < 8; z++)
+                for (int y = 47; y >= -48; y--) {
+                    int bx = (x - 2) >> 2, by = (y - 2) >> 2, bz = (z - 2) >> 2;
+                    for (int i = 0; i < 8; i++)
+                        cells.add(new BlockPos(bx + (i >> 2), by + ((i >> 1) & 1), bz + (i & 1)));
+                    cache.closest(context, 71, x - 2, y - 2, z - 2);
+                }
+        };
+        sweep.run();
+        int physical = calls.get();
+        context.withCanonicalY(() -> { sweep.run(); return null; });
+        System.out.println("Surface seed derivations: " + physical + " then " + (calls.get() - physical)
+                + " more for " + cells.size() + " possible distinct corners");
+        assertTrue(physical <= cells.size());
+        assertEquals(physical, calls.get());
+        assertTrue(cache.retainedBytes() <= 32 << 10);
+    }
+
+    @Test void wrappedSlotsKeepExactSignedKeysAndSeparateNonzeroYModes() {
+        var sampling = new WorldgenSampling(71);
+        var context = sampling.logical.context(FrameState.zero(WorldgenSampling.SPACE).movedPages(-3));
+        var cache = new BiomeJitterSeeds.WorkerCache(32 << 10, BiomeJitterSeedsTest::exact);
+        int low = Integer.MIN_VALUE / 4, high = Integer.MAX_VALUE / 4;
+        // Equal slots through stride cancellation, mask collisions and integer overflow.
+        for (var cell : new int[][]{{0, 0, 0}, {-1, 0, 6}, {6, -1, 0}, {low, low, low},
+                {high, high, high}, {high, high, high - 1024}, {high, high, high}}) {
+            for (long seed : new long[]{71, -71, 71}) {
+                Runnable check = () -> assertEquals(exact(context, seed, cell[0], cell[1], cell[2]),
+                        cache.seed(context, seed, cell[0], cell[1], cell[2]));
+                check.run();
+                context.withCanonicalY(() -> { check.run(); return null; });
+                check.run();
+            }
+        }
+    }
+
     @Test void allFractionalOffsetsKeepTheExactWinnerWithoutDerivingEverySeed() {
         var sampling = new WorldgenSampling(71);
         var huge = ExactInteger.parse("2^(10^100)");

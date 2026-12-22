@@ -586,6 +586,19 @@ final class CanonicalWindowStorage implements AutoCloseable {
         NbtCompound nbt = NbtPayload.decode(proto.orElseThrow().payload());
         StorageTranslation.toCurrent(kind, nbt, frame.origin().chunkKey(new PhysicalChunkPosition(pos.x, pos.z)), pos.x, pos.z);
         nbt.remove(CanonicalTickMetadata.STORAGE_FRAME);
+        // Scratch is an exact-frame proto, never a FULL page. A missing or stale
+        // proof here cannot be repaired by retrying the same lease. Keep its
+        // generation stage (especially SPAWN) and let native LIGHT run again.
+        // ChunkSerializer imports both arrays even when isLightOn is false.
+        if (!nbt.getBoolean("isLightOn") || !validLightAuthority(frame, pos, nbt)) {
+            nbt.remove("isLightOn");
+            nbt.remove(CanonicalSkyLight.TAG);
+            for (NbtElement item : nbt.getList("sections", NbtElement.COMPOUND_TYPE)) {
+                var section = (NbtCompound)item;
+                section.remove("BlockLight");
+                section.remove("SkyLight");
+            }
+        }
         return nbt;
     }
 

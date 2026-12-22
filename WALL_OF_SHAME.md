@@ -1637,3 +1637,13 @@ The six shipped default preset selections now embed logical dimensions and use t
   `vanilla-parity-5_pemwfy/` reduced typical times but p95 was still
   427.92 ms versus vanilla 128.52 ms. Do not infer D34 from a local
   work bound or a generation median.
+
+- **P5.6 saved beacon stalled at 9c31c93.** After both dimensions
+  completed the three checksum sweeps in `run-o56gmigi/`, admission
+  waited at CanonicalBeaconGameTest:53. Stopped the stuck test server
+  and retained its failure, thread dumps, `beacon.jfr` and copied
+  `beacon-stalled/` under `restart/time-focus/block/`. Three SPAWN
+  records claimed light with no current authority. Scratch inspection
+  returned them unchanged and lease rejection retried indefinitely.
+  The worker restart test failed in `scratch-red-junit/`. Never retry
+  an unchanged partial record in place of restoring its lighting.

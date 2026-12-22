@@ -316,6 +316,50 @@ class CanonicalIoWorkerTest {
         } finally { release.countDown(); }
     }
 
+    @Test void litSpawnScratchWithoutCurrentWitnessesResumesAtNativeLighting() throws Exception {
+        Path dimension = fresh("lit-spawn-restart");
+        var frame = FrameState.zero(SPACE);
+        var pos = new ChunkPos(41, 41);
+        var proto = CanonicalWindowStorageTest.terrain(pos, "minecraft:diamond_block", 123);
+        proto.putString("Status", "minecraft:spawn");
+        try (var worker = new Worker(dimension.resolve("region"))) {
+            worker.setResult(pos, proto).get(10, TimeUnit.SECONDS);
+            worker.completeAll(true).get(10, TimeUnit.SECONDS);
+        }
+        try (var worker = new Worker(dimension.resolve("region"))) {
+            var io = (CanonicalIoAccess)(Object)worker;
+            var storage = ((RegionStorageAccess)(Object)worker.storage).unbound$storage();
+            for (int pass = 0; pass < 2; pass++) {
+                var snapshot = io.unbound$snapshotCaptured(frame, pos).get(10, TimeUnit.SECONDS);
+                // Check one decision first: a perpetual stale answer would loop inside load.
+                var read = io.unbound$leaseSavedLight(snapshot, frame, pos).get(10, TimeUnit.SECONDS);
+                assertFalse(read.stale(), "an unchanged proto without reusable light cannot improve by rereading");
+                assertNull(read.lease());
+                var loaded = CanonicalChunkAdmission.load(null, storage, frame, pos, io, io.unbound$snapshotCaptured(frame, pos))
+                        .get(10, TimeUnit.SECONDS).orElseThrow();
+                assertNull(loaded.savedLight());
+                assertEquals("minecraft:spawn", loaded.nbt().getString("Status"));
+                assertEquals("minecraft:diamond_block", firstBlock(loaded.nbt()));
+                assertFalse(loaded.nbt().getBoolean("isLightOn"));
+                assertFalse(loaded.nbt().contains(CanonicalSkyLight.TAG));
+                for (var item : loaded.nbt().getList("sections", NbtElement.COMPOUND_TYPE)) {
+                    var section = (NbtCompound)item;
+                    assertFalse(section.contains("BlockLight") || section.contains("SkyLight"));
+                }
+                if (pass == 0) {
+                    CanonicalWindowStorageTest.completeLayoutAuthority(storage, frame, pos, proto);
+                    worker.setResult(pos, proto).get(10, TimeUnit.SECONDS);
+                    var valid = lease(io, io.unbound$snapshotCaptured(frame, pos).get(10, TimeUnit.SECONDS), frame, pos);
+                    assertNotNull(valid);
+                    valid.close();
+                    var neighbor = new ChunkPos(42, 41);
+                    worker.setResult(neighbor, CanonicalWindowStorageTest.terrain(neighbor, "minecraft:stone", 124))
+                            .get(10, TimeUnit.SECONDS);
+                }
+            }
+        }
+    }
+
     @Test void aWriteBetweenReadyInspectionAndLeaseRefreshesAdmissionInsteadOfReturningOldBlocksTicksOrRoofProof() throws Exception {
         Path dimension = fresh("saved-light-read-race"); var frame = FrameState.zero(SPACE);
         var pos = new ChunkPos(2, -3); var neighbor = new ChunkPos(3, -3); var release = new CountDownLatch(1);

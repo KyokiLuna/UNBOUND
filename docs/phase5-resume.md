@@ -349,3 +349,21 @@ Times are milliseconds. CPU is the total generation JVM CPU in seconds.
 The last run improved the median and mean but the generation p95
 exceeded the earlier control. All three generation gaps and CPU still
 miss D34. These server-only subsets are diagnostic and exit 2.
+
+## P5.6 saved beacon restart
+
+At 9c31c93 `run-o56gmigi/` stalled loading the saved beacon. Its copied
+canonical dimension contained three SPAWN entries at (41,41), (42,41)
+and (41,42) with isLightOn set and no saved SKY proof. The worker was
+repeatedly inspecting scratch data and attempting light leases.
+
+Scratch reads now validate the proof before offering a reusable solve.
+Missing or stale authority drops the arrays and the light flag on the
+decoded copy only. Native LIGHT can rebuild the proof without duplicating
+entity population or replacing terrain. FULL page validation and stale
+reader fencing stay in place. New saves without authority clear the flag.
+All 177 focused cases passed in `restart/time-focus/block/scratch-green-junit/`.
+The test covers restart, a valid lease, and a subsequent neighbor edit.
+In `beacon-replay-ni24xun0/` the same saved dimension was copied into a
+fresh runtime with input hashes verified. The saved-roof case executed
+and passed in 14.514 seconds.

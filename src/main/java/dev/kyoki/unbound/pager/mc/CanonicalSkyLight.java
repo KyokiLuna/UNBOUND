@@ -188,7 +188,10 @@ public final class CanonicalSkyLight {
     public static CompletableFuture<Chunk> fresh(ServerLightingProvider lighting, Chunk chunk, GenerationContext context,
             Function<CanonicalLighting.Snapshot, CompletableFuture<Chunk>> original) {
         ServerWorld world = lighting instanceof GuardTracked tracked ? tracked.unbound$skyWorld() : null;
-        if (world == null || !enabled(world) || GenerationLightRestore.loading() || attached(chunk) != null)
+        // LIGHT also runs as a load task for a saved LIGHT/SPAWN proto. When
+        // its stale arrays were discarded, bind new authority to this solve.
+        boolean restoring = GenerationLightRestore.loading() && (chunk.isLightOn() || chunk.getStatus() == ChunkStatus.FULL);
+        if (world == null || !enabled(world) || restoring || attached(chunk) != null)
             return original.apply(null);
         var worker = ((VersionedChunkStorage)(Object)world.getChunkManager().threadedAnvilChunkStorage).worker;
         var io = (CanonicalIoAccess)(Object)worker;
@@ -290,7 +293,7 @@ public final class CanonicalSkyLight {
         Proof proof = attached(chunk);
         if (proof == null || !CanonicalLightInputs.capture(chunk.getPos(), (x, z) -> liveInput(world, x, z))
                 .unchanged((x, z) -> liveInput(world, x, z))) {
-            if (chunk.getStatus() == ChunkStatus.FULL) nbt.putBoolean("isLightOn", false);
+            nbt.putBoolean("isLightOn", false);
             nbt.remove(TAG);
             return;
         }

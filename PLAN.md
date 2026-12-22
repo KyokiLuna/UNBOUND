@@ -150,9 +150,11 @@ text-based save storage is separate.
 
 #### Additional requirements for the Phase 5 review
 
-Under D52, tune timing, CPU time, memory and disk I/O together for both
-loading and sustained play. Keep the per-group D34 limits in GATES.md.
-Track allocation separately from resident memory.
+Under D53, prioritize RAM while tuning timing, CPU time and disk I/O
+together for loading and sustained play. Each cold and contiguous
+generation group must use strictly less p95 resident memory than its
+vanilla peer. Track allocation separately. Keep all other D34 and D52
+requirements in GATES.md.
 
 Complete the current P5.8 tuning first. Then implement D46–D50, remeasure
 affected workloads and rerun the entire Phase 5 gate, including P5.8, on

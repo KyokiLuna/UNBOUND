@@ -1800,3 +1800,8 @@ The six shipped default preset selections now embed logical dimensions and use t
   MiB. Separate `timing-profile-km3mgo4s/` also recorded higher generation
   RSS despite lower sampled churn and shorter total GC pauses. Retest
   memory and throughput together. Keep the reserve and every peer result.
+- **P5.8 D53 strict memory boundary.** The previous release evaluator
+  accepted a p95 RSS tie in all 16 groups. See the red and green results
+  in `restart/time-focus/resources/rss-{red,green}.log`. Preserve a
+  zero-byte delta as an explicit failure. Compare the raw bytes before
+  display rounding. CPU and I/O equality still satisfy their limits.

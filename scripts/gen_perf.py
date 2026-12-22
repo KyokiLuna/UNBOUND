@@ -353,13 +353,17 @@ def parity_verdict(summaries, v1_timing_exception, release_target=False):
             timing_gaps = {field: logical[field] - native[field] for field in ('median_ns', 'p95_ns')}
             timing_gaps['mean_ns'] = (logical['total_request_ns'] / logical['completed_work']
                                       - native['total_request_ns'] / native['completed_work'])
-            excess = {field: value - native['generation_resources'][field]
-                      for field, value in logical['generation_resources'].items()
-                      if value > native['generation_resources'][field]}
+            # D53 compares resident bytes before rounding. A tie is a failed
+            # RAM comparison with a zero-byte delta, even if CPU and I/O win.
+            deltas = {field: logical['generation_resources'][field] - native['generation_resources'][field]
+                      for field in ('cpu_ns', 'p95_rss_bytes', 'io_bytes')}
+            excess = {field: delta for field, delta in deltas.items()
+                      if delta > 0 or (field == 'p95_rss_bytes' and delta == 0)}
             if max(timing_gaps.values()) > RELEASE_GAP_NS or excess:
                 failures.append({'profile': group['profile'], 'mode': group['mode'], 'view_distance': group['view_distance'],
                                  'timing_gaps_ns': timing_gaps, 'resource_excess': excess})
-        verdict['release_target'] = {'max_generation_gap_ns': RELEASE_GAP_NS, 'failures': failures}
+        verdict['release_target'] = {'max_generation_gap_ns': RELEASE_GAP_NS,
+                                     'p95_rss_requirement': 'strictly_below_vanilla', 'failures': failures}
         verdict['passed'] = verdict['passed'] and not failures
     return verdict
 
@@ -776,7 +780,7 @@ def parity_main(argv):
     parser.add_argument('--vanilla-parity', action='store_true')
     policy = parser.add_mutually_exclusive_group()
     policy.add_argument('--v1-timing-exception', action='store_true', help='D36 v1 performance exception with the full measurement matrix')
-    policy.add_argument('--release-target', action='store_true', help='D34 generation timing and process resources plus rendered hardware evidence')
+    policy.add_argument('--release-target', action='store_true', help='D34 timing and resources, D53 p95 RSS below vanilla, and rendered hardware evidence')
     parser.add_argument('--validate-only', type=Path)
     parser.add_argument('--server-only', action='store_true', help='diagnostic subset; never a P5.8 pass')
     parser.add_argument('--samples', type=int, default=200, help='diagnostic runs may use fewer; P5.8 still requires200')
@@ -887,7 +891,7 @@ def parity_main(argv):
         write_failure_receipt(archive / 'validation-failure.json', {'failure': str(failure)})
         print(f'FAIL: P5.8 {failure}; evidence: {archive}', flush=True)
         return 1
-    policy = ('D34 ≤60 ms generation gap and native-level process resources with GPU terrain and multiple native workers'
+    policy = ('D34/D53 ≤60 ms generation gap, CPU and I/O at or below vanilla, p95 RSS strictly below vanilla, GPU terrain and multiple native workers'
               if args.release_target else 'D36 v1 performance exception with GPU terrain and multiple native workers, measurements retained'
               if args.v1_timing_exception else 'strict vanilla median/p95/throughput across all native and actual-rendered groups')
     print(('PASS' if verdict['passed'] else 'FAIL') + f': P5.8 {policy}; evidence: {archive}', flush=True)

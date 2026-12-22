@@ -145,6 +145,7 @@ class VanillaParityValidationTest(unittest.TestCase):
             for pair in group['pairs']:
                 for side in gen_perf.SIDES:
                     pair[side]['resources'] = {'cpu_ns': 3, 'rss_bytes': 150_000_000, 'io_bytes': 2048}
+                pair['unbound']['resources']['rss_bytes'] -= 1
         generation = gen_perf.validate_parity(data, **args)
         clients = {'groups': [{'profile': p, 'view_distance': view, 'gpu_terrain_columns': 8,
                               'native_generation_workers': 3} for p in gen_perf.PROFILES if p != 'end'
@@ -161,6 +162,44 @@ class VanillaParityValidationTest(unittest.TestCase):
         group['unbound']['generation_resources']['cpu_ns'] += 1
         self.assertIn('cpu_ns', verdict()['release_target']['failures'][0]['resource_excess'])
         self.assertFalse(verdict()['passed'])
+        group['unbound']['generation_resources']['cpu_ns'] -= 1
+        group['unbound']['generation_resources']['io_bytes'] += 1
+        self.assertFalse(verdict()['passed'])
+
+    def test_release_target_requires_strictly_lower_p95_resident_bytes_in_each_group(self):
+        data = parity_result()
+        for group in data['groups']:
+            for i, pair in enumerate(group['pairs']):
+                for side in gen_perf.SIDES:
+                    pair[side]['resources'] = {'cpu_ns': 3, 'rss_bytes': 150_000_000, 'io_bytes': 2048}
+                # Ten high samples leave the 190th of 200 below vanilla.
+                pair['unbound']['resources']['rss_bytes'] += 1 if i < 10 else -1
+        clients = {'groups': [{'profile': p, 'view_distance': view, 'gpu_terrain_columns': 8,
+                               'native_generation_workers': 3} for p in gen_perf.PROFILES if p != 'end'
+                              for view, _ in gen_perf.SETTINGS], 'passed': True}
+
+        def verdict():
+            generation = gen_perf.validate_parity(data, client=False, reload=False,
+                                                  started_epoch_ms=1000, generation_resources=True)
+            return gen_perf.parity_verdict({'server-write': generation, 'client-write': clients},
+                                           v1_timing_exception=False, release_target=True)
+
+        self.assertTrue(verdict()['passed'])
+        for group in data['groups']:
+            group['pairs'][10]['unbound']['resources']['rss_bytes'] += 1
+        tied = verdict()
+        self.assertFalse(tied['passed'])
+        failures = tied['release_target']['failures']
+        self.assertEqual(len(data['groups']), len(failures))
+        for failure in failures:
+            self.assertEqual({'p95_rss_bytes': 0}, failure['resource_excess'])
+        for group in data['groups']:
+            group['pairs'][10]['unbound']['resources']['rss_bytes'] -= 1
+        data['groups'][-1]['pairs'][10]['unbound']['resources']['rss_bytes'] += 2
+        result = verdict()
+        self.assertFalse(result['passed'])
+        self.assertEqual([{'p95_rss_bytes': 1}],
+                         [f['resource_excess'] for f in result['release_target']['failures']])
 
     def test_v1_exception_keeps_strict_results_and_requires_actual_terrain_compute_and_workers(self):
         data = parity_result(client=True, factor=2)

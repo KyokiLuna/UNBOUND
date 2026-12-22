@@ -15,6 +15,16 @@ class OreContributionTest {
         net.minecraft.Bootstrap.initialize();
     }
 
+    private static OreContribution freeze(Long2ObjectLinkedOpenHashMap<BlockState> writes, int sourceBottom,
+                                          OreContribution.Host host) {
+        var overlay = new OreWrites(host);
+        for (var entry : writes.long2ObjectEntrySet()) {
+            long key = entry.getLongKey();
+            overlay.set(BlockPos.unpackLongX(key), BlockPos.unpackLongY(key), BlockPos.unpackLongZ(key), entry.getValue());
+        }
+        return overlay.freeze(sourceBottom);
+    }
+
     @Test void orderedWritesPreserveNegativeCoordinatesHalosAndLastValue() {
         var writes = new Long2ObjectLinkedOpenHashMap<BlockState>();
         var host = Blocks.STONE.getDefaultState();
@@ -26,7 +36,7 @@ class OreContributionTest {
             writes.put(BlockPos.asLong(dx * 16, 335, dz * 16 + 15), first);
             writes.put(BlockPos.asLong(dx * 16 + 15, -80, dz * 16), last);
         }
-        var data = OreContribution.freeze(writes, -64, (x,y,z) -> host);
+        var data = freeze(writes, -64, (x,y,z) -> host);
         writes.clear();
         for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) {
             int column = OreContribution.column(dx, dz);
@@ -43,7 +53,7 @@ class OreContributionTest {
         var writes = new Long2ObjectLinkedOpenHashMap<BlockState>();
         for (int i = 0; i < 10000; i++) writes.put(BlockPos.asLong(i & 15, i >> 8, i >> 4 & 15),
                 Blocks.DIAMOND_ORE.getDefaultState());
-        var data = OreContribution.freeze(writes, 0, (x,y,z) -> Blocks.STONE.getDefaultState());
+        var data = freeze(writes, 0, (x,y,z) -> Blocks.STONE.getDefaultState());
         assertTrue(data.bytes() < 32000);
         assertEquals(10000, data.end(4) - data.start(4));
     }
@@ -55,7 +65,7 @@ class OreContributionTest {
         var ore = Blocks.GOLD_ORE.getDefaultState();
         for (int y = -2048; y < 2048; y++)
             writes.put(BlockPos.asLong(y & 15, y, (y >> 4) & 15), ore);
-        var data = OreContribution.freeze(writes, -2032, (x,y,z) -> (y & 1) == 0 ? stone : other);
+        var data = freeze(writes, -2032, (x,y,z) -> (y & 1) == 0 ? stone : other);
         assertEquals(4096, data.end(4));
         for (int i = 0; i < 4096; i++) {
             assertEquals(i - 16, data.y(i));
@@ -73,7 +83,7 @@ class OreContributionTest {
                 .filter(s -> s != host).limit(600).toList();
         assertEquals(600, states.size());
         for (int i = 0; i < states.size(); i++) writes.put(BlockPos.asLong(0, i - 300, 0), states.get(i));
-        var data = OreContribution.freeze(writes, -300, (x,y,z) -> host);
+        var data = freeze(writes, -300, (x,y,z) -> host);
         for (int i = 0; i < states.size(); i++) {
             assertSame(host, data.host(i)); assertSame(states.get(i), data.state(i)); assertEquals(i, data.y(i));
         }

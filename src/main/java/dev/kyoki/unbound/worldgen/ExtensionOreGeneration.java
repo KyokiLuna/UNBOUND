@@ -5,7 +5,6 @@ import dev.kyoki.unbound.spatial.FrameConstants;
 import dev.kyoki.unbound.spatial.GridMath;
 import dev.kyoki.unbound.spatial.GenerationAtlas;
 import dev.kyoki.unbound.spatial.VerticalTerrain;
-import it.unimi.dsi.fastutil.longs.Long2ObjectLinkedOpenHashMap;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -265,7 +264,7 @@ final class ExtensionOreGeneration {
         private final VerticalTerrainGeneration.OreGeometry[] nearby = new VerticalTerrainGeneration.OreGeometry[9];
         private Map<Long, VerticalTerrainGeneration.OreGeometry> distant;
         private final Map<Long, OreChunk> chunks = new java.util.HashMap<>();
-        private final Long2ObjectLinkedOpenHashMap<BlockState> writes = new Long2ObjectLinkedOpenHashMap<>();
+        private final OreWrites writes = new OreWrites(this::base);
         private final Map<Heightmap.Type, it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap> heights = new java.util.EnumMap<>(Heightmap.Type.class);
         private final BiomeAccess actualBiomes;
         private final BlockPos.Mutable cursor = new BlockPos.Mutable();
@@ -368,20 +367,16 @@ final class ExtensionOreGeneration {
             if (y < bottom || y >= top) return AIR;
             return geometry(x, z).block(realX + x, realY + y, realZ + z);
         }
-        private BlockState read(int x, int y, int z) {
-            var previous = writes.isEmpty() ? null : writes.get(BlockPos.asLong(x, y, z));
-            return previous != null ? previous : base(x, y, z);
-        }
-        @Override public BlockState getBlockState(BlockPos p) { return read(p.getX(), p.getY(), p.getZ()); }
+        @Override public BlockState getBlockState(BlockPos p) { return writes.read(p.getX(), p.getY(), p.getZ()); }
         @Override public net.minecraft.fluid.FluidState getFluidState(BlockPos p) { return getBlockState(p).getFluidState(); }
         @Override public boolean setBlockState(BlockPos p, BlockState state, int flags, int depth) {
             if (!isValidForSetBlock(p)) return false;
-            writes.put(p.asLong(), state);
+            writes.set(p.getX(), p.getY(), p.getZ(), state);
             return true;
         }
 
         OreContribution finish() {
-            return OreContribution.freeze(writes, sourceBottom, this::base);
+            return writes.freeze(sourceBottom);
         }
 
         private final class OreChunk extends ProtoChunk {
@@ -401,12 +396,10 @@ final class ExtensionOreGeneration {
                 if (section != null) return section;
                 int y0 = bottom + (i << 4);
                 return views[i] = new ChunkSection(biomes) {
-                    @Override public BlockState getBlockState(int x, int y, int z) { return read(x0 + x, y0 + y, z0 + z); }
+                    @Override public BlockState getBlockState(int x, int y, int z) { return writes.read(x0 + x, y0 + y, z0 + z); }
                     @Override public BlockState setBlockState(int x, int y, int z, BlockState state, boolean lock) {
                         int bx = x0 + x, by = y0 + y, bz = z0 + z;
-                        var previous = read(bx, by, bz);
-                        if (writable(bx, by, bz)) writes.put(BlockPos.asLong(bx, by, bz), state);
-                        return previous;
+                        return writable(bx, by, bz) ? writes.set(bx, by, bz, state) : writes.read(bx, by, bz);
                     }
                     @Override public void lock() { }
                     @Override public void unlock() { }

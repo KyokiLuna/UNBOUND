@@ -1,9 +1,7 @@
 package dev.kyoki.unbound.worldgen;
 
-import it.unimi.dsi.fastutil.longs.Long2ObjectLinkedOpenHashMap;
 import java.util.Arrays;
 import net.minecraft.block.BlockState;
-import net.minecraft.util.math.BlockPos;
 
 /** Immutable final writes of a single ore owner. Each column retains native insertion order. */
 final class OreContribution {
@@ -37,16 +35,11 @@ final class OreContribution {
         indices = null;
     }
 
-    static OreContribution freeze(Long2ObjectLinkedOpenHashMap<BlockState> writes, int sourceBottom, Host host) {
-        return writes.isEmpty() ? EMPTY : new OreContribution(writes, sourceBottom, host);
-    }
-
-    private OreContribution(Long2ObjectLinkedOpenHashMap<BlockState> writes, int sourceBottom, Host host) {
-        // Reserve a contiguous slice per recipient before filtering unchanged blocks.
-        var keys = writes.keySet().iterator();
-        while (keys.hasNext()) {
-            long key = keys.nextLong();
-            ends[column(BlockPos.unpackLongX(key) >> 4, BlockPos.unpackLongZ(key) >> 4)]++;
+    OreContribution(OreWrites writes, int sourceBottom) {
+        // Reserve slices only for actual changes. Preserve first insertion order within each column.
+        for (int i = 0; i < writes.size(); i++) {
+            if (writes.original(i) != writes.replacement(i))
+                ends[column(writes.x(i) >> 4, writes.z(i) >> 4)]++;
         }
         int total = 0;
         for (int c = 0; c < 9; c++) {
@@ -57,19 +50,16 @@ final class OreContribution {
         positions = new char[total];
         var upper = new int[total];
         var raw = new BlockState[2 * total];
-        var entries = writes.long2ObjectEntrySet().fastIterator();
-        while (entries.hasNext()) {
-            var entry = entries.next();
-            long key = entry.getLongKey();
-            int x = BlockPos.unpackLongX(key), y = BlockPos.unpackLongY(key), z = BlockPos.unpackLongZ(key);
-            var before = host.at(x, y, z);
-            if (before == entry.getValue()) continue;
+        for (int j = 0; j < writes.size(); j++) {
+            var before = writes.original(j);
+            if (before == writes.replacement(j)) continue;
+            int x = writes.x(j), y = writes.y(j), z = writes.z(j);
             int i = ends[column(x >> 4, z >> 4)]++;
             // All coordinates are bounded offsets in the native placement chart.
             positions[i] = (char)(((y - sourceBottom) << 8) | ((z & 15) << 4) | (x & 15));
             upper[i] = (y - sourceBottom) & ~255;
             raw[2 * i] = before;
-            raw[2 * i + 1] = entry.getValue();
+            raw[2 * i + 1] = writes.replacement(j);
         }
 
         // Veins commonly repeat the same host, output and high Y bits for many
@@ -81,7 +71,6 @@ final class OreContribution {
         int size = 0, last = 0;
         for (int i = 0; i < total; i++) {
             var before = raw[2 * i];
-            if (before == null) continue;
             var after = raw[2 * i + 1];
             int id = last;
             if (palette[2 * id] != before || palette[2 * id + 1] != after || heights[id] != upper[i]) {

@@ -264,6 +264,9 @@ release work is authorized by this addition.
 6. **World generation with enrollment (D48, D56, P5.12).** Follow the
    [world-generation plan and coverage matrix](docs/phase5-worldgen.md).
    Build per-world plans from the actual modified registries and generator.
+   Compare against the [vanilla registration baseline](docs/phase5-worldgen.md#vanilla-registration-baseline).
+   Trace selector branches separately from direct biome assignments and
+   verify ore eligibility per biome before widening extension adapters.
    Verify [density node identity](docs/phase5-worldgen.md#density-dispatch-in-packaged-worlds)
    in named and intermediary builds. Compare equivalent logical samples
    and FULL chunks before relying on development results for the client.

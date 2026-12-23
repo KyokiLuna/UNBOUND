@@ -2482,3 +2482,9 @@ The six shipped default preset selections now embed logical dimensions and use t
   were compared in `connections/d35-compact/archive-phases.json`. D55
   declined the runner test jobs in `red.log` and `runner.log`. Verify the
   launch changes and rerun all nine lifetimes before counting P5.9.
+- P5.6 and P5.12, 2026-12-23. A registered replacement patch does
+  not verify the 40 vanilla random patches. They use simple blocks
+  or block columns. Direct biome lists also miss 25 named selector
+  dependencies. See the [registration baseline](docs/phase5-worldgen.md#vanilla-registration-baseline).
+  D55 declined the Java compile in `connections/vanilla-features/compile-inventory.log`.
+  Keep registry and gameplay verification open.

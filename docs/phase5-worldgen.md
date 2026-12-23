@@ -47,6 +47,65 @@ Implement in this order, writing failing tests first.
    including both village behavior and fortress spawns. Keep fixtures
    out of shipping resources and the production JAR.
 
+## Vanilla registration baseline
+
+The [1.20.1 placement reference](../src/test/resources/golden/vanilla-features-1.20.1.tsv)
+is a test fixture for P5.6 and D56. It records registration before Fabric
+modifications. Never use it as a runtime feature list or eligibility rule.
+The 2026-12-23 audit compared 64 biome, 231 placed feature and 194
+configured feature JSON documents from Loom's extracted 1.20.1 server
+and the mapped development JAR. All 489 parsed documents matched.
+
+To reproduce the reference, read `data/minecraft/worldgen/` in each JAR.
+Use the path under each registry without the JSON suffix as its key in
+the Minecraft namespace. Emit one row per placed feature, sorted by ID.
+Follow its `feature` key to the configured implementation type. Retain
+modifier types in their original order, including repeated types. For
+each biome's `features[step][index]`, append `biome@step.index` to the
+corresponding row. For random selectors append `configured@branch` for
+each named `features[branch].feature` or `configured@default` for a
+named fallback. Use zero-based positions. Sort the two lists of incoming
+references lexically. A dash denotes an empty column.
+
+Of 231 placements, 189 have direct biome assignments. Another 25 occur
+through 44 named random selector branches. The five inline branches have
+no placement key. The remaining 17 have neither kind of incoming edge.
+Do not infer that these 17 are unused. Other consumers include structure
+pools, template processing and gameplay. Resolve those paths separately.
+
+| Input biome group | Assignments | Distinct placements | Ore placements | Other placements |
+|---|---:|---:|---:|---:|
+| All 64 vanilla biomes | 2,491 | 189 | 39 | 150 |
+| Three deep biomes | 137 | 59 | 26 | 33 |
+| Seven sky biomes | 309 | 63 | 26 | 37 |
+| Deep and sky combined | 446 | 77 | 28 | 49 |
+| Three Nether extension biomes | 53 | 30 | 10 | 20 |
+
+The groups follow `VerticalTerrainGeneration.oreBiomes` and `upperBiome`.
+These are input counts. Placement success, generated blocks and gameplay
+remain separate measurements. The 1,330 direct ore assignments cover
+37 ordinary and two scattered placements. All 39 have biome filters.
+`ore_gold_extra` occurs only in the three badlands biomes. Keep that
+restriction even though it shares a configured feature with ordinary gold.
+
+All 40 directly assigned vanilla random patches fall outside the current
+`BoundedPatch` chain. Thirty-four use a simple block child and six a
+block column. Thirty-five use heightmaps and five use height ranges.
+The existing replacement fixture cannot validate any of those chains.
+Before adding a reusable adapter, verify the child state provider, host,
+survival, vertical read and write bounds, support, water and ticks. Check
+the same site against hand-authored island decoration for duplicate writes.
+
+The static comparison in
+`build/gates/phase5/restart/requirements/connections/vanilla-features/inventory.json`
+reconstructed every assignment and named branch from the rows. Separate
+mutations removing a placement, moving a biome slot, changing a selector
+fallback and swapping modifiers all failed. `VanillaFeatureInventoryTest`
+checks the bootstrapped registries and passes each biome separately
+through the legacy selector. Include `BoundedPatchTest` for unsupported
+placement controls. D55 declined compilation in `compile-inventory.log`.
+Java execution and live, post-modification inventories are still pending.
+
 ## Single Biome creation screen
 
 The bundled Single Biome preset pairs a small startup Overworld with

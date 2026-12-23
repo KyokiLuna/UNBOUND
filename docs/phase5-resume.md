@@ -1493,3 +1493,52 @@ and all text actions. Test very large descriptor resource use, platform
 limits, cross-dimension arrival and persistence after restart. Repeat
 performance checks on the combined build. Named chart round trips cannot
 supply the independent numerical entry and equality evidence for D46.
+
+### P5.13 inspector paste
+
+The inspector reads the clipboard only after a Paste click. It parses
+one canonical axis or the entire quoted Copy XYZ format on a worker.
+A single axis replaces the selected component of the inspector snapshot.
+Only confirmation starts an upload. No general command dispatcher receives
+clipboard input through this route. The server checks the active player,
+world, connection and logical teleport permission before granting credit,
+on every page and after asynchronous decoding. One credit allows one
+page of at most 8,192 payload bytes. Multi-page uploads use a server-owned
+temporary file with delete-on-close. No client path is opened.
+
+In `paste-travel-zstuit5o/verify-executed.xml`, the harness and the two
+selected tests passed in a fresh 1,920 MiB verification server. The
+captured connection delivered real Fabric packets. A guest got no credit,
+revocation after one page cancelled a second upload, and the authorized
+retry reached the exact negative X and 4,400-digit fractional Z with no
+pending travel. `teleportCommandDispatch` passed in that same lifetime.
+P5.1 now requires `coordinatePasteTravel`. This diagnostic does not cover
+the entire gate or prove recovery after a subsequent restart.
+
+Run `python3 scripts/clipboard/run.py` with Xvfb and xclip on PATH for
+an isolated Linux clipboard check. It starts a private authenticated X
+server, verifies the socket owner, then opens a hidden GLFW window with
+no graphics context. Minecraft's Clipboard writes and reads each value.
+A separate xclip process retrieves the selection for comparison and
+parsing. In `restart/requirements/paste/x11b-junit/`, all eight selections
+matched, including a 70,260-character command and a 70,086-character
+single axis. No interactive display or existing save was used.
+
+Source inventory found keyboard F3+C and inspector copy calls, plus a
+recall command action that carries no coordinates. Vanilla Keyboard
+`copyBlock` and `copyEntity` still format physical F3+I coordinates. The
+latter rounds to two decimals. P5.13 remains open for these paths, a
+rendered-client run through the controls and network together, platform
+failure cases, stale origins, large descriptor memory and disk pressure,
+cross-dimension reload and crash recovery. Bounded packets alone do not
+bound the clipboard string or the final decoded representation. Remeasure
+integrated performance before review.
+
+The same paste evidence directory includes `wide-junit/` with 86 tests
+in 19 suites, no failures or skips, and the remapped JAR under `tested/`
+with SHA-256
+`52de5d94405408f7439ead05cef3d6ac3218683d7fa9a2e5554dbf07afb10330`.
+GameTest and review classes compiled. The D55 preflight for the full
+P5.1 invocation declined the 4,096 MiB job with 6,582 MiB available
+after slab and 7,168 MiB required. See `p51.log`. No full result was
+produced. The interactive review build remains separate.

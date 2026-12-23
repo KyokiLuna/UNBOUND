@@ -23,8 +23,16 @@ descriptors in URL-safe Base64 with a CRC32C check for accidental damage.
 The format uses existing UNBOUND numerical representations including
 the named TREE(3) chart. Copying its descriptor establishes no new
 mathematical alignment. The clipboard readback must match the exact text.
-Vanilla chat accepts only 256 characters. An oversized copy still needs
-a longer input route. Never shorten a coordinate to fit.
+Vanilla chat accepts only 256 characters. Never shorten a coordinate to fit.
+
+On a client and server with coordinate paste support, open **I → Paste**.
+For a single axis, choose X, Y or Z first. The other two coordinates come
+from the position shown when the inspector opened. A **Copy XYZ** command
+supplies all three coordinates and the destination dimension. Review the
+preview and choose **Teleport** or **Cancel**. Only **Teleport** sends the
+destination. The preview can be abbreviated. The transfer uses the exact
+values and requires the same permission as `/unbound tp`. Paste accepts the
+copy formats above and never executes arbitrary clipboard commands.
 
 Vanilla `/tp` and `/teleport` retain their native coordinate parser, limits and block centering.
 In an UNBOUND dimension their coordinates refer to the active physical frame. If the resolved

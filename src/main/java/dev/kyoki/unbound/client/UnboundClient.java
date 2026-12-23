@@ -71,7 +71,7 @@ public final class UnboundClient implements ClientModInitializer {
                 client.keyboard::getClipboard).whenCompleteAsync((length, failure) -> {
                     if (client.player == player && client.world == world)
                         player.sendMessage(Text.literal(failure != null ? "Could not verify coordinate copy. Do not paste."
-                                : length > 256 ? "Exact command copied. Too long for vanilla chat."
+                                : length > 256 ? "Exact command copied. Use I → Paste for long commands."
                                 : "Exact teleport command copied."), true);
                 }, client);
         return true;
@@ -114,6 +114,7 @@ public final class UnboundClient implements ClientModInitializer {
         settings = new UnboundClientSettings(FabricLoader.getInstance().getConfigDir().resolve("unbound-client.properties"));
         UnboundSettingsScreen.register(settings);
         MapAltitudeScreen.register();
+        CoordinatePasteClient.register();
         pages=new HudPageReceiverWorker(new HudPageTransport.Receiver(new PagedValueStore(MinecraftClient.getInstance().runDirectory.toPath().resolve("unbound-hud-pages"))), net.minecraft.util.Util.getIoWorkerExecutor());
         ClientPlayNetworking.registerGlobalReceiver(LogicalHudNetworking.CHANNEL, (client, handler, buffer, response) -> {
             var received=HudPageTransport.Local.read(buffer);

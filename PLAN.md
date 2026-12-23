@@ -214,6 +214,9 @@ release work is authorized by this addition.
    seed, ownership transition, world version and replay. Audit every copy
    action and parser consumer. Require lossless copy and paste, including
    sub-block components, with no dependency on truncated presentation text.
+   For inputs beyond vanilla chat, test the inspector's confirmed paste
+   through the native clipboard, paged transfer, live permission checks
+   and the same durable travel path as the logical command.
 5. **Automatic enrollment.** Trace fresh creation, registry freeze, server
    startup, late registration, dimension entry and reopen. Use generator
    capabilities and dimension metadata to select a compatible adapter for

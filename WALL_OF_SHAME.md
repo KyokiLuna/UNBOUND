@@ -1995,3 +1995,15 @@ The six shipped default preset selections now embed logical dimensions and use t
   passes with exact arguments. Vanilla ChatScreen and CommandExecutionC2SPacket
   still limit input to 256 characters. Do not count a longer server-side
   argument, a simulated clipboard or loaded mixin as a client paste pass.
+
+- **2026-12-22 · P5.13 · Paste harness isolation.** The initial test
+  connection resolved the wrong disconnect method in `paste-travel-1jc8jyzn/`.
+  Qualify the harness call. The X11 diagnostic stopped before writing in
+  `restart/requirements/paste/x11.log` because Xvfb with `-displayfd` can
+  omit the X lockfile. Verify the new socket's peer PID and UID instead.
+  [Separate replays](docs/phase5-resume.md#p513-inspector-paste) passed.
+  F3+I still copies physical block positions and rounded entity positions.
+  Preserve block state, entity data and debug restrictions when resolving it.
+  D55 blocked the complete P5.1 rerun before launch. Keep the 4,096 MiB
+  job estimate and 3,072 MiB reserve with burst headroom. See
+  `restart/requirements/paste/p51.log`.

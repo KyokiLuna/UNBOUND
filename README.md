@@ -62,7 +62,9 @@ bits or the offset bits for a named origin.
 
 On the Phase 5 development branch, **Copy axis** includes the exact
 fraction. **Copy XYZ** and **F3+C** copy a dimension-qualified teleport
-command. Keep compact `ub1_` arguments intact. See
+command. Press **I → Paste**, review the destination and select **Teleport**
+to use a copy of any length that fits your clipboard. Keep compact `ub1_`
+arguments intact. See
 [coordinates and travel](docs/phase5-gameplay.md#coordinates-and-travel)
 for the vanilla chat length limit and file export option.
 

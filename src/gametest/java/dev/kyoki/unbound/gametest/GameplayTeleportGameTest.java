@@ -42,6 +42,11 @@ import net.minecraft.util.Identifier;
 
 /** The actual command, a connected native player, and the journaled live frame transaction. */
 public class GameplayTeleportGameTest implements FabricGameTest {
+    @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, batchId = "tpCommands", tickLimit = 12000)
+    public void coordinatePasteTravel(TestContext c) {
+        if (!skip(c, "coordinatePasteTravel", "single", "verify")) new CoordinatePasteReplay(c).runReplay();
+    }
+
     private static boolean locationTick(ServerPlayerEntity player) {
         // A biome-only request can block on BIOMES without ever promoting the chunk to FULL.
         // Observe the actual location criterion independently of the installed data packs.

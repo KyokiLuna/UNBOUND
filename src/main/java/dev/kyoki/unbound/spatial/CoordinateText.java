@@ -13,6 +13,9 @@ import java.util.zip.CRC32C;
 /** Exact clipboard arguments. Display summaries are never inputs to the writer. */
 public final class CoordinateText {
     private static final String PREFIX = "ub1_";
+    private static final Pattern COPY = Pattern.compile(
+            "/execute in ([a-z0-9_.:/-]++) run unbound tp \"([^\"]++)\" \"([^\"]++)\" \"([^\"]++)\"");
+    private static final Pattern LITERAL = Pattern.compile("-?[0-9]++(?:\\.[0-9]++)?");
     private static final Pattern RATIO = Pattern.compile("([+-]?[0-9]+)/([0-9]+)");
     private static final Pattern DECIMAL = Pattern.compile("[+-]?(?:[0-9]+(?:\\.[0-9]+)?|\\.[0-9]+)(?:[eE][+-]?[0-9]+)?");
     private CoordinateText() { }
@@ -33,10 +36,37 @@ public final class CoordinateText {
         };
     }
 
+    /** Consume only the writer's grammar. Never interpret clipboard contents as executable commands. */
+    public static GameplayPosition paste(String text, GameplayPosition base, int selection) {
+        var copy = COPY.matcher(text);
+        if (copy.matches()) {
+            var space = new SpaceId(copy.group(1));
+            return position(space, copiedAxis(copy.group(2)), copiedAxis(copy.group(3)), copiedAxis(copy.group(4)));
+        }
+        var value = copiedAxis(text);
+        return switch (selection) {
+            case 0 -> new GameplayPosition(base.space(), LogicalAxis.ofBlock(value.block, value.fraction), base.y(), base.z());
+            case 1 -> new GameplayPosition(base.space(), base.x(), LogicalVerticalAxis.ofBlock(value.block, value.fraction), base.z());
+            case 2 -> new GameplayPosition(base.space(), base.x(), base.y(), LogicalAxis.ofBlock(value.block, value.fraction));
+            default -> throw new IllegalArgumentException("Unknown coordinate axis");
+        };
+    }
+
+    private static Axis copiedAxis(String token) {
+        // The literal writer uses at most 192 bits, a sign, a dot, and 64 fractional digits.
+        if (!token.startsWith(PREFIX) && (token.length() > 124 || !LITERAL.matcher(token).matches()))
+            throw new IllegalArgumentException("Expected one copied coordinate");
+        var value = parseAxis(token);
+        if (!encode(value.block, value.fraction).equals(token))
+            throw new IllegalArgumentException("Not a canonical clipboard coordinate");
+        return value;
+    }
+
     public static GameplayPosition parse(SpaceId space, String x, String y, String z) {
-        var a = parseAxis(x);
-        var b = parseAxis(y);
-        var c = parseAxis(z);
+        return position(space, parseAxis(x), parseAxis(y), parseAxis(z));
+    }
+
+    private static GameplayPosition position(SpaceId space, Axis a, Axis b, Axis c) {
         return new GameplayPosition(space, LogicalAxis.ofBlock(a.block, a.fraction),
                 LogicalVerticalAxis.ofBlock(b.block, b.fraction), LogicalAxis.ofBlock(c.block, c.fraction));
     }

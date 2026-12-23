@@ -144,7 +144,7 @@ logical positions across borders, preserving natural cliffs (`D21`); vertical be
 
 | ID | Check | How / threshold |
 |---|---|---|
-| P5.1 | `/unbound tp <x> <y> <z>` accepts exact scalable integers (finite magnitudes through 10^100 plus symbolic bit indices beyond Java limits); player arrives at exactly that logical position and moves exactly within named charts; interrupted travel and occupied rebases retain durable exact recovery; the compact paged fixture and the fresh Normal tall preset preserve native movement and edits at googolplex across restart | `gametest-passed bigTeleportExact teleportCommandDispatch vanillaVerticalTeleport logicalTravelRecoveryAtomic nearbyTravelSavesOnlyPlayerSnapshot logicalPlayerResidualSurvivesOccupiedRebase logicalNamedChartWalkingProgression logicalCompactCoordinateFull logicalCompactTallPresetFull` |
+| P5.1 | `/unbound tp <x> <y> <z>` accepts exact scalable integers (finite magnitudes through 10^100 plus symbolic bit indices beyond Java limits); player arrives at exactly that logical position and moves exactly within named charts; interrupted travel and occupied rebases retain durable exact recovery; the compact paged fixture and the fresh Normal tall preset preserve native movement and edits at googolplex across restart | `gametest-passed bigTeleportExact teleportCommandDispatch coordinatePasteTravel vanillaVerticalTeleport logicalTravelRecoveryAtomic nearbyTravelSavesOnlyPlayerSnapshot logicalPlayerResidualSurvivesOccupiedRebase logicalNamedChartWalkingProgression logicalCompactCoordinateFull logicalCompactTallPresetFull` |
 | P5.2 | Logical position reaches the client HUD/F3 exactly (packet round trip, no `double`) | `junit-passed LogicalHudPacketTest` |
 | P5.3 | New Overworld spawn prefers dry, exposed ground near logical Y60; respawn, beds, lodestones, ordinary/recovery compasses and maps store/resolve logical positions at 10^12. D45 maps isolate ground, island and holder views across restart. Copied-datafix login vehicles and derived POI caches follow their frame | `gametest-passed logicalInitialSpawnPrefersOpenSurface logicalAnchorsWrite logicalAnchorsFarAway logicalRecoveryCompassAfterRemoteDeathAndRespawn legacyPlayerReturnedVehicleUsesCurrentFrame poiRemoteFramePurgeClearsDerivedCaches` |
 | P5.4 | Portal scaling exact: Nether ↔ Overworld ×8/÷8 on exact scalable integers round-trips for 100,000 random positions; native survival ignition (both items/orientations, unsupported side clicks, invalid frames, far positions), scheduled fire spread, exact safe symbolic arrival, rerouting around a local Nether lava spill and falling blocks, dragon arena, gateways and generic entity transit work | `junit-passed PortalScalingTest` + `gametest-passed logicalPortalIgnition logicalScheduledFireSpread logicalPortalTravel logicalNetherScaleAtSymbolicDistance logicalEndFightLifecycle logicalEndGateways entityTransitWrite entityTransitVerify` |
@@ -268,6 +268,12 @@ proof artifacts, generated storage keys, before/after state and failed trials.
   clipboard write/read failures and platform limits. Require exact equality
   with the position selected at copy time. An explicit failure is safer than
   silent substitution and still leaves the affected case outstanding.
+- For long pastes, verify selected-axis replacement and whole destinations.
+  Exercise confirmation, cancellation, revocation, a stale connection,
+  malformed pages, replay, timeout, server restart and cross-dimension
+  persistence. The [private X11 diagnostic](docs/phase5-resume.md#p513-inspector-paste)
+  and P5.1 server replay cover separate parts of this path. Require an
+  integrated rendered-client run as well.
 
 ### Historical 5.7.8 GitHub prerelease checkpoint
 

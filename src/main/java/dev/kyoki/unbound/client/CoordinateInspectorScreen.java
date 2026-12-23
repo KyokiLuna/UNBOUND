@@ -1,6 +1,8 @@
 package dev.kyoki.unbound.client;
 
 import dev.kyoki.unbound.Unbound;
+import dev.kyoki.unbound.network.LogicalHudPacket;
+import dev.kyoki.unbound.spatial.CoordinateText;
 import dev.kyoki.unbound.spatial.ExactDecimal;
 import dev.kyoki.unbound.spatial.ExactInteger;
 import dev.kyoki.unbound.spatial.GameplayPosition;
@@ -10,6 +12,7 @@ import java.nio.file.Path;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
 import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.gui.screen.ConfirmScreen;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.text.Text;
@@ -21,6 +24,7 @@ public final class CoordinateInspectorScreen extends Screen {
     private final GameplayPosition position;
     private String exportStatus = "";
     private int axis;
+    private boolean preparingPaste;
     private ExactInteger first=ExactInteger.ZERO;
     private String bits;
     public CoordinateInspectorScreen(GameplayPosition position){super(Text.literal("Logical coordinates"));this.position=position;refresh();}
@@ -35,12 +39,58 @@ public final class CoordinateInspectorScreen extends Screen {
         addDrawableChild(ButtonWidget.builder(Text.literal("Next"),button->{first=first.add(ExactInteger.of(CoordinateViewport.VISIBLE_BITS));refresh();}).dimensions(x+154,57,70,20).build());
         addDrawableChild(ButtonWidget.builder(Text.literal("Top bits"),button->{first=value().chartOffset().abs().bitLength().subtract(ExactInteger.of(CoordinateViewport.VISIBLE_BITS)).max(ExactInteger.ZERO);refresh();}).dimensions(x+231,57,70,20).build());
         addDrawableChild(ButtonWidget.builder(Text.literal("Copy axis"), button -> copyExact(axis))
-                .dimensions(x, height-24, 72, 20).build());
+                .dimensions(x, height-24, 58, 20).build());
         addDrawableChild(ButtonWidget.builder(Text.literal("Copy XYZ"), button -> copyExact(CoordinateClipboard.XYZ))
-                .dimensions(x+76, height-24, 72, 20).build());
+                .dimensions(x+61, height-24, 58, 20).build());
+        addDrawableChild(ButtonWidget.builder(Text.literal("Paste"), button -> paste())
+                .dimensions(x+122, height-24, 56, 20).build());
         addDrawableChild(ButtonWidget.builder(Text.literal("Save axis"), button -> saveExact())
-                .dimensions(x+152, height-24, 72, 20).build());
-        addDrawableChild(ButtonWidget.builder(Text.literal("Return"),button->close()).dimensions(x+228,height-24,72,20).build());
+                .dimensions(x+181, height-24, 58, 20).build());
+        addDrawableChild(ButtonWidget.builder(Text.literal("Return"),button->close()).dimensions(x+242,height-24,58,20).build());
+    }
+
+    private void paste() {
+        if (preparingPaste) return;
+        var game = client;
+        var player = game.player;
+        var world = game.world;
+        var connection = game.getNetworkHandler();
+        int selected = axis;
+        String text;
+        try { text = game.keyboard.getClipboard(); }
+        catch (RuntimeException unavailable) {
+            exportStatus = "Could not read the clipboard.";
+            return;
+        }
+        preparingPaste = true;
+        exportStatus = "Reading exact destination…";
+        CompletableFuture.supplyAsync(() -> CoordinateText.paste(text, position, selected), Util.getIoWorkerExecutor())
+                .whenCompleteAsync((point, failure) -> {
+                    preparingPaste = false;
+                    if (game.currentScreen != this) return;
+                    if (failure != null) {
+                        exportStatus = "Paste an exact axis or Copy XYZ command.";
+                        return;
+                    }
+                    if (game.player != player || game.world != world || game.getNetworkHandler() != connection) {
+                        exportStatus = "World changed. Open the inspector again.";
+                        return;
+                    }
+                    exportStatus = "";
+                    String label = text.startsWith("/") ? "Teleport to copied XYZ?"
+                            : "Replace " + "XYZ".charAt(selected) + " and teleport?";
+                    var preview = String.join("\n", new LogicalHudPacket(point).displayLines(36));
+                    game.setScreen(new ConfirmScreen(confirmed -> {
+                        if (game.player != player || game.world != world || game.getNetworkHandler() != connection) {
+                            game.setScreen(null);
+                        } else if (confirmed) {
+                            game.setScreen(null);
+                            CoordinatePasteClient.start(game, point);
+                        } else {
+                            game.setScreen(this);
+                        }
+                    }, Text.literal(label), Text.literal(preview), Text.literal("Teleport"), Text.literal("Cancel")));
+                }, game);
     }
     private void copyExact(int selection) {
         var game = client;
@@ -50,7 +100,7 @@ public final class CoordinateInspectorScreen extends Screen {
                 () -> game.currentScreen == this, game.keyboard::setClipboard, game.keyboard::getClipboard)
                 .whenCompleteAsync((length, failure) -> {
                     exportStatus = failure != null ? "Could not verify coordinate copy. Do not paste."
-                            : length > 256 ? "Exact text copied. Too long for vanilla chat."
+                            : length > 256 ? "Exact text copied. Use Paste for long coordinates."
                             : "Exact " + name + " copied.";
                 }, game);
     }

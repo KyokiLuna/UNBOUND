@@ -1,0 +1,15 @@
+// Opt-in only. The regular test suite must never open the desktop clipboard.
+gradle.projectsEvaluated {
+    def project = rootProject
+    project.sourceSets.test.java.srcDir(project.file('scripts/clipboard'))
+    project.tasks.register('isolatedClipboardTest', Test) {
+        testClassesDirs = project.sourceSets.test.output.classesDirs
+        classpath = project.sourceSets.test.runtimeClasspath
+        useJUnitPlatform()
+        filter { includeTestsMatching '*IsolatedClipboardTest' }
+        maxHeapSize = '768m'
+        jvmArgs '-XX:ActiveProcessorCount=4'
+        outputs.upToDateWhen { false }
+        testLogging { events 'failed', 'passed'; showStandardStreams = true }
+    }
+}

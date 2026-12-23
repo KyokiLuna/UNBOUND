@@ -2115,3 +2115,7 @@ The six shipped default preset selections now embed logical dimensions and use t
   MiB diagnostic using its unstarted verify plan finished the checks
   and saved all dimensions. See `reports-launch/verify-probe-768.log`.
   This is diagnostic evidence only. Require two new lifetimes.
+  D55 refused the new writer in `run-q3blgxqf/` after Gradle exported
+  the launch. No Minecraft process ran. The dedicated 768 MiB heap
+  option retains 1,280 MiB for non-heap use and every gate assertion.
+  See `mineshaft/768-red.log` and `mineshaft/768-checks.log`.

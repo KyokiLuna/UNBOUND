@@ -109,7 +109,7 @@ Path(props['unboundPerfLaunchFile']).write_text(json.dumps(dict(
                     run_gametest.gameplay_command(invalid)
 
     def test_smaller_actual_game_heap_keeps_the_nonheap_allowance(self):
-        for heap in (896, 1280, 1536):
+        for heap in (768, 896, 1280, 1536):
             with self.subTest(heap=heap):
                 self.check_gameplay_budget(heap)
 

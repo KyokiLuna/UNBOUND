@@ -59,15 +59,19 @@ class NativeChartSamplingTest {
     }
 
     @Test void nativeLeafTrustKeepsEveryOldBitAndSixFieldIdentityAcrossProfilesFramesAndCorners() throws Exception {
-        var types = Set.of("Noise", "ShiftedNoise", "ShiftA", "ShiftB", "Shift", "WeirdScaledSampler", "InterpolatedNoiseSampler", "EndIslands");
+        Set<Class<?>> types = Set.of(DensityFunctionTypes.Noise.class, DensityFunctionTypes.ShiftedNoise.class,
+                DensityFunctionTypes.ShiftA.class, DensityFunctionTypes.ShiftB.class, DensityFunctionTypes.Shift.class,
+                DensityFunctionTypes.WeirdScaledSampler.class, net.minecraft.util.math.noise.InterpolatedNoiseSampler.class,
+                DensityFunctionTypes.EndIslands.class);
         var huge = ExactInteger.parse("2^(10^100)");
         for (String profile : new String[]{"overworld", "nether", "end"}) {
             var generator = DimensionGenerationProfileTest.generator(profile);
             var tile = generator.tile(generator.worldSeed());
             assertTrue(tile.nativeChart(), profile + " native graph is completely verified");
-            Map<String, DensityFunction> sources = new LinkedHashMap<>();
-            for (var node : tile.nodes()) if (types.contains(node.getClass().getSimpleName()))
-                sources.putIfAbsent(node.getClass().getSimpleName(), node);
+            Map<Class<?>, DensityFunction> sources = new LinkedHashMap<>();
+            for (var node : tile.nodes()) if (types.contains(node.getClass()))
+                sources.putIfAbsent(node.getClass(), node);
+            assertFalse(sources.isEmpty(), "the sampling regression must execute real density leaves for " + profile);
             var space = new SpaceId(generator.logicalDimension().toString());
             var far = new SimulationOrigin(space, huge.negate(), huge);
             for (var frame : new FrameState[]{FrameState.zero(space), new FrameState(far, ExactInteger.ZERO).movedPages(-3),
@@ -92,6 +96,21 @@ class NativeChartSamplingTest {
                 }
             }
         }
+    }
+
+    @Test void unrelatedModNodeWithTheSameSimpleNameRetainsItsOwnField() {
+        record EndIslands(double level) implements DensityFunction.Base {
+            @Override public double sample(NoisePos pos) { return level; }
+            @Override public double minValue() { return level; }
+            @Override public double maxValue() { return level; }
+            @Override public CodecHolder<? extends DensityFunction> getCodecHolder() { throw new UnsupportedOperationException(); }
+        }
+        var sampling = new WorldgenSampling(71);
+        var context = sampling.logical.context(FrameState.zero(WorldgenSampling.SPACE));
+        var custom = new EndIslands(0.125);
+        var bound = LogicalNoise.bind(customTemperature(sampling, custom), context);
+        assertSame(custom, bound.getNoiseRouter().temperature());
+        assertBits(0.125, bound.getMultiNoiseSampler().temperature().sample(new DensityFunction.UnblendedNoisePos(7, 64, 9)));
     }
 
     @Test void unknownChildKeepsGenericRawScopeAndLeavesItsSamplerUnmarked() throws Exception {

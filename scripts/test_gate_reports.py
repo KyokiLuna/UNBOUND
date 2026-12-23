@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import tempfile
 import unittest
+import zipfile
 from unittest.mock import patch
 
 import checks
@@ -300,6 +301,30 @@ Path(props['unboundPerfLaunchFile']).write_text(json.dumps(dict(
                       'InspectionClipboardTest', 'InspectionArgumentTest', 'InspectionCoordinateTest', 'PasteSessionTest',
                       'CoordinateUploadTest'):
             self.assertIn(suite, command.split())
+
+    def test_production_density_guard_requires_remapped_classes_and_access(self):
+        command = next(cmd for cid, _, cmd in gate.gate_defs.PHASES[5] if cid == 'P5.6')
+        for name in ('density-remap', 'NativeChartSamplingTest', 'GenerationQuartCacheTest', 'DimensionGenerationProfileTest'):
+            self.assertIn(name, command.split())
+        jar = self.root / 'release.jar'
+        classes = {f'net/minecraft/class_6916$class_{i}' for i in set().union(*checks.DENSITY_TYPES.values())}
+        def write(allowed):
+            with zipfile.ZipFile(jar, 'w') as archive:
+                archive.writestr('fabric.mod.json', json.dumps({'accessWidener': 'nodes.aw'}))
+                archive.writestr('nodes.aw', 'accessWidener v2 intermediary\n' +
+                                 ''.join('accessible class ' + name + '\n' for name in sorted(allowed)))
+        code = '\n'.join('  11: ldc_w #4  // class ' + name for name in classes | {'net/minecraft/class_5822'})
+        with patch.object(checks.subprocess, 'run') as javap, contextlib.redirect_stdout(io.StringIO()):
+            write(classes)
+            javap.return_value.stdout = code
+            self.assertEqual(checks.PASS, checks.density_remap([jar]))
+            for broken in (code.replace('ldc_w', 'nop'), code.replace('class_6945', 'YClampedGradient'),
+                           code + '  java/lang/Class.getSimpleName:()Ljava/lang/String;'):
+                javap.return_value.stdout = broken
+                self.assertEqual(checks.FAIL, checks.density_remap([jar]))
+            javap.return_value.stdout = code
+            write(classes - {'net/minecraft/class_6916$class_6923'})
+            self.assertEqual(checks.FAIL, checks.density_remap([jar]))
 
     def test_phase5_keeps_extension_and_mineshaft_controls(self):
         command = next(cmd for cid, _, cmd in gate.gate_defs.PHASES[5] if cid == 'P5.6')

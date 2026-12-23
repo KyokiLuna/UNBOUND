@@ -18,9 +18,11 @@ import net.minecraft.world.gen.noise.NoiseRouter;
 
 /** Replaces only coordinate-bearing leaves, retaining vanilla's interpolation and cache graph. */
 final class LogicalNoise {
-    // Names are the actual decompiled density nodes, not an assumed list of noise parameter names.
-    private static final Set<String> POSITIONAL = Set.of("Noise", "ShiftedNoise", "ShiftA", "ShiftB", "Shift",
-            "WeirdScaledSampler", "InterpolatedNoiseSampler", "EndIslands");
+    // Class literals survive Loom remapping. A foreign node can share any vanilla simple name.
+    private static final Set<Class<?>> POSITIONAL = Set.of(DensityFunctionTypes.Noise.class,
+            DensityFunctionTypes.ShiftedNoise.class, DensityFunctionTypes.ShiftA.class,
+            DensityFunctionTypes.ShiftB.class, DensityFunctionTypes.Shift.class,
+            DensityFunctionTypes.WeirdScaledSampler.class, InterpolatedNoiseSampler.class);
 
     private LogicalNoise() { }
 
@@ -41,13 +43,13 @@ final class LogicalNoise {
     private static DensityFunction bind(DensityFunction field, GenerationContext fallback, int[] index, int xzUnit, int yUnit) {
         return field.apply(function -> {
             int slot = index[0]++;
-            String type = function.getClass().getSimpleName();
-            if (type.equals("EndIslands")) return new EndLeaf(fallback, new EndIslandNoise(fallback.worldSeed()));
+            Class<?> type = function.getClass();
+            if (type == DensityFunctionTypes.EndIslands.class) return new EndLeaf(fallback, new EndIslandNoise(fallback.worldSeed()));
             if (POSITIONAL.contains(type)) {
                 var tile = fallback.generator().tile(fallback.worldSeed());
                 return new Leaf(fallback, tile.nodes().get(slot), function.minValue(), function.maxValue(), xzUnit, yUnit, tile.nativeChart());
             }
-            if (type.equals("YClampedGradient")) return new VerticalLeaf(fallback, function);
+            if (type == DensityFunctionTypes.YClampedGradient.class) return new VerticalLeaf(fallback, function);
             return function;
         });
     }

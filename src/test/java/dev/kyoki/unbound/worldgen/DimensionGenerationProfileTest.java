@@ -87,7 +87,7 @@ class DimensionGenerationProfileTest {
         }
         var zero = generator.context(FrameState.zero(space));
         var nativeField = generator.tile(generator.worldSeed()).nodes().stream()
-                .filter(n -> n.getClass().getSimpleName().equals("EndIslands")).findFirst().orElseThrow();
+                .filter(n -> n.getClass() == net.minecraft.world.gen.densityfunction.DensityFunctionTypes.EndIslands.class).findFirst().orElseThrow();
         for (int x : new int[]{-128, -32, 0, 64, 128}) for (int z : new int[]{-96, 0, 96})
             assertEquals(nativeField.sample(new net.minecraft.world.gen.densityfunction.DensityFunction.UnblendedNoisePos(x, 64, z)), kernel.sample(zero, x, z),
                     "the original finite central island remains at its logical address");

@@ -257,6 +257,11 @@ release work is authorized by this addition.
 6. **World generation with enrollment (D48, D56, P5.12).** Follow the
    [world-generation plan and coverage matrix](docs/phase5-worldgen.md).
    Build per-world plans from the actual modified registries and generator.
+   Verify [density node identity](docs/phase5-worldgen.md#density-dispatch-in-packaged-worlds)
+   in named and intermediary builds. Compare equivalent logical samples
+   and FULL chunks before relying on development results for the client.
+   Resolve content provenance on copies of older packaged saves before
+   migration. Keep edited and intentionally omitted pristine chunks distinct.
    Preserve each dimension's identity and extend eligible terrain, carvers,
    features and complete structures in all directions. Prove the first
    unfamiliar biome, cross-edge feature, mineshaft and working settlement

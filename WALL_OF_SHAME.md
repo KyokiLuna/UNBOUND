@@ -2397,3 +2397,25 @@ The six shipped default preset selections now embed logical dimensions and use t
   `server-read` and `routes` launches. Split the work and reduce
   JVM limits. The real server and client still lack room in
   `admission.log`. The registry replay cannot replace either one.
+- **2026-12-23 · P5.6 / P5.12 · Production density node dispatch.**
+  Under `connections/automatic/density/`, `before.log` compared the
+  previous JAR and Minecraft's intermediary names. Zero of eleven
+  expected names matched. In `collision.log` the development runtime
+  replaced an unrelated mod's identically named temperature field with
+  an End island. Check actual class identity and run the new packaging
+  check. Preserve failures on both mappings. See [density dispatch](docs/phase5-worldgen.md#density-dispatch-in-packaged-worlds).
+  The original JAR failed in `oldguard.log`. In the first diagnostic
+  remap, omitting the game classpath left method names unmapped in
+  `mapped.aw`. Use the complete classpath. Compare every pre-existing
+  access rule with the baseline before using `bound.aw`.
+  D55 declined `classes.log`, `sampling.log`, `climate.log`,
+  `single.log`, `sources.log` and `interpreted.log`. The 154 MiB
+  heap in `repair.log` spent most of its time collecting a nearly
+  full old generation. Stopped that JVM after two heap snapshots.
+  Do not count this run. Use separate processes and keep the reserve.
+  No real server or rendered run was admitted in `admission.log`.
+  The first isolated launcher compile omitted JUnit's reporting JAR.
+  Include it for compilation as well as execution. The corrected
+  server-side Knot test ran both remapped suites in `release.log`.
+  Never rely on a named lookup to collect test samples either. It
+  could leave a green test with an empty comparison loop.

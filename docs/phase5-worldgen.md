@@ -814,6 +814,93 @@ Python tests. `m4.log` covers only M4. The lowest monitored sample in
 the final build was 3,105 MiB after slab. These build and test memory
 samples do not measure gameplay RSS.
 
+## Density dispatch in packaged worlds
+
+The previous production JAR at `b2e0c53` retained Yarn simple names
+as strings. Under Minecraft 1.20.1 intermediary mappings, all eleven
+compared classes had different names. This bypassed the seven positional
+leaf cases, the End island field, the Y gradient and climate cache checks.
+The separate keyed double-Perlin surface hook still ran. Its scaling
+and coordinate rounding do not implement general density binding.
+In development a foreign function named `EndIslands` was instead
+replaced by UNBOUND's End kernel.
+
+Use remapped class literals for those roles. Widen class visibility
+for ten nested types. Interpolated noise already has public access.
+Keep the existing shifted-noise field checks, native sampler ownership,
+seed version and per-frame cache admission. The collision test passes
+an unrelated temperature node through the actual router binding.
+P5.6 now checks the intermediary access widener and class loads in
+`LogicalNoise` and `GenerationQuartCache`. The check uses JDK 17
+`javap` and the pinned Yarn build 10 intermediary IDs. Recheck these
+against the mapping archive on a toolchain change.
+
+### Density evidence and remaining risk
+
+Evidence is under `build/gates/phase5/restart/requirements/connections/automatic/density/`.
+`before.log` records the runtime names from the intermediary game
+archive and the old selector. `collision.log` records the wrong End
+field in the development runtime. The new packaging check rejected
+the old JAR in `oldguard.log`. For a separate diagnostic build, compile
+the changed classes with Fabric's access widener, remap the nine class
+files with TinyRemapper 0.10.3 and map the access rules with the game
+classpath. Compare the original access rules before adding the ten
+new targets. The resulting `probe.jar` passed `probe-gate.log`.
+With access applied to the actual intermediary classes, `dispatch.log`
+found all eleven publicly accessible and matched all seven positional
+class objects against the remapped selector. This checks class identity
+only. It does not compare sampled terrain or launch a packaged game.
+
+The named Fabric test JVMs in `chart.log` and `profiles.log` executed
+17 tests without skips, including the same-name case. They used
+separately compiled production classes, Fabric's widened named types
+and the installed mixins. These tests used interpreted Java with a
+164 MiB heap. Peak child RSS was 285,956 KiB. The lowest passing
+D55 sample was 3,124 MiB after slab. Do not use these as client
+performance measurements.
+
+To repeat the intermediary experiment, compile `NativeChartSamplingTest`,
+`DimensionGenerationProfileTest` and `WorldgenSampling` against the
+widened named classes. Remap the separate test mod to intermediary using
+the actual Minecraft and production classpaths. Keep test classes out
+of the JAR under test. Start a disposable server-side Knot loader with
+the pre-remapped game, the original Fabric API distribution, the test
+mod and the artifact under test. Disable development mode and exclude
+the development mappings and Fabric's development JUnit initializer.
+Check the runtime namespace, class loader and code source of
+`LogicalNoise` before discovery. Use the mapped test classes from
+Knot's context loader. Run the named-cache suite separately because
+it also reflects on Yarn method and field names.
+
+After replacing the two name-based test lookups, the server-side
+Knot run in `release.log` confirmed `intermediary` and a code source
+of `probe.jar` (SHA-256
+`b3d3309db897aa6cfcc48f5da2159876e5cf8c7fe699083ed7c35171918b477b`).
+Fabric Loader 0.15.11 and Fabric API 0.92.2 loaded the test mod
+separately. All 11 tests passed, including the foreign name collision,
+worker sampling at compact coordinates and the End field. The
+`validated.log` comparison found matching test names in both XML
+reports for those suites. These are two runs of the same cases.
+The intermediary JVM used a 166 MiB heap and peaked at 249,276 KiB
+RSS. The lowest D55 sample was 3,161 MiB. This was a loader and
+registry test. No live server started.
+
+D55 declined the full Gradle job in `classes.log`. The JAR in
+`build/libs` at that point still had SHA-256
+`11f76a2a32ab69621b67e3e76c0c8f9f16152aee6059dbd5e678aef33fed47b5`.
+It predates this repair. Repeat the runtime and packaging checks
+after a full rebuild. Do not distribute either diagnostic artifact.
+
+The old content version alone cannot distinguish a named run from
+a packaged run that missed the bindings. An existing packaged save
+may have stored edited terrain next to omitted pristine sections.
+Reconstructing these sections with corrected fields could produce
+a seam. Keep the change out of releases until the previous and new
+builds have been compared on copies and a versioned migration path
+protects the old generator where needed. No original save or installation
+was opened. Recheck FULL terrain, climate, lighting, portal anchors,
+feature ownership and D34 performance with the actual production JAR.
+
 ## Discovery, lifetime and execution
 
 After registry composition and biome modifications, derive an immutable

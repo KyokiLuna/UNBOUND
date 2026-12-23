@@ -4,6 +4,7 @@ import glob
 import json
 import os
 import re
+import subprocess
 import sys
 import xml.etree.ElementTree as ET
 import zipfile
@@ -55,6 +56,44 @@ def palette_refmap(args):
         except (OSError, KeyError, ValueError, zipfile.BadZipFile) as error:
             return out(FAIL, f"cannot verify {jar}: {error}")
     return out(PASS, f"three distinct palette constructors in both mappings of {len(jars)} JAR(s)")
+
+
+# Minecraft 1.20.1 Yarn build 10, intermediary nested classes of DensityFunctionTypes.
+# A class-name string still has the named spelling in production. Require real ldc instructions.
+DENSITY_TYPES = {
+    "LogicalNoise": {6924, 6931, 6934, 6937, 6938, 6940, 6944, 6945},
+    "GenerationQuartCache": {6923, 6927, 6937, 6938, 6940},
+}
+
+
+def density_remap(args):
+    jars = args or production_jars()
+    if not jars:
+        return out(FAIL, "no remapped production JAR")
+    for jar in jars:
+        try:
+            with zipfile.ZipFile(jar) as archive:
+                manifest = json.loads(archive.read("fabric.mod.json"))
+                lines = archive.read(manifest["accessWidener"]).decode().splitlines()
+            if lines[0].split() != ["accessWidener", "v2", "intermediary"]:
+                return out(FAIL, f"{jar} lacks an intermediary access widener")
+            opened = {parts[2] for line in lines if len(parts := line.split()) >= 3
+                      and parts[:2] == ["accessible", "class"]}
+            for owner, suffixes in DENSITY_TYPES.items():
+                needed = {f"net/minecraft/class_6916$class_{i}" for i in suffixes}
+                if missing := needed - opened:
+                    return out(FAIL, f"{jar} missing density class access {sorted(missing)}")
+                if owner == "LogicalNoise":
+                    needed.add("net/minecraft/class_5822")  # public InterpolatedNoiseSampler
+                code = subprocess.run(["javap", "-J-Xmx64m", "-J-XX:ActiveProcessorCount=1",
+                                       "-classpath", jar, "-p", "-c", "dev.kyoki.unbound.worldgen." + owner],
+                                      text=True, capture_output=True, check=True, timeout=30).stdout
+                literals = set(re.findall(r"\bldc(?:_w)?\s+#\d+\s+// class (\S+)", code))
+                if "java/lang/Class.getSimpleName:" in code or not needed <= literals:
+                    return out(FAIL, f"{jar} {owner} uses name dispatch or lacks {sorted(needed - literals)}")
+        except (OSError, KeyError, IndexError, ValueError, zipfile.BadZipFile, subprocess.SubprocessError) as error:
+            return out(FAIL, f"cannot verify density dispatch in {jar}: {error}")
+    return out(PASS, f"mapped terrain and climate class literals and access in {len(jars)} JAR(s)")
 
 
 def jar_clean(_):
@@ -334,7 +373,7 @@ def reproducible(_):
 
 
 COMMANDS = {
-    "status-cap": status_cap, "jar-clean": jar_clean, "palette-refmap": palette_refmap,
+    "status-cap": status_cap, "jar-clean": jar_clean, "palette-refmap": palette_refmap, "density-remap": density_remap,
     "bigint-narrowing": bigint_narrowing, "docs-sync": docs_sync, "prior-gates": prior_gates,
     "no-disabled": no_disabled, "toolchain": toolchain, "junit-count": junit_count,
     "junit-passed": junit_passed, "junit-classes": junit_classes, "gametest-count": gametest_count,

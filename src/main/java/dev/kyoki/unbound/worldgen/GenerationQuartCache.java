@@ -32,10 +32,10 @@ public final class GenerationQuartCache {
     }
 
     static boolean independent(DensityFunction source) {
-        if (!nativeType(source, "ShiftedNoise") || !(source instanceof Shifted shifted)
+        if (source.getClass() != DensityFunctionTypes.ShiftedNoise.class || !(source instanceof Shifted shifted)
                 || Double.doubleToRawLongBits(shifted.unbound$yScale()) != 0L) return false;
         DensityFunction y = shifted.unbound$shiftY();
-        if (!nativeType(y, "Constant") || Double.doubleToRawLongBits(y.minValue()) != 0L
+        if (y.getClass() != DensityFunctionTypes.Constant.class || Double.doubleToRawLongBits(y.minValue()) != 0L
                 || Double.doubleToRawLongBits(y.maxValue()) != 0L) return false;
         return horizontalShift(shifted.unbound$shiftX()) && horizontalShift(shifted.unbound$shiftZ());
     }
@@ -44,17 +44,12 @@ public final class GenerationQuartCache {
         // These exact raw source records only delegate. Arbitrary Wrapper implementations,
         // native arithmetic nodes and already-bound mutable native caches are not admitted.
         while (true) {
-            if (nativeType(function, "Wrapping") && function instanceof DensityFunctionTypes.Wrapper wrapper)
-                function = wrapper.wrapped();
+            if (function.getClass() == DensityFunctionTypes.Wrapping.class)
+                function = ((DensityFunctionTypes.Wrapper)function).wrapped();
             else if (function.getClass() == DensityFunctionTypes.RegistryEntryHolder.class)
                 function = ((DensityFunctionTypes.RegistryEntryHolder)function).function().value();
-            else return nativeType(function, "ShiftA") || nativeType(function, "ShiftB");
+            else return function.getClass() == DensityFunctionTypes.ShiftA.class || function.getClass() == DensityFunctionTypes.ShiftB.class;
         }
-    }
-
-    private static boolean nativeType(DensityFunction function, String name) {
-        Class<?> type = function.getClass();
-        return type.getEnclosingClass() == DensityFunctionTypes.class && type.getSimpleName().equals(name);
     }
 
     /** Native FlatCache owns its ordinary per-sampler array; no worker/global memo is added. */

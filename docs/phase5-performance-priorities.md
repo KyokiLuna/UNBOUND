@@ -496,3 +496,23 @@ status length, coordinate narrowing, both palette mappings and JAR contents
 passed. See `restart/playtest/regular-junit/`, `regular.log`,
 `combined-python.log`, `ticks.log` and `retry.log`. The full Phase 5
 gate, strict performance matrix and D43 human review remain outstanding.
+
+### Interactive performance review on December 22
+
+`package-9kdf6y1f/` used the identical production JAR, a fresh 8/8
+survival world and the review-only change to prepare on a later server
+tick once all nine nearby FULL chunks are present. The launcher recorded
+`9473189` as the base plus the review change in its source manifest.
+The first attempt in `package-jy36u7_1/` never reached readiness.
+See WALL_OF_SHAME.md and `restart/playtest/human-stalled.txt`.
+
+The new client confirmed the destination, rendered platform, native
+portal ignition and pause at 19:34:38 CST, 85.7 seconds after launch.
+The logical position was `1000000000037.5 75 -1000000000018.5`.
+Before readiness a 25,764.62 ms tick interval included the initial
+synchronous save. The snapshot in `restart/playtest/human2-startup.txt`
+showed save waiting on chunk futures while terrain workers were active.
+Keep this visible as a setup cost. A single snapshot cannot attribute
+the whole delay. The first post-handoff active period is epoch 4.
+See the fresh run's `READY.txt`, `console.log` and `play.jsonl`.
+This was a timing and resource playtest. D43 remains pending.

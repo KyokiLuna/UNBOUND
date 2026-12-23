@@ -1899,3 +1899,20 @@ The six shipped default preset selections now embed logical dimensions and use t
   The rebuilt JAR passed both reference map checks and the 14 focused
   copy, storage and guard tests in `restart/playtest/fix-junit/`.
   Always replay the packaged client before handing it over.
+- **P5.8 interactive setup at 8/8.** In `package-jy36u7_1/` the
+  player traveled, but the server stopped advancing during the first
+  platform writes. Two thread snapshots 15 seconds apart showed
+  `ReviewClient.prepare` waiting in a synchronous chunk request on the
+  teleport completion stack. The client never issued its readiness
+  receipt. Stopped only that disposable process after termination did
+  not finish. Retain `restart/playtest/human-startup.txt` and
+  `human-stalled.txt`. Let the completion return, then on a later tick
+  check the actual destination and poll the 3 by 3 neighborhood for
+  FULL chunks without blocking. Never infer readiness from FPS.
+- **D55 interactive restart.** `restart/playtest/human2.log` records
+  a refusal before Java started. For a single interactive client the
+  observed replay peak was 2,259.83 MiB RSS and the change in host
+  availability was 2,150 MiB. Budget 5,120 MiB for this diagnostic
+  (3 GiB heap plus 2 GiB other costs). Preserve the existing additional
+  3 GiB admission margin and stop threshold. Do not use this estimate
+  for paired jobs. See `human3.log`.

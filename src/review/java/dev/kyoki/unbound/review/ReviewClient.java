@@ -62,6 +62,7 @@ public final class ReviewClient implements ClientModInitializer {
     private static final BigInteger Z = BigInteger.TEN.pow(12).negate().subtract(BigInteger.valueOf(19));
     private static boolean started;
     private static boolean travelling;
+    private static boolean arrived;
     private static boolean serverDone;
     private static boolean clientDone;
     private static boolean pauseRequested;
@@ -132,18 +133,29 @@ public final class ReviewClient implements ClientModInitializer {
     }
 
     private void serverTick(MinecraftServer server) {
-        if (!started || serverDone || travelling || failure != null || !NAME.equals(server.getSaveProperties().getLevelName())
+        if (!started || serverDone || failure != null || !NAME.equals(server.getSaveProperties().getLevelName())
                 || server.getPlayerManager().getPlayerList().isEmpty()) return;
         ServerPlayerEntity player = server.getPlayerManager().getPlayerList().get(0);
         ServerWorld world = server.getWorld(PortalTravel.OVERWORLD);
         if (world == null) { fail("Production UNBOUND Overworld did not load"); return; }
+        if (travelling) {
+            if (!arrived || player.getServerWorld() != world) return;
+            // Teleport completion can run inside chunk publication. Do not request a
+            // neighboring FULL chunk synchronously from its own completion chain.
+            var center = player.getBlockPos();
+            for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++)
+                if (world.getChunkManager().getWorldChunk((center.getX() >> 4) + dx,
+                        (center.getZ() >> 4) + dz) == null) return;
+            try { prepare(world, player); serverDone = true; }
+            catch (RuntimeException setupError) { fail("Review setup failed: " + setupError); }
+            return;
+        }
         travelling = true;
         player.setNoGravity(true);
         TeleportService.teleport(player, GameplayPosition.blocks(new SpaceId(PortalTravel.OVERWORLD.getValue().toString()), X, BigInteger.valueOf(120), Z))
                 .whenComplete((result, error) -> server.execute(() -> {
                     if (error != null || !result.ok()) { fail("Review travel failed: " + (error != null ? error : result.message())); return; }
-                    try { prepare(world, player); serverDone = true; }
-                    catch (RuntimeException setupError) { fail("Review setup failed: " + setupError); }
+                    arrived = true;
                 }));
     }
 

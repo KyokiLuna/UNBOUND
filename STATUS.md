@@ -25,7 +25,7 @@ P5.8 open. D55 reserves 2 GiB with a 3 GiB stop. [Section dictionaries](docs/pha
 - P5.12–13 TODO. [D48/D56 world generation](docs/phase5-worldgen.md) starts after P5.8. Fixed biome selection, two ore implementations and D19 overlap remain open. CoordinateInspectorScreen copies paths for large exports. See `restart/requirements/`.
 - D35 storage: 9 chunks, 4 owners, 4 logs after reopening at zero and both signed googolplex windows. See `build/gates/phase5/restart/footprint.log`.
 - P5.1 passed with standalone 3 GiB servers in `run-ajdf5n7w/` (2 writer and 9 verifier cases plus boot). All 10 crash restarts passed at 2 GiB in `native-recovery-rb3f5rd2/`.
-- P5.1 passed at 54dd51e in `run-el3r1f7_/` including interrupted arrival. [Packaged flight and maps](docs/phase5-performance-priorities.md#packaged-playtest-at-930e3a2) passed at 930e3a2 in `package-i193j4ju/` after fixing the 1/3 palette constructor mapping. P5.9 at 350ffa5 in `run-73x1ag1k/`.
+- P5.1 passed at 54dd51e in `run-el3r1f7_/` including interrupted arrival. [Packaged flight and maps](docs/phase5-performance-priorities.md#packaged-playtest-at-930e3a2) passed at 930e3a2 in `package-i193j4ju/` after fixing the 1/3 palette constructor mapping. [Interactive setup](docs/phase5-performance-priorities.md#interactive-performance-review-on-december-22) reached pause in 85.7 s, including a 25.76 s stall. P5.9 at 350ffa5 in `run-73x1ag1k/`.
 - Save drain: 870 units PASS in `run-9_rpucad/`, 7 cases + boot in `native-drain-4ojf4clk/`. `tps-05qsqe1_/` travel 6.45 s at 19.99 TPS, worst tick 1491 ms.
 - Remote spawn checks and local projection avoid rebuilding enormous absolute differences.
   Matched 180-tick clients at X=`2^(2147483647)-61402` recorded median/p95 of 408/624 ms before

@@ -1080,8 +1080,8 @@ other profiles and examine allocation and memory before attributing
 effects. The subset exited 2. The full matrix, rendered measurements,
 steady gameplay and fresh review remain open.
 
-The isolated P5.6 gate at fd5adaf in `run-uplj82qk/` passed all 119
-required tests on each server lifetime. The Nether and End occupied
+The isolated P5.6 gate at fd5adaf in `run-uplj82qk/` passed 2 cases
+on write and 24 on verification, including the harness. The Nether and End occupied
 32×32 checksums and shifted views matched. The verification log has
 all 32 monster trials. The synthetic generation load produced server
 lag warnings, so this result does not establish steady gameplay TPS.
@@ -1167,8 +1167,8 @@ post-GC sample fell from 634.93 to 624.56 MiB. Reduced churn did not
 establish lower resident memory. Check live retention over longer runs
 and repeat the complete paired matrix. P5.8 remains open.
 
-The isolated P5.6 gate at 699d5a5 in `run-3a2asono/` passed all 119
-required GameTests in each server lifetime. Both Nether and End
+The isolated P5.6 gate at 699d5a5 in `run-3a2asono/` passed 2 cases
+on write and 24 on verification, including the harness. Both Nether and End
 occupied checksums and shifted views matched. All 32 monster trials
 ran. This check does not clear P5.8 or either human review.
 
@@ -1393,8 +1393,8 @@ receipt 196 columns still differed between lifetimes in that run.
 Do not extend the settled result to first arrival. Capture diagnostics
 are excluded from performance results.
 
-P5.6 alone in `run-1a4d65y8/` passed all 119 required tests in both
-server lifetimes. Nether and End each generated 1,000 FULL pairs and
+P5.6 alone in `run-1a4d65y8/` passed 2 cases on write and 24 on
+verification, including the harness. Nether and End each generated 1,000 FULL pairs and
 matched the occupied rebase checksum and shifted views. The gate logged
 ten server lag warnings across both lifetimes. The largest was 427 ticks
 during the Nether generation stress workload. This does not establish

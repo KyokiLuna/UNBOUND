@@ -802,3 +802,78 @@ total resident before the final histogram. Both probes kept the separate
 3 GiB stop and at least 6,076 MiB remained available after slab.
 See `restart/time-focus/resources/ore-geometry/compiler/` for the
 overlay, event extraction, timings and compiler receipts.
+
+### Aquifer barrier noise allocation
+
+Two Amplified server profiles recorded 698 and 739 execution samples in
+private noise population reached from feature isolation. The aquifer
+path created a MutableDouble for each block that reached the fluid-pair
+comparisons. The three comparisons can share a barrier noise sample,
+but only for that block. In the guarded interpolation path, reuse one
+holder per neighborhood and reset it to NaN before the first comparison.
+The existing busy guard sends nested calls through native apply.
+Unguarded calls still allocate privately. The holder fits within the
+existing 3,328-byte allowance. No changes to center ordering, fluid
+level lookup, noise sampling, random draws or fluid tick decisions.
+
+The new test initially failed on reuse. It covers a callback that writes
+a value and throws, the next sample, three density comparisons, and a
+second owner. All 115 focused tests passed. The signed Normal and
+Amplified native controls compare all block states, fluid tick counts,
+postprocessing lists and random center arrays. The callback oracle
+also covers signed zero, NaNs, ties and native callback order.
+
+In `barrier-voxel-lkha02xm`, all 216 fresh and 216 restart FULL exports
+matched their respective `words-voxel-v8j8hi_e` reference streams. No
+generation stages ran during reload. The existing 195 first-arrival
+lighting differences between lifetimes remain open.
+
+The server comparisons used the same 16 warmups and 200 measured
+Amplified contiguous 8/5 requests with 3 GiB heaps. Rows are in
+execution order. Only AquiferNeighborhood.class differed in the main
+classes between the archived control and candidate.
+
+| Archive | Build | Median / p95 / mean ms | CPU s | p95 RSS MiB | I/O MiB |
+|---|---|---|---:|---:|---:|
+| barrier-solo-hj5tkctb | Reuse | 111.03 / 284.63 / 134.86 | 66.67 | 1021.91 | 5.21 |
+| barrier-solo-m2td64fw | Original | 112.70 / 290.59 / 138.17 | 66.88 | 1089.36 | 5.18 |
+| barrier-solo-efxpn1u5 | Original | 109.93 / 286.55 / 135.20 | 65.59 | 1179.82 | 5.30 |
+| barrier-solo-5io7sp9k | Reuse | 109.76 / 292.31 / 138.82 | 66.32 | 1082.27 | 5.21 |
+
+Sampled p95 process RSS fell by 67.45 and 97.55 MiB. The controls
+themselves differed by 90.46 MiB. These repetitions cannot establish
+the magnitude of a resident saving. Tail timing, CPU and I/O moved
+in opposite directions in the two comparisons. The D57 generation
+target is still open. All four runs used UNBOUND.
+
+Separate JFR profiles recorded 143 and 157 allocation samples at the
+old holder site, with estimated weights of 192.69 and 196.02 MiB in
+`motion-unbound-79z3dwva` and `motion-unbound-jow_dxlj`. The latter
+also had the since-removed tile blend trial. In `motion-unbound-vlnzayzv`
+the guarded site had zero samples. The unchanged native path still had
+22 samples (28.96 MiB). Against the first recording, observed GC pause
+time rose from 479.77 to 498.66 ms. Keep the localized allocation
+reduction and recheck the entire performance matrix.
+
+Local receipts in `restart/time-focus/resources/private-cost/` include
+`red.xml`, `validation-classes.log`, `validation.log`, `voxel.log`,
+`order`, `times-new-2.log`, `holder.log` and `profile.log`.
+
+The regular Java suite passed 925 tests across 193 suites with the GPU
+required, zero skips and no failures or errors. See `regular-junit/`
+and `regular.log`. The slow suite and complete matrix remain open.
+The isolated P5.6 gate passed in `run-wpx7q_7a/`. The filtered reports
+under `gametest-pwz071l3/` contain 2 cases on write and 24 on
+verification. Both include the boot harness. The registration count
+of 119 includes filtered tests. Nether and End each completed 1,000
+fresh FULL pairs and matched the occupied 32×32 checks in both
+directions. The guard's minimum after subtracting reclaimable slab
+was 5,490 MiB during P5.6.
+
+There were 11 server lag warnings across both lifetimes. The largest
+was 21,585 ms (431 ticks) during synthetic Nether pair generation.
+Gameplay TPS needs a separate replay. The candidate JAR in
+`private-cost/tested/` has SHA-256
+`7ac2e26ea3f0da1048ec5f0e65264535d623dd66a9f460334239bd4915b049cd`.
+The client staged for the performance check still uses the earlier
+flight-tested 99e8015 build. No interactive result applies to this change yet.

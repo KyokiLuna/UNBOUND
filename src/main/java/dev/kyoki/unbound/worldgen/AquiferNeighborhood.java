@@ -9,12 +9,13 @@ import org.apache.commons.lang3.mutable.MutableDouble;
 
 /** One native interpolation tile's horizontal nearest-center work, warmed only after native apply. */
 public final class AquiferNeighborhood {
-    // 192 longs + two 192-int arrays, their headers, and this object: at most 3.25 KiB.
+    // 192 longs + two 192-int arrays, headers, this object and the holder fit in 3.25 KiB.
     static final long RETAINED_BYTES = 3328;
     private long[] centers;
     private int[] horizontalDistances, centerYs;
     private int tileX, tileZ, gridY, valid;
     private boolean busy;
+    private final MutableDouble barrierNoise = new MutableDouble();
 
     /** Captured by the existing trusted-router constructor hook; foreign workers always fall back. */
     public interface Source { boolean unbound$nativeAquiferOwner(); }
@@ -100,7 +101,11 @@ public final class AquiferNeighborhood {
                 && nativeSampler.unbound$fluids().getFluidLevel(x, y - 1, z).getBlockState(y - 1).isOf(Blocks.LAVA)) {
             nativeSampler.unbound$fluidTick(true); return state;
         }
-        var holder = new MutableDouble(Double.NaN);
+        // The native density calls share one lazy noise sample for this block only.
+        // The interpolation hook keeps nested calls on vanilla's own stack. Reset
+        // before use so even a failed previous callback cannot supply this block.
+        var holder = busy ? barrierNoise : new MutableDouble();
+        holder.setValue(Double.NaN);
         var fluidB = nativeSampler.unbound$water(b);
         double e = d * nativeSampler.unbound$density(pos, holder, fluidA, fluidB);
         if (density + e > 0.0) { nativeSampler.unbound$fluidTick(false); return null; }

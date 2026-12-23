@@ -47,6 +47,7 @@ import net.minecraft.world.gen.noise.NoiseConfig;
 import net.minecraft.world.gen.noise.NoiseRouter;
 import net.minecraft.world.gen.structure.Structure;
 import net.minecraft.world.gen.structure.StructureKeys;
+import org.apache.commons.lang3.mutable.MutableDouble;
 import org.junit.jupiter.api.Test;
 
 class AquiferNeighborhoodTest {
@@ -602,6 +603,55 @@ class AquiferNeighborhoodTest {
             assertTrue(cache.begin()); cache.end();
         }
         assertTrue(hits[0] > 100, "the comparison must exercise the accelerated kernel, not only native misses");
+    }
+
+    @Test void barrierNoiseScratchIsPrivateResetAfterFailureAndSharedOnlyWithinOneSample() {
+        var fluid = new AquiferSampler.FluidLevel(100, Blocks.STONE.getDefaultState());
+        var point = new DensityFunction.UnblendedNoisePos(0, 0, 0);
+        class Probe implements AquiferNeighborhood.Native {
+            final long[] centers = {BlockPos.asLong(0, 0, 0)};
+            MutableDouble first;
+            int calls;
+            boolean fail;
+            @Override public long[] unbound$centers() { return centers; }
+            @Override public int unbound$index(int x, int y, int z) { return 0; }
+            @Override public AquiferSampler.FluidLevelSampler unbound$fluids() { return (x,y,z) -> fluid; }
+            @Override public AquiferSampler.FluidLevel unbound$water(long center) { return fluid; }
+            @Override public double unbound$density(DensityFunction.NoisePos pos, MutableDouble holder,
+                    AquiferSampler.FluidLevel a, AquiferSampler.FluidLevel b) {
+                if (calls++ == 0) {
+                    first = holder;
+                    assertTrue(Double.isNaN(holder.doubleValue()));
+                    holder.setValue(0.625);
+                    if (fail) throw new IllegalStateException("failed barrier sample");
+                } else {
+                    assertSame(first, holder);
+                    assertEquals(0.625, holder.doubleValue());
+                }
+                return 0;
+            }
+            @Override public void unbound$fluidTick(boolean needed) { assertTrue(needed); }
+            @Override public double unbound$tickThreshold() { return 0; }
+            void sample(AquiferNeighborhood cache) {
+                assertTrue(cache.begin());
+                try {
+                    assertFalse(cache.begin());
+                    cache.warm(this, 0, 0, 0);
+                    assertSame(Blocks.STONE.getDefaultState(), cache.apply(this, point, -1));
+                    assertEquals(3, calls);
+                } finally { cache.end(); }
+            }
+        }
+        var owner = new AquiferNeighborhood();
+        var failed = new Probe();
+        failed.fail = true;
+        assertThrows(IllegalStateException.class, () -> failed.sample(owner));
+        var retry = new Probe();
+        retry.sample(owner);
+        assertSame(failed.first, retry.first, "one reusable holder for the guarded sampler");
+        var other = new Probe();
+        other.sample(new AquiferNeighborhood());
+        assertNotSame(retry.first, other.first);
     }
 
     @Test void nearestCandidatesKeepNativeLaterTieOrderAndSignedIntDistances() throws Exception {

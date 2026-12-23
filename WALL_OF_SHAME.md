@@ -1969,3 +1969,11 @@ The six shipped default preset selections now embed logical dimensions and use t
   See the [JFR comparison](docs/phase5-performance-priorities.md#dungeon-compilation-during-generation).
   Keep the production snapshot read. Do not treat overlapping JVM
   compiler time as time saved on the critical path.
+
+- **2026-12-22 · P5.8 · Aquifer allocation and generation speed.**
+  Reusing a private noise holder removed the targeted allocation from
+  the guarded path, but Amplified generation p95 rose from 286.55 to
+  292.31 ms in the reversed comparison. Control RSS varied by 90.46 MiB.
+  Keep the allocation fix. Do not infer a D57 speedup or D53 parity
+  from these [standalone runs](docs/phase5-performance-priorities.md#aquifer-barrier-noise-allocation).
+  The 195 first-arrival lighting differences also remain reproducible.

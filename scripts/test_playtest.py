@@ -6,6 +6,20 @@ import playtest
 
 
 class PlaytestTiming(unittest.TestCase):
+    def test_process_memory_includes_load_and_hidden_peaks(self):
+        limit = 4 * 1024 * 1024
+        def sample(rss, peak, ready):
+            return dict(rss=dict(VmRSS=rss, VmHWM=peak), ready=ready)
+        rows = [sample(8, limit, False), sample(5, limit, True)]
+        report = playtest.process_memory(rows)
+        self.assertEqual(limit * 1024, report['observed_peak_bytes'])
+        self.assertTrue(report['within_4_gib_observed'])
+        self.assertEqual(8 * 1024, report['p95_rss_bytes'])
+        self.assertFalse(playtest.process_memory([sample(5, limit+1, False)])['within_4_gib_observed'])
+        for bad in ([], [{}], [sample(0, 0, False)], [sample(12, 9, True)]):
+            with self.assertRaises(ValueError):
+                playtest.process_memory(bad)
+
     def test_replay_stage_keeps_first_interval_after_command(self):
         lines = ['UNBOUND_PLAY_STAGE SPAWN', 'UNBOUND_PLAY_FRAMES 1 0 0 32000000',
                  'UNBOUND_PLAY_STAGE BEFORE', 'UNBOUND_PLAY_FRAMES 1 0 1 16000000 15000000',

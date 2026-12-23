@@ -623,3 +623,57 @@ separately. Flush on a replay stage transition and assign a crossing
 interval to the stage in which it ends. Measure 1% lows as the reciprocal
 of mean duration in the slowest 1% of intervals. These are application
 buffer swaps. Physical display scan-out is outside this measurement.
+
+### D57 packaged frame comparison at 99e8015
+
+Both automated runs used fresh Sodium/Iris 8/8 worlds, matching settings,
+VSync, the same 3 GiB maximum heap and the same production JAR SHA-256
+`51488fe50039b1d3299787465ea17cd79ec6878b9d68513d42966f841d320d90`.
+Both completed both teleport commands, 212.27 blocks of flight and the
+map slider, reopen, hold and tracking checks. The Zig probe was disabled.
+The first JVM used LOW_MEMORY_ARGS. The second used an experimental G1
+profile with GCTimeRatio 9, MinHeapFreeRatio 20, MaxHeapFreeRatio 30,
+MaxGCPauseMillis 30, InitiatingHeapOccupancyPercent 35, region size
+2 MiB and no periodic GC request. Do not change the gate driver or
+installed JVM settings based on one pass. Repeat both ways.
+
+| Stage | Baseline FPS | Trial FPS | Baseline p95 ms | Trial p95 ms | Baseline 1% low FPS | Trial 1% low FPS |
+|---|---:|---:|---:|---:|---:|---:|
+| Spawn | 29.20 | 29.57 | 69.47 | 58.14 | 7.00 | 4.14 |
+| Before teleport | 48.83 | 51.72 | 33.84 | 32.45 | 12.18 | 13.10 |
+| Teleport | 23.21 | 24.27 | 113.07 | 97.24 | 3.27 | 3.09 |
+| After teleport | 54.49 | 54.30 | 29.97 | 32.14 | 13.57 | 15.04 |
+| Flight | 58.25 | 58.70 | 22.19 | 19.16 | 26.76 | 26.78 |
+
+Flight held 20 TPS both times. Its p95 tick work fell from 46.09 to
+31.66 ms, but the worst frame increased from 43.85 to 50.31 ms.
+Teleport through visible arrival took 7.422 and 6.508 seconds. Whole
+process observed peak RSS rose from 2,182.55 to 2,490.09 MiB. Logged
+GC pauses totaled 4.490 and 2.556 seconds. The longest individual GC
+pause increased from 32.69 to 43.34 ms. Both runs missed stable 60 FPS.
+The second run also had more disk reads and a 630 ms spawn frame.
+
+Reproduce the report for `package-4qo_8gjx` and `package-u0nior32`
+using `python3 scripts/playtest.py --replay --memory <directory>` under
+the memory guard. See `restart/time-focus/resources/flight60/` for
+`g1-report.log`, both replay logs and process samples in each package.
+VmHWM covers the life of the process up to the last successful reading.
+Neither that observation nor client-level p95 substitutes for a paired
+vanilla resource comparison.
+
+In a separate headless Amplified 8/5 run, `words-solo-e6yeoxz0` used
+the experimental G1 profile with the standard generator. Relative to
+`words-solo-3gaj2mbr`, median fell 113.79 to 109.50 ms, p95 fell
+288.73 to 279.66 ms and mean rose 136.67 to 136.74 ms. CPU time
+was 67.55 versus 67.65 seconds. Sampled process p95 RSS increased
+999.63 to 1,082.59 MiB and disk traffic increased 5.30 to 5.81 MiB.
+Reload median/p95/mean was 28.94/198.76/61.19 ms. This single group
+missed the D57 target. Keep the original memory policy as the default.
+
+Validation in `restart/time-focus/resources/flight60/` includes
+`native-junit/` (11 focused Java tests including the native oracle),
+`memory-tests.log` (81 Python tests), `balanced-results.log` and
+the three `*-final.json` reports. The process memory option reads
+all available samples, including setup and inactive periods. The
+regular 917-test result above predates this instrumentation. P5.8,
+the full phase rerun and the separate D43 acceptance remain open.

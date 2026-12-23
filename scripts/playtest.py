@@ -95,6 +95,24 @@ def presentation_intervals(lines, session, minimum_epoch, *, by_stage=False):
     return frames
 
 
+def process_memory(samples):
+    """VmHWM includes transient resident peaks between observations, including setup."""
+    resident = []
+    observed_peak = 0
+    for row in samples:
+        rss = row.get('rss', {})
+        current, high = rss.get('VmRSS'), rss.get('VmHWM')
+        if type(current) is not int or type(high) is not int or not 0 < current <= high:
+            raise ValueError('missing or inconsistent Linux RSS counters')
+        resident.append(current * 1024)
+        observed_peak = max(observed_peak, high * 1024)
+    if not resident:
+        raise ValueError('no process memory samples')
+    return dict(samples=len(resident), observed_peak_bytes=observed_peak,
+                p95_rss_bytes=sorted(resident)[math.ceil(.95 * len(resident)) - 1],
+                within_4_gib_observed=observed_peak <= 4 * 1024**3)
+
+
 def pacing(ns):
     if not ns:
         raise ValueError('no active buffer presentations')
@@ -172,6 +190,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('directory', type=Path)
     parser.add_argument('--session', type=int, default=1, help='integrated server number since launch')
+    parser.add_argument('--memory', action='store_true', help='include observed whole-process RSS from play.jsonl')
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--replay', action='store_true', help='include setup and compare the automated travel CSV')
     mode.add_argument('--periods', action='store_true', help='join human play intervals with play.jsonl samples')
@@ -186,6 +205,9 @@ def main():
     if frames:
         result['presentation'] = pacing([ns for batch in frames.values() for ns in batch])
         result['presentation_by_epoch'] = {epoch: pacing(batch) for epoch, batch in frames.items()}
+    if args.memory:
+        with (args.directory / 'play.jsonl').open() as stream:
+            result['process_memory'] = process_memory(json.loads(line) for line in stream if line.endswith('\n'))
     if args.periods:
         hz = json.loads((args.directory / 'inputs.json').read_text())['tick_hz']
         with (args.directory / 'play.jsonl').open() as stream:

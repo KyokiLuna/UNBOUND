@@ -1938,3 +1938,13 @@ The six shipped default preset selections now embed logical dimensions and use t
   Keep this opt-in and out of the production JAR. Do not treat the
   dense grid benchmark or the reduction in sampled RSS as a chunk
   speedup. Measure the Java/native boundary and the remaining work.
+- **D57 client memory and pacing.** The first admission for
+  `package-4qo_8gjx` was short by 8 MiB, before Java started. Once the
+  unchanged 5,120 MiB estimate fit, the client peaked at 2,182.55 MiB.
+  The next monitored automated replay budgeted 4,096 MiB for the
+  client and 512 MiB of additional headroom based on that evidence.
+  See `restart/time-focus/resources/flight60/replay-budget.txt`.
+  Both retained D55 separately and stayed above 5,680 MiB available
+  after slab. The second G1 policy improved some averages but missed
+  stable 60 FPS. Do not treat a peak FPS reading or a successful map
+  and teleport replay as a frame pacing pass.

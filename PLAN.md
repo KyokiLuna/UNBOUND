@@ -258,6 +258,9 @@ release work is authorized by this addition.
    in both creation orders, including adding a parent after a saved child.
    Keep separate edits at the same coordinates through restart. Diagnose
    overlap with an active storage directory before opening another store.
+   Apply that check to offline copies. Before frame recovery, verify that
+   later readers still open the same dimension and storage directories.
+   Reject substituted links even when two saves have identical policies.
 6. **World generation with enrollment (D48, D56, P5.12).** Follow the
    [world-generation plan and coverage matrix](docs/phase5-worldgen.md).
    Build per-world plans from the actual modified registries and generator.

@@ -20,6 +20,22 @@ class FramePersistenceTest {
     @TempDir Path directory;
     private static final SpaceId SPACE = new SpaceId("unbound:overworld");
 
+    @Test void frameCommitDoesNotFollowALateTemporaryLink() throws Exception {
+        var live = LiveFrame.open(directory, SPACE);
+        var initial = live.state();
+        live.commit(initial);
+        var external = Files.writeString(directory.resolve("unrelated"), "preserve");
+        var link = Files.createSymbolicLink(directory.resolve(LiveFrame.FILE + ".tmp"), external);
+        var next = initial.moved(ExactInteger.ONE, ExactInteger.ZERO, ExactInteger.ZERO);
+        assertThrows(java.io.IOException.class, () -> live.commit(next));
+        assertEquals("preserve", Files.readString(external));
+        assertEquals(initial, live.state());
+        assertEquals(initial, LiveFrame.open(directory, SPACE).state());
+        Files.delete(link);
+        live.commit(next);
+        assertEquals(next, LiveFrame.open(directory, SPACE).state());
+    }
+
     @Test void liveFrameAndInterruptedJournalReopenSymbolicSectorsExactly() throws Exception {
         ExactInteger far = ExactInteger.pow2(ExactInteger.TEN.pow(100));
         FrameState before = new FrameState(new SimulationOrigin(SPACE, far, far.negate()), far.add(ExactInteger.of(9)));

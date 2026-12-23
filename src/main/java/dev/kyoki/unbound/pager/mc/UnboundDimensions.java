@@ -37,6 +37,7 @@ public final class UnboundDimensions {
     interface Setup { void run() throws IOException; }
 
     static boolean fresh(Path directory, Identifier id) throws IOException {
+        DimensionDirectory.storageParents(directory.toAbsolutePath().normalize(), id.toString());
         return DimensionDirectory.available(directory, id.toString(), false);
     }
 
@@ -50,7 +51,8 @@ public final class UnboundDimensions {
         }
         Path child = STORAGE_CHILDREN.get(dir);
         if (child != null) throw new IOException("Storage for " + id + " overlaps the dimension at " + child);
-        var storageParents = DimensionDirectory.storageParents(dir, id.getNamespace(), id.getPath());
+        var storageParents = DimensionDirectory.storageParents(dir, id.toString());
+        if (logical) DimensionDirectory.requireLocalStorage(dir);
         for (Path parent : storageParents) {
             if (ROUTES.containsKey(parent) || FrameRegistry.existing(parent) != null
                     || !Files.notExists(parent.resolve(OWNER)) || !Files.notExists(parent.resolve(OWNER + ".tmp")))
@@ -119,17 +121,32 @@ public final class UnboundDimensions {
     }
 
     public static synchronized Optional<SpaceId> spaceOf(Path storageDirectory) throws IOException {
+        // A parent step after a link can reach a different directory than lexical normalization.
+        // The route, frame and payload must all use the same location.
+        boolean inDimensions = false;
+        for (Path part : storageDirectory) {
+            if (part.toString().equals("dimensions")) inDimensions = true;
+            if (inDimensions && part.toString().equals(".."))
+                throw new IOException("Ambiguous dimension storage path " + storageDirectory);
+        }
         Path dir = storageDirectory.toAbsolutePath().normalize().getParent();
         var route = ROUTES.get(dir);
         if (route != null) {
             // New stores can open well after bootstrap. Never trust a stale enrollment.
+            DimensionDirectory.storageParents(dir, route.id().value());
+            if (route.logical()) DimensionDirectory.requireLocalStorage(dir);
             if (!route.policy().isEmpty() && !AtomicFiles.read(dir.resolve(OWNER)).equals(route.owner()))
                 throw new IOException("Storage owner changed after opening " + dir);
             return route.logical() ? Optional.of(route.id()) : Optional.empty();
         }
         if (dir != null && (!Files.notExists(dir.resolve(OWNER)) || !Files.notExists(dir.resolve(OWNER + ".tmp"))))
             throw new IOException("Storage at " + dir + " requires its registered dimension key before opening");
-        return legacySpace(storageDirectory);
+        var legacy = legacySpace(storageDirectory.normalize());
+        if (legacy.isPresent()) {
+            DimensionDirectory.storageParents(dir, legacy.get().value());
+            DimensionDirectory.requireLocalStorage(dir);
+        }
+        return legacy;
     }
 
     /** Detached legacy stores can be opened outside ServerWorld construction. */

@@ -82,6 +82,8 @@ public final class UnboundStorage implements AutoCloseable {
         String storageDirectory = sectionWindow.isPresent() ? SectionStorageFormat.DIRECTORY
                 : exactSlabs ? SectionStorageFormat.SLAB_DIRECTORY : "unbound-pager";
         Path root = directory.resolve(storageDirectory).resolve(vanillaDirectory.getFileName().toString());
+        DimensionDirectory.requireLocal(root);
+        if (sectionWindow.isPresent()) DimensionDirectory.requireLocal(root.resolve("coordinates"));
         var config = new PagerConfig(32L << 20, 64, dsync ? PagerConfig.Durability.SYNC : PagerConfig.Durability.BATCH, WORLDGEN_VERSION, identity);
         var kind = StorageTranslation.Kind.ofDirectory(vanillaDirectory.getFileName().toString());
         // Opening the frame runs crash recovery for this dimension before any chunk is read.

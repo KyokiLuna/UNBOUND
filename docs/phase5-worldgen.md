@@ -484,6 +484,34 @@ reports. D55 declined the registry and server runs. Recompile the final
 sources, then verify the new automatic selection test and both server
 lifetimes before relying on the result in a world.
 
+### Storage paths on later opens
+
+The dimension key and density policy can be identical in two saves.
+Reading the same owner string after substitution of an ancestor directory
+therefore does not establish which save will undergo frame recovery.
+The new checks inspect the dimension path again when opening each store,
+including the selected pager root and section coordinate directory.
+They reject links at reserved top-level entries and parent traversal
+under `dimensions`. The detached legacy reader normalizes harmless dot
+components before deriving the space name. Atomic metadata writes open
+the temporary file with `NOFOLLOW_LINKS`.
+
+The tests in `NestedDimensionTest` substitute a second same-key tree with
+a pending frame file, redirect individual roots, replace the owner and
+identity records and simulate an interrupted layout. `StorageReopenTest`
+also covers detached legacy and section stores. `FramePersistenceTest`
+checks that a failed frame write leaves memory, disk and an unrelated
+file intact, then retries after removing the link. P5.1 requires all three
+suites. These checks assume an exclusively owned session. They do not
+protect against concurrent filesystem mutation, hard links or arbitrary
+links deeper inside region payloads. No conversion is attempted.
+
+Pending verification on 2026-12-23. D55 declined the focused compiler
+in `automatic/nested/links-main.log` and the separate 5.7.8 source and copy
+hash check in `automatic/nested/copy-578-manifest.log`. Only the suite list
+was checked against the gate and report test after adding frame coverage.
+Rebuild before running these tests and the registered server lifetimes.
+
 ## Logical generators in other namespaces
 
 The 2026-12-23 regression in `connections/foreign-red-junit/` reproduced

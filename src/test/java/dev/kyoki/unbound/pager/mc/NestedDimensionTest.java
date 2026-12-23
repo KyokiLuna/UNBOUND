@@ -125,6 +125,69 @@ class NestedDimensionTest {
         assertFalse(Files.exists(real.resolve("valley")));
     }
 
+    private void requireRejectedBeforeRecovery(Path directory) {
+        for (String kind : List.of("region", "entities", "poi")) {
+            assertThrows(IOException.class, () -> {
+                try (var ignored = UnboundStorage.forDirectory(directory.resolve(kind), true).orElseThrow()) { }
+            }, kind);
+            assertNull(FrameRegistry.existing(directory));
+        }
+    }
+
+    @Test void lateReadersRefuseAnotherSaveEvenWithTheSameKeyAndPolicy() throws IOException {
+        bind("blue/valley");
+        var original = Files.move(path("blue"), root.resolve("original"));
+        stop();
+        bind("blue/valley");
+        var foreign = Files.move(path("blue"), root.resolve("foreign"));
+        var pending = Files.writeString(foreign.resolve("valley/unbound-frame.json.tmp"), "other save");
+        Files.createSymbolicLink(path("blue"), foreign);
+        requireRejectedBeforeRecovery(path("blue/valley"));
+        assertEquals("other save", Files.readString(pending));
+        Files.delete(path("blue"));
+        Files.move(original, path("blue"));
+        visit("blue/valley", true);
+    }
+
+    @Test void linksCannotSupplySetupMarkersOrRedirectStoreRoots() throws IOException {
+        bind("blue");
+        Path dir = path("blue");
+        for (String name : List.of(UnboundDimensions.OWNER, CoordinateIdentityStorage.MARKER,
+                SectionStorageFormat.MARKER, SectionStorageFormat.SLAB_DIRECTORY)) {
+            Path file = dir.resolve(name);
+            if (name.equals(SectionStorageFormat.SLAB_DIRECTORY)) Files.createDirectories(file);
+            Path saved = Files.move(file, root.resolve(name));
+            Files.createSymbolicLink(file, saved);
+            assertThrows(IOException.class, () -> bind("blue"), name);
+            requireRejectedBeforeRecovery(dir);
+            Files.delete(file);
+            Files.move(saved, file);
+        }
+        var external = Files.createDirectory(root.resolve("other"));
+        for (String kind : List.of("region", "entities", "poi")) {
+            var store = dir.resolve(SectionStorageFormat.SLAB_DIRECTORY).resolve(kind);
+            Files.createSymbolicLink(store, external);
+            assertThrows(IOException.class, () -> {
+                try (var ignored = UnboundStorage.forDirectory(dir.resolve(kind), true).orElseThrow()) { }
+            }, kind);
+            assertNull(FrameRegistry.existing(dir));
+            Files.delete(store);
+        }
+        visit("blue", true);
+    }
+
+    @Test void interruptedLayoutCannotOverwriteALinkTarget() throws IOException {
+        bind("blue");
+        stop();
+        Path layout = path("blue").resolve(SectionStorageFormat.MARKER);
+        Files.delete(layout);
+        Path external = Files.writeString(root.resolve("unrelated"), "preserve");
+        Files.createSymbolicLink(layout.resolveSibling(SectionStorageFormat.MARKER + ".tmp"), external);
+        assertThrows(IOException.class, () -> bind("blue"));
+        assertEquals("preserve", Files.readString(external));
+        assertFalse(Files.exists(layout));
+    }
+
     @Test void nativeFallbackCannotClaimAnActiveChildAsItsStorage() throws IOException {
         visit("blue/region/deep", true);
         assertThrows(IOException.class, () -> UnboundDimensions.bind(path("blue"),

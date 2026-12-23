@@ -2468,3 +2468,10 @@ The six shipped default preset selections now embed logical dimensions and use t
   before copying. The 14 tests in `copy-nested-green.log` passed.
   D55 refused the first test admission and the separate manifest
   comparison. Preserve the original until the packaged replay passes.
+- P5.1 and P5.12, 2026-12-23. A same-key linked directory could pass
+  the late owner text comparison before recovery. Static finding.
+  Require path checks at store open and a non-following temporary file
+  on frame commits. D55 declined javac at 3,054 MiB after slab, below
+  3,158 MiB required. See `automatic/nested/links-main.log` and
+  [pending cases](docs/phase5-worldgen.md#storage-paths-on-later-opens).
+  Do not count the earlier seven-test run for these changes.

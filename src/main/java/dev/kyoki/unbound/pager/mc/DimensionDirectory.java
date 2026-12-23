@@ -31,15 +31,28 @@ final class DimensionDirectory {
         return STORAGE.contains(name) || (name.endsWith(".tmp") && STORAGE.contains(name.substring(0, name.length() - 4)));
     }
 
+    static void requireLocal(Path path) throws IOException {
+        if (Files.isSymbolicLink(path))
+            throw new IOException("Linked dimension storage " + path + " requires explicit recovery");
+    }
+
+    /** Check at bind and store open, before identity setup or frame recovery can touch another save. */
+    static void requireLocalStorage(Path directory) throws IOException {
+        requireLocal(directory);
+        for (String name : STORAGE) {
+            requireLocal(directory.resolve(name));
+            requireLocal(directory.resolve(name + ".tmp"));
+        }
+    }
+
     /** A component such as "region" only conflicts when another world owns its parent. */
-    static List<Path> storageParents(Path directory, String namespace, String dimensionPath) throws IOException {
-        Path suffix = directory.getFileSystem().getPath("dimensions", namespace, dimensionPath);
+    static List<Path> storageParents(Path directory, String id) throws IOException {
+        Path suffix = directory.getFileSystem().getPath("dimensions", id.replace(':', '/'));
         if (!directory.endsWith(suffix)) return List.of(); // Vanilla primary directories use special paths.
         var parents = new ArrayList<Path>();
         Path current = directory;
         for (int index = suffix.getNameCount() - 1; index >= 0; index--) {
-            if (Files.isSymbolicLink(current))
-                throw new IOException("Linked dimension directory " + current + " requires explicit recovery");
+            requireLocal(current);
             // The first three components identify the top-level dimension.
             if (index >= 3 && storage(current.getFileName().toString())) parents.add(current.getParent());
             current = current.getParent();

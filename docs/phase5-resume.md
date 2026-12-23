@@ -1646,3 +1646,16 @@ after slab was 4,917 MiB. P5.2 also passed against the focused JUnit run.
 P5.5 in `run-mk_urc6_/` passed the three JUnit suites. D55 refused
 the verifying server after export, 42,324 KiB below admission. Both
 native recall checks still need a complete repeat on this build.
+
+For the smaller isolated profile also set
+`UNBOUND_GAMETEST_HEAP_MIB=1536` and use a 2,816 MiB job estimate.
+The actual maximum Java heap and the admission budget both decrease
+by 384 MiB. Keep 1,280 MiB of non-heap allowance and the 3,072 MiB
+system and burst reserve unchanged. The runner records the executed
+command separately from the unmodified export and rejects other heap
+values. Neither setting applies to client benchmarks.
+
+On the fresh 1,536 MiB run `run-_ooeqkg_/`, P5.5 passed both lifetimes.
+The archived verifier executed the boot harness, `voidPolicy` and
+`namedChartSafeGroundAndRecall`. The minimum after slab was 5,274 MiB.
+This is gameplay evidence only. No resource parity result follows.

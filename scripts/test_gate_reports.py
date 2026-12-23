@@ -108,6 +108,29 @@ Path(props['unboundPerfLaunchFile']).write_text(json.dumps(dict(
                 with self.assertRaises(ValueError):
                     run_gametest.gameplay_command(invalid)
 
+    def test_smaller_actual_game_heap_keeps_the_nonheap_allowance(self):
+        cmd = ['java', '-Xmx3g', '-Dunbound.test.phase=verify', 'Main']
+        runtime = self.reports / 'runtime'
+        with patch.dict(os.environ, {'UNBOUND_COMPACT_GAMETEST':'1', 'UNBOUND_PARITY_LOW_MEMORY':'1',
+                'UNBOUND_GAMETEST_HEAP_MIB':'1536'}, clear=True), \
+                patch.object(run_gametest, 'freeze_java_launch', return_value={
+                    'working_dir':str(runtime), 'command':cmd, 'exporter_pid':43}), \
+                patch.object(run_gametest, 'wait_exporter') as wait, \
+                patch.object(run_gametest, 'require_memory_reserve') as reserve, \
+                patch.object(run_gametest.subprocess, 'run') as export, \
+                patch.object(run_gametest.subprocess, 'Popen') as start:
+            export.return_value.returncode = 0
+            start.return_value.poll.return_value = 0
+            start.return_value.returncode = 0
+            self.assertEqual((0, set()), run_gametest.standalone(['gradle'], 'verify', runtime))
+            wait.assert_called_once_with(43)
+            reserve.assert_called_with(1536 + 1280)
+            self.assertEqual(['java', '-Xmx1536m', *cmd[2:]], start.call_args.args[0])
+            for invalid in ('0', '1024', '1536m', '2048'):
+                os.environ['UNBOUND_GAMETEST_HEAP_MIB'] = invalid
+                with self.assertRaises(ValueError):
+                    run_gametest.gameplay_command(cmd)
+
     def test_compact_gameplay_waits_for_the_exporter_before_admission(self):
         import subprocess
         import sys

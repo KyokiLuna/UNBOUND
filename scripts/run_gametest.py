@@ -30,7 +30,10 @@ def gameplay_command(command):
             or [arg for arg in command if arg.startswith(('-Xmx', '-XX:MaxHeapSize='))] != ['-Xmx3g']
             or not any(arg in ('-Dunbound.test.phase=write', '-Dunbound.test.phase=verify') for arg in command)):
         raise ValueError('Expected a standalone gameplay server with the standard 3 GiB heap')
-    return ['-Xmx1920m' if arg == '-Xmx3g' else arg for arg in command]
+    heap = os.environ.get('UNBOUND_GAMETEST_HEAP_MIB', '1920')
+    if heap not in ('1536', '1920'):
+        raise ValueError('Compact gameplay heap must be 1536 or 1920 MiB')
+    return [f'-Xmx{heap}m' if arg == '-Xmx3g' else arg for arg in command]
 
 
 def wait_exporter(pid):
@@ -68,9 +71,10 @@ def standalone(cmd, phase, runtime):
     if command != plan['command']:
         # Budget the smaller heap plus 1,280 MiB for native memory, classes and the launcher.
         wait_exporter(plan.get('exporter_pid'))
-        require_memory_reserve(3200)
+        heap = next(int(arg[4:-1]) for arg in command if arg.startswith('-Xmx'))
+        require_memory_reserve(heap + 1280)
         atomic_json(runtime.parent / f'{phase}-gameplay-command.json', command)
-        print('Standalone gameplay server heap capped at 1920 MiB', flush=True)
+        print(f'Standalone gameplay server heap capped at {heap} MiB', flush=True)
     else:
         require_memory_reserve()
     print(f'Running standalone GameTest, log at {console}', flush=True)

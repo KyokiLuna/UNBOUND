@@ -137,7 +137,7 @@ inspect owner collisions before any conversion.
 ### Replay result on 2026-12-22
 
 Under `build/gates/phase5/restart/requirements/grid/`, `audit.log`,
-`bridge.log`, `full.log` and `link1.log` record the source checks,
+`bridge.log`, `full.log` and `link2.log` record the source checks,
 14 initial modules and 155 remaining modules including the inspection
 driver, followed by our linked proof. Direct compilation in import
 order from those sources succeeded. The archive's earlier verification
@@ -180,3 +180,9 @@ phase. It gives no efficient absolute quotient for arbitrary scales,
 no equality procedure for independent expressions, no migration
 decision and no evidence of numerical entry through live movement.
 Do not use the named anchor as a second world key.
+
+The standalone suite passed with both Lean 4.19.0 and 4.36.0.
+The initial affine proof used names that changed between versions.
+The current proof derives the decomposition directly from Euclidean
+remainder and uses the same source in both runs. The linked check
+was repeated with 4.19.0 after this change.

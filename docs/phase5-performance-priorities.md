@@ -265,3 +265,83 @@ instrumentation. There is no matched reload saving claimed here.
 The lowest sampled available memory after slab for the two dictionary
 comparisons was 7,411 MiB. Revalidate actual process RAM, throughput,
 client rendering and third-party access to native palette internals.
+
+## Test dimension overhead
+
+The standard dedicated-server launch has 77 ServerWorld instances in
+UNBOUND and 7 in vanilla. The test resources contain 69 definitions beyond
+the four shipping profiles. In a separate disposable copy, keep the four
+profiles and the required test overworld. Omit only the other 68 dimension
+definitions from that copy. Production resources, Java classes and GameTest
+registration remain unchanged. The preset still supplies the logical
+Nether and End. The actual delta was 66 worlds. The remaining 11 included
+both trios of dimensions, limbo and the four measured launch profiles.
+
+The following forced-GC comparison at `a183f95` uses the same seed,
+3 GiB heap and 216 Amplified contiguous requests per lifetime in
+`words-heap-cdiutz2c/` and `isolated-worlds-ag8792xz/`. Both reloads had
+zero generation calls. The exclusion list is in the second archive's
+`diagnostic-only.json`. The ordinary parity driver still uses all fixtures.
+
+| Live heap MiB | Before generation | After generation | Before reload | After reload |
+|---|---:|---:|---:|---:|
+| Standard, 77 worlds | 242.40 | 392.36 | 239.83 | 342.16 |
+| Diagnostic, 11 worlds | 219.76 | 369.85 | 217.07 | 319.43 |
+
+The extra worlds explain about 22.5 MiB at the end of generation
+and 22.7 MiB after reload. The server started with 10,164 lighting
+queue sets in the standard run versus 1,452 in the reduced fixture.
+Avoid targeting those counts as representative of a single-player save.
+Do not subtract this difference from RSS or adjust any gate threshold.
+
+## Standard paired Amplified replay at a183f95
+
+`vanilla-parity-jzfyo8e8/` used the stock server-only driver, low-memory
+G1 settings for both 3 GiB heaps, 16 warmups plus 200 measured requests
+in each JVM, then fresh JVMs for restart. SHA and frozen sources match.
+Both stages completed. All 432 grants in each lifetime matched the
+single-group plan, ordered timestamps, process IDs and quiescent peer
+checks. Reload ran zero generation stages. Generation recorded 228
+GPU terrain columns and up to three private generation workers.
+The driver correctly exited 2 for this incomplete matrix. The release
+validator expects all groups and rejects the subset at the first grant.
+No acceptance rules changed.
+
+| Amplified contiguous 8/5 | Median ms | p95 ms | Mean ms | CPU s | p95 RSS MiB | I/O MiB |
+|---|---:|---:|---:|---:|---:|---:|
+| Vanilla | 55.71 | 118.27 | 63.95 | 31.73 | 735.51 | 10.84 |
+| UNBOUND | 112.74 | 277.68 | 135.05 | 64.13 | 1113.59 | 5.14 |
+| Vanilla reload | 1.02 | 2.81 | 2.04 | — | — | — |
+| UNBOUND reload | 29.16 | 236.01 | 65.24 | — | — | — |
+
+Generation median and physical I/O met their limits in this group.
+Mean was 71.10 ms over vanilla and p95 was 159.41 ms over.
+CPU exceeded vanilla by 32.40 seconds and p95 RSS by 378.08 MiB.
+P5.8 remains open. The earlier paired run used a different build.
+The controlled retained-heap improvement has yet to demonstrate a
+process memory improvement. The four largest adjacent RSS increases
+were 29.8, 40.0, 40.0 and 26.0 MiB at zero-based indices 106–109,
+each with one private and one public noise call. The ten slowest
+requests again all had seven private calls and three public calls.
+Correlate heap expansion, collections and allocation by stack in
+a separate diagnostic before attributing the RSS jumps to any one class.
+
+For this single-group diagnostic, the D55 supervisor budgeted 5,632 MiB
+based on the previous single-group observation (2,022 MiB change in
+available memory after slab). Each JVM kept its original limits. The
+host started at 9,003 MiB available after slab and reached a sampled
+minimum of 6,760 MiB. Do not extrapolate the diagnostic peak to the
+multi-group or visible-client workload.
+
+The regular Gradle suite completed 917 tests in 190 XML reports with
+zero skips, errors or failures. The separate slow and physical-GPU
+test tags are outside this count. The boundary comparison covered
+10,000 distinct boundaries, including 628 corners, with zero field or
+reconstructed-surface disagreement. The 69 Python tests and checks
+for documentation, status length, JAR contents and coordinate narrowing
+passed. The guard recorded a 6,035 MiB minimum after slab during the
+regular suite. See `restart/time-focus/resources/zig/words-full-junit/`,
+`words-full.log` and `words-python.log`. The remapped candidate JAR's
+SHA-256 was `6d39b20a7aa39dfc8e56ed4a092f997af7b0115603388991d7c195c6b474fd36`.
+The regular suite exercises compiled classes, and the diagnostic
+Minecraft runs use Loom classpaths. Packaged client testing remains open.

@@ -1877,3 +1877,10 @@ The six shipped default preset selections now embed logical dimensions and use t
   `data/unbound/dimension/overworld.json`. Retain that file and check
   the actual world count, including worlds supplied by the preset.
   A reduced resource copy is diagnostic only. Keep the standard gate.
+- **P5.8 paired RSS remains high at a183f95.** The 30.39 MiB live
+  heap decrease did not establish a lower process p95. The standard
+  `vanilla-parity-jzfyo8e8/` server subset missed p95 RSS by 378.08 MiB
+  and still missed CPU, mean and p95 generation. The full validator
+  expects the entire matrix and rejects the filtered grant order.
+  All 864 individual grants matched the diagnostic plan. Keep both
+  observations. See the [paired replay](docs/phase5-performance-priorities.md#standard-paired-amplified-replay-at-a183f95).

@@ -33,7 +33,12 @@ public abstract class GenerationPaletteMixin<T> implements GenerationPaletteAcce
 
     // The private vanilla field is read only at the two call sites below.
     // Leave custom subclasses and their native helpers alone.
-    @Redirect(method = "<init>*", at = @At(value = "NEW", target = "net/minecraft/util/thread/LockHelper"), require = 3)
+    // Loom resolves a wildcard to just one overload in the intermediary refmap.
+    @Redirect(method = {
+            "<init>(Lnet/minecraft/util/collection/IndexedIterable;Lnet/minecraft/world/chunk/PalettedContainer$PaletteProvider;Lnet/minecraft/world/chunk/PalettedContainer$DataProvider;Lnet/minecraft/util/collection/PaletteStorage;Ljava/util/List;)V",
+            "<init>(Lnet/minecraft/util/collection/IndexedIterable;Lnet/minecraft/world/chunk/PalettedContainer$PaletteProvider;Lnet/minecraft/world/chunk/PalettedContainer$Data;)V",
+            "<init>(Lnet/minecraft/util/collection/IndexedIterable;Ljava/lang/Object;Lnet/minecraft/world/chunk/PalettedContainer$PaletteProvider;)V"
+    }, at = @At(value = "NEW", target = "net/minecraft/util/thread/LockHelper"), require = 3)
     private LockHelper unbound$paletteGuard(String name) {
         if (!PalettedContainer.class.equals(getClass()) || !"PalettedContainer".equals(name)) return new LockHelper(name);
         return PaletteGuard.placeholder();

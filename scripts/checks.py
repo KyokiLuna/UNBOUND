@@ -29,9 +29,36 @@ def status_cap(_):
     return out(PASS if n <= 150 else FAIL, f"STATUS.md has {n} lines (cap 150)")
 
 
-def jar_clean(_):
-    jars = [j for j in glob.glob(os.path.join(ROOT, "build/libs/*.jar"))
+def production_jars():
+    return [j for j in glob.glob(os.path.join(ROOT, "build/libs/*.jar"))
             if not j.endswith(("-sources.jar", "-dev.jar"))]
+
+
+def palette_refmap(args):
+    """A dev JVM accepts <init>* even when Loom maps it to just one overload."""
+    jars = args or production_jars()
+    if not jars:
+        return out(FAIL, "no remapped production JAR")
+    mixin = "dev/kyoki/unbound/worldgen/mixin/GenerationPaletteMixin"
+    for jar in jars:
+        try:
+            with zipfile.ZipFile(jar) as z:
+                refs = json.loads(z.read("minecraft-unbound-refmap.json"))
+            for group in (refs["mappings"], refs["data"]["named:intermediary"]):
+                methods = group[mixin]
+                constructors = {key: value for key, value in methods.items() if key.startswith("<init>")}
+                target = "L" + methods["net/minecraft/world/chunk/PalettedContainer"] + ";<init>("
+                if (len(set(constructors.values())) != 3 or len(constructors) != 3
+                        or any(not key.startswith("<init>(") or not value.startswith(target)
+                               for key, value in constructors.items())):
+                    return out(FAIL, f"{jar} lacks three distinct mapped palette constructors: {constructors}")
+        except (OSError, KeyError, ValueError, zipfile.BadZipFile) as error:
+            return out(FAIL, f"cannot verify {jar}: {error}")
+    return out(PASS, f"three distinct palette constructors in both mappings of {len(jars)} JAR(s)")
+
+
+def jar_clean(_):
+    jars = production_jars()
     if not jars:
         return out(FAIL, "no production jar in build/libs (run the build first)")
     bad = []
@@ -307,7 +334,7 @@ def reproducible(_):
 
 
 COMMANDS = {
-    "status-cap": status_cap, "jar-clean": jar_clean,
+    "status-cap": status_cap, "jar-clean": jar_clean, "palette-refmap": palette_refmap,
     "bigint-narrowing": bigint_narrowing, "docs-sync": docs_sync, "prior-gates": prior_gates,
     "no-disabled": no_disabled, "toolchain": toolchain, "junit-count": junit_count,
     "junit-passed": junit_passed, "junit-classes": junit_classes, "gametest-count": gametest_count,

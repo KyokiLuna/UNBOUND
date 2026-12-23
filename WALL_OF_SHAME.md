@@ -1890,3 +1890,12 @@ The six shipped default preset selections now embed logical dimensions and use t
   calls. None of the ten slowest paired requests revisited private
   noise addresses. Keep both production ceilings at 64. See the
   [breakdown](docs/phase5-performance-priorities.md#repeated-private-work-and-transient-allocations).
+- **P5.8 packaged palette startup.** The Java suite passed but the
+  production JAR in `package-tapbyo_s/` crashed at level creation.
+  Loom resolved the constructor wildcard to just one overload, and
+  the required redirect reported 1/3. Use all three pinned constructor
+  descriptors and retain the required count. The archived JAR fails
+  `python3 scripts/checks.py palette-refmap` with its path supplied.
+  The rebuilt JAR passed both reference map checks and the 14 focused
+  copy, storage and guard tests in `restart/playtest/fix-junit/`.
+  Always replay the packaged client before handing it over.

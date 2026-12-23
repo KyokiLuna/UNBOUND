@@ -221,6 +221,10 @@ release work is authorized by this addition.
    even on the same connection. Reuse an immutable origin only after full
    acknowledgement, with unchanged frame and binding, a new transfer ID
    and a fresh pose. Never revive a pending copy or inspection.
+   Keep the inspection tied to its original selection until native write.
+   Check the block state or entity binding again at publication. Preserve
+   the sampled coordinates if the same entity moves before the reply.
+   Bound formatting to one active request and one waiting request.
    Decode complete HUD packets without disk writes. Isolate larger
    temporary transfers from each other and from durable address data.
    Verify cancellation and corruption cleanup without following missing links.

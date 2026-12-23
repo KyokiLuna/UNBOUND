@@ -33,7 +33,7 @@ public final class InspectionClipboard {
         if (hit == null || hit.getType() == HitResult.Type.MISS || player.hasReducedDebugInfo()) return true;
         var connection = player.networkHandler;
         var ticket = CoordinateClipboard.SHARED.query();
-        BooleanSupplier current = () -> client.world == world && client.player == player
+        BooleanSupplier current = () -> ticket.getAsBoolean() && client.world == world && client.player == player
                 && client.getNetworkHandler() == connection && UnboundClient.debugOrigin(client) == origin
                 && !player.hasReducedDebugInfo() && (!allowed || player.hasPermissionLevel(2));
         if (hit instanceof BlockHitResult block) {
@@ -41,9 +41,10 @@ public final class InspectionClipboard {
             var state = world.getBlockState(pos);
             var point = origin.offset(new PhysicalPosition(pos.getX(), pos.getY(), pos.getZ()));
             String action = "setblock ~ ~ ~ " + BlockArgumentParser.stringifyBlockState(state);
+            BooleanSupplier selected = () -> current.getAsBoolean() && world.getBlockState(pos) == state;
             Consumer<NbtCompound> ready = nbt -> {
-                if (!ticket.getAsBoolean() || !current.getAsBoolean() || world.getBlockState(pos) != state) return;
-                publish(client, point, action + (nbt == null ? "" : nbt.toString()), current);
+                if (!selected.getAsBoolean()) return;
+                publish(client, ticket, point, action + (nbt == null ? "" : nbt.toString()), selected);
             };
             if (!allowed) ready.accept(null);
             else if (queryServer) connection.getDataQueryHandler().queryBlockNbt(pos, ready);
@@ -57,9 +58,10 @@ public final class InspectionClipboard {
             var pos = entity.getPos();
             var point = origin.offset(new PhysicalPosition(pos.x, pos.y, pos.z));
             var type = Registries.ENTITY_TYPE.getId(entity.getType()).toString();
+            BooleanSupplier bound = () -> current.getAsBoolean() && !entity.isRemoved() && world.getEntityById(id) == entity;
             Consumer<NbtCompound> ready = nbt -> {
-                if (!ticket.getAsBoolean() || !current.getAsBoolean() || world.getEntityById(id) != entity) return;
-                publish(client, point, entityAction(type, nbt), current);
+                if (!bound.getAsBoolean()) return;
+                publish(client, ticket, point, entityAction(type, nbt), bound);
             };
             if (!allowed) ready.accept(null);
             else if (queryServer) connection.getDataQueryHandler().queryEntityNbt(id, ready);
@@ -78,8 +80,9 @@ public final class InspectionClipboard {
         return action + " " + data;
     }
 
-    private static void publish(MinecraftClient client, GameplayPosition point, String action, BooleanSupplier current) {
-        CoordinateClipboard.SHARED.publish(() -> CoordinateText.inspect(point, action), Util.getIoWorkerExecutor(),
+    private static void publish(MinecraftClient client, BooleanSupplier ticket, GameplayPosition point,
+            String action, BooleanSupplier current) {
+        CoordinateClipboard.SHARED.publish(ticket, () -> CoordinateText.inspect(point, action), Util.getIoWorkerExecutor(),
                 client, current, client.keyboard::setClipboard, client.keyboard::getClipboard)
                 .whenCompleteAsync((length, failure) -> {
                     if (!current.getAsBoolean()) return;

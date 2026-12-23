@@ -4,22 +4,34 @@ import dev.kyoki.unbound.spatial.CoordinateText;
 import dev.kyoki.unbound.spatial.GameplayPosition;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
-/** One in-flight copy across inspector screens and the keyboard shortcut. */
+/** One formatter across inspector screens and keyboard shortcuts, with one replaceable waiting request. */
 final class CoordinateClipboard {
     static final int XYZ = -1;
     static final CoordinateClipboard SHARED = new CoordinateClipboard();
-    private final AtomicBoolean busy = new AtomicBoolean();
-    private Object pendingQuery;
+    private volatile Object pendingQuery;
+    private Request active, waiting;
 
-    /** Called on the client thread. A later copy supersedes an outstanding vanilla NBT query. */
+    private record Request(BooleanSupplier ticket, Supplier<String> format, Executor worker, Executor client,
+            BooleanSupplier current, Consumer<String> write, Supplier<String> read, CompletableFuture<Integer> result) {
+        boolean superseded() { return ticket != null && !ticket.getAsBoolean(); }
+    }
+
+    /** Selection and native writes run on the client thread. A failed worker may release the slot itself. */
     BooleanSupplier query() {
         Object ticket = new Object();
-        pendingQuery = ticket;
+        Request obsolete = null;
+        synchronized (this) {
+            pendingQuery = ticket;
+            if (waiting != null && waiting.superseded()) {
+                obsolete = waiting;
+                waiting = null;
+            }
+        }
+        if (obsolete != null) obsolete.result.cancel(false);
         return () -> ticket == pendingQuery;
     }
 
@@ -31,21 +43,56 @@ final class CoordinateClipboard {
 
     CompletableFuture<Integer> publish(Supplier<String> format, Executor worker, Executor client,
             BooleanSupplier current, Consumer<String> write, Supplier<String> read) {
-        if (!busy.compareAndSet(false, true))
-            return CompletableFuture.failedFuture(new IllegalStateException("Coordinate copy already running"));
-        pendingQuery = null;
-        try {
-            var copy = CompletableFuture.supplyAsync(format, worker)
-                    .thenApplyAsync(text -> {
-                        if (!current.getAsBoolean()) throw new IllegalStateException("Coordinate view closed");
-                        write.accept(text);
-                        if (!text.equals(read.get())) throw new IllegalStateException("Clipboard verification failed");
-                        return text.length();
-                    }, client);
-            return copy.whenComplete((ignored, failure) -> busy.set(false));
-        } catch (RuntimeException failure) {
-            busy.set(false);
-            return CompletableFuture.failedFuture(failure);
+        return publish(null, format, worker, client, current, write, read);
+    }
+
+    CompletableFuture<Integer> publish(BooleanSupplier ticket, Supplier<String> format,
+            Executor worker, Executor client, BooleanSupplier current, Consumer<String> write, Supplier<String> read) {
+        var request = new Request(ticket, format, worker, client, current, write, read, new CompletableFuture<>());
+        boolean startNow;
+        Request obsolete;
+        synchronized (this) {
+            if (request.superseded())
+                return CompletableFuture.failedFuture(new IllegalStateException("Inspection superseded"));
+            // Direct copies capture a specific screen selection and cannot replace another direct copy.
+            if ((active != null && active.ticket == null && ticket == null)
+                    || (waiting != null && waiting.ticket == null))
+                return CompletableFuture.failedFuture(new IllegalStateException("Coordinate copy already running"));
+            if (ticket == null) pendingQuery = null;
+            obsolete = waiting;
+            startNow = active == null;
+            if (startNow) active = request;
+            else waiting = request;
         }
+        if (obsolete != null) obsolete.result.cancel(false);
+        if (startNow) start(request);
+        return request.result;
+    }
+
+    private void start(Request request) {
+        try {
+            CompletableFuture.supplyAsync(request.format, request.worker)
+                    .thenApplyAsync(text -> {
+                        if (request.superseded() || !request.current.getAsBoolean())
+                            throw new IllegalStateException("Coordinate view closed");
+                        request.write.accept(text);
+                        if (!text.equals(request.read.get())) throw new IllegalStateException("Clipboard verification failed");
+                        return text.length();
+                    }, request.client).whenComplete((length, failure) -> finish(request, length, failure));
+        } catch (RuntimeException failure) {
+            finish(request, null, failure);
+        }
+    }
+
+    private void finish(Request request, Integer length, Throwable failure) {
+        Request next;
+        synchronized (this) {
+            next = waiting;
+            active = next;
+            waiting = null;
+        }
+        if (next != null) start(next);
+        if (failure == null) request.result.complete(length);
+        else request.result.completeExceptionally(failure);
     }
 }

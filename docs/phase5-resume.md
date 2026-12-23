@@ -1878,3 +1878,60 @@ and both repeated corrections at 72 bytes each.
 and 92 Python tests. `server-admission.log` recorded 4,075 MiB after slab
 against 4,992 MiB required for the 640 MiB GameTest heap with the full
 1,280 MiB native allowance and D55 reserve. No live server was launched.
+
+### P5.13 inspection write order
+
+The December 23 replay held the first F3+I result between formatting
+and the client write. After another selection the old text was still
+published. The second copy was rejected as busy. See `before.log` under
+`build/gates/phase5/restart/requirements/connections/inspection/` for
+the failure and the following files there for the repair.
+
+- A ticket now spans selection, NBT reply, formatting and publication.
+  Before the native write the client rechecks world, connection, player,
+  frame identity, permissions and the selected block state or entity
+  binding. Moving the same entity keeps its sampled position. Removal
+  or reuse of its network ID invalidates the copy. No target or world
+  access runs in the formatter.
+- One formatter runs at a time. There is one waiting slot. New inspections
+  retire old inspection tickets and drop superseded waiting work. An
+  accepted direct copy also retires outstanding inspections. Repeated direct
+  copies still report busy while another direct copy is active.
+- `combined.log` built the production JAR and the review, GameTest and
+  test classes offline. The JAR SHA-256 was
+  `8b981818a9daf013b227b994c76fac96faf6787c08d19ff840742e835f94fd40`.
+  The build used 430,860 KiB peak child RSS and D55 recorded at least
+  3,275 MiB available after slab. M4 passed in `M4.log`.
+- `affected.log` passed 53 JUnit Platform cases across 13 suites, including
+  the nine P5.2 suites, three parser suites and PagedValueStoreTest.
+  This includes 500 replacements, direct copy during inspection, target
+  invalidation, failed executors and retry. This standalone execution
+  does not refresh the Gradle XML used by the P5.2 gate.
+- `final-native.log` used Minecraft's clipboard, a hidden GLFW window on
+  a private Xvfb server and independent xclip reads. The delayed block
+  write left the intervening text intact, then the 70,325-character
+  entity inspection parsed back to the exact target. This test injects
+  the inspection data. It does not exercise a live server reply.
+- The packaged replay now spawns a stationary armor stand at three
+  fractional coordinates within survival reach. Disjoint command tags
+  distinguish the F3+I server query from the Shift+F3+I client snapshot.
+  The replay checks exact coordinates, reads the quoted summon argument
+  with Brigadier, parses its SNBT and checks for leaked Pos, Dimension
+  and UUID fields. It removes only the fixture on the server before
+  continuing with cancellation, long paste and axis replacement.
+  `replay.log` checked the verifier against synthetic valid and invalid
+  results. The launcher requires the complete matching console and file
+  receipts for both inspection routes and both long copies.
+
+D55 declined the integrated client and GameTest preflights in
+`admission.log` with 3,647 MiB available after slab. They require
+6,400 and 4,992 MiB respectively. Run the expanded packaged replay
+on a fresh disposable world when admitted. Live entity, block replacement,
+native correction, permission and reconnect coverage remains open.
+The previous block-only result cannot verify these changes. The full
+P5.13 gate and post-integration performance comparison remain pending.
+
+The seven repository checks and all 94 Python tests passed in
+`connections/inspection-final.log`. The two added launcher tests reject
+a block-only or mismatched receipt and a shortened paste. The targeted
+P5.13 invocation still reports TODO in `inspection/P5.13.log`.

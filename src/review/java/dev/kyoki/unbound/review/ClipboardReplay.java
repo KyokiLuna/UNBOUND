@@ -1,5 +1,7 @@
 package dev.kyoki.unbound.review;
 
+import com.mojang.brigadier.StringReader;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import dev.kyoki.unbound.Unbound;
 import dev.kyoki.unbound.client.CoordinateInspectorScreen;
 import dev.kyoki.unbound.client.UnboundClient;
@@ -11,12 +13,18 @@ import dev.kyoki.unbound.spatial.GameplayPosition;
 import dev.kyoki.unbound.spatial.LogicalAxis;
 import dev.kyoki.unbound.spatial.PhysicalPosition;
 import java.io.IOException;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.ConfirmScreen;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.widget.ButtonWidget;
+import net.minecraft.entity.decoration.ArmorStandEntity;
+import net.minecraft.nbt.NbtElement;
+import net.minecraft.nbt.StringNbtReader;
 import net.minecraft.util.hit.BlockHitResult;
+import net.minecraft.util.hit.EntityHitResult;
 import net.minecraft.util.hit.HitResult;
 import net.minecraft.util.math.BlockPos;
 import org.lwjgl.glfw.GLFWNativeX11;
@@ -31,6 +39,10 @@ final class ClipboardReplay {
     private boolean stopped;
     private volatile boolean exactOnServer;
     private String copy;
+    private static final String SERVER = "unbound_server_selection", LOCAL = "unbound_local_selection";
+    private CompletableFuture<UUID> stand;
+    private CompletableFuture<Void> removal;
+    private GameplayPosition inspected;
 
     ClipboardReplay(GameplayPosition initial, BlockPos floor) {
         this.initial = initial;
@@ -67,6 +79,38 @@ final class ClipboardReplay {
         screen.mouseReleased(x, y, 0);
     }
 
+    private void prepareEntity(MinecraftClient game) {
+        require(game.player.hasPermissionLevel(2), "Inspection needs query permission");
+        game.player.setYaw(180);
+        game.player.setPitch(0);
+        // In reach of the actual survival raycast. All three fractions expose two-decimal rounding.
+        var pos = new PhysicalPosition(floor.getX() + 0.53125, floor.getY() + 1.0625, floor.getZ() - 1.625);
+        inspected = UnboundClient.debugOrigin(game).offset(pos);
+        var server = game.getServer();
+        stand = server.submit(() -> {
+            var world = server.getPlayerManager().getPlayerList().get(0).getServerWorld();
+            var entity = new ArmorStandEntity(world, pos.x(), pos.y(), pos.z());
+            entity.setNoGravity(true);
+            require(entity.addCommandTag(SERVER) && world.spawnEntity(entity), "Cannot spawn inspection fixture");
+            return entity.getUuid();
+        });
+    }
+
+    static void verifyEntity(String value, GameplayPosition expected, String tag) throws CommandSyntaxException {
+        String summon = "summon minecraft:armor_stand ~ ~ ~ ";
+        int start = value.indexOf('"' + summon);
+        require(start >= 0, "Expected an armor stand inspection");
+        var reader = new StringReader(value.substring(start));
+        var action = reader.readQuotedString();
+        require(!reader.canRead() && value.equals(CoordinateText.inspect(expected, action))
+                && expected.equals(CoordinateText.paste(value, expected, 0)), "Entity inspection changed the position");
+        var nbt = StringNbtReader.parse(action.substring(summon.length()));
+        var tags = nbt.getList("Tags", NbtElement.STRING_TYPE);
+        require(tags.size() == 1 && tags.getString(0).equals(tag), "Wrong inspection data source for " + tag);
+        require(!nbt.contains("UUID") && !nbt.contains("Pos") && !nbt.contains("Dimension"),
+                "Native identity or coordinates leaked into summon");
+    }
+
     void advance(MinecraftClient game) {
         if (stopped) return;
         try {
@@ -101,27 +145,65 @@ final class ClipboardReplay {
                     var point = UnboundClient.debugOrigin(game).offset(new PhysicalPosition(floor.getX(), floor.getY(), floor.getZ()));
                     require(value.equals(CoordinateText.inspect(point, "setblock ~ ~ ~ minecraft:stone_bricks"))
                             && CoordinateText.paste(value, initial, 0).equals(point), "F3+I lost the floor position or state");
-                    press(game, "i");
+                    prepareEntity(game);
                 }
                 case 4 -> {
+                    if (!stand.isDone()) return;
+                    var id = stand.join();
+                    if (!(game.crosshairTarget instanceof EntityHitResult hit) || !hit.getEntity().getUuid().equals(id)) return;
+                    require(hit.getEntity().getCommandTags().isEmpty() && hit.getEntity().addCommandTag(LOCAL),
+                            "Cannot distinguish local entity from server entity");
+                    game.keyboard.setClipboard("waiting for server inspection");
+                    press(game, "F3+i");
+                }
+                case 5 -> {
+                    var value = game.keyboard.getClipboard();
+                    if (value.equals("waiting for server inspection")) return;
+                    verifyEntity(value, inspected, SERVER);
+                }
+                case 6 -> {
+                    require(game.crosshairTarget instanceof EntityHitResult hit
+                            && hit.getEntity().getUuid().equals(stand.join()), "Lost inspection fixture");
+                    game.keyboard.setClipboard("waiting for local inspection");
+                    press(game, "Shift_L+F3+i");
+                }
+                case 7 -> {
+                    var value = game.keyboard.getClipboard();
+                    if (value.equals("waiting for local inspection")) return;
+                    verifyEntity(value, inspected, LOCAL);
+                    var server = game.getServer();
+                    removal = server.submit(() -> {
+                        var world = server.getPlayerManager().getPlayerList().get(0).getServerWorld();
+                        var entity = world.getEntity(stand.join());
+                        require(entity instanceof ArmorStandEntity && entity.getCommandTags().contains(SERVER),
+                                "Inspection fixture missing on server");
+                        entity.discard();
+                    });
+                }
+                case 8 -> {
+                    if (!removal.isDone()) return;
+                    removal.join();
+                    press(game, "i");
+                }
+                case 9 -> {
                     if (!(screen instanceof CoordinateInspectorScreen)) return;
                     click(screen, "Paste");
                 }
-                case 5 -> {
+                case 10 -> {
                     if (!(screen instanceof ConfirmScreen)) return;
                     require(screen.getTitle().getString().contains("position only"), "Inspection action was not isolated");
                     click(screen, "Cancel");
                 }
-                case 6 -> {
+                case 11 -> {
                     require(screen instanceof CoordinateInspectorScreen, "Cancellation lost inspector");
                     click(screen, "Z");
                     click(screen, "Copy axis");
                 }
-                case 7 -> {
+                case 12 -> {
                     if (!game.keyboard.getClipboard().equals(CoordinateText.quotedAxis(initial, 2))) return;
                     click(screen, "Copy XYZ");
                 }
-                case 8 -> {
+                case 13 -> {
                     if (!game.keyboard.getClipboard().equals(CoordinateText.command(initial))) return;
                     copy = CoordinateText.command(target);
                     require(copy.length() > 65536, "Missing long argument");
@@ -129,13 +211,13 @@ final class ClipboardReplay {
                     require(copy.equals(game.keyboard.getClipboard()), "Clipboard truncated paste");
                     click(screen, "Paste");
                 }
-                case 9 -> {
+                case 14 -> {
                     if (!(screen instanceof ConfirmScreen)) return;
                     require(UnboundClient.logicalPosition().position().equals(initial), "Movement before confirmation");
                     click(screen, "Teleport");
                 }
-                case 10, 15 -> {
-                    var expected = stage == 10 ? target : adjusted;
+                case 15, 20 -> {
+                    var expected = stage == 15 ? target : adjusted;
                     if (screen != null || UnboundClient.logicalPosition() == null
                             || !expected.equals(UnboundClient.logicalPosition().position())) return;
                     exactOnServer = false;
@@ -145,16 +227,16 @@ final class ClipboardReplay {
                         exactOnServer = expected.equals(TeleportService.position(player)) && !TeleportService.hasPending(player);
                     });
                 }
-                case 11, 16 -> {
+                case 16, 21 -> {
                     if (!exactOnServer) return;
                     press(game, "i");
                 }
-                case 12 -> {
+                case 17 -> {
                     if (!(screen instanceof CoordinateInspectorScreen)) return;
                     game.keyboard.setClipboard("awaiting exact copy");
                     click(screen, "Copy XYZ");
                 }
-                case 13 -> {
+                case 18 -> {
                     String value = game.keyboard.getClipboard();
                     if ("awaiting exact copy".equals(value)) return;
                     require(copy.equals(value) && target.equals(CoordinateText.paste(value, initial, 0)),
@@ -167,26 +249,27 @@ final class ClipboardReplay {
                     // Parsing runs on a worker. Selection must be fixed at click time.
                     if (game.currentScreen == screen) click(screen, "Y");
                 }
-                case 14 -> {
+                case 19 -> {
                     if (!(screen instanceof ConfirmScreen)) return;
                     require(screen.getTitle().getString().contains("Replace X"), "Paste followed a later selection");
                     require(UnboundClient.logicalPosition().position().equals(target), "Axis changed before confirmation");
                     click(screen, "Teleport");
                 }
-                case 17 -> {
+                case 22 -> {
                     if (!(screen instanceof CoordinateInspectorScreen)) return;
                     game.keyboard.setClipboard("awaiting exact axis");
                     click(screen, "Z");
                     click(screen, "Copy axis");
                     click(screen, "X");
                 }
-                case 18 -> {
+                case 23 -> {
                     String value = game.keyboard.getClipboard();
                     if ("awaiting exact axis".equals(value)) return;
                     require(value.length() > 65536 && CoordinateText.quotedAxis(adjusted, 2).equals(value)
                             && target.equals(CoordinateText.paste(value, initial, 2)),
                             "X-only travel or later selection changed the long Z");
-                    finish(game, "PASS F3+C, F3+I, inspector cancellation, axis, XYZ, confirmed travel, server and HUD, "
+                    finish(game, "PASS F3+C, F3+I block, F3+I server entity, Shift+F3+I local entity, "
+                            + "inspector cancellation, axis, XYZ, confirmed travel, server and HUD, "
                             + copy.length() + " characters copied back, X replacement preserved " + value.length() + "-character Z");
                 }
                 default -> throw new IllegalStateException("Unexpected clipboard stage");

@@ -2,15 +2,15 @@
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
 import time
 
-from run import private_display
-
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'scripts'))
+from clipboard.run import private_display
 from gen_perf import LOW_MEMORY_ARGS
 
 
@@ -30,6 +30,18 @@ def command(work):
     args[1:2] = ['-Xmx1600m', '-XX:ActiveProcessorCount=4', *LOW_MEMORY_ARGS,
                  '-Dunbound.test.clipboard=true', '-Xlog:gc:file=gc.log:time,uptime:filesize=8M,filecount=2']
     return args + ['--width', '854', '--height', '540']
+
+
+def valid_result(report, console):
+    line = report.strip()
+    match = re.fullmatch(
+        r'PASS F3\+C, F3\+I block, F3\+I server entity, Shift\+F3\+I local entity, '
+        r'inspector cancellation, axis, XYZ, confirmed travel, server and HUD, '
+        r'([0-9]+) characters copied back, X replacement preserved ([0-9]+)-character Z', line)
+    return (match is not None and all(int(n) > 65536 for n in match.groups())
+            and any(entry.endswith('UNBOUND_CLIPBOARD ' + line) for entry in console.splitlines())
+            and not any(error in console for error in ('Exception in thread "', 'Caught exception in thread ',
+                                                       'java.lang.OutOfMemoryError', 'UNBOUND_CLIPBOARD FAIL')))
 
 
 def replay(work, env):
@@ -68,9 +80,7 @@ def replay(work, env):
                 raise RuntimeError(f'Minecraft exit {proc.returncode}')
     report = (work / 'clipboard-result.txt').read_text()
     console = (work / 'rendered.log').read_text()
-    if (not report.startswith('PASS ') or 'UNBOUND_CLIPBOARD PASS ' not in console
-            or any(error in console for error in ('Exception in thread "', 'Caught exception in thread ',
-                                                    'java.lang.OutOfMemoryError', 'UNBOUND_CLIPBOARD FAIL'))):
+    if not valid_result(report, console):
         raise RuntimeError(f'Replay did not complete cleanly. See {work}')
     print(report.strip())
 

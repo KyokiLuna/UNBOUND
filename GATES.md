@@ -317,7 +317,12 @@ proof artifacts, generated storage keys, before/after state and failed trials.
   silent substitution and still leaves the affected case outstanding.
 - During same-connection native corrections and respawns, verify that no
   copy combines the old origin with the new pose. Delay credits, inspection
-  replies and clipboard writes. Keep unrelated players active. Check
+  replies and clipboard writes. Repeat F3+I while an older write is
+  queued. Only the newest inspection may reach the clipboard. Check
+  a changed block and an entity removed or replaced under the same ID.
+  Drive F3+I and Shift+F3+I on the same fractional entity with distinct
+  server and client NBT. Reject leaked native identity and position tags.
+  Keep unrelated players active. Check
   repeated corrections with identical frame and pose. Require fresh view
   identity even for a fully acknowledged, unchanged origin. On respawn,
   frame or binding change, require a fresh transfer. Exercise the packaged

@@ -2328,3 +2328,20 @@ The six shipped default preset selections now embed logical dimensions and use t
   The remaining suites ran under separate monitored JVMs. See
   `summary.log` for all 189 passes and the server preflight refusal
   at 3,752 MiB after slab. Preserve the live checks and D55.
+
+- **2026-12-23 · P5.13 · F3+I lost selection ownership after the NBT reply.**
+  In `build/gates/phase5/restart/requirements/connections/inspection/before.log`
+  the delayed first write put `old` on the clipboard after a newer inspection.
+  The second write had already lost the busy check. Checking the ticket only
+  in the NBT callback also missed changes to the selected target during
+  formatting. Keep the ticket and target check through the client write,
+  serialize formatting and replace a superseded waiting inspection. Retain
+  the original sampled pose, even if the same entity moves. An independent
+  X11 reader must see the intervening text until the new inspection writes.
+  In the same directory, `green.log` records a refused job. The smaller
+  clipboard suite passed in `green-small.log`. For isolated X11 use the
+  staged Xvfb and xclip binaries on PATH. The initial 72 MiB profile
+  also failed during Matrix4f transformation in `independent.log`.
+  The 80 MiB client-side test with a 1 MiB stack and 16 MiB direct
+  limit passed twice. These settings apply to a hidden clipboard window
+  only. Do not use them for a rendered Minecraft client.

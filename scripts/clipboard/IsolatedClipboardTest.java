@@ -109,14 +109,26 @@ class IsolatedClipboardTest {
             nbt.putString("Pos", "discard");
             String action = InspectionClipboard.entityAction("minecraft:armor_stand", nbt);
             String inspected = CoordinateText.inspect(target, action);
-            CoordinateClipboard.SHARED.publish(() -> inspected, Runnable::run, Runnable::run,
+            // The first NBT reply finished formatting. Hold its native write until after a new selection.
+            var writer = CoordinateClipboard.SHARED;
+            var block = writer.publish(writer.query(),
+                    () -> CoordinateText.inspect(previous, "setblock ~ ~ ~ minecraft:stone"),
+                    Runnable::run, queued::add, () -> true, text -> clipboard.setClipboard(window, text),
+                    () -> clipboard.getClipboard(window, null));
+            var entity = writer.publish(writer.query(), () -> inspected, Runnable::run, queued::add,
                     () -> hud.position() != null, text -> clipboard.setClipboard(window, text),
-                    () -> clipboard.getClipboard(window, null)).join();
+                    () -> clipboard.getClipboard(window, null));
+            queued.remove().run();
+            assertTrue(block.isCompletedExceptionally());
+            assertEquals("intervening text", readSelection());
+            queued.remove().run();
+            assertEquals(inspected.length(), entity.join());
+            assertTrue(queued.isEmpty());
             var read = readSelection();
             assertEquals(inspected, read);
             assertFalse(read.contains("discard"));
             assertEquals(target, CoordinateText.paste(read, previous, 2));
-            System.out.println("Independent X11 stale write rejected, inspection characters " + read.length());
+            System.out.println("Independent X11 stale placement and superseded block rejected, entity inspection characters " + read.length());
         }
     }
 

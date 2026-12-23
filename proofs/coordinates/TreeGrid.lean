@@ -1,5 +1,6 @@
 import ConditionalGrid
 import AffineGrid
+import TowerReduction
 import JointReview
 import FiniteCalibration
 
@@ -50,6 +51,29 @@ theorem small : FriedmanOrderBridge.TREE 1 = 1 ∧ FriedmanOrderBridge.TREE 2 = 
   rw [FriedmanOrderBridge.TREE_eq_native, FriedmanOrderBridge.TREE_eq_native]
   exact ⟨FiniteCalibration.TREE_one, SmallTreeCalibration.TREE_two⟩
 
+-- The game paper starts at two. The modular evaluator starts at one.
+theorem heightConvention (i : Nat) : CombReplay.tower i = TowerReduction.tower 2 (i+1) := by
+  induction i with
+  | zero => rfl
+  | succ i ih => rw [CombReplay.tower, ih]; rfl
+
+theorem fundedHeight : 3^27 ≤ CombReplay.tower 250 := by
+  have lower := TowerResidues.grow 249
+  have step := Nat.pow_le_pow_right (by decide : 0 < 2) (show 50 ≤ CombReplay.tower 249 by omega)
+  rw [show 250 = 249 + 1 by decide, CombReplay.tower]
+  exact Nat.le_trans (by decide : 3^27 ≤ 2^50) step
+
+theorem reducedTree {t m k : Nat} (n : Nat) (hn : 3 ≤ n) (chain : TowerReduction.Chain 2 t m k)
+    (size : k+t ≤ 3^27) :
+    FriedmanOrderBridge.TREE n % m = (4*TowerReduction.tower 2 (3^27)-1) % m := by
+  obtain ⟨w, hw, h⟩ := TREEn.friedman n hn
+  rw [h, heightConvention]
+  have large := fundedHeight
+  have gt (i : Nat) : 0 < TowerReduction.tower 2 i :=
+    Nat.lt_of_le_of_lt (Nat.zero_le i) (TowerReduction.tall (by decide) _)
+  exact TowerResidues.sameLast (gt _) (gt _) (TowerReduction.stable (by decide) chain _ _ (by omega) size)
+
+#print axioms reducedTree
 #print axioms treeAlignment
 #print axioms alternateAlignment
 #print axioms scaledPage

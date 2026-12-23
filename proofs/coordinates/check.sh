@@ -8,6 +8,9 @@ work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 "$lean" --version
 sha256sum "$src"
+"$lean" -j1 proofs/coordinates/TowerReduction.lean 2>&1 | tee "$work/tower.log"
+if grep -Eq 'sorryAx|warning:|error:' "$work/tower.log"; then exit 1; fi
+grep -Fq "'Unbound.TowerReduction.grahamGrid' depends on axioms:" "$work/tower.log"
 "$lean" -j1 proofs/coordinates/AffineGrid.lean 2>&1 | tee "$work/affine.log"
 if grep -Eq 'sorryAx|warning:|error:' "$work/affine.log"; then exit 1; fi
 "$lean" -j1 "$src" 2>&1 | tee "$work/checked.log"

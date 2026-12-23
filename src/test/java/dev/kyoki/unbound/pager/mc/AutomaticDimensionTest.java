@@ -1,0 +1,230 @@
+package dev.kyoki.unbound.pager.mc;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import com.google.gson.JsonParser;
+import com.mojang.serialization.JsonOps;
+import dev.kyoki.unbound.frame.FrameRegistry;
+import dev.kyoki.unbound.spatial.CoordinateIdentity;
+import dev.kyoki.unbound.worldgen.LogicalChunkGenerator;
+import net.minecraft.world.biome.source.MultiNoiseBiomeSource;
+import net.minecraft.world.biome.source.MultiNoiseBiomeSourceParameterLists;
+import net.minecraft.world.biome.source.TheEndBiomeSource;
+import java.io.InputStreamReader;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import net.minecraft.Bootstrap;
+import net.minecraft.SharedConstants;
+import net.minecraft.nbt.NbtCompound;
+import net.minecraft.registry.BuiltinRegistries;
+import net.minecraft.registry.RegistryKey;
+import net.minecraft.registry.RegistryKeys;
+import net.minecraft.registry.RegistryWrapper;
+import net.minecraft.registry.entry.RegistryEntry;
+import net.minecraft.util.Identifier;
+import net.minecraft.util.math.ChunkPos;
+import net.minecraft.world.World;
+import net.minecraft.world.biome.Biome;
+import net.minecraft.world.biome.BiomeKeys;
+import net.minecraft.world.biome.source.FixedBiomeSource;
+import net.minecraft.world.dimension.DimensionOptions;
+import net.minecraft.world.dimension.DimensionType;
+import net.minecraft.world.gen.chunk.ChunkGeneratorSettings;
+import net.minecraft.world.gen.chunk.NoiseChunkGenerator;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+class AutomaticDimensionTest {
+    @TempDir Path root;
+    private static RegistryWrapper.WrapperLookup registries;
+    private static RegistryKey<World> valley;
+    private static DimensionOptions plains;
+
+    @BeforeAll static void bootstrap() throws IOException {
+        SharedConstants.createGameVersion();
+        Bootstrap.initialize();
+        registries = BuiltinRegistries.createWrapperLookup();
+        valley = RegistryKey.of(RegistryKeys.WORLD, new Identifier("foreign:blue/valley"));
+        plains = fixed(BiomeKeys.PLAINS);
+    }
+
+    private static RegistryEntry<DimensionType> type(String profile) throws IOException {
+        try (var in = AutomaticDimensionTest.class.getResourceAsStream(
+                "/data/unbound/dimension_type/tall_" + profile + ".json")) {
+            var json = JsonParser.parseReader(new InputStreamReader(in, StandardCharsets.UTF_8));
+            return RegistryEntry.of(DimensionType.CODEC.parse(JsonOps.INSTANCE, json).result().orElseThrow());
+        }
+    }
+
+    private static DimensionOptions fixed(RegistryKey<Biome> biome) throws IOException {
+        var source = new FixedBiomeSource(registries.getWrapperOrThrow(RegistryKeys.BIOME).getOrThrow(biome));
+        var settings = registries.getWrapperOrThrow(RegistryKeys.CHUNK_GENERATOR_SETTINGS).getOrThrow(ChunkGeneratorSettings.OVERWORLD);
+        return new DimensionOptions(type("overworld"), new NoiseChunkGenerator(source, settings));
+    }
+
+    @AfterEach void stop() {
+        CanonicalStorageBootstrap.reset();
+        FrameRegistry.reset();
+    }
+
+    @Test void freshNativeNoiseGetsExactStorageWithoutChangingTheDatapack() throws IOException {
+        var dir = DimensionType.getSaveDirectory(valley, root);
+        var runtime = assertInstanceOf(LogicalChunkGenerator.class,
+                CanonicalStorageBootstrap.beforeEntityStorage(dir, valley, plains));
+        var original = assertInstanceOf(NoiseChunkGenerator.class, plains.chunkGenerator());
+        assertSame(original.getBiomeSource(), runtime.getBiomeSource());
+        assertSame(original.getSettings(), runtime.settings());
+        assertEquals(valley.getValue(), runtime.logicalDimension());
+        assertEquals(CoordinateIdentity.COMPACT_NUMERIC, CoordinateIdentityStorage.open(dir));
+        var pos = new ChunkPos(-3, 19);
+        for (String kind : new String[]{"entities", "poi", "region"}) {
+            try (var store = UnboundStorage.forDirectory(dir.resolve(kind), true).orElseThrow()) {
+                assertEquals("foreign:blue/valley", store.captureFrame().space().value());
+                if (kind.equals("region")) {
+                    var edit = new NbtCompound();
+                    edit.putInt("xPos", pos.x);
+                    edit.putInt("zPos", pos.z);
+                    edit.putString("edit", "survived");
+                    store.write(pos, edit);
+                }
+            }
+        }
+        stop();
+        CanonicalStorageBootstrap.beforeEntityStorage(dir, valley, fixed(BiomeKeys.PLAINS));
+        try (var store = UnboundStorage.forDirectory(dir.resolve("region"), true).orElseThrow()) {
+            assertEquals("survived", store.read(pos).getString("edit"));
+        }
+    }
+
+    @Test void changingTheSourceCannotReinterpretAnEnrolledSave() throws IOException {
+        var dir = DimensionType.getSaveDirectory(valley, root);
+        CanonicalStorageBootstrap.beforeEntityStorage(dir, valley, plains);
+        stop();
+        var changed = fixed(BiomeKeys.DESERT);
+        assertThrows(IllegalStateException.class, () -> CanonicalStorageBootstrap.beforeEntityStorage(dir, valley, changed));
+        assertNull(FrameRegistry.existing(dir));
+    }
+
+    @Test void sameSettingsOnAnOldSavePreserveAllNativeStores() throws IOException {
+        for (var kind : new String[]{"entities", "poi", "region"}) {
+            var dir = DimensionType.getSaveDirectory(valley, root.resolve(kind));
+            var file = Files.writeString(Files.createDirectories(dir.resolve(kind)).resolve("r.-1.0.mca"), "old");
+            CanonicalStorageBootstrap.beforeEntityStorage(dir, valley, plains);
+            assertTrue(UnboundStorage.forDirectory(dir.resolve(kind), true).isEmpty());
+            assertEquals("old", Files.readString(file));
+            try (var contents = Files.list(dir)) {
+                assertEquals(java.util.List.of(file.getParent()), contents.toList());
+            }
+        }
+    }
+
+    @Test void stockNoiseFamiliesUseTheirOwnRegistrySettingsAndSources() throws IOException {
+        var settings = registries.getWrapperOrThrow(RegistryKeys.CHUNK_GENERATOR_SETTINGS);
+        var lists = registries.getWrapperOrThrow(RegistryKeys.MULTI_NOISE_BIOME_SOURCE_PARAMETER_LIST);
+        for (var key : java.util.List.of(ChunkGeneratorSettings.OVERWORLD, ChunkGeneratorSettings.LARGE_BIOMES,
+                ChunkGeneratorSettings.AMPLIFIED, ChunkGeneratorSettings.NETHER, ChunkGeneratorSettings.END)) {
+            boolean nether = key.equals(ChunkGeneratorSettings.NETHER);
+            boolean end = key.equals(ChunkGeneratorSettings.END);
+            var source = end ? TheEndBiomeSource.createVanilla(registries.getWrapperOrThrow(RegistryKeys.BIOME))
+                    : MultiNoiseBiomeSource.create(lists.getOrThrow(nether
+                            ? MultiNoiseBiomeSourceParameterLists.NETHER : MultiNoiseBiomeSourceParameterLists.OVERWORLD));
+            var noise = new NoiseChunkGenerator(source, settings.getOrThrow(key));
+            var authored = new DimensionOptions(type(nether ? "nether" : end ? "end" : "overworld"), noise);
+            var dir = DimensionType.getSaveDirectory(valley, root.resolve(key.getValue().getPath()));
+            var runtime = assertInstanceOf(LogicalChunkGenerator.class,
+                    CanonicalStorageBootstrap.beforeEntityStorage(dir, valley, authored));
+            assertSame(noise.getSettings(), runtime.settings());
+            if (!end) assertSame(source, runtime.getBiomeSource());
+            else assertEquals(source.getBiomes(), runtime.getBiomeSource().getBiomes());
+            assertSame(noise, authored.chunkGenerator());
+            assertEquals(CoordinateIdentity.COMPACT_NUMERIC, runtime.coordinateIdentity());
+            assertFalse(runtime.pagedSections());
+            assertEquals(valley.getValue(), runtime.logicalDimension());
+            assertEquals(key.equals(ChunkGeneratorSettings.OVERWORLD) ? "normal" : "", runtime.preset());
+        }
+    }
+
+    @Test void interruptedBeforeEitherFormatMarkerResumesOnlyWithTheOriginalPolicy() throws IOException {
+        for (var stage : new String[]{"beforeIdentity", "beforeLayout"}) {
+            var dir = DimensionType.getSaveDirectory(valley, root.resolve(stage));
+            CanonicalStorageBootstrap.beforeEntityStorage(dir, valley, plains);
+            var owner = dir.resolve(UnboundDimensions.OWNER);
+            var record = Files.readString(owner);
+            var layout = Files.readString(dir.resolve(SectionStorageFormat.MARKER));
+            stop();
+            Files.delete(dir.resolve(SectionStorageFormat.MARKER));
+            if (stage.equals("beforeIdentity")) Files.delete(dir.resolve(CoordinateIdentityStorage.MARKER));
+            assertThrows(IllegalStateException.class,
+                    () -> CanonicalStorageBootstrap.beforeEntityStorage(dir, valley, fixed(BiomeKeys.DESERT)));
+            assertFalse(Files.exists(dir.resolve(SectionStorageFormat.MARKER)));
+            assertEquals(record, Files.readString(owner));
+            assertInstanceOf(LogicalChunkGenerator.class, CanonicalStorageBootstrap.beforeEntityStorage(dir, valley, plains));
+            assertEquals(layout, Files.readString(dir.resolve(SectionStorageFormat.MARKER)));
+            assertEquals(CoordinateIdentity.COMPACT_NUMERIC, CoordinateIdentityStorage.open(dir));
+            stop();
+        }
+    }
+
+    @Test void neitherAnExplicitGeneratorNorMissingPolicyMayReclaimAnAutomaticWorld() throws IOException {
+        var dir = DimensionType.getSaveDirectory(valley, root);
+        var effective = CanonicalStorageBootstrap.beforeEntityStorage(dir, valley, plains);
+        stop();
+        var explicit = new DimensionOptions(plains.dimensionTypeEntry(), effective);
+        assertThrows(IllegalStateException.class, () -> CanonicalStorageBootstrap.beforeEntityStorage(dir, valley, explicit));
+        Files.delete(dir.resolve(UnboundDimensions.OWNER));
+        assertThrows(IllegalStateException.class, () -> CanonicalStorageBootstrap.beforeEntityStorage(dir, valley, plains));
+        assertFalse(Files.exists(dir.resolve(UnboundDimensions.OWNER)));
+    }
+
+    @Test void aForeignFixedImplementationOrVoidBiomeNeverBecomesStandardTerrain() throws IOException {
+        var biome = registries.getWrapperOrThrow(RegistryKeys.BIOME).getOrThrow(BiomeKeys.PLAINS);
+        var subclass = new FixedBiomeSource(biome) { };
+        var custom = new DimensionOptions(plains.dimensionTypeEntry(),
+                new NoiseChunkGenerator(subclass, ((NoiseChunkGenerator)plains.chunkGenerator()).getSettings()));
+        for (var options : java.util.List.of(custom, fixed(BiomeKeys.THE_VOID))) {
+            var dir = DimensionType.getSaveDirectory(valley, root);
+            assertSame(options.chunkGenerator(), CanonicalStorageBootstrap.beforeEntityStorage(dir, valley, options));
+            assertFalse(Files.exists(dir));
+            stop();
+        }
+    }
+
+    @Test void refuseMixedNativePayloadOnReopenEvenWhenTheMarkersMatch() throws IOException {
+        var dir = DimensionType.getSaveDirectory(valley, root);
+        CanonicalStorageBootstrap.beforeEntityStorage(dir, valley, plains);
+        stop();
+        var nativeData = Files.writeString(Files.createDirectories(dir.resolve("entities")).resolve("r.0.1.mca"), "preserve");
+        assertThrows(java.io.UncheckedIOException.class, () -> CanonicalStorageBootstrap.beforeEntityStorage(dir, valley, plains));
+        assertEquals("preserve", Files.readString(nativeData));
+        assertNull(FrameRegistry.existing(dir));
+    }
+
+    @Test void lateEntityAndPoiReadersRecheckTheEnrolledOwner() throws IOException {
+        var dir = DimensionType.getSaveDirectory(valley, root);
+        CanonicalStorageBootstrap.beforeEntityStorage(dir, valley, plains);
+        var marker = dir.resolve(UnboundDimensions.OWNER);
+        String saved = Files.readString(marker);
+        Files.writeString(marker, saved.replace("minecraft:plains", "minecraft:desert"));
+        assertThrows(IOException.class, () -> UnboundStorage.forDirectory(dir.resolve("entities"), true));
+        Files.delete(marker);
+        assertThrows(IOException.class, () -> UnboundStorage.forDirectory(dir.resolve("poi"), true));
+        assertNull(FrameRegistry.existing(dir));
+        Files.writeString(marker, saved);
+        try (var reopened = UnboundStorage.forDirectory(dir.resolve("poi"), true).orElseThrow()) {
+            assertEquals(valley.getValue().toString(), reopened.captureFrame().space().value());
+        }
+    }
+
+    @Test void interruptedOwnerWriteNeverOpensNativeOrOverwritesTheOnlyRecord() throws IOException {
+        var dir = Files.createDirectories(DimensionType.getSaveDirectory(valley, root));
+        var temp = Files.writeString(dir.resolve(UnboundDimensions.OWNER + ".tmp"), "incomplete");
+        assertThrows(IllegalStateException.class, () -> CanonicalStorageBootstrap.beforeEntityStorage(dir, valley, plains));
+        assertEquals("incomplete", Files.readString(temp));
+        assertFalse(Files.exists(dir.resolve(UnboundDimensions.OWNER)));
+        assertThrows(IOException.class, () -> UnboundStorage.forDirectory(dir.resolve("region"), true));
+    }
+}

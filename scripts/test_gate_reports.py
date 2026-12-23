@@ -263,11 +263,28 @@ Path(props['unboundPerfLaunchFile']).write_text(json.dumps(dict(
                 self.assertEqual(expected, run_gametest.archive_report(
                     source, self.reports / 'verify.xml', skipped, required=['logicalCompactCoordinateFull']))
 
+    def test_automatic_noise_requires_both_actual_server_lifetimes(self):
+        run = self.root / 'build' / 'gametest'
+        name = 'logicalAutomaticNoiseFull'
+        for missing in ('write', 'verify', None):
+            def launch(phase, only):
+                self.assertEqual(only, name)
+                (run / 'junit.xml').write_text(xml('serverBootsAndRunsTests', name))
+                return 0, {name} if missing == phase else set()
+
+            reports = self.reports / str(missing)
+            with self.subTest(missing=missing), patch.object(run_gametest, 'RUN', str(run)), \
+                    patch.object(run_gametest, 'gradle', side_effect=launch), \
+                    patch.dict(os.environ, {'UNBOUND_GAMETEST_REPORTS': str(reports)}, clear=True), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(0 if missing is None else 1, run_gametest.main(['--only', name]))
+
     def test_phase5_recovery_requires_frame_and_dimension_ownership(self):
         command = next(cmd for cid, _, cmd in gate.gate_defs.PHASES[5] if cid == 'P5.1')
-        for suite in ('GridResidueTest', 'FrameOwnershipTest', 'DimensionRoutingTest', 'StorageReopenTest'):
+        for suite in ('GridResidueTest', 'FrameOwnershipTest', 'DimensionRoutingTest', 'StorageReopenTest', 'AutomaticDimensionTest'):
             self.assertIn(suite, command.split())
         self.assertIn('logicalTravelRecoveryAtomic', command.split())
+        self.assertIn('logicalAutomaticNoiseFull', command.split())
 
     def test_phase5_hud_gate_requires_connected_stream_and_clipboard_consumers(self):
         command = next(cmd for cid, _, cmd in gate.gate_defs.PHASES[5] if cid == 'P5.2')

@@ -169,7 +169,7 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
         this(source, settings, logicalDimension, preset, pagedSections, CoordinateIdentity.LEGACY, false, false);
     }
 
-    private LogicalChunkGenerator(BiomeSource source, RegistryEntry<ChunkGeneratorSettings> settings, Identifier logicalDimension,
+    LogicalChunkGenerator(BiomeSource source, RegistryEntry<ChunkGeneratorSettings> settings, Identifier logicalDimension,
                                   String preset, boolean pagedSections, CoordinateIdentity coordinateIdentity,
                                   boolean fixedExtensions, boolean checkOreHosts) {
         super(logicalBiomes(source), biome -> preset.equals("flat") || preset.equals("debug_all_block_states")

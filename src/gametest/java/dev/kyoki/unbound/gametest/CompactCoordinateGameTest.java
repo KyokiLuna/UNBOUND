@@ -20,6 +20,9 @@ import java.util.function.BooleanSupplier;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
 import net.minecraft.block.Blocks;
 import net.minecraft.entity.MovementType;
+import net.minecraft.registry.RegistryKey;
+import net.minecraft.registry.RegistryKeys;
+import net.minecraft.util.Identifier;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ChunkTicketType;
 import net.minecraft.server.world.ServerWorld;
@@ -60,6 +63,31 @@ public final class CompactCoordinateGameTest implements FabricGameTest {
         run(context, fixture.steps(phase().equals("verify")));
     }
 
+    @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, batchId = "automaticNoise", tickLimit = 16000)
+    public void logicalAutomaticNoiseFull(TestContext context) {
+        if (skip(context, "logicalAutomaticNoiseFull", "single", "write", "verify")) return;
+        var id = new Identifier("unbound_test", "valley/automatic");
+        var world = GenerationGameTest.world(context, RegistryKey.of(RegistryKeys.WORLD, id));
+        context.assertTrue(RebaseEngine.isUnbound(world) && state(world).space().value().equals(id.toString())
+                        && world.getChunkManager().getChunkGenerator() instanceof dev.kyoki.unbound.worldgen.LogicalChunkGenerator generator
+                        && generator.logicalDimension().equals(id) && world.getDimension().ambientLight() == 0.125f,
+                "original type and exact dimension owner must survive automatic enrollment");
+        var fixture = new Fixture(context, world, true, "AutoNoiseAtlas");
+        boolean verify = phase().equals("verify");
+        var steps = new ArrayList<Step>();
+        if (!verify) {
+            steps.add(once(() -> {
+                var chunk = world.getChunk(0, 0);
+                context.assertTrue(chunk.getStatus() == ChunkStatus.FULL && chunk.isLightOn()
+                                && chunk.getBiomeForNoiseGen(0, 16, 0).matchesKey(RegistryKey.of(
+                                        RegistryKeys.BIOME, new Identifier("unbound_test", "cavern"))),
+                        "fresh native-band terrain must keep the authored biome");
+            }));
+        }
+        steps.addAll(fixture.steps(verify));
+        run(context, steps);
+    }
+
     private static final class Fixture {
         private final TestContext context;
         private final ServerWorld world;
@@ -81,10 +109,14 @@ public final class CompactCoordinateGameTest implements FabricGameTest {
         private boolean westResident;
 
         Fixture(TestContext context, ServerWorld world, boolean tall) {
+            this(context, world, tall, tall ? "CompactTallAtlas" : "CompactAtlas");
+        }
+
+        Fixture(TestContext context, ServerWorld world, boolean tall, String playerName) {
             this.context = context;
             this.world = world;
             this.tall = tall;
-            this.playerName = tall ? "CompactTallAtlas" : "CompactAtlas";
+            this.playerName = playerName;
             var space = state(world).space();
             var p = ExactInteger.parse(GOOGOLPLEX);
             var alias = ExactInteger.parse("2*5*10^(10^100-1)");

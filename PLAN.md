@@ -251,9 +251,11 @@ release work is authorized by this addition.
    Exercise [ore conflicts at a mineshaft](docs/phase5-worldgen.md#ore-conflicts-at-a-mineshaft)
    in P5.6. Test other conditional writers, vertical overlap and interrupted
    saves separately. [Explicit logical generators](docs/phase5-worldgen.md#logical-generators-in-other-namespaces)
-   use the actual world key even for foreign namespaces. Test the new
-   replay and client protocol before adapting generators that retain
-   their original codec. Keep the complete P5.12 matrix open.
+   use the actual world key even for foreign namespaces. Exercise the
+   [automatic noise adapter](docs/phase5-worldgen.md#automatic-noise-enrollment)
+   through both P5.1 lifetimes and test the new client protocol. Extend
+   enrollment beyond compatible tall windows while preserving dimension
+   types, registry content and existing saves. Keep P5.12 open.
 
 #### General exact residue evaluation (D50)
 

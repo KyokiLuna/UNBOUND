@@ -290,12 +290,104 @@ The tests used development classes. With 4,809 MiB available after slab,
 the smallest standalone game budget of 4,992 MiB was unavailable.
 The expanded server fixture, packaged client and D34 reruns are pending.
 
-**Remaining coverage**. Native generators still need capability
-discovery and automatic enrollment. The session map requires further
+**Remaining coverage**. Explicit generators need more runtime coverage. The session map requires further
 proof for individual dynamic unloads, simultaneous server lifetimes,
 filesystem aliases, and readers that run before server construction.
 No registry-wide adapter, migration, server restart or resource verdict
 follows from a local store reopen. Keep P5.12 and D19 open.
+
+## Automatic noise enrollment
+
+The first native adapter operates on a decoded Minecraft noise generator
+in a new dimension. Its registry key can have an unfamiliar namespace and
+nested path. The author need not select the UNBOUND generator codec.
+Minecraft 1.20.1 `ServerWorld` reads `DimensionOptions.chunkGenerator()`
+at line 224, before entity storage at 227 and the chunk manager at 229.
+The constructor hook returns the same generator selected for storage.
+The world keeps its authored dimension type. The registration and saved
+`DimensionOptions` still encode the original generator. The adapter
+constructs a separate runtime generator per world. Live frame identity
+and the terrain salt both use the actual dimension key on this new path.
+
+| Authored settings | Source with a recognized adapter |
+|---|---|
+| Overworld or Large Biomes | Overworld multi-noise list or registered non-void fixed biome |
+| Amplified | Overworld multi-noise list |
+| Nether | Nether multi-noise list or registered non-void fixed biome |
+| End | Native End biome source through the existing logical End wrapper |
+
+The generator and source classes must match, including rejection of a
+fixed-source subclass. Check the noise shape before selection. All rows
+currently require an authored 4,064-block window starting at -2,032.
+The new runtime retains the source settings entry, uses compact numeric
+slabs and rechecks ore hosts. Fixed sources use the existing versioned
+extension path. Selection runs during construction under the storage lock.
+It adds no feature calls or neighborhood reads to the chunk pipeline.
+The content and placement rules of the selected generator still apply.
+Source identifiers and the noise shape do not establish equivalence of
+changed registry contents under the same identifiers.
+
+A fresh empty directory gets an atomic `unbound-storage-owner` record
+before coordinate and layout markers. The record includes the dimension
+ID, adapter and content versions, settings key, biome policy, type key
+where present and encoded dimension type. An interrupted setup with an
+intact record can resume under the same policy. Mixed native payloads,
+changed owners, unknown policies and incomplete owner writes require
+recovery on a copy. Late stores reread the policy before opening.
+An ordinary nonempty native directory keeps its original data. Unknown
+generators, incompatible dimensions and existing native saves get a
+bounded-world diagnostic during construction. They remain open work,
+including the ordinary short native windows, custom sources, modified
+settings, late registration, dynamic unload and safe migration. Legacy
+namespace routing and the internal parking world remain separate.
+
+P5.1 now requires `AutomaticDimensionTest` and both lifetimes of
+`logicalAutomaticNoiseFull`. The datapack fixture has a custom type,
+fixed cavern biome and `minecraft:noise`. Check the original biome and
+lighting at FULL, move to the signed googolplex fixture, run the command,
+walk across a chunk edge, save the edit and reconnect after restart.
+The GameTest registry merge now includes non-Minecraft namespaces.
+Its former filter omitted the P5.6 foreign patch fixture. This change
+is confined to the test harness. Runtime generation, integrated and
+dedicated launch, crash replay, portal semantics, rendering, resource
+cost and the complete P5.12 matrix still require evidence.
+
+### Automatic noise evidence
+
+On 2026-12-23 the Gradle selection in
+`build/gates/phase5/restart/requirements/connections/automatic/full-focus-junit/`
+passed 86 tests in 18 suites, no skips. D55 minimum after slab was
+3,685 MiB. Ten new cases cover the five profiles, source retention, native
+controls, biome policy changes, late readers, interrupted setup
+and reopening an edit. The initial failures in `unadapted.log` and
+`late-check.log` were reproduced using a standalone JUnit Platform
+launcher on the exported test classpath. The P5.1 JUnit prerequisites
+passed in `ownership.log` and P5.2 passed in `hud.log`. The 92 Python
+tests include a check that dropping either lifetime of the new P5.1
+case invalidates the archive.
+
+In a separate storage diagnostic, `process2-write.log` and
+`process2-read.log` used JVMs 11893 and 11935 on `changes-Xv8AF7Xa/`.
+Each initialized the built-in registries, loaded ServerWorld, selected
+the adapter independently and opened the region under the exact ID
+`foreign:blue/valley`. The second JVM verified the saved edit at
+chunk (-10, 39) and the original writer PID. This used a standalone
+Fabric JUnit launcher, without starting a live world. The remapped
+JAR in `automatic/build/` has SHA-256
+`e9e690d2c1b954e794886ae3df67b6f3a1a560745642588287776beeed711e50`.
+Tests used development classes. The production JAR includes the refmap
+and excludes the GameTest classes and test dimension resources.
+
+The standalone JUnit Platform run in `automatic/full-gpu.log` passed
+all 1,000 regular tests at a 320 MiB heap with GPU required, no skips
+or aborts. All five device checks used the AMD GPU. The 10,000 terrain
+boundaries had zero field and surface differences. `automatic/ids.log`
+matched the previous 990 Gradle test IDs plus the ten additions after
+normalizing the display of one injected `java.nio.file.Path` parameter.
+D55 recorded a minimum of 3,813 MiB available after slab. The separate
+640 MiB heap server run requires 4,992 MiB available after slab before
+admission, including runtime overhead and the reserve. Only 4,419 MiB
+was available after the regular tests. Live P5.1 and P5.6 remain open.
 
 ## Discovery, lifetime and execution
 

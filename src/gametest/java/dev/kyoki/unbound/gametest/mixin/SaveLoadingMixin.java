@@ -20,15 +20,14 @@ import org.spongepowered.asm.mixin.injection.ModifyVariable;
 /**
  * TEST ONLY. Vanilla's GameTest server builds its world from a fixed flat preset with an empty "existing dimensions"
  * registry, so datapack dimensions never load there (a real server merges them: DimensionOptionsRegistryHolder.toConfig).
- * This adds every datapack-defined {@code unbound:*} / {@code unbound_limbo:*} dimension (overworld, the limbo, the flat test dimension) to the test server's dimension registry so the real
+ * This adds non-Minecraft datapack dimensions to the test server registry so the real
  * dimension JSON, the real chunk generator and the real storage path are what the tests exercise.
  */
 @Mixin(SaveLoading.class)
 public abstract class SaveLoadingMixin {
     private static final RegistryKey<DimensionOptions> UNBOUND = RegistryKey.of(RegistryKeys.DIMENSION, new Identifier("unbound", "overworld"));
 
-    private static boolean ours(Identifier id) { return id.getNamespace().equals("unbound") || id.getNamespace().equals("unbound_limbo")
-            || id.getNamespace().equals("unbound_vanilla_perf"); }
+    private static boolean fixture(Identifier id) { return !id.getNamespace().equals("minecraft"); }
 
     @ModifyVariable(method = "load", at = @At("HEAD"), argsOnly = true)
     private static <D> SaveLoading.LoadContextSupplier<D> unbound$addDatapackDimension(SaveLoading.LoadContextSupplier<D> original) {
@@ -40,7 +39,7 @@ public abstract class SaveLoadingMixin {
             Registry<DimensionOptions> base = loaded.dimensionsRegistryManager().get(RegistryKeys.DIMENSION);
             SimpleRegistry<DimensionOptions> merged = new SimpleRegistry<>(RegistryKeys.DIMENSION, Lifecycle.experimental());
             for (var key : base.getKeys()) {
-                if (ours(key.getValue()) && datapack.contains(key)) continue;
+                if (fixture(key.getValue()) && datapack.contains(key)) continue;
                 DimensionOptions value = base.get(key);
                 if (key.equals(DimensionOptions.OVERWORLD)) {
                     // Production replaces the selectable Flat preset. The accepted GameTest primary
@@ -62,7 +61,7 @@ public abstract class SaveLoadingMixin {
                     : null;
             for (var key : datapack.getKeys()) {
                 var id = key.getValue();
-                if (!ours(id) || merged.contains(key)) continue;
+                if (!fixture(id) || merged.contains(key)) continue;
                 var value = datapack.get(key);
                 if (compactPortals && id.getNamespace().equals("unbound")
                         && (id.getPath().equals("overworld") || id.getPath().equals("the_nether"))) {

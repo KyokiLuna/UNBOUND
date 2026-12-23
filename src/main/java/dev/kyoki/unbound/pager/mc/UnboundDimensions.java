@@ -18,8 +18,10 @@ public final class UnboundDimensions {
     /** Legacy namespace recognized even without a generator. A datapack dimension {@code unbound:overworld} lives at {@code dimensions/unbound/overworld}. */
     public static final String NAMESPACE = "unbound";
 
-    private static final String OWNER = "unbound-storage-owner";
-    private record Route(SpaceId id, boolean logical) { }
+    static final String OWNER = "unbound-storage-owner";
+    private record Route(SpaceId id, boolean logical, String policy) {
+        String owner() { return id.value() + "\n" + policy; }
+    }
     private static final Map<Path, Route> ROUTES = new HashMap<>();
 
     private UnboundDimensions() { }
@@ -27,10 +29,15 @@ public final class UnboundDimensions {
     @FunctionalInterface
     interface Setup { void run() throws IOException; }
 
+    static boolean fresh(Path directory) throws IOException {
+        if (Files.notExists(directory)) return true;
+        try (var contents = Files.list(directory)) { return contents.findAny().isEmpty(); }
+    }
+
     /** The live key owns storage. A terrain generator can deliberately share a sampling salt with another world. */
-    static synchronized void bind(Path directory, Identifier id, boolean logical, Setup setup) throws IOException {
+    static synchronized void bind(Path directory, Identifier id, boolean logical, String policy, Setup setup) throws IOException {
         Path dir = directory.toAbsolutePath().normalize();
-        var route = new Route(new SpaceId(id.toString()), logical);
+        var route = new Route(new SpaceId(id.toString()), logical, policy);
         for (String part : (id.getNamespace() + "/" + id.getPath()).split("/", -1)) {
             if (part.isEmpty() || part.equals(".") || part.equals(".."))
                 throw new IllegalStateException("Ambiguous dimension directory for " + id);
@@ -45,20 +52,32 @@ public final class UnboundDimensions {
         Path marker = dir.resolve(OWNER);
         boolean recorded = !Files.notExists(marker);
         boolean ambiguous = logical && !legacySpace(dir.resolve("region")).equals(Optional.of(route.id()));
+        String owner = route.owner();
+        if (!recorded && !Files.notExists(dir.resolve(OWNER + ".tmp")))
+            throw new IllegalStateException("Incomplete storage owner for " + id + " at " + dir
+                    + ". Preserve the temporary record for recovery on a copy.");
         if (recorded) {
-            if (!logical || !AtomicFiles.read(marker).equals(route.id().value() + "\n"))
+            if (!logical || !AtomicFiles.read(marker).equals(owner))
                 throw new IllegalStateException("Storage owner does not match " + id + " at " + dir);
         } else if ((!logical || ambiguous) && hasLogicalData(dir)) {
             throw new IllegalStateException("Cannot establish ownership of existing UNBOUND data for " + id
                     + " at " + dir + ". Recover on a copy before opening this dimension.");
         }
+        // Publish the versioned intent first. A crash before the layout is ready
+        // can only resume under the same generator, dimension type and biome policy.
+        if (!policy.isEmpty() && !recorded) {
+            if (!fresh(dir)) throw new IOException("Cannot enroll a nonempty native dimension at " + dir);
+            AtomicFiles.write(marker, owner);
+        }
         setup.run();
-        if (ambiguous && !recorded) AtomicFiles.write(marker, route.id().value() + "\n");
+        if (ambiguous && !recorded && policy.isEmpty()) AtomicFiles.write(marker, owner);
         ROUTES.put(dir, route);
     }
 
     private static boolean hasLogicalData(Path dir) {
-        return !Files.notExists(dir.resolve("unbound-pager")) || !Files.notExists(dir.resolve(SectionStorageFormat.DIRECTORY))
+        return !Files.notExists(dir.resolve(CoordinateIdentityStorage.MARKER))
+                || !Files.notExists(dir.resolve(SectionStorageFormat.MARKER))
+                || !Files.notExists(dir.resolve("unbound-pager")) || !Files.notExists(dir.resolve(SectionStorageFormat.DIRECTORY))
                 || !Files.notExists(dir.resolve(SectionStorageFormat.SLAB_DIRECTORY))
                 || !Files.notExists(dir.resolve(LiveFrame.FILE)) || !Files.notExists(dir.resolve(RebaseJournal.FILE));
     }
@@ -68,8 +87,13 @@ public final class UnboundDimensions {
     public static synchronized Optional<SpaceId> spaceOf(Path storageDirectory) throws IOException {
         Path dir = storageDirectory.toAbsolutePath().normalize().getParent();
         var route = ROUTES.get(dir);
-        if (route != null) return route.logical() ? Optional.of(route.id()) : Optional.empty();
-        if (dir != null && !Files.notExists(dir.resolve(OWNER)))
+        if (route != null) {
+            // New stores can open well after bootstrap. Never trust a stale enrollment.
+            if (!route.policy().isEmpty() && !AtomicFiles.read(dir.resolve(OWNER)).equals(route.owner()))
+                throw new IOException("Automatic storage owner changed after opening " + dir);
+            return route.logical() ? Optional.of(route.id()) : Optional.empty();
+        }
+        if (dir != null && (!Files.notExists(dir.resolve(OWNER)) || !Files.notExists(dir.resolve(OWNER + ".tmp"))))
             throw new IOException("Storage at " + dir + " requires its registered dimension key before opening");
         return legacySpace(storageDirectory);
     }

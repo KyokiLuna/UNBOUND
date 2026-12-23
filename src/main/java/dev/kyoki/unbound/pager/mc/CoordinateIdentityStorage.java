@@ -10,7 +10,7 @@ import java.util.Optional;
 
 /** A dimension's routing identity is chosen before any native region, entity, or POI store opens. */
 public final class CoordinateIdentityStorage {
-    private static final String MARKER = "unbound-coordinate-identity";
+    static final String MARKER = "unbound-coordinate-identity";
 
     private CoordinateIdentityStorage() { }
 
@@ -20,6 +20,10 @@ public final class CoordinateIdentityStorage {
 
     /** Called while the native save session owns the directory and before opening storage. */
     static void enroll(Path dimensionDirectory, CoordinateIdentity requested) throws IOException {
+        enroll(dimensionDirectory, requested, false);
+    }
+
+    static void enroll(Path dimensionDirectory, CoordinateIdentity requested, boolean validatedIntent) throws IOException {
         Path marker = dimensionDirectory.resolve(MARKER);
         var stored = readMarker(marker);
         if (stored.isPresent()) {
@@ -33,7 +37,8 @@ public final class CoordinateIdentityStorage {
 
         try (var entries = Files.list(dimensionDirectory)) {
             // AtomicFiles can leave this temporary marker if initial enrollment is interrupted.
-            if (entries.anyMatch(path -> !path.getFileName().toString().equals(MARKER + ".tmp"))) {
+            if (entries.anyMatch(path -> !path.getFileName().toString().equals(MARKER + ".tmp")
+                    && !(validatedIntent && path.getFileName().toString().equals(UnboundDimensions.OWNER)))) {
                 throw new IOException("Cannot change the coordinate identity of an existing dimension " + dimensionDirectory);
             }
         } catch (NoSuchFileException absentDirectory) {

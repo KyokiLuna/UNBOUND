@@ -2213,3 +2213,15 @@ The six shipped default preset selections now embed logical dimensions and use t
   coordinate or lower test coverage. D55 refused `seeds-gpu.log`.
   `seeds-compact.log` then failed in Gradle compilation with a 192 MiB
   heap. Compile separately before running the smaller test worker.
+- **2026-12-23 · P5.12 · original noise generators stayed bounded and
+  did not protect the source on reopen.** In the Phase 5 restart archive
+  `connections/automatic/unadapted.log` failed two of three cases.
+  After the initial fix `late-check.log` still failed two of ten. Late
+  entity and POI stores trusted a changed record and an incomplete
+  owner write allowed native startup. Keep the intent, identity and
+  layout in order. Recheck before opening each store. A temporary record
+  alone needs explicit recovery. Never infer enrollment from the terrain
+  salt or regenerate a missing policy over data. The GameTest loader
+  also filtered out non-bundled namespaces. A compiled fixture does not
+  establish that it ran. D55 declined `red.log` and `first-gradle.log`
+  before launch. Only later admitted runs supply test evidence.

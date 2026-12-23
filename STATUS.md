@@ -4,7 +4,7 @@
 Kyoki accepted Phase 5 again on 2026-12-01 after playing the packaged Iris/Sodium prerelease.
 At 842dfc9 P5.1–7 and P5.9 passed. `vanilla-parity-z5j2lxof/` stopped after 3,062 generation pairs on loss of peer isolation. See [earlier evidence](docs/phase5-resume.md).
 P5.8 at 03153ca: `vanilla-parity-8f7uc293/` 3200 pairs validated, 7/16 timing misses, 16/16 over RSS. Vanilla reload heap failure. Matching write waits passed `reload-pair-7jcbsmpy/` and 59 Python tests.
-P5.8 open. D55 keeps 2 GiB for the host with a 3 GiB stop. [Measured priorities](docs/phase5-performance-priorities.md) at 452b5c6 include a 60.45 MiB packed array gap, ore generation and reload lighting. Two feature formats reverted. [Palette metadata](docs/phase5-resume.md#p58-shared-palette-metadata) saved 13.17 MiB live heap. Previous paired Amplified missed CPU, RSS, mean and p95. [P5.6 at cef3d0d](docs/phase5-resume.md#p56-island-atmosphere-boundaries) passed both lifetimes.
+P5.8 open. D55 reserves 2 GiB with a 3 GiB stop. [Section dictionaries](docs/phase5-performance-priorities.md#in-game-section-dictionary) saved 30.39 MiB live after generation. 39 focused tests and 216 FULL comparisons per lifetime passed. First-arrival lighting differences remain. The previous Amplified comparison missed CPU, RSS, mean and p95. [P5.6 at cef3d0d](docs/phase5-resume.md#p56-island-atmosphere-boundaries) passed both lifetimes.
 [v2 steering](docs/UNBOUND-v2-Steering.md) is recorded for later under [D51](PLAN.md#v2-architecture-directive-d51). The proposed limits audit and travel stats tests have not started.
 ## Phase table
 

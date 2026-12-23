@@ -98,6 +98,7 @@ public final class GenerationChunkSnapshot {
         for (int i = 0; i < incoming.length; i++) {
             ChunkSection section = incoming[i];
             if (takePalettes) {
+                ((GenerationPaletteAccess<?>)section.getBlockStateContainer()).unbound$compactOwned();
                 // Same normalized counters as an ordinary snapshot, with the original private palettes.
                 this.sections[i] = new ChunkSection(section.getBlockStateContainer(), section.getBiomeContainer());
             } else {

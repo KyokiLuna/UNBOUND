@@ -139,6 +139,8 @@ public final class VerticalTerrainGeneration {
         for (Heightmap.Type type : Heightmap.Type.values())
             chunk.setHeightmap(type, new long[chunk.getHeightmap(type).asLongArray().length]);
         Heightmap.populateHeightmaps(chunk, EnumSet.allOf(Heightmap.Type.class));
+        // Only fresh extension palettes created here, after ore and decoration writes.
+        if (palette != null) palette.compactOwned();
         chunk.setNeedsSaving(true);
     }
 
@@ -180,6 +182,7 @@ public final class VerticalTerrainGeneration {
 
     /** One apply-local scratch buffer; the native packed constructor copies its indices. */
     private static final class SectionPalette {
+        private final List<PalettedContainer<BlockState>> owned = new ArrayList<>();
         private final int[] indices = new int[4096];
         private final Reference2IntOpenHashMap<BlockState> ids = new Reference2IntOpenHashMap<>();
         private final List<BlockState> entries = new ArrayList<>();
@@ -212,7 +215,12 @@ public final class VerticalTerrainGeneration {
                 indices[i] = Block.STATE_IDS.getRawId(entries.get(indices[i]));
             var storage = configuration.bits() == 0 ? new EmptyPaletteStorage(indices.length)
                     : new PackedIntegerArray(configuration.bits(), indices.length, indices);
-            return new PalettedContainer<>(Block.STATE_IDS, provider, configuration, storage, entries);
+            var blocks = new PalettedContainer<>(Block.STATE_IDS, provider, configuration, storage, entries);
+            if (configuration.bits() == 4) owned.add(blocks);
+            return blocks;
+        }
+        void compactOwned() {
+            for (var blocks : owned) ((GenerationPaletteAccess<?>)blocks).unbound$compactOwned();
         }
     }
 

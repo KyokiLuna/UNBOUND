@@ -12,7 +12,8 @@ public final class LocalPaletteCounts {
     /** Only for the native section counter, whose three sums are independent of iteration order. */
     public static <T> boolean count(PalettedContainer.Data<T> data, PalettedContainer.Counter<T> counter) {
         var palette = data.palette();
-        if (!(data.storage() instanceof PackedIntegerArray packed) || packed.getClass() != PackedIntegerArray.class
+        var packed = data.storage();
+        if ((packed.getClass() != PackedIntegerArray.class && !(packed instanceof SectionWordStorage))
                 || (palette.getClass() != ArrayPalette.class && palette.getClass() != BiMapPalette.class)
                 || palette.getSize() <= 1 || packed.getElementBits() > 8) return false;
         // Include the complete native index range. For an invalid stored ID the palette

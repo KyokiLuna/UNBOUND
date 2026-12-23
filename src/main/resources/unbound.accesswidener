@@ -13,6 +13,7 @@ accessible method net/minecraft/world/chunk/light/SkyLightStorage isAtOrAboveTop
 
 # Packed palette constructors bind independent resize listeners without per-voxel rebuilding.
 accessible class net/minecraft/world/chunk/PalettedContainer$Data
+accessible method net/minecraft/world/chunk/PalettedContainer$Data <init> (Lnet/minecraft/world/chunk/PalettedContainer$DataProvider;Lnet/minecraft/util/collection/PaletteStorage;Lnet/minecraft/world/chunk/Palette;)V
 accessible class net/minecraft/world/chunk/PalettedContainer$DataProvider
 # Native boss-bar removal without ticking an arena after its logical chart has moved.
 accessible field net/minecraft/entity/boss/dragon/EnderDragonFight bossBar Lnet/minecraft/entity/boss/ServerBossBar;

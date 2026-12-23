@@ -1,5 +1,6 @@
 package dev.kyoki.unbound.worldgen.mixin;
 
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import dev.kyoki.unbound.worldgen.GenerationPaletteAccess;
 import dev.kyoki.unbound.worldgen.BlockLightCandidates;
 import dev.kyoki.unbound.worldgen.GenerationPaletteCopies;
@@ -59,6 +60,20 @@ public abstract class GenerationPaletteMixin<T> implements GenerationPaletteAcce
             var captured = data;
             if (NativePaletteEncoding.supports(provider, captured)) result.setReturnValue(NativePaletteEncoding.encodeUniform(captured));
         } finally { unlock(); }
+    }
+
+    @ModifyExpressionValue(method = "read", at = @At(value = "NEW", target = "net/minecraft/world/chunk/PalettedContainer"), require = 1)
+    private static PalettedContainer<?> unbound$compactDecoded(PalettedContainer<?> decoded) {
+        ((GenerationPaletteAccess<?>)decoded).unbound$compactOwned();
+        return decoded;
+    }
+
+    @Override public void unbound$compactOwned() {
+        if (!getClass().equals(PalettedContainer.class)) return;
+        var captured = data;
+        var storage = GenerationPaletteCopies.compactIndices(idList, paletteProvider, captured);
+        if (storage != captured.storage())
+            data = new PalettedContainer.Data<>(captured.configuration(), storage, captured.palette());
     }
 
     @Override public PalettedContainer<T> unbound$independentCopy() {

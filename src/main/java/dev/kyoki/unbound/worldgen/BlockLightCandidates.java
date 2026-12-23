@@ -33,18 +33,20 @@ public final class BlockLightCandidates {
 
     public static <T> boolean matchingRows(PalettedContainer.Data<T> data, Predicate<T> predicate, long[] rows) {
         if (data.palette().getClass() != ArrayPalette.class
-                || data.storage().getClass() != PackedIntegerArray.class
+                || (data.storage().getClass() != PackedIntegerArray.class && !(data.storage() instanceof SectionWordStorage))
                 || data.storage().getSize() != 4096 || data.storage().getElementBits() != 4) return false;
-        long[] words = data.storage().getData();
+        var compact = data.storage() instanceof SectionWordStorage storage ? storage : null;
+        long[] words = compact == null ? data.storage().getData() : null;
         int size = data.palette().getSize();
-        if (size > 16 || words.length != 256 || rows.length != 256) return false;
+        if (size > 16 || (words != null && words.length != 256) || rows.length != 256) return false;
         boolean first = true;
         for (int id = 0; id < size; id++) {
             if (!predicate.test(data.palette().get(id))) continue;
             long repeated = ALL * id;
-            for (int row = 0; row < words.length; row++) {
+            for (int row = 0; row < rows.length; row++) {
                 // XOR makes exactly the matching IDs zero, without carries between nibbles.
-                long hits = ALL ^ nonzero(words[row] ^ repeated);
+                long word = compact == null ? words[row] : compact.row(row);
+                long hits = ALL ^ nonzero(word ^ repeated);
                 rows[row] = first ? hits : rows[row] | hits;
             }
             first = false;

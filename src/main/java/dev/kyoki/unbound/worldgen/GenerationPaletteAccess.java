@@ -7,6 +7,8 @@ import net.minecraft.world.chunk.PalettedContainer;
  * Sources must be worker-confined or immutable published data; immutable readers may copy concurrently.
  */
 public interface GenerationPaletteAccess<T> {
+    /** Only for unpublished sections whose packed storage is exclusively owned by this builder. */
+    void unbound$compactOwned();
     PalettedContainer<T> unbound$independentCopy();
     boolean unbound$countLocal(PalettedContainer.Counter<T> counter);
     /** Take a one-pass read of the current local palette. A false return requires ordinary section reads. */

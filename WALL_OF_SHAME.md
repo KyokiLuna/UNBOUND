@@ -1863,3 +1863,17 @@ The six shipped default preset selections now embed logical dimensions and use t
   dictionary build used unsupported array repetition. The corrected
   version initializes the fixed buffers with `@splat`. Use the
   collision fixture as well as real captures before judging the format.
+- **P5.8 section dictionaries.** The decoder retained 256 words for
+  two distinct values in `restart/time-focus/resources/zig/words-red-junit/`.
+  The first implementation failed compilation because Yarn exposes the
+  Data class but its constructor was still package-private. The access
+  widener now exposes that one constructor. The 39 focused cases and
+  two 216-column comparisons passed. The old 195 first-arrival light
+  differences persist in `words-voxel-v8j8hi_e/`. Keep actual p95 RSS
+  separate from the [live heap comparison](docs/phase5-performance-priorities.md#in-game-section-dictionary).
+- **P5.8 extra test dimensions.** A diagnostic resource copy without
+  the 69 extra definitions failed at GameTest datapack bootstrap in
+  `isolated-worlds-339yt3v3/`. The loader explicitly requires
+  `data/unbound/dimension/overworld.json`. Retain that file and check
+  the actual world count, including worlds supplied by the preset.
+  A reduced resource copy is diagnostic only. Keep the standard gate.

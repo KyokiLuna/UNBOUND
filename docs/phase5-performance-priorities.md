@@ -212,3 +212,56 @@ trial](phase5-resume.md#p58-zig-batch-comparison). It still stages
 full-width input. No production or storage format changed. Measure the
 eligible immutable subset, actual allocation and lookup costs, and the
 lifetime of raw copies before choosing where to integrate it.
+
+## In-game section dictionary
+
+The first production experiment uses the Java encoder. It keeps the
+same word order as the Zig trial. Direct integration can consume the
+existing JVM arrays and share immutable output between private copies
+without crossing JNI or staging each section. The native trial remains
+outside the JAR until an in-game comparison establishes a benefit.
+
+Only exact four-bit, 4,096-element native block storage with the vanilla
+array palette and block registry qualifies. Encode when completing
+owned extension sections after decoration, consuming private CARVERS
+builders, copying stage palettes or decoding a new block palette. Never
+replace storage on an already published palette. A dictionary stores
+32 index words plus one literal per distinct word. At 224 distinct words
+keep native storage. Each encoder thread reuses fixed primitive scratch.
+The first actual change or mutable array request detaches an independent
+256-word array. Raw packet input uses this same writable buffer. Packet
+size queries read the native array length, output expands temporary
+words, and lighting, counts and save codecs read through the dictionary.
+Cache admission still charges for full-width native packets.
+
+The original two-word codec fixture failed with full-width storage.
+It now holds 34 words, including after packet output. All 39 focused
+tests passed in `restart/time-focus/resources/zig/words-green-junit/`.
+Coverage includes collisions at the fallback threshold, packet replacement,
+codec round trips, private copies, widening to global IDs, light masks,
+counts, raw aliasing, bounds and simultaneous first array requests.
+
+The same 216 FULL streams in `words-voxel-v8j8hi_e/` and
+`metadata-voxel-ttj1pfih/` were identical between builds after decoding,
+both on generation and on restart, with no reload generation calls.
+Comparing first arrival against restart within a build still gives 195
+differences. The previous lighting limitation remains open.
+
+Separate Amplified contiguous 8/5 server runs used the same 3 GiB
+maximum, all 77 worlds and forced collections at the same request
+counts on generation. The local archives are `retained-memory-nivjpt2r/`
+and `words-heap-cdiutz2c/`. The after-build reload is a fresh JVM.
+
+| Live heap MiB | Startup | 16 | 116 | 216 | Long arrays at 216 MiB |
+|---|---:|---:|---:|---:|---:|
+| Previous generation | 242.34 | 293.42 | 363.24 | 422.75 | 111.18 |
+| Dictionary generation | 242.40 | 287.32 | 344.49 | 392.36 | 81.45 |
+| Dictionary reload | 239.83 | — | — | 342.16 | 49.14 |
+
+Generation retained 411,419,920 bytes versus 443,285,696 before,
+saving 30.39 MiB. The two lifetimes had 22,021 and 31,190 dictionary
+storage instances respectively. The older reload JFR run used different
+instrumentation. There is no matched reload saving claimed here.
+The lowest sampled available memory after slab for the two dictionary
+comparisons was 7,411 MiB. Revalidate actual process RAM, throughput,
+client rendering and third-party access to native palette internals.

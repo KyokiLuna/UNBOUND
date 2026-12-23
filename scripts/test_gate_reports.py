@@ -263,12 +263,12 @@ Path(props['unboundPerfLaunchFile']).write_text(json.dumps(dict(
                 self.assertEqual(expected, run_gametest.archive_report(
                     source, self.reports / 'verify.xml', skipped, required=['logicalCompactCoordinateFull']))
 
-    def test_automatic_noise_requires_both_actual_server_lifetimes(self):
+    def test_automatic_dimensions_require_both_actual_server_lifetimes(self):
         run = self.root / 'build' / 'gametest'
-        for name in ('logicalAutomaticNoiseFull', 'logicalAutomaticShortFull', 'logicalCheckerboardFull'):
-            self.check_noise_lifetimes(run, name)
+        for name in ('logicalAutomaticNoiseFull', 'logicalAutomaticShortFull', 'logicalCheckerboardFull', 'logicalAutomaticFlatFull'):
+            self.check_dimension_lifetimes(run, name)
 
-    def check_noise_lifetimes(self, run, name):
+    def check_dimension_lifetimes(self, run, name):
         for missing in ('write', 'verify', None):
             def launch(phase, only):
                 self.assertEqual(only, name)
@@ -284,12 +284,13 @@ Path(props['unboundPerfLaunchFile']).write_text(json.dumps(dict(
 
     def test_phase5_recovery_requires_frame_and_dimension_ownership(self):
         command = next(cmd for cid, _, cmd in gate.gate_defs.PHASES[5] if cid == 'P5.1')
-        for suite in ('GridResidueTest', 'FrameOwnershipTest', 'DimensionRoutingTest', 'StorageReopenTest', 'AutomaticDimensionTest', 'RuntimeWindowTest', 'CheckerboardGenerationTest', 'SingleBiomeEditorTest', 'SuperflatPresetTest'):
+        for suite in ('GridResidueTest', 'FrameOwnershipTest', 'DimensionRoutingTest', 'StorageReopenTest', 'AutomaticDimensionTest', 'RuntimeWindowTest', 'CheckerboardGenerationTest', 'SingleBiomeEditorTest', 'SuperflatPresetTest', 'AutomaticFlatTest'):
             self.assertIn(suite, command.split())
         self.assertIn('logicalTravelRecoveryAtomic', command.split())
         self.assertIn('logicalAutomaticNoiseFull', command.split())
         self.assertIn('logicalAutomaticShortFull', command.split())
         self.assertIn('logicalCheckerboardFull', command.split())
+        self.assertIn('logicalAutomaticFlatFull', command.split())
 
     def test_phase5_hud_gate_requires_connected_stream_and_clipboard_consumers(self):
         command = next(cmd for cid, _, cmd in gate.gate_defs.PHASES[5] if cid == 'P5.2')

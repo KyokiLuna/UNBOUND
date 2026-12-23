@@ -167,8 +167,73 @@ The GameTest preflight in `server-admission.log` found 3,828 MiB
 after slab against 4,992 MiB required. A rendered edit,
 full server startup, real structure and feature placement across
 boundaries, lighting, spawn, gameplay, crash recovery and performance
-remain open. Unpaired custom flat generators and old worlds whose
-startup generator was already overwritten still need separate handling.
+remain open. Old worlds whose startup generator was already overwritten
+still need separate handling.
+
+## Automatic flat dimensions
+
+For a fresh secondary dimension with an exact Minecraft
+`FlatChunkGenerator`, the server constructor now supplies the world
+registries to the same selection step as native noise worlds. Keep
+the authored `DimensionOptions` in the save. Bind a separate generator
+and registered physical window to the actual world key. The performance
+control hooks the common selection step before either adapter runs.
+
+Native flat generation places its first layer at the bottom of the
+chunk and clips its stack at the source height. The `dimension_v1`
+description therefore records the original band separately from the
+expanded window. Existing `layers_v1` presets retain their prior band.
+Apply the same boundary to column queries, vertical extensions, light,
+biome selection and ore placement. Keep the native feature height
+limits. An empty world remains empty below the authored floor.
+
+The `flat_v1` owner contains the saved generator description including
+ordered layers, structure overrides, features, lakes and biome. It
+also records the runtime type and, on expansion, the original type.
+Reopen only on an exact match. The test changes layer material and
+thickness, biome, both flags, structure selection and floor. It also
+checks the distinction between an omitted override and an empty list.
+The original definition reopens region, entity and POI records.
+
+### Automatic flat evidence
+
+Evidence under `build/gates/phase5/restart/requirements/connections/automatic/flat-dimensions/`
+includes the original bounded selection in `before/result.log`,
+four passing cases in `storage-tests.log` and the production, GameTest,
+review and test build in `combined.log`. The new suite loads three
+datapack types with floors at -128, 0 and 48. It checks columns across
+three vertical pages at signed googolplex sector origins before and
+after an NBT round trip. This samples remote frames directly.
+Continuous entry remains a separate requirement.
+
+The JAR in `build/` has SHA-256
+`72fa48d900d6e56fb0d676e5bfe8ab7d65b8372d54e9dbfa40416a510cf08a92`.
+In `native-write.log` and `native-read.log` server-side development JVMs
+3042 and 3124 used that JAR as a resource pack. Each loaded the reef
+fixture, decoded its native dimension record and generated nine
+source chunks. A test world supplied block access to the actual
+deferred layer feature. The canonical light solver produced block
+light 14 at the torch and sky light 15 above it in all 2,304 columns
+per process. The second process read the first process's marker in
+each of three stores in `reef-l9aqpewP/`. Minimum memory after slab
+was 3,448 MiB across the two processes.
+
+Seven sequential JUnit Platform runs passed 189 tests in 32 suites
+without skips or aborts. See `summary.log` and the individual logs for
+`p51storage`, `p51others`, `editors`, `p52`, `geometry`, `lights` and
+`projections`. The server preflight found 3,752 MiB available after
+slab against 4,992 MiB required. All 92 Python tests and seven static
+checks passed in `../../flat-dimension-final.log`.
+
+The two-process diagnostic does not exercise FULL scheduling, the
+server tick loop, real entities or the packaged client. Require both
+lifetimes of `logicalAutomaticFlatFull` in P5.1 for distant FULL
+terrain, a native step across the chunk edge, an edit and login after
+restart. Test structures, live lighting and performance separately.
+Custom generator subclasses, primary world controllers, modified
+registry contents under unchanged keys, migration of existing native
+data and missing window registrations remain open. Unsupported fresh
+worlds emit diagnostics and do not count as compatible.
 
 ## Fixed-source adapter
 

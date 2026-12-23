@@ -259,7 +259,10 @@ release work is authorized by this addition.
    Follow [Superflat settings](docs/phase5-worldgen.md#custom-superflat-worlds)
    through both the creation screen and dedicated server configuration.
    Match native layers and structure choices, respect intentionally
-   empty terrain and keep the starting platform unique. Extend
+   empty terrain and keep the starting platform unique. For
+   [datapack flat dimensions](docs/phase5-worldgen.md#automatic-flat-dimensions)
+   retain the original layer floor, source height and full generator
+   configuration when selecting a runtime window. Extend
    discovery beyond this subset without changing old world ownership.
    Exercise [ore conflicts at a mineshaft](docs/phase5-worldgen.md#ore-conflicts-at-a-mineshaft)
    in P5.6. Test other conditional writers, vertical overlap and interrupted

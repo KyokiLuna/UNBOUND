@@ -3,7 +3,10 @@ package dev.kyoki.unbound.worldgen;
 import com.mojang.serialization.JsonOps;
 import dev.kyoki.unbound.spatial.CoordinateIdentity;
 import dev.kyoki.unbound.spatial.FrameConstants;
+import net.minecraft.registry.DynamicRegistryManager;
+import net.minecraft.registry.RegistryKey;
 import net.minecraft.util.Identifier;
+import net.minecraft.world.World;
 import net.minecraft.world.biome.BiomeKeys;
 import net.minecraft.world.biome.source.FixedBiomeSource;
 import net.minecraft.world.biome.source.MultiNoiseBiomeSource;
@@ -12,17 +15,30 @@ import net.minecraft.world.biome.source.TheEndBiomeSource;
 import net.minecraft.world.dimension.DimensionOptions;
 import net.minecraft.world.dimension.DimensionType;
 import net.minecraft.world.gen.chunk.ChunkGeneratorSettings;
+import net.minecraft.world.gen.chunk.FlatChunkGenerator;
 import net.minecraft.world.gen.chunk.NoiseChunkGenerator;
 
 /** Resolve the authored source once, before storage. Keep the original dimension type and registry entries. */
-public final class NoiseDimensionAdapter {
-    private NoiseDimensionAdapter() { }
+public final class DimensionAdapter {
+    private DimensionAdapter() { }
 
     public record Selection(LogicalChunkGenerator generator, String policy, String reason) {
-        private static Selection unsupported(String reason) { return new Selection(null, "", reason); }
+        static Selection unsupported(String reason) { return new Selection(null, "", reason); }
     }
 
-    public static Selection select(Identifier dimension, DimensionOptions options) {
+    public static Selection select(RegistryKey<World> dimension, DimensionOptions authored,
+            DimensionOptions window, DynamicRegistryManager manager) {
+        if (authored.chunkGenerator() instanceof FlatChunkGenerator flat) {
+            if (dimension == World.OVERWORLD || dimension == World.NETHER || dimension == World.END)
+                return Selection.unsupported("native primary dimension requires the startup or portal hand-off");
+            if (flat.getClass() != FlatChunkGenerator.class)
+                return Selection.unsupported("custom flat generator requires a behavior adapter");
+            return SuperflatTerrain.select(dimension.getValue(), authored, window, manager, flat);
+        }
+        return noise(dimension.getValue(), window);
+    }
+
+    private static Selection noise(Identifier dimension, DimensionOptions options) {
         if (!(options.chunkGenerator() instanceof NoiseChunkGenerator noise) || noise.getClass() != NoiseChunkGenerator.class)
             return Selection.unsupported("generator has no compatible noise adapter");
         var type = options.dimensionTypeEntry().value();

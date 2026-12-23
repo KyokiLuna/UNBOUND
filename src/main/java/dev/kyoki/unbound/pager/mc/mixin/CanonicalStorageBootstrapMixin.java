@@ -3,7 +3,6 @@ package dev.kyoki.unbound.pager.mc.mixin;
 import com.llamalad7.mixinextras.sugar.Local;
 import dev.kyoki.unbound.pager.mc.CanonicalStorageBootstrap;
 import net.minecraft.registry.RegistryKey;
-import net.minecraft.registry.RegistryKeys;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.world.World;
@@ -19,7 +18,7 @@ public abstract class CanonicalStorageBootstrapMixin {
     @ModifyVariable(method = "<init>", at = @At("HEAD"), argsOnly = true, require = 1, expect = 1, allow = 1)
     private static DimensionOptions unbound$beforeWorld(DimensionOptions decoded, @Local(argsOnly = true) MinecraftServer server,
             @Local(argsOnly = true) LevelStorage.Session session, @Local(argsOnly = true) RegistryKey<World> dimension) {
-        return CanonicalStorageBootstrap.beforeWorld(session.getWorldDirectory(dimension), dimension, decoded,
-                server.getRegistryManager().get(RegistryKeys.DIMENSION_TYPE));
+        return CanonicalStorageBootstrap.openWorld(session.getWorldDirectory(dimension), dimension, decoded,
+                server.getRegistryManager());
     }
 }

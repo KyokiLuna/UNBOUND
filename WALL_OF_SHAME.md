@@ -2309,3 +2309,22 @@ The six shipped default preset selections now embed logical dimensions and use t
   the bootstrap fix. The live server preflight in `server-admission.log`
   found 3,828 MiB after slab against 4,992 MiB required. Retain the
   server checks and the RAM reserve.
+- **2026-12-23 · P5.12 / P5.1 · Native flat dimension routing.**
+  `connections/automatic/flat-dimensions/before/result.log` returned
+  the bounded flat generator for a fresh data pack. Anchoring a private
+  flat stack to the expanded physical window would also move the entire
+  stack. Preserve the original type and the authored band in the
+  [flat adapter](docs/phase5-worldgen.md#automatic-flat-dimensions).
+  Keep native primary controllers and custom subclasses diagnosed.
+  In `production.log` remapping exhausted the 8 MiB direct limit.
+  In `repack.log` it exhausted the 160 MiB heap. Use 16 MiB direct
+  and a 224 MiB heap for the combined build in `combined.log`.
+  D55 refused `ownership/result.log`, `stores/result.log`, the three
+  Gradle test profiles in `integration.log`, `compact.log` and
+  `sequential.log`, and the second standalone group in `p51noise.log`.
+  Avoid overlapping Gradle and Minecraft when headroom is this low.
+  Keep all cases when splitting the JVMs.
+  After 58 tests the guard declined the editor launch in `presets.log`.
+  The remaining suites ran under separate monitored JVMs. See
+  `summary.log` for all 189 passes and the server preflight refusal
+  at 3,752 MiB after slab. Preserve the live checks and D55.

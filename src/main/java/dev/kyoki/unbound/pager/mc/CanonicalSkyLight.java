@@ -214,7 +214,7 @@ public final class CanonicalSkyLight {
                         if (layered) guard.clear(15);
                         else if (source != null) { floors = source.externalFloors(context, ready); guard = source.upperGuard(context, ready); }
                         else {
-                            var vertical = dev.kyoki.unbound.spatial.VerticalTerrain.window(context.generator().verticalProfile(), captured.verticalOrigin(),
+                            var vertical = context.generator().terrainWindow(captured,
                                     ready.getBottomY(), ready.getTopY() + 32);
                             boolean closed = vertical.terrain(ready.getTopY() - 1) || vertical.below(ready.getTopY() - 1);
                             // A complete finite source has no excluded native roof. Amplified's

@@ -123,7 +123,7 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
     ).apply(instance, LogicalChunkGenerator::new)).flatXmap(generator -> {
         if (generator.superflat != null && (!generator.preset.equals("flat") || generator.fixedExtensions
                 || generator.checkerboardExtensions || generator.fixedExtensionBiome == null
-                || !generator.settings.getKey().map(key -> key.getValue().equals(new Identifier("unbound:flat"))).orElse(false)
+                || !generator.settings.matchesKey(SuperflatTerrain.FLAT)
                 || !generator.fixedExtensionBiome.equals(generator.superflat.nativeGenerator.getConfig().getBiome())))
             return DataResult.error(() -> "Superflat layers need a matching flat preset, biome and settings");
         if (generator.checkerboardExtensions && (generator.checkerboard() == null || generator.fixedExtensions
@@ -207,7 +207,7 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
                 ? ((FixedBiomeSource)source).getBiomeForNoiseGen(0, 0, 0) : null;
         this.settings = settings;
         this.logicalDimension = logicalDimension;
-        var shape = settings.value().generationShapeConfig();
+        var shape = sourceShape();
         // Vanilla Nether/End worlds are 256 blocks tall although their density/noise shape is only
         // 128. FEATURES must retain the whole native build window, including upper End-city pieces.
         int sourceHeight = settings.matchesKey(ChunkGeneratorSettings.NETHER) || settings.matchesKey(ChunkGeneratorSettings.END) ? 256 : shape.height();
@@ -221,7 +221,9 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
                 : settings.matchesKey(ChunkGeneratorSettings.OVERWORLD) || settings.matchesKey(ChunkGeneratorSettings.LARGE_BIOMES)
                         || preset.equals("flat") || preset.equals("debug_all_block_states")
                         ? VerticalTerrain.Profile.OVERWORLD : VerticalTerrain.Profile.NATIVE;
-        this.stratum = verticalProfile == VerticalTerrain.Profile.NATIVE ? nativeStratum : verticalProfile.stratum();
+        this.stratum = verticalProfile == VerticalTerrain.Profile.NATIVE ? nativeStratum
+                : superflat != null ? new Stratum.Below(java.math.BigInteger.valueOf(generationBand.getTopY()))
+                : verticalProfile.stratum();
         this.vanilla = new NoiseChunkGenerator(getBiomeSource(), settings);
     }
 
@@ -296,6 +298,14 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
     }
 
     public VerticalTerrain.Profile verticalProfile() { return verticalProfile; }
+    GenerationShapeConfig sourceShape() {
+        return superflat != null && superflat.source != null ? superflat.source : settings.value().generationShapeConfig();
+    }
+    public VerticalTerrain.Window terrainWindow(FrameState frame, int bottom, int top) {
+        return superflat == null ? VerticalTerrain.window(verticalProfile, frame.verticalOrigin(), bottom, top)
+                : VerticalTerrain.window(verticalProfile, frame.verticalOrigin(), bottom, top,
+                        generationBand.getBottomY(), generationBand.getTopY());
+    }
     public VerticalTerrain verticalTerrain() { return verticalTerrain; }
     /** The new extension policy deliberately has no live pristine-elision proof yet. */
     public boolean pristineRegenerationProven() { return verticalProfile == VerticalTerrain.Profile.END; }
@@ -672,7 +682,7 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
         if (voidStratum(context, view)) return view.getBottomY();
         GenerationContext captured = context;
         return captured.call(() -> {
-            GenerationShapeConfig shape = settings.value().generationShapeConfig();
+            GenerationShapeConfig shape = sourceShape();
             int bottom = GenerationProjection.physicalY(captured.frame().verticalOrigin(), shape.minimumY());
             HeightLimitView fullSourceBand = HeightLimitView.create(bottom, shape.height());
             if (superflat != null) return superflat.nativeGenerator.getHeight(x, z, type, fullSourceBand, ignored);
@@ -709,6 +719,16 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
 
     @Override public void getDebugHudText(List<String> text, NoiseConfig config, BlockPos pos) { text.add("UNBOUND logical atlas v" + ATLAS_SEED_VERSION + " / content v" + WORLDGEN_VERSION); }
     @Override public int getWorldHeight() { return vanilla.getWorldHeight(); }
+    // HeightContext bounds the native generator by the authored source view, never the expanded world.
+    public int featureMinimumY() {
+        if (superflat == null) return getMinimumY();
+        int floor = Math.max(generationBand.getBottomY(), superflat.nativeGenerator.getMinimumY());
+        return generationHeight(floor, floor);
+    }
+    public int featureHeight() {
+        return superflat == null ? sourceShape().height()
+                : Math.min(generationBand.getHeight(), superflat.nativeGenerator.getWorldHeight());
+    }
     @Override public int getSpawnHeight(HeightLimitView world) {
         if (superflat == null) return super.getSpawnHeight(world);
         int height = superflat.nativeGenerator.getSpawnHeight(generationBand);

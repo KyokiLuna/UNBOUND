@@ -41,6 +41,7 @@ import net.minecraft.world.storage.VersionedChunkStorage;
 public final class CompactCoordinateGameTest implements FabricGameTest {
     public static final String FRESH_PRESET_TEST = "logicalCompactTallPresetFull";
     private static final Identifier BOARD = new Identifier("unbound_test", "valley/board");
+    private static final Identifier REEF = new Identifier("unbound_test", "valley/reef");
     private static final String GOOGOLPLEX = "10^(10^100)";
     private static final BlockPos EDIT = new BlockPos(0, 78, 8);
     private static final ChunkPos EAST = new ChunkPos(0, 0);
@@ -99,6 +100,18 @@ public final class CompactCoordinateGameTest implements FabricGameTest {
         run(context, steps);
     }
 
+    @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, batchId = "automaticFlat", tickLimit = 16000)
+    public void logicalAutomaticFlatFull(TestContext context) {
+        if (skip(context, "logicalAutomaticFlatFull", "single", "write", "verify")) return;
+        var world = GenerationGameTest.world(context, RegistryKey.of(RegistryKeys.WORLD, REEF));
+        context.assertTrue(RebaseEngine.isUnbound(world) && world.getHeight() == 2 * FrameConstants.Y_WINDOW_HALF_BLOCKS
+                        && world.getChunkManager().getChunkGenerator() instanceof dev.kyoki.unbound.worldgen.LogicalChunkGenerator generator
+                        && generator.logicalDimension().equals(REEF) && generator.generationBand().getBottomY() == -128
+                        && generator.generationBand().getHeight() == 192,
+                "automatic Superflat must retain the authored floor inside the registered window");
+        run(context, new Fixture(context, world, true, "ReefAtlas").steps(phase().equals("verify")));
+    }
+
     private static void automatic(TestContext context, boolean expanded) {
         var id = new Identifier("unbound_test", expanded ? "valley/short" : "valley/automatic");
         var world = GenerationGameTest.world(context, RegistryKey.of(RegistryKeys.WORLD, id));
@@ -139,6 +152,7 @@ public final class CompactCoordinateGameTest implements FabricGameTest {
         private final FrameState expectedFrame;
         private final Path marker;
         private final boolean tall;
+        private final boolean remoteY;
         private final String playerName;
         private final int zOffset;
         private CompletableFuture<RebaseEngine.Result> selection;
@@ -160,6 +174,8 @@ public final class CompactCoordinateGameTest implements FabricGameTest {
             this.context = context;
             this.world = world;
             this.tall = tall;
+            // Probe authored layers on both sides of the distant horizontal boundary.
+            remoteY = tall && !world.getRegistryKey().getValue().equals(REEF);
             this.playerName = playerName;
             var space = state(world).space();
             var p = ExactInteger.parse(GOOGOLPLEX);
@@ -167,8 +183,8 @@ public final class CompactCoordinateGameTest implements FabricGameTest {
             var y = ExactInteger.of(80);
             // An extra Z sector stops the huge X and Z terms cancelling to the physical pattern.
             zOffset = 8 + (world.getRegistryKey().getValue().equals(BOARD) ? FrameConstants.SECTOR_BLOCKS : 0);
-            west = GameplayPosition.blocks(space, p.subtract(ExactInteger.ONE), tall ? p.add(y) : y, p.negate().add(ExactInteger.of(zOffset)));
-            east = GameplayPosition.blocks(space, alias, tall ? alias.add(y) : y, alias.negate().add(ExactInteger.of(zOffset)));
+            west = GameplayPosition.blocks(space, p.subtract(ExactInteger.ONE), remoteY ? p.add(y) : y, p.negate().add(ExactInteger.of(zOffset)));
+            east = GameplayPosition.blocks(space, alias, remoteY ? alias.add(y) : y, alias.negate().add(ExactInteger.of(zOffset)));
             expectedFrame = TeleportService.centeredFrame(east);
             marker = RebaseEngine.dimensionDir(world.getServer(), world.getRegistryKey()).resolve("compact-numeric-writer");
         }
@@ -228,7 +244,7 @@ public final class CompactCoordinateGameTest implements FabricGameTest {
                     () -> {
                         int result = world.getServer().getCommandManager().executeWithPrefix(
                                 player.getCommandSource().withLevel(4),
-                                "unbound tp \"" + GOOGOLPLEX + "-1\" " + (tall ? "\"" + GOOGOLPLEX + "+80\"" : "80") + " \"-" + GOOGOLPLEX + "+" + zOffset + "\"");
+                                "unbound tp \"" + GOOGOLPLEX + "-1\" " + (remoteY ? "\"" + GOOGOLPLEX + "+80\"" : "80") + " \"-" + GOOGOLPLEX + "+" + zOffset + "\"");
                         context.assertTrue(result == 1, "the real command accepts the compact integer expressions");
                         return true;
                     },
@@ -266,7 +282,8 @@ public final class CompactCoordinateGameTest implements FabricGameTest {
                     waitFor("native exact relog", () -> player.getServerWorld() == world && TeleportService.position(player).equals(east)),
                     once(() -> {
                         eastChunk = keepFull(EAST);
-                        if (world.getRegistryKey().getValue().equals(BOARD)) westChunk = keepFull(WEST);
+                        var id = world.getRegistryKey().getValue();
+                        if (id.equals(BOARD) || id.equals(REEF)) westChunk = keepFull(WEST);
                     }),
                     waitFor("reopened FULL terrain", () -> eastChunk.isDone() && (westChunk == null || westChunk.isDone())),
                     once(() -> {
@@ -304,6 +321,18 @@ public final class CompactCoordinateGameTest implements FabricGameTest {
         private void assertFull(Chunk chunk) {
             context.assertTrue(chunk.getStatus() == ChunkStatus.FULL && chunk.isLightOn(),
                     "the real native window contains complete terrain and lighting");
+            if (world.getRegistryKey().getValue().equals(REEF)) {
+                int x = chunk.getPos().getStartX();
+                var biome = RegistryKey.of(RegistryKeys.BIOME, new Identifier("unbound_test", "cavern"));
+                context.assertTrue(chunk.getBlockState(new BlockPos(x, -128, 8)).isOf(Blocks.GRANITE)
+                                && chunk.getBlockState(new BlockPos(x, -126, 8)).isOf(Blocks.SANDSTONE)
+                                && chunk.getBlockState(new BlockPos(x, -125, 8)).isOf(Blocks.TORCH)
+                                && chunk.getBlockState(new BlockPos(x, -124, 8)).isAir()
+                                && world.getLightLevel(net.minecraft.world.LightType.BLOCK, new BlockPos(x, -125, 8)) == 14
+                                && chunk.getBiomeForNoiseGen(x >> 2, -32, 2).matchesKey(biome)
+                                && world.getGeneratorStoredBiome(x >> 2, -64, 2).matchesKey(biome),
+                        "flat layers, delayed torches, block light and biome ownership survive both lifetimes");
+            }
             if (world.getRegistryKey().getValue().equals(BOARD)) {
                 // One cell per chunk, with 8192 chunks per Z sector. 8192 mod 3 is 2.
                 var expected = chunk.getPos().equals(EAST) ? BiomeKeys.SOUL_SAND_VALLEY : BiomeKeys.CRIMSON_FOREST;

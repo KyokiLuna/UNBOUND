@@ -39,8 +39,7 @@ public final class SkyIslandLight {
     /** Prepare one shared strip for the native light halo and the rest of the clipped island group. */
     static Chunk upperGeometry(GenerationContext context, Chunk target) {
         int top = target.getTopY();
-        var terrain = dev.kyoki.unbound.spatial.VerticalTerrain.window(context.generator().verticalProfile(),
-                context.frame().verticalOrigin(), target.getBottomY(), top);
+        var terrain = context.generator().terrainWindow(context.frame(), target.getBottomY(), top);
         int end = terrain.skyIslands(top - 1) ? groupTop(top - 1) : top;
         if (end == top)
             return context.generator().unpublishedGeometry(context.frame(), target.getPos(), HeightLimitView.create(top, 16));

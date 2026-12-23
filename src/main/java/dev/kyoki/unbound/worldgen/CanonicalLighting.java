@@ -35,14 +35,14 @@ public final class CanonicalLighting {
     }
 
     public static boolean extensionTerrain(GenerationContext context, HeightLimitView window) {
-        var profile = dev.kyoki.unbound.spatial.VerticalTerrain.window(context.generator().verticalProfile(), context.frame().verticalOrigin(), window.getBottomY(), window.getTopY());
+        var profile = context.generator().terrainWindow(context.frame(), window.getBottomY(), window.getTopY());
         return profile.terrain(window.getBottomY()) || profile.terrain(window.getTopY() - 1);
     }
 
     public static boolean layeredSky(GenerationContext context, HeightLimitView view) {
         var profile = context.generator().verticalProfile();
         if (!profile.hasSkyIslands()) return false;
-        var window = dev.kyoki.unbound.spatial.VerticalTerrain.window(profile, context.frame().verticalOrigin(), view.getBottomY(), view.getTopY());
+        var window = context.generator().terrainWindow(context.frame(), view.getBottomY(), view.getTopY());
         return window.skyIslands(view.getTopY() - 1);
     }
 
@@ -109,7 +109,7 @@ public final class CanonicalLighting {
         }
         if (!nativeCompleteBand(lighting, context, chunk)) return;
         if (domain == null || domain.geometryTop() == Integer.MAX_VALUE) return;
-        var terrain = dev.kyoki.unbound.spatial.VerticalTerrain.window(context.generator().verticalProfile(), context.frame().verticalOrigin(),
+        var terrain = context.generator().terrainWindow(context.frame(),
                 chunk.getBottomY(), chunk.getTopY());
         if (!terrain.terrain(domain.geometryTop()) || terrain.below(domain.geometryTop())) return;
         var band = context.generator().generationBand();
@@ -141,7 +141,7 @@ public final class CanonicalLighting {
 
     /** Extension caves have no sky above their infinite rock/landmass columns and no generated emitters. */
     public static void prepareExtensions(LightingProvider lighting, GenerationContext context, Chunk target) {
-        var window = dev.kyoki.unbound.spatial.VerticalTerrain.window(context.generator().verticalProfile(), context.frame().verticalOrigin(), target.getBottomY(), target.getTopY());
+        var window = context.generator().terrainWindow(context.frame(), target.getBottomY(), target.getTopY());
         var nativeBand = context.generator().nativeStratum().physicalBand(context.frame().verticalOrigin(), target.getBottomY(), target.getTopY());
         boolean all = nativeBand.isEmpty();
         boolean hasSkyLight = context.generator().hasSkyLight();
@@ -328,7 +328,7 @@ public final class CanonicalLighting {
         public ChunkNibbleArray upperGuard(GenerationContext context, Chunk target) {
             var guard = new ChunkNibbleArray(new byte[ChunkNibbleArray.BYTES_LENGTH]);
             if (!context.generator().hasSkyLight()) return guard;
-            var window = dev.kyoki.unbound.spatial.VerticalTerrain.window(context.generator().verticalProfile(), context.frame().verticalOrigin(), target.getTopY() + 16, target.getTopY() + 32);
+            var window = context.generator().terrainWindow(context.frame(), target.getTopY() + 16, target.getTopY() + 32);
             int offset = context.yOffset();
             for (int y = 0; y < 16; y++) {
                 int physical = target.getTopY() + 16 + y, sourceY = Math.addExact(physical, offset);

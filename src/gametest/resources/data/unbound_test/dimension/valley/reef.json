@@ -1,0 +1,17 @@
+{
+  "type": "unbound_test:flat_reef",
+  "generator": {
+    "type": "minecraft:flat",
+    "settings": {
+      "biome": "unbound_test:cavern",
+      "layers": [
+        { "height": 2, "block": "minecraft:granite" },
+        { "height": 1, "block": "minecraft:sandstone" },
+        { "height": 1, "block": "minecraft:torch" }
+      ],
+      "structure_overrides": [],
+      "features": false,
+      "lakes": false
+    }
+  }
+}

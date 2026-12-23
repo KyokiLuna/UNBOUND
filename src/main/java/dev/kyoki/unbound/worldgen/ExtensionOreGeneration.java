@@ -66,7 +66,7 @@ final class ExtensionOreGeneration {
         this.world = world;
         this.generator = generator;
         this.biomes = world.getRegistryManager().get(RegistryKeys.BIOME);
-        var shape = generator.settings().value().generationShapeConfig();
+        var shape = generator.sourceShape();
         sourceBottom = shape.minimumY();
         sourceHeight = shape.height();
         recipes = discover(generator, generator.extensionBiomes(biomes), reason ->
@@ -162,7 +162,7 @@ final class ExtensionOreGeneration {
             int min = Math.max(bottom, band - SECTION_HALO), max = Math.min(top, band + sourceHeight + SECTION_HALO);
             if (min >= max || !window.terrain(min) && !window.terrain(max - 1)) continue;
             // The native-only band's placement stage has already executed.
-            var originBand = VerticalTerrain.window(generator.verticalProfile(), context.frame().verticalOrigin(), band, band + sourceHeight);
+            var originBand = generator.terrainWindow(context.frame(), band, band + sourceHeight);
             if (!originBand.terrain(band) && !originBand.terrain(band + sourceHeight - 1)) continue;
             // No earlier band can touch an entire section above its last writable halo row.
             // A host confined to that halo must be checked after earlier writes instead.
@@ -298,7 +298,7 @@ final class ExtensionOreGeneration {
             var chart = context.address().address();
             chartX = Math.floorMod(chart.localX() + realX, GenerationAtlas.TILE_BLOCKS);
             chartZ = Math.floorMod(chart.localZ() + realZ, GenerationAtlas.TILE_BLOCKS);
-            window = VerticalTerrain.window(generator.verticalProfile(), context.frame().verticalOrigin(), realY + bottom, realY + top);
+            window = generator.terrainWindow(context.frame(), realY + bottom, realY + top);
             this.random = new Xoroshiro128PlusPlusRandom(seed);
             this.actualBiomes = new BiomeAccess((x, y, z) -> geometry((x << 2) - realX, (z << 2) - realZ)
                     .biome(x << 2, y << 2, z << 2), BiomeAccess.hashSeed(world.getSeed()));

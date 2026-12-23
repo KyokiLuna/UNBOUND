@@ -2,32 +2,47 @@ package dev.kyoki.unbound.worldgen;
 
 import com.mojang.serialization.DataResult;
 import com.mojang.serialization.DynamicOps;
+import com.mojang.serialization.JsonOps;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.MapLike;
 import com.mojang.serialization.RecordBuilder;
+import dev.kyoki.unbound.gameplay.UnboundPresets;
+import dev.kyoki.unbound.spatial.CoordinateIdentity;
 import dev.kyoki.unbound.spatial.EndGenerationAddress;
+import dev.kyoki.unbound.spatial.FrameConstants;
+import dev.kyoki.unbound.worldgen.DimensionAdapter.Selection;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Stream;
 import net.minecraft.block.Block;
 import net.minecraft.block.Blocks;
 import net.minecraft.registry.DynamicRegistryManager;
+import net.minecraft.registry.RegistryKey;
 import net.minecraft.registry.RegistryKeys;
+import net.minecraft.registry.RegistryOps;
 import net.minecraft.registry.entry.RegistryEntry;
+import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.ChunkPos;
 import net.minecraft.world.biome.Biome;
 import net.minecraft.world.biome.GenerationSettings;
 import net.minecraft.world.biome.source.FixedBiomeSource;
+import net.minecraft.world.dimension.DimensionOptions;
 import net.minecraft.world.dimension.DimensionOptionsRegistryHolder;
+import net.minecraft.world.dimension.DimensionType;
+import net.minecraft.world.gen.chunk.ChunkGeneratorSettings;
 import net.minecraft.world.gen.chunk.FlatChunkGenerator;
 import net.minecraft.world.gen.chunk.FlatChunkGeneratorConfig;
+import net.minecraft.world.gen.chunk.GenerationShapeConfig;
 import net.minecraft.world.gen.feature.util.FeatureContext;
 
-/** A private native flat generator for the canonical source band of an explicitly edited preset. */
+/** A private native flat generator for the canonical source band of a preset or an authored dimension. */
 public final class SuperflatTerrain {
     private static final String FIELD = "superflat";
     private static final String VERSION = "layers_v1";
+    private static final String DIMENSION = "dimension_v1";
+    static final RegistryKey<ChunkGeneratorSettings> FLAT =
+            RegistryKey.of(RegistryKeys.CHUNK_GENERATOR_SETTINGS, new Identifier("unbound:flat"));
     static final MapCodec<Optional<SuperflatTerrain>> CODEC = new MapCodec<>() {
         @Override public <T> Stream<T> keys(DynamicOps<T> ops) { return Stream.of(ops.createString(FIELD)); }
 
@@ -36,33 +51,77 @@ public final class SuperflatTerrain {
             if (encoded == null) return DataResult.success(Optional.empty());
             return ops.getMap(encoded).flatMap(map -> {
                 T version = map.get("version"), settings = map.get("settings");
-                if (!ops.createString(VERSION).equals(version) || settings == null)
+                T band = map.get("source");
+                if (settings == null || !ops.createString(band == null ? VERSION : DIMENSION).equals(version))
                     return DataResult.error(() -> "Unsupported or incomplete Superflat definition");
                 // Vanilla defaults malformed fields to plains, air or disabled features. Persist only
                 // its complete canonical output so missing registry entries cannot change a saved world.
                 return FlatChunkGeneratorConfig.CODEC.parse(ops, settings).flatMap(config ->
-                        FlatChunkGeneratorConfig.CODEC.encodeStart(ops, config).flatMap(roundTrip ->
-                                settings.equals(roundTrip) ? DataResult.success(Optional.of(new SuperflatTerrain(config)))
-                                        : DataResult.error(() -> "Superflat settings changed on decode")));
+                        FlatChunkGeneratorConfig.CODEC.encodeStart(ops, config).flatMap(roundTrip -> {
+                            if (!settings.equals(roundTrip)) return DataResult.error(() -> "Superflat settings changed on decode");
+                            if (band == null) return DataResult.success(Optional.of(new SuperflatTerrain(config, null)));
+                            return GenerationShapeConfig.CODEC.parse(ops, band).flatMap(shape -> {
+                                if (shape.height() <= 0 || shape.horizontalSize() != 1 || shape.verticalSize() != 1)
+                                    return DataResult.error(() -> "Invalid Superflat source band");
+                                return DataResult.success(Optional.of(new SuperflatTerrain(config, shape)));
+                            });
+                        }));
             });
         }
 
         @Override public <T> RecordBuilder<T> encode(Optional<SuperflatTerrain> flat, DynamicOps<T> ops, RecordBuilder<T> out) {
             if (flat.isEmpty()) return out;
             var settings = FlatChunkGeneratorConfig.CODEC.encodeStart(ops, flat.get().nativeGenerator.getConfig());
-            return out.add(FIELD, ops.mapBuilder().add("version", ops.createString(VERSION))
-                    .add("settings", settings).build(ops.empty()));
+            var band = flat.get().source;
+            var record = ops.mapBuilder().add("version", ops.createString(band == null ? VERSION : DIMENSION))
+                    .add("settings", settings);
+            if (band != null) record = record.add("source", GenerationShapeConfig.CODEC.encodeStart(ops, band));
+            return out.add(FIELD, record.build(ops.empty()));
         }
     };
 
     final FlatChunkGenerator nativeGenerator;
     private final GenerationSettings features;
 
-    private SuperflatTerrain(FlatChunkGeneratorConfig config) {
+    // Preset edits use their saved noise band. Native dimensions anchor layers at their authored floor.
+    final GenerationShapeConfig source;
+
+    private SuperflatTerrain(FlatChunkGeneratorConfig config, GenerationShapeConfig source) {
+        this.source = source;
         nativeGenerator = new FlatChunkGenerator(copy(config));
         // Vanilla moves non-motion-blocking layers into FILL_LAYER features, mutating layerBlocks.
         // Do this once, before publishing the generator to any workers, never on the screen's config.
         features = nativeGenerator.getGenerationSettings(config.getBiome());
+    }
+
+    static Selection select(Identifier id, DimensionOptions authored, DimensionOptions window,
+            DynamicRegistryManager manager, FlatChunkGenerator flat) {
+        var type = window.dimensionTypeEntry().value();
+        if (manager == null || type.minY() != -FrameConstants.Y_WINDOW_HALF_BLOCKS
+                || type.height() != 2 * FrameConstants.Y_WINDOW_HALF_BLOCKS)
+            return Selection.unsupported("flat terrain needs a registered logical window and the world registries");
+        if (UnboundPresets.isBootstrap(flat)) return Selection.unsupported("reserved startup biome");
+        var config = flat.getConfig();
+        var biome = config.getBiome();
+        if (biome.getKey().isEmpty() || manager.get(RegistryKeys.BIOME).getEntry(biome.getKey().get()).orElse(null) != biome)
+            return Selection.unsupported("flat biome does not belong to this registry lifetime");
+        var settings = manager.get(RegistryKeys.CHUNK_GENERATOR_SETTINGS).getEntry(FLAT);
+        if (settings.isEmpty()) return Selection.unsupported("missing UNBOUND flat settings");
+        var original = authored.dimensionTypeEntry().value();
+        var shape = GenerationShapeConfig.create(original.minY(), original.height(), 1, 1);
+        var terrain = new SuperflatTerrain(config, shape);
+        var generator = new LogicalChunkGenerator(flat.getBiomeSource(), settings.get(), id, "flat", false,
+                CoordinateIdentity.COMPACT_NUMERIC, false, true, false, Optional.of(terrain));
+        // The codec retains layer order, decoration, lakes and absent versus empty structure overrides.
+        // Keep the complete record for exact comparisons on restart, including the original source band.
+        var ops = RegistryOps.of(JsonOps.INSTANCE, manager);
+        var encoded = LogicalChunkGenerator.CODEC.encodeStart(ops, generator).result();
+        var typeData = DimensionType.CODEC.encodeStart(JsonOps.INSTANCE, type).result();
+        if (encoded.isEmpty() || typeData.isEmpty()) return Selection.unsupported("flat definition cannot be persisted");
+        var policy = "flat_v1 " + LogicalChunkGenerator.WORLDGEN_VERSION + " "
+                + window.dimensionTypeEntry().getKey().map(k -> k.getValue().toString()).orElse("inline")
+                + "\n" + typeData.get() + "\n" + encoded.get() + "\n";
+        return new Selection(generator, policy, "registered flat layers");
     }
 
     private static FlatChunkGeneratorConfig copy(FlatChunkGeneratorConfig config) {
@@ -116,7 +175,7 @@ public final class SuperflatTerrain {
     public static DimensionOptionsRegistryHolder edit(DimensionOptionsRegistryHolder holder, FlatChunkGenerator selection) {
         var prior = PresetOverworld.played(holder.dimensions(), "flat");
         if (prior == null || selection.getClass() != FlatChunkGenerator.class) return null;
-        var terrain = new SuperflatTerrain(selection.getConfig());
+        var terrain = new SuperflatTerrain(selection.getConfig(), null);
         var updated = new LogicalChunkGenerator(new FixedBiomeSource(selection.getConfig().getBiome()), prior.settings(),
                 prior.logicalDimension(), prior.preset(), prior.pagedSections(), prior.coordinateIdentity(),
                 false, prior.checkOreHosts(), false, Optional.of(terrain));

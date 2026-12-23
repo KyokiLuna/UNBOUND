@@ -44,7 +44,7 @@ public final class VerticalTerrainGeneration {
     static CompletableFuture<VerticalTerrain.Sample[]> prepare(GenerationContext context, Chunk chunk, MinecraftServer server) {
         var generator = context.generator();
         int bottom = chunk.getBottomY(), top = chunk.getTopY();
-        var window = VerticalTerrain.window(generator.verticalProfile(), context.frame().verticalOrigin(), bottom, top);
+        var window = generator.terrainWindow(context.frame(), bottom, top);
         var rows = gridRows(window, bottom, top);
         if (rows == null) return CompletableFuture.completedFuture(null);
         int x = chunk.getPos().getStartX(), z = chunk.getPos().getStartZ();
@@ -87,7 +87,7 @@ public final class VerticalTerrainGeneration {
                       VerticalTerrain.Sample[] prepared) {
         var generator = context.generator();
         var profile = generator.verticalProfile();
-        var window = VerticalTerrain.window(profile, context.frame().verticalOrigin(), chunk.getBottomY(), chunk.getTopY());
+        var window = context.generator().terrainWindow(context.frame(), chunk.getBottomY(), chunk.getTopY());
         if (!rebuildsHeightmaps(context, chunk, window)) return;
         int x0 = chunk.getPos().getStartX(), z0 = chunk.getPos().getStartZ(), bottom = chunk.getBottomY();
         Field field = window.terrain(bottom) || window.terrain(chunk.getTopY() - 1)
@@ -226,7 +226,7 @@ public final class VerticalTerrainGeneration {
 
     /** Projection may defer its derived maps only when this exact vertical pass reaches the final rebuild. */
     static boolean rebuildsHeightmaps(GenerationContext context, Chunk chunk) {
-        var window = VerticalTerrain.window(context.generator().verticalProfile(), context.frame().verticalOrigin(), chunk.getBottomY(), chunk.getTopY());
+        var window = context.generator().terrainWindow(context.frame(), chunk.getBottomY(), chunk.getTopY());
         return rebuildsHeightmaps(context, chunk, window);
     }
 
@@ -238,9 +238,8 @@ public final class VerticalTerrainGeneration {
     /** Completes extension biome palettes at BIOMES without sampling or mutating block terrain. */
     public static void populateBiomes(GenerationContext context, Chunk chunk, Registry<Biome> biomes, MultiNoiseUtil.MultiNoiseSampler sampler) {
         var generator = context.generator();
-        var profile = generator.verticalProfile();
         int bottom = chunk.getBottomY(), x0 = chunk.getPos().getStartX(), z0 = chunk.getPos().getStartZ();
-        var window = VerticalTerrain.window(profile, context.frame().verticalOrigin(), bottom, chunk.getTopY());
+        var window = generator.terrainWindow(context.frame(), bottom, chunk.getTopY());
         int top = chunk.getTopY() - 1;
         if (!window.terrain(bottom) && !window.terrain(top)) return;
         boolean usesMaterial = !generator.authoredExtensionBiomes() && (window.terrain(bottom) && !window.skyIslands(bottom)
@@ -255,7 +254,7 @@ public final class VerticalTerrainGeneration {
     static RegistryEntry<Biome> extensionBiome(GenerationContext context, int x, int y, int z, Registry<Biome> biomes) {
         var generator = context.generator();
         var profile = generator.verticalProfile();
-        var window = VerticalTerrain.window(profile, context.frame().verticalOrigin(), y, Math.addExact(y, 1));
+        var window = generator.terrainWindow(context.frame(), y, Math.addExact(y, 1));
         if (!window.terrain(y)) return null;
         if (generator.authoredExtensionBiomes()) return generator.authoredBiome(context, x >> 2, z >> 2);
         if (window.skyIslands(y)) {
@@ -286,7 +285,7 @@ public final class VerticalTerrainGeneration {
     public static VerticalBlockSample column(GenerationContext context, int x, int z, HeightLimitView view, VerticalBlockSample nativeColumn) {
         var generator = context.generator();
         var profile = generator.verticalProfile();
-        var window = VerticalTerrain.window(profile, context.frame().verticalOrigin(), view.getBottomY(), view.getTopY());
+        var window = generator.terrainWindow(context.frame(), view.getBottomY(), view.getTopY());
         var field = window.terrain(view.getBottomY()) || window.terrain(view.getTopY() - 1)
                 ? new Field(context.extensionTerrain(x, view.getBottomY(), z), view.getHeight()) : null;
         var upper = upper(context, window, x, view.getBottomY(), z, view.getTopY());
@@ -522,7 +521,7 @@ public final class VerticalTerrainGeneration {
             this.end = end;
             var generator = context.generator();
             profile = generator.verticalProfile();
-            window = VerticalTerrain.window(profile, context.frame().verticalOrigin(), y0, end);
+            window = context.generator().terrainWindow(context.frame(), y0, end);
             field = new Field(context.extensionTerrain(x0, y0, z0), end - y0);
             upper = upper(context, window, x0, y0, z0, end);
         }

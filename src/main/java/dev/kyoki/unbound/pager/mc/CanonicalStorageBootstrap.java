@@ -3,14 +3,16 @@ package dev.kyoki.unbound.pager.mc;
 import com.mojang.serialization.JsonOps;
 import dev.kyoki.unbound.Unbound;
 import dev.kyoki.unbound.frame.RebaseEngine;
-import dev.kyoki.unbound.worldgen.NoiseDimensionAdapter;
+import dev.kyoki.unbound.worldgen.DimensionAdapter;
 import dev.kyoki.unbound.spatial.CoordinateIdentity;
 import dev.kyoki.unbound.worldgen.LogicalChunkGenerator;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import net.minecraft.registry.DynamicRegistryManager;
 import net.minecraft.registry.Registry;
+import net.minecraft.registry.RegistryKeys;
 import net.minecraft.registry.RegistryKey;
 import net.minecraft.world.World;
 import net.minecraft.world.dimension.DimensionOptions;
@@ -29,8 +31,18 @@ public final class CanonicalStorageBootstrap {
         return beforeWorld(directory, dimension, options, null).chunkGenerator();
     }
 
-    public static synchronized DimensionOptions beforeWorld(Path directory, RegistryKey<World> dimension,
+    public static DimensionOptions openWorld(Path directory, RegistryKey<World> dimension,
+            DimensionOptions options, DynamicRegistryManager manager) {
+        return beforeWorld(directory, dimension, options, manager.get(RegistryKeys.DIMENSION_TYPE), manager);
+    }
+
+    public static DimensionOptions beforeWorld(Path directory, RegistryKey<World> dimension,
             DimensionOptions options, Registry<DimensionType> types) {
+        return beforeWorld(directory, dimension, options, types, null);
+    }
+
+    private static synchronized DimensionOptions beforeWorld(Path directory, RegistryKey<World> dimension,
+            DimensionOptions options, Registry<DimensionType> types, DynamicRegistryManager manager) {
         try {
             var authored = options.chunkGenerator();
             if (RebaseEngine.isUnbound(dimension, authored)) {
@@ -46,7 +58,7 @@ public final class CanonicalStorageBootstrap {
             String reason = "existing data requires explicit migration";
             if (!Files.notExists(directory.resolve(UnboundDimensions.OWNER)) || UnboundDimensions.fresh(directory)) {
                 var window = RuntimeWindows.resolve(dimension, options, types);
-                var candidate = NoiseDimensionAdapter.select(dimension.getValue(), window);
+                var candidate = DimensionAdapter.select(dimension, options, window, manager);
                 if (candidate.generator() != null) {
                     String policy = candidate.policy();
                     if (window != options) {

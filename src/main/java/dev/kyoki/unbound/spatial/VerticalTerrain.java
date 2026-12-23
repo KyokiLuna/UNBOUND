@@ -136,10 +136,15 @@ public final class VerticalTerrain {
     }
 
     public static Window window(Profile profile, VerticalOrigin vertical, int bottom, int top) {
+        return window(profile, vertical, bottom, top, profile.bottom, profile.top);
+    }
+
+    /** Flat dimensions anchor their layers to the authored type before the runtime window expands. */
+    public static Window window(Profile profile, VerticalOrigin vertical, int bottom, int top, int sourceBottom, int sourceTop) {
         if (bottom >= top) throw new IllegalArgumentException("Empty terrain window");
         ExactInteger origin = vertical.originBlock();
-        int nativeBottom = clipped(ExactInteger.of(profile.bottom).subtract(origin), bottom - 64, top + 64);
-        int nativeTop = clipped(ExactInteger.of(profile.top).subtract(origin), bottom - 64, top + 64);
+        int nativeBottom = clipped(ExactInteger.of(sourceBottom).subtract(origin), bottom - 64, top + 64);
+        int nativeTop = clipped(ExactInteger.of(sourceTop).subtract(origin), bottom - 64, top + 64);
         return new Window(profile, nativeBottom, nativeTop);
     }
 

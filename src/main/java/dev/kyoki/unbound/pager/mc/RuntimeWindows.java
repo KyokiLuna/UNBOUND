@@ -13,6 +13,7 @@ import net.minecraft.util.Identifier;
 import net.minecraft.world.World;
 import net.minecraft.world.dimension.DimensionOptions;
 import net.minecraft.world.dimension.DimensionType;
+import net.minecraft.world.gen.chunk.FlatChunkGenerator;
 import net.minecraft.world.gen.chunk.NoiseChunkGenerator;
 
 /** Registered physical windows are visible to the join and respawn codecs. Authored types stay intact. */
@@ -55,19 +56,21 @@ public final class RuntimeWindows {
     }
 
     static DimensionOptions resolve(RegistryKey<World> dimension, DimensionOptions authored, Registry<DimensionType> types) {
-        if (types == null || !(authored.chunkGenerator() instanceof NoiseChunkGenerator noise)) return authored;
+        if (types == null) return authored;
         // Native primary, portal and dragon controllers require their own hand-off before swapping their type.
         if (dimension == World.OVERWORLD || dimension == World.NETHER || dimension == World.END) return authored;
         var entry = authored.dimensionTypeEntry();
         var source = entry.value();
         if (source.height() == 2 * HALF && source.minY() == -HALF) return authored;
-        var shape = noise.getSettings().value().generationShapeConfig();
-        if (source.minY() > shape.minimumY() || source.minY() + source.height() < shape.minimumY() + shape.height())
-            return authored; // A deliberately clipped source cannot be widened under the full-band adapter.
+        if (authored.chunkGenerator() instanceof NoiseChunkGenerator noise) {
+            var shape = noise.getSettings().value().generationShapeConfig();
+            if (source.minY() > shape.minimumY() || source.minY() + source.height() < shape.minimumY() + shape.height())
+                return authored; // A deliberately clipped source cannot be widened under the full-band adapter.
+        } else if (authored.chunkGenerator().getClass() != FlatChunkGenerator.class) return authored;
         var id = entry.getKey().orElse(null);
         if (id == null || types.get(id) != source) return authored;
         var target = types.getEntry(key(id.getValue())).orElse(null);
         if (target == null || ((Origin)(Object)target.value()).unbound$windowSource() != source) return authored;
-        return new DimensionOptions(target, noise);
+        return new DimensionOptions(target, authored.chunkGenerator());
     }
 }

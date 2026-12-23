@@ -49,7 +49,7 @@ public final class CanonicalChunkPreparation {
         NbtCompound lightWitnesses = storage.captureSkyWitnesses(target, center);
         // Native body light and both serialized light halos need the two excluded section rows.
         int bottom = world.getBottomY() - 32, top = world.getTopY() + 32;
-        var localTerrain = dev.kyoki.unbound.spatial.VerticalTerrain.window(generator.verticalProfile(), target.verticalOrigin(), bottom, top);
+        var localTerrain = generator.terrainWindow(target, bottom, top);
         if (localTerrain.skyIslands(world.getTopY() - 1))
             top = Math.max(top, SkyIslandLight.groupTop(world.getTopY() - 1));
         Optional<Stratum.PhysicalBand> sourceBand = generator.nativeStratum().physicalBand(target.verticalOrigin(), bottom, top);
@@ -93,7 +93,7 @@ public final class CanonicalChunkPreparation {
         var result = windows.get(center.toLong());
         CanonicalPageSimulation.prepare(result.nbt(), result.pageMetadata(), result.needsPendingPreparation());
         // This is a real native solver over all nine edited columns, not cached pristine light.
-        var vertical = dev.kyoki.unbound.spatial.VerticalTerrain.window(generator.verticalProfile(), target.verticalOrigin(), bottom, top);
+        var vertical = generator.terrainWindow(target, bottom, top);
         var light = CanonicalWindowLighting.solve(center, geometry, biomes, sourceBand, vertical, world.getDimension().hasSkyLight(), target, roofCutoffs);
         NbtCompound completed = result.nbt();
         var expandedCenter = geometry.get(center.toLong());

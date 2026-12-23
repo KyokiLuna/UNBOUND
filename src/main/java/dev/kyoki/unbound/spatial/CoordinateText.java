@@ -1,0 +1,111 @@
+package dev.kyoki.unbound.spatial;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
+import java.io.StringWriter;
+import java.util.Base64;
+import java.util.regex.Pattern;
+import java.util.zip.CRC32C;
+
+/** Exact clipboard arguments. Display summaries are never inputs to the writer. */
+public final class CoordinateText {
+    private static final String PREFIX = "ub1_";
+    private static final Pattern RATIO = Pattern.compile("([+-]?[0-9]+)/([0-9]+)");
+    private static final Pattern DECIMAL = Pattern.compile("[+-]?(?:[0-9]+(?:\\.[0-9]+)?|\\.[0-9]+)(?:[eE][+-]?[0-9]+)?");
+    private CoordinateText() { }
+
+    public static String command(GameplayPosition point) {
+        // Quote even plain decimals. If chat clips the last digit, Brigadier must
+        // see an unterminated argument rather than a different valid destination.
+        return "/execute in " + point.space().value() + " run unbound tp \""
+                + axis(point, 0) + "\" \"" + axis(point, 1) + "\" \"" + axis(point, 2) + "\"";
+    }
+
+    public static String axis(GameplayPosition point, int index) {
+        return switch (index) {
+            case 0 -> encode(point.x().absoluteBlock(), point.x().fraction());
+            case 1 -> encode(point.y().absoluteBlock(), point.y().fraction());
+            case 2 -> encode(point.z().absoluteBlock(), point.z().fraction());
+            default -> throw new IllegalArgumentException("Unknown coordinate axis");
+        };
+    }
+
+    public static GameplayPosition parse(SpaceId space, String x, String y, String z) {
+        var a = parseAxis(x);
+        var b = parseAxis(y);
+        var c = parseAxis(z);
+        return new GameplayPosition(space, LogicalAxis.ofBlock(a.block, a.fraction),
+                LogicalVerticalAxis.ofBlock(b.block, b.fraction), LogicalAxis.ofBlock(c.block, c.fraction));
+    }
+
+    private record Axis(ExactInteger block, ExactDecimal fraction) { }
+
+    private static Axis parseAxis(String input) {
+        String text = input.trim();
+        try {
+            if (text.startsWith(PREFIX)) return decode(text);
+            var ratio = RATIO.matcher(text);
+            ExactDecimal number;
+            if (ratio.matches()) {
+                number = ExactDecimal.of(ExactInteger.parse(ratio.group(1)))
+                        .divide(ExactDecimal.of(ExactInteger.parse(ratio.group(2))));
+            } else if ((text.indexOf('.') >= 0 || text.indexOf('e') >= 0 || text.indexOf('E') >= 0)
+                    && DECIMAL.matcher(text).matches()) {
+                number = ExactDecimal.parse(text);
+            } else {
+                // Preserve the existing integer expression language, including chart arithmetic.
+                return new Axis(ExactInteger.parse(text), ExactDecimal.ZERO);
+            }
+            return new Axis(number.floor(), number.subtract(ExactDecimal.of(number.floor())));
+        } catch (IOException | ArithmeticException invalid) {
+            throw new IllegalArgumentException("Invalid exact coordinate", invalid);
+        }
+    }
+
+    private static String encode(ExactInteger block, ExactDecimal fraction) {
+        // A formatting budget only. Never expand a symbolic floor or sparse decimal.
+        if (block.isDense() && block.bitLength().compareTo(ExactInteger.of(192)) <= 0 && fraction.explicitRatio() == null
+                && fraction.scaleExact().compareTo(ExactInteger.of(64)) <= 0) {
+            var text = new StringWriter();
+            try { ExactDecimal.of(block).add(fraction).writeExactText(text); }
+            catch (IOException impossible) { throw new AssertionError(impossible); }
+            return text.toString();
+        }
+        return compact(block, fraction);
+    }
+
+    // Encode floor and residual separately, avoiding a common denominator with a named origin.
+    // A checksum detects accidental truncation. It does not establish numerical equivalence.
+    private static String compact(ExactInteger block, ExactDecimal fraction) {
+        var bytes = new ByteArrayOutputStream();
+        try (var out = new DataOutputStream(bytes)) {
+            block.writeTo(out);
+            fraction.writeTo(out);
+            var crc = new CRC32C();
+            crc.update(bytes.toByteArray());
+            out.writeInt((int) crc.getValue());
+        } catch (IOException impossible) { throw new AssertionError(impossible); }
+        return PREFIX + Base64.getUrlEncoder().withoutPadding().encodeToString(bytes.toByteArray());
+    }
+
+    private static Axis decode(String text) throws IOException {
+        byte[] bytes = Base64.getUrlDecoder().decode(text.substring(PREFIX.length()));
+        int payload = bytes.length - Integer.BYTES;
+        if (payload <= 0) throw new IOException("Missing coordinate payload");
+        var crc = new CRC32C();
+        crc.update(bytes, 0, payload);
+        if ((int) crc.getValue() != java.nio.ByteBuffer.wrap(bytes, payload, Integer.BYTES).getInt())
+            throw new IOException("Damaged coordinate payload");
+        try (var input = new DataInputStream(new ByteArrayInputStream(bytes, 0, payload))) {
+            var block = ExactInteger.readFrom(input);
+            var fraction = ExactDecimal.readFrom(input);
+            if (input.read() != -1 || fraction.signum() < 0 || fraction.compareTo(ExactDecimal.ONE) >= 0
+                    || !compact(block, fraction).equals(text))
+                throw new IOException("Invalid coordinate encoding");
+            return new Axis(block, fraction);
+        }
+    }
+}

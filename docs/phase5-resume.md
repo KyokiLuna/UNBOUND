@@ -1458,3 +1458,38 @@ with either the previous mixin list from cef3d0d or the new list.
 All 216 decoded FULL streams agreed across builds for generation and
 all 216 for restart, with no reload generation calls. The supervisor
 recorded a minimum 7,881 MiB available after slab on this comparison.
+
+### P5.13 coordinate copy and command dispatch
+
+D58 permits this work alongside the remaining P5.8 validation. The original
+`/unbound tp` accepted whole numbers only. A new real dispatch check in
+`clipboard-dispatch-et7ujkn3/` failed at `-0.125 81.5 4.25`. The corrected
+`clipboard-dispatch-xzg5iwbv/verify-executed.xml` includes the server harness
+and `teleportCommandDispatch`. This diagnostic used a fresh world and a
+2,304 MiB heap. Permission checks, vanilla relative travel, signed logical
+fractions, retained exact thirds, refusal without pending travel and
+dimension-qualified copy commands passed. A clipped command, ellipsis
+and zero denominator all failed without moving the player.
+
+The inspector now offers exact axis or whole position copies. Save axis
+is a separate file action. F3+C hooks Keyboard.processF3 after native debug
+restrictions. The write and readback happen on the client thread after
+background formatting. The token stores floor and fraction independently.
+An incomplete or damaged token must fail decoding. A dimension-qualified
+command quotes all arguments so truncation inside the last one is invalid.
+
+In `restart/requirements/clipboard/`, `full-junit/` has 74 focused cases
+across 15 suites. These cover compact integers, named chart offsets,
+rational fractions, decimal runs around the former 65,536-character
+budget, simulated clipboard errors, selection timing, client-thread
+publication and application of the keyboard mixin. The remapped JAR
+in `tested/` has SHA-256
+`49d823c6deb893f2a0f7d484e68a12c893b734fdc5e04f6b99aacde7c17929be`.
+
+P5.13 remains TODO. Verify actual OS clipboard behavior on the rendered
+client, stale origin transitions and long paste transport past the
+256-character chat limit. Audit the debug block/entity command copies
+and all text actions. Test very large descriptor resource use, platform
+limits, cross-dimension arrival and persistence after restart. Repeat
+performance checks on the combined build. Named chart round trips cannot
+supply the independent numerical entry and equality evidence for D46.

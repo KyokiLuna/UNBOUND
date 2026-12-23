@@ -4,12 +4,12 @@ import com.mojang.brigadier.arguments.StringArgumentType;
 import dev.kyoki.unbound.gameplay.TeleportService;
 import dev.kyoki.unbound.spatial.GameplayPosition;
 import dev.kyoki.unbound.spatial.SpaceId;
-import dev.kyoki.unbound.spatial.ExactInteger;
+import dev.kyoki.unbound.spatial.CoordinateText;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.minecraft.server.command.CommandManager;
 import net.minecraft.text.Text;
 
-/** Integer logical arguments never pass through Brigadier's bounded vanilla coordinate parser. */
+/** Logical arguments never pass through Brigadier's bounded vanilla coordinate parser. */
 public final class TeleportCommand {
     private TeleportCommand() { }
     public static void register() {
@@ -21,9 +21,9 @@ public final class TeleportCommand {
                                             var source = context.getSource();
                                             var player = source.getPlayerOrThrow();
                                             try {
-                                                GameplayPosition target = GameplayPosition.blocks(new SpaceId(source.getWorld().getRegistryKey().getValue().toString()),
-                                                        ExactInteger.parse(StringArgumentType.getString(context,"x")),ExactInteger.parse(StringArgumentType.getString(context,"y")),
-                                                        ExactInteger.parse(StringArgumentType.getString(context,"z")));
+                                                GameplayPosition target = CoordinateText.parse(new SpaceId(source.getWorld().getRegistryKey().getValue().toString()),
+                                                        StringArgumentType.getString(context,"x"), StringArgumentType.getString(context,"y"),
+                                                        StringArgumentType.getString(context,"z"));
                                                 var travel = TeleportService.teleport(player, target);
                                                 travel.thenAccept(result -> {
                                                     if (result.ok()) source.sendFeedback(() -> Text.literal("Logical position: " + target.displayX()+" "+target.displayY()+" "+target.displayZ()),false);
@@ -34,7 +34,7 @@ public final class TeleportCommand {
                                                 var immediate = travel.getNow(null);
                                                 return immediate == null || immediate.ok() ? 1 : 0;
                                             } catch (IllegalArgumentException | ArithmeticException invalid) {
-                                                source.sendError(Text.literal("Use three integer logical coordinates (quote symbolic expressions): " + invalid.getMessage()));
+                                                source.sendError(Text.literal("Use three exact coordinates. Quote fractions and symbolic expressions. " + invalid.getMessage()));
                                                 return 0;
                                             }
                                         })))))));

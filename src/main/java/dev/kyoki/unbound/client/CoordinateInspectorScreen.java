@@ -5,7 +5,6 @@ import dev.kyoki.unbound.spatial.ExactDecimal;
 import dev.kyoki.unbound.spatial.ExactInteger;
 import dev.kyoki.unbound.spatial.GameplayPosition;
 import java.io.IOException;
-import java.io.StringWriter;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.concurrent.CompletableFuture;
@@ -18,7 +17,6 @@ import net.minecraft.util.Util;
 
 /** Browse exact coordinate bits and export the selected axis on request. */
 public final class CoordinateInspectorScreen extends Screen {
-    private static final ExactInteger CLIPBOARD_CHARACTERS = ExactInteger.of(65_536);
     private static final AtomicBoolean EXPORTING = new AtomicBoolean();
     private final GameplayPosition position;
     private String exportStatus = "";
@@ -36,16 +34,33 @@ public final class CoordinateInspectorScreen extends Screen {
         addDrawableChild(ButtonWidget.builder(Text.literal("Previous"),button->{first=first.subtract(ExactInteger.of(CoordinateViewport.VISIBLE_BITS)).max(ExactInteger.ZERO);refresh();}).dimensions(x+77,57,70,20).build());
         addDrawableChild(ButtonWidget.builder(Text.literal("Next"),button->{first=first.add(ExactInteger.of(CoordinateViewport.VISIBLE_BITS));refresh();}).dimensions(x+154,57,70,20).build());
         addDrawableChild(ButtonWidget.builder(Text.literal("Top bits"),button->{first=value().chartOffset().abs().bitLength().subtract(ExactInteger.of(CoordinateViewport.VISIBLE_BITS)).max(ExactInteger.ZERO);refresh();}).dimensions(x+231,57,70,20).build());
-        addDrawableChild(ButtonWidget.builder(Text.literal("Copy exact coordinate"), button -> copyExact())
-                .dimensions(x, height-24, 146, 20).build());
-        addDrawableChild(ButtonWidget.builder(Text.literal("Return"),button->close()).dimensions(x+155,height-24,146,20).build());
+        addDrawableChild(ButtonWidget.builder(Text.literal("Copy axis"), button -> copyExact(axis))
+                .dimensions(x, height-24, 72, 20).build());
+        addDrawableChild(ButtonWidget.builder(Text.literal("Copy XYZ"), button -> copyExact(CoordinateClipboard.XYZ))
+                .dimensions(x+76, height-24, 72, 20).build());
+        addDrawableChild(ButtonWidget.builder(Text.literal("Save axis"), button -> saveExact())
+                .dimensions(x+152, height-24, 72, 20).build());
+        addDrawableChild(ButtonWidget.builder(Text.literal("Return"),button->close()).dimensions(x+228,height-24,72,20).build());
     }
-    private void copyExact() {
+    private void copyExact(int selection) {
+        var game = client;
+        String name = selection == CoordinateClipboard.XYZ ? "teleport command" : "XYZ".charAt(selection) + " coordinate";
+        exportStatus = "Preparing exact " + name + "…";
+        CoordinateClipboard.SHARED.copy(position, selection, Util.getIoWorkerExecutor(), game,
+                () -> game.currentScreen == this, game.keyboard::setClipboard, game.keyboard::getClipboard)
+                .whenCompleteAsync((length, failure) -> {
+                    exportStatus = failure != null ? "Could not verify coordinate copy. Do not paste."
+                            : length > 256 ? "Exact text copied. Too long for vanilla chat."
+                            : "Exact " + name + " copied.";
+                }, game);
+    }
+
+    private void saveExact() {
+        var value = ExactDecimal.of(value()).add(fraction());
         if (!EXPORTING.compareAndSet(false, true)) {
             exportStatus = "A coordinate export is already running.";
             return;
         }
-        var value = ExactDecimal.of(value()).add(fraction());
         var game = client;
         exportStatus = "Preparing exact coordinate…";
         CompletableFuture.supplyAsync(() -> export(value, game.runDirectory.toPath()), Util.getIoWorkerExecutor())
@@ -56,21 +71,13 @@ public final class CoordinateInspectorScreen extends Screen {
                         Unbound.LOGGER.warn("Coordinate export failed", failure);
                         return;
                     }
-                    game.keyboard.setClipboard(result.clipboard());
-                    exportStatus = result.file() ? "Exact text saved. File path copied." : "Exact coordinate copied.";
+                    exportStatus = "Saved in unbound-coordinates/" + result.getFileName();
                 }));
     }
 
-    private record Export(String clipboard, boolean file) { }
-
-    private static Export export(ExactDecimal value, Path game) {
+    private static Path export(ExactDecimal value, Path game) {
         Path file = null;
         try {
-            if (value.textSizeBound().compareTo(CLIPBOARD_CHARACTERS) <= 0) {
-                var text = new StringWriter();
-                value.writeExactText(text);
-                return new Export(text.toString(), false);
-            }
             Path directory = Files.createDirectories(game.resolve("unbound-coordinates"));
             if (value.minimumTextSize().compareTo(ExactInteger.of(Files.getFileStore(directory).getUsableSpace())) > 0)
                 throw new IOException("The exact decimal output exceeds available disk space");
@@ -78,7 +85,7 @@ public final class CoordinateInspectorScreen extends Screen {
             try (var out = Files.newBufferedWriter(file)) {
                 value.writeExactText(out);
             }
-            return new Export(file.toAbsolutePath().toString(), true);
+            return file;
         } catch (IOException | RuntimeException failure) {
             if (file != null) try { Files.deleteIfExists(file); }
             catch (IOException cleanup) { failure.addSuppressed(cleanup); }

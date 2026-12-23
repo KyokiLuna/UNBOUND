@@ -27,7 +27,9 @@ import net.minecraft.client.item.CompassAnglePredicateProvider;
 import net.minecraft.client.item.ModelPredicateProviderRegistry;
 import net.minecraft.item.CompassItem;
 import net.minecraft.item.Items;
+import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
+import net.minecraft.util.Util;
 import net.minecraft.world.HeightLimitView;
 import net.minecraft.client.util.InputUtil;
 import org.lwjgl.glfw.GLFW;
@@ -50,6 +52,30 @@ public final class UnboundClient implements ClientModInitializer {
     private static boolean sentUnstick;
 
     public static LogicalHudPacket logicalPosition() { return logicalPosition; }
+
+    /** Handles F3+C independently of whether logical debug rows are displayed. */
+    public static boolean copyLogicalPosition(MinecraftClient client) {
+        var player = client.player;
+        var world = client.world;
+        if (player == null || world == null) return false;
+        if (!hasCurrentOrigin(client)) {
+            if (!"unbound".equals(world.getRegistryKey().getValue().getNamespace())) return false;
+            player.sendMessage(Text.literal("Waiting for exact coordinates. Nothing copied."), true);
+            return true;
+        }
+        var pos = player.getPos();
+        var target = originPosition.position().offset(
+                new dev.kyoki.unbound.spatial.PhysicalPosition(pos.x, pos.y, pos.z));
+        CoordinateClipboard.SHARED.copy(target, CoordinateClipboard.XYZ, Util.getIoWorkerExecutor(), client,
+                () -> client.player == player && client.world == world, client.keyboard::setClipboard,
+                client.keyboard::getClipboard).whenCompleteAsync((length, failure) -> {
+                    if (client.player == player && client.world == world)
+                        player.sendMessage(Text.literal(failure != null ? "Could not verify coordinate copy. Do not paste."
+                                : length > 256 ? "Exact command copied. Too long for vanilla chat."
+                                : "Exact teleport command copied."), true);
+                }, client);
+        return true;
+    }
 
     public static boolean showLogicalF3(MinecraftClient client) {
         return settings != null && settings.logicalF3() && client.world != null && !client.hasReducedDebugInfo()
@@ -140,7 +166,8 @@ public final class UnboundClient implements ClientModInitializer {
 
     private static void tick(MinecraftClient client) {
         MapAltitudeScreen.poll(client);
-        while(inspect.wasPressed())if(client.player!=null&&client.currentScreen==null&&logicalPosition!=null)client.setScreen(new CoordinateInspectorScreen(logicalPosition.position()));
+        while(inspect.wasPressed())if(client.player!=null&&client.currentScreen==null&&logicalPosition!=null
+                && hasCurrentOrigin(client))client.setScreen(new CoordinateInspectorScreen(logicalPosition.position()));
         if (client.player == null || client.currentScreen != null || !unstick.isPressed()) { resetHold(); return; }
         if (!sentUnstick && ++heldTicks >= UNSTICK_HOLD_TICKS) {
             client.player.networkHandler.sendChatCommand("unbound unstick");

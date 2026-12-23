@@ -5,6 +5,8 @@ import static dev.kyoki.unbound.gametest.RebaseHarness.*;
 import dev.kyoki.unbound.frame.FrameState;
 import dev.kyoki.unbound.frame.RebaseEngine;
 import dev.kyoki.unbound.spatial.FrameConstants;
+import dev.kyoki.unbound.spatial.CoordinateText;
+import dev.kyoki.unbound.spatial.ExactDecimal;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import dev.kyoki.unbound.spatial.ExactInteger;
@@ -191,6 +193,28 @@ public class GameplayTeleportGameTest implements FabricGameTest {
                 c.assertTrue(commands.executeWithPrefix(operator, "/tp ~1.25 ~2 ~-3") == 1
                         && state(world).capture(5.25, 82, 1).equals(TeleportService.position(player)),
                         "native relative teleport preserves the fractional target");
+                var fractional = state(world).capture(-0.125, 81.5, 4.25);
+                c.assertTrue(commands.executeWithPrefix(operator, "/unbound tp -0.125 81.5 4.25") == 1
+                        && fractional.equals(TeleportService.position(player)) && !TeleportService.hasPending(player),
+                        "logical teleport preserves signed fractional coordinates without rounding the floor");
+                c.assertTrue(commands.executeWithPrefix(operator, "/unbound tp 2 81 \"13/3\"") == 1
+                        && TeleportService.position(player).z().absoluteBlock().equals(ExactInteger.of(4))
+                        && TeleportService.position(player).z().fraction().multiplySmall(3)
+                                .equals(ExactDecimal.ONE)
+                        && !TeleportService.hasPending(player), "logical teleport retains exact thirds");
+                var beforeInvalid = TeleportService.position(player);
+                c.assertTrue(commands.executeWithPrefix(operator, "/unbound tp 1 81 \"2/0\"") == 0
+                        && commands.executeWithPrefix(operator, "/unbound tp \"-0.12…\" 81 3") == 0
+                        && beforeInvalid.equals(TeleportService.position(player)) && !TeleportService.hasPending(player),
+                        "malformed fractions and display previews must leave player authority unchanged");
+                String copy = CoordinateText.command(beforeInvalid);
+                c.assertTrue(commands.executeWithPrefix(operator, CoordinateText.command(fractional)) == 1
+                        && fractional.equals(TeleportService.position(player)), "copy XYZ lands at the exact point");
+                c.assertTrue(commands.executeWithPrefix(operator, copy.substring(0, copy.length() - 1)) == 0
+                        && fractional.equals(TeleportService.position(player)), "truncated copied command cannot move a player");
+                c.assertTrue(commands.executeWithPrefix(operator, copy) == 1
+                        && beforeInvalid.equals(TeleportService.position(player)) && !TeleportService.hasPending(player),
+                        "dimension-qualified clipboard command preserves exact thirds through actual dispatch");
                 for (int y : new int[]{81, 80}) {
                     var target = state(world).capture(4, y, 4);
                     c.assertTrue(commands.executeWithPrefix(operator, "/unbound tp " + target.displayX() + " "

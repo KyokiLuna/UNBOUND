@@ -1987,3 +1987,11 @@ The six shipped default preset selections now embed logical dimensions and use t
   and `restart/time-focus/resources/light-reload/union.patch`.
   A warmed allocation probe also missed 1,029 sampled reload allocations
   from the old callback. Require server traces before inferring savings.
+
+- **2026-12-22 · P5.13 · Clipboard text and integer-only travel.**
+  The inspector used to return a path for large values and the native
+  F3+C command rounded physical coordinates. `clipboard-dispatch-et7ujkn3/`
+  rejected even a signed terminating fraction. The [dispatch replay](docs/phase5-resume.md#p513-coordinate-copy-and-command-dispatch)
+  passes with exact arguments. Vanilla ChatScreen and CommandExecutionC2SPacket
+  still limit input to 256 characters. Do not count a longer server-side
+  argument, a simulated clipboard or loaded mixin as a client paste pass.

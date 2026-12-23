@@ -22,7 +22,7 @@ P5.8 open. [Light callbacks](docs/phase5-performance-priorities.md#light-notific
 
 ## Phase 5 evidence and open requirements (see GATES.md)
 - P5.10–11 TODO. TreeAddress aligns a named origin using offsets. Numerical entry, independent equality, formal proof replay, D50 residue families and signed gameplay across boundaries remain unproved.
-- P5.12–13 TODO. [D48/D56 world generation](docs/phase5-worldgen.md) is in scope under D58. Fixed biome selection, two ore implementations and D19 overlap remain open. CoordinateInspectorScreen copies paths for large exports. See `restart/requirements/`.
+- P5.12–13 TODO. [D48/D56](docs/phase5-worldgen.md) fixed biome selection, two ore implementations and D19 overlap remain open. [D49](docs/phase5-resume.md#p513-coordinate-copy-and-command-dispatch) signed fractions and exact copies passed server dispatch and 74 focused tests. Actual clipboard, all copy paths and long paste remain open.
 - D35 storage: 9 chunks, 4 owners, 4 logs after reopening at zero and both signed googolplex windows. See `build/gates/phase5/restart/footprint.log`.
 - P5.1 passed with standalone 3 GiB servers in `run-ajdf5n7w/` (2 writer and 9 verifier cases plus boot). All 10 crash restarts passed at 2 GiB in `native-recovery-rb3f5rd2/`.
 - P5.1 passed at 54dd51e in `run-el3r1f7_/` including interrupted arrival. [Packaged flight and maps](docs/phase5-performance-priorities.md#packaged-playtest-at-930e3a2) passed at 930e3a2 in `package-i193j4ju/` after fixing the 1/3 palette constructor mapping. [Interactive setup](docs/phase5-performance-priorities.md#interactive-performance-review-on-december-22) reached pause in 85.7 s, including a 25.76 s stall. P5.9 at 350ffa5 in `run-73x1ag1k/`.

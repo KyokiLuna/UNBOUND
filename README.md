@@ -60,6 +60,12 @@ Use **Options → UNBOUND Settings** to choose logical coordinates in F3 and
 toggle the coordinate overlay independently. Press **I** to inspect exact
 bits or the offset bits for a named origin.
 
+On the Phase 5 development branch, **Copy axis** includes the exact
+fraction. **Copy XYZ** and **F3+C** copy a dimension-qualified teleport
+command. Keep compact `ub1_` arguments intact. See
+[coordinates and travel](docs/phase5-gameplay.md#coordinates-and-travel)
+for the vanilla chat length limit and file export option.
+
 ## Mapping the ground and sky
 
 Hold an unlocked filled map in its original UNBOUND world slice and press **M**.

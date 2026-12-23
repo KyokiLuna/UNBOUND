@@ -4,7 +4,27 @@ Phase 5 adds survival systems to the logical Overworld, Nether and End. Kyoki re
 
 ## Coordinates and travel
 
-`/unbound tp <x> <y> <z>` accepts three integer logical coordinates in the current dimension and requires cheats or operator permission. Quote symbolic expressions, for example `/unbound tp "10^(10^100)-1" 80 "-10^(10^100)+8"` in a fresh standard world. Travel prepares the destination physical frame before placing the player. **Options → UNBOUND Settings** has independent controls for logical F3 coordinates and the coordinate overlay. Press **I** to inspect exact integer bits for X, Y or Z. Low/Top jumps to either end, and Previous/Next moves a 192-bit viewport. **Copy exact coordinate** copies the selected value or saves larger output to a text file and copies its path, subject to available disk space. A `TREE(3)` chart preserves exact signed offsets. The inspector displays and exports its exact symbolic expression because the decimal digits of its origin are unavailable.
+`/unbound tp <x> <y> <z>` requires cheats or operator permission. It takes
+logical coordinates in the current dimension. Use decimal numbers directly.
+Quote rational values and symbolic expressions, as in
+`/unbound tp -0.125 81.5 "13/3"` or `/unbound tp "10^(10^100)-1" 80 "-10^(10^100)+8"`.
+Travel prepares the destination physical frame before placing the player.
+**Options → UNBOUND Settings** has independent controls for logical F3
+coordinates and the coordinate overlay.
+
+Press **I** to inspect exact integer bits. **Copy axis** copies one argument
+including its fraction. **Copy XYZ** and **F3+C** prepare a teleport command
+that includes the dimension. The command preserves position only. **Save axis**
+requests an expanded text file under `unbound-coordinates/` without writing
+a path to the clipboard. Very large decimal exports may exceed available disk.
+
+Keep `ub1_` tokens intact. They carry separate exact block and fraction
+descriptors in URL-safe Base64 with a CRC32C check for accidental damage.
+The format uses existing UNBOUND numerical representations including
+the named TREE(3) chart. Copying its descriptor establishes no new
+mathematical alignment. The clipboard readback must match the exact text.
+Vanilla chat accepts only 256 characters. An oversized copy still needs
+a longer input route. Never shorten a coordinate to fit.
 
 Vanilla `/tp` and `/teleport` retain their native coordinate parser, limits and block centering.
 In an UNBOUND dimension their coordinates refer to the active physical frame. If the resolved

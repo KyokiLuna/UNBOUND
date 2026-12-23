@@ -636,7 +636,9 @@ public class VerticalTerrainGameTest implements FabricGameTest {
     public void endBreakableFountainLifecycle(TestContext c) {
         if (skip(c, "endBreakableFountainLifecycle", "single", "verify")) return;
         var world = GenerationGameTest.world(c, GenerationGameTest.key("testverticalarena"));
-        run(c, List.of(() -> {
+        // findEndPortal can synchronously load a 17x17 area before TestServer next ticks.
+        // Require the real idle unloads both before and after this burst.
+        run(c, List.of(AllDimensionsGameTest.retireFixture(world, "pre-fountain"), () -> {
             calm(world.getServer());
             var origin = new BlockPos(0, 180, 0);
             var feature = new net.minecraft.world.gen.feature.EndPortalFeature(true);
@@ -664,7 +666,7 @@ public class VerticalTerrainGameTest implements FabricGameTest {
             for (int y = 179; y < 184; y++) for (int z = -4; z <= 4; z++) for (int x = -4; x <= 4; x++)
                 c.assertTrue(!world.getBlockState(pos.set(x, y, z)).isOf(Blocks.BEDROCK), "runtime fountain remains free of bedrock");
             return true;
-        }));
+        }, AllDimensionsGameTest.retireFixture(world, "post-fountain")));
     }
 
     private static void full(TestContext c, String profile, BigInteger ySector, boolean terrain) {

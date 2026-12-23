@@ -303,6 +303,7 @@ public class AllDimensionsGameTest implements FabricGameTest {
                 if (kind.equals("end")) steps.add(compareFresh(c, a, b, kind, 1, true));
                 steps.add(compareFresh(c, a, b, kind, 1000, false));
                 steps.addAll(checksum(c, a, kind, 32));
+                steps.add(retireFixture(a, kind + "-post-checksum"));
             }
         }
         run(c, steps);
@@ -435,6 +436,11 @@ public class AllDimensionsGameTest implements FabricGameTest {
     private static boolean comparisonRetired(ServerWorld world) {
         return world.getChunkManager().getLoadedChunkCount() == 0
                 && !world.getChunkManager().threadedAnvilChunkStorage.shouldDelayShutdown();
+    }
+
+    /** Finish native callbacks before a different fixture can start another large load. */
+    static Step retireFixture(ServerWorld world, String name) {
+        return awaitStage(world, name, () -> retireComparisonChart(world), () -> new ChunkPos(0, 0), null);
     }
 
     private static boolean retireComparisonChart(ServerWorld world) {

@@ -2099,3 +2099,19 @@ The six shipped default preset selections now embed logical dimensions and use t
   D55 denied launches during tracing and in `ore-host-replay-dM73Canm/`.
   The trace used an isolated 896 MiB heap. Keep 1,280 MiB of non-heap
   allowance, full system headroom and unchanged benchmark launches.
+- **2026-12-23 · P5.6 · 896 MiB combined verifier heap exhaustion.**
+  `build/gates/phase5/run-fq18dwap/` at `ef7437b` passed the writer
+  and logged the restarted cart, both 1,000-pair comparisons and both
+  occupied checksums. Verification then failed. The first reported
+  allocation failure was in a lighting worker. Several chunk saves
+  failed. The crash report for `testverticalarena` showed 1,681 holders.
+  D55 minimum after slab was 4,160 MiB. This was Java heap exhaustion.
+  Do not credit partial output or reuse this world. Native
+  `EnderDragonFight.findEndPortal` can visit 17×17 chunks synchronously.
+  Require idle native callbacks to finish around that burst and after
+  the large occupied comparisons before attempting another full run.
+  With the new unload steps, `mineshaft/arena-vZisOQBs/` passed
+  writing but D55 refused the second 896 MiB process. A separate 768
+  MiB diagnostic using its unstarted verify plan finished the checks
+  and saved all dimensions. See `reports-launch/verify-probe-768.log`.
+  This is diagnostic evidence only. Require two new lifetimes.

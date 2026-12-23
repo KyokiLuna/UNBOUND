@@ -666,7 +666,19 @@ public class VerticalTerrainGameTest implements FabricGameTest {
             for (int y = 179; y < 184; y++) for (int z = -4; z <= 4; z++) for (int x = -4; x <= 4; x++)
                 c.assertTrue(!world.getBlockState(pos.set(x, y, z)).isOf(Blocks.BEDROCK), "runtime fountain remains free of bedrock");
             return true;
-        }, AllDimensionsGameTest.retireFixture(world, "post-fountain")));
+        }, AllDimensionsGameTest.retireArena(world), once(() -> {
+            var storage = world.getChunkManager().threadedAnvilChunkStorage;
+            storage.completeAll();
+            // The final negative portal search visits the complete arena. Read through
+            // storage, one column at a time, without generating a missing chunk.
+            for (int x = -8; x <= 8; x++) for (int z = -8; z <= 8; z++) {
+                var pos = new ChunkPos(x, z);
+                var saved = storage.getNbt(pos).join().orElseThrow(() -> new AssertionError("missing arena chunk " + pos));
+                c.assertTrue(ChunkStatus.byId(saved.getString("Status")) == ChunkStatus.FULL
+                        && saved.contains("xPos", 3) && saved.getInt("xPos") == x
+                        && saved.contains("zPos", 3) && saved.getInt("zPos") == z, "saved FULL arena column " + pos);
+            }
+        })));
     }
 
     private static void full(TestContext c, String profile, BigInteger ySector, boolean terrain) {

@@ -443,6 +443,29 @@ public class AllDimensionsGameTest implements FabricGameTest {
         return awaitStage(world, name, () -> retireComparisonChart(world), () -> new ChunkPos(0, 0), null);
     }
 
+    /** A synchronous arena scan can return with 1,681 holders. Let storage catch up
+     * between small unload windows. A holder count of zero does not fence queued NBT. */
+    static Step retireArena(ServerWorld world) {
+        var chunks = world.getChunkManager();
+        var storage = chunks.threadedAnvilChunkStorage;
+        return awaitStage(world, "post-fountain", new Step() {
+            private CompletableFuture<Void> writes;
+            @Override public boolean run() {
+                if (writes != null) {
+                    if (!writes.isDone()) return false;
+                    writes.join();
+                    if (comparisonRetired(world)) return true;
+                }
+                long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(4);
+                int[] checks = {16};
+                chunks.tick(() -> checks[0]-- > 0 && System.nanoTime() < deadline, false);
+                writes = storage.worker.completeAll(false);
+                DimensionTicketProbe.pumpNativeTick(world, writes::isDone);
+                return false;
+            }
+        }, () -> new ChunkPos(0, 0), null);
+    }
+
     private static boolean retireComparisonChart(ServerWorld world) {
         boolean retired = true;
         for (ServerWorld chart : world.getServer().getWorlds()) {

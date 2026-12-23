@@ -2119,3 +2119,18 @@ The six shipped default preset selections now embed logical dimensions and use t
   the launch. No Minecraft process ran. The dedicated 768 MiB heap
   option retains 1,280 MiB for non-heap use and every gate assertion.
   See `mineshaft/768-red.log` and `mineshaft/768-checks.log`.
+- **2026-12-23 · P5.6 · quiescent holders alone did not bound queued writes.**
+  At `31cf76c`, `run-484tw05g/` completed the two dimension
+  comparisons, pre-fountain retirement, native fountain search and
+  crystal respawn. The post-fountain step exhausted the 768 MiB Java
+  heap. The verifier logged NBT serialization in an I/O worker and
+  1,681 holders in the arena crash report. D55 minimum was 4,123 MiB.
+  Native `shouldDelayShutdown()` does not check the chunk storage
+  worker's write futures. Do not infer disk completion from the holder
+  count. Use bounded unload windows, await worker completion and
+  read the complete saved 17×17 arena back without regeneration.
+  `mineshaft/drain-EYLM4kCA/` passed writing before D55 refused
+  verification. A guarded 640 MiB diagnostic on the unstarted verify
+  plan passed including all 289 FULL storage reads, with 4,274 MiB
+  minimum after slab. Do not combine this with the earlier writer
+  for a gate verdict.

@@ -3,6 +3,7 @@ package dev.kyoki.unbound.worldgen;
 import it.unimi.dsi.fastutil.shorts.ShortArrayList;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -18,6 +19,7 @@ import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtList;
 import net.minecraft.registry.Registries;
 import net.minecraft.server.world.ServerWorld;
+import net.minecraft.structure.rule.RuleTest;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.ChunkPos;
 import net.minecraft.world.ChunkRegion;
@@ -113,7 +115,7 @@ public final class FeatureIsolation {
             ProtoChunk after = entry.getValue();
             Contribution.Before before = region.before.get(entry.getKey());
             if (before == null) throw new IllegalStateException("A feature chunk has no initial metadata");
-            Contribution changes = Contribution.between(before, after, region.writes.intents(entry.getKey()));
+            Contribution changes = Contribution.between(before, after, region.writes.freeze(entry.getKey()));
             if (!changes.empty()) results.put(entry.getKey(), changes);
         }
         return new Recipe(Map.copyOf(results), metadata(region), retainNativeCenters ? region.centerSource : null);
@@ -619,7 +621,9 @@ public final class FeatureIsolation {
         long retainedBytes() { return values.retainedBytes(); }
     }
 
-    record Change(BlockPos pos, BlockState state) { }
+    record Change(BlockPos pos, BlockState state, RuleTest host) {
+        Change(BlockPos pos, BlockState state) { this(pos, state, null); }
+    }
     private record Post(int section, short packed) { }
     record Contribution(List<Change> blocks, Map<BlockPos, NbtCompound> blockEntities, List<BlockPos> removedBlockEntities,
                                 List<NbtCompound> entities, List<Tick<Block>> blockTicks, List<Tick<Fluid>> fluidTicks, List<Post> post) {
@@ -645,7 +649,10 @@ public final class FeatureIsolation {
 
         /** Native writes already carry the final ordered intent, including explicit same-state clears. */
         static Contribution between(Before before, ProtoChunk after, Map<BlockPos, BlockState> intent) {
-            var blocks = PackedFeatureChanges.copyOf(intent);
+            return between(before, after, PackedFeatureChanges.copyOf(intent));
+        }
+
+        static Contribution between(Before before, ProtoChunk after, PackedFeatureChanges blocks) {
             Map<BlockPos, NbtCompound> changed = new HashMap<>(); List<BlockPos> removed = new ArrayList<>();
             for (BlockPos pos : after.getBlockEntityPositions()) {
                 NbtCompound value = after.getPackedBlockEntityNbt(pos), old = before.blockEntities.get(pos);
@@ -720,19 +727,38 @@ public final class FeatureIsolation {
         }
 
         void apply(ServerWorld world, Chunk target) {
+            if (!(target instanceof ProtoChunk proto)) throw new IllegalStateException("Feature merge must precede FULL");
+            // Only build a rejection set when this contribution carries positional metadata.
+            boolean metadata = !removedBlockEntities.isEmpty() || !blockEntities.isEmpty()
+                    || !blockTicks.isEmpty() || !fluidTicks.isEmpty() || !post.isEmpty();
+            HashSet<BlockPos> rejected = null;
             for (Change change : blocks) {
+                if (change.host() != null && !change.host().test(target.getBlockState(change.pos()), null)) {
+                    if (metadata) {
+                        if (rejected == null) rejected = new HashSet<>();
+                        rejected.add(change.pos());
+                    }
+                    continue;
+                }
                 BlockState old = target.setBlockState(change.pos(), change.state(), false);
                 if (old != null && old.hasBlockEntity() && !change.state().hasBlockEntity()) target.removeBlockEntity(change.pos());
                 if (world != null && old != null && old != change.state()) world.onBlockChanged(change.pos(), old, change.state());
             }
-            for (BlockPos pos : removedBlockEntities) target.removeBlockEntity(pos);
-            blockEntities.forEach((pos, nbt) -> target.addPendingBlockEntityNbt(nbt.copy()));
-            if (!(target instanceof ProtoChunk proto)) throw new IllegalStateException("Feature merge must precede FULL");
+            for (BlockPos pos : removedBlockEntities)
+                if (rejected == null || !rejected.contains(pos)) target.removeBlockEntity(pos);
+            for (var entry : blockEntities.entrySet())
+                if (rejected == null || !rejected.contains(entry.getKey())) target.addPendingBlockEntityNbt(entry.getValue().copy());
             for (NbtCompound entity : entities) proto.addEntity(entity.copy());
             long order = 0;
-            for (Tick<Block> tick : blockTicks) target.getBlockTickScheduler().scheduleTick(tick.createOrderedTick(0, order++));
-            for (Tick<Fluid> tick : fluidTicks) target.getFluidTickScheduler().scheduleTick(tick.createOrderedTick(0, order++));
-            for (Post value : post) Chunk.getList(target.getPostProcessingLists(), value.section()).add(value.packed());
+            for (Tick<Block> tick : blockTicks)
+                if (rejected == null || !rejected.contains(tick.pos())) target.getBlockTickScheduler().scheduleTick(tick.createOrderedTick(0, order++));
+            for (Tick<Fluid> tick : fluidTicks)
+                if (rejected == null || !rejected.contains(tick.pos())) target.getFluidTickScheduler().scheduleTick(tick.createOrderedTick(0, order++));
+            for (Post value : post) {
+                if (rejected != null && rejected.contains(ProtoChunk.joinBlockPos(value.packed(),
+                        target.sectionIndexToCoord(value.section()), target.getPos()))) continue;
+                Chunk.getList(target.getPostProcessingLists(), value.section()).add(value.packed());
+            }
         }
     }
 
@@ -743,7 +769,7 @@ public final class FeatureIsolation {
         private final Map<Long, Chunk> biomeViews = new HashMap<>();
         private final Map<Long, Contribution.Before> before = new HashMap<>();
         private final Map<Long, ProtoChunk> structures = new HashMap<>();
-        private final GenerationWrites writes = new GenerationWrites();
+        private final GenerationWrites writes = new GenerationWrites(generator.checkOreHosts());
         private GenerationChunkSnapshot centerSource;
         IsolatedRegion(int x, int z) {
             super(FeatureIsolation.this.world, List.of(FeatureIsolation.this.source.structures(x, z)), ChunkStatus.FEATURES, 1);

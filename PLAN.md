@@ -242,6 +242,9 @@ release work is authorized by this addition.
    The [fixed-source adapter](docs/phase5-worldgen.md#fixed-source-adapter)
    versions fresh single-biome terrain separately from old saves. Extend
    discovery beyond this subset without changing old world ownership.
+   Exercise [ore conflicts at a mineshaft](docs/phase5-worldgen.md#ore-conflicts-at-a-mineshaft)
+   in P5.6. Test other conditional writers, vertical overlap and interrupted
+   saves separately. Keep the complete P5.12 matrix open.
 
 #### General exact residue evaluation (D50)
 

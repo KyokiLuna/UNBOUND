@@ -68,6 +68,8 @@
     "CanonicalAquiferFactoryMixin",
     "CanonicalOreMixin",
     "OreHeightWitnessMixin",
+    "OreFeatureHostMixin",
+    "ScatteredOreFeatureHostMixin",
     "DungeonTerrainReadMixin",
     "VerticalAnchorMixin",
     "GenerationHeightContextMixin",

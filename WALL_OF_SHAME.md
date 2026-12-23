@@ -2085,3 +2085,17 @@ The six shipped default preset selections now embed logical dimensions and use t
   launch directories for each heap test (`heap-red.log`,
   `heap-green.log`, `heap-green2.log`). Never use this heap override
   for the vanilla benchmark.
+
+- **2026-12-23 · P5.6 / P5.12 · unconditional replay of native ores.**
+  Evidence in `build/gates/phase5/restart/requirements/mineshaft/`.
+  `continuity-d8Eeyy1I/` lost a chest cart's rail on initial FULL load.
+  `cart-debug-ytcESTE7/` found andesite in the rail and head space.
+  `origins-lN00EsqH/reports-launch/probe.log` showed owner (4480,4224)
+  writing the rail and cave air before (4481,4224) replayed a vein
+  authorized against a private copy of deepslate and stone. Both
+  vein and scattered placement failed the replay control in
+  `ore-host-red-junit/`. Keep the affected cart and real host checks.
+  Changing owner order or picking another cart would hide the defect.
+  D55 denied launches during tracing and in `ore-host-replay-dM73Canm/`.
+  The trace used an isolated 896 MiB heap. Keep 1,280 MiB of non-heap
+  allowance, full system headroom and unchanged benchmark launches.

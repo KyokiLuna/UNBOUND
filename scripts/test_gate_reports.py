@@ -109,7 +109,7 @@ Path(props['unboundPerfLaunchFile']).write_text(json.dumps(dict(
                     run_gametest.gameplay_command(invalid)
 
     def test_smaller_actual_game_heap_keeps_the_nonheap_allowance(self):
-        for heap in (1280, 1536):
+        for heap in (896, 1280, 1536):
             with self.subTest(heap=heap):
                 self.check_gameplay_budget(heap)
 
@@ -263,9 +263,9 @@ Path(props['unboundPerfLaunchFile']).write_text(json.dumps(dict(
                 self.assertEqual(expected, run_gametest.archive_report(
                     source, self.reports / 'verify.xml', skipped, required=['logicalCompactCoordinateFull']))
 
-    def test_phase5_keeps_both_extension_controls(self):
+    def test_phase5_keeps_extension_and_mineshaft_controls(self):
         command = next(cmd for cid, _, cmd in gate.gate_defs.PHASES[5] if cid == 'P5.6')
-        for method in ('genRegisteredExtensionOreFull', 'genRegisteredExtensionPatchFull'):
+        for method in ('genRegisteredExtensionOreFull', 'genRegisteredExtensionPatchFull', 'genMineshaftLootContinuity'):
             self.assertIn(method, command.split())
 
     def test_phase5_includes_d35_before_the_matrix(self):

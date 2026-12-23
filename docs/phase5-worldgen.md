@@ -125,6 +125,48 @@ ran the patch test. D55 minimum after slab was 4,126 MiB, with one
 lag warning in the writer and eleven in the verifier. This is a
 single gate result. Full Phase 5 and the D43 review remain pending.
 
+## Ore conflicts at a mineshaft
+
+The seed-zero Normal start at chunk (4479, 4224) crosses both horizontal
+512-block region edges. A native andesite vein from the east used a
+private stone/deepslate input after the preceding owner had laid a rail
+and cleared the tunnel. The first FULL snapshot had a chest cart embedded
+in rock at (71694, 6, 67588). See `continuity-d8Eeyy1I/`,
+`cart-debug-ytcESTE7/` and `origins-lN00EsqH/reports-launch/probe.log`
+under `build/gates/phase5/restart/requirements/mineshaft/`.
+
+Fresh logical generators in the six supplied presets opt in to
+`feature_merge=ore_hosts_v1`. Older saved generator descriptions without
+this key retain their output, including the potential conflict. Unknown
+versions fail decoding. No existing region or cart is rewritten. Keep
+the D25 owner order. At the original native ore and scattered ore writes,
+retain the first conditional input for each position. An explicit
+unconditional write supersedes it. Before replay, check the actual
+destination against the original block, state or tag rule. For random
+or unfamiliar predicates require the identical observed state, without
+drawing again or repeating a mod callback. A rejected position cannot
+publish its pending block entity, removal, tick or post-processing.
+Charge the optional predicate array and exact-state guards to the
+existing recipe budget.
+
+The test uses a real server inventory menu with a simulated player and
+takes one stack from the formerly embedded cart. It compares normalized
+structure NBT, the block states inside all 152 piece boxes, references
+and logical ownership across 80 lit FULL chunks, four cart UUIDs and
+positions, three untouched loot tables and the remaining opened inventory.
+The first two-process run `guarded-Yf7yF5DD/` passed the outward horizontal
+shift in reverse chunk order, return and restart. Each snapshot counted
+22 traversable region-crossing corridor pieces, 294 rail occurrences,
+955 fence occurrences, 393 webs and seven spawners. Boxes can overlap.
+The isolated 896 MiB server heap kept the 1,280 MiB non-heap allowance.
+D55 minimum after slab was 4,561 MiB.
+
+This covers the winning host for stock ore placement, without rerunning
+air exposure or the full feature against a different neighborhood.
+Arbitrary writers, dependent multi-position side effects, independently
+regenerated structures, badlands variants, D19 vertical overlap, crashes,
+real player travel, other structures and post-change D34 are still open.
+
 ## Discovery, lifetime and execution
 
 After registry composition and biome modifications, derive an immutable

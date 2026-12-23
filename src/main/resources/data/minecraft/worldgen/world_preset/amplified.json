@@ -16,6 +16,7 @@
       "generator": {
         "type": "unbound:logical",
         "coordinate_identity": "compact_numeric",
+        "feature_merge": "ore_hosts_v1",
         "logical_dimension": "unbound:overworld",
         "settings": "minecraft:amplified",
         "biome_source": {
@@ -30,6 +31,7 @@
       "generator": {
         "type": "unbound:logical",
         "coordinate_identity": "compact_numeric",
+        "feature_merge": "ore_hosts_v1",
         "logical_dimension": "unbound:the_nether",
         "settings": "minecraft:nether",
         "biome_source": {
@@ -43,6 +45,7 @@
       "generator": {
         "type": "unbound:logical",
         "coordinate_identity": "compact_numeric",
+        "feature_merge": "ore_hosts_v1",
         "logical_dimension": "unbound:the_end",
         "settings": "minecraft:end",
         "biome_source": {

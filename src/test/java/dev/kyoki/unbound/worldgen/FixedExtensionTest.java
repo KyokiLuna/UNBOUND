@@ -60,6 +60,25 @@ class FixedExtensionTest {
         }
     }
 
+    @Test void oreMergeIsVersionedIndependentlyOfExtensionBiomes() throws Exception {
+        var ops = RegistryOps.of(JsonOps.INSTANCE, WorldgenSampling.registries());
+        var json = fresh();
+        for (boolean enabled : new boolean[]{true, false}) {
+            if (!enabled) json.remove("feature_merge");
+            var parsed = LogicalChunkGenerator.CODEC.parse(ops, json).result().orElseThrow();
+            assertEquals(enabled, parsed.checkOreHosts());
+            var saved = LogicalChunkGenerator.CODEC.encodeStart(ops, parsed).result().orElseThrow().getAsJsonObject();
+            assertEquals(enabled, saved.has("feature_merge"));
+            if (enabled) assertEquals("ore_hosts_v1", saved.get("feature_merge").getAsString());
+            assertTrue(saved.has("extension_generation"));
+            assertEquals(enabled, LogicalChunkGenerator.CODEC.parse(ops, saved).result().orElseThrow().checkOreHosts());
+        }
+        json.addProperty("feature_merge", "unknown");
+        assertTrue(LogicalChunkGenerator.CODEC.parse(ops, json).error().isPresent());
+        json.addProperty("feature_merge", 1);
+        assertTrue(LogicalChunkGenerator.CODEC.parse(ops, json).error().isPresent());
+    }
+
     @Test void doNotReplaceASkyIslandOrMultiNoiseProfileWithOneBiome() throws Exception {
         var ops = RegistryOps.of(JsonOps.INSTANCE, WorldgenSampling.registries());
         var json = fresh();

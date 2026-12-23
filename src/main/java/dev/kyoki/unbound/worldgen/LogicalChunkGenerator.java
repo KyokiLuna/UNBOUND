@@ -90,21 +90,22 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
             return identity == CoordinateIdentity.LEGACY ? output : output.add(IDENTITY_FIELD, ops.createString(identity.serializedName()));
         }
     };
-    // Existing saves lack this field and must keep the original material-driven underground biomes.
-    // Reject unfamiliar versions instead of letting DFU's optionalFieldOf discard invalid data.
-    private static final MapCodec<Boolean> FIXED_EXTENSIONS = new MapCodec<>() {
-        private static final String FIELD = "extension_generation";
-        @Override public <T> Stream<T> keys(DynamicOps<T> ops) { return Stream.of(ops.createString(FIELD)); }
-        @Override public <T> DataResult<Boolean> decode(DynamicOps<T> ops, MapLike<T> input) {
-            T value = input.get(FIELD);
-            if (value == null) return DataResult.success(false);
-            return ops.getStringValue(value).flatMap(version -> version.equals("fixed_v1")
-                    ? DataResult.success(true) : DataResult.error(() -> "Unsupported extension generation: " + version));
-        }
-        @Override public <T> RecordBuilder<T> encode(Boolean fixed, DynamicOps<T> ops, RecordBuilder<T> output) {
-            return fixed ? output.add(FIELD, ops.createString("fixed_v1")) : output;
-        }
-    };
+    // An omitted content version keeps existing save behavior. DFU optionalFieldOf also
+    // swallows malformed input, which would silently change the generation algorithm.
+    private static MapCodec<Boolean> version(String field, String supported) {
+        return new MapCodec<>() {
+            @Override public <T> Stream<T> keys(DynamicOps<T> ops) { return Stream.of(ops.createString(field)); }
+            @Override public <T> DataResult<Boolean> decode(DynamicOps<T> ops, MapLike<T> input) {
+                T value = input.get(field);
+                if (value == null) return DataResult.success(false);
+                return ops.getStringValue(value).flatMap(name -> name.equals(supported)
+                        ? DataResult.success(true) : DataResult.error(() -> "Unsupported " + field + ": " + name));
+            }
+            @Override public <T> RecordBuilder<T> encode(Boolean enabled, DynamicOps<T> ops, RecordBuilder<T> output) {
+                return enabled ? output.add(field, ops.createString(supported)) : output;
+            }
+        };
+    }
 
     // Dispatch expects an inline MapCodec. Keep validation inside it to preserve saved world shapes.
     public static final Codec<LogicalChunkGenerator> CODEC = RecordCodecBuilder.<LogicalChunkGenerator>mapCodec(instance -> instance.group(
@@ -114,7 +115,8 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
             Codec.STRING.optionalFieldOf("preset", "").forGetter(LogicalChunkGenerator::preset),
             Codec.BOOL.optionalFieldOf("paged_sections", false).forGetter(LogicalChunkGenerator::pagedSections),
             IDENTITY_CODEC.forGetter(LogicalChunkGenerator::coordinateIdentity),
-            FIXED_EXTENSIONS.forGetter(generator -> generator.fixedExtensions)
+            version("extension_generation", "fixed_v1").forGetter(generator -> generator.fixedExtensions),
+            version("feature_merge", "ore_hosts_v1").forGetter(generator -> generator.checkOreHosts)
     ).apply(instance, LogicalChunkGenerator::new)).flatXmap(generator -> {
         if (generator.fixedExtensions && (generator.fixedExtensionBiome == null
                 || generator.verticalProfile != VerticalTerrain.Profile.OVERWORLD && generator.verticalProfile != VerticalTerrain.Profile.NETHER
@@ -129,6 +131,7 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
     private final boolean pagedSections;
     private final CoordinateIdentity coordinateIdentity;
     private final boolean fixedExtensions;
+    private final boolean checkOreHosts;
     private final RegistryEntry<Biome> fixedExtensionBiome;
     private final Stratum stratum;
     private final Stratum nativeStratum;
@@ -163,17 +166,19 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
     }
 
     public LogicalChunkGenerator(BiomeSource source, RegistryEntry<ChunkGeneratorSettings> settings, Identifier logicalDimension, String preset, boolean pagedSections) {
-        this(source, settings, logicalDimension, preset, pagedSections, CoordinateIdentity.LEGACY, false);
+        this(source, settings, logicalDimension, preset, pagedSections, CoordinateIdentity.LEGACY, false, false);
     }
 
     private LogicalChunkGenerator(BiomeSource source, RegistryEntry<ChunkGeneratorSettings> settings, Identifier logicalDimension,
-                                  String preset, boolean pagedSections, CoordinateIdentity coordinateIdentity, boolean fixedExtensions) {
+                                  String preset, boolean pagedSections, CoordinateIdentity coordinateIdentity,
+                                  boolean fixedExtensions, boolean checkOreHosts) {
         super(logicalBiomes(source), biome -> preset.equals("flat") || preset.equals("debug_all_block_states")
                 ? new net.minecraft.world.biome.GenerationSettings.Builder().build() : biome.value().getGenerationSettings());
         this.preset = preset;
         this.pagedSections = pagedSections;
         this.coordinateIdentity = coordinateIdentity;
         this.fixedExtensions = fixedExtensions;
+        this.checkOreHosts = checkOreHosts;
         this.fixedExtensionBiome = fixedExtensions && source.getClass() == FixedBiomeSource.class
                 ? ((FixedBiomeSource)source).getBiomeForNoiseGen(0, 0, 0) : null;
         this.settings = settings;
@@ -246,6 +251,7 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
     public CoordinateIdentity coordinateIdentity() { return coordinateIdentity; }
     public Stratum stratum() { return stratum; }
     public Stratum nativeStratum() { return nativeStratum; }
+    boolean checkOreHosts() { return checkOreHosts; }
     RegistryEntry<Biome> fixedExtensionBiome() { return fixedExtensionBiome; }
     List<RegistryEntry<Biome>> extensionBiomes(net.minecraft.registry.Registry<Biome> registry) {
         return fixedExtensionBiome == null ? VerticalTerrainGeneration.oreBiomes(verticalProfile, registry)

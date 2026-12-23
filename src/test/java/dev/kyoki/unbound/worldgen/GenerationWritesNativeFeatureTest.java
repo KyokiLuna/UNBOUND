@@ -106,7 +106,16 @@ class GenerationWritesNativeFeatureTest {
     }
 
     @Test void actualNativeOreSectionWritesAreAllRecordedWithoutRegionPlacement() {
+        verifyPlacement(false);
+    }
+
+    @Test void scatteredOreAlsoRechecksItsHostBeforeReplay() {
+        verifyPlacement(true);
+    }
+
+    private void verifyPlacement(boolean scattered) {
         var chunk = stoneChunk(biomes(), 0, 0);
+        var before = FeatureIsolation.Contribution.Before.capture(chunk);
         var world = (StructureWorldAccess)Proxy.newProxyInstance(StructureWorldAccess.class.getClassLoader(), new Class<?>[]{StructureWorldAccess.class}, (proxy, method, args) -> {
             switch (method.getName()) {
                 case "getBottomY": return 0;
@@ -116,14 +125,16 @@ class GenerationWritesNativeFeatureTest {
                 case "getChunk":
                     assertEquals(0, args[0]); assertEquals(0, args[1]); return chunk;
                 case "getBlockState": return chunk.getBlockState((BlockPos)args[0]);
-                case "setBlockState": throw new AssertionError("native OreFeature must exercise its actual direct section path");
+                case "setBlockState":
+                    if (scattered) return chunk.setBlockState((BlockPos)args[0], (BlockState)args[1], false) != null;
+                    throw new AssertionError("native OreFeature must exercise its actual direct section path");
             }
             if (method.isDefault()) return InvocationHandler.invokeDefault(proxy, method, args);
             throw new UnsupportedOperationException("Unexpected native ore dependency: " + method);
         });
         var config = new OreFeatureConfig(new BlockMatchRuleTest(Blocks.STONE), Blocks.IRON_ORE.getDefaultState(), 16);
-        var feature = new OreFeature(OreFeatureConfig.CODEC);
-        var writes = new GenerationWrites(); writes.register(chunk);
+        var feature = scattered ? net.minecraft.world.gen.feature.Feature.SCATTERED_ORE : new OreFeature(OreFeatureConfig.CODEC);
+        var writes = new GenerationWrites(true); writes.register(chunk);
         assertTrue(writes.call(() -> feature.generate(new FeatureContext<>(Optional.empty(), world, null, Random.create(42), new BlockPos(8, 8, 8), config))));
         var recorded = writes.intents(chunk.getPos().toLong());
         assertFalse(recorded.isEmpty());
@@ -135,6 +146,16 @@ class GenerationWritesNativeFeatureTest {
             assertEquals(Blocks.IRON_ORE.getDefaultState(), recorded.get(pos), "native OreFeature125 writes the hooked section method");
         }
         assertEquals(actual, recorded.size());
+        assertTrue(actual >= 3, "need both conflicts and an eligible host");
+        var changes = FeatureIsolation.Contribution.between(before, chunk, writes.freeze(chunk.getPos().toLong()));
+        var target = stoneChunk(biomes(), 0, 0);
+        var positions = List.copyOf(recorded.keySet());
+        target.setBlockState(positions.get(0), Blocks.RAIL.getDefaultState(), false);
+        target.setBlockState(positions.get(1), Blocks.CAVE_AIR.getDefaultState(), false);
+        changes.apply(null, target);
+        assertTrue(target.getBlockState(positions.get(0)).isOf(Blocks.RAIL));
+        assertTrue(target.getBlockState(positions.get(1)).isOf(Blocks.CAVE_AIR));
+        for (var pos : positions.subList(2, actual)) assertTrue(target.getBlockState(pos).isOf(Blocks.IRON_ORE));
     }
 
     private static Registry<Biome> biomes() {

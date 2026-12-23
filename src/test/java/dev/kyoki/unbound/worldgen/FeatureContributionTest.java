@@ -136,6 +136,36 @@ class FeatureContributionTest {
         assertEquals(1, target.getBlockTickScheduler().getTickCount()); assertEquals(1, target.getFluidTickScheduler().getTickCount());
     }
 
+    @Test void rejectedHostCannotOverwriteExistingMetadataOrScheduleItsOwnUpdates() {
+        var after = chunk(-64);
+        var target = chunk(-64);
+        var before = FeatureIsolation.Contribution.Before.capture(after);
+        var denied = new BlockPos(3, -61, 2);
+        var allowed = new BlockPos(3, -61, 3);
+        target.setBlockState(denied, Blocks.FURNACE.getDefaultState(), false);
+        target.addPendingBlockEntityNbt(blockEntity(denied, "prior"));
+        target.setBlockState(allowed, Blocks.STONE.getDefaultState(), false);
+        var intent = new LinkedHashMap<BlockPos, BlockState>();
+        for (var pos : List.of(denied, allowed)) {
+            var state = Blocks.CHEST.getDefaultState();
+            intent.put(pos, state);
+            after.setBlockState(pos, state, false);
+            after.addPendingBlockEntityNbt(blockEntity(pos, "new"));
+            after.getBlockTickScheduler().scheduleTick(new OrderedTick<>(Blocks.CHEST, pos, 10, TickPriority.HIGH, 0));
+            after.getFluidTickScheduler().scheduleTick(new OrderedTick<>(Fluids.WATER, pos, 30, TickPriority.LOW, 1));
+            after.markBlockForPostProcessing(pos);
+        }
+        var rule = new net.minecraft.structure.rule.BlockMatchRuleTest(Blocks.STONE);
+        var blocks = PackedFeatureChanges.copyOf(intent, java.util.Map.of(denied, rule, allowed, rule));
+        FeatureIsolation.Contribution.between(before, after, blocks).apply(null, target);
+        assertTrue(target.getBlockState(denied).isOf(Blocks.FURNACE));
+        assertEquals("prior", target.getPackedBlockEntityNbt(denied).getString("fixture"));
+        assertEquals("new", target.getPackedBlockEntityNbt(allowed).getString("fixture"));
+        assertEquals(1, target.getBlockTickScheduler().getTickCount());
+        assertEquals(1, target.getFluidTickScheduler().getTickCount());
+        assertArrayEquals(new short[]{ProtoChunk.getPackedSectionRelative(allowed)}, target.getPostProcessingLists()[0].toShortArray());
+    }
+
     @Test void liveBlockEntityChangesAreComparedAndCapturedByValue() {
         var before = chunk(); var after = chunk(); var pos = new BlockPos(3, 4, 1);
         var state = Blocks.CHEST.getDefaultState();

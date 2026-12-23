@@ -8,6 +8,8 @@ import net.minecraft.block.Blocks;
 import net.minecraft.registry.Registry;
 import net.minecraft.registry.RegistryKeys;
 import net.minecraft.registry.SimpleRegistry;
+import net.minecraft.structure.rule.BlockMatchRuleTest;
+import net.minecraft.structure.rule.RandomBlockMatchRuleTest;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.ChunkPos;
 import net.minecraft.world.HeightLimitView;
@@ -36,6 +38,39 @@ class GenerationWritesTest {
         assertEquals(List.of(restored, new BlockPos(36, 5, -42), new BlockPos(39, 5, -42)), List.copyOf(intent.keySet()));
         assertEquals(Blocks.IRON_ORE.getDefaultState(), intent.get(new BlockPos(36, 5, -42)));
         assertThrows(UnsupportedOperationException.class, () -> intent.clear());
+    }
+
+    @Test void conditionalChainsKeepTheirFirstInputAndExplicitWritesOverrideIt() {
+        var chunk = chunk();
+        var section = chunk.getSection(chunk.getSectionIndex(4));
+        var stone = Blocks.STONE.getDefaultState();
+        var gold = Blocks.GOLD_ORE.getDefaultState();
+        var rule = new BlockMatchRuleTest(Blocks.STONE);
+        var writes = new GenerationWrites(true);
+        writes.register(chunk);
+        assertNull(new GenerationWrites().call(GenerationWrites::checkingHosts));
+        writes.call(() -> {
+            assertSame(writes, GenerationWrites.checkingHosts());
+            var outer = writes.enterOre(rule, stone);
+            section.setBlockState(1, 4, 1, gold);
+            var nested = writes.enterOre(new RandomBlockMatchRuleTest(Blocks.GOLD_ORE, 0.5F), gold);
+            section.setBlockState(1, 4, 1, Blocks.IRON_ORE.getDefaultState());
+            section.setBlockState(2, 4, 1, Blocks.IRON_ORE.getDefaultState());
+            writes.leaveOre(nested);
+            section.setBlockState(3, 4, 1, gold);
+            section.setBlockState(4, 4, 1, gold);
+            writes.leaveOre(outer);
+            section.setBlockState(4, 4, 1, gold);
+            return null;
+        });
+        assertNull(GenerationWrites.checkingHosts());
+        var saved = writes.freeze(chunk.getPos().toLong());
+        assertSame(rule, saved.get(0).host());
+        assertTrue(saved.get(0).state().isOf(Blocks.IRON_ORE));
+        assertTrue(saved.get(1).host().test(gold, null), "do not reroll a random predicate at merge");
+        assertFalse(saved.get(1).host().test(stone, null));
+        assertSame(rule, saved.get(2).host());
+        assertNull(saved.get(3).host());
     }
 
     @Test void inactiveScopesAndUnregisteredRawSourceSectionsAreIgnored() {

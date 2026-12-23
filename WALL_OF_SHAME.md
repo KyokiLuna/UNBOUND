@@ -1884,3 +1884,9 @@ The six shipped default preset selections now embed logical dimensions and use t
   expects the entire matrix and rejects the filtered grant order.
   All 864 individual grants matched the diagnostic plan. Keep both
   observations. See the [paired replay](docs/phase5-performance-priorities.md#standard-paired-amplified-replay-at-a183f95).
+- **P5.8 raw and biome cache ceilings.** The disposable 128-entry
+  variant in `entry-probe-462mtpfe/` kept 1.80 MiB more live heap
+  than `words-heap-cdiutz2c/` with no reduction in repeated noise
+  calls. None of the ten slowest paired requests revisited private
+  noise addresses. Keep both production ceilings at 64. See the
+  [breakdown](docs/phase5-performance-priorities.md#repeated-private-work-and-transient-allocations).

@@ -345,3 +345,67 @@ regular suite. See `restart/time-focus/resources/zig/words-full-junit/`,
 SHA-256 was `6d39b20a7aa39dfc8e56ed4a092f997af7b0115603388991d7c195c6b474fd36`.
 The regular suite exercises compiled classes, and the diagnostic
 Minecraft runs use Loom classpaths. Packaged client testing remains open.
+
+## Repeated private work and transient allocations
+
+Revisit the 200 measured requests of `vanilla-parity-jzfyo8e8/`.
+Count each private noise address seen earlier in this lifetime, including
+warmups. The same address need not imply an interchangeable source.
+
+| Private calls per request | Requests | Repeat calls | Total excess ms | Total excess CPU s |
+|---:|---:|---:|---:|---:|
+| 1 | 143 | 0 | 7149.83 | 14.41 |
+| 2 | 15 | 15 | 1271.07 | 2.84 |
+| 3 | 28 | 56 | 3163.18 | 3.57 |
+| 7 | 14 | 0 | 2635.46 | 11.58 |
+
+Of 355 private noise calls, 71 revisited an address after 35–40
+requests. There were 112 repeats among 424 private biome calls.
+A perfect hit on these repeated addresses alone would leave the ten
+slowest requests untouched. Test this hypothesis without changing the
+production cache or its byte limits. A disposable classpath overlay
+in `entry-probe-462mtpfe/` doubled both entry ceilings for private raw
+and biome data. Both diagnostics used the standard worlds, native memory
+tracking and forced collection at 0, 16, 116 and 216 completed requests.
+
+| Archive | Entries per cache | Noise repeats / calls | Biome repeats / calls | Final live MiB | Mean ms | p95 ms | CPU s |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| words-heap-cdiutz2c | 64 | 70 / 354 | 113 / 425 | 392.36 | 135.20 | 284.01 | 61.27 |
+| entry-probe-462mtpfe | 128 | 71 / 355 | 144 / 456 | 394.16 | 140.33 | 297.34 | 69.68 |
+
+The larger cache retained 64 more snapshots and 64 more biome entries.
+It did not reduce calls on this route. Reject this variant. A single
+instrumented pair cannot establish the effect on CPU or process RSS.
+No voxel comparison or production change was made for this variant.
+
+In `motion-unbound-79z3dwva/write/`, assign JFR events to the interval
+ending at each measured acknowledgement, including intervening overhead.
+The largest RSS increase was 12.6 MiB at index 85, coinciding with the
+only observed committed heap growth of 18 MiB. Index 84 had seven
+private and three public calls and an estimated 286.6 MiB of allocations.
+The RSS steps at 106–109 in the alternating replay did not recur.
+The profile cannot establish the cause of those steps.
+
+Stacks containing OreFeature accounted for 5,655.19 of 10,819.11 MiB
+of sampled allocation weight. Split these stacks by caller and by
+height query or vein placement. Count the height bridge first. These
+figures estimate cumulative allocations across the run, including
+downstream calls. They do not measure retained memory.
+
+| Stack | Prior profile MiB | Current MiB | Prior execution samples | Current execution samples |
+|---|---:|---:|---:|---:|
+| Extension vein placement | 2727.64 | 2621.11 | 675 | 654 |
+| Isolated feature height query | 1769.00 | 1647.34 | 615 | 591 |
+| Extension height query | 557.26 | 558.20 | 92 | 100 |
+
+The comparison profile was `cost-unbound-5s2x312d/write/`. In the
+current extension vein samples, native callbacks and singleton list
+iterators accounted for about 508 and 433 MiB. Growing the private
+OreWrites buffers and hash table accounted for about 520 MiB. Test
+bounded scratch reuse first on that mod-owned path. Check original
+state, write order, cache isolation, exceptional returns and server
+shutdown. Separately test whether an exact ore height witness can
+avoid materializing private terrain. Keep reload lighting as its own
+target. See `restart/time-focus/resources/zig/` for `ore-split.py`,
+`heap-motion.py`, `replay-summary.py`, `entry-limit.py` and
+`entry-analysis.py`.

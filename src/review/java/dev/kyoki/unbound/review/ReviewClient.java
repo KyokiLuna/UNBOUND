@@ -74,8 +74,9 @@ public final class ReviewClient implements ClientModInitializer {
 
     @Override public void onInitializeClient() {
         if (VanillaParityClient.enabled()) { new VanillaParityClient().register(); return; }
-        if (Boolean.getBoolean("unbound.perf.playtest")) new PlaytestTiming().register();
-        if (Boolean.getBoolean("unbound.perf.travel")) { new TravelReplay().register(); return; }
+        var timing = Boolean.getBoolean("unbound.perf.playtest") ? new PlaytestTiming() : null;
+        if (timing != null) timing.register();
+        if (Boolean.getBoolean("unbound.perf.travel")) { new TravelReplay(timing).register(); return; }
         ClientTickEvents.END_CLIENT_TICK.register(this::clientTick);
         ServerTickEvents.END_SERVER_TICK.register(this::serverTick);
     }

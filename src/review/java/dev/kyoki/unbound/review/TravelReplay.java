@@ -45,6 +45,10 @@ final class TravelReplay {
     private boolean previousPause;
     private double initialX, initialZ;
 
+    private final PlaytestTiming timing;
+
+    TravelReplay(PlaytestTiming timing) { this.timing = timing; }
+
     void register() {
         ServerTickEvents.START_SERVER_TICK.register(this::sample);
         ClientTickEvents.END_CLIENT_TICK.register(this::advance);
@@ -106,6 +110,7 @@ final class TravelReplay {
         Unbound.LOGGER.info("UNBOUND_TRAVEL_REPLAY {} -> {} after {} ms ({} ticks)", stage, next,
                 TimeUnit.NANOSECONDS.toMillis(now - start), counts.get(stage.ordinal()));
         start = now;
+        if (timing != null) timing.stage(next.name());
         stage = next;
     }
 

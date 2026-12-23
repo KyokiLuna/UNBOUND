@@ -6,6 +6,40 @@ import playtest
 
 
 class PlaytestTiming(unittest.TestCase):
+    def test_replay_stage_keeps_first_interval_after_command(self):
+        lines = ['UNBOUND_PLAY_STAGE SPAWN', 'UNBOUND_PLAY_FRAMES 1 0 0 32000000',
+                 'UNBOUND_PLAY_STAGE BEFORE', 'UNBOUND_PLAY_FRAMES 1 0 1 16000000 15000000',
+                 'UNBOUND_PLAY_STAGE TRAVEL', 'UNBOUND_PLAY_FRAMES 1 0 3 6500000000',
+                 'UNBOUND_PLAY_STAGE EXPLORE', 'UNBOUND_PLAY_FRAMES 1 0 4 18000000',
+                 'UNBOUND_PLAY_STAGE DONE', 'UNBOUND_PLAY_FRAMES 1 0 5 300000000']
+        stages = playtest.presentation_intervals(lines, 1, 0, by_stage=True)
+        self.assertEqual([6500000000], stages['TRAVEL'])
+        self.assertEqual([16000000, 15000000], stages['BEFORE'])
+        self.assertEqual([18000000], stages['EXPLORE'])
+        self.assertEqual([300000000], stages['DONE'])
+        self.assertEqual(6, len(playtest.presentation_intervals(lines, 1, 0)[0]))
+
+    def test_frame_pacing_uses_actual_intervals_and_preserves_stalls(self):
+        lines = ['UNBOUND_PLAY_FRAMES 1 0 0 800000000',
+                 'UNBOUND_PLAY_FRAMES 1 2 1 ' + '16000000 ' * 99,
+                 'UNBOUND_PLAY_FRAMES 1 4 100 416000000',
+                 'UNBOUND_PLAY_FRAMES 2 4 0 1000000000']
+        frames = playtest.presentation_intervals(lines, 1, 2)
+        self.assertEqual([2, 4], list(frames))
+        result = playtest.pacing(frames[2] + frames[4])
+        self.assertEqual(50, result['fps'])
+        self.assertEqual(16, result['p99_ms'])
+        self.assertEqual(416, result['max_ms'])
+        self.assertAlmostEqual(1000/416, result['one_percent_low_fps'])
+        self.assertEqual(1, result['over_budget'])
+        self.assertEqual(1, len(playtest.presentation_intervals(lines, 2, 0)[4]))
+
+    def test_frame_pacing_rejects_missing_duplicate_paused_and_invalid_intervals(self):
+        first = 'UNBOUND_PLAY_FRAMES 1 2 0 16000000'
+        for suffix in ('2 2 1', '2 0 1', '3 1 1', '2 1 0', '2 1', '0 1 1'):
+            with self.subTest(suffix=suffix), self.assertRaises(ValueError):
+                playtest.presentation_intervals([first, 'UNBOUND_PLAY_FRAMES 1 ' + suffix], 1, 0)
+
     def test_resources_stay_in_their_own_active_window(self):
         # Include a long pause, stale FPS at resume, a partial resource
         # interval and a later server that reuses tick numbers.

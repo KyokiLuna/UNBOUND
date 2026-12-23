@@ -1,0 +1,48 @@
+# P5.8 Zig diagnostics
+
+These experiments require Linux, Java 17, the project toolchain and Zig
+(tested with 0.17.1). Keep builds and runs sequential under the RAM guard.
+Build the library locally from this checkout. Never load a downloaded library.
+Neither diagnostic belongs in the production JAR.
+
+## Dense grid comparison
+
+```bash
+python3 scripts/memory_reserve.py --peak-mib 4608 -- ./gradlew --offline --no-daemon --max-workers=1 compileJava
+python3 scripts/memory_reserve.py --peak-mib 1536 -- scripts/terrain/compare.sh
+```
+
+This tests only complete interior grids. It cannot justify replacing lazy
+sampling at seams or GPU sampling. See docs/phase5-performance-priorities.md.
+
+## Private ore placement
+
+```bash
+python3 scripts/memory_reserve.py --peak-mib 1536 -- scripts/terrain/build-veins.sh
+python3 scripts/memory_reserve.py --peak-mib 4608 -- ./gradlew --offline --no-daemon --max-workers=1 \
+    -I scripts/terrain/vein-check.gradle test --tests '*VeinTrialTest' --tests '*Ore*Test'
+```
+
+The extra test source is compiled only by this diagnostic. It calls the
+Minecraft 1.20.1 generator against a recording world. The world records
+every candidate and declines placement. Compare the exact order, height
+clipping and the first subsequent random draw. Test placements separately
+inside the real server, comparing FULL output, restart and resource use.
+
+For development game runs only, the test or review runtime can take
+`-Dunbound.zig.veins=/absolute/path/to/this/build/terrain/libveins.so`.
+Require a first-batch log entry in a write run. With no property the
+Minecraft implementation runs. A failed library load or contract error
+fails the trial. Never retry a partially consumed random stream. The
+control and candidate must use equal seeds, settings, memory, worker
+counts, route, warmups and sample counts.
+
+The hook admits only the stock ore feature and config on the private
+extension region. It never changes public world generation or unrelated
+features. The private region models a height-limited sparse block overlay
+with no-op section locks. Only there can reads and writes route directly
+through the region. The Java caller retains object identity, random
+state, tag and exposure checks. Native code receives bounded sphere data
+and returns a first-visit sequence synchronously, retaining no pointers.
+Because placement consumes a variable number of random draws, do not
+prepare the next vein until the current placement has finished.

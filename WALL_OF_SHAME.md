@@ -1916,3 +1916,25 @@ The six shipped default preset selections now embed logical dimensions and use t
   (3 GiB heap plus 2 GiB other costs). Preserve the existing additional
   3 GiB admission margin and stop threshold. Do not use this estimate
   for paired jobs. See `human3.log`.
+- **P5.8 private ore buffer reuse, December 22.** Four idle buffers
+  per generator with a 4,096-entry retention cutoff passed all 13 focused
+  tests. In `scratch-voxel-0ta6tjso` all 216 FULL chunks matched each
+  reference lifetime separately. The earlier 195 first-arrival versus
+  reload lighting differences remained. Amplified 8/5, 200 contiguous
+  requests in `words-solo-3gaj2mbr` then `words-solo-m3knr6np` went
+  from 113.79/288.73/136.67 ms median/p95/mean to 115.46/324.13/142.65.
+  CPU went from 67.65 to 73.33 seconds, p95 RSS from 999.63 to 975.27
+  MiB. Reload p95 rose from 215.20 to 220.56 ms. The diagnostic read
+  generation resources from reload once and failed. The corrected
+  `restart/time-focus/resources/flight60/timings-fixed.log` reports
+  reload timing only. Single runs cannot establish cause. Removed the
+  candidate and kept `scratch.patch` and `OreScratchTest.java` there.
+  Do not promote a pool on cumulative allocation weight alone.
+- **D54 native vein generation.** Ordered geometry and random state
+  matched Minecraft on 8,320 synthetic placements. Amplified 8/5
+  `words-solo-bs8c8_gy` missed every generation timing improvement
+  against `words-solo-3gaj2mbr`. See the [diagnostic](docs/phase5-performance-priorities.md#d54-private-ore-vein-trial)
+  and `restart/time-focus/resources/flight60/vein-timings.log`.
+  Keep this opt-in and out of the production JAR. Do not treat the
+  dense grid benchmark or the reduction in sampled RSS as a chunk
+  speedup. Measure the Java/native boundary and the remaining work.

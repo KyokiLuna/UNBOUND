@@ -1,0 +1,12 @@
+// Invoke with -I after building the optional native library. Include only
+// this extra test source in the diagnostic run, leaving normal CI portable.
+gradle.projectsEvaluated {
+    def project = gradle.rootProject
+    def library = project.file('build/terrain/libveins.so')
+    if (!library.isFile()) throw new GradleException("Run scripts/terrain/build-veins.sh first")
+    project.sourceSets.test.java.srcDir(project.file('scripts/terrain/test'))
+    project.tasks.named('test') {
+        inputs.file(library)
+        systemProperty 'unbound.zig.veins', library.absolutePath
+    }
+}

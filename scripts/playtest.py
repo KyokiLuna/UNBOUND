@@ -73,6 +73,42 @@ def verify_replay(rows, path):
     return count
 
 
+def presentation_intervals(lines, session, minimum_epoch, *, by_stage=False):
+    frames = defaultdict(list)
+    expected = previous = 0
+    stage = 'BOOT'
+    for line in lines:
+        if 'UNBOUND_PLAY_STAGE ' in line:
+            stage = line.split('UNBOUND_PLAY_STAGE ', 1)[1].strip()
+        if 'UNBOUND_PLAY_FRAMES ' not in line:
+            continue
+        server, epoch, index, *durations = map(int, line.split('UNBOUND_PLAY_FRAMES ', 1)[1].split())
+        if server != session:
+            continue
+        if (index != expected or epoch < previous or epoch % 2 or
+                not 1 <= len(durations) <= 120 or min(durations) <= 0):
+            raise ValueError(f'invalid presentation batch at {index}')
+        expected += len(durations)
+        previous = epoch
+        if epoch >= minimum_epoch:
+            frames[stage if by_stage else epoch].extend(durations)
+    return frames
+
+
+def pacing(ns):
+    if not ns:
+        raise ValueError('no active buffer presentations')
+    values = sorted(ns)
+    n = len(values)
+    # Mean duration of the slowest 1% converted to FPS.
+    tail = values[-math.ceil(n / 100):]
+    return dict(intervals=n, seconds=sum(values) / 1e9, fps=n * 1e9 / sum(values),
+                median_ms=statistics.median(values) / 1e6,
+                p95_ms=values[math.ceil(.95*n)-1] / 1e6, p99_ms=values[math.ceil(.99*n)-1] / 1e6,
+                max_ms=values[-1] / 1e6, one_percent_low_fps=len(tail) * 1e9 / sum(tail),
+                over_budget=sum(t * 60 > 1_000_000_000 for t in values))
+
+
 def periods(lines, samples, hz, session):
     """Join ticks and half-second process samples without charging pauses to play."""
     first = resume_epoch(lines)
@@ -146,12 +182,19 @@ def main():
     rows = intervals(lines, args.session)
     first = 0 if args.replay else resume_epoch(lines)
     result = summarize(rows, minimum_epoch=first)
+    frames = presentation_intervals(lines, args.session, first)
+    if frames:
+        result['presentation'] = pacing([ns for batch in frames.values() for ns in batch])
+        result['presentation_by_epoch'] = {epoch: pacing(batch) for epoch, batch in frames.items()}
     if args.periods:
         hz = json.loads((args.directory / 'inputs.json').read_text())['tick_hz']
         with (args.directory / 'play.jsonl').open() as stream:
             samples = (json.loads(line) for line in stream if line.endswith('\n'))
             result['periods'] = periods(lines, samples, hz, args.session)
     if args.replay:
+        if frames and any('UNBOUND_PLAY_STAGE ' in line for line in lines):
+            stages = presentation_intervals(lines, args.session, first, by_stage=True)
+            result['presentation_by_stage'] = {name: pacing(batch) for name, batch in stages.items()}
         result['matched_replay_ticks'] = verify_replay(rows, args.directory / 'travel-ticks.csv')
     print(json.dumps(result, indent=2))
 

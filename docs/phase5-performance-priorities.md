@@ -541,3 +541,85 @@ Both sustained 20 TPS. Sampled FPS misses the D57 target and cannot
 measure frame pacing. No matched vanilla comparison was made in this run.
 The new unmodified server reference `words-solo-3gaj2mbr/` completed write
 and reload. Keep it separate from the interactive measurements.
+
+### D54 dense terrain grids
+
+The [FastNoise2 design](https://github.com/Auburn/FastNoise2) combines
+noise operations before writing intermediate arrays. For UNBOUND the
+experiment in `scripts/terrain/` keeps five fields together, reuses the
+upper X-interpolated plane as the lower plane at each Y crossing and
+retains the exact X, Y, Z order. Java splits each signed logical axis,
+selects the tile seed and supplies only bounded local offsets. This
+preserves the existing coordinate model. It adds no new magnitude claims.
+
+After compiling main classes, run
+`python3 scripts/memory_reserve.py --peak-mib 1536 -- scripts/terrain/compare.sh`.
+The diagnostic uses Java 17, Zig 0.17.1, a reusable direct buffer and
+a synchronous JNI call. Reject invalid capacity, invalid batch counts
+and any request outside the single-contributor tile interior. Each trial
+computes all 432 points in a continuous 48-row grid for 256 contexts.
+Time input preparation, the native call and reconstruction of Java
+samples. Rotate order for 12 warmups and 24 timed rounds per mode.
+Compare raw bits of all 331,776 doubles per mode against Context.sample.
+
+First run in `build/terrain/compare-M5PO51gT/` passed equality at 1,
+16 and 256 grids per call. Medians were 12.691 ms for the existing Java
+implementation and 3.467, 3.423 and 3.462 ms for the three Zig modes.
+These timings combine the algorithm change with the language change.
+The test omits seams, skipped native rows and sparse access. Dense
+grids already run on the GPU in the Amplified replay. Just 70 of 3,147
+execution samples in `motion-unbound-79z3dwva/write/samples` included
+the Java Context.sample method. No end-to-end gain follows from this
+microbenchmark. Keep this prototype outside the shipping JAR.
+
+### D54 private ore vein trial
+
+[Entity Culling](https://github.com/tr7zw/EntityCulling) focuses on
+visibility. Sodium already had entity, fog and block face culling
+enabled in the 8/8 client. Collect frame evidence before adding another
+visibility layer. [FerriteCore](https://github.com/malte0811/FerriteCore/blob/26.1/summary.md)
+shares equivalent immutable data. [Lithium](https://github.com/CaffeineMC/lithium)
+targets repeated game work while preserving behavior. The local Prism
+1.20.1 Entity Culling and FerriteCore jars stayed disabled. The first
+attempt to share reusable storage for ore work is recorded in
+WALL_OF_SHAME.md under private ore buffer reuse. It was removed.
+
+The second experiment changes the private extension region only in an
+opt-in test runtime. It uses one native call for an entire vein and
+batched primitive results. A partial height intersection, rejected
+target or exposure test can affect which random numbers get consumed.
+Leave target eligibility, exposure and random draws in the original
+order. One large simultaneous batch across multiple placements would
+need proof that those draws remain identical. See
+[scripts/terrain](../scripts/terrain/README.md) for the reproduction.
+
+The recording-world oracle exercised 65 sizes with 128 cases each
+against Minecraft's OreFeature.generateVeinPart. It checked ordered
+candidates and the next random draw. The library SHA-256 was
+`c8f3d4a87961617dd713e8c1ccdaf15ced2ec6ccbf238777aa956e282496957a`.
+The solo Amplified 8/5 diagnostic used 16 warmups and 200 measured
+requests at the same coordinates. All seven workers used Zig on write.
+
+| Archive | Generation median / p95 / mean ms | CPU s | p95 RSS MiB | I/O MiB | Reload median / p95 / mean ms |
+|---|---|---:|---:|---:|---|
+| words-solo-3gaj2mbr | 113.79 / 288.73 / 136.67 | 67.65 | 999.63 | 5.30 | 29.11 / 215.20 / 65.41 |
+| words-solo-bs8c8_gy | 115.05 / 301.04 / 140.80 | 68.85 | 956.71 | 5.21 | 27.47 / 214.24 / 61.50 |
+
+The 42.92 MiB p95 RSS reduction coincided with higher generation
+latencies and CPU time. One run per build cannot separate normal
+variation from an effect. This does not qualify the experiment for
+production. Both are UNBOUND runs. Neither substitutes for D34.
+
+In `veins-voxel-1zzf28su/`, all 216 fresh and 216 reload FULL streams
+matched their respective references in `words-voxel-v8j8hi_e/`. The same
+195 fresh versus reload differences remained. This neither repairs nor
+excuses the first-arrival lighting issue. Native geometry remains a
+test-only experiment. The production visibility change permits the
+test harness to recognize the exact private region in the same package.
+
+The review observer uses the existing post-swap callback with bounded
+batches of 120 intervals. Record each active session and pause epoch
+separately. Flush on a replay stage transition and assign a crossing
+interval to the stage in which it ends. Measure 1% lows as the reciprocal
+of mean duration in the slowest 1% of intervals. These are application
+buffer swaps. Physical display scan-out is outside this measurement.

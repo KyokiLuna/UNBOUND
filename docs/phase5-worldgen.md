@@ -389,6 +389,35 @@ D55 recorded a minimum of 3,813 MiB available after slab. The separate
 admission, including runtime overhead and the reserve. Only 4,419 MiB
 was available after the regular tests. Live P5.1 and P5.6 remain open.
 
+### Preset and foreign registry reopen at d6797e8
+
+The following diagnostics used Minecraft's registry loader and the
+development classes on the Fabric JUnit classpath. Each wrote a unique
+NBT payload at chunk (-10, 39) in each logical dimension. A second JVM
+reloaded the registries and checked the exact owner, payload and distinct
+writer PID. Evidence is under `connections/automatic/`.
+
+* `registry-{write,read}.log` used the main and GameTest resource trees
+  and decoded 79 dimension definitions. Both `unbound_test:valley/automatic`
+  and `unbound_test:valley/deep` selected the cavern biome and retained
+  independent edits in `pack-GMuQ7YDk/` across JVMs 13530 and 13569.
+  The former used compact slabs and its own sampling key. The latter
+  used canonical sections with `unbound:overworld` as its sampling key.
+* `preset-1-{write,read}.log` used the remapped JAR as a data pack
+  without test resources. Minecraft merged the dimension registry with
+  each of Normal, Large Biomes, Amplified, Flat, Debug and Single Biome.
+  All 18 logical Overworld, Nether and End entries reopened in
+  `preset-DGziappl/` across JVMs 13748 and 13790. Each preset retained
+  three bounded Minecraft keys and the internal parking dimension.
+  All 24 stayed outside the pager in both processes. The six logical
+  Overworld settings were respectively Overworld, Large Biomes, Amplified,
+  UNBOUND Flat, UNBOUND Debug and Overworld with a fixed biome.
+
+These checks exercise decoding and storage. They did not execute packaged
+bytecode, start a server, spawn a player or generate FULL chunks. Bounded
+keys still require entry, portal and fallback checks. The user-facing
+P5.12 requirement remains open.
+
 ## Discovery, lifetime and execution
 
 After registry composition and biome modifications, derive an immutable

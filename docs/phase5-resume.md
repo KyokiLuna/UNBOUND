@@ -1649,6 +1649,23 @@ Evidence in `build/gates/phase5/restart/requirements/connections/`:
   Revalidate the packaged client, real disconnects, restart, stalled
   peer resource costs and D34 before accepting P5.13.
 
+### Regular suite after HUD and arena changes
+
+At `320d1fc`, `connections/all-gpu-junit/` passed 968 tests in 205
+suites with no skips. `connections/all-gpu.log` records the AMD Custom
+GPU 0405 (RADV VANGOGH) for four native base-noise checks and one
+terrain grid check. The 10,000-boundary test included 628 corners and
+found no field or reconstructed surface disagreements. The run took
+11m 59s with one 512 MiB test worker, a 256 MiB Gradle heap and three
+active processors per JVM. D55 minimum after slab was 3,836 MiB.
+The regular suite excludes the separate slow tests and server lifetimes.
+
+The combined P5.6 writer in `run-2swzifwt/gametest-wkbssstf/` archived
+the harness, dimension baseline, mineshaft and registered patch.
+The verifier never started. The D55 check after Gradle export found
+5,008,716 KiB available after slab against 5,111,808 KiB required.
+Do not use the partial run to approve the branch or to report parity.
+
 ### Isolated gameplay heap and D55
 
 `UNBOUND_PARITY_LOW_MEMORY=1 UNBOUND_COMPACT_GAMETEST=1` opts only

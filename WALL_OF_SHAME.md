@@ -2155,3 +2155,11 @@ The six shipped default preset selections now embed logical dimensions and use t
   `PipedInputStream.awaitSpace` from the two HUD senders. Neither
   can run the queued readers. Keep the slow peer and 10 second limit.
   Do not size the pipe to the descriptor or depend on spare CPU cores.
+
+- **2026-12-23 · P5.6 · post-HUD combined verification refused.**
+  `run-2swzifwt/` at `320d1fc` completed the 640 MiB writer and
+  archived four executed cases. D55 stopped the verifier before launch
+  after the exporter exited. Keep the 1,280 MiB non-heap allowance,
+  3,072 MiB reserve with burst and fresh two-lifetime requirement.
+  The 968 regular tests in `connections/all-gpu-junit/` are independent
+  evidence. They cannot supply the missing verification lifetime.

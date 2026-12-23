@@ -29,8 +29,13 @@ public final class CoordinateText {
     }
 
     private static String destination(GameplayPosition point, String operation) {
-        return "/execute in " + point.space().value() + " run unbound " + operation + " \""
-                + axis(point, 0) + "\" \"" + axis(point, 1) + "\" \"" + axis(point, 2) + "\"";
+        return "/execute in " + point.space().value() + " run unbound " + operation + " "
+                + quotedAxis(point, 0) + " " + quotedAxis(point, 1) + " " + quotedAxis(point, 2);
+    }
+
+    /** A standalone decimal also needs an end marker. A clipped 80.5 could otherwise become 80. */
+    public static String quotedAxis(GameplayPosition point, int index) {
+        return "\"" + axis(point, index) + "\"";
     }
 
     /** Keep the entire native action in a required, quoted argument so a clipped copy cannot run. */
@@ -77,7 +82,7 @@ public final class CoordinateText {
             else if (!copy.group(6).isEmpty()) throw new IllegalArgumentException("Trailing coordinate data");
             return position(space, copiedAxis(copy.group(3)), copiedAxis(copy.group(4)), copiedAxis(copy.group(5)));
         }
-        var value = copiedAxis(text);
+        var value = copiedAxis(unquote(text));
         return switch (selection) {
             case 0 -> new GameplayPosition(base.space(), LogicalAxis.ofBlock(value.block, value.fraction), base.y(), base.z());
             case 1 -> new GameplayPosition(base.space(), base.x(), LogicalVerticalAxis.ofBlock(value.block, value.fraction), base.z());
@@ -86,11 +91,19 @@ public final class CoordinateText {
         };
     }
 
+    // Accept legacy bare tokens too. Writer tokens never contain quotes or escapes.
+    private static String unquote(String text) {
+        if (!text.startsWith("\"")) return text;
+        if (text.length() < 3 || !text.endsWith("\""))
+            throw new IllegalArgumentException("Incomplete copied coordinate");
+        return text.substring(1, text.length() - 1);
+    }
+
     private static Axis copiedAxis(String token) {
         // The literal writer uses at most 192 bits, a sign, a dot, and 64 fractional digits.
         if (!token.startsWith(PREFIX) && (token.length() > 124 || !LITERAL.matcher(token).matches()))
             throw new IllegalArgumentException("Expected one copied coordinate");
-        var value = parseAxis(token);
+        var value = parseBare(token);
         if (!encode(value.block, value.fraction).equals(token))
             throw new IllegalArgumentException("Not a canonical clipboard coordinate");
         return value;
@@ -109,6 +122,10 @@ public final class CoordinateText {
 
     private static Axis parseAxis(String input) {
         String text = input.trim();
+        return text.startsWith("\"") ? copiedAxis(unquote(text)) : parseBare(text);
+    }
+
+    private static Axis parseBare(String text) {
         try {
             if (text.startsWith(PREFIX)) return decode(text);
             var ratio = RATIO.matcher(text);

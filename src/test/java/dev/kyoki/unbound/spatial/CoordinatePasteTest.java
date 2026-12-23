@@ -36,6 +36,7 @@ class CoordinatePasteTest {
         String copy = CoordinateText.command(base);
         for (String bad : new String[]{copy + " extra", copy + "\n" + copy, copy.replace("unbound tp", "say"),
                 copy.replace("test:base", "test:base run say x"), "/tp 1 2 3", "1 2 3",
+                "\"80\"\"", "\"\"80\"\"", "\"80\" \"1\"", "\" 80\"", "\"80 \"", "80\"", "\"80.0\"", "\"80…\"",
                 "2^9999999", "integer[bits=123]", "0.333…", "123.", "../saved.txt", "", " 80", "1e9999"}) {
             assertThrows(IllegalArgumentException.class, () -> CoordinateText.paste(bad, base, 0), bad);
         }

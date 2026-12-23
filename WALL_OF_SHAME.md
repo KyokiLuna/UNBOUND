@@ -2163,3 +2163,15 @@ The six shipped default preset selections now embed logical dimensions and use t
   3,072 MiB reserve with burst and fresh two-lifetime requirement.
   The 968 regular tests in `connections/all-gpu-junit/` are independent
   evidence. They cannot supply the missing verification lifetime.
+
+- **2026-12-23 · P5.13 · failed copy could still supply a different axis.**
+  Under `build/gates/phase5/restart/requirements/connections/`,
+  `axis-red-junit/` simulated the OS keeping the first two characters of
+  Y 80.5. The writer raised an error but Paste accepted 80. Report the
+  error and use a closing quote on the wire to the clipboard. Never
+  depend on the warning alone or overwrite other clipboard contents on
+  failure. Earlier unquoted decimals remain ambiguous if clipped.
+  D55 refused the first private run in `axis-private.log`. The next
+  failed compilation due to a duplicate local in the isolated test
+  (`axis-private-ready.log`). The pre-existing XML was stale. Only
+  `axis-private-cut-junit/` contains the new independent X11 readback.

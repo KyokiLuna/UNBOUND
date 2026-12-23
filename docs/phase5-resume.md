@@ -1666,6 +1666,42 @@ The verifier never started. The D55 check after Gradle export found
 5,008,716 KiB available after slab against 5,111,808 KiB required.
 Do not use the partial run to approve the branch or to report parity.
 
+### P5.13 standalone axis clipping
+
+The old writer detected truncation during readback, but the inspector
+could still use the resulting shorter decimal. In `axis-red-junit/` a
+simulated clipboard kept 80 from 80.5. The writer now includes both
+quotes on standalone axes. The existing XYZ and inspection commands
+keep their original grammar. Legacy bare arguments are still accepted.
+The new protection covers loss of a suffix. It cannot detect arbitrary
+edits to an otherwise valid decimal or recover missing legacy digits.
+
+Evidence under `build/gates/phase5/restart/requirements/connections/`
+
+- `axis-final-junit/` passed 67 tests across 19 suites with zero skips.
+  Six sample axes include signed fractions, a rational, an integer,
+  a shifted googolplex and a shifted TREE(3) descriptor. Each complete
+  argument round-tripped through both the raw parser and Brigadier.
+  The inspector replaced only the selected axis. Every nonempty proper
+  prefix of those six copies failed all three readers.
+- `axis-private-cut-junit/` used Minecraft Clipboard on an authenticated
+  private Xvfb display. A deliberately clipped write left `"81` in the
+  X selection. An independent xclip process read it and Paste refused it.
+  All eight intact selections matched, including a 70,088-character axis
+  and a 70,260-character command. Additional prefix checks covered cuts
+  around chat and export lengths on the long axis. Clipping was injected
+  before GLFW, not caused by an observed X11 limit. This run used
+  `compact-x11.sh` with 256 MiB Gradle and 384 MiB test heaps under a
+  1,792 MiB D55 job guard. The minimum after slab was 4,048 MiB.
+- `axis-tested/` holds the remapped production JAR with SHA-256
+  `09236395fdf7accff673f9313914badfdd47d791fcc2a3c2a7dc206af30746ae`.
+  This is build evidence. The expanded server test and packaged replay
+  compiled but still require execution. Check player immobility on a
+  clipped argument and arrival on a complete argument in P5.1. In the
+  packaged replay, confirm an X-only replacement, compare the HUD and
+  server with the new point, then copy the original long Z back. Rerun
+  the combined tests and performance measurements before D43.
+
 ### Isolated gameplay heap and D55
 
 `UNBOUND_PARITY_LOW_MEMORY=1 UNBOUND_COMPACT_GAMETEST=1` opts only

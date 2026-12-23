@@ -217,6 +217,9 @@ release work is authorized by this addition.
    seed, ownership transition, world version and replay. Audit every copy
    action and parser consumer. Require lossless copy and paste, including
    sub-block components, with no dependency on truncated presentation text.
+   Quote each standalone axis like the arguments of a complete command.
+   Check the clipboard after simulated clipping and reject incomplete
+   arguments in the inspector, coordinate parser and command dispatcher.
    For inputs beyond vanilla chat, test the inspector's confirmed paste
    through the native clipboard, paged transfer, live permission checks
    and the same durable travel path as the logical command.

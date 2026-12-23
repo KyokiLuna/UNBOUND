@@ -279,6 +279,13 @@ public class GameplayTeleportGameTest implements FabricGameTest {
                         && beforeInvalid.equals(TeleportService.position(player)) && !TeleportService.hasPending(player),
                         "malformed fractions and display previews must leave player authority unchanged");
                 String copy = CoordinateText.command(beforeInvalid);
+                String axisCopy = "/unbound tp 2 81 " + CoordinateText.quotedAxis(fractional, 2);
+                c.assertTrue(commands.executeWithPrefix(operator, axisCopy.substring(0, axisCopy.length() - 2)) == 0
+                        && beforeInvalid.equals(TeleportService.position(player)) && !TeleportService.hasPending(player),
+                        "a clipped axis ending in a valid decimal must not move the player");
+                c.assertTrue(commands.executeWithPrefix(operator, axisCopy) == 1
+                        && state(world).capture(2, 81, 4.25).equals(TeleportService.position(player)),
+                        "Copy axis can supply a single argument through actual dispatch");
                 c.assertTrue(commands.executeWithPrefix(operator, CoordinateText.command(fractional)) == 1
                         && fractional.equals(TeleportService.position(player)), "copy XYZ lands at the exact point");
                 c.assertTrue(commands.executeWithPrefix(operator, copy.substring(0, copy.length() - 1)) == 0

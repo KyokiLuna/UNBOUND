@@ -23,7 +23,7 @@ import org.lwjgl.glfw.GLFWNativeX11;
 
 /** Opt-in only on a verified disposable X server. Drive native keys, rendered controls and integrated travel. */
 final class ClipboardReplay {
-    private final GameplayPosition initial, target;
+    private final GameplayPosition initial, target, adjusted;
     private final BlockPos floor;
     private int stage, logged = -1;
     private long since;
@@ -37,6 +37,9 @@ final class ClipboardReplay {
         this.floor = floor;
         target = new GameplayPosition(initial.space(), initial.x(), initial.y(),
                 LogicalAxis.ofBlock(initial.z().absoluteBlock(), ExactDecimal.parse("0." + "12".repeat(2200))));
+        adjusted = new GameplayPosition(target.space(),
+                LogicalAxis.ofBlock(target.x().absoluteBlock(), ExactDecimal.parse("0.625")), target.y(), target.z());
+        require(!adjusted.equals(target), "Single-axis replay needs a distinct X");
     }
 
     private static void require(boolean check, String message) {
@@ -115,7 +118,7 @@ final class ClipboardReplay {
                     click(screen, "Copy axis");
                 }
                 case 7 -> {
-                    if (!game.keyboard.getClipboard().equals(CoordinateText.axis(initial, 2))) return;
+                    if (!game.keyboard.getClipboard().equals(CoordinateText.quotedAxis(initial, 2))) return;
                     click(screen, "Copy XYZ");
                 }
                 case 8 -> {
@@ -131,16 +134,18 @@ final class ClipboardReplay {
                     require(UnboundClient.logicalPosition().position().equals(initial), "Movement before confirmation");
                     click(screen, "Teleport");
                 }
-                case 10 -> {
+                case 10, 15 -> {
+                    var expected = stage == 10 ? target : adjusted;
                     if (screen != null || UnboundClient.logicalPosition() == null
-                            || !target.equals(UnboundClient.logicalPosition().position())) return;
+                            || !expected.equals(UnboundClient.logicalPosition().position())) return;
+                    exactOnServer = false;
                     var server = game.getServer();
                     server.execute(() -> {
                         var player = server.getPlayerManager().getPlayerList().get(0);
-                        exactOnServer = target.equals(TeleportService.position(player)) && !TeleportService.hasPending(player);
+                        exactOnServer = expected.equals(TeleportService.position(player)) && !TeleportService.hasPending(player);
                     });
                 }
-                case 11 -> {
+                case 11, 16 -> {
                     if (!exactOnServer) return;
                     press(game, "i");
                 }
@@ -154,8 +159,35 @@ final class ClipboardReplay {
                     if ("awaiting exact copy".equals(value)) return;
                     require(copy.equals(value) && target.equals(CoordinateText.paste(value, initial, 0)),
                             "Exact post-travel copy failed");
+                    String axis = CoordinateText.quotedAxis(adjusted, 0);
+                    game.keyboard.setClipboard(axis);
+                    require(axis.equals(game.keyboard.getClipboard()), "X argument changed before paste");
+                    click(screen, "X");
+                    click(screen, "Paste");
+                    // Parsing runs on a worker. Selection must be fixed at click time.
+                    if (game.currentScreen == screen) click(screen, "Y");
+                }
+                case 14 -> {
+                    if (!(screen instanceof ConfirmScreen)) return;
+                    require(screen.getTitle().getString().contains("Replace X"), "Paste followed a later selection");
+                    require(UnboundClient.logicalPosition().position().equals(target), "Axis changed before confirmation");
+                    click(screen, "Teleport");
+                }
+                case 17 -> {
+                    if (!(screen instanceof CoordinateInspectorScreen)) return;
+                    game.keyboard.setClipboard("awaiting exact axis");
+                    click(screen, "Z");
+                    click(screen, "Copy axis");
+                    click(screen, "X");
+                }
+                case 18 -> {
+                    String value = game.keyboard.getClipboard();
+                    if ("awaiting exact axis".equals(value)) return;
+                    require(value.length() > 65536 && CoordinateText.quotedAxis(adjusted, 2).equals(value)
+                            && target.equals(CoordinateText.paste(value, initial, 2)),
+                            "X-only travel or later selection changed the long Z");
                     finish(game, "PASS F3+C, F3+I, inspector cancellation, axis, XYZ, confirmed travel, server and HUD, "
-                            + value.length() + " characters copied back");
+                            + copy.length() + " characters copied back, X replacement preserved " + value.length() + "-character Z");
                 }
                 default -> throw new IllegalStateException("Unexpected clipboard stage");
             }

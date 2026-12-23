@@ -25,7 +25,7 @@ final class CoordinateClipboard {
 
     CompletableFuture<Integer> copy(GameplayPosition point, int axis, Executor worker, Executor client,
             BooleanSupplier current, Consumer<String> write, Supplier<String> read) {
-        return publish(() -> axis == XYZ ? CoordinateText.command(point) : CoordinateText.axis(point, axis),
+        return publish(() -> axis == XYZ ? CoordinateText.command(point) : CoordinateText.quotedAxis(point, axis),
                 worker, client, current, write, read);
     }
 

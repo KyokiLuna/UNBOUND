@@ -20,8 +20,12 @@ remainder expressions. See [limits and proofs](phase5-coordinate-alignment.md#d5
 The result identifies an ordinary destination. Direct named travel
 still uses the saved chart alignment.
 
-Press **I** to inspect exact integer bits. **Copy axis** copies one argument
-including its fraction. **Copy XYZ** and **F3+C** prepare a teleport command
+Press **I** to inspect exact integer bits. **Copy axis** copies one quoted
+argument including its fraction. Keep both quotes when pasting it into a
+command, as in `/unbound tp 4 "80.5" 2`. A missing closing quote tells
+the parser that the copy was cut short. Older bare values still work,
+but a shortened bare decimal can look like a different valid coordinate.
+**Copy XYZ** and **F3+C** prepare a teleport command
 that includes the dimension. The command preserves position only. **Save axis**
 requests an expanded text file under `unbound-coordinates/` without writing
 a path to the clipboard. Very large decimal exports may exceed available disk.

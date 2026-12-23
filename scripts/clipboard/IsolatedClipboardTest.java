@@ -9,6 +9,7 @@ import dev.kyoki.unbound.spatial.SpaceId;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.TimeUnit;
 import net.minecraft.client.util.Clipboard;
 import org.junit.jupiter.api.Test;
@@ -31,11 +32,19 @@ class IsolatedClipboardTest {
             var space = new SpaceId("test:x11");
             var base = CoordinateText.parse(space, "1", "2", "3");
             var shortPoint = CoordinateText.parse(space, "-0.125", "81.5", "13/3");
+            // Simulate a writer losing the fractional suffix before the native clipboard takes ownership.
+            assertThrows(CompletionException.class, () -> CoordinateClipboard.SHARED.copy(shortPoint, 1,
+                    Runnable::run, Runnable::run, () -> true,
+                    text -> clipboard.setClipboard(window, text.substring(0, text.indexOf('.'))),
+                    () -> clipboard.getClipboard(window, null)).join());
+            String clipped = readSelection();
+            assertEquals("\"81", clipped);
+            assertThrows(IllegalArgumentException.class, () -> CoordinateText.paste(clipped, base, 1));
             var huge = CoordinateText.parse(space, "TREE(3)-1", "-10^(10^100)+1", "4." + "12".repeat(2200));
             assertTrue(CoordinateText.command(huge).length() > 65536);
             for (var point : new GameplayPosition[]{shortPoint, huge}) {
                 for (int axis = -1; axis <= 2; axis++) {
-                    String expected = axis == -1 ? CoordinateText.command(point) : CoordinateText.axis(point, axis);
+                    String expected = axis == -1 ? CoordinateText.command(point) : CoordinateText.quotedAxis(point, axis);
                     int length = CoordinateClipboard.SHARED.copy(point, axis, Runnable::run, Runnable::run,
                             () -> true, text -> clipboard.setClipboard(window, text),
                             () -> clipboard.getClipboard(window, null)).join();
@@ -47,6 +56,14 @@ class IsolatedClipboardTest {
                             axis == 0 ? point.x() : base.x(), axis == 1 ? point.y() : base.y(),
                             axis == 2 ? point.z() : base.z());
                     assertEquals(destination, parsed);
+                    if (axis >= 0) {
+                        for (int cut : new int[]{1, actual.length() - 1, 255, 256, 65535, 65536, 65537}) {
+                            if (cut >= actual.length()) continue;
+                            int selected = axis;
+                            String partial = actual.substring(0, cut);
+                            assertThrows(IllegalArgumentException.class, () -> CoordinateText.paste(partial, base, selected));
+                        }
+                    }
                     System.out.println("Independent X11 clipboard axis " + axis + " characters " + length);
                 }
             }

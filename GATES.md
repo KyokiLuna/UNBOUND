@@ -269,7 +269,10 @@ proof artifacts, generated storage keys, before/after state and failed trials.
 - Reject ellipses, rounded previews, display summaries, bare paths and
   ambiguous or incomplete text. Exercise asynchronous selection changes,
   clipboard write/read failures and platform limits. Require exact equality
-  with the position selected at copy time. An explicit failure is safer than
+  with the position selected at copy time. A clipped single axis must fail
+  in both the inspector and command even when the remaining digits form a
+  different valid decimal. Check the actual retained clipboard after a
+  failed write verification. An explicit failure is safer than
   silent substitution and still leaves the affected case outstanding.
 - For long pastes, verify selected-axis replacement and whole destinations.
   Exercise confirmation, cancellation, revocation, a stale connection,

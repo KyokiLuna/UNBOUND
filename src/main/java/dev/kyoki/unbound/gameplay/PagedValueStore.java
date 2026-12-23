@@ -33,6 +33,37 @@ public final class PagedValueStore {
     }
 
     public InputStream open(UUID root)throws IOException { return new PageInput(root); }
+
+    /** Single-owner scratch pages. Wire IDs must never address files in the parent store. */
+    public TemporaryPages temporaryPages() throws IOException {
+        Files.createDirectories(directory);
+        return new TemporaryPages(Files.createTempDirectory(directory, "receive-"));
+    }
+
+    public static final class TemporaryPages implements AutoCloseable {
+        private final PagedValueStore scratch;
+
+        private TemporaryPages(Path path) { scratch = new PagedValueStore(path); }
+
+        public void append(UUID id, UUID next, byte[] bytes) throws IOException {
+            if (bytes.length > PAGE_BYTES || bytes.length == 0 && next != null)
+                throw new IOException("Invalid temporary coordinate continuation");
+            // Only this worker opens the chain, after all writes close. No durable publication.
+            writeRecord(scratch.file(id), next, bytes, bytes.length);
+        }
+
+        public InputStream open(UUID root) throws IOException { return scratch.open(root); }
+
+        @Override public void close() throws IOException {
+            // A cancelled or damaged transfer can have unreadable or missing links.
+            // Enumerate only its own files, without reading or trusting the chain.
+            try (var files = Files.newDirectoryStream(scratch.directory, "*.page")) {
+                for (var file : files) Files.delete(file);
+            }
+            Files.delete(scratch.directory);
+        }
+    }
+
     /** Receives one bounded continuation frame; consumers open the root only after the terminal frame arrives. */
     public void putPage(UUID id,UUID next,byte[] bytes)throws IOException {
         if(bytes.length>PAGE_BYTES||bytes.length==0&&next!=null)throw new IOException("Invalid coordinate continuation frame");
@@ -61,16 +92,20 @@ public final class PagedValueStore {
         Path target=file(id),temporary=directory.resolve(id+".tmp");
         // A random token is a locator, never a claim that colliding coordinates are identical.
         if(Files.exists(target))throw new IOException("Coordinate page identity collision");
-        try(var stream=Files.newOutputStream(temporary,StandardOpenOption.CREATE_NEW);var output=new DataOutputStream(stream)) {
-            output.writeInt(MAGIC);output.writeBoolean(next!=null);
-            if(next!=null){output.writeLong(next.getMostSignificantBits());output.writeLong(next.getLeastSignificantBits());}
-            output.writeInt(length);output.write(bytes,0,length);output.writeInt(checksum(next,bytes,length));
-        }
+        writeRecord(temporary, next, bytes, length);
         try(var channel=FileChannel.open(temporary,StandardOpenOption.WRITE)){channel.force(true);}
         try{Files.move(temporary,target,StandardCopyOption.ATOMIC_MOVE);}
         catch(AtomicMoveNotSupportedException unsupported){Files.move(temporary,target);}
         try(var channel=FileChannel.open(directory,StandardOpenOption.READ)){channel.force(true);}
         catch(UnsupportedOperationException unsupported){/* Atomic page publication still applies. */}
+    }
+
+    private static void writeRecord(Path path, UUID next, byte[] bytes, int length) throws IOException {
+        try(var stream=Files.newOutputStream(path,StandardOpenOption.CREATE_NEW);var output=new DataOutputStream(stream)) {
+            output.writeInt(MAGIC);output.writeBoolean(next!=null);
+            if(next!=null){output.writeLong(next.getMostSignificantBits());output.writeLong(next.getLeastSignificantBits());}
+            output.writeInt(length);output.write(bytes,0,length);output.writeInt(checksum(next,bytes,length));
+        }
     }
 
     private Page readPage(UUID id)throws IOException {

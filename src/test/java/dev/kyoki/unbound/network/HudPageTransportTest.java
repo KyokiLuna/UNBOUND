@@ -23,6 +23,77 @@ import net.minecraft.network.PacketByteBuf;
 class HudPageTransportTest {
     @TempDir Path directory;
 
+    private static byte[] payload(LogicalHudPacket packet) throws java.io.IOException {
+        var bytes = new java.io.ByteArrayOutputStream();
+        try (var out = new java.io.DataOutputStream(bytes)) { packet.writeTo(out); }
+        return bytes.toByteArray();
+    }
+
+    @Test void completeFrameNeverTouchesDiskEvenOnFailure() throws Exception {
+        var spool = directory.resolve("unused");
+        var receiver = new HudPageTransport.Receiver(new PagedValueStore(spool));
+        var packet = new LogicalHudPacket(position(ExactInteger.of(23)));
+        var raw = payload(packet);
+        var id = java.util.UUID.randomUUID();
+        for (int length : new int[]{0, raw.length - 1, raw.length + 1}) {
+            var broken = new HudPageTransport.Page(id, id, null, java.util.Arrays.copyOf(raw, length));
+            assertThrows(java.io.IOException.class, () -> receiver.accept(broken));
+            assertFalse(Files.exists(spool));
+        }
+        Files.writeString(spool, "not a directory");
+        assertEquals(packet, receiver.accept(new HudPageTransport.Page(id, id, null, raw)).orElseThrow());
+        assertEquals("not a directory", Files.readString(spool));
+    }
+
+    @Test void cancellingBeforeContinuationDoesNotDeleteAnUnrelatedChain() throws Exception {
+        var store = new PagedValueStore(directory);
+        var unrelated = store.write(out -> out.writeInt(37));
+        var receiver = new HudPageTransport.Receiver(store);
+        var id = java.util.UUID.randomUUID();
+        assertTrue(receiver.accept(new HudPageTransport.Page(id, id, unrelated, new byte[]{1})).isEmpty());
+        receiver.reset();
+        try (var input = new java.io.DataInputStream(store.open(unrelated))) {
+            assertEquals(37, input.readInt());
+        }
+        store.discard(unrelated);
+        try (var files = Files.list(directory)) { assertEquals(0, files.count()); }
+    }
+
+    @Test void sameWireIdsAcrossIndependentReceiversCannotStealOrErasePages() throws Exception {
+        var store = new PagedValueStore(directory);
+        var first = new HudPageTransport.Receiver(store);
+        var second = new HudPageTransport.Receiver(store);
+        var id = java.util.UUID.randomUUID();
+        var next = java.util.UUID.randomUUID();
+        var packet = new LogicalHudPacket(position(ExactInteger.of(49)));
+        var raw = payload(packet);
+        assertTrue(first.accept(new HudPageTransport.Page(id, id, next, new byte[]{0})).isEmpty());
+        assertTrue(second.accept(new HudPageTransport.Page(id, id, next, new byte[]{raw[0]})).isEmpty());
+        first.reset();
+        assertEquals(packet, second.accept(new HudPageTransport.Page(id, next, null,
+                java.util.Arrays.copyOfRange(raw, 1, raw.length))).orElseThrow());
+        try (var files = Files.list(directory)) { assertEquals(0, files.count()); }
+    }
+
+    @Test void corruptSpoolCannotPublishOrPreventCleanupAndNextTransfer() throws Exception {
+        var receiver = new HudPageTransport.Receiver(new PagedValueStore(directory));
+        var id = java.util.UUID.randomUUID();
+        var next = java.util.UUID.randomUUID();
+        var packet = new LogicalHudPacket(position(ExactInteger.of(73)));
+        var raw = payload(packet);
+        assertTrue(receiver.accept(new HudPageTransport.Page(id, id, next, new byte[]{raw[0]})).isEmpty());
+        try (var files = Files.walk(directory)) {
+            var page = files.filter(Files::isRegularFile).findFirst().orElseThrow();
+            var data = Files.readAllBytes(page);
+            data[data.length - 1] ^= 1;
+            Files.write(page, data);
+        }
+        var last = new HudPageTransport.Page(id, next, null, java.util.Arrays.copyOfRange(raw, 1, raw.length));
+        assertThrows(java.io.IOException.class, () -> receiver.accept(last));
+        try (var files = Files.list(directory)) { assertEquals(0, files.count()); }
+        assertEquals(packet, receiver.accept(new HudPageTransport.Page(id, id, null, raw)).orElseThrow());
+    }
+
     @Test void streamedRemainderMovesThePlayerCoordinateWithoutShiftingGeometry() throws Exception {
         var far = BigInteger.TEN.pow(100);
         var frame = GameplayPosition.blocks(new SpaceId("unbound:the_nether"), far, BigInteger.valueOf(-256), far.negate());

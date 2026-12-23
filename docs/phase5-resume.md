@@ -1810,3 +1810,71 @@ sends trigger a warning and schedule retirement on the server thread,
 which cannot guarantee packet order. Direct connection sends that
 bypass the play handler and peers without the negotiated channel also
 lack this guarantee. Keep these compatibility cases open.
+
+### P5.2 temporary HUD storage and receive timing
+
+Under `build/gates/phase5/restart/requirements/connections/transient/`,
+`red/result.log` shows four failures in 23 tests at c84e587. A partial
+transfer whose next ID referred to an unrelated test record deleted that
+record on cancellation. Two receivers sharing the same wire IDs collided.
+A corrupted page prevented cleanup of both pages. Even a malformed
+single packet created the spool directory. Production already keeps
+HUD scratch space separate from world saves. These were isolated
+storage fixtures, with no evidence of a lost player save.
+
+The receiver now decodes complete packets directly on its serial worker.
+Both paths use the same exact descriptor reader and reject trailing bytes.
+A longer transfer uses a private temporary directory with bounded pages,
+exclusive creation, checksums and the existing chain reader. Completion
+and cancellation delete its own pages without following the chain.
+A client process killed mid-transfer can leave scratch files. A later
+transfer gets a different directory. It cannot resume a stale view.
+The durable address writer still forces the file before publication
+and the directory after the move. No save format changed.
+
+`ReceiveProbe.java` timed only the receiver, from its first input page
+to the decoded origin. Each JVM used a 128 MiB heap, two processors,
+four warmups and 32 measured transfers per input with exact equality
+checked each time. The extended origin used `10^(10^100)`, a negative
+4,400-digit fraction and `TREE(3)-2`. The second comparison reversed
+the JVM order. Times are in milliseconds.
+
+| Input | Old median / p95 | New median / p95 | Old repeat median / p95 | New repeat median / p95 |
+|---|---:|---:|---:|---:|
+| 80 bytes, one packet | 9.894 / 11.555 | 0.060 / 0.088 | 9.770 / 12.016 | 0.052 / 0.073 |
+| 52,685 bytes, seven packets | 63.852 / 70.856 | 4.618 / 9.320 | 66.713 / 75.573 | 3.970 / 9.888 |
+
+See `old/`, `new/`, `new-repeat/` and `old-repeat/` for the untraced runs.
+Separate syscall traces in `old-trace/` and `new-trace/` include warmups.
+Across 36 receives per input, the small case dropped from 72 fsync calls
+to zero and created no files. The extended case dropped from 504 fsync
+calls to zero, still writing 252 temporary pages. This measures neither
+chunk generation nor end-to-end frame time, memory or D34 disk parity.
+
+`isolated/result.log` passed 23 tests after the fix. The wider standalone
+run in `affected.log` passed 176 tests in 27 suites. `classes.log` and
+`remap.log` cover the Gradle builds. The production JAR in `build/` has
+SHA-256 `db22a4c5dd018f2bb3fb06543c268f08b52e9630f5337cd921c1a1f17b2c6eb8`.
+In `reopen.log` it read an eight-page, 57,585-byte fixture from the
+preceding production JAR in `../placement/final-build/`, then that JAR
+read a new fixture in reverse. The four separate JVMs verified the bytes
+and EOF. Each writer made 16 successful fsync calls and eight renames
+(`write-old-durable.trace`, `write-new-durable.trace`).
+
+The Gradle rerun in `fresh-junit/` passed 83 tests in 16 suites without
+skips. It used a 128 MiB Gradle heap, a 224 MiB test heap and one worker.
+D55 recorded a minimum 3,522 MiB after slab. These tests overlap the
+standalone run. `fresh-gate.log` records `python3 scripts/gate.py 5 --only P5.2`
+against those XML files. The nine required suites passed. The other
+results include P5.1 unit prerequisites only. Live server verification
+and the full gate remain open.
+
+The authenticated private X11 replay on the rebuilt classes passed both
+diagnostics in `../placement/transient-copy.log`, including independent
+readback of the 70,325-character inspection command, stale write rejection
+and both repeated corrections at 72 bytes each.
+
+`../transient-static.log` passed the seven static and packaging checks
+and 92 Python tests. `server-admission.log` recorded 4,075 MiB after slab
+against 4,992 MiB required for the 640 MiB GameTest heap with the full
+1,280 MiB native allowance and D55 reserve. No live server was launched.

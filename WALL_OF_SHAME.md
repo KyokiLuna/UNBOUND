@@ -2246,3 +2246,11 @@ The six shipped default preset selections now embed logical dimensions and use t
   JVM exhausted their heaps (`placement.log`, `placement-all.log`). D55
   declined `remap-only.log`, `resume-compile.log` and `probes.log`. Separate compilation,
   remapping, registry tests and clipboard diagnostics under the same guard.
+- **2026-12-23 · P5.2/P5.8 · HUD disposal followed unreceived page IDs.**
+  In `connections/transient/red/result.log`, four failures reproduced
+  deletion of a separate fixture record on cancellation, two receivers
+  colliding on a shared ID, two files left by failed integrity checks
+  and disk use even for one malformed packet. Keep each temporary chain
+  private. Never follow unreceived links to clean up files or reuse the
+  scratch write policy for persistent world records. See the
+  [receiver timing and syscall traces](docs/phase5-resume.md#p52-temporary-hud-storage-and-receive-timing).

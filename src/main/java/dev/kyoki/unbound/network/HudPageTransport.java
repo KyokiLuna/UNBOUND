@@ -1,9 +1,11 @@
 package dev.kyoki.unbound.network;
 
 import dev.kyoki.unbound.gameplay.PagedValueStore;
+import java.io.ByteArrayInputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.PipedInputStream;
 import java.io.PipedOutputStream;
 import java.io.UncheckedIOException;
@@ -102,16 +104,52 @@ public final class HudPageTransport {
 
     public static final class Receiver {
         private final PagedValueStore store;
-        private UUID transfer,expected;
-        public Receiver(PagedValueStore store){this.store=store;}
-        public Optional<LogicalHudPacket> accept(Page page)throws IOException {
-            if(page.cursor().equals(page.transfer())){reset();transfer=page.transfer();expected=page.cursor();}
-            if(!page.transfer().equals(transfer)||!page.cursor().equals(expected))throw new IOException("Out-of-order HUD continuation");
-            store.putPage(page.cursor(),page.next(),page.bytes());expected=page.next();
-            if(expected!=null)return Optional.empty();
-            try(var input=new DataInputStream(store.open(transfer))){var packet=LogicalHudPacket.readFrom(input);if(input.read()!=-1)throw new IOException("Trailing HUD coordinate stream");return Optional.of(packet);}
-            finally{reset();}
+        private PagedValueStore.TemporaryPages pages;
+        private UUID transfer, expected;
+
+        public Receiver(PagedValueStore store) { this.store = store; }
+
+        public Optional<LogicalHudPacket> accept(Page page) throws IOException {
+            if (page.cursor().equals(page.transfer()) && !page.transfer().equals(transfer)) {
+                reset();
+                if (page.next() == null) return decode(new ByteArrayInputStream(page.bytes()));
+                pages = store.temporaryPages();
+                transfer = expected = page.transfer();
+            }
+            if (!page.transfer().equals(transfer) || !page.cursor().equals(expected))
+                throw new IOException("Out-of-order HUD continuation");
+            try {
+                pages.append(page.cursor(), page.next(), page.bytes());
+            } catch (IOException | RuntimeException failure) {
+                try { reset(); }
+                catch (IOException cleanup) { failure.addSuppressed(cleanup); }
+                throw failure;
+            }
+            expected = page.next();
+            if (expected != null) return Optional.empty();
+            try (var finished = detach()) {
+                return decode(finished.open(page.transfer()));
+            }
         }
-        public void reset()throws IOException{if(transfer!=null)store.discard(transfer);transfer=null;expected=null;}
+
+        private static Optional<LogicalHudPacket> decode(InputStream bytes) throws IOException {
+            try (var input = new DataInputStream(bytes)) {
+                var packet = LogicalHudPacket.readFrom(input);
+                if (input.read() != -1) throw new IOException("Trailing HUD coordinate stream");
+                return Optional.of(packet);
+            }
+        }
+
+        private PagedValueStore.TemporaryPages detach() {
+            var previous = pages;
+            transfer = expected = null;
+            pages = null;
+            return previous;
+        }
+
+        public void reset() throws IOException {
+            var previous = detach();
+            if (previous != null) previous.close();
+        }
     }
 }

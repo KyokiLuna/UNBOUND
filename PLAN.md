@@ -221,6 +221,9 @@ release work is authorized by this addition.
    even on the same connection. Reuse an immutable origin only after full
    acknowledgement, with unchanged frame and binding, a new transfer ID
    and a fresh pose. Never revive a pending copy or inspection.
+   Decode complete HUD packets without disk writes. Isolate larger
+   temporary transfers from each other and from durable address data.
+   Verify cancellation and corruption cleanup without following missing links.
    Quote each standalone axis like the arguments of a complete command.
    Check the clipboard after simulated clipping and reject incomplete
    arguments in the inspector, coordinate parser and command dispatcher.

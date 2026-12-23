@@ -10,6 +10,7 @@ import dev.kyoki.unbound.gameplay.TeleportService;
 import dev.kyoki.unbound.gameplay.TravelChunkRequests;
 import dev.kyoki.unbound.pager.mc.CanonicalIoAccess;
 import dev.kyoki.unbound.spatial.ExactInteger;
+import dev.kyoki.unbound.spatial.FrameConstants;
 import dev.kyoki.unbound.spatial.GameplayPosition;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -66,13 +67,32 @@ public final class CompactCoordinateGameTest implements FabricGameTest {
     @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, batchId = "automaticNoise", tickLimit = 16000)
     public void logicalAutomaticNoiseFull(TestContext context) {
         if (skip(context, "logicalAutomaticNoiseFull", "single", "write", "verify")) return;
-        var id = new Identifier("unbound_test", "valley/automatic");
+        automatic(context, false);
+    }
+
+    @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, batchId = "automaticShort", tickLimit = 16000)
+    public void logicalAutomaticShortFull(TestContext context) {
+        if (skip(context, "logicalAutomaticShortFull", "single", "write", "verify")) return;
+        automatic(context, true);
+    }
+
+    private static void automatic(TestContext context, boolean expanded) {
+        var id = new Identifier("unbound_test", expanded ? "valley/short" : "valley/automatic");
         var world = GenerationGameTest.world(context, RegistryKey.of(RegistryKeys.WORLD, id));
         context.assertTrue(RebaseEngine.isUnbound(world) && state(world).space().value().equals(id.toString())
                         && world.getChunkManager().getChunkGenerator() instanceof dev.kyoki.unbound.worldgen.LogicalChunkGenerator generator
                         && generator.logicalDimension().equals(id) && world.getDimension().ambientLight() == 0.125f,
                 "original type and exact dimension owner must survive automatic enrollment");
-        var fixture = new Fixture(context, world, true, "AutoNoiseAtlas");
+        var types = world.getRegistryManager().get(RegistryKeys.DIMENSION_TYPE);
+        var sourceKey = RegistryKey.of(RegistryKeys.DIMENSION_TYPE,
+                new Identifier("unbound_test", expanded ? "short_valley" : "valley"));
+        context.assertTrue(world.getBottomY() == -FrameConstants.Y_WINDOW_HALF_BLOCKS
+                        && world.getHeight() == 2 * FrameConstants.Y_WINDOW_HALF_BLOCKS
+                        && types.getOrThrow(sourceKey).height() == (expanded ? 384 : world.getHeight())
+                        && world.getDimensionKey().equals(sourceKey) != expanded
+                        && types.getOrThrow(world.getDimensionKey()) == world.getDimension(),
+                "the registered runtime window and the original type must coexist");
+        var fixture = new Fixture(context, world, true, expanded ? "ShortNoiseAtlas" : "AutoNoiseAtlas");
         boolean verify = phase().equals("verify");
         var steps = new ArrayList<Step>();
         if (!verify) {

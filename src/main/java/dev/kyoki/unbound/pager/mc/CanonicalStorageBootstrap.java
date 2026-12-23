@@ -1,5 +1,6 @@
 package dev.kyoki.unbound.pager.mc;
 
+import com.mojang.serialization.JsonOps;
 import dev.kyoki.unbound.Unbound;
 import dev.kyoki.unbound.frame.RebaseEngine;
 import dev.kyoki.unbound.worldgen.NoiseDimensionAdapter;
@@ -9,10 +10,11 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import net.minecraft.registry.Registry;
 import net.minecraft.registry.RegistryKey;
 import net.minecraft.world.World;
 import net.minecraft.world.dimension.DimensionOptions;
-import net.minecraft.world.level.storage.LevelStorage;
+import net.minecraft.world.dimension.DimensionType;
 import net.minecraft.world.gen.chunk.ChunkGenerator;
 
 /** Selects the dimension's storage policies from its decoded generator before any pager opens. */
@@ -23,37 +25,46 @@ public final class CanonicalStorageBootstrap {
         SectionStorageFormat.reset();
     }
 
-    public static ChunkGenerator beforeEntityStorage(LevelStorage.Session session, RegistryKey<World> dimension, DimensionOptions options) {
-        return beforeEntityStorage(session.getWorldDirectory(dimension), dimension, options);
+    static ChunkGenerator beforeEntityStorage(Path directory, RegistryKey<World> dimension, DimensionOptions options) {
+        return beforeWorld(directory, dimension, options, null).chunkGenerator();
     }
 
-    static synchronized ChunkGenerator beforeEntityStorage(Path directory, RegistryKey<World> dimension, DimensionOptions options) {
+    public static synchronized DimensionOptions beforeWorld(Path directory, RegistryKey<World> dimension,
+            DimensionOptions options, Registry<DimensionType> types) {
         try {
             var authored = options.chunkGenerator();
             if (RebaseEngine.isUnbound(dimension, authored)) {
                 if (RebaseEngine.LIMBO.equals(dimension))
                     throw new IllegalStateException("Cannot enroll the rebase parking dimension");
                 bind(directory, dimension, options, authored, "");
-                return authored;
+                return options;
             }
             if (RebaseEngine.LIMBO.equals(dimension)) {
                 bind(directory, dimension, options, authored, "");
-                return authored;
+                return options;
             }
             String reason = "existing data requires explicit migration";
             if (!Files.notExists(directory.resolve(UnboundDimensions.OWNER)) || UnboundDimensions.fresh(directory)) {
-                var candidate = NoiseDimensionAdapter.select(dimension.getValue(), options);
+                var window = RuntimeWindows.resolve(dimension, options, types);
+                var candidate = NoiseDimensionAdapter.select(dimension.getValue(), window);
                 if (candidate.generator() != null) {
-                    bind(directory, dimension, options, candidate.generator(), candidate.policy());
+                    String policy = candidate.policy();
+                    if (window != options) {
+                        var type = options.dimensionTypeEntry();
+                        policy += "source_v1 " + type.getKey().orElseThrow().getValue() + "\n"
+                                + DimensionType.CODEC.encodeStart(JsonOps.INSTANCE, type.value())
+                                        .result().orElseThrow() + "\n";
+                    }
+                    bind(directory, dimension, window, candidate.generator(), policy);
                     Unbound.LOGGER.info("UNBOUND enrolled {} with {}", dimension.getValue(), candidate.policy().lines().findFirst().orElseThrow());
-                    return candidate.generator();
+                    return new DimensionOptions(window.dimensionTypeEntry(), candidate.generator());
                 }
                 reason = candidate.reason();
             }
             bind(directory, dimension, options, authored, "");
             Unbound.LOGGER.warn("UNBOUND dimension {} remains bounded ({}): {}", dimension.getValue(),
                     authored.getClass().getName(), reason);
-            return authored;
+            return options;
         } catch (IOException failure) {
             throw new UncheckedIOException("Cannot open UNBOUND storage for " + dimension.getValue(), failure);
         }

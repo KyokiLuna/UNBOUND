@@ -2225,3 +2225,12 @@ The six shipped default preset selections now embed logical dimensions and use t
   also filtered out non-bundled namespaces. A compiled fixture does not
   establish that it ran. D55 declined `red.log` and `first-gradle.log`
   before launch. Only later admitted runs supply test evidence.
+- **2026-12-23 · P5.12 · generator-only expansion left short worlds bounded.**
+  Under `connections/automatic/windows/`, three of four cases failed in
+  `red.log`. The first registry implementation then accepted an authored
+  entry with identical fields after reporting its name collision
+  (`collision.log`, one failure in seven). Never infer a derived type
+  from its ID or value. Bind it to the actual source object before freeze
+  and validate the persisted source on reopen. D55 declined `first-test.log`
+  and `full-gpu.log` immediately after compilation. Let the compiler
+  release its memory before admitting a separate run.

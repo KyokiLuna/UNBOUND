@@ -1,0 +1,208 @@
+package dev.kyoki.unbound.pager.mc;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import com.mojang.serialization.JsonOps;
+import dev.kyoki.unbound.frame.FrameRegistry;
+import dev.kyoki.unbound.spatial.FrameConstants;
+import dev.kyoki.unbound.worldgen.LogicalChunkGenerator;
+import io.netty.buffer.Unpooled;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import net.minecraft.Bootstrap;
+import net.minecraft.SharedConstants;
+import net.minecraft.network.PacketByteBuf;
+import net.minecraft.network.packet.s2c.play.GameJoinS2CPacket;
+import net.minecraft.registry.BuiltinRegistries;
+import net.minecraft.registry.DynamicRegistryManager;
+import net.minecraft.registry.Registries;
+import net.minecraft.registry.Registry;
+import net.minecraft.registry.RegistryKey;
+import net.minecraft.registry.RegistryKeys;
+import net.minecraft.registry.RegistryLoader;
+import net.minecraft.registry.RegistryWrapper;
+import net.minecraft.resource.DefaultResourcePackBuilder;
+import net.minecraft.resource.DirectoryResourcePack;
+import net.minecraft.resource.LifecycledResourceManagerImpl;
+import net.minecraft.resource.ResourceType;
+import net.minecraft.util.Identifier;
+import net.minecraft.world.GameMode;
+import net.minecraft.world.World;
+import net.minecraft.world.biome.BiomeKeys;
+import net.minecraft.world.biome.source.FixedBiomeSource;
+import net.minecraft.world.biome.source.TheEndBiomeSource;
+import net.minecraft.world.dimension.DimensionOptions;
+import net.minecraft.world.dimension.DimensionType;
+import net.minecraft.world.dimension.DimensionTypes;
+import net.minecraft.world.gen.chunk.ChunkGeneratorSettings;
+import net.minecraft.world.gen.chunk.NoiseChunkGenerator;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+class RuntimeWindowTest {
+    @TempDir Path root;
+    private static RegistryWrapper.WrapperLookup registries;
+    private static RegistryKey<World> world;
+    private static RegistryKey<DimensionType> custom;
+
+    @BeforeAll static void bootstrap() {
+        SharedConstants.createGameVersion();
+        Bootstrap.initialize();
+        registries = BuiltinRegistries.createWrapperLookup();
+        world = RegistryKey.of(RegistryKeys.WORLD, new Identifier("foreign:cave/lake"));
+        custom = RegistryKey.of(RegistryKeys.DIMENSION_TYPE, new Identifier("pack:underground/moon"));
+    }
+
+    @AfterEach void close() {
+        FrameRegistry.reset();
+        CanonicalStorageBootstrap.reset();
+    }
+
+    private DynamicRegistryManager.Immutable load(double scale) throws IOException {
+        var path = root.resolve("data/pack/dimension_type/underground/moon.json");
+        Files.createDirectories(path.getParent());
+        var original = registries.getWrapperOrThrow(RegistryKeys.DIMENSION_TYPE).getOrThrow(DimensionTypes.OVERWORLD).value();
+        var json = DimensionType.CODEC.encodeStart(JsonOps.INSTANCE, original).result().orElseThrow().getAsJsonObject();
+        json.addProperty("coordinate_scale", scale);
+        json.addProperty("ambient_light", 0.25);
+        json.addProperty("has_ceiling", true);
+        Files.writeString(path, json.toString());
+        var defaults = new DefaultResourcePackBuilder().withNamespaces("minecraft").withDefaultPaths().build();
+        try (var data = new LifecycledResourceManagerImpl(ResourceType.SERVER_DATA,
+                List.of(defaults, new DirectoryResourcePack("extra", root, false)))) {
+            return RegistryLoader.load(data, DynamicRegistryManager.of(Registries.REGISTRIES),
+                    List.of(new RegistryLoader.Entry<>(RegistryKeys.DIMENSION_TYPE, DimensionType.CODEC)));
+        }
+    }
+
+    private DimensionOptions noise(Registry<DimensionType> types, RegistryKey<DimensionType> source) {
+        var biomes = registries.getWrapperOrThrow(RegistryKeys.BIOME);
+        boolean end = source == DimensionTypes.THE_END;
+        boolean nether = source == DimensionTypes.THE_NETHER;
+        var settings = registries.getWrapperOrThrow(RegistryKeys.CHUNK_GENERATOR_SETTINGS).getOrThrow(
+                end ? ChunkGeneratorSettings.END : nether ? ChunkGeneratorSettings.NETHER : ChunkGeneratorSettings.OVERWORLD);
+        var biomeSource = end ? TheEndBiomeSource.createVanilla(biomes)
+                : new FixedBiomeSource(biomes.getOrThrow(nether ? BiomeKeys.NETHER_WASTES : BiomeKeys.PLAINS));
+        return new DimensionOptions(types.entryOf(source), new NoiseChunkGenerator(biomeSource, settings));
+    }
+
+    @Test void packetKeepsTheRealWorldKeyAndBothTypeDefinitions() throws Exception {
+        Class.forName("net.minecraft.server.world.ServerWorld");
+        var manager = load(3.25);
+        var types = manager.get(RegistryKeys.DIMENSION_TYPE);
+        var original = noise(types, custom);
+        var dir = DimensionType.getSaveDirectory(world, root);
+        var runtime = CanonicalStorageBootstrap.beforeWorld(dir, world, original, types);
+        assertInstanceOf(LogicalChunkGenerator.class, runtime.chunkGenerator());
+        var key = runtime.dimensionTypeEntry().getKey().orElseThrow();
+        assertNotEquals(custom, key);
+        assertSame(types.entryOf(key), runtime.dimensionTypeEntry());
+        assertSame(types.entryOf(custom), original.dimensionTypeEntry());
+        assertInstanceOf(NoiseChunkGenerator.class, original.chunkGenerator());
+        var packet = new GameJoinS2CPacket(1, false, GameMode.SURVIVAL, null, Set.of(world), manager, key,
+                world, 5, 3, 8, 8, false, true, false, false, Optional.empty(), 0);
+        var buffer = new PacketByteBuf(Unpooled.buffer());
+        try {
+            packet.write(buffer);
+            var decoded = new GameJoinS2CPacket(buffer);
+            assertEquals(0, buffer.readableBytes());
+            assertEquals(world, decoded.dimensionId());
+            assertEquals(key, decoded.dimensionType());
+            var remote = decoded.registryManager().get(RegistryKeys.DIMENSION_TYPE);
+            assertEquals(384, remote.getOrThrow(custom).height());
+            var actual = remote.getOrThrow(key);
+            assertEquals(-FrameConstants.Y_WINDOW_HALF_BLOCKS, actual.minY());
+            assertEquals(2 * FrameConstants.Y_WINDOW_HALF_BLOCKS, actual.height());
+            assertEquals(actual.height(), actual.logicalHeight());
+            assertEquals(3.25, actual.coordinateScale());
+            assertTrue(actual.hasCeiling());
+            assertEquals(0.25f, actual.ambientLight());
+        } finally { buffer.release(); }
+        try (var store = UnboundStorage.forDirectory(dir.resolve("entities"), true).orElseThrow()) {
+            assertEquals(world.getValue().toString(), store.captureFrame().space().value());
+        }
+    }
+
+    @Test void stockTypeFamiliesKeepEveryNonWindowFieldInForeignDimensions() throws IOException {
+        var types = load(3.25).get(RegistryKeys.DIMENSION_TYPE);
+        for (var key : List.of(DimensionTypes.OVERWORLD, DimensionTypes.THE_NETHER, DimensionTypes.THE_END, DimensionTypes.OVERWORLD_CAVES)) {
+            var dir = DimensionType.getSaveDirectory(world, root.resolve(key.getValue().getPath()));
+            var authored = noise(types, key);
+            var runtime = CanonicalStorageBootstrap.beforeWorld(dir, world, authored, types);
+            assertInstanceOf(LogicalChunkGenerator.class, runtime.chunkGenerator());
+            var tall = runtime.dimensionTypeEntry().value();
+            assertEquals(2 * FrameConstants.Y_WINDOW_HALF_BLOCKS, tall.height());
+            var expected = DimensionType.CODEC.encodeStart(JsonOps.INSTANCE, authored.dimensionTypeEntry().value())
+                    .result().orElseThrow().getAsJsonObject();
+            expected.addProperty("min_y", tall.minY());
+            expected.addProperty("height", tall.height());
+            expected.addProperty("logical_height", tall.logicalHeight());
+            assertEquals(expected, DimensionType.CODEC.encodeStart(JsonOps.INSTANCE, tall).result().orElseThrow());
+        }
+    }
+
+    @Test void changedTypeRefusesReopenButMatchingFreshRegistryCanResume() throws IOException {
+        var dir = DimensionType.getSaveDirectory(world, root);
+        var first = load(3.25).get(RegistryKeys.DIMENSION_TYPE);
+        CanonicalStorageBootstrap.beforeWorld(dir, world, noise(first, custom), first);
+        close();
+        var changed = load(7.5).get(RegistryKeys.DIMENSION_TYPE);
+        assertThrows(IllegalStateException.class,
+                () -> CanonicalStorageBootstrap.beforeWorld(dir, world, noise(changed, custom), changed));
+        var same = load(3.25).get(RegistryKeys.DIMENSION_TYPE);
+        assertInstanceOf(LogicalChunkGenerator.class,
+                CanonicalStorageBootstrap.beforeWorld(dir, world, noise(same, custom), same).chunkGenerator());
+    }
+
+    @Test void existingNativeDataCannotChangeHeightOrStorage() throws IOException {
+        var types = load(3.25).get(RegistryKeys.DIMENSION_TYPE);
+        var options = noise(types, custom);
+        var dir = DimensionType.getSaveDirectory(world, root);
+        var file = Files.writeString(Files.createDirectories(dir.resolve("region")).resolve("r.2.3.mca"), "old");
+        assertSame(options, CanonicalStorageBootstrap.beforeWorld(dir, world, options, types));
+        assertEquals("old", Files.readString(file));
+        assertFalse(Files.exists(dir.resolve(UnboundDimensions.OWNER)));
+    }
+
+    @Test void anAuthoredTypeEvenWithMatchingFieldsCannotImpersonateTheRuntimeType() throws IOException {
+        var initial = load(3.25).get(RegistryKeys.DIMENSION_TYPE);
+        var runtime = CanonicalStorageBootstrap.beforeWorld(root.resolve("first"), world, noise(initial, custom), initial);
+        var id = runtime.dimensionTypeEntry().getKey().orElseThrow().getValue();
+        var file = root.resolve("data/" + id.getNamespace() + "/dimension_type/" + id.getPath() + ".json");
+        Files.createDirectories(file.getParent());
+        var encoded = DimensionType.CODEC.encodeStart(JsonOps.INSTANCE, runtime.dimensionTypeEntry().value()).result().orElseThrow();
+        Files.writeString(file, encoded.toString());
+        var types = load(3.25).get(RegistryKeys.DIMENSION_TYPE);
+        var options = noise(types, custom);
+        assertSame(options, CanonicalStorageBootstrap.beforeWorld(root.resolve("second"), world, options, types));
+        assertFalse(Files.exists(root.resolve("second")));
+        assertEquals(encoded, DimensionType.CODEC.encodeStart(JsonOps.INSTANCE, types.get(id)).result().orElseThrow());
+        close();
+        assertThrows(IllegalStateException.class, () ->
+                CanonicalStorageBootstrap.beforeWorld(root.resolve("first"), world, options, types));
+    }
+
+    @Test void aClippedNativeBandCannotGainPreviouslyAbsentTerrain() throws IOException {
+        var types = load(3.25).get(RegistryKeys.DIMENSION_TYPE);
+        var source = noise(types, custom);
+        var clipped = new DimensionOptions(types.entryOf(DimensionTypes.THE_NETHER), source.chunkGenerator());
+        var dir = root.resolve("clipped");
+        assertSame(clipped, CanonicalStorageBootstrap.beforeWorld(dir, world, clipped, types));
+        assertFalse(Files.exists(dir));
+    }
+
+    @Test void neverMixTypeEntriesBetweenDifferentRegistries() throws IOException {
+        var first = load(2).get(RegistryKeys.DIMENSION_TYPE);
+        var second = load(2).get(RegistryKeys.DIMENSION_TYPE);
+        var source = noise(first, custom);
+        var dir = root.resolve("other");
+        assertSame(source, CanonicalStorageBootstrap.beforeWorld(dir, world, source, second));
+        assertFalse(Files.exists(dir));
+    }
+}

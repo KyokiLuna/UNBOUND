@@ -253,9 +253,11 @@ release work is authorized by this addition.
    saves separately. [Explicit logical generators](docs/phase5-worldgen.md#logical-generators-in-other-namespaces)
    use the actual world key even for foreign namespaces. Exercise the
    [automatic noise adapter](docs/phase5-worldgen.md#automatic-noise-enrollment)
-   through both P5.1 lifetimes and test the new client protocol. Extend
-   enrollment beyond compatible tall windows while preserving dimension
-   types, registry content and existing saves. Keep P5.12 open.
+   through both P5.1 lifetimes. For [short authored types](docs/phase5-worldgen.md#registered-runtime-windows),
+   select a registered runtime window before constructing the world and
+   preserve the original registry entry and save definition. Exercise
+   real join, respawn, portal and reconnect paths. Preserve native controls
+   and protect existing saves. Keep P5.12 open.
 
 #### General exact residue evaluation (D50)
 

@@ -303,9 +303,10 @@ in a new dimension. Its registry key can have an unfamiliar namespace and
 nested path. The author need not select the UNBOUND generator codec.
 Minecraft 1.20.1 `ServerWorld` reads `DimensionOptions.chunkGenerator()`
 at line 224, before entity storage at 227 and the chunk manager at 229.
-The constructor hook returns the same generator selected for storage.
-The world keeps its authored dimension type. The registration and saved
-`DimensionOptions` still encode the original generator. The adapter
+The constructor hook selects the generator and dimension type together
+before the World constructor. Already tall worlds keep the original type.
+The registration and saved `DimensionOptions` still encode the original
+type and generator. The adapter
 constructs a separate runtime generator per world. Live frame identity
 and the terrain salt both use the actual dimension key on this new path.
 
@@ -318,7 +319,8 @@ and the terrain salt both use the actual dimension key on this new path.
 
 The generator and source classes must match, including rejection of a
 fixed-source subclass. Check the noise shape before selection. All rows
-currently require an authored 4,064-block window starting at -2,032.
+require a runtime 4,064-block window starting at -2,032. It may be
+authored directly or selected as a [registered window](#registered-runtime-windows).
 The new runtime retains the source settings entry, uses compact numeric
 slabs and rechecks ore hosts. Fixed sources use the existing versioned
 extension path. Selection runs during construction under the storage lock.
@@ -337,7 +339,7 @@ recovery on a copy. Late stores reread the policy before opening.
 An ordinary nonempty native directory keeps its original data. Unknown
 generators, incompatible dimensions and existing native saves get a
 bounded-world diagnostic during construction. They remain open work,
-including the ordinary short native windows, custom sources, modified
+including clipped source bands, the primary native keys, custom sources, modified
 settings, late registration, dynamic unload and safe migration. Legacy
 namespace routing and the internal parking world remain separate.
 
@@ -417,6 +419,91 @@ These checks exercise decoding and storage. They did not execute packaged
 bytecode, start a server, spawn a player or generate FULL chunks. Bounded
 keys still require entry, portal and fallback checks. The user-facing
 P5.12 requirement remains open.
+
+## Registered runtime windows
+
+A 384-block physical Overworld cannot satisfy the existing Phase 5
+2,048-block slab shift. Replacing only the generator also leaves the
+native column heights in place. Minecraft 1.20.1 reads the type in
+`ServerWorld`'s call to `World` before it constructs the chunk manager.
+`World` retains the registered key. `PlayerManager` sends this key and
+the separate world key on join and respawn. The synced registry includes
+dimension types via `SerializableRegistries`.
+
+During `RegistryLoader.load`, collect the decoded dimension types for
+that invocation. Append derived types in source ID order after the
+authored entries and before freeze. Each short type has a distinct
+`unbound:window_v1/<namespace>/<path>` key. Copy the time, skylight,
+ceiling, heat, natural flag, scale, beds, anchors, fire tag, effects,
+ambient light and monster settings. The runtime minimum is -2,032 and
+both height fields are 4,064. The source type stays registered with
+its own original heights. A transient reference on the derived record
+identifies the source object in this registry. A conflicting data pack
+entry cannot acquire this reference by matching names or field values.
+This reference is never written to disk or sent to the client.
+
+At the start of `ServerWorld` construction, resolve the source and
+runtime entries in the same registry. Require a supported generator and
+complete source band. Choose a single local `DimensionOptions` for the
+base world, chunk manager and storage. Preserve the original world key.
+A new expanded world records both type keys and both encoded types in
+its storage owner before writing either format marker. Existing native
+stores retain their original dimensions and region files. Missing or
+changed policies on enrolled saves stop the open. The earlier directly
+authored tall policy stays byte-compatible.
+
+The three primary Minecraft keys still need native spawn, portal and
+dragon fight integration. Automatic expansion of short types currently
+targets other world keys. Clipped bands, changed registry content,
+unrecognized generators and late additions without a matching registered
+window remain unsupported. A generated type key can affect third-party
+type checks even when the world key and all non-height fields agree.
+Test with real packs. Also remeasure registry load, join packet size,
+client memory and the complete D34 matrix. The test-only performance
+mixin keeps embedded native controls on their authored types. The
+separate pristine native control does not load production mixins.
+
+### Runtime window evidence
+
+Evidence in `build/gates/phase5/restart/requirements/connections/automatic/windows/`
+on 2026-12-23 uses development classes. In `retest.log` all 29 storage
+and registry tests passed. The seven new tests include actual
+`GameJoinS2CPacket` encoding and decoding with a nested custom type.
+Both types resolved with the expected height and the same world key.
+Four stock type families under a foreign world key matched the source
+codec outside the three changed height fields. Clipping, old regions,
+mixed registries, changed content and authored key collisions are
+covered. The packet run used no live connection.
+
+`integrated-registry-write.log` and `integrated-registry-read.log`
+loaded the production and GameTest data packs with Fabric's test mod.
+JVMs 15628 and 15670 wrote and reopened distinct payloads at chunk
+(-10, 39) in all three valley fixtures under `pack-6R5Srq3R/`.
+The short source remained 384 blocks, with a registered 4,064-block
+runtime. The tall and explicit worlds retained their respective layouts.
+All four embedded native benchmark options kept their original objects
+in both processes. The lowest D55 sample was 3,884 MiB after slab.
+The remapped JAR in `windows/build/` has SHA-256
+`e99d87a6db222ce03325f0c5275545d621c91d454c41c098f9b3d40904dd4753`.
+This diagnostic does not exercise a running world, FULL generation,
+live network traffic, movement or packaged bytecode. P5.1 requires
+`logicalAutomaticShortFull` as well as the tall fixture on both server
+lifetimes. P5.12 remains open.
+
+The standalone JUnit Platform run in `after-compile.log` passed 1,007
+regular tests without skips or aborts. `ids.log` matched all 1,000 prior
+IDs plus the seven additions. All five device checks reported the AMD
+GPU. The 10,000 production boundaries included 628 corners and had zero
+field and reconstructed surface differences. The test heap was 320 MiB.
+The lowest D55 sample after slab was 3,579 MiB. This excludes the slow
+suite and supplies no gameplay performance verdict.
+
+The exported Fabric development class in `transformed.txt` calls the
+selector at bytecode offset 6, stores the result in slot 6 and reads
+its type at 22. The base constructor follows at 45, generator lookup at
+206, entity storage at 247 and the chunk manager at 329. The 92 Python
+tests in `connections/short-types.log` include removal of each lifetime
+from each automatic fixture. Those are archive checks only.
 
 ## Discovery, lifetime and execution
 

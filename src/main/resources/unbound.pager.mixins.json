@@ -11,6 +11,8 @@
     "CanonicalTickSerializerMixin",
     "PageSimulationChunkMixin",
     "CanonicalStorageBootstrapMixin",
+    "RuntimeWindowsMixin",
+    "WindowOriginMixin",
     "CanonicalChunkAdmissionMixin",
     "CanonicalIoWorkerMixin",
     "CanonicalBeaconMixin",

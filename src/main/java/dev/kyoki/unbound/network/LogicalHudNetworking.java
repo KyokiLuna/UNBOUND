@@ -15,6 +15,7 @@ import net.minecraft.util.Identifier;
 
 /** Stream an immutable origin once per frame; walking changes only bounded native displacements. */
 public final class LogicalHudNetworking {
+    public static final Identifier MODE = new Identifier("unbound", "dimension_mode");
     public static final Identifier CHANNEL = new Identifier("unbound", "logical_position");
     public static final Identifier PAGE = new Identifier("unbound", "logical_position_page");
     public static final Identifier ACK = new Identifier("unbound", "logical_position_ack");
@@ -24,7 +25,21 @@ public final class LogicalHudNetworking {
 
     public static void register() {
         ServerTickEvents.END_WORLD_TICK.register(world -> {
-            if (RebaseEngine.isUnbound(world.getRegistryKey())) for (var player : world.getPlayers()) send(player);
+            if (RebaseEngine.isUnbound(world)) for (var player : world.getPlayers()) send(player);
+        });
+        ServerPlayNetworking.registerGlobalReceiver(MODE, (server, player, handler, buffer, response) -> {
+            if (buffer.readableBytes() != 16) return;
+            var token = buffer.readUuid();
+            server.execute(() -> {
+                if (!handler.isConnectionOpen() || handler.player.networkHandler != handler
+                        || !ServerPlayNetworking.canSend(handler.player, MODE)) return;
+                var world = handler.player.getServerWorld();
+                var reply = PacketByteBufs.create();
+                reply.writeUuid(token);
+                reply.writeIdentifier(world.getRegistryKey().getValue());
+                reply.writeBoolean(RebaseEngine.isUnbound(world));
+                ServerPlayNetworking.send(handler.player, MODE, reply);
+            });
         });
         ServerPlayNetworking.registerGlobalReceiver(ACK, (server, player, handler, buffer, response) -> {
             if (buffer.readableBytes() != 32) return;

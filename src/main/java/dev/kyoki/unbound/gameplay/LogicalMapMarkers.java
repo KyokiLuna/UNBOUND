@@ -38,7 +38,13 @@ public final class LogicalMapMarkers {
     }
 
     public static void owner(MapState map, MinecraftServer server) {
-        if (RebaseEngine.isUnbound(map.dimension)) ((Access)map).unbound$markers().owner(server);
+        var markers = ((Access)map).unbound$markers();
+        if (markers.initialized || RebaseEngine.isUnbound(server.getWorld(map.dimension))) markers.owner(server);
+    }
+
+    private static boolean logical(MapState map) {
+        var markers = ((Access)map).unbound$markers();
+        return markers.initialized || markers.owner != null || RebaseEngine.legacyDimension(map.dimension);
     }
 
     public static boolean frozen(MapState map) { return ((Access)map).unbound$markers().frozen(); }
@@ -50,21 +56,21 @@ public final class LogicalMapMarkers {
 
     /** Direct native landmark entrypoints also acquire the owning chart, including item-frame removal. */
     public static boolean beforeMutation(MapState map) {
-        if (!RebaseEngine.isUnbound(map.dimension)) return true;
+        if (!logical(map)) return true;
         var server = ((LogicalMap)map).unbound$owner();
         if (server == null) return !frozen(map);
         var world = server.getWorld(map.dimension);
-        if (world == null) return false;
+        if (!RebaseEngine.isUnbound(world)) return false;
         LogicalMaps.project(world, map);
         return ((LogicalMap)map).unbound$active() && !frozen(map);
     }
 
     public static void afterMutation(MapState map) {
-        if (!RebaseEngine.isUnbound(map.dimension) || frozen(map)) return;
+        if (!logical(map) || frozen(map)) return;
         var server = ((LogicalMap)map).unbound$owner();
         if (server == null) return;
         var world = server.getWorld(map.dimension);
-        if (world == null) return;
+        if (!RebaseEngine.isUnbound(world)) return;
         var live = RebaseEngine.of(server).frameOf(world);
         if (live == null) return;
         var access = (Access)map;
@@ -72,19 +78,20 @@ public final class LogicalMapMarkers {
     }
 
     public static void read(MapState map, NbtCompound nbt) {
-        if (!RebaseEngine.isUnbound(map.dimension)) return;
+        // Deserialization precedes server attachment. The persisted format owns the markers.
+        if (!RebaseEngine.legacyDimension(map.dimension) && !nbt.contains(FORMAT) && !nbt.contains("unbound_center")) return;
         var access = (Access)map;
         access.unbound$markers().read(nbt, access.unbound$banners(), access.unbound$frames(), access.unbound$icons());
         access.unbound$refreshMarkerIconCount();
     }
 
     public static void write(MapState map, NbtCompound nbt) {
-        if (!RebaseEngine.isUnbound(map.dimension)) return;
+        if (!logical(map)) return;
         ((Access)map).unbound$markers().write(nbt);
     }
 
     public static void copy(MapState source, MapState copy) {
-        if (!RebaseEngine.isUnbound(source.dimension)) return;
+        if (!logical(source)) return;
         var access = (Access)copy;
         ((Access)source).unbound$markers().copyBannersTo(access.unbound$markers(), access.unbound$icons());
     }

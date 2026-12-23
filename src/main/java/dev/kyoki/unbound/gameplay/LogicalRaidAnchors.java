@@ -76,7 +76,7 @@ public final class LogicalRaidAnchors {
     }
 
     private static boolean enabled(Access raid) {
-        return raid.unbound$raidWorld() != null && RebaseEngine.isUnbound(raid.unbound$raidWorld().getRegistryKey());
+        return raid.unbound$raidWorld() != null && RebaseEngine.isUnbound(raid.unbound$raidWorld());
     }
     private static FrameState frame(Access raid) {
         var world = raid.unbound$raidWorld(); var live = RebaseEngine.of(world.getServer()).frameOf(world);

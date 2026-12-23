@@ -80,7 +80,7 @@ public final class EntityTransit {
     public static boolean ready(MinecraftServer server,UUID root){Mail mail=records(server).get(root);return mail!=null&&mail.phase==Phase.SOURCE_CLEAN;}
     /** Runs before native addEntity registers a UUID, including hidden chunks and restart loads. */
     public static boolean suppress(Entity entity) {
-        if(!(entity.getWorld() instanceof ServerWorld world)||!RebaseEngine.isUnbound(world.getRegistryKey())||DELIVERING.get().contains(entity.getUuid()))return false;
+        if(!(entity.getWorld() instanceof ServerWorld world)||!RebaseEngine.isUnbound(world)||DELIVERING.get().contains(entity.getUuid()))return false;
         for(Mail mail:records(world.getServer()).values())if(mail.phase!=Phase.COMMITTED&&mail.members.contains(entity.getUuid()))return true;
         return false;
     }
@@ -88,9 +88,9 @@ public final class EntityTransit {
     public static CompletableFuture<TeleportService.Result> sendGateway(Entity entity,LogicalEndGateways.Transfer gateway) { return send(entity,gateway.exit(),gateway); }
     private static CompletableFuture<TeleportService.Result> send(Entity requested,GameplayPosition target,LogicalEndGateways.Transfer gateway) {
         Entity root=requested.getRootVehicle();
-        if(!(root.getWorld() instanceof ServerWorld world)||!RebaseEngine.isUnbound(world.getRegistryKey()))return refused("Entity mailbox requires a logical source dimension.");
+        if(!(root.getWorld() instanceof ServerWorld world)||!RebaseEngine.isUnbound(world))return refused("Entity mailbox requires a logical source dimension.");
         ServerWorld destination=world(world.getServer(),target);
-        if(destination==null||!RebaseEngine.isUnbound(destination.getRegistryKey())||RebaseEngine.of(world.getServer()).frameOf(destination)==null)
+        if(destination==null||!RebaseEngine.isUnbound(destination)||RebaseEngine.of(world.getServer()).frameOf(destination)==null)
             return refused("Entity mailbox requires an available logical destination dimension.");
         if(RebaseEngine.of(world.getServer()).anyBusy())return refused("A frame transition is already running.");
         List<Entity> members=root.streamPassengersAndSelf().toList();

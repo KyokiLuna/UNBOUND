@@ -3,6 +3,9 @@ package dev.kyoki.unbound.pager.mc;
 import static org.junit.jupiter.api.Assertions.*;
 
 import dev.kyoki.unbound.frame.FrameRegistry;
+import dev.kyoki.unbound.frame.RebaseEngine;
+import dev.kyoki.unbound.gameplay.LogicalMapMarkers;
+import net.minecraft.item.map.MapState;
 import dev.kyoki.unbound.frame.PlayerFrames;
 import dev.kyoki.unbound.spatial.SpaceId;
 import dev.kyoki.unbound.worldgen.LogicalChunkGenerator;
@@ -75,6 +78,67 @@ class DimensionRoutingTest {
                 assertSame(FrameRegistry.existing(dir).state(), store.captureFrame());
             }
         }
+    }
+
+    @Test void foreignGeneratorOwnershipIsLocalToTheSaveAndSurvivesRestart() throws IOException {
+        String name = "pack:valley/deep";
+        var key = key(name);
+        var a = root.resolve("a");
+        var b = root.resolve("b");
+        var dir = DimensionType.getSaveDirectory(key, a);
+        var nativeDir = DimensionType.getSaveDirectory(key, b);
+        var pos = new ChunkPos(10, -19);
+        CanonicalStorageBootstrap.beforeEntityStorage(dir, key, logical);
+        CanonicalStorageBootstrap.beforeEntityStorage(nativeDir, key, nativeOptions);
+        for (String kind : new String[]{"entities", "region", "poi"}) {
+            assertTrue(UnboundStorage.forDirectory(nativeDir.resolve(kind), true).isEmpty());
+            try (var store = UnboundStorage.forDirectory(dir.resolve(kind), true).orElseThrow()) {
+                assertEquals(name, store.captureFrame().space().value());
+                assertSame(FrameRegistry.existing(dir).state(), store.captureFrame());
+                if (kind.equals("region")) {
+                    var edit = new NbtCompound();
+                    edit.putInt("xPos", pos.x);
+                    edit.putInt("zPos", pos.z);
+                    edit.putString("changed", "valley");
+                    store.write(pos, edit);
+                }
+            }
+        }
+        assertFalse(Files.exists(nativeDir));
+        assertTrue(PlayerFrames.liveFrames(b).apply(name).isEmpty());
+        assertSame(FrameRegistry.existing(dir).state(), PlayerFrames.liveFrames(a).apply(name).orElseThrow());
+        CanonicalStorageBootstrap.reset();
+        FrameRegistry.reset();
+        assertThrows(IllegalStateException.class, () -> CanonicalStorageBootstrap.beforeEntityStorage(dir, key, nativeOptions));
+        CanonicalStorageBootstrap.beforeEntityStorage(dir, key, logical);
+        try (var reopened = UnboundStorage.forDirectory(dir.resolve("region"), true).orElseThrow()) {
+            assertEquals("valley", reopened.read(pos).getString("changed"));
+            assertEquals(name, reopened.captureFrame().space().value());
+        }
+    }
+
+    @Test void detachedMapsUsePersistedOwnershipEvenWithTheSameDimensionKey() {
+        var key = key("pack:valley/deep");
+        assertTrue(RebaseEngine.isUnbound(key, logical.chunkGenerator()));
+        assertFalse(RebaseEngine.isUnbound(key, nativeOptions.chunkGenerator()));
+        var data = MapState.of((byte)0, false, key).writeNbt(new NbtCompound());
+        assertFalse(data.contains(LogicalMapMarkers.FORMAT));
+        assertFalse(MapState.fromNbt(data).copy().writeNbt(new NbtCompound()).contains(LogicalMapMarkers.FORMAT));
+        data.putInt(LogicalMapMarkers.FORMAT, 1);
+        var chart = MapState.fromNbt(data);
+        assertEquals(1, chart.writeNbt(new NbtCompound()).getInt(LogicalMapMarkers.FORMAT));
+        assertEquals(1, chart.copy().writeNbt(new NbtCompound()).getInt(LogicalMapMarkers.FORMAT));
+        data.putInt(LogicalMapMarkers.FORMAT, 42);
+        var unsupported = MapState.fromNbt(data);
+        assertTrue(LogicalMapMarkers.frozen(unsupported));
+        assertEquals(42, unsupported.writeNbt(new NbtCompound()).getInt(LogicalMapMarkers.FORMAT));
+    }
+
+    @Test void parkingDimensionCannotBecomeALogicalWorld() {
+        var dir = DimensionType.getSaveDirectory(RebaseEngine.LIMBO, root);
+        assertThrows(IllegalStateException.class, () ->
+                CanonicalStorageBootstrap.beforeEntityStorage(dir, RebaseEngine.LIMBO, logical));
+        assertFalse(Files.exists(dir));
     }
 
     @Test void nativeSaveWithEvidenceOfPreviouslyMisroutedChunksRequiresExplicitRecovery() throws IOException {

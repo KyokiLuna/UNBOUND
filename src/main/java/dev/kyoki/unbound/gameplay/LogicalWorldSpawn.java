@@ -23,7 +23,7 @@ public final class LogicalWorldSpawn {
 
     public static boolean handles(World world) {
         return world instanceof ServerWorld server && server.getServer() != null
-                && RebaseEngine.isUnbound(world.getRegistryKey())
+                && RebaseEngine.isUnbound(world)
                 && RebaseEngine.of(server.getServer()).frameOf(server) != null;
     }
 

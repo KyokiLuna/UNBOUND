@@ -34,7 +34,7 @@ public final class InspectCommand {
         var frame = engine.frameOf(world);
         String action = StringArgumentType.getString(context, "action");
         if (!source.hasPermissionLevel(2) || !CoordinateText.inspectionAction(action)
-                || !RebaseEngine.isUnbound(world.getRegistryKey()) || frame == null || engine.anyBusy()) {
+                || !RebaseEngine.isUnbound(world) || frame == null || engine.anyBusy()) {
             source.sendError(Text.literal("Requires a stable UNBOUND frame and a block or entity inspection."));
             return 0;
         }

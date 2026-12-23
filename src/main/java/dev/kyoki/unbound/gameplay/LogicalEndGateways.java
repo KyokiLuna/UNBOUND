@@ -86,7 +86,7 @@ public final class LogicalEndGateways {
     }
     public static void assigned(EndGatewayBlockEntity gateway,BlockPos physical,boolean exact) {
         if(dev.kyoki.unbound.worldgen.GenerationContext.current()!=null)return; // Feature config literals are projected explicitly after native generation.
-        if(gateway.getWorld() instanceof ServerWorld world && RebaseEngine.isUnbound(world.getRegistryKey())) {
+        if(gateway.getWorld() instanceof ServerWorld world && RebaseEngine.isUnbound(world)) {
             var live=RebaseEngine.of(world.getServer()).frameOf(world);
             // Native NBT is already translated by storage. Bind it once, only after the
             // actual world/frame is known; a deferred custom descriptor always takes priority.
@@ -94,7 +94,7 @@ public final class LogicalEndGateways {
         }
     }
     public static boolean tryTeleport(World rawWorld,BlockPos pos,BlockState state,Entity touching,EndGatewayBlockEntity gateway) {
-        if(!(rawWorld instanceof ServerWorld world)||!RebaseEngine.isUnbound(world.getRegistryKey()))return false;
+        if(!(rawWorld instanceof ServerWorld world)||!RebaseEngine.isUnbound(world))return false;
         if(gateway.needsCooldownBeforeTeleporting())return true;
         TrackedGateway access=(TrackedGateway)(Object)gateway;
         GameplayPosition source=capture(world,pos);

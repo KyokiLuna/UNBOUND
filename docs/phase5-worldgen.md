@@ -242,9 +242,55 @@ production JAR with SHA-256
 `5f8b813b877ebba5ac97a24911820459a6d188d061a26641f6c0b82e549135ae`.
 The tests ran development classes and did not launch this JAR.
 
-**Remaining coverage**. The live storage decision still follows the
-existing UNBOUND namespace. A logical generator outside it is refused
-before entity storage. Other native generators still need capability
+## Logical generators in other namespaces
+
+The 2026-12-23 regression in `connections/foreign-red-junit/` reproduced
+a refusal before the entity store opened for `pack:valley/deep`. The
+server now checks the decoded generator both at bootstrap and when
+selecting logical gameplay. The old namespace still recognizes historical
+worlds. Explicit `unbound:logical` generators work with other registry keys
+at the storage boundary. The parking dimension refuses logical enrollment.
+Two independent saves may use the same identifier with different generators.
+The storage test writes an edit, resets frame and directory caches, rejects
+an attempted switch to native and reads the original edit back.
+
+Server rebase and recovery, safety, teleportation, simulation, anchors,
+maps, compasses and HUD transmission use the live world. MapState can
+deserialize without a server. Persisted marker or center data identifies a
+logical chart at that point. Tests exercise native and logical MapState
+serialization and copying for one foreign key and retain an unknown marker
+version. The bundled portal route cannot infer a foreign dimension's
+scale or destination. It reports unsupported transfers to its endpoints
+instead of substituting the local physical position.
+
+Each client world outside the historical namespace requests its mode
+once from a server advertising `unbound:dimension_mode`. The reply must
+match the active connection, world ID and request UUID. A pending request
+blocks vanilla F3+C and F3+I fallback. Knowing the mode never supplies an
+origin. Exact copies still require the matching decoded HUD origin.
+Real connection changes, the interval before channel advertisement,
+the remote client and custom portal graphs need further testing.
+
+The expanded `genRegisteredExtensionPatchFull` adds an independent
+`unbound_test:valley/deep` fixture with the same generation salt as
+`unbound:testpatcha`. It checks both FULL columns against the original,
+places a diamond block in only the new world and requires the edit to
+survive eviction, return and restart. The original two generation orders,
+excluded biome, patch and ore checks still apply.
+
+The second focused run in
+`build/gates/phase5/restart/requirements/connections/foreign-replay-junit/`
+passed 189 tests from 41 suites with no skips. Both server and review test
+classes compiled. D55 minimum after slab was 3,789 MiB. P5.2 passed all
+nine required suites in `foreign-hud.log`. The four P5.1 JUnit suites
+passed separately in `foreign-owner.log`. The production JAR in
+`foreign-build/` has SHA-256
+`895623689fe9bcf42d253830245829b19de73a4e07b2c6b6361df712f60f80db`.
+The tests used development classes. With 4,809 MiB available after slab,
+the smallest standalone game budget of 4,992 MiB was unavailable.
+The expanded server fixture, packaged client and D34 reruns are pending.
+
+**Remaining coverage**. Native generators still need capability
 discovery and automatic enrollment. The session map requires further
 proof for individual dynamic unloads, simultaneous server lifetimes,
 filesystem aliases, and readers that run before server construction.

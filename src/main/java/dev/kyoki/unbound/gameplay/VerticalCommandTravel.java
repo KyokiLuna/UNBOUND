@@ -21,7 +21,7 @@ public final class VerticalCommandTravel {
 
     public static OptionalInt dispatch(ServerCommandSource source, Collection<? extends Entity> targets,
             ServerWorld world, PosArgument position, PosArgument rotation, boolean facing) {
-        if (!RebaseEngine.isUnbound(world.getRegistryKey())) return OptionalInt.empty();
+        if (!RebaseEngine.isUnbound(world)) return OptionalInt.empty();
         var pos = position.toAbsolutePos(source);
         var block = BlockPos.ofFloored(pos);
         if (!world.isOutOfHeightLimit(block) || !World.isValid(block)) return OptionalInt.empty();

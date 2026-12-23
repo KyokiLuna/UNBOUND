@@ -49,7 +49,7 @@ public final class FrameEvents {
         if (!returned && player.getWorld().getRegistryKey().equals(RebaseEngine.LIMBO)) {
             // Saved while parked and nothing says where to go back to: never strand a player in limbo.
             for (ServerWorld w : server.getWorlds()) {
-                if (RebaseEngine.isUnbound(w.getRegistryKey())) {
+                if (RebaseEngine.isUnbound(w)) {
                     var spawn = w.getSpawnPos();
                     Unbound.LOGGER.warn("UNBOUND: {} was saved in limbo with no return record; sending them to the world spawn", player.getName().getString());
                     player.teleport(w, spawn.getX() + 0.5, spawn.getY(), spawn.getZ() + 0.5, player.getYaw(), player.getPitch());

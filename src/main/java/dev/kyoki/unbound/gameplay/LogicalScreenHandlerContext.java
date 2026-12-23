@@ -23,7 +23,7 @@ public final class LogicalScreenHandlerContext implements ScreenHandlerContext {
 
     /** Null means the caller should continue through the unchanged vanilla factory. */
     public static ScreenHandlerContext forWorld(World world, BlockPos position) {
-        if (!(world instanceof ServerWorld serverWorld) || !RebaseEngine.isUnbound(world.getRegistryKey())) return null;
+        if (!(world instanceof ServerWorld serverWorld) || !RebaseEngine.isUnbound(world)) return null;
         var live = RebaseEngine.of(serverWorld.getServer()).frameOf(serverWorld);
         if (live == null) throw new IllegalStateException("Cannot open an UNBOUND container before its authoritative frame is ready");
         return new LogicalScreenHandlerContext(world, position, live::state, world::getBottomY, world::getTopY);

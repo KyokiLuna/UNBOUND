@@ -41,6 +41,9 @@ import net.minecraft.util.math.ChunkPos;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.World;
 import net.minecraft.world.dimension.DimensionType;
+import net.minecraft.world.gen.chunk.ChunkGenerator;
+import dev.kyoki.unbound.worldgen.LogicalChunkGenerator;
+import dev.kyoki.unbound.pager.mc.UnboundDimensions;
 
 /**
  * Moves a live UNBOUND dimension to a different frame (origin sector and vertical slab) without changing anything logical.
@@ -115,7 +118,23 @@ public final class RebaseEngine {
         return DimensionType.getSaveDirectory(key, server.getSavePath(WorldSavePath.ROOT).normalize()).toAbsolutePath().normalize();
     }
 
-    public static boolean isUnbound(RegistryKey<World> key) { return key.getValue().getNamespace().equals("unbound"); }
+    /** Only the historical namespace can be identified without a live world. */
+    public static boolean legacyDimension(RegistryKey<World> key) {
+        return key.getValue().getNamespace().equals(UnboundDimensions.NAMESPACE);
+    }
+
+    /** Use the decoded generator, never its terrain salt or a global set of dimension names. */
+    public static boolean isUnbound(RegistryKey<World> key, ChunkGenerator generator) {
+        return legacyDimension(key) || generator instanceof LogicalChunkGenerator;
+    }
+
+    public static boolean isUnbound(World world) {
+        if (world == null) return false;
+        if (world instanceof ServerWorld server && server.getChunkManager() != null)
+            return isUnbound(world.getRegistryKey(), server.getChunkManager().getChunkGenerator());
+        return legacyDimension(world.getRegistryKey())
+                || world instanceof DimensionMode.View view && view.unbound$mode().logical();
+    }
 
     public static boolean supportsFrame(ServerWorld world, FrameState state) {
         if (!state.usesCompactDecimal()) return true;
@@ -134,7 +153,7 @@ public final class RebaseEngine {
     public CompletableFuture<Result> request(ServerWorld world, int sectorsX, int sectorsZ, int slabs) {
         FrameState none = null;
         try {
-            if (!isUnbound(world.getRegistryKey())) return fail(none, "not an UNBOUND dimension: " + world.getRegistryKey().getValue());
+            if (!isUnbound(world)) return fail(none, "not an UNBOUND dimension: " + world.getRegistryKey().getValue());
             if (sectorsX == 0 && sectorsZ == 0 && slabs == 0) return fail(none, "nothing to do");
             if (jobs.containsKey(world.getRegistryKey())) return fail(none, "a rebase is already running in this dimension");
             ServerWorld limbo = server.getWorld(LIMBO);
@@ -197,7 +216,7 @@ public final class RebaseEngine {
     public CompletableFuture<Result> requestUnoccupied(ServerWorld world, FrameState destination) {
         FrameState from = null;
         try {
-            if (!isUnbound(world.getRegistryKey())) return fail(null, "not an UNBOUND dimension");
+            if (!isUnbound(world)) return fail(null, "not an UNBOUND dimension");
             if (jobs.containsKey(world.getRegistryKey())) return fail(null, "a rebase is already running");
             if (!world.getPlayers().isEmpty() || !world.getForcedChunks().isEmpty())
                 return fail(null, "remote window selection requires no players or forced chunks");
@@ -498,7 +517,7 @@ public final class RebaseEngine {
     // ------------------------------------------------------------------ automatic trigger
 
     private void autoTrigger(ServerWorld world) {
-        if (!autoEnabled || !isUnbound(world.getRegistryKey()) || world.getPlayers().isEmpty()) return;
+        if (!autoEnabled || !isUnbound(world) || world.getPlayers().isEmpty()) return;
         LiveFrame frame = frameOf(world);
         if (frame == null) return;
         RebasePolicy policy = policies.computeIfAbsent(world.getRegistryKey(), k -> new RebasePolicy(RebasePolicy.DEFAULT_THRESHOLD));
@@ -523,7 +542,7 @@ public final class RebaseEngine {
      * surviving frame's list and each parked player gets a {@link PlayerReturns} entry applied at login.
      */
     public static void recoverWorld(MinecraftServer server, ServerWorld world) {
-        if (!isUnbound(world.getRegistryKey())) return;
+        if (!isUnbound(world)) return;
         Path dir = dimensionDir(server, world.getRegistryKey());
         try {
             Optional<RebaseJournal> journal = RebaseJournal.read(dir);
@@ -575,7 +594,7 @@ public final class RebaseEngine {
         UUID uuid = player.getUuid();
         if (preparingReturn.contains(uuid) || holdRebaseJoin(player)) return true;
         for (ServerWorld world : server.getWorlds()) {
-            if (!isUnbound(world.getRegistryKey())) continue;
+            if (!isUnbound(world)) continue;
             Path dir = dimensionDir(server, world.getRegistryKey());
             boolean claimed = false;
             try {

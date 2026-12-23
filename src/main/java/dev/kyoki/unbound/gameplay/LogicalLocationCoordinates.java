@@ -12,7 +12,7 @@ import net.minecraft.server.world.ServerWorld;
 public final class LogicalLocationCoordinates {
     private LogicalLocationCoordinates() { }
     public static boolean test(ServerWorld world, int axis, NumberRange.FloatRange range, double physical) {
-        if (range.isDummy() || !Double.isFinite(physical) || !RebaseEngine.isUnbound(world.getRegistryKey())) return range.test(physical);
+        if (range.isDummy() || !Double.isFinite(physical) || !RebaseEngine.isUnbound(world)) return range.test(physical);
         var context = GenerationContext.current();
         if (context != null && context.generator() == world.getChunkManager().getChunkGenerator())
             return test(context.frame(), context.canonicalY(), axis, range, physical);

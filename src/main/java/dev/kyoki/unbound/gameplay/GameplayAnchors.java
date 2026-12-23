@@ -54,7 +54,7 @@ public final class GameplayAnchors {
 
     public static void register() {
         LogicalEndReturn.register();
-        ServerWorldEvents.LOAD.register((server, world) -> { if (RebaseEngine.isUnbound(world.getRegistryKey())) worldSpawn(world); });
+        ServerWorldEvents.LOAD.register((server, world) -> { if (RebaseEngine.isUnbound(world)) worldSpawn(world); });
         ServerTickEvents.END_SERVER_TICK.register(server -> {
             var ready = new ArrayList<>(RESPAWN_STARTS);
             RESPAWN_STARTS.clear();
@@ -72,7 +72,7 @@ public final class GameplayAnchors {
         if (PROJECTING.get()) return;
         Data data = PLAYERS.computeIfAbsent(player.getUuid(), ignored -> new Data());
         ServerWorld world = player.getServer().getWorld(dimension);
-        data.home = pos != null && world != null && RebaseEngine.isUnbound(dimension) ? new Anchor(position(world, pos), angle, forced) : null;
+        data.home = pos != null && world != null && RebaseEngine.isUnbound(world) ? new Anchor(position(world, pos), angle, forced) : null;
     }
 
     /** Translate vanilla's field without resampling the exact home from its physical projection. */
@@ -91,7 +91,7 @@ public final class GameplayAnchors {
     public static void deathRecorded(ServerPlayerEntity player) {
         Data data = PLAYERS.computeIfAbsent(player.getUuid(), ignored -> new Data());
         ServerWorld world = player.getServerWorld();
-        data.lastDeath = RebaseEngine.isUnbound(world.getRegistryKey())
+        data.lastDeath = RebaseEngine.isUnbound(world)
                 && RebaseEngine.of(world.getServer()).frameOf(world) != null
                 ? position(world, player.getBlockPos()) : null;
     }
@@ -117,7 +117,7 @@ public final class GameplayAnchors {
         Data data = PLAYERS.computeIfAbsent(player.getUuid(), ignored -> new Data());
         NbtCompound stored = new NbtCompound();
         stored.putInt("format", 1);
-        if (RebaseEngine.isUnbound(player.getWorld().getRegistryKey())) data.lastSavedPosition = TeleportService.position(player);
+        if (RebaseEngine.isUnbound(player.getWorld())) data.lastSavedPosition = TeleportService.position(player);
         else if (!player.getWorld().getRegistryKey().equals(RebaseEngine.LIMBO)) data.lastSavedPosition = null;
         if (data.lastSavedPosition != null)
             stored.putByteArray("position", encode(player.getServer(), data.lastSavedPosition));
@@ -188,7 +188,7 @@ public final class GameplayAnchors {
     }
 
     public static Anchor worldSpawn(ServerWorld world) {
-        if (!RebaseEngine.isUnbound(world.getRegistryKey())) return null;
+        if (!RebaseEngine.isUnbound(world)) return null;
         return spawnState(world).anchor;
     }
 
@@ -228,12 +228,12 @@ public final class GameplayAnchors {
     }
 
     public static void worldSpawnChanged(ServerWorld world, BlockPos pos, float angle) {
-        if (!RebaseEngine.isUnbound(world.getRegistryKey()) || RebaseEngine.of(world.getServer()).frameOf(world) == null) return;
+        if (!RebaseEngine.isUnbound(world) || RebaseEngine.of(world.getServer()).frameOf(world) == null) return;
         worldSpawnChanged(world, new Anchor(position(world, pos), angle, true));
     }
 
     public static void worldSpawnChanged(ServerWorld world, Anchor anchor) {
-        if (!RebaseEngine.isUnbound(world.getRegistryKey()) || RebaseEngine.of(world.getServer()).frameOf(world) == null) return;
+        if (!RebaseEngine.isUnbound(world) || RebaseEngine.of(world.getServer()).frameOf(world) == null) return;
         if (!anchor.position().space().value().equals(world.getRegistryKey().getValue().toString()))
             throw new IllegalArgumentException("Logical spawn belongs to another dimension");
         var state = world.getPersistentStateManager().getOrCreate(nbt->SpawnState.read(world.getServer(),nbt), () -> new SpawnState(world.getServer(), anchor), "unbound_spawn");
@@ -243,7 +243,7 @@ public final class GameplayAnchors {
 
     public static boolean deferRespawn(ServerPlayerEntity player, boolean alive) {
         if (NATIVE_RESPAWN.get() || alive) return false;
-        if (home(player) == null && !RebaseEngine.isUnbound(player.getWorld().getRegistryKey())) return false;
+        if (home(player) == null && !RebaseEngine.isUnbound(player.getWorld())) return false;
         respawn(player, alive);
         return true;
     }

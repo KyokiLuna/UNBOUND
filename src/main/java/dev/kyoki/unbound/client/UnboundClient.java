@@ -1,5 +1,7 @@
 package dev.kyoki.unbound.client;
 
+import dev.kyoki.unbound.frame.DimensionMode;
+import dev.kyoki.unbound.frame.RebaseEngine;
 import dev.kyoki.unbound.network.LogicalHudNetworking;
 import dev.kyoki.unbound.network.LogicalHudPacket;
 import dev.kyoki.unbound.gameplay.LogicalCompasses;
@@ -57,7 +59,7 @@ public final class UnboundClient implements ClientModInitializer {
         if (player == null || world == null) return false;
         var originPosition = currentOrigin(client);
         if (originPosition == null) {
-            if (!"unbound".equals(world.getRegistryKey().getValue().getNamespace())) return false;
+            if (!protectClipboard(client)) return false;
             player.sendMessage(Text.literal("Waiting for exact coordinates. Nothing copied."), true);
             return true;
         }
@@ -76,9 +78,19 @@ public final class UnboundClient implements ClientModInitializer {
         return true;
     }
 
+    static boolean logicalWorld(MinecraftClient client) {
+        return RebaseEngine.isUnbound(client.world) || currentOrigin(client) != null;
+    }
+
+    static boolean protectClipboard(MinecraftClient client) {
+        if (RebaseEngine.isUnbound(client.world)) return true;
+        return ((DimensionMode.View)client.world).unbound$mode().blockNativeCopy(
+                liveConnection(client) != null && ClientPlayNetworking.canSend(LogicalHudNetworking.MODE));
+    }
+
     public static boolean showLogicalF3(MinecraftClient client) {
         return settings != null && settings.logicalF3() && client.world != null && !client.hasReducedDebugInfo()
-                && "unbound".equals(client.world.getRegistryKey().getValue().getNamespace());
+                && logicalWorld(client);
     }
 
     public static GameplayPosition debugOrigin(MinecraftClient client) {
@@ -123,6 +135,16 @@ public final class UnboundClient implements ClientModInitializer {
         var game = MinecraftClient.getInstance();
         var store = new PagedValueStore(game.runDirectory.toPath().resolve("unbound-hud-pages"));
         hud = new ClientHud<>(new HudPageReceiverWorker(new HudPageTransport.Receiver(store), Util.getIoWorkerExecutor()), game);
+        ClientPlayNetworking.registerGlobalReceiver(LogicalHudNetworking.MODE, (client, handler, buffer, response) -> {
+            var token = buffer.readUuid();
+            var dimension = buffer.readIdentifier();
+            boolean logical = buffer.readBoolean();
+            client.execute(() -> {
+                if (liveConnection(client) != handler || client.world == null) return;
+                var mode = ((DimensionMode.View)client.world).unbound$mode();
+                mode.accept(token, client.world.getRegistryKey().getValue(), dimension, logical);
+            });
+        });
         ClientPlayNetworking.registerGlobalReceiver(LogicalHudNetworking.CHANNEL, (client, handler, buffer, response) -> {
             var received = HudPageTransport.Local.read(buffer);
             client.execute(() -> {
@@ -159,6 +181,16 @@ public final class UnboundClient implements ClientModInitializer {
     }
 
     private static void tick(MinecraftClient client) {
+        if (client.world != null && liveConnection(client) != null
+                && !RebaseEngine.legacyDimension(client.world.getRegistryKey())
+                && ClientPlayNetworking.canSend(LogicalHudNetworking.MODE)) {
+            var token = ((DimensionMode.View)client.world).unbound$mode().request();
+            if (token != null) {
+                var query = PacketByteBufs.create();
+                query.writeUuid(token);
+                ClientPlayNetworking.send(LogicalHudNetworking.MODE, query);
+            }
+        }
         MapAltitudeScreen.poll(client);
         while (inspect.wasPressed()) {
             if (client.currentScreen == null && currentOrigin(client) != null)

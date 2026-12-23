@@ -61,7 +61,7 @@ final class MapAltitudeScreen extends Screen {
     static void poll(MinecraftClient client) {
         while (key.wasPressed()) {
             if (client.currentScreen != null || client.player == null || client.world == null
-                    || !"unbound".equals(client.world.getRegistryKey().getValue().getNamespace())) continue;
+                    || !UnboundClient.logicalWorld(client)) continue;
             Integer map = LogicalMaps.heldId(client.player);
             if (map != null && ClientPlayNetworking.canSend(MapAltitudeNetworking.CHANNEL))
                 send(map, MapAltitudeNetworking.OPEN);

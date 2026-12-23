@@ -33,6 +33,7 @@ import net.minecraft.world.gen.GenerationStep;
 
 /** Fabric assignments to a datapack biome, with an identical unpopulated terrain control. */
 public final class RegisteredPatchGameTest implements ModInitializer, FabricGameTest {
+    private static final Identifier FOREIGN = new Identifier("unbound_test", "valley/deep");
     private static final RegistryKey<Biome> CAVERN = biome("cavern");
     private static final RegistryKey<Biome> EXCLUDED = biome("excluded");
     private static RegistryKey<Biome> biome(String id) {
@@ -51,8 +52,16 @@ public final class RegisteredPatchGameTest implements ModInitializer, FabricGame
     public void genRegisteredExtensionPatchFull(TestContext c) {
         if (skip(c, "genRegisteredExtensionPatchFull", "single", "write", "verify")) return;
         boolean verify = phase().equals("verify");
-        var worlds = List.of("testpatcha", "testpatchb", "testpatchcontrol").stream()
-                .map(id -> GenerationGameTest.world(c, GenerationGameTest.key(id))).toList();
+        var worlds = new ArrayList<ServerWorld>();
+        for (String id : List.of("testpatcha", "testpatchb", "testpatchcontrol"))
+            worlds.add(GenerationGameTest.world(c, GenerationGameTest.key(id)));
+        var foreign = GenerationGameTest.world(c, RegistryKey.of(RegistryKeys.WORLD, FOREIGN));
+        worlds.add(foreign);
+        c.assertTrue(RebaseEngine.isUnbound(foreign) && engine(foreign).frameOf(foreign) != null
+                && state(foreign).space().value().equals(FOREIGN.toString()),
+                "foreign registry key owns a logical frame independently of its shared sampling salt");
+        c.assertTrue(!RebaseEngine.isUnbound(c.getWorld().getServer().getOverworld()),
+                "native harness remains independent of enrolled dimensions");
         var steps = new ArrayList<Step>();
         steps.add(once(() -> calm(c.getWorld().getServer())));
         var frames = new ArrayList<FrameState>();
@@ -82,9 +91,13 @@ public final class RegisteredPatchGameTest implements ModInitializer, FabricGame
         if (!verify) {
             var a = worlds.get(0);
             move(c, steps, a, FrameState.zero(state(a).space()));
+            move(c, steps, foreign, FrameState.zero(state(foreign).space()));
             steps.add(once(() -> c.assertTrue(a.getChunkManager().getWorldChunk(31, 37) == null,
                     "old frame holders were evicted")));
+            steps.add(once(() -> c.assertTrue(foreign.getChunkManager().getWorldChunk(31, 37) == null,
+                    "foreign holders were evicted independently")));
             move(c, steps, a, frames.get(0));
+            move(c, steps, foreign, frames.get(3));
             steps.add(once(() -> c.assertTrue(reference.equals(inspect(c, worlds, false)), "return after eviction")));
         }
         run(c, steps);
@@ -98,7 +111,7 @@ public final class RegisteredPatchGameTest implements ModInitializer, FabricGame
     }
 
     private static List<String> inspect(TestContext c, List<ServerWorld> worlds, boolean fresh) {
-        WorldChunk[][] chunks = new WorldChunk[3][2];
+        WorldChunk[][] chunks = new WorldChunk[worlds.size()][2];
         for (int i = 0; i < worlds.size(); i++) {
             var world = worlds.get(i);
             var generator = (LogicalChunkGenerator)world.getChunkManager().getChunkGenerator();
@@ -131,9 +144,13 @@ public final class RegisteredPatchGameTest implements ModInitializer, FabricGame
                 var left = a.getSection(s);
                 var right = chunks[1][side].getSection(s);
                 var control = chunks[2][side].getSection(s);
+                var foreign = chunks[3][side].getSection(s);
                 for (int dy = 0; dy < 16; dy++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
                     var block = left.getBlockState(x, dy, z);
                     var host = control.getBlockState(x, dy, z);
+                    boolean edited = !fresh && side == 0 && x == 4 && z == 3 && a.getBottomY() + 16 * s + dy == 64;
+                    c.assertTrue(edited ? foreign.getBlockState(x, dy, z).isOf(Blocks.DIAMOND_BLOCK)
+                            : block == foreign.getBlockState(x, dy, z), "foreign terrain and isolated edit");
                     c.assertTrue(block == right.getBlockState(x, dy, z), "translation and opposite request order");
                     c.assertTrue(!block.isOf(Blocks.NETHER_GOLD_ORE) && !block.isOf(Blocks.GILDED_BLACKSTONE)
                             && !host.isOf(Blocks.NETHER_QUARTZ_ORE) && !host.isOf(Blocks.BLUE_CONCRETE)
@@ -155,6 +172,12 @@ public final class RegisteredPatchGameTest implements ModInitializer, FabricGame
             }
         }
         c.assertTrue(ore > 0 && patches > 0 && crossed, "both assignments generated with a continuous cross-edge patch");
+        var world = worlds.get(3);
+        var pos = chunks[3][0].getPos().getBlockPos(4, 64, 3);
+        if (fresh) c.assertTrue(world.setBlockState(pos, Blocks.DIAMOND_BLOCK.getDefaultState()), "edit foreign world");
+        c.assertTrue(world.getBlockState(pos).isOf(Blocks.DIAMOND_BLOCK)
+                && !worlds.get(0).getBlockState(pos).isOf(Blocks.DIAMOND_BLOCK), "edit belongs only to the foreign key");
+        System.out.println("UNBOUND_FOREIGN_DIMENSION: phase=" + phase() + " fresh=" + fresh + " owner=" + state(world).space().value());
         System.out.println("UNBOUND_REGISTERED_PATCH: phase=" + phase() + " fresh=" + fresh + " patches=" + patches + " ore=" + ore);
         return writes;
     }

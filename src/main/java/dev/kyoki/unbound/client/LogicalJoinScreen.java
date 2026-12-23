@@ -16,7 +16,11 @@ public final class LogicalJoinScreen extends ProgressScreen {
     }
 
     public static boolean appliesTo(RegistryKey<World> destination) {
-        return RebaseEngine.isUnbound(destination) || RebaseEngine.LIMBO.equals(destination);
+        return RebaseEngine.legacyDimension(destination) || RebaseEngine.LIMBO.equals(destination);
+    }
+
+    public static boolean appliesTo(RegistryKey<World> destination, net.minecraft.server.MinecraftServer server) {
+        return appliesTo(destination) || server != null && RebaseEngine.isUnbound(server.getWorld(destination));
     }
 
     @Override public boolean shouldPause() { return false; }

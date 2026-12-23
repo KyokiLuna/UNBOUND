@@ -46,7 +46,7 @@ public final class LogicalTravel {
     }
     public static boolean suppressNative(ServerPlayerEntity player, ServerWorld origin) {
         return origin.getRegistryKey().equals(RebaseEngine.LIMBO) || player.getWorld().getRegistryKey().equals(RebaseEngine.LIMBO)
-                || RebaseEngine.isUnbound(origin.getRegistryKey()) || RebaseEngine.isUnbound(player.getWorld().getRegistryKey());
+                || RebaseEngine.isUnbound(origin) || RebaseEngine.isUnbound(player.getWorld());
     }
     /** Native teleport replaces the client player without copying creative flight.
      * Restore only existing flight, after respawn and before the first position packet. */
@@ -57,7 +57,7 @@ public final class LogicalTravel {
     public static Journey nativeBeginning(ServerPlayerEntity player, ServerWorld destination, double x, double y, double z) {
         var from = player.getWorld().getRegistryKey(); var to = destination.getRegistryKey();
         if (PLACEMENT.get() != 0 || from.equals(RebaseEngine.LIMBO) || to.equals(RebaseEngine.LIMBO)
-                || from.equals(to) || !RebaseEngine.isUnbound(from) && !RebaseEngine.isUnbound(to)) return null;
+                || from.equals(to) || !RebaseEngine.isUnbound(player.getWorld()) && !RebaseEngine.isUnbound(destination)) return null;
         var live = RebaseEngine.of(destination.getServer()).frameOf(destination);
         var frame = live == null ? FrameState.zero(new SpaceId(to.getValue().toString())) : live.state();
         return capture(player, frame.capture(x, y, z));
@@ -65,7 +65,7 @@ public final class LogicalTravel {
     public static GameplayPosition nativeMoveBeginning(ServerPlayerEntity player, ServerWorld destination) {
         var from = player.getWorld().getRegistryKey(); var to = destination.getRegistryKey();
         if (PLACEMENT.get() != 0 || from.equals(to) || from.equals(RebaseEngine.LIMBO) || to.equals(RebaseEngine.LIMBO)
-                || !RebaseEngine.isUnbound(from) && !RebaseEngine.isUnbound(to)) return null;
+                || !RebaseEngine.isUnbound(player.getWorld()) && !RebaseEngine.isUnbound(destination)) return null;
         return position(player);
     }
     public static void nativeMoveCompleted(ServerPlayerEntity player, ServerWorld destination, GameplayPosition source) {

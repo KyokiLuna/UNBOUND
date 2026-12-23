@@ -24,7 +24,7 @@ public final class LogicalMaps {
 
     public static MapState editable(ServerPlayerEntity player, int id) {
         ServerWorld world = player.getServerWorld();
-        if (!Integer.valueOf(id).equals(heldId(player)) || !RebaseEngine.isUnbound(world.getRegistryKey())
+        if (!Integer.valueOf(id).equals(heldId(player)) || !RebaseEngine.isUnbound(world)
                 || RebaseEngine.of(world.getServer()).busy(world)) return null;
         MapState map = FilledMapItem.getMapState(id, world);
         if (map == null || map.locked || map.dimension != world.getRegistryKey()) return null;
@@ -56,8 +56,10 @@ public final class LogicalMaps {
     public static boolean canSample(World world, Entity holder, MapState map) {
         LogicalMap chart = (LogicalMap)map;
         if (!chart.unbound$active()) return false;
-        if (!(world instanceof ServerWorld server) || !RebaseEngine.isUnbound(map.dimension)) return true;
-        if (world.getRegistryKey() != map.dimension || chart.unbound$center() == null) return false;
+        if (!(world instanceof ServerWorld server)) return true;
+        if (world.getRegistryKey() != map.dimension) return false;
+        if (!RebaseEngine.isUnbound(server)) return chart.unbound$center() == null;
+        if (chart.unbound$center() == null) return false;
         var frame = RebaseEngine.of(server.getServer()).frameOf(server).state();
         var layer = chart.unbound$altitude();
         if (!layer.project(chart.unbound$center().y().absoluteBlock(), frame.originYBlocks(),
@@ -77,7 +79,7 @@ public final class LogicalMaps {
 
     public static void created(ServerWorld owner, MapState map) {
         ServerWorld world = owner.getServer().getWorld(map.dimension);
-        if (world == null || !RebaseEngine.isUnbound(world.getRegistryKey())) return;
+        if (world == null || !RebaseEngine.isUnbound(world)) return;
         LogicalMap logical = (LogicalMap)map;
         logical.unbound$owner(owner.getServer());
         LogicalMapMarkers.owner(map, owner.getServer());
@@ -85,13 +87,14 @@ public final class LogicalMaps {
     }
 
     public static MapState project(ServerWorld world, MapState map) {
-        if (map == null || !RebaseEngine.isUnbound(map.dimension)) return map;
+        if (map == null) return null;
+        ServerWorld chartWorld = world.getServer().getWorld(map.dimension);
+        if (!RebaseEngine.isUnbound(chartWorld)) return map;
         LogicalMap logical = (LogicalMap)map;
         logical.unbound$owner(world.getServer());
         LogicalMapMarkers.owner(map, world.getServer());
         if (logical.unbound$center() == null) created(world, map);
-        ServerWorld chartWorld = world.getServer().getWorld(map.dimension);
-        if (chartWorld == null || logical.unbound$center() == null) return map;
+        if (logical.unbound$center() == null) return map;
         if (LogicalMapMarkers.frozen(map)) { logical.unbound$project(map.centerX, map.centerZ, false); return map; }
         var frame = RebaseEngine.of(world.getServer()).frameOf(chartWorld).state();
         try {

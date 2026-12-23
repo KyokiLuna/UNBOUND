@@ -25,7 +25,7 @@ public final class InspectionClipboard {
         if (world == null || player == null) return false;
         var origin = UnboundClient.debugOrigin(client);
         if (origin == null) {
-            if (!"unbound".equals(world.getRegistryKey().getValue().getNamespace())) return false;
+            if (!UnboundClient.protectClipboard(client)) return false;
             player.sendMessage(Text.literal("Waiting for exact coordinates. Nothing copied."), true);
             return true;
         }

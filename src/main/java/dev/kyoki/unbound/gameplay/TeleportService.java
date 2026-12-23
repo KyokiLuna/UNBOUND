@@ -116,7 +116,7 @@ public final class TeleportService {
         MinecraftServer server = player.getServer();
         RebaseEngine engine = RebaseEngine.of(server);
         ServerWorld world = server.getWorld(RegistryKey.of(RegistryKeys.WORLD,new Identifier(target.space().value())));
-        if (world == null || !RebaseEngine.isUnbound(world.getRegistryKey()) || engine.frameOf(world) == null)
+        if (world == null || !RebaseEngine.isUnbound(world) || engine.frameOf(world) == null)
             return refused("The destination is not an available UNBOUND dimension.");
         if (engine.anyBusy() || TRAVELLING.contains(player.getUuid())) return refused("A frame transition is already running.");
         if (engine.ownsReturn(player) || (!replay && hasPending(player)))
@@ -134,7 +134,7 @@ public final class TeleportService {
                 try { writePending(server,player.getUuid(),journey); }
                 catch (IOException e) { return refused("Could not save the travel recovery record: " + e.getMessage()); }
                 // Bootstrap entry and a retry from parking have no player tickets in the destination.
-                if (!RebaseEngine.isUnbound(player.getServerWorld().getRegistryKey()))
+                if (!RebaseEngine.isUnbound(player.getServerWorld()))
                     return prepareArrival(player, world, old, local, target, journey, replay);
                 return CompletableFuture.completedFuture(arrive(player,world,local,target,journey,replay));
             }
@@ -145,7 +145,7 @@ public final class TeleportService {
         if (limbo == null) return refused("The transition dimension is unavailable.");
         ServerWorld source = player.getServerWorld();
         Vec3d before = player.getPos();
-        GameplayPosition sourceLogical = RebaseEngine.isUnbound(source.getRegistryKey()) ? position(player) : null;
+        GameplayPosition sourceLogical = RebaseEngine.isUnbound(source) ? position(player) : null;
         try { writePending(server,player.getUuid(),journey); }
         catch (IOException e) { return refused("Could not save the travel recovery record: " + e.getMessage()); }
         TRAVELLING.add(player.getUuid());

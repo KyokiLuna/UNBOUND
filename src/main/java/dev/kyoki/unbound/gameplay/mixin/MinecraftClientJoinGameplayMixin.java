@@ -14,7 +14,7 @@ public abstract class MinecraftClientJoinGameplayMixin {
     @WrapOperation(method = "joinWorld", at = @At(value = "NEW",
             target = "net/minecraft/client/gui/screen/ProgressScreen"), require = 1, expect = 1, allow = 1)
     private ProgressScreen unbound$joinProgress(boolean close, Operation<ProgressScreen> original, ClientWorld destination) {
-        return LogicalJoinScreen.appliesTo(destination.getRegistryKey())
+        return LogicalJoinScreen.appliesTo(destination.getRegistryKey(), MinecraftClient.getInstance().getServer())
                 ? new LogicalJoinScreen(close) : original.call(close);
     }
 }

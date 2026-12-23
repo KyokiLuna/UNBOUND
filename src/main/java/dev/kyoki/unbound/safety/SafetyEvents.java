@@ -36,7 +36,7 @@ public final class SafetyEvents {
     private static final Map<UUID,Integer> OFFERS=new HashMap<>();
     private static final VoidFallPolicy FALLS=new VoidFallPolicy(Integer.getInteger("unbound.recallFallTicks",VoidFallPolicy.DEFAULT_FALL_TICKS));
     private SafetyEvents() { }
-    public static boolean unboundedVoid(Entity entity) { return RebaseEngine.isUnbound(entity.getWorld().getRegistryKey()); }
+    public static boolean unboundedVoid(Entity entity) { return RebaseEngine.isUnbound(entity.getWorld()); }
     public static void register() {
         CommandRegistrationCallback.EVENT.register((dispatcher,registry,environment)->dispatcher.register(CommandManager.literal("unbound")
                 .then(CommandManager.literal("recall").executes(context->{

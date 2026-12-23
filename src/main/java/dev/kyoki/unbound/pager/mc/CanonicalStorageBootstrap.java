@@ -1,5 +1,6 @@
 package dev.kyoki.unbound.pager.mc;
 
+import dev.kyoki.unbound.frame.RebaseEngine;
 import dev.kyoki.unbound.spatial.CoordinateIdentity;
 import dev.kyoki.unbound.worldgen.LogicalChunkGenerator;
 import java.io.IOException;
@@ -26,10 +27,9 @@ public final class CanonicalStorageBootstrap {
         var generator = options.chunkGenerator() instanceof LogicalChunkGenerator logical ? logical : null;
         var identity = generator == null ? CoordinateIdentity.LEGACY : generator.coordinateIdentity();
         boolean paged = generator != null && generator.pagedSections();
-        boolean logical = dimension.getValue().getNamespace().equals(UnboundDimensions.NAMESPACE);
-        if (generator != null && !logical)
-            throw new IllegalStateException("Missing logical frame enrollment for " + dimension.getValue()
-                    + ". Refusing native storage for a logical generator.");
+        boolean logical = RebaseEngine.isUnbound(dimension, options.chunkGenerator());
+        if (logical && RebaseEngine.LIMBO.equals(dimension))
+            throw new IllegalStateException("Cannot enroll the rebase parking dimension");
         try {
             UnboundDimensions.bind(directory, dimension.getValue(), logical, () -> {
                 if (!logical) return;

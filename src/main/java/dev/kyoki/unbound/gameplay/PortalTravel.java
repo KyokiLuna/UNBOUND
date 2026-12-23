@@ -48,7 +48,9 @@ public final class PortalTravel {
         if (LogicalEndReturn.nativeBeginning(entity)) return false;
         NativeTransfer nativeTransfer = NATIVE.get();
         if (nativeTransfer != null && nativeTransfer.entity() == entity) return false;
-        if (!(entity.getWorld() instanceof ServerWorld source) || !RebaseEngine.isUnbound(source.getRegistryKey())) return false;
+        // The bundled portal graph assumes its own endpoints and scales. A foreign
+        // generator alone does not specify a portal graph.
+        if (!(entity.getWorld() instanceof ServerWorld source) || !RebaseEngine.isUnbound(source)) return false;
         RegistryKey<World> from = source.getRegistryKey(), request = requested.getRegistryKey();
         RegistryKey<World> destination;
         if (request.equals(World.NETHER)) destination = from.equals(NETHER) ? OVERWORLD : NETHER;
@@ -56,6 +58,10 @@ public final class PortalTravel {
         else if (request.equals(World.OVERWORLD)) destination = OVERWORLD;
         else if (request.equals(OVERWORLD) || request.equals(NETHER) || request.equals(END)) destination = request;
         else return false;
+        if (!RebaseEngine.legacyDimension(from)) {
+            fail(entity, "No exact portal mapping from " + from.getValue() + " to " + request.getValue());
+            return true;
+        }
         if (!PENDING.add(entity.getUuid())) return true;
         ServerWorld world = source.getServer().getWorld(destination);
         if (world == null) { fail(entity,"The logical destination dimension is missing."); return true; }

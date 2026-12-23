@@ -28,7 +28,7 @@ public final class LogicalCompasses {
     private LogicalCompasses() { }
 
     public static void bind(World world, BlockPos pos, NbtCompound nbt) {
-        if (!(world instanceof ServerWorld server) || !RebaseEngine.isUnbound(world.getRegistryKey())) return;
+        if (!(world instanceof ServerWorld server) || !RebaseEngine.isUnbound(world)) return;
         byte[] exact = GameplayAnchors.encode(server.getServer(),GameplayAnchors.position(server, pos));
         nbt.putByteArray(LODESTONE, exact);
         nbt.putByteArray(TARGET, exact);
@@ -36,7 +36,7 @@ public final class LogicalCompasses {
 
     /** Returns true only when logical handling replaces native physical lodestone validation. */
     public static boolean tick(ItemStack stack, World world, Entity entity) {
-        if (!(world instanceof ServerWorld server) || !RebaseEngine.isUnbound(world.getRegistryKey())) return false;
+        if (!(world instanceof ServerWorld server) || !RebaseEngine.isUnbound(world)) return false;
         NbtCompound nbt = stack.getOrCreateNbt();
         if (!nbt.contains(LODESTONE, NbtElement.BYTE_ARRAY_TYPE)) {
             // Preserve vanilla lodestones until they have a trustworthy logical capture.
@@ -68,7 +68,7 @@ public final class LogicalCompasses {
     public static void tickRecovery(ItemStack stack, World world, Entity entity) {
         if (!stack.isOf(Items.RECOVERY_COMPASS) || !(world instanceof ServerWorld server)) return;
         GameplayPosition target = entity instanceof ServerPlayerEntity player ? GameplayAnchors.lastDeath(player) : null;
-        if (!RebaseEngine.isUnbound(world.getRegistryKey()) || target == null) {
+        if (!RebaseEngine.isUnbound(world) || target == null) {
             if (stack.hasNbt()) clearDirection(stack.getNbt());
             return;
         }

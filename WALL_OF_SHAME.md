@@ -2196,3 +2196,10 @@ The six shipped default preset selections now embed logical dimensions and use t
   native region files. Preserve these files, refuse ambiguous owners
   before opening data, and test again after clearing memory. No migration
   or general enrollment may be inferred from those refusals.
+- **2026-12-23 · P5.12 · registry namespace misidentified an explicit logical
+  generator.** `connections/foreign-red-junit/` under the Phase 5 restart
+  requirements failed one of eight cases before entity storage. A namespace
+  alone also misses gameplay and map markers. Never cache enrollment by
+  identifier across saves or treat a generation salt as a portal mapping.
+  Retain the native control and require a fresh server replay before
+  claiming foreign gameplay or generation compatibility.

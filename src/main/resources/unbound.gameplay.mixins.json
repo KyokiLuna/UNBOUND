@@ -39,6 +39,7 @@
   },
   "client": [
     "MinecraftClientJoinGameplayMixin",
+    "ClientWorldModeMixin",
     "MinecraftClientMusicGameplayMixin"
   ]
 }

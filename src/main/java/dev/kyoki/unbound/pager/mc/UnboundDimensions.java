@@ -15,7 +15,7 @@ import net.minecraft.util.Identifier;
 
 /** Which vanilla storage directories belong to UNBOUND dimensions. */
 public final class UnboundDimensions {
-    /** Namespace of dimensions the pager owns. A datapack dimension {@code unbound:overworld} lives at {@code dimensions/unbound/overworld}. */
+    /** Legacy namespace recognized even without a generator. A datapack dimension {@code unbound:overworld} lives at {@code dimensions/unbound/overworld}. */
     public static final String NAMESPACE = "unbound";
 
     private static final String OWNER = "unbound-storage-owner";

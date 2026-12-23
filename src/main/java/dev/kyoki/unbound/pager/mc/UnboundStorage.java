@@ -27,7 +27,7 @@ import net.minecraft.util.math.ChunkPos;
 
 /**
  * Chunk-NBT storage for one UNBOUND dimension directory (region / entities / poi), backed by the pager.
- * This is what replaces vanilla's {@code r.X.Z.mca} files for namespace {@code unbound} dimensions.
+ * This is what replaces vanilla's {@code r.X.Z.mca} files for dimensions enrolled in logical storage.
  * Vanilla still addresses chunks by physical {@link ChunkPos}; the key stored is the exact logical chunk, derived
  * through the current frame (ZERO until Phase 3, so logical == physical for now).
  */

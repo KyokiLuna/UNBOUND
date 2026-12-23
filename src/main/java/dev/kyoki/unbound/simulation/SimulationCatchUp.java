@@ -29,7 +29,7 @@ public final class SimulationCatchUp {
             if(logical(world) && (tracked(chunk).unbound$lastSimulation()>=0 || CanonicalPageSimulation.hasClock(chunk)) && hasWork(chunk))chunk.setNeedsSaving(true);
         });
     }
-    private static boolean logical(ServerWorld world){return RebaseEngine.isUnbound(world.getRegistryKey());}
+    private static boolean logical(ServerWorld world){return RebaseEngine.isUnbound(world);}
     private static TrackedChunk tracked(WorldChunk chunk){return (TrackedChunk)(Object)chunk;}
     public static void simulated(ServerWorld world,WorldChunk chunk,int randomTickSpeed) {
         if(!logical(world))return;

@@ -29,6 +29,23 @@ public final class HudPageTransport {
             if(input.isReadable())throw new IllegalArgumentException("Trailing HUD continuation frame");return page;
         }
     }
+    /** Retire the old view before vanilla placement. A confirmed immutable origin may get a new token. */
+    public record Placement(UUID transfer, UUID resume) {
+        public Placement {
+            if (java.util.Objects.requireNonNull(transfer).equals(resume))
+                throw new IllegalArgumentException("A placement must change the view token");
+        }
+        public void write(PacketByteBuf out) {
+            out.writeUuid(transfer);
+            if (resume != null) out.writeUuid(resume);
+        }
+        public static Placement read(PacketByteBuf in) {
+            if (in.readableBytes() != 16 && in.readableBytes() != 32)
+                throw new IllegalArgumentException("Invalid HUD placement length");
+            return new Placement(in.readUuid(), in.isReadable() ? in.readUuid() : null);
+        }
+    }
+
     public record Local(UUID origin,double x,double y,double z) {
         public Local {
             java.util.Objects.requireNonNull(origin);

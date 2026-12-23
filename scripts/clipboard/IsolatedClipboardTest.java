@@ -3,19 +3,26 @@ package dev.kyoki.unbound.client;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.lwjgl.glfw.GLFW.*;
 
+import dev.kyoki.unbound.gameplay.PagedValueStore;
+import dev.kyoki.unbound.network.HudPageReceiverWorker;
+import dev.kyoki.unbound.network.HudPageTransport;
+import dev.kyoki.unbound.network.LogicalHudPacket;
 import dev.kyoki.unbound.spatial.CoordinateText;
 import dev.kyoki.unbound.spatial.GameplayPosition;
 import dev.kyoki.unbound.spatial.SpaceId;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayDeque;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.TimeUnit;
 import net.minecraft.client.util.Clipboard;
+import net.minecraft.nbt.NbtCompound;
 import org.junit.jupiter.api.Test;
 
 class IsolatedClipboardTest {
-    @Test void exactSelectionSurvivesNativeClipboardAndIndependentReader() throws Exception {
+    @Test void exactSelectionSurvivesNativeClipboardAndIndependentReader(
+            @org.junit.jupiter.api.io.TempDir Path pages) throws Exception {
         String display = System.getenv("DISPLAY");
         assertTrue(display != null && display.matches(":[0-9]+"));
         long server = Long.parseLong(System.getenv("UNBOUND_XVFB_PID"));
@@ -67,8 +74,49 @@ class IsolatedClipboardTest {
                     System.out.println("Independent X11 clipboard axis " + axis + " characters " + length);
                 }
             }
+            placementDuringCopy(window, clipboard, pages, shortPoint, huge);
         } finally {
             glfwTerminate();
+        }
+    }
+
+    private static void placementDuringCopy(long window, Clipboard clipboard, Path pages,
+            GameplayPosition previous, GameplayPosition arrived) throws Exception {
+        var receiver = new HudPageTransport.Receiver(new PagedValueStore(pages));
+        var hud = new ClientHud<Object>(new HudPageReceiverWorker(receiver, Runnable::run), Runnable::run);
+        var handler = new Object();
+        var queued = new ArrayDeque<Runnable>();
+        try (var first = new HudPageTransport.Sender(new LogicalHudPacket(previous));
+             var second = new HudPageTransport.Sender(new LogicalHudPacket(arrived))) {
+            hud.local(handler, new HudPageTransport.Local(first.id(), 0, 0, 0));
+            while (hud.position() == null) hud.page(handler, first.next(), () -> handler, () -> {});
+            var origin = hud.origin(handler, previous.space().value());
+            var pending = CoordinateClipboard.SHARED.copy(hud.position().position(), CoordinateClipboard.XYZ,
+                    Runnable::run, queued::add, () -> hud.origin(handler, previous.space().value()) == origin,
+                    text -> clipboard.setClipboard(window, text), () -> clipboard.getClipboard(window, null));
+            assertTrue(hud.invalidate(handler, new HudPageTransport.Placement(first.id(), null)));
+            clipboard.setClipboard(window, "intervening text");
+            hud.local(handler, new HudPageTransport.Local(second.id(), 0, 0, 0));
+            while (hud.position() == null) hud.page(handler, second.next(), () -> handler, () -> {});
+            queued.remove().run();
+            assertTrue(pending.isCompletedExceptionally());
+            assertEquals("intervening text", readSelection());
+            assertFalse(hud.invalidate(handler, new HudPageTransport.Placement(first.id(), null)));
+            var target = hud.position().position();
+            assertEquals(arrived, target);
+            var nbt = new NbtCompound();
+            nbt.putString("Label", "round-trip");
+            nbt.putString("Pos", "discard");
+            String action = InspectionClipboard.entityAction("minecraft:armor_stand", nbt);
+            String inspected = CoordinateText.inspect(target, action);
+            CoordinateClipboard.SHARED.publish(() -> inspected, Runnable::run, Runnable::run,
+                    () -> hud.position() != null, text -> clipboard.setClipboard(window, text),
+                    () -> clipboard.getClipboard(window, null)).join();
+            var read = readSelection();
+            assertEquals(inspected, read);
+            assertFalse(read.contains("discard"));
+            assertEquals(target, CoordinateText.paste(read, previous, 2));
+            System.out.println("Independent X11 stale write rejected, inspection characters " + read.length());
         }
     }
 

@@ -217,6 +217,10 @@ release work is authorized by this addition.
    seed, ownership transition, world version and replay. Audit every copy
    action and parser consumer. Require lossless copy and paste, including
    sub-block components, with no dependency on truncated presentation text.
+   Retire the previous view before a native position correction or respawn,
+   even on the same connection. Reuse an immutable origin only after full
+   acknowledgement, with unchanged frame and binding, a new transfer ID
+   and a fresh pose. Never revive a pending copy or inspection.
    Quote each standalone axis like the arguments of a complete command.
    Check the clipboard after simulated clipping and reject incomplete
    arguments in the inspector, coordinate parser and command dispatcher.

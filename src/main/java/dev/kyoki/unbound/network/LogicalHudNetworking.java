@@ -9,6 +9,7 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.minecraft.network.packet.Packet;
 import net.minecraft.server.network.ServerPlayNetworkHandler;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.util.Identifier;
@@ -18,6 +19,7 @@ public final class LogicalHudNetworking {
     public static final Identifier MODE = new Identifier("unbound", "dimension_mode");
     public static final Identifier CHANNEL = new Identifier("unbound", "logical_position");
     public static final Identifier PAGE = new Identifier("unbound", "logical_position_page");
+    public static final Identifier INVALIDATE = new Identifier("unbound", "logical_position_invalidate");
     public static final Identifier ACK = new Identifier("unbound", "logical_position_ack");
     private static final HudStreams<ServerPlayNetworkHandler> STREAMS = new HudStreams<>();
 
@@ -54,6 +56,30 @@ public final class LogicalHudNetworking {
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> STREAMS.close());
     }
 
+    /** Send on the same ordered play connection before vanilla can change the client pose. */
+    public static void beforePacket(ServerPlayNetworkHandler handler, Packet<?> packet) {
+        if (!HudStreams.placesPlayer(packet)) return;
+        var server = handler.player.getServer();
+        if (server == null) return;
+        if (!server.isOnThread()) {
+            // Non-vanilla off-thread senders cannot touch the server-owned stream table.
+            Unbound.LOGGER.warn("Off-thread native player placement, HUD ordering cannot be guaranteed");
+            server.execute(() -> retire(handler, packet));
+            return;
+        }
+        retire(handler, packet);
+    }
+
+    private static void retire(ServerPlayNetworkHandler handler, Packet<?> packet) {
+        boolean negotiated = handler.player.networkHandler == handler && handler.isConnectionOpen()
+                && ServerPlayNetworking.canSend(handler.player, INVALIDATE);
+        var change = STREAMS.beforePlacement(handler, packet, negotiated);
+        if (change == null || !negotiated) return;
+        var message = PacketByteBufs.create();
+        change.write(message);
+        ServerPlayNetworking.send(handler.player, INVALIDATE, message);
+    }
+
     public static LogicalHudPacket capture(ServerPlayerEntity player) {
         var frame = RebaseEngine.of(player.getServer()).frameOf(player.getServerWorld()).state();
         return new LogicalHudPacket(PlayerPositionAuthority.capture(player, frame));
@@ -72,7 +98,7 @@ public final class LogicalHudNetworking {
             return;
         }
         if (session.failed) return;
-        var local = new HudPageTransport.Local(session.sender.id(), player.getX(), player.getY(), player.getZ());
+        var local = new HudPageTransport.Local(session.transfer, player.getX(), player.getY(), player.getZ());
         if (!local.equals(session.last)) {
             var buffer = PacketByteBufs.create();
             local.write(buffer);

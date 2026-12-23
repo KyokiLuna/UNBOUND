@@ -2234,3 +2234,15 @@ The six shipped default preset selections now embed logical dimensions and use t
   and validate the persisted source on reopen. D55 declined `first-test.log`
   and `full-gpu.log` immediately after compilation. Let the compiler
   release its memory before admitting a separate run.
+- **2026-12-23 · P5.2/P5.13 · native placement can reuse the play handler.**
+  In `restart/requirements/connections/placement/`, the first test fixture
+  lacked registry bootstrap. After correction, four tests still failed
+  against the old behavior in `baseline-2/result.log`. An outstanding
+  credit or a published view could survive a new placement. Connection
+  identity alone cannot invalidate queued work. The first repair resent
+  seven pages on every long correction (`volume-before.log`). Only reuse
+  fully acknowledged data under a new ID and recheck frame and binding.
+  The 224 MiB combined Gradle remap and the 160 MiB combined diagnostic
+  JVM exhausted their heaps (`placement.log`, `placement-all.log`). D55
+  declined `remap-only.log`, `resume-compile.log` and `probes.log`. Separate compilation,
+  remapping, registry tests and clipboard diagnostics under the same guard.

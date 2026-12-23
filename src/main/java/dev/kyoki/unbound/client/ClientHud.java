@@ -6,6 +6,7 @@ import dev.kyoki.unbound.network.HudPageTransport;
 import dev.kyoki.unbound.network.LogicalHudPacket;
 import dev.kyoki.unbound.spatial.GameplayPosition;
 import dev.kyoki.unbound.spatial.PhysicalPosition;
+import java.util.UUID;
 import java.util.concurrent.Executor;
 import java.util.function.Supplier;
 
@@ -18,6 +19,8 @@ final class ClientHud<H> {
     private LogicalHudPacket origin;
     private GameplayPosition frame;
     private LogicalHudPacket position;
+    private record Retained(UUID token, GameplayPosition origin, GameplayPosition frame) { }
+    private Retained retained;
 
     ClientHud(HudPageReceiverWorker pages, Executor client) {
         this.pages = pages;
@@ -25,7 +28,14 @@ final class ClientHud<H> {
     }
 
     void local(H handler, HudPageTransport.Local received) {
-        if (owner != handler || local == null || !received.origin().equals(local.origin())) {
+        var pending = retained;
+        retained = null;
+        if (pending != null && handler == owner && pending.token().equals(received.origin())) {
+            // Never revive old identity-based clipboard, inspection or confirmation callbacks.
+            origin = new LogicalHudPacket(pending.origin());
+            var previous = pending.frame();
+            frame = new GameplayPosition(previous.space(), previous.x(), previous.y(), previous.z());
+        } else if (owner != handler || local == null || !received.origin().equals(local.origin())) {
             if (local != null && origin == null) resetPages();
             owner = handler;
             origin = null;
@@ -70,9 +80,24 @@ final class ClientHud<H> {
 
     GameplayPosition frame() { return frame; }
 
+    /** Retire exactly the placement being replaced. A late message must not clear a later transfer. */
+    boolean invalidate(H handler, HudPageTransport.Placement change) {
+        if (handler != owner) return false;
+        if (retained != null) return retained.token().equals(change.transfer()) && disconnect(handler);
+        if (local == null || !local.origin().equals(change.transfer())) return false;
+        if (change.resume() == null || origin == null) return disconnect(handler);
+        retained = new Retained(change.resume(), origin.position(), frame);
+        origin = null;
+        frame = null;
+        position = null;
+        local = null;
+        return true;
+    }
+
     boolean disconnect(H handler) {
         if (owner != handler) return false;
         owner = null;
+        retained = null;
         origin = null;
         frame = null;
         local = null;

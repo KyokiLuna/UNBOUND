@@ -1747,3 +1747,66 @@ On the fresh 1,536 MiB run `run-_ooeqkg_/`, P5.5 passed both lifetimes.
 The archived verifier executed the boot harness, `voidPolicy` and
 `namedChartSafeGroundAndRecall`. The minimum after slab was 5,274 MiB.
 This is gameplay evidence only. No resource parity result follows.
+
+### P5.13 native placement and stale HUD views
+
+A reconnect check alone missed native corrections and respawns. In the
+pinned 1.20.1 sources, `ServerPlayNetworkHandler.requestTeleport` sends
+a position/look packet. `PlayerManager.respawnPlayer` can keep the old
+play handler. A pending inspection or copy can therefore outlive its
+view even when the connection, dimension and physical pose compare equal.
+
+Under `build/gates/phase5/restart/requirements/connections/placement/`,
+`baseline-2/result.log` reproduces four failures in 16 tests with no-op
+placement hooks. `first/result.log` passes those 16 by retiring the
+whole stream. That repair made every repeated correction proportional
+to the encoded origin size.
+
+The server now sends a negotiated invalidation before native placement
+on its ordered play connection. A matching client hides the origin,
+frame and pose immediately. Respawn or missing final credit discards
+the transfer. For a correction after the last acknowledgement, the
+client can hold the immutable coordinates privately. To publish them
+again the server must match both the frame and bound origin, then send
+a fresh pose under the replacement ID. New view objects prevent old
+clipboard and inspection callbacks from becoming valid again. A changed
+binding starts a new stream. Late credits and stale invalidations are
+scoped to their handler and transfer.
+
+The payload probe serializes the local pose, pages, acknowledgements and
+invalidation using the packet codecs. It repeats two identical corrections
+after acknowledging the initial origin. The extended case uses
+`10^(10^100)`, a negative fraction with 4,400 digits and `TREE(3)-2`.
+These counts exclude framing and vanilla packets. They compare two
+repairs, and establish neither network latency nor D34 performance.
+
+| Origin | Initial payload | First repair per correction | Reuse per correction |
+|---|---:|---:|---:|
+| Zero | 186 bytes | 202 bytes, one page | 72 bytes, no pages |
+| Extended | 53,290 bytes | 53,306 bytes, seven pages | 72 bytes, no pages |
+
+`volume-before.log` and `private-small.log` contain the measured byte
+counts. In the latter both diagnostics passed on a private authenticated
+X11 display. A separate reader recovered the intervening text after a
+delayed copy was rejected on the same handler, then the 70,325-character
+entity inspection command. The parser recovered the exact destination,
+and the old native NBT position was absent. The test constructs the
+inspection action without a live entity or keypress.
+
+`resumed.log` and `final-remap.log` record successful compilation of the
+test, game test and review sources and production remapping. The JAR in
+`final-build/` has SHA-256
+`cff7b94791e7c5f3d6c9dcd32249aa3e1389088bf7c179dc4fdd880836c87ab8`.
+Its refmap targets `method_14369`. The transformed development class
+in `handler.txt` invokes the placement hook before `ClientConnection.send`
+in the two-argument overload. `final-affected.log` passed all 101 tests
+across 19 suites on a 256 MiB Java heap. The two separate diagnostics
+used an 80 MiB heap. Neither run is a full phase gate.
+
+Rerun P5.1, P5.2, P5.6 and the performance matrix. Exercise actual
+F3+I entity inspection, repeated corrections, respawn and reconnect
+on packaged clients with independent players. Off-thread placement
+sends trigger a warning and schedule retirement on the server thread,
+which cannot guarantee packet order. Direct connection sends that
+bypass the play handler and peers without the negotiated channel also
+lack this guarantee. Keep these compatibility cases open.

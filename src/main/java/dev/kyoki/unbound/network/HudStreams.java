@@ -8,6 +8,9 @@ import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import net.minecraft.network.packet.Packet;
+import net.minecraft.network.packet.s2c.play.PlayerPositionLookS2CPacket;
+import net.minecraft.network.packet.s2c.play.PlayerRespawnS2CPacket;
 
 /** Owned on the server thread. A reconnect needs a new stream even at the same native pose. */
 final class HudStreams<H> implements AutoCloseable {
@@ -24,14 +27,38 @@ final class HudStreams<H> implements AutoCloseable {
 
     void ack(H connection, UUID origin, UUID cursor) {
         var session = sessions.get(connection);
-        if (session == null || !origin.equals(session.sender.id()) || !cursor.equals(session.awaiting)) return;
+        if (session == null || !origin.equals(session.transfer) || !cursor.equals(session.awaiting)) return;
         session.awaiting = null;
         if (!session.complete && !session.failed) session.next();
     }
 
-    void disconnect(H connection) {
+    static boolean placesPlayer(Packet<?> packet) {
+        return packet instanceof PlayerPositionLookS2CPacket || packet instanceof PlayerRespawnS2CPacket;
+    }
+
+    /** Respawn can reuse the same connection, frame and pose. New pages must have a new transfer ID. */
+    HudPageTransport.Placement beforePlacement(H connection, Packet<?> packet, boolean negotiated) {
+        if (!placesPlayer(packet)) return null;
+        var session = sessions.get(connection);
+        if (session == null) return null;
+        if (negotiated && packet instanceof PlayerPositionLookS2CPacket && session.complete
+                && !session.failed && session.awaiting == null) {
+            // The last page was acknowledged. Do not stream a potentially huge descriptor on every
+            // correction. open() must still match both the frame and binding at the next world tick.
+            if (session.last == null) return null;
+            var previous = session.transfer;
+            session.transfer = UUID.randomUUID();
+            session.last = null;
+            return new HudPageTransport.Placement(previous, session.transfer);
+        }
+        return new HudPageTransport.Placement(disconnect(connection), null);
+    }
+
+    UUID disconnect(H connection) {
         var session = sessions.remove(connection);
-        if (session != null) session.close();
+        if (session == null) return null;
+        session.close();
+        return session.transfer;
     }
 
     @Override public void close() {
@@ -44,6 +71,7 @@ final class HudStreams<H> implements AutoCloseable {
         private final GameplayPosition boundOrigin;
         final HudPageTransport.Sender sender;
         CompletableFuture<HudPageTransport.Page> ready;
+        UUID transfer;
         HudPageTransport.Local last;
         private UUID awaiting;
         private boolean complete;
@@ -54,6 +82,7 @@ final class HudStreams<H> implements AutoCloseable {
             this.boundOrigin = boundOrigin;
             var origin = boundOrigin == null ? frame.capture(0, 0, 0) : boundOrigin;
             sender = new HudPageTransport.Sender(new LogicalHudPacket(origin));
+            transfer = sender.id();
             try { next(); }
             catch (RuntimeException problem) { close(); throw problem; }
         }

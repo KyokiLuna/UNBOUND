@@ -149,4 +149,92 @@ class ClientHudTest {
             try (var files = Files.list(directory)) { assertEquals(0, files.count()); }
         }
     }
+
+    @Test void sameHandlerPlacementRejectsOldOriginAndAnAlreadyFormattedCoordinate() throws Exception {
+        var client = new ArrayDeque<Runnable>();
+        var receiver = new HudPageTransport.Receiver(new PagedValueStore(directory));
+        var hud = new ClientHud<Object>(new HudPageReceiverWorker(receiver, Runnable::run), Runnable::run);
+        var handler = new Object();
+        var origin = CoordinateText.parse(new SpaceId("pack:valley"), "10^(10^100)", "1/3", "TREE(3)-2");
+        try (var old = new HudPageTransport.Sender(new LogicalHudPacket(origin));
+             var next = new HudPageTransport.Sender(new LogicalHudPacket(origin))) {
+            hud.local(handler, new HudPageTransport.Local(old.id(), -0.125, 80, 0.25));
+            while (hud.position() == null) hud.page(handler, old.next(), () -> handler, () -> {});
+            var selected = hud.position().position();
+            var atCopy = hud.origin(handler, origin.space().value());
+            var clipboard = new CoordinateClipboard();
+            var text = new AtomicReference<>("unchanged");
+            var copy = clipboard.copy(selected, CoordinateClipboard.XYZ, Runnable::run, client::add,
+                    () -> hud.origin(handler, origin.space().value()) == atCopy, text::set, text::get);
+            assertFalse(hud.invalidate(new Object(), new HudPageTransport.Placement(old.id(), null)));
+            assertFalse(hud.invalidate(handler, new HudPageTransport.Placement(next.id(), null)));
+            assertSame(atCopy, hud.origin(handler, origin.space().value()));
+            hud.invalidate(handler, new HudPageTransport.Placement(old.id(), null));
+            assertNull(hud.position());
+            assertNull(hud.origin(handler, origin.space().value()));
+            assertNull(hud.frame());
+            hud.local(handler, new HudPageTransport.Local(next.id(), -0.125, 80, 0.25));
+            while (hud.position() == null) hud.page(handler, next.next(), () -> handler, () -> {});
+            assertFalse(hud.invalidate(handler, new HudPageTransport.Placement(old.id(), null)));
+            assertEquals(selected, hud.position().position());
+            assertNotSame(atCopy, hud.origin(handler, origin.space().value()));
+            client.remove().run();
+            assertTrue(copy.isCompletedExceptionally());
+            assertEquals("unchanged", text.get());
+        }
+    }
+
+    @Test void sameHandlerPlacementDropsQueuedCreditAndCleansPartialOrigin() throws Exception {
+        var jobs = new ArrayDeque<Runnable>();
+        var client = new ArrayDeque<Runnable>();
+        var worker = new HudPageReceiverWorker(new HudPageTransport.Receiver(new PagedValueStore(directory)), jobs::add);
+        var hud = new ClientHud<Object>(worker, client::add);
+        var handler = new Object();
+        var origin = CoordinateText.parse(new SpaceId("test:world"), "0", "-0." + "12".repeat(2200), "0");
+        try (var sender = new HudPageTransport.Sender(new LogicalHudPacket(origin))) {
+            hud.local(handler, new HudPageTransport.Local(sender.id(), 0, 0, 0));
+            var page = sender.next();
+            assertNotNull(page.next());
+            var credits = new ArrayDeque<UUID>();
+            hud.page(handler, page, () -> handler, () -> credits.add(sender.id()));
+            jobs.remove().run();
+            hud.invalidate(handler, new HudPageTransport.Placement(sender.id(), null));
+            while (!client.isEmpty()) client.remove().run();
+            while (!jobs.isEmpty()) jobs.remove().run();
+            assertTrue(credits.isEmpty());
+            assertNull(hud.position());
+            try (var files = Files.list(directory)) { assertEquals(0, files.count()); }
+        }
+    }
+
+    @Test void retainedOriginStaysHiddenUntilTheMatchingPoseAndNeverRevivesAnOldView() throws Exception {
+        var receiver = new HudPageTransport.Receiver(new PagedValueStore(directory));
+        var hud = new ClientHud<Object>(new HudPageReceiverWorker(receiver, Runnable::run), Runnable::run);
+        var handler = new Object();
+        var point = CoordinateText.parse(new SpaceId("pack:valley"), "-10^(10^100)", "1/3", "TREE(3)-2");
+        try (var sender = new HudPageTransport.Sender(new LogicalHudPacket(point))) {
+            hud.local(handler, new HudPageTransport.Local(sender.id(), 0, 0, 0));
+            while (hud.position() == null) hud.page(handler, sender.next(), () -> handler, () -> {});
+            var previous = hud.origin(handler, point.space().value());
+            var previousFrame = hud.frame();
+            var replacement = UUID.randomUUID();
+            var change = new HudPageTransport.Placement(sender.id(), replacement);
+            assertTrue(hud.invalidate(handler, change));
+            assertNull(hud.position());
+            assertNull(hud.frame());
+            assertNull(hud.origin(handler, point.space().value()));
+            hud.local(handler, new HudPageTransport.Local(replacement, -0.25, 4.125, 3));
+            assertFalse(hud.invalidate(handler, change));
+            assertNotSame(previous, hud.origin(handler, point.space().value()));
+            assertNotSame(previousFrame, hud.frame());
+            assertEquals(previousFrame, hud.frame());
+            assertEquals(point.offset(new PhysicalPosition(-0.25, 4.125, 3)), hud.position().position());
+            var pending = new HudPageTransport.Placement(replacement, UUID.randomUUID());
+            assertTrue(hud.invalidate(handler, pending));
+            hud.local(handler, new HudPageTransport.Local(UUID.randomUUID(), 0, 0, 0));
+            assertNull(hud.position(), "different binding must wait for pages");
+            hud.local(handler, new HudPageTransport.Local(pending.resume(), 0, 0, 0));
+            assertNull(hud.position(), "abandoned reuse cannot return");
+        }
+    }
 }

@@ -99,4 +99,26 @@ class HudPageTransportTest {
         assertThrows(java.io.IOException.class,()->receiver.accept(new HudPageTransport.Page(id,java.util.UUID.randomUUID(),null,new byte[]{1})));
         assertThrows(IllegalArgumentException.class,()->new HudPageTransport.Page(id,id,null,new byte[PagedValueStore.PAGE_BYTES+1]));
     }
+
+    @Test void placementHasOnlyTwoWireShapesAndNeverResumesTheRetiredId() {
+        var id = java.util.UUID.randomUUID();
+        var buffer = new PacketByteBuf(Unpooled.buffer());
+        try {
+            for (var resume : new java.util.UUID[]{null, java.util.UUID.randomUUID()}) {
+                var change = new HudPageTransport.Placement(id, resume);
+                change.write(buffer);
+                assertEquals(resume == null ? 16 : 32, buffer.readableBytes());
+                assertEquals(change, HudPageTransport.Placement.read(buffer));
+                assertFalse(buffer.isReadable());
+            }
+            for (int bad : new int[]{0, 1, 15, 17, 31, 33}) {
+                buffer.clear().writeZero(bad);
+                assertThrows(IllegalArgumentException.class, () -> HudPageTransport.Placement.read(buffer));
+            }
+            buffer.clear();
+            buffer.writeUuid(id);
+            buffer.writeUuid(id);
+            assertThrows(IllegalArgumentException.class, () -> HudPageTransport.Placement.read(buffer));
+        } finally { buffer.release(); }
+    }
 }

@@ -145,6 +145,12 @@ public final class UnboundClient implements ClientModInitializer {
                 mode.accept(token, client.world.getRegistryKey().getValue(), dimension, logical);
             });
         });
+        ClientPlayNetworking.registerGlobalReceiver(LogicalHudNetworking.INVALIDATE, (client, handler, buffer, response) -> {
+            var change = HudPageTransport.Placement.read(buffer);
+            client.execute(() -> {
+                if (liveConnection(client) == handler && hud.invalidate(handler, change)) horizonOwner = null;
+            });
+        });
         ClientPlayNetworking.registerGlobalReceiver(LogicalHudNetworking.CHANNEL, (client, handler, buffer, response) -> {
             var received = HudPageTransport.Local.read(buffer);
             client.execute(() -> {

@@ -677,3 +677,34 @@ the three `*-final.json` reports. The process memory option reads
 all available samples, including setup and inactive periods. The
 regular 917-test result above predates this instrumentation. P5.8,
 the full phase rerun and the separate D43 acceptance remain open.
+
+### Private sky ore heights
+
+In the Amplified 8/5 diagnostic `ore-trace-9pka0gzp`, 662 upper source
+band builds requested 10,929,282 heights. The central and eight adjacent
+columns of chunks recorded 634,965 source height evaluations. Queries
+can extend farther, so the difference only bounds the number of hits
+from above. The 2,212 lower builds made 1,204,613 height requests and
+26,186,722 base block reads. The trace includes warmup.
+
+Test a lazy 48 by 48 array for the private sky ocean floor. Preserve
+the general map for wider reads and other height types. The trial left
+the native feature loop, random draws and wrapper chain intact. All 25
+focused tests passed. In `floor-voxel-bl7r1nnm` all 216 FULL streams in
+each lifetime matched the corresponding `words-voxel-v8j8hi_e` reference.
+The same 195 fresh versus reload differences remain.
+
+Separate solo Amplified 8/5 measurements used the same 16 warmups and
+200 measured coordinates. No reload request ran a generation stage.
+
+| Archive | Generation median / p95 / mean ms | CPU s | p95 RSS MiB | I/O MiB | Reload median / p95 / mean ms |
+|---|---|---:|---:|---:|---|
+| words-solo-3gaj2mbr | 113.79 / 288.73 / 136.67 | 67.65 | 999.63 | 5.30 | 29.11 / 215.20 / 65.41 |
+| words-solo-q4221w4x | 114.84 / 305.32 / 141.12 | 74.16 | 1003.33 | 5.06 | 27.22 / 210.70 / 60.36 |
+
+Remove the trial. Generation missed all three D57 targets. A single
+UNBOUND run per build cannot establish causation or vanilla parity.
+Keep the trial sources, trace and comparisons in
+`restart/time-focus/resources/ore-geometry/`. Prioritize the cost of
+lower-band block reads and repeated geometry evaluation over the count
+of cheap height lookups. Measure CPU and allocation weight separately.

@@ -1948,3 +1948,9 @@ The six shipped default preset selections now embed logical dimensions and use t
   after slab. The second G1 policy improved some averages but missed
   stable 60 FPS. Do not treat a peak FPS reading or a successful map
   and teleport replay as a frame pacing pass.
+- **P5.8 private sky ore heights, December 22.** A dense local array
+  preserved 216 fresh and 216 reload reference streams but missed
+  median, p95 and mean generation targets. CPU and p95 RSS also rose
+  in this single comparison. Removed the trial. See the [results](docs/phase5-performance-priorities.md#private-sky-ore-heights)
+  and `restart/time-focus/resources/ore-geometry/sky-floor.patch`.
+  Do not infer time spent from the number of height requests alone.

@@ -28,15 +28,16 @@ public final class UnboundDimensions {
         String owner() { return id.value() + "\n" + policy; }
     }
     private static final Map<Path, Route> ROUTES = new HashMap<>();
+    /** Only populated for paths that coincide with another possible world's storage. */
+    private static final Map<Path, Path> STORAGE_CHILDREN = new HashMap<>();
 
     private UnboundDimensions() { }
 
     @FunctionalInterface
     interface Setup { void run() throws IOException; }
 
-    static boolean fresh(Path directory) throws IOException {
-        if (Files.notExists(directory)) return true;
-        try (var contents = Files.list(directory)) { return contents.findAny().isEmpty(); }
+    static boolean fresh(Path directory, Identifier id) throws IOException {
+        return DimensionDirectory.available(directory, id.toString(), false);
     }
 
     /** The live key owns storage. A terrain generator can deliberately share a sampling salt with another world. */
@@ -46,6 +47,14 @@ public final class UnboundDimensions {
         for (String part : (id.getNamespace() + "/" + id.getPath()).split("/", -1)) {
             if (part.isEmpty() || part.equals(".") || part.equals(".."))
                 throw new IllegalStateException("Ambiguous dimension directory for " + id);
+        }
+        Path child = STORAGE_CHILDREN.get(dir);
+        if (child != null) throw new IOException("Storage for " + id + " overlaps the dimension at " + child);
+        var storageParents = DimensionDirectory.storageParents(dir, id.getNamespace(), id.getPath());
+        for (Path parent : storageParents) {
+            if (ROUTES.containsKey(parent) || FrameRegistry.existing(parent) != null
+                    || !Files.notExists(parent.resolve(OWNER)) || !Files.notExists(parent.resolve(OWNER + ".tmp")))
+                throw new IOException("Dimension " + id + " overlaps storage at " + parent);
         }
         Path marker = dir.resolve(OWNER);
         String stored = Files.notExists(marker) ? null : AtomicFiles.read(marker);
@@ -86,12 +95,13 @@ public final class UnboundDimensions {
         // Publish the versioned intent first. A crash before the layout is ready
         // can only resume under the same generator, dimension type and biome policy.
         if (!route.policy().isEmpty() && !recorded) {
-            if (!fresh(dir)) throw new IOException("Cannot enroll a nonempty native dimension at " + dir);
+            if (!fresh(dir, id)) throw new IOException("Cannot enroll a nonempty native dimension at " + dir);
             AtomicFiles.write(marker, owner);
         }
         setup.run();
         if (ambiguous && !recorded && route.policy().isEmpty()) AtomicFiles.write(marker, owner);
         ROUTES.put(dir, route);
+        for (Path parent : storageParents) STORAGE_CHILDREN.putIfAbsent(parent, dir);
         return density;
     }
 
@@ -103,7 +113,10 @@ public final class UnboundDimensions {
                 || !Files.notExists(dir.resolve(LiveFrame.FILE)) || !Files.notExists(dir.resolve(RebaseJournal.FILE));
     }
 
-    static synchronized void reset() { ROUTES.clear(); }
+    static synchronized void reset() {
+        ROUTES.clear();
+        STORAGE_CHILDREN.clear();
+    }
 
     public static synchronized Optional<SpaceId> spaceOf(Path storageDirectory) throws IOException {
         Path dir = storageDirectory.toAbsolutePath().normalize().getParent();

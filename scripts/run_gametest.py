@@ -181,7 +181,7 @@ def main(argv=None):
         return 1
     report = runtime / 'junit.xml'
     selected = set((args.only or '').split(','))
-    restart_cases = selected & {'logicalCompactCoordinateFull', 'logicalCompactTallPresetFull', 'logicalAutomaticNoiseFull',
+    restart_cases = selected & {'logicalCompactCoordinateFull', 'logicalCompactTallPresetFull', 'logicalAutomaticNoiseFull', 'logicalAutomaticParentFull',
                                 'logicalAutomaticShortFull', 'logicalCheckerboardFull', 'logicalTaggedCheckerboardFull', 'logicalAutomaticFlatFull',
                                 'genRegisteredExtensionPatchFull', 'genMineshaftLootContinuity'}
     for phase, filename in (('write', 'GAMETEST_JUNIT_WRITE.xml'), ('verify', 'GAMETEST_JUNIT.xml')):

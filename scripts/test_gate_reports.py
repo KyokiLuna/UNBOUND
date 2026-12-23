@@ -266,7 +266,7 @@ Path(props['unboundPerfLaunchFile']).write_text(json.dumps(dict(
 
     def test_automatic_dimensions_require_both_actual_server_lifetimes(self):
         run = self.root / 'build' / 'gametest'
-        for name in ('logicalAutomaticNoiseFull', 'logicalAutomaticShortFull', 'logicalCheckerboardFull', 'logicalTaggedCheckerboardFull', 'logicalAutomaticFlatFull'):
+        for name in ('logicalAutomaticNoiseFull', 'logicalAutomaticParentFull', 'logicalAutomaticShortFull', 'logicalCheckerboardFull', 'logicalTaggedCheckerboardFull', 'logicalAutomaticFlatFull'):
             self.check_dimension_lifetimes(run, name)
 
     def check_dimension_lifetimes(self, run, name):
@@ -285,10 +285,11 @@ Path(props['unboundPerfLaunchFile']).write_text(json.dumps(dict(
 
     def test_phase5_recovery_requires_frame_and_dimension_ownership(self):
         command = next(cmd for cid, _, cmd in gate.gate_defs.PHASES[5] if cid == 'P5.1')
-        for suite in ('GridResidueTest', 'FrameOwnershipTest', 'DimensionRoutingTest', 'DensityOwnershipTest', 'StorageReopenTest', 'AutomaticDimensionTest', 'RuntimeWindowTest', 'CheckerboardGenerationTest', 'SingleBiomeEditorTest', 'SuperflatPresetTest', 'AutomaticFlatTest'):
+        for suite in ('GridResidueTest', 'FrameOwnershipTest', 'DimensionRoutingTest', 'DensityOwnershipTest', 'NestedDimensionTest', 'StorageReopenTest', 'AutomaticDimensionTest', 'RuntimeWindowTest', 'CheckerboardGenerationTest', 'SingleBiomeEditorTest', 'SuperflatPresetTest', 'AutomaticFlatTest'):
             self.assertIn(suite, command.split())
         self.assertIn('logicalTravelRecoveryAtomic', command.split())
         self.assertIn('logicalAutomaticNoiseFull', command.split())
+        self.assertIn('logicalAutomaticParentFull', command.split())
         self.assertIn('logicalAutomaticShortFull', command.split())
         self.assertIn('logicalCheckerboardFull', command.split())
         self.assertIn('logicalTaggedCheckerboardFull', command.split())

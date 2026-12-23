@@ -430,6 +430,60 @@ production JAR with SHA-256
 `5f8b813b877ebba5ac97a24911820459a6d188d061a26641f6c0b82e549135ae`.
 The tests ran development classes and did not launch this JAR.
 
+## Nested dimension paths
+
+Minecraft stores `foreign:blue/valley` below `foreign:blue`. Creating
+the child can create the parent's directory before the parent has a
+world. Previously that directory caused a fresh native noise parent to
+stay bounded. The explicit generator path rejected enrollment. After
+an interrupted parent owner write, coordinate identity setup also refused
+to proceed even when all other entries belonged to children.
+
+The automatic selector, storage binding and first compact identity write
+now check the same directory shape. On a matching dimension path each
+non-setup branch must reach a separate regular owner file with the exact
+descendant key and a recognized density record. Stop at that boundary.
+The child still compares its own full generator policy when opened.
+Empty unmarked subdirectories, unrelated files, conflicting records,
+temporary child owners and links cannot establish ownership. Existing
+native data remains outside automatic conversion. The logic runs during
+world construction, outside generation and per-chunk storage operations.
+
+The native directories come from `ServerWorld` line 227 (entities),
+`ThreadedAnvilChunkStorage` lines 165 and 192 (region and POI) and
+`ServerChunkManager` line 90 (data). A live child cannot become one
+of the parent's stores or occupy a directory beneath it. Conversely,
+a parent already registered or marked on disk protects its storage
+from child enrollment. The server stop reset retires these checks with
+the routes. Separate saves can reuse the same dimension IDs.
+
+The GameTest datapack pairs `unbound_test:valley` with
+`unbound_test:valley/automatic`. Both request the same authored type,
+noise settings and fixed biome. `logicalAutomaticParentFull` saves an
+emerald block and `logicalAutomaticNoiseFull` saves a diamond block at
+the same remote address in their respective dimensions. Both must
+reach lit FULL, accept travel and movement, save, relog in a second
+process and find their own edit. The selection-order test separately
+forces both orders since a server can enumerate either key first.
+
+Unknown or unmarked child trees cannot establish a fresh parent.
+Dimensions that overlap storage roots need a disjoint path adapter
+before they can both run. Independent native and modded save layouts,
+dynamic registration and live restart coverage remain open.
+
+Evidence from 2026-12-23 is under
+`build/gates/phase5/restart/requirements/connections/automatic/nested/`.
+`red.log` failed both setup paths. `lite.log` passed four cases.
+`overlap-red.log` then reproduced two unsafe registrations.
+`overlap-green.log` passed all seven cases including compact region,
+entity and POI edits after clearing routes and frames. This run preceded
+the extra linked-ancestor guard and its eighth case. The server fixture
+compiled separately. `gates-green.log` and `reports.log` cover the report
+checks, including omitted write or verify cases. These tests use simulated
+reports. D55 declined the registry and server runs. Recompile the final
+sources, then verify the new automatic selection test and both server
+lifetimes before relying on the result in a world.
+
 ## Logical generators in other namespaces
 
 The 2026-12-23 regression in `connections/foreign-red-junit/` reproduced

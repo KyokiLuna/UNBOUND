@@ -56,7 +56,7 @@ public final class CanonicalStorageBootstrap {
                 return options;
             }
             String reason = "existing data requires explicit migration";
-            if (!Files.notExists(directory.resolve(UnboundDimensions.OWNER)) || UnboundDimensions.fresh(directory)) {
+            if (!Files.notExists(directory.resolve(UnboundDimensions.OWNER)) || UnboundDimensions.fresh(directory, dimension.getValue())) {
                 var window = RuntimeWindows.resolve(dimension, options, types);
                 var candidate = DimensionAdapter.select(dimension, options, window, manager);
                 if (candidate.generator() != null) {

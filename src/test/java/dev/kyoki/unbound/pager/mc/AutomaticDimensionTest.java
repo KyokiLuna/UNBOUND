@@ -77,6 +77,40 @@ class AutomaticDimensionTest {
         FrameRegistry.reset();
     }
 
+    @Test void automaticParentAndChildEnrollInEitherOrderAndReopenIndependently() throws IOException {
+        var parent = RegistryKey.of(RegistryKeys.WORLD, new Identifier("foreign:blue"));
+        var pos = new ChunkPos(-4, 9);
+        for (var first : java.util.List.of(parent, valley)) {
+            Path save = root.resolve(first == parent ? "parent-first" : "child-first");
+            var other = first == parent ? valley : parent;
+            var order = java.util.List.of(first, other, other, first);
+            for (int pass = 0; pass < order.size(); pass++) {
+                var key = order.get(pass);
+                var dir = DimensionType.getSaveDirectory(key, save);
+                var options = key == parent ? fixed(BiomeKeys.DESERT) : plains;
+                var generator = assertInstanceOf(LogicalChunkGenerator.class,
+                        CanonicalStorageBootstrap.beforeEntityStorage(dir, key, options));
+                assertEquals(key.getValue(), generator.logicalDimension());
+                assertSame(options.chunkGenerator().getBiomeSource(), generator.getBiomeSource());
+                try (var store = UnboundStorage.forDirectory(dir.resolve("region"), true).orElseThrow()) {
+                    var saved = store.read(pos);
+                    if (pass < 2) {
+                        assertNull(saved);
+                        var edit = new NbtCompound();
+                        edit.putInt("xPos", pos.x);
+                        edit.putInt("zPos", pos.z);
+                        edit.putString("owner", key.getValue().toString());
+                        store.write(pos, edit);
+                    } else {
+                        assertNotNull(saved);
+                        assertEquals(key.getValue().toString(), saved.getString("owner"));
+                    }
+                }
+                stop();
+            }
+        }
+    }
+
     @Test void freshNativeNoiseGetsExactStorageWithoutChangingTheDatapack() throws IOException {
         var dir = DimensionType.getSaveDirectory(valley, root);
         var runtime = assertInstanceOf(LogicalChunkGenerator.class,

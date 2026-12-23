@@ -254,6 +254,10 @@ release work is authorized by this addition.
    to the session directory before opening entities, regions or POI.
    [Recovery and storage ownership](docs/phase5-worldgen.md#storage-ownership-before-enrollment)
    must remain intact as generator support expands beyond the current namespace.
+   Test [nested dimension paths](docs/phase5-worldgen.md#nested-dimension-paths)
+   in both creation orders, including adding a parent after a saved child.
+   Keep separate edits at the same coordinates through restart. Diagnose
+   overlap with an active storage directory before opening another store.
 6. **World generation with enrollment (D48, D56, P5.12).** Follow the
    [world-generation plan and coverage matrix](docs/phase5-worldgen.md).
    Build per-world plans from the actual modified registries and generator.

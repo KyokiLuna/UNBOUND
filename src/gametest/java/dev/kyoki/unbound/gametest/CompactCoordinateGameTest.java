@@ -43,6 +43,7 @@ public final class CompactCoordinateGameTest implements FabricGameTest {
     private static final Identifier BOARD = new Identifier("unbound_test", "valley/board");
     private static final Identifier TAGGED_BOARD = new Identifier("unbound_test", "valley/tagged_board");
     private static final Identifier REEF = new Identifier("unbound_test", "valley/reef");
+    private static final Identifier PARENT = new Identifier("unbound_test", "valley");
     private static final String GOOGOLPLEX = "10^(10^100)";
     private static final BlockPos EDIT = new BlockPos(0, 78, 8);
     private static final ChunkPos EAST = new ChunkPos(0, 0);
@@ -71,13 +72,19 @@ public final class CompactCoordinateGameTest implements FabricGameTest {
     @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, batchId = "automaticNoise", tickLimit = 16000)
     public void logicalAutomaticNoiseFull(TestContext context) {
         if (skip(context, "logicalAutomaticNoiseFull", "single", "write", "verify")) return;
-        automatic(context, false);
+        automatic(context, new Identifier("unbound_test", "valley/automatic"), false, "AutoNoiseAtlas");
+    }
+
+    @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, batchId = "automaticParent", tickLimit = 16000)
+    public void logicalAutomaticParentFull(TestContext context) {
+        if (skip(context, "logicalAutomaticParentFull", "single", "write", "verify")) return;
+        automatic(context, PARENT, false, "ParentNoiseAtlas");
     }
 
     @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, batchId = "automaticShort", tickLimit = 16000)
     public void logicalAutomaticShortFull(TestContext context) {
         if (skip(context, "logicalAutomaticShortFull", "single", "write", "verify")) return;
-        automatic(context, true);
+        automatic(context, new Identifier("unbound_test", "valley/short"), true, "ShortNoiseAtlas");
     }
 
     @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, batchId = "automaticCheckerboard", tickLimit = 16000)
@@ -127,8 +134,7 @@ public final class CompactCoordinateGameTest implements FabricGameTest {
         run(context, new Fixture(context, world, true, "ReefAtlas").steps(phase().equals("verify")));
     }
 
-    private static void automatic(TestContext context, boolean expanded) {
-        var id = new Identifier("unbound_test", expanded ? "valley/short" : "valley/automatic");
+    private static void automatic(TestContext context, Identifier id, boolean expanded, String player) {
         var world = GenerationGameTest.world(context, RegistryKey.of(RegistryKeys.WORLD, id));
         context.assertTrue(RebaseEngine.isUnbound(world) && state(world).space().value().equals(id.toString())
                         && world.getChunkManager().getChunkGenerator() instanceof dev.kyoki.unbound.worldgen.LogicalChunkGenerator generator
@@ -143,7 +149,7 @@ public final class CompactCoordinateGameTest implements FabricGameTest {
                         && world.getDimensionKey().equals(sourceKey) != expanded
                         && types.getOrThrow(world.getDimensionKey()) == world.getDimension(),
                 "the registered runtime window and the original type must coexist");
-        var fixture = new Fixture(context, world, true, expanded ? "ShortNoiseAtlas" : "AutoNoiseAtlas");
+        var fixture = new Fixture(context, world, true, player);
         boolean verify = phase().equals("verify");
         var steps = new ArrayList<Step>();
         if (!verify) {
@@ -269,7 +275,7 @@ public final class CompactCoordinateGameTest implements FabricGameTest {
                         player.move(MovementType.SELF, new Vec3d(1, 0, 0));
                         context.assertTrue(player.getX() == 0 && TeleportService.position(player).equals(east),
                                 "ordinary movement reaches the independently expressed googolplex address");
-                        world.setBlockState(EDIT, Blocks.DIAMOND_BLOCK.getDefaultState());
+                        world.setBlockState(EDIT, editBlock().getDefaultState());
                         TeleportService.persistPlayer(player, east);
                         world.save(null, true, false);
                         ((PhysicalCache) world).unbound$flushPhysical();
@@ -305,11 +311,16 @@ public final class CompactCoordinateGameTest implements FabricGameTest {
                         assertFull(eastChunk.join());
                         if (westChunk != null) assertFull(westChunk.join());
                         context.assertTrue(state(world).equals(expectedFrame) && player.getX() == 0
-                                        && world.getBlockState(EDIT).isOf(Blocks.DIAMOND_BLOCK),
+                                        && world.getBlockState(EDIT).isOf(editBlock()),
                                 "normal login, player position, and the edited block retain the same logical owner");
                         System.out.println("UNBOUND_COMPACT_NUMERIC_FULL_READER: " + world.getRegistryKey().getValue()
                                 + " exact frame, native relog and persisted edit");
                     }));
+        }
+
+        private net.minecraft.block.Block editBlock() {
+            // The parent and child write at identical logical coordinates in the same save.
+            return world.getRegistryKey().getValue().equals(PARENT) ? Blocks.EMERALD_BLOCK : Blocks.DIAMOND_BLOCK;
         }
 
         private void inspect() {

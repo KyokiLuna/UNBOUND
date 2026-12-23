@@ -2448,3 +2448,16 @@ The six shipped default preset selections now embed logical dimensions and use t
   detected the intentionally missing End region in its control.
   D55 declined router, gameplay server and rendered client runs in
   `released.log` and `admission.log`. Keep real terrain migration open.
+
+- **2026-12-23, P5.1/P5.12, nested paths.** In
+  `automatic/nested/red.log` both first enrollment and interrupted
+  identity setup treated owned descendant directories as native data.
+  `overlap-red.log` admitted a child in a parent's store and allowed
+  native fallback over an active child. Recognize complete descendant
+  branches and check both opening orders before publishing routes.
+  `overlap-green.log` passed all seven cases before the additional
+  ancestor link check. `gates-red.log` missed a skipped parent test.
+  Require both lifetime reports. See [nested dimension paths](docs/phase5-worldgen.md#nested-dimension-paths).
+  D55 declined the first combined run in `green.log`, server and client
+  admission in `admission.log`, later compiler jobs and M6 in `m6.log`.
+  Keep the final source recompile and lifetime replays open.

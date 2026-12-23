@@ -3,7 +3,6 @@ package dev.kyoki.unbound.pager.mc;
 import dev.kyoki.unbound.frame.AtomicFiles;
 import dev.kyoki.unbound.spatial.CoordinateIdentity;
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.Optional;
@@ -35,15 +34,10 @@ public final class CoordinateIdentityStorage {
         }
         if (requested == CoordinateIdentity.LEGACY) return;
 
-        try (var entries = Files.list(dimensionDirectory)) {
-            // AtomicFiles can leave this temporary marker if initial enrollment is interrupted.
-            if (entries.anyMatch(path -> !path.getFileName().toString().equals(MARKER + ".tmp")
-                    && !(validatedIntent && path.getFileName().toString().equals(UnboundDimensions.OWNER)))) {
-                throw new IOException("Cannot change the coordinate identity of an existing dimension " + dimensionDirectory);
-            }
-        } catch (NoSuchFileException absentDirectory) {
-            // A new dimension directory will be created with its marker.
-        }
+        String owner = validatedIntent ? AtomicFiles.read(dimensionDirectory.resolve(UnboundDimensions.OWNER))
+                .lines().findFirst().orElseThrow(() -> new IOException("Empty dimension owner at " + dimensionDirectory)) : null;
+        if (!DimensionDirectory.available(dimensionDirectory, owner, true))
+            throw new IOException("Cannot change the coordinate identity of an existing dimension " + dimensionDirectory);
         AtomicFiles.write(marker, requested.version() + "\n");
     }
 

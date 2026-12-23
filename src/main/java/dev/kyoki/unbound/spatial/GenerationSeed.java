@@ -5,6 +5,7 @@ import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.LinkedHashMap;
 import java.util.Objects;
 
 /** Length-framed, signed, canonical seed derivation. The digest is a seed, never a narrowed logical coordinate. */
@@ -50,6 +51,56 @@ final class GenerationSeed {
             worker.updateLong(y);
             worker.updateLong(z);
             return worker.finish();
+        }
+
+        long hashAt(long sourceSeed, long salt, Axis x, int dx, Axis y, int dy, Axis z, int dz) {
+            Worker worker = begin(sourceSeed, salt);
+            x.update(worker, dx);
+            y.update(worker, dy);
+            z.update(worker, dz);
+            return worker.finish();
+        }
+
+        // Only a seed input. Neither storage nor equality may use this in place of the address.
+        private record Field(int marker, byte[] bytes) { }
+
+        /** One captured base per axis. Keep the seed field, never a tree per local offset. */
+        final class Axis {
+            private static final int RETAINED_OFFSETS = 512;
+            private final ExactInteger base;
+            private final LinkedHashMap<Integer, Field> offsets;
+
+            Axis(ExactInteger base) {
+                this.base = base;
+                offsets = base.isDense() ? null : new LinkedHashMap<>(RETAINED_OFFSETS, .75f, true);
+            }
+
+            private void update(Worker worker, int offset) {
+                if (offsets == null) {
+                    worker.updateInteger(identity, base.add(ExactInteger.of(offset)));
+                    return;
+                }
+                Field field;
+                synchronized (offsets) {
+                    field = offsets.get(offset);
+                }
+                if (field == null) {
+                    // Keep exact arithmetic and digest construction outside the shared LRU lock.
+                    var address = base.add(ExactInteger.of(offset));
+                    if (address.isDense()) {
+                        byte[] bytes = address.denseBytes();
+                        field = new Field(bytes.length, bytes);
+                    } else {
+                        field = new Field(digestMarker(identity), identity.digest(address));
+                    }
+                    synchronized (offsets) {
+                        offsets.put(offset, field);
+                        if (offsets.size() > RETAINED_OFFSETS) offsets.remove(offsets.keySet().iterator().next());
+                    }
+                }
+                worker.updateInt(field.marker());
+                worker.hash.update(field.bytes());
+            }
         }
 
         long hash(long sourceSeed, long salt, ExactInteger x, ExactInteger y, ExactInteger z) {

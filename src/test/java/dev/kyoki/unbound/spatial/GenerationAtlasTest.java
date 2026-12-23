@@ -177,6 +177,48 @@ class GenerationAtlasTest {
         return ByteBuffer.wrap(MessageDigest.getInstance("SHA-256").digest(bytes.toByteArray())).getLong();
     }
 
+    @Test void sparseAxisCrossingIntoDenseKeepsItsSignedFieldAndPolicyOnEveryHit() {
+        var sector = ExactInteger.of(BigInteger.ONE.shiftLeft(4096).divide(SECTOR));
+        var base = sector.multiply(ExactInteger.of(SECTOR));
+        assertFalse(base.isDense());
+        assertTrue(base.subtract(ExactInteger.ONE).isDense());
+        for (var identity : CoordinateIdentity.values()) {
+            var atlas = new GenerationAtlas(73, SPACE, 2, identity);
+            var origin = new SimulationOrigin(SPACE, sector, sector.negate());
+            var captured = atlas.positionSeeds(origin, ExactInteger.ONE);
+            for (int offset : new int[]{-1, 0, 1, -129, -1, 0, 127, 1, -129}) {
+                for (long seed : new long[]{-42, 19, Long.MIN_VALUE}) {
+                    long expected = atlas.seed(origin, ExactInteger.ONE, seed, 11, offset, 34, -offset);
+                    assertEquals(expected, captured.seed(seed, 11, offset, 34, -offset));
+                }
+            }
+        }
+    }
+
+    @Test void simultaneousSeedWorkersShareOnlyTheFramedAxisBytes() throws Exception {
+        var atlas = new GenerationAtlas(371, SPACE, 2, CoordinateIdentity.COMPACT_NUMERIC);
+        var far = ExactInteger.parse("10^5000");
+        var origin = new SimulationOrigin(SPACE, far.negate(), far);
+        var captured = atlas.positionSeeds(origin, far);
+        var executor = Executors.newFixedThreadPool(3);
+        try {
+            var checks = new ArrayList<Callable<Boolean>>();
+            for (int worker = 0; worker < 3; worker++) {
+                int salt = worker;
+                checks.add(() -> {
+                    for (int i = 0; i < 64; i++) {
+                        int x = (i + salt) % 9, y = -i, z = (i + 1) % 13;
+                        assertEquals(atlas.seed(origin, far, i, salt, x, y, z), captured.seed(i, salt, x, y, z));
+                    }
+                    return true;
+                });
+            }
+            for (var check : executor.invokeAll(checks)) assertTrue(check.get());
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
     @Test void sparsePositionSeedCachesEvictWithoutRestrictingOffsetsOrChangingTheirSeeds() {
         var atlas = new GenerationAtlas(19, SPACE, 2);
         ExactInteger huge = ExactInteger.pow2(ExactInteger.of(2147483648L));

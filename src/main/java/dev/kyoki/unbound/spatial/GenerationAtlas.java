@@ -2,7 +2,6 @@ package dev.kyoki.unbound.spatial;
 
 
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
@@ -97,48 +96,23 @@ public final class GenerationAtlas {
      * Cache capacity bounds retained work only: every primitive offset remains a valid exact address.
      */
     public final class PositionSeeds {
-        private final OffsetAxis x;
-        private final OffsetAxis y;
-        private final OffsetAxis z;
+        private final GenerationSeed.Positions.Axis x;
+        private final GenerationSeed.Positions.Axis y;
+        private final GenerationSeed.Positions.Axis z;
         private final boolean zeroOrigin;
 
         private PositionSeeds(ExactInteger baseX, ExactInteger baseY, ExactInteger baseZ) {
             zeroOrigin = baseX.signum() == 0 && baseY.signum() == 0 && baseZ.signum() == 0;
-            x = new OffsetAxis(baseX);
-            y = new OffsetAxis(baseY);
-            z = new OffsetAxis(baseZ);
+            x = positionStream.new Axis(baseX);
+            y = positionStream.new Axis(baseY);
+            z = positionStream.new Axis(baseZ);
         }
 
         public long seed(long sourceSeed, long salt, int physicalX, int physicalY, int physicalZ) {
             // All three inputs already are the full signed coordinates in this frame.
             // A nonzero origin always goes through exact addition and canonical encoding.
             if (zeroOrigin) return positionStream.hashOffsets(sourceSeed, salt, physicalX, physicalY, physicalZ);
-            return positionStream.hash(sourceSeed, salt, x.at(physicalX), y.at(physicalY), z.at(physicalZ));
-        }
-    }
-
-    private static final class OffsetAxis {
-        private static final int RETAINED_OFFSETS = 512;
-        private final ExactInteger base;
-        private final LinkedHashMap<Integer, ExactInteger> offsets;
-
-        private OffsetAxis(ExactInteger base) {
-            this.base = base;
-            // Ordinary coordinates keep their existing fast add without a cache lookup or lock.
-            offsets = base.isDense() ? null : new LinkedHashMap<>(RETAINED_OFFSETS, .75f, true);
-        }
-
-        private ExactInteger at(int offset) {
-            if (offsets == null) return base.add(ExactInteger.of(offset));
-            synchronized (offsets) {
-                ExactInteger address = offsets.get(offset);
-                if (address == null) {
-                    address = base.add(ExactInteger.of(offset));
-                    offsets.put(offset, address);
-                    if (offsets.size() > RETAINED_OFFSETS) offsets.remove(offsets.keySet().iterator().next());
-                }
-                return address;
-            }
+            return positionStream.hashAt(sourceSeed, salt, x, physicalX, y, physicalY, z, physicalZ);
         }
     }
 

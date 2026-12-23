@@ -942,3 +942,69 @@ See `restart/time-focus/resources/light-reload/` for logs, class
 comparisons and the remapped JAR under `tested/` with SHA-256
 `2dc20cd7184c1c420f9fb0dd2b757e8a9c236582c9a6e2e3ac07f742ef812c9b`.
 This candidate has no client measurement yet.
+
+## Sparse position seed retention
+
+On 2026-12-23 the full regular suite at `d24aa7c` exhausted a 320 MiB
+worker during `BiomeJitterSeedsTest.allFractionalOffsetsKeepTheExactWinnerWithoutDerivingEverySeed`.
+The executor reported heap failure in `ExactInteger.extendOffset`.
+The 448 MiB run with a separate 160 MiB Gradle heap passed 988 tests in
+209 suites including physical GPU coverage, no skips, D55 minimum 3,473 MiB.
+The two archives are `foreign-gpu-junit/` and `foreign-balanced-junit/`
+in `build/gates/phase5/restart/requirements/connections/`.
+
+A generation context holds physical and canonical Y seed projections.
+Each sparse axis previously retained up to 512 entire addresses. One
+offset can keep hundreds of branches live even after seed derivation.
+Each axis now retains only the immutable field passed to the existing
+position stream, indexed by the exact bounded offset for one immutable
+base and coordinate policy. A sparse base plus an offset can become
+dense, so select the signed length or digest marker **after** addition.
+Zero-origin and ordinary dense addresses still bypass this cache.
+Each worker has its own message digest. Identical concurrent misses can
+compute independently outside the LRU lock. The result never stands in
+for identity, address equality, coordinate storage or clipboard data.
+
+The isolated [retention diagnostic](../scripts/ram/README.md#sparse-position-seed-retention)
+used JDK 17, three processors and a 768 MiB heap per sequential JVM.
+The two contexts used X and Z sectors of opposite sign at magnitude
+`2^(10^100)`, and Y sectors of zero and the same positive magnitude.
+Cells used seed 38106. Heap growth below is measured in MiB after
+collection with both caches still live. Time is elapsed seconds for
+16,384 seeded corner outputs, including output writes.
+
+| Identity | First JVM | Original heap growth | New heap growth | Original time | New time |
+|---|---|---:|---:|---:|---:|
+| Legacy | Original | 246.27 | 2.33 | 7.976 | 5.946 |
+| Legacy | New | 246.47 | 2.32 | 7.999 | 6.021 |
+| Compact numeric | Original | 201.40 | 1.32 | 9.711 | 7.246 |
+| Compact numeric | New | 201.44 | 1.32 | 9.812 | 7.440 |
+
+All four output pairs matched byte for byte. The repeats reused the
+same positions. First order is archived under `connections/seed-retention/`.
+The reverse order used `scripts/ram/compare-seeds.sh` and is archived
+in `build/ram/seed-retention-iWcWhBEG/`. The heap differences are for
+this workload only. Full clients, typical frames, CPU, disk I/O and
+paired vanilla RSS and latency still require D34 and D52–D57.
+
+The combined build compiled main, GameTest, review and test classes and
+remapped the production JAR in `connections/seeds-build.log`. A separate
+run used 160 MiB for Gradle and 320 MiB for the test worker. See
+`connections/seed-regular-junit/` and `connections/seed-regular.log`.
+All 990 regular tests in 209 suites passed without skips in 12m 22s.
+Both coordinate policies passed signed sparse-to-dense field transitions,
+and three workers shared the compact cache against direct seed derivation.
+The fractional biome case matched 4,096 queries with 16,821 exact calls,
+the same counts as the 448 MiB run. Five native checks used the AMD
+Custom GPU 0405. The 10,000 boundaries included 628 corners with zero
+field or surface disagreement. D55 minimum after slab was 3,625 MiB.
+The two new cases are in `GenerationAtlasTest`. P5.2 passed separately.
+These runs exclude slow tests, real Minecraft clients and GameTest servers.
+
+The remapped JAR in `connections/seed-build/` has SHA-256
+`84ceb54b7cd46cd0bf00e4793b203d43c4d671e8ae57be1360f8e4ab02234a92`.
+JUnit exercised development classes. The packaged build and both
+P5.6 server lifetimes remain unverified. After the suite, 4,496 MiB
+was available after slab against 4,992 MiB required for the smallest
+supported standalone game run. Preserve the full performance matrix
+and fresh D43 review before Phase 6.

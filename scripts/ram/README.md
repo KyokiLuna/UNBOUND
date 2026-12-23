@@ -53,3 +53,22 @@ cases where every key maps to the same initial slot.
 
 This is an offline encoder. It measures neither mutation and lookup
 costs in Minecraft nor simultaneous live storage of compressed sections.
+
+## Sparse position seed retention
+
+With main classes compiled under JDK 17, run `scripts/ram/compare-seeds.sh`
+from the checkout. The optional argument is the baseline revision, default
+`d24aa7c`. Both runs use the same current compiled dependencies. Only
+`GenerationAtlas` and `GenerationSeed` are recompiled separately. Check
+that the baseline remains compatible with the other classes before
+interpreting a later run. The two source snapshots, raw outputs and logs
+are retained in a unique directory under `build/ram/`.
+
+The script uses Linux memory admission and monitoring for each compiler
+and benchmark JVM. Each process samples 1,024 seeded positions, all eight
+corners, both the physical and canonical Y contexts and one coordinate
+identity. It compares all 16,384 output longs byte for byte. Keep both
+contexts reachable while sampling used heap after requesting collection.
+The heap delta includes other reachable state and collector variation.
+Treat the elapsed loop time as diagnostic. Neither measurement is a
+Minecraft RSS or generation latency comparison.

@@ -2203,3 +2203,13 @@ The six shipped default preset selections now embed logical dimensions and use t
   identifier across saves or treat a generation salt as a portal mapping.
   Retain the native control and require a fresh server replay before
   claiming foreign gameplay or generation compatibility.
+- **2026-12-23 · P5.8 · counting cache entries missed retained coordinate
+  trees.** At `d24aa7c` the 320 MiB regular worker stopped in
+  `ExactInteger.extendOffset` during fractional biome jitter
+  (`connections/foreign-gpu-junit/TEST-Gradle#20Test#20Executor#201.xml`).
+  The same cases passed with 448 MiB. The isolated two-context legacy
+  test retained about 246 MiB extra despite a 512-offset cap per axis.
+  Keep the exact base and bounded seed fields. Do not use a digest as a
+  coordinate or lower test coverage. D55 refused `seeds-gpu.log`.
+  `seeds-compact.log` then failed in Gradle compilation with a 192 MiB
+  heap. Compile separately before running the smaller test worker.

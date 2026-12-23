@@ -72,6 +72,7 @@ public final class CoordinateInspectorScreen extends Screen {
         if (preparingPaste || !currentView()) return;
         var game = client;
         int selected = axis;
+        var view = UnboundClient.currentView(game);
         String text;
         try { text = game.keyboard.getClipboard(); }
         catch (RuntimeException unavailable) {
@@ -99,7 +100,7 @@ public final class CoordinateInspectorScreen extends Screen {
                             game.setScreen(null);
                         } else if (confirmed) {
                             game.setScreen(null);
-                            CoordinatePasteClient.start(game, point);
+                            CoordinatePasteClient.start(game, point, view);
                         } else {
                             game.setScreen(this);
                         }

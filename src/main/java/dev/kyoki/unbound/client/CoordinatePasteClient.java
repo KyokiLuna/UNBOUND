@@ -26,11 +26,13 @@ final class CoordinatePasteClient {
     private final ClientPlayNetworkHandler connection;
     private final ClientPlayerEntity player;
     private final ClientWorld world;
+    private final UUID view;
     private final HudPageTransport.Sender sender;
     private long last = System.nanoTime();
     private boolean reading, sentLast;
 
-    private CoordinatePasteClient(MinecraftClient client, GameplayPosition point) throws IOException {
+    private CoordinatePasteClient(MinecraftClient client, GameplayPosition point, UUID view) throws IOException {
+        this.view = view;
         connection = client.getNetworkHandler();
         player = client.player;
         world = client.world;
@@ -57,10 +59,14 @@ final class CoordinatePasteClient {
         });
     }
 
-    static void start(MinecraftClient client, GameplayPosition point) {
+    static void start(MinecraftClient client, GameplayPosition point, UUID view) {
         if (client.player == null || UnboundClient.liveConnection(client) == null) return;
+        if (view == null || !view.equals(UnboundClient.currentView(client))) {
+            client.player.sendMessage(Text.literal("Position changed. Confirm the paste again."), true);
+            return;
+        }
         if (!ClientPlayNetworking.canSend(CoordinatePasteNetworking.CHANNEL)) {
-            client.player.sendMessage(Text.literal("This server does not support coordinate paste."), true);
+            client.player.sendMessage(Text.literal("Coordinate paste needs matching client and server versions."), true);
             return;
         }
         if (active != null) {
@@ -68,7 +74,7 @@ final class CoordinatePasteClient {
             return;
         }
         try {
-            active = new CoordinatePasteClient(client, point);
+            active = new CoordinatePasteClient(client, point, view);
             active.signal(CoordinatePasteNetworking.START);
         } catch (IOException | RuntimeException failure) {
             if (active != null) active.close();
@@ -78,13 +84,15 @@ final class CoordinatePasteClient {
 
     private boolean current(MinecraftClient client) {
         return client.player == player && client.world == world && UnboundClient.liveConnection(client) == connection
+                && view.equals(UnboundClient.currentView(client))
                 && System.nanoTime() - last < CoordinatePasteNetworking.TIMEOUT;
     }
 
     private void signal(int op) {
         var message = PacketByteBufs.create();
         message.writeByte(op);
-        message.writeUuid(sender.id());
+        if (op == CoordinatePasteNetworking.START) new CoordinateUpload.Start(sender.id(), view).write(message);
+        else message.writeUuid(sender.id());
         ClientPlayNetworking.send(CoordinatePasteNetworking.CHANNEL, message);
     }
 

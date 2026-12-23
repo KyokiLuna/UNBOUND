@@ -25,6 +25,14 @@ final class HudStreams<H> implements AutoCloseable {
         return session;
     }
 
+    /** A paste belongs to the fully acknowledged view, even across same-pose corrections. */
+    boolean current(H connection, UUID view, FrameState frame, GameplayPosition boundOrigin) {
+        var session = sessions.get(connection);
+        return session != null && session.frame == frame && session.boundOrigin == boundOrigin
+                && session.transfer.equals(view) && session.complete && !session.failed && session.awaiting == null
+                && session.last != null && session.last.origin().equals(view);
+    }
+
     void ack(H connection, UUID origin, UUID cursor) {
         var session = sessions.get(connection);
         if (session == null || !origin.equals(session.transfer) || !cursor.equals(session.awaiting)) return;

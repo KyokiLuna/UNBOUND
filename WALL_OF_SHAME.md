@@ -2368,3 +2368,18 @@ The six shipped default preset selections now embed logical dimensions and use t
   two constrained JVMs on this host. Run the compiled suites in one
   guarded JVM at a time with the original runtime and JUnit's XML
   reporter. Preserve each failed attempt and verify the suite inventory.
+
+- **2026-12-23 · P5.13 · A delayed paste could outlive its confirmed view.**
+  In `build/gates/phase5/restart/requirements/connections/paste-lifetime/before.log`,
+  the isolated v1 replay held delivery of a decoded multi-page target
+  through a correction with the same player pose, handler, world and
+  frame. The old delivery still succeeded. Rechecking connection and
+  permission alone cannot distinguish this case. Include the acknowledged
+  HUD view in START. Revalidate after worker completion before granting
+  credit or starting travel. Do not compare the moving player's native
+  coordinates or reuse an old view ID on a retained correction.
+  `red-gate.log` also showed the HUD gate omitted the session suite.
+  Gradle's isolated 184 MiB remapper exhausted the Java heap and left a
+  partial JAR (`remap.log`). Never ship that file. A 224 MiB remap after
+  separate compilation completed under D55 (`remap224.log`), replaced
+  the file and passed compressed-data verification. Check the new digest.

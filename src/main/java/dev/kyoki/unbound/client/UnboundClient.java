@@ -109,6 +109,12 @@ public final class UnboundClient implements ClientModInitializer {
         return handler == null ? null : hud.origin(handler, client.world.getRegistryKey().getValue().toString());
     }
 
+    static java.util.UUID currentView(MinecraftClient client) {
+        var handler = liveConnection(client);
+        return handler == null || hud == null || client.world == null ? null
+                : hud.view(handler, client.world.getRegistryKey().getValue().toString());
+    }
+
     static ClientPlayNetworkHandler liveConnection(MinecraftClient client) {
         var handler = client.getNetworkHandler();
         return handler != null && handler.getConnection().isOpen() ? handler : null;

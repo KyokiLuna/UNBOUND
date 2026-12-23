@@ -23,6 +23,19 @@ import net.minecraft.network.PacketByteBuf;
 /** One authorized paste. A server-generated credit admits just one continuation.
  * Client cursors are never filenames. Only multi-page values use a temporary file. */
 public final class CoordinateUpload implements AutoCloseable {
+    /** START includes the acknowledged HUD view that owned the confirmation. */
+    public record Start(UUID transfer, UUID view) {
+        public void write(PacketByteBuf out) {
+            out.writeUuid(transfer);
+            out.writeUuid(view);
+        }
+
+        public static Start read(PacketByteBuf in) {
+            if (in.readableBytes() != 32) throw new IllegalArgumentException("Expected paste transfer and view");
+            return new Start(in.readUuid(), in.readUuid());
+        }
+    }
+
     public record Frame(UUID credit, HudPageTransport.Page page) { }
 
     public static void write(PacketByteBuf out, UUID credit, HudPageTransport.Page page) {
@@ -47,6 +60,8 @@ public final class CoordinateUpload implements AutoCloseable {
         this.directory = directory;
         this.worker = worker;
     }
+
+    UUID transfer() { return transfer; }
 
     public synchronized UUID credit() {
         if (closed || credit == null) throw new IllegalStateException("No pending coordinate credit");

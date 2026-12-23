@@ -2004,3 +2004,62 @@ JUnit's LegacyXmlReportGeneratingListener. The previous reports are in
 byte-identical copies of the JUnit XML. P5.2 and M4 passed separately.
 These are targeted results. The full phase, P5.13, native server
 dispatch, packaged replay and performance revalidation are still open.
+
+### P5.13 paste view ownership
+
+A confirmation belongs to one completed logical HUD view. On ordinary
+walking the pose changes but the HUD still has the same view ID. A native
+correction retires that ID even if the connection, world, frame, binding
+and numerical pose are all unchanged. Respawn, another frame or a new
+residual binding also invalidates the old view. These changes must take
+effect before starting travel from any delayed paste.
+
+The inspector captures the view with the paste selection. The client
+checks it again on confirmation, on credits, after asynchronous page
+reads and at the end of the tick. The server accepts START only after
+the last HUD page has been acknowledged and a matching pose published.
+It checks the session on each tick, before accepting a page and again on
+the server thread after decoding. An expired or rejected session cannot
+issue credit or call TeleportCommand.travel. A closed session drops any
+late callback, including when a new upload reuses its transfer ID.
+
+Both sides must support `unbound:coordinate_paste_v2`. START now carries
+the upload UUID and the HUD view UUID. This adds 16 bytes per confirmed
+paste. PAGE, CANCEL and the server's single-page credits retain their
+payloads. No packet is added to walking. The v1 development channel
+could not identify a stale confirmation. Mixed builds do not negotiate
+paste and show an unsupported-version message. Copy, chat commands and
+stored coordinates do not change. The 5.7.8 prerelease did not include
+the paste channel.
+
+Evidence under `build/gates/phase5/restart/requirements/connections/paste-lifetime/`
+
+- `before.log` reproduced delivery across the old view boundary using the
+  previous upload decoder and HUD streams with a delayed callback. The
+  test held the remaining authorization conditions constant. No live
+  server was involved.
+- `expanded.log` passed 19 tests. The session fixture holds the final
+  multi-page result until after the correction. It checks a second
+  connection, a delayed START, the replacement pose, ordinary movement
+  and exact retry. It also covers idle expiry at the 30-second boundary
+  with a controlled clock, revocation, connection retirement, explicit
+  cancellation, replay and a late worker on a reused transfer ID.
+- The P5.1 coordinatePasteTravel fixture now acknowledges HUD pages,
+  sends a same-pose native correction while a credit is outstanding,
+  checks refusal of both a stale page and delayed START, then retries
+  with the new view. Its earlier guest and permission cases remain.
+  `compile.log` compiled the production, GameTest, review and test classes.
+  The minimum D55 sample was 3,155 MiB after slab.
+- `remap224.log` completed the separate remap after the 184 MiB attempt
+  failed. The JAR passed ZIP verification and contains the versioned START
+  payload, client and paste session. Production SHA-256 from `digest.log`
+  is `1a62c2459883fbcc3c84c16e7361f9db6e4a445748fb73023730db2f12267f2a`.
+- `admission.log` recorded 3,548 MiB after slab against 4,992 MiB for
+  the server and 6,400 MiB for the packaged client. Both live runs are
+  pending. In particular, the v2 Fabric exchange, actual same-handler
+  correction, cross-dimension restart and performance are unverified.
+- `hud.log`, `parsers.log` and `verify.log` cover all 12 P5.2 suites
+  plus three clipboard and storage suites. All 62 unique cases passed.
+  As in the [previous run](#p52-evidence-after-the-filter-repair), the
+  JUnit Platform reporter used the project's compiled classes and test
+  runtime. P5.2 passed against the two fresh, unedited XML files.

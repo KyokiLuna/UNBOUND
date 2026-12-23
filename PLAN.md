@@ -238,6 +238,10 @@ release work is authorized by this addition.
    For inputs beyond vanilla chat, test the inspector's confirmed paste
    through the native clipboard, paged transfer, live permission checks
    and the same durable travel path as the logical command.
+   Bind a pending paste to the acknowledged HUD view at confirmation.
+   Keep that view during ordinary movement. Retire it on correction or
+   respawn even at the same pose. Recheck it before granting credit
+   and on delivery of a decoded destination to the server thread.
 5. **Automatic enrollment.** Trace fresh creation, registry freeze, server
    startup, late registration, dimension entry and reopen. Use generator
    capabilities and dimension metadata to select a compatible adapter for

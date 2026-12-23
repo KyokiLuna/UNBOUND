@@ -78,6 +78,10 @@ final class ClientHud<H> {
         return handler == owner && origin != null && origin.position().space().value().equals(space) ? origin : null;
     }
 
+    UUID view(H handler, String space) {
+        return origin(handler, space) == null ? null : local.origin();
+    }
+
     GameplayPosition frame() { return frame; }
 
     /** Retire exactly the placement being replaced. A late message must not clear a later transfer. */

@@ -7,6 +7,7 @@ import com.mojang.authlib.GameProfile;
 import dev.kyoki.unbound.gameplay.TeleportService;
 import dev.kyoki.unbound.network.CoordinateUpload;
 import dev.kyoki.unbound.network.HudPageTransport;
+import dev.kyoki.unbound.network.LogicalHudNetworking;
 import dev.kyoki.unbound.network.LogicalHudPacket;
 import dev.kyoki.unbound.spatial.CoordinateText;
 import dev.kyoki.unbound.spatial.GameplayPosition;
@@ -26,7 +27,9 @@ import net.minecraft.network.PacketByteBuf;
 import net.minecraft.network.PacketCallbacks;
 import net.minecraft.network.packet.Packet;
 import net.minecraft.network.packet.c2s.play.CustomPayloadC2SPacket;
+import net.minecraft.network.packet.c2s.play.TeleportConfirmC2SPacket;
 import net.minecraft.network.packet.s2c.play.CustomPayloadS2CPacket;
+import net.minecraft.network.packet.s2c.play.PlayerPositionLookS2CPacket;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.test.TestContext;
 import net.minecraft.util.Identifier;
@@ -38,7 +41,9 @@ final class CoordinatePasteReplay extends ClientConnection {
     private final TestContext context;
     private ServerPlayerEntity player;
     private GameplayPosition initial, target;
-    private int permission, sent;
+    private int permission, sent, teleportId = -1;
+    private UUID view, confirmed, previous;
+    private HudPageTransport.Page hudPage;
     private CompletableFuture<List<HudPageTransport.Page>> prepared;
 
     CoordinatePasteReplay(TestContext context) {
@@ -48,11 +53,29 @@ final class CoordinatePasteReplay extends ClientConnection {
 
     @Override public boolean isOpen() { return true; }
     @Override public void send(Packet<?> packet, PacketCallbacks callbacks) {
-        if (!(packet instanceof CustomPayloadS2CPacket payload) || !CHANNEL.equals(payload.getChannel())) return;
+        if (packet instanceof PlayerPositionLookS2CPacket look) teleportId = look.getTeleportId();
+        if (!(packet instanceof CustomPayloadS2CPacket payload)) return;
+        var channel = payload.getChannel();
+        if (!channel.equals(CHANNEL) && !channel.equals(LogicalHudNetworking.PAGE)
+                && !channel.equals(LogicalHudNetworking.CHANNEL) && !channel.equals(LogicalHudNetworking.INVALIDATE)) return;
         var buf = payload.getData();
         try {
-            replies.add(new Reply(buf.readUuid(), buf.isReadable() ? buf.readUuid() : null));
-            context.assertTrue(!buf.isReadable(), "credit has no trailing bytes");
+            if (channel.equals(LogicalHudNetworking.CHANNEL)) {
+                view = HudPageTransport.Local.read(buf).origin();
+            } else if (channel.equals(LogicalHudNetworking.PAGE)) {
+                context.assertTrue(hudPage == null, "only one outstanding HUD credit");
+                hudPage = HudPageTransport.Page.read(buf);
+            } else if (channel.equals(LogicalHudNetworking.INVALIDATE)) {
+                var change = HudPageTransport.Placement.read(buf);
+                if (change.transfer().equals(view)) {
+                    confirmed = view.equals(confirmed) ? change.resume() : null;
+                    view = null;
+                    hudPage = null;
+                }
+            } else {
+                replies.add(new Reply(buf.readUuid(), buf.isReadable() ? buf.readUuid() : null));
+                context.assertTrue(!buf.isReadable(), "credit has no trailing bytes");
+            }
         } finally { buf.release(); }
     }
 
@@ -71,7 +94,9 @@ final class CoordinatePasteReplay extends ClientConnection {
         player.setNoGravity(true);
         initial = TeleportService.position(player);
         var register = PacketByteBufs.create();
-        register.writeBytes(CHANNEL.toString().getBytes(StandardCharsets.UTF_8));
+        register.writeBytes(String.join("\0", CHANNEL.toString(), LogicalHudNetworking.CHANNEL.toString(),
+                LogicalHudNetworking.PAGE.toString(), LogicalHudNetworking.INVALIDATE.toString())
+                .getBytes(StandardCharsets.UTF_8));
         send(new Identifier("minecraft", "register"), register);
         target = CoordinateText.parse(initial.space(), "-0.125", "81.5", "4." + "12".repeat(2200));
         prepared = CompletableFuture.supplyAsync(() -> {
@@ -86,11 +111,27 @@ final class CoordinatePasteReplay extends ClientConnection {
         }, net.minecraft.util.Util.getIoWorkerExecutor());
     }
 
-    private void start() {
+    private boolean viewReady() {
+        // Reply on the next test step, after the server has recorded its outstanding page.
+        if (hudPage != null) {
+            var page = hudPage;
+            hudPage = null;
+            var ack = PacketByteBufs.create();
+            ack.writeUuid(page.transfer());
+            ack.writeUuid(page.cursor());
+            send(LogicalHudNetworking.ACK, ack);
+            if (page.next() == null) confirmed = page.transfer();
+        }
+        return view != null && view.equals(confirmed);
+    }
+
+    private void start() { start(view); }
+
+    private void start(UUID owner) {
         sent = 0;
         var begin = PacketByteBufs.create();
         begin.writeByte(START);
-        begin.writeUuid(prepared.join().get(0).transfer());
+        new CoordinateUpload.Start(prepared.join().get(0).transfer(), owner).write(begin);
         send(CHANNEL, begin);
     }
 
@@ -116,7 +157,7 @@ final class CoordinatePasteReplay extends ClientConnection {
 
     void runReplay() {
         run(context, List.of(once(this::connect),
-                until(() -> prepared.isDone() && ServerPlayNetworking.canSend(player, CHANNEL)),
+                until(() -> prepared.isDone() && ServerPlayNetworking.canSend(player, CHANNEL) && viewReady()),
                 once(() -> {
                     context.assertTrue(prepared.join().size() > 2, "requires repeated continuation credits");
                     start();
@@ -141,6 +182,35 @@ final class CoordinatePasteReplay extends ClientConnection {
                     context.assertTrue(credit() == null, "permission revocation cancels a partial transfer");
                     unchanged();
                     permission = 2;
+                    start();
+                }),
+                until(() -> !replies.isEmpty()),
+                once(this::sendNext),
+                until(() -> !replies.isEmpty()),
+                once(() -> {
+                    unchanged();
+                    previous = view;
+                    teleportId = -1;
+                    player.networkHandler.requestTeleport(player.getX(), player.getY(), player.getZ(),
+                            player.getYaw(), player.getPitch());
+                    context.assertTrue(teleportId >= 0 && view == null, "same-pose correction retires the view");
+                    player.networkHandler.onTeleportConfirm(new TeleportConfirmC2SPacket(teleportId));
+                    sendNext(); // The old credit was already in flight.
+                }),
+                until(() -> !replies.isEmpty()),
+                once(() -> {
+                    context.assertTrue(credit() == null, "correction cancels the outstanding paste");
+                    unchanged();
+                }),
+                until(this::viewReady),
+                once(() -> {
+                    context.assertTrue(!previous.equals(view), "new pose gets an independent view");
+                    start(previous);
+                }),
+                until(() -> !replies.isEmpty()),
+                once(() -> {
+                    context.assertTrue(credit() == null, "delayed START cannot adopt the new view");
+                    unchanged();
                     start();
                 }),
                 () -> {

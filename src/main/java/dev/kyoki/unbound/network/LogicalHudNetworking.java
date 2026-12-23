@@ -80,6 +80,15 @@ public final class LogicalHudNetworking {
         ServerPlayNetworking.send(handler.player, INVALIDATE, message);
     }
 
+    static boolean currentView(ServerPlayerEntity player, java.util.UUID view) {
+        var world = player.getServerWorld();
+        if (!RebaseEngine.isUnbound(world)) return false;
+        var live = RebaseEngine.of(player.getServer()).frameOf(world);
+        if (live == null) return false;
+        var frame = live.state();
+        return STREAMS.current(player.networkHandler, view, frame, PlayerPositionAuthority.boundOrigin(player, frame));
+    }
+
     public static LogicalHudPacket capture(ServerPlayerEntity player) {
         var frame = RebaseEngine.of(player.getServer()).frameOf(player.getServerWorld()).state();
         return new LogicalHudPacket(PlayerPositionAuthority.capture(player, frame));

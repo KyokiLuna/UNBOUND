@@ -217,13 +217,18 @@ class ClientHudTest {
             while (hud.position() == null) hud.page(handler, sender.next(), () -> handler, () -> {});
             var previous = hud.origin(handler, point.space().value());
             var previousFrame = hud.frame();
+            assertEquals(sender.id(), hud.view(handler, point.space().value()));
+            assertNull(hud.view(new Object(), point.space().value()));
+            assertNull(hud.view(handler, "test:elsewhere"));
             var replacement = UUID.randomUUID();
             var change = new HudPageTransport.Placement(sender.id(), replacement);
             assertTrue(hud.invalidate(handler, change));
             assertNull(hud.position());
             assertNull(hud.frame());
             assertNull(hud.origin(handler, point.space().value()));
+            assertNull(hud.view(handler, point.space().value()));
             hud.local(handler, new HudPageTransport.Local(replacement, -0.25, 4.125, 3));
+            assertEquals(replacement, hud.view(handler, point.space().value()));
             assertFalse(hud.invalidate(handler, change));
             assertNotSame(previous, hud.origin(handler, point.space().value()));
             assertNotSame(previousFrame, hud.frame());
@@ -235,6 +240,7 @@ class ClientHudTest {
             assertNull(hud.position(), "different binding must wait for pages");
             hud.local(handler, new HudPageTransport.Local(pending.resume(), 0, 0, 0));
             assertNull(hud.position(), "abandoned reuse cannot return");
+            assertNull(hud.view(handler, point.space().value()));
         }
     }
 }

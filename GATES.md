@@ -171,7 +171,7 @@ p95 and mean with the played build, targeting a 30–50% reduction in elapsed
 time. Keep vanilla comparisons, TPS, reload, D53 and D55 independent.
 Do not promote a kernel benchmark or a sampled FPS counter to a pass.
 
-### Required after the current P5.8 work and before review
+### Required alongside remaining P5.8 validation and before review
 
 All four checks below are mandatory. TODO counts as failure. Prior reports
 predate this scope. Revalidate performance on the final code, then require

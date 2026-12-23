@@ -21,6 +21,45 @@ import net.minecraft.world.chunk.light.SkyLightStorage;
 import org.junit.jupiter.api.Test;
 
 class GenerationLightNotificationsTest {
+    @Test void reentrantPublicationKeepsPendingNotificationsWithTheirOwningStorage() {
+        WorldgenSampling.registries();
+        var first = new Source();
+        var second = new Source();
+        var block = new BlockProbe(first);
+        var sky = new SkyProbe(second);
+        long section = ChunkSectionPos.asLong(-1, 0, 1);
+        block.ready(section);
+        sky.ready(section);
+        block.publish();
+        sky.publish();
+        first.updates.clear();
+        second.updates.clear();
+
+        long interior = BlockPos.asLong(-8, 7, 24);
+        long corner = BlockPos.asLong(-16, 0, 16);
+        var expectedBlock = new LongOpenHashSet();
+        var expectedSky = new LongOpenHashSet();
+        ChunkSectionPos.forEachChunkSectionAround(interior, expectedBlock::add);
+        ChunkSectionPos.forEachChunkSectionAround(corner, expectedSky::add);
+        block.write(interior, 3);
+        sky.write(interior, 4);
+        first.callback = () -> sky.write(corner, 12);
+        block.publish();
+        assertEquals(expectedBlock, first.updates);
+        assertTrue(block.pending().isEmpty());
+        assertEquals(expectedSky, sky.pending());
+        assertTrue(second.updates.isEmpty());
+        sky.publish();
+        assertEquals(expectedSky, second.updates);
+        assertTrue(sky.pending().isEmpty());
+        assertEquals(12, sky.raw(corner));
+
+        first.callback = null;
+        block.write(corner, 8);
+        assertEquals(expectedSky, block.pending(), "publishing sky cannot consume a later block write");
+        assertTrue(sky.pending().isEmpty());
+    }
+
     @Test void oneCoveredCuboidMatchesNativeForSignedFacesCornersAndRepeatedWrites() {
         var memo = new GenerationLightNotifications();
         var actual = new LongOpenHashSet(); var expected = new LongOpenHashSet();

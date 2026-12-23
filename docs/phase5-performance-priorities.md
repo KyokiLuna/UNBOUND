@@ -877,3 +877,68 @@ Gameplay TPS needs a separate replay. The candidate JAR in
 `7ac2e26ea3f0da1048ec5f0e65264535d623dd66a9f460334239bd4915b049cd`.
 The client staged for the performance check still uses the earlier
 flight-tested 99e8015 build. No interactive result applies to this change yet.
+
+### Light notification callbacks
+
+The 1.20.1 LightStorage.set method writes the nibble, then passes
+notifySections::add to the native iterator. The existing redirect can
+use one equivalent consumer per storage. This lets the JVM eliminate
+the temporary captured reference. The consumer reads the same final
+set and never escapes its owner. The native write, copy on first edit,
+last covered cuboid and invalidation at the actual set clear are unchanged.
+
+A standalone warmed test reported zero allocation even on 13af015.
+Flight Recorder on a real Amplified server still found the callback
+in all four quarters of reload. The next table uses the measured
+windows only. Allocation weights estimate temporary churn in MiB,
+not retained bytes. Pause times are summed in ms.
+
+| Profile | Write callback samples / MiB | Reload callback samples / MiB | Total allocated MiB write / reload | GC pause ms write / reload |
+|---|---:|---:|---:|---:|
+| light-control-jfr-bn5tnt3e | 62 / 106.23 | 1,029 / 570.82 | 10,250.93 / 2,927.32 | 401.67 / 424.06 |
+| light-new-jfr-j_hfag9h | 0 / 0 | 0 / 0 | 10,475.25 / 2,331.17 | 282.71 / 357.61 |
+
+Both builds used 2,304 MiB heaps for these standalone diagnostics
+under D55. Each process took 16 warmups and 200 measurements at the
+same Amplified 8/5 contiguous coordinates. Reload ran after server
+restart and reported no generation calls in the measured rows.
+The uninstrumented control took its main classes and resources from
+`barrier-voxel-lkha02xm/fresh/` at 13af015. Only the light notification
+mixin differed from the retained candidate in the main output.
+The other runs used the compiled checkout. Both tables below include
+the rejected intermediate trial. CPU, RSS and I/O refer to generation.
+
+| Standalone archive | Build | Generation median / p95 / mean ms | Reload median / p95 / mean ms | CPU s | p95 RSS MiB | I/O MiB |
+|---|---|---:|---:|---:|---:|---:|
+| light-new-solo-hs_cp82i | Callback and union | 114.17 / 309.08 / 137.61 | 27.23 / 200.64 / 58.81 | 64.76 | 893.46 | 5.16 |
+| light-control-solo-ba5l7od9 | 13af015 | 109.37 / 293.57 / 134.69 | 29.15 / 223.98 / 63.03 | 65.47 | 1292.76 | 5.25 |
+| light-new-solo-l4ww3avd | Callback only | 108.40 / 280.48 / 133.78 | 29.29 / 214.51 / 64.29 | 59.89 | 1102.90 | 5.15 |
+
+| Instrumented archive | Build | Generation median / p95 / mean ms | Reload median / p95 / mean ms | CPU s | p95 RSS MiB | I/O MiB |
+|---|---|---:|---:|---:|---:|---:|
+| light-control-jfr-bn5tnt3e | 13af015 | 116.24 / 283.58 / 139.14 | 30.02 / 233.63 / 67.55 | 65.65 | 1159.82 | 10.64 |
+| light-new-jfr-cpslpk4b | Callback and union | 125.81 / 338.69 / 151.65 | 32.05 / 236.56 / 67.86 | 73.10 | 944.67 | 14.52 |
+| light-new-jfr-j_hfag9h | Callback only | 108.76 / 298.58 / 136.45 | 31.11 / 218.18 / 64.41 | 60.68 | 1207.36 | 9.40 |
+
+The union trial tracked 27 neighbors around the most recently written
+section. It avoided 1,296 repeat insertions in a synthetic sweep but
+lost all three generation timings in both comparisons. Reverted that
+part. Callback reuse alone eliminated the sampled site and reduced
+sampled reload allocation weight by 20.4%. Total generation allocation
+weight rose, reload median rose slightly and RSS changed direction
+under instrumentation. No conclusion about vanilla parity, stable
+FPS or the 8/8 generation target follows. D34, D53 and D57 remain open.
+
+The 66 focused tests include reentrant BLOCK publication that writes
+SKY in a different store. In `light-voxel-cdn8mgfr/` all 216 fresh
+and 216 restart exports matched their respective 13af015 references.
+The 195 fresh versus restart first-arrival differences persist.
+`light-native-xt3alaxt/` passed the selected write case and ten
+verification cases plus the boot harness in each lifetime. These
+included neighbor emission and sky repair, serialization, edited
+window overlap and canonical fresh light after restart. The synthetic
+verification logged a 36,483 ms lag warning. Do not infer gameplay TPS.
+See `restart/time-focus/resources/light-reload/` for logs, class
+comparisons and the remapped JAR under `tested/` with SHA-256
+`2dc20cd7184c1c420f9fb0dd2b757e8a9c236582c9a6e2e3ac07f742ef812c9b`.
+This candidate has no client measurement yet.

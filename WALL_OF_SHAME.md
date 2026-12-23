@@ -1977,3 +1977,13 @@ The six shipped default preset selections now embed logical dimensions and use t
   Keep the allocation fix. Do not infer a D57 speedup or D53 parity
   from these [standalone runs](docs/phase5-performance-priorities.md#aquifer-barrier-noise-allocation).
   The 195 first-arrival lighting differences also remain reproducible.
+
+- **2026-12-22 · P5.8 · Accumulating notification coverage around the last section.**
+  Two new tests exposed repeat visits on alternating faces and a second
+  full sweep. A 27-bit union removed the repeats but slowed all three
+  Amplified generation timings in both runs. Reverted the union and
+  retained the per-storage consumer. See the
+  [callback trial](docs/phase5-performance-priorities.md#light-notification-callbacks)
+  and `restart/time-focus/resources/light-reload/union.patch`.
+  A warmed allocation probe also missed 1,029 sampled reload allocations
+  from the old callback. Require server traces before inferring savings.

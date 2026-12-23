@@ -172,7 +172,8 @@ For D57 compare to the December 22 8/8 playtest build. Target stable
 Profile frame delivery and generation together. Test Zig batches on
 bounded terrain data with the exact Java reference before integration.
 
-Complete the current P5.8 tuning first. Then implement D46–D50 and D56, remeasure
+Under D58 the current tuning pass is accepted for sequencing. P5.8 remains
+open. Implement D46–D50 and D56, remeasure
 affected workloads and rerun the entire Phase 5 gate, including P5.8, on
 the candidate for the fresh paused review. Do not enter Phase 6 before
 Kyoki explicitly accepts that candidate. No Phase 7 cluster work or Phase 8

@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.google.gson.JsonParser;
 import com.mojang.serialization.JsonOps;
+import com.mojang.serialization.Lifecycle;
 import dev.kyoki.unbound.frame.FrameRegistry;
 import dev.kyoki.unbound.spatial.CoordinateIdentity;
 import dev.kyoki.unbound.worldgen.LogicalChunkGenerator;
@@ -19,6 +20,9 @@ import net.minecraft.Bootstrap;
 import net.minecraft.SharedConstants;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.registry.BuiltinRegistries;
+import net.minecraft.registry.Registry;
+import net.minecraft.registry.SimpleRegistry;
+import net.minecraft.registry.tag.TagKey;
 import net.minecraft.registry.RegistryKey;
 import net.minecraft.registry.RegistryKeys;
 import net.minecraft.registry.RegistryWrapper;
@@ -141,6 +145,55 @@ class AutomaticDimensionTest {
         try (var store = UnboundStorage.forDirectory(dir.resolve("region"), true).orElseThrow()) {
             assertEquals(29, store.read(pos).getInt("marker"));
         }
+    }
+
+    @Test void taggedPatternFreezesAtEnrollmentAndChecksTheResolvedOrderBeforeReopening() throws IOException {
+        var dir = DimensionType.getSaveDirectory(valley, root);
+        var sourceBiomes = registries.getWrapperOrThrow(RegistryKeys.BIOME);
+        var registry = new SimpleRegistry<Biome>(RegistryKeys.BIOME, Lifecycle.stable());
+        for (var key : java.util.List.of(BiomeKeys.PLAINS, BiomeKeys.DESERT, BiomeKeys.THE_VOID))
+            Registry.register(registry, key, sourceBiomes.getOrThrow(key).value());
+        registry.freeze();
+        var tag = TagKey.of(RegistryKeys.BIOME, new Identifier("foreign:patterns/warm"));
+        var other = TagKey.of(RegistryKeys.BIOME, new Identifier("foreign:patterns/copy"));
+        var list = registry.getOrCreateEntryList(tag);
+        var source = new CheckerboardBiomeSource(list, 0);
+        var settings = ((NoiseChunkGenerator)plains.chunkGenerator()).getSettings();
+        var authored = new DimensionOptions(plains.dimensionTypeEntry(), new NoiseChunkGenerator(source, settings));
+        var a = registry.entryOf(BiomeKeys.PLAINS);
+        var b = registry.entryOf(BiomeKeys.DESERT);
+        // A dimension can decode before the server resolves its biome tags.
+        assertSame(authored.chunkGenerator(), CanonicalStorageBootstrap.beforeEntityStorage(dir, valley, authored));
+        assertFalse(Files.exists(dir));
+        stop();
+        registry.populateTags(java.util.Map.of(tag, java.util.List.of(a, registry.entryOf(BiomeKeys.THE_VOID))));
+        assertSame(authored.chunkGenerator(), CanonicalStorageBootstrap.beforeEntityStorage(dir, valley, authored));
+        assertFalse(Files.exists(dir));
+        stop();
+        registry.populateTags(java.util.Map.of(tag, java.util.List.of(a, b)));
+        var runtime = assertInstanceOf(LogicalChunkGenerator.class,
+                CanonicalStorageBootstrap.beforeEntityStorage(dir, valley, authored));
+        var marker = dir.resolve(UnboundDimensions.OWNER);
+        var policy = Files.readString(marker);
+        assertTrue(policy.contains("checkerboard_tag_v1 0 #foreign:patterns/warm minecraft:plains minecraft:desert"));
+        assertSame(source, authored.chunkGenerator().getBiomeSource());
+        assertSame(a, runtime.getBiomeSource().getBiome(0, 0, 0, null));
+        registry.populateTags(java.util.Map.of(tag, java.util.List.of(b, a), other, java.util.List.of(a, b)));
+        assertSame(b, source.getBiome(0, 0, 0, null));
+        assertSame(a, runtime.getBiomeSource().getBiome(0, 0, 0, null));
+        assertSame(b, runtime.getBiomeSource().getBiome(-1, 0, 0, null));
+        stop();
+        var renamed = new CheckerboardBiomeSource(registry.getOrCreateEntryList(other), 0);
+        var direct = new CheckerboardBiomeSource(RegistryEntryList.of(a, b), 0);
+        for (var changed : java.util.List.of(source, renamed, direct)) {
+            var options = new DimensionOptions(plains.dimensionTypeEntry(), new NoiseChunkGenerator(changed, settings));
+            assertThrows(IllegalStateException.class, () -> CanonicalStorageBootstrap.beforeEntityStorage(dir, valley, options));
+            assertEquals(policy, Files.readString(marker));
+            assertNull(FrameRegistry.existing(dir));
+        }
+        registry.populateTags(java.util.Map.of(tag, java.util.List.of(a, b), other, java.util.List.of(a, b)));
+        assertInstanceOf(LogicalChunkGenerator.class, CanonicalStorageBootstrap.beforeEntityStorage(dir, valley, authored));
+        assertEquals(policy, Files.readString(marker));
     }
 
     @Test void changingTheSourceCannotReinterpretAnEnrolledSave() throws IOException {

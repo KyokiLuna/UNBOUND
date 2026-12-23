@@ -41,6 +41,7 @@ import net.minecraft.world.storage.VersionedChunkStorage;
 public final class CompactCoordinateGameTest implements FabricGameTest {
     public static final String FRESH_PRESET_TEST = "logicalCompactTallPresetFull";
     private static final Identifier BOARD = new Identifier("unbound_test", "valley/board");
+    private static final Identifier TAGGED_BOARD = new Identifier("unbound_test", "valley/tagged_board");
     private static final Identifier REEF = new Identifier("unbound_test", "valley/reef");
     private static final String GOOGOLPLEX = "10^(10^100)";
     private static final BlockPos EDIT = new BlockPos(0, 78, 8);
@@ -82,7 +83,21 @@ public final class CompactCoordinateGameTest implements FabricGameTest {
     @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, batchId = "automaticCheckerboard", tickLimit = 16000)
     public void logicalCheckerboardFull(TestContext context) {
         if (skip(context, "logicalCheckerboardFull", "single", "write", "verify")) return;
-        var world = GenerationGameTest.world(context, RegistryKey.of(RegistryKeys.WORLD, BOARD));
+        checkerboard(context, BOARD, "BoardAtlas");
+    }
+
+    @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, batchId = "automaticTaggedBoard", tickLimit = 16000)
+    public void logicalTaggedCheckerboardFull(TestContext context) {
+        if (skip(context, "logicalTaggedCheckerboardFull", "single", "write", "verify")) return;
+        checkerboard(context, TAGGED_BOARD, "TaggedBoardAtlas");
+    }
+
+    private static boolean isBoard(Identifier id) {
+        return BOARD.equals(id) || TAGGED_BOARD.equals(id);
+    }
+
+    private static void checkerboard(TestContext context, Identifier dimension, String player) {
+        var world = GenerationGameTest.world(context, RegistryKey.of(RegistryKeys.WORLD, dimension));
         context.assertTrue(RebaseEngine.isUnbound(world) && world.getHeight() == 2 * FrameConstants.Y_WINDOW_HALF_BLOCKS
                         && world.getChunkManager().getChunkGenerator().getBiomeSource()
                                 instanceof dev.kyoki.unbound.worldgen.LogicalCheckerboardSource,
@@ -96,7 +111,7 @@ public final class CompactCoordinateGameTest implements FabricGameTest {
                             && chunk.getBiomeForNoiseGen(0, -32, 0).matchesKey(BiomeKeys.NETHER_WASTES),
                     "native and lower extension cells retain the first authored biome");
         }));
-        steps.addAll(new Fixture(context, world, true, "BoardAtlas").steps(verify));
+        steps.addAll(new Fixture(context, world, true, player).steps(verify));
         run(context, steps);
     }
 
@@ -182,7 +197,7 @@ public final class CompactCoordinateGameTest implements FabricGameTest {
             var alias = ExactInteger.parse("2*5*10^(10^100-1)");
             var y = ExactInteger.of(80);
             // An extra Z sector stops the huge X and Z terms cancelling to the physical pattern.
-            zOffset = 8 + (world.getRegistryKey().getValue().equals(BOARD) ? FrameConstants.SECTOR_BLOCKS : 0);
+            zOffset = 8 + (isBoard(world.getRegistryKey().getValue()) ? FrameConstants.SECTOR_BLOCKS : 0);
             west = GameplayPosition.blocks(space, p.subtract(ExactInteger.ONE), remoteY ? p.add(y) : y, p.negate().add(ExactInteger.of(zOffset)));
             east = GameplayPosition.blocks(space, alias, remoteY ? alias.add(y) : y, alias.negate().add(ExactInteger.of(zOffset)));
             expectedFrame = TeleportService.centeredFrame(east);
@@ -283,7 +298,7 @@ public final class CompactCoordinateGameTest implements FabricGameTest {
                     once(() -> {
                         eastChunk = keepFull(EAST);
                         var id = world.getRegistryKey().getValue();
-                        if (id.equals(BOARD) || id.equals(REEF)) westChunk = keepFull(WEST);
+                        if (isBoard(id) || id.equals(REEF)) westChunk = keepFull(WEST);
                     }),
                     waitFor("reopened FULL terrain", () -> eastChunk.isDone() && (westChunk == null || westChunk.isDone())),
                     once(() -> {
@@ -333,7 +348,7 @@ public final class CompactCoordinateGameTest implements FabricGameTest {
                                 && world.getGeneratorStoredBiome(x >> 2, -64, 2).matchesKey(biome),
                         "flat layers, delayed torches, block light and biome ownership survive both lifetimes");
             }
-            if (world.getRegistryKey().getValue().equals(BOARD)) {
+            if (isBoard(world.getRegistryKey().getValue())) {
                 // One cell per chunk, with 8192 chunks per Z sector. 8192 mod 3 is 2.
                 var expected = chunk.getPos().equals(EAST) ? BiomeKeys.SOUL_SAND_VALLEY : BiomeKeys.CRIMSON_FOREST;
                 var qx = chunk.getPos().getStartX() >> 2;

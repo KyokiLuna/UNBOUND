@@ -2383,3 +2383,17 @@ The six shipped default preset selections now embed logical dimensions and use t
   partial JAR (`remap.log`). Never ship that file. A 224 MiB remap after
   separate compilation completed under D55 (`remap224.log`), replaced
   the file and passed compressed-data verification. Check the new digest.
+- **2026-12-23 · P5.12 / P5.1 · Tagged checkerboards.**
+  In `connections/automatic/tagged/before.log`, a resolved biome
+  tag still selected bounded noise. In `stale.log` a deleted tag
+  retained its list after its biomes lost membership. Check the
+  reverse membership too. Keep generator sampling on the same
+  snapshot as the storage owner. See [tagged sources](docs/phase5-worldgen.md#checkerboards-from-biome-tags).
+  In `registry-write.log` the standalone launcher omitted the
+  server-only test mod, so its native control enrolled automatically.
+  Include the GameTest classes and resources and use the server side.
+  Keep all four controls asserted. D55 refused the first two build
+  profiles in `compile.log` and `classes.log`, then the `deletion`,
+  `server-read` and `routes` launches. Split the work and reduce
+  JVM limits. The real server and client still lack room in
+  `admission.log`. The registry replay cannot replace either one.

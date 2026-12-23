@@ -500,9 +500,9 @@ and the terrain salt both use the actual dimension key on this new path.
 
 | Authored settings | Source with a recognized adapter |
 |---|---|
-| Overworld or Large Biomes | Overworld multi-noise list, registered non-void fixed biome or direct checkerboard |
+| Overworld or Large Biomes | Overworld multi-noise list, registered non-void fixed biome, direct checkerboard or tagged checkerboard |
 | Amplified | Overworld multi-noise list |
-| Nether | Nether multi-noise list, registered non-void fixed biome or direct checkerboard |
+| Nether | Nether multi-noise list, registered non-void fixed biome, direct checkerboard or tagged checkerboard |
 | End | Native End biome source through the existing logical End wrapper |
 
 The generator and source classes must match, including rejection of a
@@ -701,8 +701,8 @@ biome ID, including repeats. The vanilla biome set loses that information.
 owner records both under `checkerboard_v1`. Changing either prevents
 reopening the region. The logical generator codec uses
 `checkerboard_generation: quart_v1` only for the new behavior. Omission
-keeps old logical saves on their previous path. Registry tags, inline or
-void entries, subclasses, Amplified and End checkerboards still need
+keeps old logical saves on their previous path. Inline or void entries,
+subclasses, Amplified and End checkerboards still need
 adapters. A stable ID alone cannot certify unchanged registry contents.
 
 Minecraft 1.20.1 `CheckerboardBiomeSource.getBiome` shifts signed quart
@@ -750,6 +750,69 @@ sample was 3,680 MiB. The remapped JAR in `build/` has SHA-256
 The server preflight in `server-admission.log` found 4,021 MiB after
 slab against 4,992 MiB required. The live walk, FULL restart test and
 packaged gameplay remain open.
+
+### Checkerboards from biome tags
+
+For automatic noise dimensions, the original biome source can name a
+tag. Minecraft 1.20.1 `SaveLoading.load` decodes dimensions before
+`DataPackContents.refresh` installs tags. Resolve the list during
+world construction after that refresh. Keep the reference in the
+authored options and use an immutable direct list for generation.
+The `checkerboard_tag_v1` storage owner includes the scale, tag ID and
+every biome key in order. Direct lists retain `checkerboard_v1`.
+Explicit logical `quart_v1` configs still require a direct list because
+they lack the automatic owner's check.
+
+On a successful pack reload, compare the named list and reverse
+membership with the snapshot. In `SimpleRegistry.populateTags` a
+missing tag can leave its original list in place while removing
+membership from each registry entry. Log the affected world and
+tag and keep the current generator stable. Reject a stale list for
+late enrollment. An unresolved, empty, void or inline source remains
+unsupported. A mismatched owner stops a reopen before storage access.
+This protects cell placement. Changes to biome definitions under
+unchanged keys and other reloadable features need separate coverage.
+
+P5.1 now requires `logicalTaggedCheckerboardFull` alongside the direct
+control. Both must walk the signed remote boundary and keep the edit
+through restart. The new dimension has a separate world and player.
+Live reload logging, FULL chunks, walk and relog, real external packs,
+integrated gameplay and combined performance are still outstanding.
+
+#### Tagged checkerboard evidence
+
+Under `build/gates/phase5/restart/requirements/connections/automatic/tagged/`,
+`before.log` reproduced the bounded generator and `stale.log` the
+missing-tag bug. After both fixes, `summary.log` reconciles 65 JUnit
+tests with the ten P5.1 suite names. The three standalone JVMs used
+Gradle classes with the final source and its deletion test compiled
+separately on the same classpath. No skipped tests. The owner tests
+rejected a different tag with the same members, a direct list and
+the original tag in reverse order. Restoring the original order reopened
+the same directory. The reload test also removed a tag without
+clearing Minecraft's old list.
+
+In `server-write.log` and `reopen.log`, Fabric processes 14040 and
+14136 loaded actual dimension JSON and the biome tag through
+`RegistryLoader` and `TagGroupLoader`. Both retained all four native
+benchmark controls. The authored source encoded the tag reference.
+The runtime source encoded the three ordered keys. Direct and tagged
+sources both returned crimson forest west and soul sand valley east
+at the signed googolplex fixture with an extra Z sector. The second
+process read the first process's edits at local chunk (-10, 39) for
+five valley dimensions in `process-kUB38eUY/`. Those reads and the
+remote samples are separate. No server or client was admitted at
+3,464 MiB after slab in `admission.log`.
+
+The combined Gradle build in `complete.log` compiled all source sets
+used here. The final Gradle classes passed all 17 automatic dimension
+and checkerboard tests again in `final.log`. The remap in `production.log`
+produced a JAR with SHA-256
+`11f76a2a32ab69621b67e3e76c0c8f9f16152aee6059dbd5e678aef33fed47b5`.
+The archived checks in `static.log` cover seven static checks and 94
+Python tests. `m4.log` covers only M4. The lowest monitored sample in
+the final build was 3,105 MiB after slab. These build and test memory
+samples do not measure gameplay RSS.
 
 ## Discovery, lifetime and execution
 

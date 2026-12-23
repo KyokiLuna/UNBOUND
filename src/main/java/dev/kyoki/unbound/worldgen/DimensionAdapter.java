@@ -60,7 +60,7 @@ public final class DimensionAdapter {
         var source = noise.getBiomeSource();
         String biomePolicy;
         boolean fixed = source.getClass() == FixedBiomeSource.class;
-        var checker = LogicalCheckerboardSource.adapt(source);
+        var checker = LogicalCheckerboardSource.snapshot(source, true);
         String preset = "";
         if (fixed && (surface || nether)) {
             var biome = ((FixedBiomeSource)source).getBiomeForNoiseGen(0, 0, 0);
@@ -69,8 +69,9 @@ public final class DimensionAdapter {
             biomePolicy = "fixed_v1 " + biome.getKey().orElseThrow().getValue();
         } else if (checker != null && (surface || nether)) {
             biomePolicy = checker.policy();
+            source = checker; // Generate from the very same snapshot recorded in the storage owner.
         } else if (source instanceof net.minecraft.world.biome.source.CheckerboardBiomeSource) {
-            return Selection.unsupported("checkerboard needs direct registered non-void biomes and non-island surface or Nether terrain");
+            return Selection.unsupported("checkerboard needs a nonempty resolved list of registered non-void biomes and non-island surface or Nether terrain");
         } else if (source.getClass() == MultiNoiseBiomeSource.class && !end
                 && ((MultiNoiseBiomeSource)source).matchesInstance(nether
                         ? MultiNoiseBiomeSourceParameterLists.NETHER : MultiNoiseBiomeSourceParameterLists.OVERWORLD)) {

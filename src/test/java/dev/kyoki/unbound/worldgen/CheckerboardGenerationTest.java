@@ -95,6 +95,33 @@ class CheckerboardGenerationTest {
         assertTrue(LogicalChunkGenerator.CODEC.parse(ops, json).error().isPresent());
     }
 
+    @Test void reloadDetectsDeletedTagsEvenWhenMinecraftRetainsTheNamedList() {
+        var lookup = WorldgenSampling.registries();
+        var registry = new SimpleRegistry<Biome>(RegistryKeys.BIOME, Lifecycle.stable());
+        for (var key : List.of(BiomeKeys.PLAINS, BiomeKeys.DESERT))
+            Registry.register(registry, key, lookup.getWrapperOrThrow(RegistryKeys.BIOME).getOrThrow(key).value());
+        registry.freeze();
+        var tag = net.minecraft.registry.tag.TagKey.of(RegistryKeys.BIOME, new net.minecraft.util.Identifier("foreign:cells"));
+        var entries = registry.getOrCreateEntryList(tag);
+        var a = registry.entryOf(BiomeKeys.PLAINS);
+        var b = registry.entryOf(BiomeKeys.DESERT);
+        registry.populateTags(java.util.Map.of(tag, List.of(a, b)));
+        var source = new CheckerboardBiomeSource(entries, 0);
+        assertNull(LogicalCheckerboardSource.snapshot(source, false), "explicit quart_v1 requires a direct list");
+        var board = LogicalCheckerboardSource.snapshot(source, true);
+        assertNotNull(board);
+        assertFalse(board.tagChanged());
+        registry.populateTags(java.util.Map.of(tag, List.of(b, a)));
+        assertTrue(board.tagChanged());
+        registry.populateTags(java.util.Map.of(tag, List.of(a, b)));
+        assertFalse(board.tagChanged());
+        registry.populateTags(java.util.Map.of());
+        assertEquals(2, entries.size(), "a missing tag can leave a stale forward list");
+        assertFalse(a.isIn(tag));
+        assertTrue(board.tagChanged());
+        assertNull(LogicalCheckerboardSource.snapshot(source, true), "late enrollment cannot take a deleted tag");
+    }
+
     @Test void unequalCompactOriginsMatchAnIndependentPeriodAndNeverUseTheLocalPattern() {
         var p = ExactInteger.parse("10^(10^100)");
         var q = ExactInteger.parse("2^(10^100)");

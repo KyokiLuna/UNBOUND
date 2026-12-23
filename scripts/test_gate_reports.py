@@ -265,7 +265,7 @@ Path(props['unboundPerfLaunchFile']).write_text(json.dumps(dict(
 
     def test_automatic_dimensions_require_both_actual_server_lifetimes(self):
         run = self.root / 'build' / 'gametest'
-        for name in ('logicalAutomaticNoiseFull', 'logicalAutomaticShortFull', 'logicalCheckerboardFull', 'logicalAutomaticFlatFull'):
+        for name in ('logicalAutomaticNoiseFull', 'logicalAutomaticShortFull', 'logicalCheckerboardFull', 'logicalTaggedCheckerboardFull', 'logicalAutomaticFlatFull'):
             self.check_dimension_lifetimes(run, name)
 
     def check_dimension_lifetimes(self, run, name):
@@ -290,6 +290,7 @@ Path(props['unboundPerfLaunchFile']).write_text(json.dumps(dict(
         self.assertIn('logicalAutomaticNoiseFull', command.split())
         self.assertIn('logicalAutomaticShortFull', command.split())
         self.assertIn('logicalCheckerboardFull', command.split())
+        self.assertIn('logicalTaggedCheckerboardFull', command.split())
         self.assertIn('logicalAutomaticFlatFull', command.split())
 
     def test_phase5_hud_gate_requires_connected_stream_and_clipboard_consumers(self):

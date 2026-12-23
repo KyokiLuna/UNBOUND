@@ -229,7 +229,8 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
 
     private static BiomeSource logicalBiomes(BiomeSource source, boolean checkerboard) {
         if (checkerboard) {
-            var adapted = LogicalCheckerboardSource.adapt(source);
+            if (source instanceof LogicalCheckerboardSource) return source;
+            var adapted = LogicalCheckerboardSource.snapshot(source, false);
             return adapted == null ? source : adapted;
         }
         return source instanceof net.minecraft.world.biome.source.TheEndBiomeSource end ? new LogicalEndBiomeSource(end) : source;
@@ -244,6 +245,9 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
         Registry.register(Registries.BIOME_SOURCE, new Identifier("unbound", "logical_end"), LogicalEndBiomeSource.CODEC);
         ServerWorldEvents.LOAD.register((server, world) -> {
             if (world.getChunkManager().getChunkGenerator() instanceof LogicalChunkGenerator generator) generator.bind(world);
+        });
+        net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents.END_DATA_PACK_RELOAD.register((server, resources, success) -> {
+            if (success) LogicalCheckerboardSource.checkReload(server);
         });
         net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents.SERVER_STOPPED.register(GenerationSourceRepository::close);
         net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents.SERVER_STOPPED.register(GpuTerrainQueue::retire);

@@ -20,29 +20,57 @@ public final class LogicalCheckerboardSource extends CheckerboardBiomeSource {
 
     private final List<RegistryEntry<Biome>> entries;
     private final int scale;
+    // Only automatic enrollment has a durable owner to validate a mutable tag against.
+    private final RegistryEntryList.Named<Biome> tag;
 
-    private LogicalCheckerboardSource(List<RegistryEntry<Biome>> entries, int scale) {
+    private LogicalCheckerboardSource(List<RegistryEntry<Biome>> entries, int scale, RegistryEntryList.Named<Biome> tag) {
         super(RegistryEntryList.of(entries), scale);
         this.entries = entries;
         this.scale = scale;
+        this.tag = tag;
     }
 
-    static LogicalCheckerboardSource adapt(BiomeSource source) {
+    static LogicalCheckerboardSource snapshot(BiomeSource source, boolean automatic) {
         if (source.getClass() != CheckerboardBiomeSource.class) return null;
         var authored = (Authored)source;
         var ordered = authored.unbound$orderedBiomes();
         int scale = authored.unbound$scale();
-        if (scale < 0 || scale > 62 || ordered.getTagKey().isPresent() || ordered.size() == 0) return null;
+        var named = ordered instanceof RegistryEntryList.Named<Biome> list ? list : null;
+        if (ordered.getTagKey().isPresent() && (!automatic || named == null)) return null;
+        if (scale < 0 || scale > 62 || ordered.size() == 0) return null;
         var entries = ordered.stream().toList();
         if (entries.stream().anyMatch(entry -> entry.getKey().isEmpty() || entry.matchesKey(BiomeKeys.THE_VOID)))
             return null;
-        return new LogicalCheckerboardSource(entries, scale);
+        var board = new LogicalCheckerboardSource(entries, scale, named);
+        return board.tagChanged() ? null : board;
     }
 
     String policy() {
-        var result = new StringBuilder("checkerboard_v1 ").append(scale);
+        var result = tag == null ? new StringBuilder("checkerboard_v1 ").append(scale)
+                : new StringBuilder("checkerboard_tag_v1 ").append(scale).append(" #").append(tag.getTag().id());
         for (var entry : entries) result.append(' ').append(entry.getKey().orElseThrow().getValue());
         return result.toString();
+    }
+
+    boolean tagChanged() {
+        if (tag == null) return false;
+        // SimpleRegistry.populateTags can leave a deleted tag's forward list intact.
+        if (entries.size() != tag.size()) return true;
+        for (int i = 0; i < entries.size(); i++) {
+            var entry = entries.get(i);
+            if (tag.get(i) != entry || !entry.isIn(tag.getTag())) return true;
+        }
+        return false;
+    }
+
+    static void checkReload(net.minecraft.server.MinecraftServer server) {
+        for (var world : server.getWorlds()) {
+            if (world.getChunkManager().getChunkGenerator().getBiomeSource() instanceof LogicalCheckerboardSource board
+                    && board.tagChanged())
+                dev.kyoki.unbound.Unbound.LOGGER.error(
+                        "UNBOUND {} keeps its original checkerboard. Restore the saved order of #{} before reopening.",
+                        world.getRegistryKey().getValue(), board.tag.getTag().id());
+        }
     }
 
     List<RegistryEntry<Biome>> distinctBiomes() { return entries.stream().distinct().toList(); }

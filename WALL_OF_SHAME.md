@@ -2475,3 +2475,10 @@ The six shipped default preset selections now embed logical dimensions and use t
   3,158 MiB required. See `automatic/nested/links-main.log` and
   [pending cases](docs/phase5-worldgen.md#storage-paths-on-later-opens).
   Do not count the earlier seven-test run for these changes.
+- P5.9, 2026-12-23. Restricting compact launches to write and verify
+  excluded the three single-session D35 portal tests. The two googolplex
+  fixtures would skip under a combined selector. Preserve each phase and
+  exact method in its own save. The archived commands at `d35-fokjol34/`
+  were compared in `connections/d35-compact/archive-phases.json`. D55
+  declined the runner test jobs in `red.log` and `runner.log`. Verify the
+  launch changes and rerun all nine lifetimes before counting P5.9.

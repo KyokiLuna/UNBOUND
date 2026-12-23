@@ -3,6 +3,7 @@
 from pathlib import Path
 import tempfile
 
+from memory_reserve import ReserveError
 from run_gametest import ROOT, archive_report, gradle
 
 CASES = {
@@ -35,7 +36,11 @@ def main():
     base.mkdir(parents=True, exist_ok=True)
     parent = Path(tempfile.mkdtemp(prefix='d35-', dir=base))
     print(f'D35 archive: {parent}', flush=True)
-    failures = [name for name, phases in CASES.items() if not run(parent, name, phases)]
+    try:
+        failures = [name for name, phases in CASES.items() if not run(parent, name, phases)]
+    except ReserveError as error:
+        print(f'ABORT: D35 stopped without starting another case: {error}', flush=True)
+        return 125
     if failures:
         print(f'FAIL: {failures}')
         return 1

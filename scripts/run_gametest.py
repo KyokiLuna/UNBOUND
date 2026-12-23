@@ -15,24 +15,44 @@ import sys
 import tempfile
 import xml.etree.ElementTree as ET
 
-from gen_perf import atomic_json, freeze_java_launch, require_memory_reserve
+from gen_perf import atomic_json, freeze_java_launch
+from memory_reserve import ReserveError, require_memory_reserve
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RUN = os.path.join(ROOT, "build", "gametest")
 SKIPPED = re.compile(r"UNBOUND_GAME_TEST_SKIPPED:([A-Za-z0-9_]+)")
+GAMEPLAY_NONHEAP_MIB = 1280
 
 
-def gameplay_command(command):
-    """Only the isolated gameplay JVM may opt into a smaller heap. Keep parity launches unchanged."""
+def gameplay_heap_mib():
     if os.environ.get('UNBOUND_COMPACT_GAMETEST') != '1':
-        return command
-    if (os.environ.get('UNBOUND_PARITY_LOW_MEMORY') != '1'
-            or [arg for arg in command if arg.startswith(('-Xmx', '-XX:MaxHeapSize='))] != ['-Xmx3g']
-            or not any(arg in ('-Dunbound.test.phase=write', '-Dunbound.test.phase=verify') for arg in command)):
-        raise ValueError('Expected a standalone gameplay server with the standard 3 GiB heap')
+        return 3072
+    if os.environ.get('UNBOUND_PARITY_LOW_MEMORY') != '1':
+        raise ValueError('UNBOUND_COMPACT_GAMETEST requires an isolated GameTest launch')
     heap = os.environ.get('UNBOUND_GAMETEST_HEAP_MIB', '1920')
     if heap not in ('640', '768', '896', '1280', '1536', '1920'):
         raise ValueError('Compact gameplay heap must be 640, 768, 896, 1280, 1536 or 1920 MiB')
+    return int(heap)
+
+
+def gameplay_command(command, *, phase, only, report):
+    """Only the isolated gameplay JVM may opt into a smaller heap. Keep parity launches unchanged."""
+    heap = gameplay_heap_mib()
+    if heap == 3072:
+        return command
+    # D35's portal fixtures choose their world at bootstrap from a single exact method.
+    # A different phase or combined selector would silently select the wrong world.
+    if phase not in ('single', 'write', 'verify') or (phase == 'single' and not re.fullmatch(
+            r'[a-zA-Z0-9_]+', only or '')):
+        raise ValueError('Expected a gameplay lifetime and one exact method for single-session tests')
+    expected = {'-Dunbound.test.phase': phase, '-Dunbound.test.only': only or '',
+                '-Dfabric-api.gametest.report-file': str(report)}
+    if ([arg for arg in command if arg.startswith(('-Xmx', '-XX:MaxHeapSize='))] != ['-Xmx3g']
+            or '-Dfabric-api.gametest' not in command
+            or any(arg.startswith('-Dunbound.perf.') for arg in command)
+            or any([arg for arg in command if arg.partition('=')[0] == key] != [f'{key}={value}']
+                   for key, value in expected.items())):
+        raise ValueError('Expected a standalone gameplay server with the standard 3 GiB heap')
     return [f'-Xmx{heap}m' if arg == '-Xmx3g' else arg for arg in command]
 
 
@@ -53,13 +73,16 @@ def wait_exporter(pid):
         os.close(descriptor)
 
 
-def standalone(cmd, phase, runtime):
+def standalone(cmd, phase, runtime, *, only, report):
     """Retire Gradle before starting its exported GameTest JVM. Keep a log even on abort."""
     launch = runtime.parent / f'{phase}-launch.json'
     console = runtime.parent / f'{phase}-console.log'
     if launch.exists() or console.exists():
         raise RuntimeError(f'refusing to reuse a GameTest launch in {runtime.parent}')
-    require_memory_reserve()
+    # Avoid starting even the exporter if there is no room for the selected server.
+    # The outer D55 supervisor still monitors the entire build and its descendants.
+    server_budget = gameplay_heap_mib() + GAMEPLAY_NONHEAP_MIB
+    require_memory_reserve(server_budget)
     export = subprocess.run([*cmd, f'-PunboundPerfLaunchFile={launch}'], cwd=ROOT)
     if export.returncode:
         return export.returncode, set()
@@ -67,16 +90,13 @@ def standalone(cmd, phase, runtime):
     if Path(plan['working_dir']).resolve() != runtime.resolve() or '-Xmx3g' not in plan['command']:
         raise RuntimeError(f'unexpected GameTest directory or heap in {launch}')
     runtime.mkdir(exist_ok=True)
-    command = gameplay_command(plan['command'])
+    command = gameplay_command(plan['command'], phase=phase, only=only, report=report)
     if command != plan['command']:
-        # Budget the smaller heap plus 1,280 MiB for native memory, classes and the launcher.
         wait_exporter(plan.get('exporter_pid'))
-        heap = next(int(arg[4:-1]) for arg in command if arg.startswith('-Xmx'))
-        require_memory_reserve(heap + 1280)
+    require_memory_reserve(server_budget)
+    if command != plan['command']:
         atomic_json(runtime.parent / f'{phase}-gameplay-command.json', command)
-        print(f'Standalone gameplay server heap capped at {heap} MiB', flush=True)
-    else:
-        require_memory_reserve()
+        print(f'Standalone gameplay server heap capped at {gameplay_heap_mib()} MiB', flush=True)
     print(f'Running standalone GameTest, log at {console}', flush=True)
     with console.open('x') as log:
         proc = subprocess.Popen(command, cwd=runtime, stdout=log, stderr=subprocess.STDOUT)
@@ -100,6 +120,11 @@ def standalone(cmd, phase, runtime):
 
 
 def gradle(phase, only, *, runtime=None, report=None):
+    # run_d35 calls this entry point directly, bypassing main's argument checks.
+    if os.environ.get('UNBOUND_COMPACT_GAMETEST') == '1' and (
+            os.environ.get('UNBOUND_PARITY_LOW_MEMORY') != '1' or runtime is None or report is None):
+        print('FAIL: compact gameplay requires an isolated runtime and report', flush=True)
+        return 1, set()
     cmd = ["./gradlew", "runGametest", "--no-daemon", "--console=plain",
            *os.environ.get("UNBOUND_GRADLE_ARGS", "").split(), f"-PunboundPhase={phase}",
            f"-PunboundOnly={only or ''}"]
@@ -108,7 +133,9 @@ def gradle(phase, only, *, runtime=None, report=None):
     print("$", " ".join(cmd), flush=True)
     if runtime is not None and os.environ.get('UNBOUND_PARITY_LOW_MEMORY') == '1':
         try:
-            return standalone(cmd, phase, runtime)
+            return standalone(cmd, phase, runtime, only=only, report=report)
+        except ReserveError:
+            raise  # Stop the whole batch, including D35's remaining independent saves.
         except (OSError, ValueError, RuntimeError) as error:
             print(f'FAIL: standalone GameTest {phase}: {error}', flush=True)
             return 1, set()
@@ -187,7 +214,11 @@ def main(argv=None):
     for phase, filename in (('write', 'GAMETEST_JUNIT_WRITE.xml'), ('verify', 'GAMETEST_JUNIT.xml')):
         report.unlink(missing_ok=True)  # A missing report must never reuse an earlier lifetime's XML.
         kwargs = dict(runtime=runtime, report=report) if isolated else {}
-        rc, skipped = gradle(phase, args.only, **kwargs)
+        try:
+            rc, skipped = gradle(phase, args.only, **kwargs)
+        except ReserveError as error:
+            print(f'ABORT: {phase} GameTest: {error}', flush=True)
+            return 125
         valid = archive_report(report, reports / filename, skipped, required=restart_cases)
         if phase == 'write' and report.exists():
             shutil.copy(report, runtime / 'junit-write.xml')

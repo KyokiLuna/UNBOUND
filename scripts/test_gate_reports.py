@@ -8,12 +8,14 @@ from pathlib import Path
 import tempfile
 import unittest
 import zipfile
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 import checks
 import gate
 import gen_perf
+import memory_reserve
 import reopen_nonzero
+import run_d35
 import run_gametest
 
 
@@ -95,29 +97,49 @@ Path(props['unboundPerfLaunchFile']).write_text(json.dumps(dict(
             start.assert_not_called()
 
     def test_compact_gameplay_heap_is_opt_in_and_recorded_separately(self):
-        command = ['java', '-Xmx3g', '-Dunbound.test.phase=verify', '-Dunbound.test.only=A,B', 'Main']
+        command = ['java', '-Xmx3g', '-Dfabric-api.gametest', '-Dunbound.test.phase=verify',
+                   '-Dunbound.test.only=A,B', '-Dfabric-api.gametest.report-file=out.xml', 'Main']
+        def compact(args):
+            return run_gametest.gameplay_command(args, phase='verify', only='A,B', report=Path('out.xml'))
         with patch.dict(os.environ, {}, clear=True):
-            self.assertEqual(command, run_gametest.gameplay_command(command))
+            self.assertEqual(command, compact(command))
             os.environ['UNBOUND_COMPACT_GAMETEST'] = '1'
             with self.assertRaises(ValueError):
-                run_gametest.gameplay_command(command)
+                compact(command)
             os.environ['UNBOUND_PARITY_LOW_MEMORY'] = '1'
-            result = run_gametest.gameplay_command(command)
+            result = compact(command)
             self.assertEqual(['java', '-Xmx1920m', *command[2:]], result)
             self.assertEqual('-Xmx3g', command[1])
-            for invalid in [command + ['-Xmx5g'], ['java', 'Main'], ['java', '-Xmx3g', 'Main']]:
+            for invalid in [command + ['-Xmx5g'], ['java', 'Main'], ['java', '-Xmx3g', 'Main'],
+                            command[:2] + command[3:], command[:3] + command[4:],
+                            command[:4] + command[5:], command[:5] + command[6:]]:
                 with self.assertRaises(ValueError):
-                    run_gametest.gameplay_command(invalid)
+                    compact(invalid)
+            for heap in ('0', '1024', '1536m', '2048'):
+                os.environ['UNBOUND_GAMETEST_HEAP_MIB'] = heap
+                with self.assertRaises(ValueError):
+                    compact(command)
 
     def test_smaller_actual_game_heap_keeps_the_nonheap_allowance(self):
         for heap in (640, 768, 896, 1280, 1536):
             with self.subTest(heap=heap):
-                self.check_gameplay_budget(heap)
+                self.check_compact_launch('example', 'verify', heap=heap)
 
-    def check_gameplay_budget(self, heap):
-        cmd = ['java', '-Xmx3g', '-Dunbound.test.phase=verify', 'Main']
-        runtime = self.reports / str(heap) / 'runtime'
-        runtime.parent.mkdir()
+    def test_compact_d35_preserves_each_lifetime_selector_and_admission(self):
+        launches = []
+        for name, phases in run_d35.CASES.items():
+            for phase in phases:
+                with self.subTest(name=name, phase=phase):
+                    self.check_compact_launch(name, phase)
+                    launches.append((name, phase))
+        self.assertEqual(9, len(launches))
+
+    def check_compact_launch(self, name, phase, extra=(), valid=True, heap=640):
+        directory = Path(tempfile.mkdtemp(dir=self.root))
+        runtime = directory / 'runtime'
+        report = directory / f'{phase}-raw.xml'
+        cmd = ['java', '-Xmx3g', '-Dfabric-api.gametest', f'-Dunbound.test.phase={phase}',
+               f'-Dunbound.test.only={name}', f'-Dfabric-api.gametest.report-file={report}', *extra, 'Main']
         with patch.dict(os.environ, {'UNBOUND_COMPACT_GAMETEST':'1', 'UNBOUND_PARITY_LOW_MEMORY':'1',
                 'UNBOUND_GAMETEST_HEAP_MIB':str(heap)}, clear=True), \
                 patch.object(run_gametest, 'freeze_java_launch', return_value={
@@ -125,18 +147,63 @@ Path(props['unboundPerfLaunchFile']).write_text(json.dumps(dict(
                 patch.object(run_gametest, 'wait_exporter') as wait, \
                 patch.object(run_gametest, 'require_memory_reserve') as reserve, \
                 patch.object(run_gametest.subprocess, 'run') as export, \
-                patch.object(run_gametest.subprocess, 'Popen') as start:
+                patch.object(run_gametest.subprocess, 'Popen') as start, \
+                patch.object(run_gametest, 'ROOT', str(self.root)), contextlib.redirect_stdout(io.StringIO()):
             export.return_value.returncode = 0
-            start.return_value.poll.return_value = 0
-            start.return_value.returncode = 0
-            self.assertEqual((0, set()), run_gametest.standalone(['gradle'], 'verify', runtime))
+            start.return_value.poll.return_value = start.return_value.returncode = 0
+            status, _ = run_gametest.gradle(phase, name, runtime=runtime, report=report)
+            if not valid:
+                self.assertNotEqual(0, status)
+                start.assert_not_called()
+                self.assertFalse((directory / f'{phase}-gameplay-command.json').exists())
+                return
+            self.assertEqual(0, status)
             wait.assert_called_once_with(43)
-            reserve.assert_called_with(heap + 1280)
-            self.assertEqual(['java', f'-Xmx{heap}m', *cmd[2:]], start.call_args.args[0])
-            for invalid in ('0', '1024', '1536m', '2048'):
-                os.environ['UNBOUND_GAMETEST_HEAP_MIB'] = invalid
-                with self.assertRaises(ValueError):
-                    run_gametest.gameplay_command(cmd)
+            self.assertEqual([call(heap + 1280), call(heap + 1280)], reserve.call_args_list)
+            self.assertEqual('-Xmx3g', cmd[1])
+            expected = ['java', f'-Xmx{heap}m', *cmd[2:]]
+            self.assertEqual(expected, start.call_args.args[0])
+            self.assertEqual(expected, json.loads((directory / f'{phase}-gameplay-command.json').read_text()))
+
+    def test_compact_launch_rejects_conflicting_exports_and_benchmarks(self):
+        for arg in ('-Dunbound.test.phase=write', '-Dunbound.test.only=other',
+                    '-Dfabric-api.gametest.report-file=other', '-Dunbound.perf.side=vanilla',
+                    '-Dunbound.perf.nativeControl=true'):
+            with self.subTest(arg=arg):
+                self.check_compact_launch('logicalPortalWalkingAtGoogolplex', 'verify', [arg], valid=False)
+        for name in ('', 'first,second'):
+            self.check_compact_launch(name, 'single', valid=False)
+
+    def test_direct_d35_cannot_fall_back_to_an_unbudgeted_gradle_launch(self):
+        for isolated in (False, True):
+            with self.subTest(isolated=isolated), patch.dict(os.environ, {
+                    'UNBOUND_COMPACT_GAMETEST':'1', 'UNBOUND_GAMETEST_HEAP_MIB':'640',
+                    'UNBOUND_PARITY_LOW_MEMORY':str(int(isolated))}, clear=True), \
+                    patch.object(run_gametest, 'ROOT', str(self.root)), \
+                    patch.object(run_gametest, 'require_memory_reserve', side_effect=RuntimeError('reserve')) as reserve, \
+                    patch.object(run_gametest.subprocess, 'run') as export, \
+                    patch.object(run_gametest.subprocess, 'Popen') as start, contextlib.redirect_stdout(io.StringIO()):
+                status, _ = run_gametest.gradle('single', 'logicalPortalWalkingAtSignedDistances',
+                    runtime=self.reports / 'runtime', report=self.reports / 'single.xml')
+                self.assertNotEqual(0, status)
+                if isolated:
+                    reserve.assert_called_once_with(640 + 1280)
+                export.assert_not_called()
+                start.assert_not_called()
+
+    def test_d35_stops_remaining_cases_after_memory_abort(self):
+        for budget, expected in (('640', 1920), (None, 4352)):
+            env = {'UNBOUND_PARITY_LOW_MEMORY':'1'}
+            if budget:
+                env.update(UNBOUND_COMPACT_GAMETEST='1', UNBOUND_GAMETEST_HEAP_MIB=budget)
+            with self.subTest(heap=budget), patch.dict(os.environ, env, clear=True), \
+                    patch.object(run_d35, 'ROOT', str(self.root)), patch.object(run_gametest, 'ROOT', str(self.root)), \
+                    patch.object(run_gametest, 'require_memory_reserve',
+                                 side_effect=memory_reserve.ReserveError('reserve')) as reserve, \
+                    patch.object(run_gametest.subprocess, 'run') as export, contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(125, run_d35.main())
+                reserve.assert_called_once_with(expected)
+                export.assert_not_called()
 
     def test_compact_gameplay_waits_for_the_exporter_before_admission(self):
         import subprocess

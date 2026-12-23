@@ -1704,8 +1704,8 @@ Evidence under `build/gates/phase5/restart/requirements/connections/`
 
 ### Isolated gameplay heap and D55
 
-`UNBOUND_PARITY_LOW_MEMORY=1 UNBOUND_COMPACT_GAMETEST=1` opts only
-standalone GameTest writer and verifier JVMs into a 1,920 MiB maximum.
+`UNBOUND_PARITY_LOW_MEMORY=1 UNBOUND_COMPACT_GAMETEST=1` opts isolated
+GameTest JVMs into a 1,920 MiB maximum, including the D35 single sessions.
 The default is still 3 GiB. Keep the same methods, worlds, restart order,
 tick limits and filtered report checks. P5.8 never uses this heap override.
 The wrapper retains both the original export and each executed command.
@@ -1720,6 +1720,30 @@ export JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4
 export UNBOUND_GRADLE_ARGS="--offline --max-workers=1 -Dorg.gradle.jvmargs=-Xmx512m"
 python3 scripts/memory_reserve.py --peak-mib 3200 -- python3 scripts/gate.py 5 --only P5.1
 ```
+
+For P5.9 use the same settings and replace `--only P5.1` with
+`--only P5.9`. Keep the outer supervisor in place during export and JVM
+shutdown. The isolated runner checks the server budget before export
+and again before starting the server. Count the selected heap plus
+1,280 MiB, including when using the full 3 GiB heap. A D55 abort
+ends the batch without trying another save. Retain all previous logs.
+
+The D35 driver calls the Gradle helper directly. It must reject compact
+mode without isolation. Each single-session export must select one
+method. The two googolplex walks require that exact selector at bootstrap
+to load the intended worlds. Compare the exported phase, selector and
+report path to the request before changing the heap. Reject conflicting
+arguments and parity launches. Run the three single sessions and three
+write/verify pairs in six isolated saves, checking all nine reports.
+
+On 2026-12-23 inspection of all nine archived `d35-fokjol34/` commands
+found that the old compact filter at `bbda7b1` excluded the single
+sessions for signed, googolplex and cold googolplex portal walking.
+The older results used the standard heap. See
+`restart/requirements/connections/d35-compact/archive-phases.json`.
+This is a comparison of archived arguments only. D55 refused the new
+runner tests in `red.log` and `runner.log`. Both the Python tests and
+the actual P5.9 replay remain outstanding.
 
 The first compact run lost admission while Gradle was exiting. In
 `run-gx1wk42_/` recovery left the player far from sector zero and two

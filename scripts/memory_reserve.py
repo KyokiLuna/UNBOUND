@@ -13,6 +13,10 @@ RESERVE_KIB = 2048 * 1024
 HEADROOM_KIB = 1024 * 1024
 
 
+class ReserveError(RuntimeError):
+    """A batch must stop, even if its next case would normally run after a failure."""
+
+
 def require_memory_reserve(peak_mib=0):
     # Reclaimable slab failed to become available before OOM on the no-swap host.
     try:
@@ -23,10 +27,10 @@ def require_memory_reserve(peak_mib=0):
         if min(info.values()) < 0:
             raise ValueError('negative memory reading')
     except (OSError, KeyError, IndexError, ValueError) as error:
-        raise RuntimeError('cannot verify Linux memory reserve') from error
+        raise ReserveError('cannot verify Linux memory reserve') from error
     threshold = RESERVE_KIB + HEADROOM_KIB + peak_mib * 1024
     if usable < threshold:
-        raise RuntimeError(f'low memory reserve, stopping without resampling (KiB): {info}, required {threshold}')
+        raise ReserveError(f'low memory reserve, stopping without resampling (KiB): {info}, required {threshold}')
     return usable
 
 

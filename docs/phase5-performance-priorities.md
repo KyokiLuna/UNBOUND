@@ -409,3 +409,80 @@ avoid materializing private terrain. Keep reload lighting as its own
 target. See `restart/time-focus/resources/zig/` for `ore-split.py`,
 `heap-motion.py`, `replay-summary.py`, `entry-limit.py` and
 `entry-analysis.py`.
+
+## Packaged playtest at 930e3a2
+
+The previous remapped JAR crashed in `package-tapbyo_s/` while creating
+a world. Loom mapped the constructor wildcard to a single overload.
+The palette guard still requires all three sites. Naming their exact
+descriptors restored the default and named-to-intermediary mappings.
+Run `python3 scripts/checks.py palette-refmap` on the remapped build
+before a packaged replay. Pass a JAR path to check an archived copy.
+The check catches the original failure. Actual launch remains necessary.
+
+The fixed production JAR has SHA-256
+`3c21aa75c0c99aed9e95cfbdfa28b47157d8e986d1f219dc7edd415c2bc9d0d8`.
+The separate review mod recorded timing with the opt-in flag below.
+In `package-i193j4ju/`, Minecraft 1.20.1, Fabric Loader 0.20.1,
+Fabric API 0.92.12, Sodium 0.5.13 and Iris 1.7.6 ran without a
+shader pack. The fresh integrated server used the normal preset at
+8/8 with the 3 GiB low-memory G1 settings. The D55 supervisor admitted
+one 5,376 MiB job, allowing 2,304 MiB beyond the Java heap. Its lowest
+sample after slab was 6,465 MiB. Single-player ran with a local test
+identity. Authentication and narrator library warnings remain in the
+console. This does not test online services or narration.
+
+| Step | Wall time ms | Server work p95 ms | Longest tick interval ms |
+|---|---:|---:|---:|
+| World creation to airborne player | 35058 | 72.35 | 687.70 |
+| Before teleport | 10045 | 60.76 | 140.02 |
+| Logical teleport to Y 60000 | 6517 | 63.83 | 208.89 |
+| After arrival | 10030 | 50.35 | 63.16 |
+| Vanilla relative teleport | 50 | 8.67 | 50.06 |
+| Flight | 20055 | 42.39 | 70.29 |
+
+Wall times use client stage transitions. The tick columns cover only
+observed integrated server ticks. The relative teleport spanned one
+sample. Flight covered 212.27 blocks and 400 ticks in 20.000 seconds
+of server intervals. The held map passed default altitude, adjustment
+to 270, reopen, tracking, held input and reset. The gameplay report
+and independent timing observer agreed on the tick numbers and native
+work durations for all 1,458 replay ticks.
+
+The half-second process series in `play.jsonl` contains 221 samples.
+Across startup, play, map checks and shutdown, sampled p95 RSS was
+2,159.97 MiB and peak RSS was 2,259.83 MiB. Process CPU advanced
+555.82 seconds over 111.36 wall seconds. Physical reads and writes
+advanced 5.46 and 67.58 MiB. These include launch and logging.
+For the 18.17 seconds of flight strictly inside the second-resolution
+log boundaries, p95 RSS was 2,171.57 MiB and the median sampled client
+frame rate was 58 FPS. Across 5.58 seconds inside the long teleport,
+the median was 25 FPS. These are samples of the game's FPS counter.
+They cannot establish frame-time percentiles, steady-state memory
+growth or parity. No paired vanilla client ran in this experiment.
+
+### Measuring a human playtest
+
+The review-only JVM flag `-Dunbound.perf.playtest=true` enables
+timing and sets the initial view and simulation distances to 8.
+Use a separate fresh game directory and capture the console in
+`console.log`. The D34 benchmark path bypasses this observer. It also
+stays out of the production JAR. The client logs its FPS counter and
+distances approximately once per second and when pause state changes.
+The integrated server publishes batches of up to 20 completed intervals
+and flushes on shutdown. Each sample records pause state, elapsed time
+between tick starts and native work in nanoseconds. A long interval
+without an observed pause still counts. An interrupted run can lose
+its final partial batch.
+
+```sh
+python3 scripts/memory_reserve.py --peak-mib 128 -- python3 scripts/playtest.py "$RUN"
+python3 scripts/memory_reserve.py --peak-mib 128 -- python3 scripts/playtest.py "$REPLAY" --replay
+```
+
+The first command starts after the confirmed review pause, excluding
+an earlier transient pause during loading. Use `--session 2` for the
+second integrated server after reopening. The replay mode checks
+the independent native work readings against `travel-ticks.csv`.
+Keep `travel_replay.validate` for command, flight and map outcomes.
+Neither diagnostic records acceptance.

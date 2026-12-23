@@ -73,6 +73,7 @@ public final class ReviewClient implements ClientModInitializer {
 
     @Override public void onInitializeClient() {
         if (VanillaParityClient.enabled()) { new VanillaParityClient().register(); return; }
+        if (Boolean.getBoolean("unbound.perf.playtest")) new PlaytestTiming().register();
         if (Boolean.getBoolean("unbound.perf.travel")) { new TravelReplay().register(); return; }
         ClientTickEvents.END_CLIENT_TICK.register(this::clientTick);
         ServerTickEvents.END_SERVER_TICK.register(this::serverTick);
@@ -91,9 +92,11 @@ public final class ReviewClient implements ClientModInitializer {
             // GameRenderer:877-882 otherwise pauses a background launch after 500 ms,
             // preventing the integrated server from completing its fresh setup.
             client.options.pauseOnLostFocus = false;
-            client.options.getViewDistance().setValue(2);
+            // An instrumented playtest uses the same distances as TravelReplay.
+            boolean playtest = Boolean.getBoolean("unbound.perf.playtest");
+            client.options.getViewDistance().setValue(playtest ? 8 : 2);
             // GameOptions validates simulation distance in [5, 32]; 2 resets to 12.
-            client.options.getSimulationDistance().setValue(5);
+            client.options.getSimulationDistance().setValue(playtest ? 8 : 5);
             client.createIntegratedServerLoader().createAndStart(FOLDER,
                     new LevelInfo(NAME, GameMode.SURVIVAL, false, Difficulty.NORMAL, true, new GameRules(), DataConfiguration.SAFE_MODE),
                     new GeneratorOptions(0x554E424F554E44L, true, false), WorldPresets::createDemoOptions);
@@ -290,7 +293,7 @@ public final class ReviewClient implements ClientModInitializer {
                 + "- Nether scaling is exact; native portal search chooses the exit. Defeat the End dragon to open its return portal.\n"
                 + "- Hold U for 2 seconds to invoke /unbound unstick. Falling through empty space for 15 seconds offers recall to a recorded safe spot; without one, use unstick.\n\n"
                 + "This setup mod stops making changes after preparation. Existing run/saves worlds were not used.\n"
-                + "Only Kyoki may write STATUS: ACCEPTED in acceptance/phase5.md after playing.\n";
+                + "This playtest does not approve Phase 5. The final review requires Kyoki's explicit acceptance in acceptance/phase5-d34.md.\n";
     }
 
     private static void fail(String message) { failure = message; Unbound.LOGGER.error("UNBOUND_REVIEW_FAILED: {}", message); }

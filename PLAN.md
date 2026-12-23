@@ -253,7 +253,11 @@ release work is authorized by this addition.
    overlap data and D22 placement. Revalidate performance on the combined
    build, including real modpacks and their matched controls.
    The [fixed-source adapter](docs/phase5-worldgen.md#fixed-source-adapter)
-   versions fresh single-biome terrain separately from old saves. Extend
+   versions fresh single-biome terrain separately from old saves. Route
+   [Single Biome edits](docs/phase5-worldgen.md#single-biome-creation-screen)
+   to the played Overworld while preserving the startup generator.
+   Follow custom Superflat settings through both the creation screen
+   and dedicated server configuration. Extend
    discovery beyond this subset without changing old world ownership.
    Exercise [ore conflicts at a mineshaft](docs/phase5-worldgen.md#ore-conflicts-at-a-mineshaft)
    in P5.6. Test other conditional writers, vertical overlap and interrupted

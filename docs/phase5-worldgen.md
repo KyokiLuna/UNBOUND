@@ -47,6 +47,65 @@ Implement in this order, writing failing tests first.
    including both village behavior and fortress spawns. Keep fixtures
    out of shipping resources and the production JAR.
 
+## Single Biome creation screen
+
+The bundled Single Biome preset pairs a small startup Overworld with
+the logical Overworld that receives the player. In Minecraft 1.20.1
+`CustomizeBuffetLevelScreen` reads the primary generator. The biome
+overload of `LevelScreenProvider.createModifier` normally uses
+`DimensionOptionsRegistryHolder.with`, which replaces that same primary
+generator. Applying this to the bundled preset used to leave the played
+dimension on plains and replace its cheap startup world instead.
+
+The client now recognizes the startup generator paired with a fixed
+`single_biome_surface` logical Overworld. Read that Overworld's source
+when opening the screen. Hide only the internal startup biome by ID.
+Resolve the selected key in the current registry and replace just the
+logical generator in a fresh, frozen registry. Use the current fixed
+extension policy for an explicit edit. Keep the type, sampling key,
+noise settings, coordinate identity, section layout and ore policy.
+Keep the original options for other dimensions and their ordering.
+The modifier delegates to Minecraft outside this pair.
+
+On Re-create, `CreateWorldScreen.create` asks `WorldPresets.getWorldPreset`
+for the editor. Supply Single Biome only when Minecraft has no answer and
+the paired definition is present. Opening a save does not run the edit
+operation. Old worlds whose startup generator was already replaced by
+the former editor lack this signature. Recovering their intended choice
+still requires an explicit migration on a copy.
+
+### Editor evidence
+
+Under `build/gates/phase5/restart/requirements/connections/automatic/primary/`,
+`recreate-junit/` passed 101 tests across 20 suites with no skips.
+The five editor checks exercised the actual chooser constructor and
+modifier, a nested datapack biome, native and deep biome queries, the
+other five preset controls, registry merge, JSON and compressed NBT.
+Re-creating a copy and changing its biome left the source settings
+byte-for-byte intact. The list widget loaded under Fabric. Its filter
+was tested separately from drawing or clicking the list. D55 recorded
+a minimum of 3,415 MiB available after slab during the Gradle run.
+The remapped production JAR in `primary/build/` has SHA-256
+`1ffb8aa537b51e6b82dce375eda7612a28f21351e8228ec171b0ae36f168290e`.
+
+In `roundtrip-client.log`, `roundtrip-server.log` and `roundtrip-copy.log`,
+JVMs 27108, 27164 and 27261 shared a disposable world under
+`world-zJcXvOHU/`. The first applied the live modifier and wrote 520 bytes
+of compressed world-generation settings plus a separate storage record
+for chunk (-31, 72). The server and the next client recovered the
+`archipelago:basalt/shore` selection, seed -781615, all seven dimensions,
+the startup generator and the original writer's record under
+`unbound:overworld`. The last client also found the Re-create editor.
+The minimum D55 sample was 3,621 MiB after slab.
+
+These processes used Fabric development classes with the remapped JAR
+as a data pack. The live server preflight in `server-admission.log` found
+3,992 MiB after slab against 4,992 MiB required. Verify rendered choices,
+FULL generation and spawn, portal behavior, actual save/rejoin, packaged
+execution and performance separately. Superflat has its own configuration
+and structure overrides, including a dedicated server settings path.
+Custom layers remain open.
+
 ## Fixed-source adapter
 
 The fresh single-biome surface preset specifies `extension_generation`

@@ -2264,3 +2264,14 @@ The six shipped default preset selections now embed logical dimensions and use t
   D55 refused the initial Gradle and two registry launches in `fresh.log`,
   `reload-write.log` and `bounded-write.log`. Smaller JVM limits let
   those checks run. Preserve the server budget and both lifetimes.
+- **2026-12-23 · P5.12 / P5.1 · Single Biome edited only the startup world.**
+  Under `connections/automatic/primary/`, the first test fixture in
+  `red/result.log` accessed registries before bootstrap. Initialize
+  Minecraft before constructing registry keys. Two of three checks then
+  failed in `before/result.log`. The chooser displayed the startup biome
+  and the logical source stayed plains after selecting taiga.
+  `recreate-before/result.log` reproduced a separate missing editor
+  after NBT reload. Do not infer the played biome from the startup
+  generator or rewrite old saves to recover an ambiguous menu choice.
+  [Single Biome creation screen](docs/phase5-worldgen.md#single-biome-creation-screen)
+  tracks the fix. Custom Superflat forwarding remains open.

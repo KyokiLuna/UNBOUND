@@ -2137,3 +2137,12 @@ The six shipped default preset selections now embed logical dimensions and use t
   D55 refused the 768 MiB writer after export in `run-uumdwlpn/`.
   The isolated 640 MiB option keeps 1,280 MiB non-heap and 3,072 MiB
   host headroom. See `mineshaft/640-red.log` and `640-checks.log`.
+  `run-0h90n32b/` also stopped after export, before the 640 MiB
+  writer started. No server result. Retired 168 orphaned derived
+  generation stores under the pager lock, reclaiming 4,160 MiB of
+  temporary files (`mineshaft/derived-clean.tsv`). Keep the full
+  D55 RAM threshold independently of disk headroom.
+  `run-zlxbza40/` reduced the Gradle exporter heap to 384 MiB.
+  D55 still denied the 640 MiB writer (5,050,404 KiB after slab,
+  5,111,808 KiB required). Retain
+  1,280 MiB of non-heap allowance and 3,072 MiB of host headroom.

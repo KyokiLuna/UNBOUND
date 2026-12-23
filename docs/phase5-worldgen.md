@@ -167,6 +167,34 @@ Arbitrary writers, dependent multi-position side effects, independently
 regenerated structures, badlands variants, D19 vertical overlap, crashes,
 real player travel, other structures and post-change D34 are still open.
 
+### Combined gate and End arena writes
+
+At `ef7437b` the expanded P5.6 also requires public NOISE for all
+80 columns on first entry and no public NOISE for those columns
+throughout each later visit, including between ticks. The cart must
+have air above the rail. Both `run-fq18dwap/` and `run-484tw05g/`
+logged all four visits, 1,000 FULL pairs per dimension and the occupied
+32×32 Nether and End checksums. Both verifiers subsequently exhausted
+the Java heap (896 MiB and 768 MiB respectively) around the End
+fountain fixture. Neither is a passing gate. See the [failure
+record](../WALL_OF_SHAME.md) for the crash reports and admission stops.
+
+The fountain test now waits for idle unloading and drains the arena
+in short native unload windows, awaiting the storage worker after each
+window and synchronizing at the end. It reads all 289 saved columns by
+address, checking FULL status and exact chunk coordinates. The separate
+640 MiB diagnostic in `mineshaft/drain-EYLM4kCA/reports-launch/` passed
+this test and the restarted mine. It is a test harness change, without
+a production change to save scheduling. It cannot establish play-time
+memory use, crash safety or D34 parity.
+
+The focused suite in `mineshaft/metadata-junit/` passed 46 Java tests.
+`mineshaft/640-checks.log` records 89 Python tests and static checks.
+The remapped production JAR in `mineshaft/build-tested/` has SHA-256
+`01fec6c0952e60be667b12e0f88e12b4850eece431889cfe339fb18d14970215`.
+The gameplay tests ran development classes. The packaged JAR passed
+the shipping resource and palette mapping checks.
+
 ## Discovery, lifetime and execution
 
 After registry composition and biome modifications, derive an immutable

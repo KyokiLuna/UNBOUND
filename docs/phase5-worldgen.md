@@ -920,8 +920,10 @@ final line in `unbound-storage-owner` for every logical generator, including
 explicit presets. Fresh directories record `density_v1 logical` atomically
 before identity and layout. Missing, conflicting and unknown records on
 existing logical terrain stop opening before setup. The three store types
-recheck the selected owner. Older builds with the original policy comparison
-reject the new record. Keep the original installation for rollback.
+recheck the selected owner. Builds with the old policy comparison reject
+the new record. The published 5.7.8 release predates the owner check and
+can ignore it. Keep the original installation and original save together
+for rollback. Never point the prerelease at the new copy.
 
 The diagnostic copy path uses `density_v1 packaged_v11`. At construction the
 dimension gets a separate generator with the same settings and biome source.
@@ -934,7 +936,9 @@ coordinate identity and region format are unchanged.
 ### Offline copy limits
 
 `scripts/density_copy.py` is a Linux diagnostic for a closed world with
-independently confirmed, exclusively packaged `b2e0c53` generation. It needs
+independently confirmed generation exclusively from the published
+[5.7.8 release](https://github.com/KyokiLuna/UNBOUND/releases/tag/v0.0.1-phase5.7.8)
+or exclusively from the packaged `b2e0c53` build. It needs
 the source directory, a new destination outside the source, `--creator-jar`
 with the exact original artifact and a repeated
 `--confirmed-packaged-dimension namespace:path` for every logical store.
@@ -944,7 +948,12 @@ version 11, the currently installed loader, or the presence of a JAR.
 
 The tool takes a shared Linux record lock against Minecraft's exclusive
 `SessionLock.create` lock. It rejects links, special files, absent or mixed
-layouts, unconfirmed stores and existing versioned owners. It copies into
+layouts, active rebase journals, interrupted markers, native payloads inside
+claimed stores, unconfirmed stores and existing versioned owners. It checks
+the coordinate identity against the physical window and recorded format.
+Only unmarked `unbound` paths qualify for the published build. An older
+development build with a later owner format requires its own exact digest.
+Native startup regions outside these paths stay intact. It copies into
 a new directory, preserves existing policy bytes and writes level metadata
 last. Preserve the source and leave an interrupted destination isolated.
 Use a different empty destination for a new attempt. No in-place conversion.
@@ -979,6 +988,48 @@ metadata. Neither an actual player save nor a running server was used.
 Rebuild through Gradle, run all registration tests in both namespaces,
 compare real edited and reconstructed FULL chunks and repeat performance
 and client acceptance before distribution. P5.12 remains open.
+
+### Published 5.7.8 storage replay
+
+On 2026-12-23 the release at `87b02d2` matched GitHub's artifact digest
+and the published SHA256SUMS file. The accepted binary digest is
+`eae9069bb1e3c5c698eb85c5b8c25ce01155c84b0163167c717f2c97c9ac21b4`.
+The `LogicalNoise` class and its nested classes, both sampler mixins and
+the quart climate cache are byte-identical to the old `b2e0c53` artifact.
+`LogicalChunkGenerator` and `GenerationContext` changed. Repeat the router
+and FULL checks against the actual published build before relying on terrain
+equivalence. The 900-sample comparison above used `b2e0c53`.
+
+Run `python3 scripts/packaged_storage_replay.py RELEASE_JAR CANDIDATE_JAR CLASSPATH_FILE`
+under Java 17 on Linux. The last argument is a file containing the
+colon-separated absolute paths to Loom's merged intermediary Minecraft
+1.20.1 JAR, the game libraries and Fabric Loader. Exclude the named game,
+project classes and mod JARs. The replay uses separate JVMs and checks
+the code source of the loaded storage class. The small test program in
+`scripts/fixtures/` uses intermediary names from Yarn build 10 directly.
+It is outside all production source sets. The reference classpath on this
+machine is `build/gates/phase5/restart/requirements/connections/automatic/density-ownership/release-cp`.
+
+In `build/gates/phase5/packaged-storage-blak2ygs/` the original JAR wrote
+36 NBT records across compact slabs in the Overworld at zero and Nether
+and End at opposite signed googolplex sector displacements on all axes.
+The candidate was the isolated remap identified above. Each of two JVMs
+read all records, including scheduled block tick positions and delays,
+fractional entity positions and POI record positions. Each also read
+the same stored keys from both adjacent diagonal horizontal frames,
+checked both neighboring vertical slabs were empty and reread the starting
+view. Withholding the End region from a separate copy caused the expected
+missing record at chunk X −4096. All 91 source files retained their hashes.
+The copy had exactly the original files minus the session lock plus three
+owner records. All 93 retained their hashes across both reader processes.
+`verified.json` pins the artifacts and programs. D55 minimum was 3,142 MiB.
+
+This is a storage test with fixture NBT and synthetic level metadata.
+No live world initialization, engine movement, entity simulation, tick
+execution or chunk generation was exercised. Repeat on the Gradle artifact
+and in real worlds with externally confirmed histories. Server, client and
+release router admission failures are recorded in
+`automatic/prerelease-ownership/` beside the reference classpath directory.
 
 ## Discovery, lifetime and execution
 

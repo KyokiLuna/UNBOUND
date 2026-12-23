@@ -264,6 +264,9 @@ release work is authorized by this addition.
    before opening any store. Resolve older content provenance on copies.
    Preserve edits and reconstruct omitted pristine terrain with the original
    rules. Compare both sides of the boundary on server and client restart.
+   [Replay published 5.7.8 storage](docs/phase5-worldgen.md#published-578-storage-replay)
+   on the candidate JAR. Check signed frame reads and missing-record detection
+   separately from real movement, chunk reconstruction and recovery.
    Preserve each dimension's identity and extend eligible terrain, carvers,
    features and complete structures in all directions. Prove the first
    unfamiliar biome, cross-edge feature, mineshaft and working settlement

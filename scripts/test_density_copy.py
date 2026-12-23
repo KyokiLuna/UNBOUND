@@ -23,6 +23,10 @@ class DensityCopyTest(unittest.TestCase):
         self.payload = self.dimension / "unbound-slabs-v4/region/edit.ubr"
         self.payload.parent.mkdir(parents=True)
         self.payload.write_bytes(b"edit")
+        self.layout = self.dimension / "unbound-sections.json"
+        self.identity = self.dimension / "unbound-coordinate-identity"
+        self.layout.write_text('{"format":4,"bottomY":-2032,"height":4064}\n')
+        self.identity.write_text("2\n")
         self.owner = self.dimension / "unbound-storage-owner"
         (self.source / "level.dat").write_bytes(b"level")
         (self.source / "session.lock").write_bytes(b"lock")
@@ -35,6 +39,8 @@ class DensityCopyTest(unittest.TestCase):
         policy = b"pack:test/a\nnoise_v1 11 original\n{}\n"
         other = self.source / "dimensions/pack/test/a"
         (other / "unbound-slabs-v4").mkdir(parents=True)
+        (other / self.layout.name).write_bytes(self.layout.read_bytes())
+        (other / self.identity.name).write_bytes(self.identity.read_bytes())
         marker = other / self.owner.name
         marker.write_bytes(policy)
         with self.assertRaises(ValueError):
@@ -74,6 +80,104 @@ class DensityCopyTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.copy()
         self.assertFalse(self.dest.exists())
+
+    def test_mixed_native_payload_in_claimed_directory_stops_publication(self):
+        # The vanilla startup dimension has its own regions outside the logical directory.
+        native = self.source / "region/r.0.0.mca"
+        native.parent.mkdir()
+        native.write_bytes(b"startup")
+        for kind in ("region", "poi", "entities"):
+            path = self.dimension / kind / "nested"
+            path.mkdir(parents=True)
+            for filename in ("r.0.-1.mca", "c.0.-1.mcc"):
+                payload = path / filename
+                payload.write_bytes(b"native")
+                with self.assertRaises(ValueError):
+                    self.copy()
+                self.assertFalse(self.dest.exists())
+                self.assertEqual(payload.read_bytes(), b"native")
+                payload.unlink()
+        self.copy()
+        self.assertEqual((self.dest / native.relative_to(self.source)).read_bytes(), b"startup")
+
+    def test_legacy_and_section_layouts_keep_their_recorded_identity(self):
+        self.payload.parents[1].rename(self.dimension / "unbound-sections-v2")
+        for version in (2, 3):
+            if version == 2:
+                self.identity.unlink()
+            else:
+                self.identity.write_bytes(b"2\n")
+            self.layout.write_text('{"format":%d,"bottomY":-64,"height":384}' % version)
+            self.dest = self.source.parent / f"layout-{version}"
+            self.copy()
+            self.assertEqual((self.dest / self.layout.relative_to(self.source)).read_bytes(), self.layout.read_bytes())
+        self.identity.unlink()
+        self.layout.unlink()
+        (self.dimension / "unbound-sections-v2").rename(self.dimension / "unbound-pager")
+        self.dest = self.source.parent / "legacy"
+        self.copy()
+        self.assertFalse((self.dest / self.layout.relative_to(self.source)).exists())
+
+    def test_registry_paths_are_not_provenance_records(self):
+        key = "pack:zone/density_v1"
+        directory = self.source / "dimensions/pack/zone/density_v1"
+        directory.parent.mkdir(parents=True)
+        self.dimension.rename(directory)
+        owner = directory / self.owner.name
+        policy = b"pack:zone/density_v1\nnoise_v1 11 minecraft:overworld fixed_v1 pack:density_v1\n{}\n"
+        for suffix in (b"density_v1 logical\n", b"density_v2 unknown\n"):
+            owner.write_bytes(policy + suffix)
+            with self.assertRaises(ValueError):
+                self.copy(key)
+            self.assertFalse(self.dest.exists())
+        owner.write_bytes(policy)
+        self.copy(key)
+        self.assertEqual((self.dest / owner.relative_to(self.source)).read_bytes(),
+                         policy + b"density_v1 packaged_v11\n")
+        self.assertEqual(owner.read_bytes(), policy)
+
+    def test_published_release_never_adopts_later_policy_or_foreign_namespace(self):
+        published = "eae9069bb1e3c5c698eb85c5b8c25ce01155c84b0163167c717f2c97c9ac21b4"
+        with patch.object(density_copy, "digest", return_value=published):
+            self.owner.write_text(self.key + "\nnoise_v1 11 later\n")
+            with self.assertRaises(ValueError):
+                density_copy.copy_world(self.source, self.dest, self.jar, [self.key])
+            self.owner.unlink()
+            foreign = self.source / "dimensions/other/overworld"
+            foreign.parent.mkdir()
+            self.dimension.rename(foreign)
+            (foreign / self.owner.name).write_text("other:overworld\n")
+            with self.assertRaises(ValueError):
+                density_copy.copy_world(self.source, self.dest, self.jar, ["other:overworld"])
+            (foreign / self.owner.name).unlink()
+            foreign.rename(self.dimension)
+            density_copy.copy_world(self.source, self.dest, self.jar, [self.key])
+        self.assertEqual((self.dest / self.owner.relative_to(self.source)).read_text(),
+                         self.key + "\ndensity_v1 packaged_v11\n")
+        self.assertFalse(self.owner.exists())
+
+    def test_conflicting_identity_window_or_recovery_never_publishes_metadata(self):
+        for path, bad in ((self.layout, None), (self.identity, None), (self.identity, "1\n"),
+                          (self.layout, '{"format":3,"bottomY":-2032,"height":4064}'),
+                          (self.layout, '{"format":4,"bottomY":-2032,"height":4096}'),
+                          (self.layout, '{"format":4,"bottomY":0,"height":15}'),
+                          (self.layout, '{"format":4,"bottomY":false,"height":256}'),
+                          (self.layout, '{"format":3,"format":4,"bottomY":0,"height":256}'),
+                          (self.dimension / "unbound-rebase-journal.json", "{}"),
+                          (self.dimension / "unbound-sections.json.tmp", "interrupted")):
+            with self.subTest(path=path.name, bad=bad):
+                saved = path.read_bytes() if path.exists() else None
+                if bad is None:
+                    path.unlink()
+                else:
+                    path.write_text(bad)
+                with self.assertRaises(ValueError):
+                    self.copy()
+                self.assertFalse(self.dest.exists())
+                if saved is None:
+                    path.unlink()
+                else:
+                    path.write_bytes(saved)
 
     def test_interrupted_copy_has_no_playable_metadata(self):
         with patch.object(density_copy, "write_owner", side_effect=OSError("interruption")):

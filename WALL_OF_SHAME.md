@@ -2435,3 +2435,16 @@ The six shipped default preset selections now embed logical dimensions and use t
   fit. `stores.log`, `registration.log`, `automatic.log` and `admission.log`
   still leave registry bootstrap, real server and client runs open.
   No old world with uncertain or mixed provenance is cleared for migration.
+
+- **2026-12-23, P5.12, published 5.7.8 storage.** In
+  `automatic/prerelease-ownership/` the copy tool rejected the actual
+  published artifact (`copy-red.log`) but accepted an incomplete compact
+  layout (`tests-red.log`) and mixed native payloads (`native-red.log`).
+  Never match a creator by file name or terrain version. Check exact
+  digests, original ownership, storage layout and pending recovery before
+  writing a separate copy. A substring check also rejected a valid
+  registry ID (`name-red.log`). Check the policy line. All eleven copy
+  tests passed in `name-green.log`. The [cross-JAR storage test](docs/phase5-worldgen.md#published-578-storage-replay)
+  detected the intentionally missing End region in its control.
+  D55 declined router, gameplay server and rendered client runs in
+  `released.log` and `admission.log`. Keep real terrain migration open.

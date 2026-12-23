@@ -266,6 +266,11 @@ proof artifacts, generated storage keys, before/after state and failed trials.
   verify the original packaged reference bits, fixed and legacy generators
   in the same process, interruption before layout, unknown or conflicting
   provenance, late readers and an offline copy with unchanged originals.
+  Require the [5.7.8 storage replay](docs/phase5-worldgen.md#published-578-storage-replay)
+  on the release candidate. Match all region, entity and POI payloads at
+  zero and signed distant frames through two reader restarts. Require the
+  negative control to detect the withheld End region. Verify original and
+  copied file hashes and reject mixed native and logical storage.
   Compare saved edits beside reconstructed FULL terrain, features, climate,
   lighting and portal anchors after two real restarts in each runtime.
   Run the [automatic noise profiles](docs/phase5-worldgen.md#automatic-noise-enrollment)

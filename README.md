@@ -54,7 +54,10 @@ Quote each expression. Ordinary numbers and exact powers share the same coordina
 `/unbound tp "TREE(3)-37" 81 175` travels to the named TREE(3) origin with an exact
 signed offset. This chart has its own block alignment, with zero at its origin.
 Offsets can themselves be paged integers. The game can display and inspect their
-bits. TREE(3)'s actual digits and residues are unavailable.
+bits. The exact tower height is unknown. Explicit remainder expressions
+use the [verified numerical phases](docs/phase5-coordinate-alignment.md).
+For example, `/unbound tp "TREE(3)%16" 81 "-TREE(3)%16"` goes to X 15
+and Z 1. Existing named saves still use chart-local storage alignment.
 
 Use **Options → UNBOUND Settings** to choose logical coordinates in F3 and
 toggle the coordinate overlay independently. Press **I** to inspect exact

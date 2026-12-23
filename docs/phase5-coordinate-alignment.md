@@ -3,7 +3,8 @@
 The [December 17 preprint](https://hexagonmath.org/2612.03285v1)
 reports a connection between a finite coloured-tree game and a tower
 family. This audit separates the arithmetic of the family from the
-game theorem. No derived phase is enabled in production.
+game theorem. Explicit numerical queries now use the checked results.
+Persistent ownership and direct travel to named charts retain their old alignment.
 
 ## Independent arithmetic
 
@@ -186,3 +187,124 @@ The initial affine proof used names that changed between versions.
 The current proof derives the decomposition directly from Euclidean
 remainder and uses the same source in both runs. The linked check
 was repeated with 4.19.0 after this change.
+
+## D50 explicit numerical remainders
+
+The parser now handles modular expressions before expanding the left
+operand. This path is selected only under an explicit `%` with a
+`TREE`, `tower`, `graham` or `factorial` term. The result is an ordinary
+nonnegative integer strictly smaller than the requested positive width.
+The example `/unbound tp "(TREE(3)-7)/8%16" "80+(graham(64)%8)" "-TREE(3)%16"`
+targets exactly (15, 83, 1). None of these operations turns a grid
+remainder into a unique absolute address for an unevaluated expression.
+
+| Term | Meaning and conditions |
+|---|---|
+| `10^(10^100)` | Existing exact decimal-power representation. Check mixed expressions against direct modular exponentiation using the materialized exponent. |
+| `tower(a,h)` | Positive numerical base and nonnegative height. Height zero is one. Each step raises the same base to the preceding value. |
+| `graham(k)` | Positive index. The first term is three with four up arrows applied to three. Each subsequent term uses the preceding term as the arrow count. Graham's number is term 64. |
+| `TREE(n)` | Positive colour count in the checked order-tree definition. One and two colours use the separately proven values. Three or more use the tower theorem. |
+| `factorial(n)` | Nonnegative numerical input. Zero factorial is one. A width at most the input divides the product. Otherwise multiply modulo the width, stopping if a prefix is already divisible. |
+| Composite | Signed sums, differences, products, powers with nonnegative numerical exponents, nested remainders and exact division by nonzero numerical integers. Each divisor lifts the modulus by its absolute value before checking divisibility. |
+
+The base, height, index, factorial argument, exponent and divisor must
+themselves be supported numerical inputs. A raw symbolic chart as one
+of these arguments leaves an unresolved obligation. The new functions
+are evaluated in remainder queries. General persistent representations
+of factorials, iterated arrows or arbitrary towers are still missing.
+
+### Why the reduction works
+
+For modulus \(m\), the solver proposes a period \(p\) from Euler's
+totient by exact trial division. Prime factors shared with the base
+must be handled too. For a threshold \(t\) equal to the original
+modulus bit length, check \(a^{t+p}\equiv a^t\pmod m\) directly at
+each step that reduces a large exponent. Multiplication by further
+powers preserves the equality. Thus if \(e\ge t\), the lifted
+exponent \(e\bmod p+pt\) is in the same class and beyond the
+threshold. If \(e<t\), use the exact exponent. The capped calculation
+retains exactly \(\min(e,t)\) for this decision, even when a small
+exponent is zero modulo the candidate period.
+
+For towers descend the width chain to one or height zero. Reconstruct
+the residues in reverse order. Bases of one are handled explicitly.
+Every tower with base at least two and height \(h\) exceeds \(h\).
+For a checked chain with \(k\) steps, heights at least \(k+t\) therefore
+have the same residue by induction from modulus one. The stable queries
+use a common representative height \(3^{27}\), with an explicit check
+that it exceeds the maximum admitted chain length plus the threshold.
+The verified TREE formula uses height \(i+1\) in this convention.
+Its lower bound exceeds this representative because already
+\(b_4=2^{65536}\). A tower of threes of height three is \(3^{27}\).
+Three triple-arrow three is a tower of threes of that height. The
+recurrence for larger ranks never reduces the resulting tower height.
+
+Every query has its own cache keyed by subexpression and modulus.
+Repeated TREE terms share the unscaled anchor residue. Periods are
+shared by requested width. No cache outlives the query. The current
+262,144-unit work budget charges for width expansion, trial divisions
+and factorial steps. A refusal is an error. No missing period, invalid
+argument, fractional quotient or exhausted search returns a guessed
+phase. This is a partial evaluator. The budget does not govern the
+existing general integer parser's recursion or intermediate expressions.
+Expensive arguments, proof-independent simplification, cross-form
+equality and moving large synchronous evaluations off the tick thread
+remain open. Modulus one cannot bypass a divisibility check.
+
+### Implementation and evidence
+
+[TowerReduction.lean](../proofs/coordinates/TowerReduction.lean)
+proves the period lift, conditional stability for a finite chain ending
+at width one and the height theorem for every positive Graham index.
+Its internal arrow rank zero is one up arrow. Its internal Graham index
+zero is the first term. `grahamGrid` reports only `propext` and
+`Quot.sound`. [TreeGrid.lean](../proofs/coordinates/TreeGrid.lean)
+identifies the paper's tower with the evaluator's one-level shift.
+`reducedTree` proves the reduction for every colour count at least
+three and every checked chain satisfying the stated depth bound.
+It also uses `Classical.choice`. The direct period test is essential.
+For example \(2^4\bmod 8=0\), whereas blindly reducing the exponent
+modulo four returns \(2^0\bmod 8=1\). The theorems verify the
+mathematical rules. They do not certify the Java implementation.
+
+[GridResidueTest](../src/test/java/dev/kyoki/unbound/spatial/GridResidueTest.java)
+compares finite towers with directly expanded powers, factorials with
+exact products, googolplex with modular exponentiation, and the linked
+game result with the 100-digit suffix printed by the rebuilt driver.
+The separate Graham decimal check verifies the period at full precision
+before iterating powers of three and checking stabilization. It also
+checks refusal on work exhaustion, unproved arguments and inexact
+division. Both claims about the named anchor are tested side by side.
+The numerical phase of half the positive anchor modulo 16 is block 15
+plus one half. The legacy sector and chunk split still uses the chart
+offset. Nether conversion stores a coefficient divided by eight there.
+The test recovers the numerical phase of the resulting affine term,
+checks the sign and fractional numerator, then checks return travel.
+A separately stored gameplay fraction must still be added before using
+such a phase for an absolute position. Neither this test nor the
+command that goes to an ordinary remainder constitutes entry into the
+anchor from an independent numerical predecessor.
+
+Evidence under `build/gates/phase5/restart/requirements/residues/`
+includes the three initial failures in `red-junit/`, the arithmetic
+proofs in `standalone-*.log`, the linked replay in `link2.log` and
+the GPU-enabled regular suite in `regular-junit/`. All 954 tests
+in 201 suites passed with zero skips. The separate slow suite and
+D34 benchmarks were outside this run. All 10,000 sampled terrain
+boundaries agreed exactly for fields and reconstructed surfaces,
+including 628 corner cases. The Java suite used a 1,024 MiB worker
+heap. The minimum passing sample after slab was 3,853 MiB. The JAR
+in `regular-tested/` has SHA-256
+`f1af0640756cd5a875b64ea9026cc030696d6fc576ad7ebc8d094bf526574c6c`.
+
+P5.1 in `run-m8xkmy6h/` on December 22–23 passed the eight
+`GridResidueTest` methods and the eleven required native cases.
+The writer executed the two compact cases plus the boot harness.
+The verifier executed all eleven plus boot. Both used isolated
+1,536 MiB heaps and the minimum after slab was 4,636 MiB. The
+teleport test dispatched the mixed query to (15, 83, 1) and rejected
+a fractional query without changing the player or leaving a pending
+travel intent. Both compact worlds reopened with the expected frame,
+native player and saved edit. The recovery fixture deliberately threw
+after restoring players. Server lag warnings were 2,189 ms on write
+and 2,598 ms on verify. Timing parity remains open.

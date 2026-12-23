@@ -66,4 +66,4 @@
 
 ## Open questions
 
-- D46 remains open. The existing TREE(3) chart does not establish numerical alignment, continuous numerical entry or general cross-expression equality. Document which proof obligations are discharged before changing persistent keys.
+- D46 remains open. [Explicit numerical queries](docs/phase5-coordinate-alignment.md#d50-explicit-numerical-remainders) leave persisted grid selection unchanged. The existing TREE(3) chart does not establish numerical alignment, continuous numerical entry or general cross-expression equality. Document which proof obligations are discharged before changing persistent keys.

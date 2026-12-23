@@ -12,6 +12,14 @@ Travel prepares the destination physical frame before placing the player.
 **Options → UNBOUND Settings** has independent controls for logical F3
 coordinates and the coordinate overlay.
 
+Inside a quoted coordinate, `%` returns a nonnegative remainder. For
+example `"(TREE(3)-7)/8%16"` gives 15. Division inside this expression
+must be exact, so `"TREE(3)/2%16"` fails. The parser can also reduce
+`tower(base,height)`, `graham(index)` and `factorial(n)` in explicit
+remainder expressions. See [limits and proofs](phase5-coordinate-alignment.md#d50-explicit-numerical-remainders).
+The result identifies an ordinary destination. Direct named travel
+still uses the saved chart alignment.
+
 Press **I** to inspect exact integer bits. **Copy axis** copies one argument
 including its fraction. **Copy XYZ** and **F3+C** prepare a teleport command
 that includes the dimension. The command preserves position only. **Save axis**

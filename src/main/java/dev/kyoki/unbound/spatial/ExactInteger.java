@@ -85,6 +85,8 @@ public final class ExactInteger extends Number implements Comparable<ExactIntege
         int operator = lastBinary(s, "+-");
         if (operator < 0) operator = lastBinary(s, "*/%");
         if (operator >= 0) {
+            if (s.charAt(operator) == '%' && ResidueExpression.needsReduction(s.substring(0, operator)))
+                return ResidueExpression.evaluate(s.substring(0, operator), parse(s.substring(operator + 1)));
             var left = parse(s.substring(0, operator));
             var right = parse(s.substring(operator + 1));
             return switch (s.charAt(operator)) {
@@ -116,7 +118,7 @@ public final class ExactInteger extends Number implements Comparable<ExactIntege
         return out;
     }
 
-    private static int lastBinary(String expression, String operators) {
+    static int lastBinary(String expression, String operators) {
         int depth = 0;
         for (int i = expression.length() - 1; i > 0; i--) {
             char value = expression.charAt(i);
@@ -156,7 +158,7 @@ public final class ExactInteger extends Number implements Comparable<ExactIntege
         while(c!=-1){if(c<'0'||c>'9')throw new NumberFormatException("Invalid streamed integer digit");out=out.multiply(TEN).add(of(c-'0'));any=true;c=input.read();}
         if(!any)throw new NumberFormatException("Empty integer");return sign<0?out.negate():out;
     }
-    private static boolean matchingOuter(String s){int n=0;for(int i=0;i<s.length();i++){if(s.charAt(i)=='(')n++;if(s.charAt(i)==')'&&--n==0&&i<s.length()-1)return false;}return n==0;}
+    static boolean matchingOuter(String s){int n=0;for(int i=0;i<s.length();i++){if(s.charAt(i)=='(')n++;if(s.charAt(i)==')'&&--n==0&&i<s.length()-1)return false;}return n==0;}
     public int signum(){return sign;}
     public ExactInteger abs(){return sign<0?negate():this;}
     public ExactInteger negate(){
@@ -397,7 +399,13 @@ public final class ExactInteger extends Number implements Comparable<ExactIntege
         return divideAndRemainder(divisor)[1];
     }
     public ExactInteger mod(ExactInteger positive) {
-        requireDigits();
+        if (named != null) {
+            var grids = new GridResidues();
+            var parts = grids.phase(named, grids.width(positive));
+            if (parts.numerator().signum() != 0)
+                throw new ArithmeticException("Numerical remainder needs an integral coordinate");
+            return of(parts.block());
+        }
         positive.requireDigits();
         if(positive.sign<=0)throw new ArithmeticException("Nonpositive modulus");
         ExactInteger r=remainder(positive);
@@ -650,6 +658,12 @@ public final class ExactInteger extends Number implements Comparable<ExactIntege
         if (named == null) return other.named == null;
         return other.named != null && named.numerator().equals(other.named.numerator())
                 && named.denominator().equals(other.named.denominator());
+    }
+    GridMath.Phase numericalPhase(int width) {
+        if (named == null) return new GridMath.Phase(floorRemainder(width), ExactDecimal.ZERO);
+        var parts = new GridResidues().phase(named, BigInteger.valueOf(width));
+        var fractional = ExactDecimal.of(of(parts.numerator())).divide(ExactDecimal.of(named.denominator()));
+        return new GridMath.Phase(parts.block().intValueExact(), fractional);
     }
     public ExactInteger chartOffset(){return named==null?this:named.offset();}
     String chartLabel(int budget){return named.label(budget);}

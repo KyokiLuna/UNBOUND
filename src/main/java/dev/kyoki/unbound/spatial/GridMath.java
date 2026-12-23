@@ -28,5 +28,12 @@ public final class GridMath {
     public static int floorOffset(ExactInteger coordinate, int size) {
         return Objects.requireNonNull(coordinate, "coordinate").chartOffset().floorRemainder(size);
     }
+    /** The numerical block and sub-block residual relative to a cell boundary.
+     * Excludes the absolute owner. Stored legacy frames still use split and floorOffset. */
+    public static Phase numericalPhase(ExactInteger coordinate, int width) {
+        if (width <= 0) throw new IllegalArgumentException("Nonpositive grid size");
+        return Objects.requireNonNull(coordinate, "coordinate").numericalPhase(width);
+    }
+    public record Phase(int block, ExactDecimal fraction) { }
     public record Cell(BigInteger index, int offset) { }
 }

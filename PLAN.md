@@ -242,7 +242,7 @@ release work is authorized by this addition.
 
 #### General exact residue evaluation (D50)
 
-After the current performance work, investigate one representation-neutral
+The [first explicit query implementation](docs/phase5-coordinate-alignment.md#d50-explicit-numerical-remainders) uses the verified TREE alignment and checks power periods. Continue toward one representation-neutral
 interface for obtaining a certified Euclidean remainder or a precise unresolved
 obligation for a requested positive grid modulus. Record the expression,
 modulus, proof dependencies and validity conditions. Share exact subresults

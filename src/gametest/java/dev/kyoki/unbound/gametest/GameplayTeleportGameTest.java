@@ -286,6 +286,14 @@ public class GameplayTeleportGameTest implements FabricGameTest {
                 c.assertTrue(commands.executeWithPrefix(operator, copy) == 1
                         && beforeInvalid.equals(TeleportService.position(player)) && !TeleportService.hasPending(player),
                         "dimension-qualified clipboard command preserves exact thirds through actual dispatch");
+                var reduced = state(world).capture(15, 83, 1);
+                c.assertTrue(commands.executeWithPrefix(operator,
+                        "/unbound tp \"(TREE(3)-7)/8%16\" \"80+(graham(64)%8)\" \"-TREE(3)%16\"") == 1
+                        && reduced.equals(TeleportService.position(player)) && !TeleportService.hasPending(player),
+                        "numerical queries preserve quotient, power tower and signed phases through dispatch");
+                c.assertTrue(commands.executeWithPrefix(operator, "/unbound tp \"TREE(3)/2%16\" 80 0") == 0
+                        && reduced.equals(TeleportService.position(player)) && !TeleportService.hasPending(player),
+                        "a chart half cannot be reduced as a whole block");
                 for (int y : new int[]{81, 80}) {
                     var target = state(world).capture(4, y, 4);
                     c.assertTrue(commands.executeWithPrefix(operator, "/unbound tp " + target.displayX() + " "

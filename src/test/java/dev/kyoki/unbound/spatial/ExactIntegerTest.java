@@ -126,7 +126,8 @@ class ExactIntegerTest {
         assertEquals(ExactInteger.of(3), ExactInteger.parse("isqrt(15)"));
         assertThrows(ArithmeticException.class, () -> ExactInteger.parse("7/3"));
         assertThrows(ArithmeticException.class, () -> ExactInteger.parse("sqrt(2^(2*10^100+1))"));
-        assertThrows(ArithmeticException.class, () -> ExactInteger.parse("TREE(3) % 16"));
+        assertEquals(ExactInteger.of(15), ExactInteger.parse("TREE(3) % 16"));
+        assertThrows(ArithmeticException.class, () -> ExactInteger.parse("TREE(3)/2 % 16"));
         assertEquals(ExactInteger.of(13), ExactInteger.parse("(TREE(3)-24 - TREE(3)) % 37"));
     }
 

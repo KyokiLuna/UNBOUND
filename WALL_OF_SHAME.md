@@ -2053,3 +2053,14 @@ The six shipped default preset selections now embed logical dimensions and use t
   half currently accepted by the integer layer would need a fraction.
   The first standalone replay used a memory flag and cast lemma from
   newer Lean. Use the external memory guard and the compatible proof.
+
+- **2026-12-22 · P5.10 · Numerical remainders.** In
+  `restart/requirements/residues/red-junit/` all three initial tests
+  failed. The parser refused a known remainder, rejected exact division
+  using the chart offset alone and could not produce the ordinary
+  region-boundary destination. The old rejection assertion for
+  `TREE(3)%16` is superseded by D46 and D50 and the verified phase 15.
+  Keep refusal for `TREE(3)/2%16`. The initial linked height proof
+  hit Lean's recursion limit by implicit reduction of a huge tower.
+  Use the one-step recurrence explicitly. See `residues/link2.log`.
+  A successful modular evaluation never authorizes a storage migration.

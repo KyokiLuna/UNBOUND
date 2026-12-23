@@ -2175,3 +2175,24 @@ The six shipped default preset selections now embed logical dimensions and use t
   failed compilation due to a duplicate local in the isolated test
   (`axis-private-ready.log`). The pre-existing XML was stale. Only
   `axis-private-cut-junit/` contains the new independent X11 readback.
+
+- **2026-12-23 · P5.1 / P5.12 · reopened ownership and recovery.**
+  In `build/gates/phase5/restart/requirements/connections/owner-red-junit/`
+  all six tests failed. Recovery deleted a different writer's temporary
+  file and accepted a journal with one foreign endpoint. A cached frame
+  could be reused or overwritten by another dimension. A changed layout
+  could be ignored, and a missing one let legacy slabs hide an existing
+  section store. Verify the owner, journal and marker before publication.
+  Never clean by suffix or infer an empty world from missing metadata.
+- **2026-12-23 · P5.12 · matching a directory substring routed native worlds
+  into the pager.** In the same archive `route-red-junit/` failed all five
+  checks. A save under `dimensions/unbound/my_save` claimed the vanilla
+  Overworld and assigned the wrong logical address to a nested dimension.
+  The old player lookup accepted an alias and skipped an open foreign
+  frame. Do not derive live identity from a folder or generator salt.
+  D55 declined `route-reopen-red.log` before Gradle. With sufficient
+  headroom `route-reopen-check-junit/` exposed two more gaps. A detached
+  reader ignored the new ownership file and a legacy layout could obscure
+  native region files. Preserve these files, refuse ambiguous owners
+  before opening data, and test again after clearing memory. No migration
+  or general enrollment may be inferred from those refusals.

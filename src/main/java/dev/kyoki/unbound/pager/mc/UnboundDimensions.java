@@ -1,21 +1,81 @@
 package dev.kyoki.unbound.pager.mc;
 
+import dev.kyoki.unbound.frame.AtomicFiles;
+import dev.kyoki.unbound.frame.FrameRegistry;
+import dev.kyoki.unbound.frame.LiveFrame;
+import dev.kyoki.unbound.frame.RebaseJournal;
 import dev.kyoki.unbound.spatial.SpaceId;
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Optional;
+import net.minecraft.util.Identifier;
 
 /** Which vanilla storage directories belong to UNBOUND dimensions. */
 public final class UnboundDimensions {
     /** Namespace of dimensions the pager owns. A datapack dimension {@code unbound:overworld} lives at {@code dimensions/unbound/overworld}. */
     public static final String NAMESPACE = "unbound";
 
+    private static final String OWNER = "unbound-storage-owner";
+    private record Route(SpaceId id, boolean logical) { }
+    private static final Map<Path, Route> ROUTES = new HashMap<>();
+
     private UnboundDimensions() { }
 
-    /**
-     * {@code <world>/dimensions/unbound/<path...>/<region|entities|poi>} -> space {@code unbound:<path...>}.
-     * Anything else (vanilla dimensions, other mods' dimensions) is not ours and stays on vanilla region files.
-     */
-    public static Optional<SpaceId> spaceOf(Path storageDirectory) {
+    @FunctionalInterface
+    interface Setup { void run() throws IOException; }
+
+    /** The live key owns storage. A terrain generator can deliberately share a sampling salt with another world. */
+    static synchronized void bind(Path directory, Identifier id, boolean logical, Setup setup) throws IOException {
+        Path dir = directory.toAbsolutePath().normalize();
+        var route = new Route(new SpaceId(id.toString()), logical);
+        for (String part : (id.getNamespace() + "/" + id.getPath()).split("/", -1)) {
+            if (part.isEmpty() || part.equals(".") || part.equals(".."))
+                throw new IllegalStateException("Ambiguous dimension directory for " + id);
+        }
+        var prior = ROUTES.get(dir);
+        var live = FrameRegistry.existing(dir);
+        if ((prior != null && !prior.equals(route)) || (live != null && (!logical || !live.space().equals(route.id()))))
+            throw new IllegalStateException("Conflicting owner for " + dir + " when opening " + id);
+
+        // An old substring match may have routed this save under a different ID.
+        // Never silently hide those edits. Fresh ambiguous paths need a durable owner on reopen.
+        Path marker = dir.resolve(OWNER);
+        boolean recorded = !Files.notExists(marker);
+        boolean ambiguous = logical && !legacySpace(dir.resolve("region")).equals(Optional.of(route.id()));
+        if (recorded) {
+            if (!logical || !AtomicFiles.read(marker).equals(route.id().value() + "\n"))
+                throw new IllegalStateException("Storage owner does not match " + id + " at " + dir);
+        } else if ((!logical || ambiguous) && hasLogicalData(dir)) {
+            throw new IllegalStateException("Cannot establish ownership of existing UNBOUND data for " + id
+                    + " at " + dir + ". Recover on a copy before opening this dimension.");
+        }
+        setup.run();
+        if (ambiguous && !recorded) AtomicFiles.write(marker, route.id().value() + "\n");
+        ROUTES.put(dir, route);
+    }
+
+    private static boolean hasLogicalData(Path dir) {
+        return !Files.notExists(dir.resolve("unbound-pager")) || !Files.notExists(dir.resolve(SectionStorageFormat.DIRECTORY))
+                || !Files.notExists(dir.resolve(SectionStorageFormat.SLAB_DIRECTORY))
+                || !Files.notExists(dir.resolve(LiveFrame.FILE)) || !Files.notExists(dir.resolve(RebaseJournal.FILE));
+    }
+
+    static synchronized void reset() { ROUTES.clear(); }
+
+    public static synchronized Optional<SpaceId> spaceOf(Path storageDirectory) throws IOException {
+        Path dir = storageDirectory.toAbsolutePath().normalize().getParent();
+        var route = ROUTES.get(dir);
+        if (route != null) return route.logical() ? Optional.of(route.id()) : Optional.empty();
+        if (dir != null && !Files.notExists(dir.resolve(OWNER)))
+            throw new IOException("Storage at " + dir + " requires its registered dimension key before opening");
+        return legacySpace(storageDirectory);
+    }
+
+    /** Detached legacy stores can be opened outside ServerWorld construction. */
+    private static Optional<SpaceId> legacySpace(Path storageDirectory) {
         int n = storageDirectory.getNameCount();
         for (int i = 0; i + 2 < n - 1; i++) {
             if (storageDirectory.getName(i).toString().equals("dimensions") && storageDirectory.getName(i + 1).toString().equals(NAMESPACE)) {

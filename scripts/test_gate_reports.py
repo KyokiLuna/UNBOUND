@@ -263,6 +263,12 @@ Path(props['unboundPerfLaunchFile']).write_text(json.dumps(dict(
                 self.assertEqual(expected, run_gametest.archive_report(
                     source, self.reports / 'verify.xml', skipped, required=['logicalCompactCoordinateFull']))
 
+    def test_phase5_recovery_requires_frame_and_dimension_ownership(self):
+        command = next(cmd for cid, _, cmd in gate.gate_defs.PHASES[5] if cid == 'P5.1')
+        for suite in ('GridResidueTest', 'FrameOwnershipTest', 'DimensionRoutingTest', 'StorageReopenTest'):
+            self.assertIn(suite, command.split())
+        self.assertIn('logicalTravelRecoveryAtomic', command.split())
+
     def test_phase5_hud_gate_requires_connected_stream_and_clipboard_consumers(self):
         command = next(cmd for cid, _, cmd in gate.gate_defs.PHASES[5] if cid == 'P5.2')
         for suite in ('LogicalHudPacketTest', 'HudPageTransportTest', 'HudPageReceiverWorkerTest',

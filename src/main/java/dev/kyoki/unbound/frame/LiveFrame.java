@@ -33,6 +33,8 @@ public final class LiveFrame {
 
     /** Durably replace the frame. After this returns, a crash recovers to {@code next}; before it returns, to the old frame. */
     public synchronized void commit(FrameState next) throws IOException {
+        if (!space.equals(next.space()))
+            throw new IOException("Cannot commit a frame for " + next.space() + " in " + space);
         AtomicFiles.write(dir.resolve(FILE), next.toJson(dir));
         this.state = next;
     }

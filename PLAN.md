@@ -231,7 +231,10 @@ release work is authorized by this addition.
    before bounded state is written. A rejected case still fails coverage.
    Distinguish pre-existing worlds from new dimensions. Preserve old saves,
    provide explicit reversible migration with conflict detection and recovery,
-   and test interrupted migration on copies.
+   and test interrupted migration on copies. Bind the live registry key
+   to the session directory before opening entities, regions or POI.
+   [Recovery and storage ownership](docs/phase5-worldgen.md#storage-ownership-before-enrollment)
+   must remain intact as generator support expands beyond the current namespace.
 6. **World generation with enrollment (D48, D56, P5.12).** Follow the
    [world-generation plan and coverage matrix](docs/phase5-worldgen.md).
    Build per-world plans from the actual modified registries and generator.

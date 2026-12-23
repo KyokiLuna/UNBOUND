@@ -12,6 +12,10 @@ import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtDouble;
 import net.minecraft.nbt.NbtElement;
 import net.minecraft.nbt.NbtList;
+import net.minecraft.registry.RegistryKey;
+import net.minecraft.registry.RegistryKeys;
+import net.minecraft.util.Identifier;
+import net.minecraft.world.dimension.DimensionType;
 
 /**
  * Player files are position-bearing state like chunks: they are stamped with the frame their coordinates are valid in and translated when
@@ -20,17 +24,17 @@ import net.minecraft.nbt.NbtList;
  */
 public final class PlayerFrames {
     public static final String KEY = "unbound_frames";
-    private static final String UNBOUND_PREFIX = "unbound:";
 
     private PlayerFrames() { }
 
     /** Looks up the live frame of an UNBOUND dimension id such as {@code unbound:overworld}. */
     public static Function<String, Optional<FrameState>> liveFrames(Path worldRoot) {
         return dim -> {
-            if (!dim.startsWith(UNBOUND_PREFIX)) return Optional.empty();
-            Path dir = worldRoot.resolve("dimensions").resolve("unbound").resolve(dim.substring(UNBOUND_PREFIX.length()));
+            Identifier id = Identifier.tryParse(dim);
+            if (id == null || !id.toString().equals(dim)) return Optional.empty();
+            Path dir = DimensionType.getSaveDirectory(RegistryKey.of(RegistryKeys.WORLD, id), worldRoot);
             LiveFrame live = FrameRegistry.existing(dir);
-            return live == null ? Optional.empty() : Optional.of(live.state());
+            return live == null || !live.space().value().equals(dim) ? Optional.empty() : Optional.of(live.state());
         };
     }
 
@@ -104,9 +108,9 @@ public final class PlayerFrames {
     private static java.util.List<String> dimensionsOf(NbtCompound player) {
         var out = new java.util.ArrayList<String>(2);
         String d = player.getString("Dimension");
-        if (d.startsWith(UNBOUND_PREFIX)) out.add(d);
+        if (!d.isEmpty()) out.add(d);
         String s = player.getString("SpawnDimension");
-        if (s.startsWith(UNBOUND_PREFIX) && !out.contains(s)) out.add(s);
+        if (!s.isEmpty() && !out.contains(s)) out.add(s);
         return out;
     }
 

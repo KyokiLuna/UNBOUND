@@ -3,34 +3,46 @@ package dev.kyoki.unbound.frame;
 import dev.kyoki.unbound.Unbound;
 import dev.kyoki.unbound.spatial.SpaceId;
 import java.io.IOException;
-import java.nio.file.DirectoryStream;
+import java.nio.file.LinkOption;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Optional;
+import java.util.List;
 
 /**
  * Startup half of crash recovery, run when a dimension's frame is first opened (before any chunk is read).
  *
  * <p>The frame file is replaced atomically, so it is always exactly the old frame or exactly the new one; there is no in-between to repair.
- * What recovery does is (1) drop half-written temp files and (2) check the journal is consistent with the frame file. The world-level half
+ * Validate the frame and both journal endpoints before removing our own abandoned writes. The world-level half
  * (putting players back, restoring forced chunks) needs live worlds and runs from {@link RebaseEngine#recoverWorld}.
  */
 public final class RebaseRecovery {
     private RebaseRecovery() { }
 
     public static void recover(Path dimensionDir, SpaceId space) throws IOException {
-        if (!Files.isDirectory(dimensionDir)) return;
-        try (DirectoryStream<Path> tmp = Files.newDirectoryStream(dimensionDir, "*.tmp")) {
-            for (Path t : tmp) { Files.deleteIfExists(t); Unbound.LOGGER.warn("UNBOUND recovery: removed stray {}", t.getFileName()); }
+        recover(LiveFrame.open(dimensionDir, space));
+    }
+
+    static void recover(LiveFrame frame) throws IOException {
+        Path dir = frame.dir();
+        if (!Files.isDirectory(dir)) return;
+        var journal = RebaseJournal.read(dir);
+        if (journal.isPresent()) {
+            var j = journal.get();
+            if (!frame.space().equals(j.from().space()) || !frame.space().equals(j.to().space()))
+                throw new IOException("Rebase journal " + j.id() + " crosses dimension ownership in " + dir);
+            if (!frame.state().equals(j.from()) && !frame.state().equals(j.to()))
+                throw new IOException("Rebase journal " + j.id() + " matches neither frame for " + frame.space());
+            Unbound.LOGGER.warn("UNBOUND recovery: rebase {} was interrupted; the world is on the {} frame",
+                    j.id(), committed(j, frame.state()) ? "NEW" : "OLD");
         }
-        Optional<RebaseJournal> journal = RebaseJournal.read(dimensionDir);
-        if (journal.isEmpty()) return;
-        FrameState onDisk = LiveFrame.load(dimensionDir, space);
-        RebaseJournal j = journal.get();
-        if (!onDisk.equals(j.from()) && !onDisk.equals(j.to())) {
-            throw new IOException("Rebase journal " + j.id() + " matches neither the old nor the new frame; refusing to open " + space);
+        // Other mods can own temporary files in the same directory. Never sweep by suffix.
+        for (String name : List.of(LiveFrame.FILE, RebaseJournal.FILE, PlayerReturns.FILE)) {
+            Path temp = dir.resolve(name + ".tmp");
+            if (Files.notExists(temp, LinkOption.NOFOLLOW_LINKS)) continue;
+            if (!Files.isRegularFile(temp, LinkOption.NOFOLLOW_LINKS))
+                throw new IOException("Unexpected recovery entry at " + temp);
+            Files.deleteIfExists(temp);
         }
-        Unbound.LOGGER.warn("UNBOUND recovery: rebase {} was interrupted; the world is on the {} frame", j.id(), onDisk.equals(j.to()) ? "NEW" : "OLD");
     }
 
     /** True if the journal's rebase had passed the commit point when the process stopped. */

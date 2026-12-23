@@ -12,18 +12,18 @@ public final class FrameRegistry {
 
     private FrameRegistry() { }
 
-    public static LiveFrame forDimension(Path dimensionDir, SpaceId space) throws IOException {
+    public static synchronized LiveFrame forDimension(Path dimensionDir, SpaceId space) throws IOException {
         Path key = dimensionDir.toAbsolutePath().normalize();
         LiveFrame existing = FRAMES.get(key);
-        if (existing != null) return existing;
-        synchronized (FrameRegistry.class) {
-            existing = FRAMES.get(key);
-            if (existing != null) return existing;
-            RebaseRecovery.recover(key, space);
-            LiveFrame frame = LiveFrame.open(key, space);
-            FRAMES.put(key, frame);
-            return frame;
+        if (existing != null) {
+            if (!existing.space().equals(space))
+                throw new IOException("Directory " + key + " already belongs to " + existing.space() + ", requested " + space);
+            return existing;
         }
+        LiveFrame frame = LiveFrame.open(key, space);
+        RebaseRecovery.recover(frame);
+        FRAMES.put(key, frame);
+        return frame;
     }
 
     public static LiveFrame existing(Path dimensionDir) { return existingCanonical(dimensionDir.toAbsolutePath().normalize()); }
@@ -31,5 +31,5 @@ public final class FrameRegistry {
     static LiveFrame existingCanonical(Path normalizedAbsolutePath) { return FRAMES.get(normalizedAbsolutePath); }
 
     /** Forget all in-memory frames (server stop, or a simulated restart in tests). The next open re-reads disk and runs recovery. */
-    public static void reset() { FRAMES.clear(); }
+    public static synchronized void reset() { FRAMES.clear(); }
 }

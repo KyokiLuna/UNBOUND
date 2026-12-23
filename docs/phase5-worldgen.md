@@ -195,6 +195,62 @@ The remapped production JAR in `mineshaft/build-tested/` has SHA-256
 The gameplay tests ran development classes. The packaged JAR passed
 the shipping resource and palette mapping checks.
 
+## Storage ownership before enrollment
+
+The Minecraft 1.20.1 server constructs entity storage before the chunk
+manager in `ServerWorld` lines 218–230. The existing constructor hook
+now binds the actual dimension key and the normalized session directory
+before this first store opens. See `LevelStorage.Session.getWorldDirectory`
+and `DimensionType.getSaveDirectory` lines 84–94. The Overworld uses the
+save root and the Nether and End have special paths. For other dimensions,
+the key includes the namespace and the complete path. The logical
+generator's sampling identity can be shared across test worlds and must
+never choose their storage owner.
+
+Region, entity and POI stores use the same live decision. A save name
+or nested dimension path containing `dimensions/unbound` previously
+caused a false match. A fresh logical directory whose inferred legacy
+ID would differ records `unbound-storage-owner` atomically before the
+first pager opens. An existing ambiguous store without that record
+requires recovery on a copy. Never create a marker to make an old
+world pass. A detached reader cannot open a marked directory without
+the live decision. Unmarked detached paths retain historical inference.
+A legacy generator refuses native region payloads before pager setup.
+No automatic migration or retagging is included.
+
+Each store creation rechecks the on-disk layout against the live
+decision. The server stop callback retires the frame, route and layout
+caches. Recovery checks the persisted frame and both rebase endpoints
+before deleting only temporary frame, journal and player-return files.
+A live frame cannot be requested or committed for another dimension.
+Player compatibility stamps follow the actual open frame for the
+registry key, including its namespace, and reject directory aliases.
+
+On 2026-12-23 the focused run in
+`build/gates/phase5/restart/requirements/connections/route-final-junit/`
+passed 170 tests across 35 suites with no skipped cases. Thirteen new
+cases cover frame, directory and layout ownership. The initial failures
+are in `owner-red-junit/`, `route-red-junit/` and
+`route-reopen-check-junit/`. P5.1 requires all three new suites.
+The replay used Minecraft's registry-backed dimension settings and
+save paths, opened all three pager stores, saved a chunk edit, cleared
+the caches, rejected a detached reader and missing or conflicting
+ownership records, and read the edit back after restoring the intact
+record. Recovery tested both sides of a symbolic frame commit. D55
+minimum after slab was 3,635 MiB. `route-build/` holds the remapped
+production JAR with SHA-256
+`5f8b813b877ebba5ac97a24911820459a6d188d061a26641f6c0b82e549135ae`.
+The tests ran development classes and did not launch this JAR.
+
+**Remaining coverage**. The live storage decision still follows the
+existing UNBOUND namespace. A logical generator outside it is refused
+before entity storage. Other native generators still need capability
+discovery and automatic enrollment. The session map requires further
+proof for individual dynamic unloads, simultaneous server lifetimes,
+filesystem aliases, and readers that run before server construction.
+No registry-wide adapter, migration, server restart or resource verdict
+follows from a local store reopen. Keep P5.12 and D19 open.
+
 ## Discovery, lifetime and execution
 
 After registry composition and biome modifications, derive an immutable

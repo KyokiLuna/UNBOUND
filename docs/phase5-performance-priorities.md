@@ -486,3 +486,13 @@ second integrated server after reopening. The replay mode checks
 the independent native work readings against `travel-ticks.csv`.
 Keep `travel_replay.validate` for command, flight and map outcomes.
 Neither diagnostic records acceptance.
+
+The regular Java rerun on the repaired production code passed 917 tests
+in 190 XML files with no skips, errors or failures. This excludes the
+separate slow and physical-GPU tags. The production JAR checksum matched
+the successful packaged flight replay. The D55 minimum passing sample
+was 5,826 MiB after slab. The 74 Python tests and checks for documentation,
+status length, coordinate narrowing, both palette mappings and JAR contents
+passed. See `restart/playtest/regular-junit/`, `regular.log`,
+`combined-python.log`, `ticks.log` and `retry.log`. The full Phase 5
+gate, strict performance matrix and D43 human review remain outstanding.

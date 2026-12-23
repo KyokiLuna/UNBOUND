@@ -1847,3 +1847,19 @@ The six shipped default preset selections now embed logical dimensions and use t
   before drawing conclusions about changes to world content. See
   `metadata-voxel-ttj1pfih/`. Isolated p95 rose by 9.34 ms despite
   lower heap use. Keep the matched timing and RAM gates open.
+- **P5.8 feature change recording.** The 4,096-entry repeated-state
+  test reported 65,648 estimated bytes with the old representation.
+  The primitive ordered buffer and the separate map-backed encoder
+  each passed 53 focused tests. Only the first received FULL stream
+  comparison and a forced-GC walk. Its 12.95 MiB live heap saving did
+  not translate into a repeatable p95 RSS gain. Both experiments are
+  reverted. Keep the test reports and patches in
+  `restart/time-focus/resources/zig/`. See the
+  [eight isolated runs](docs/phase5-performance-priorities.md#rejected-feature-change-formats).
+- **P5.8 diagnostics.** An early reload summary expected write-drain
+  timing on every row. Only the 13 barriers have that field. They
+  are outside the FULL timer. The first local two-sided heap-walk
+  launcher had an indentation error before startup. The initial Zig
+  dictionary build used unsupported array repetition. The corrected
+  version initializes the fixed buffers with `@splat`. Use the
+  collision fixture as well as real captures before judging the format.

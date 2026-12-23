@@ -1,0 +1,214 @@
+# P5.8 performance priorities
+
+Production reference `452b5c6`. The gate is open. The goal is lower
+process p95 RSS than vanilla in every group, CPU and disk I/O at or
+below vanilla, and at most 60 ms excess for median, p95 and mean
+generation. The current evidence covers server generation and restart.
+Steady play, rendering and the complete matched matrix still need testing.
+
+## Ranked experiments
+
+1. **Retained RAM.** Measure packed block data separately in private
+   snapshots, live chunks and queued saves. Test a local word dictionary
+   on immutable data first. Preserve palette order, raw array access,
+   resize, mutable copy isolation, lighting and unload behavior.
+   Check total JVM RSS including scratch and native allocations.
+2. **Generation CPU and allocation.** Trace which ore height reads
+   require private neighbors, including work that a later public request
+   actually reuses. Compare the cost of computing the requested column
+   with materializing the neighbor. Keep native random draw order and
+   feature writes. A repeated address alone proves no duplicate work.
+3. **Reload and gameplay lighting.** Count section invalidations and
+   propagation per imported column and per subsequent edit. Check
+   unchanged interiors separately from exposed edges. Preserve native
+   update order, cross-edge relighting and independent atmospheres.
+   Test restart under both arrival orders and with edited roofs.
+4. **GPU and disk.** Keep counters on every run. No headless evidence
+   here justifies replacing the GPU path before the first three tests.
+   Repeat with real rendering before drawing a client conclusion.
+
+Use byte-exact FULL streams, settled lighting, persistence and cancellation
+tests before comparing each candidate with an unchanged control. Isolate
+each change. Recheck timings, CPU, disk I/O and p95 RSS with the matched
+driver. A smaller representation can increase working memory or CPU.
+
+## Generation cost by request
+
+The [previous paired diagnostic](phase5-resume.md#p58-palette-guards)
+at `9a4affe` used Amplified contiguous 8/5, 16 warmups and 200 measured
+requests per peer. Group by UNBOUND noise calls and subtract **the same
+coordinates** on vanilla. Excess times are summed across each row.
+
+| Private / public calls | Requests | Slowest ten | UNBOUND median ms | Excess time ms | Excess CPU s |
+|---|---:|---:|---:|---:|---:|
+| 1 / 1 | 142 | 0 | 98.34 | 6636.28 | 16.71 |
+| 2 / 1 | 18 | 0 | 134.63 | 1346.29 | 1.57 |
+| 3 / 1 | 26 | 0 | 167.79 | 2994.43 | 3.68 |
+| 7 / 3 | 14 | 10 | 317.20 | 2665.79 | 11.78 |
+
+The largest group accounts for 48.6% of total excess time. The 14
+heaviest requests account for 34.9% of excess CPU. All ten slowest
+requests also had 7 / 3 calls in the four unmodified controls below
+and in the instrumented UNBOUND run. These replay the same route.
+The prior 3,200-pair archive `vanilla-parity-8f7uc293/` shows limits to
+generalization. This group accounted for 8 of 10 and 6 of 10 slowest
+Amplified contiguous requests at the two distances. End and cold
+requests have different distributions.
+
+Run the read-only breakdown on a validated write report. Use
+`write/result.json` for single-side UNBOUND diagnostics. The baseline
+columns stay empty for those. Each subgroup's RSS is the whole process
+at those samples. RSS percentiles cannot be added across subgroups.
+
+```sh
+python3 scripts/memory_reserve.py --peak-mib 256 -- python3 scripts/perf_costs.py \
+  build/gates/phase5/vanilla-parity-113btreq/gen-vanilla-parity-write.json --output costs.csv
+```
+
+## Profile evidence
+
+Local evidence paths below start at `build/gates/phase5/`. Sequential
+fresh JVMs used the same source manifest, Amplified contiguous 8/5,
+16 warmups and 200 measured FULL requests each, then a separate reload
+JVM per world. JFR profile and native memory tracking were enabled in
+`cost-vanilla-9kx2p_b3/` and `cost-unbound-5s2x312d/`. The measured
+window ends before the forced collection and class histogram.
+Instrumentation affects these timings, RSS and especially disk writes.
+These runs cannot replace the alternating gate.
+
+| Metric | Vanilla generation | UNBOUND generation | Vanilla reload | UNBOUND reload |
+|---|---:|---:|---:|---:|
+| FULL p95 ms | 107.00 | 313.59 | 1.76 | 219.97 |
+| Post-collection live MiB | 281.27 | 423.93 | 256.85 | 385.64 |
+| Long arrays MiB | 17.01 | 111.26 | 15.40 | 90.61 |
+| Chunk sections | 87,096 | 197,891 | 84,552 | 187,948 |
+| JFR sampled allocation weight MiB | 3899.6 | 10796.7 | 1330.6 | 2954.8 |
+| GC phase pauses ms | 268.0 | 912.8 | 85.7 | 216.0 |
+
+Allocation weights estimate churn. For each stack, count a matching class
+once. Stack categories overlap. Execution and native method sample counts
+include waits and harness work and do not measure elapsed CPU seconds.
+The ten slowest requests are ranked by FULL time, with stack samples
+assigned by the wider grant-to-ack windows in `times.json`.
+
+- Generation stacks containing OreFeature account for 5,834.2 MiB
+  and 1,474 of 3,242 execution samples versus 43.3 MiB and 19 of
+  1,519 for vanilla. Of the UNBOUND samples, 597 include both the
+  ore height bridge and GenerationRawSource, with 1,602.5 MiB of
+  allocation weight. ExtensionOreGeneration appears in 1,077 samples,
+  VerticalTerrainGeneration in 676. These totals include downstream
+  calls. Across 353 private noise calls there were 294 unique chunk
+  addresses, 188 also seen among the 228 public addresses.
+- Neither reload recorded generation stages. GenerationLightBatch
+  appears in 890 of 1,070 UNBOUND execution samples and 244 of 258
+  in the ten slowest windows. ChunkSkyLightProvider appears in 659
+  samples and NbtPayload in 40. The 13 separate write barriers total
+  6.01 ms. GenerationLightBatch has 1,287.6 MiB of allocation weight.
+- The AMD graphics engine time delta was 2.29% of the 37.02 s
+  generation observation window for this client ID. Resident VRAM
+  and GTT reported 296 and 3,664 KiB. The earlier uninstrumented
+  paired diagnostic measured 5.37 MiB physical I/O versus 10.84 MiB
+  vanilla. Neither observation covers the full matrix.
+
+## Retained memory by first reference
+
+An independent diagnostic server overlay called a Zig and JVMTI array
+counter after the last FULL request in each lifetime. The walk forces
+collection and tags each byte or long array on first reference. The
+reported class is an immediate referrer. The walk cannot identify
+exclusive ownership or how much can safely be freed. Logs are in
+`owner-vanilla-oyo8tbd3/` and `owner-unbound-gc2fops0/`, under
+`write/console.log` and `reload/console.log`. Both profiles completed
+with unchanged production sources. The lowest observed guard reading
+was 7,376 MiB after slab.
+
+| First reference and array type | Vanilla generation MiB | UNBOUND generation MiB | Vanilla reload MiB | UNBOUND reload MiB |
+|---|---:|---:|---:|---:|
+| PackedIntegerArray, 256 longs | 6.35 | 66.79 | 6.62 | 61.40 |
+| PackedIntegerArray, other lengths observed | 3.15 | 5.46 | 3.55 | 4.00 |
+| ChunkNibbleArray, 2048 bytes | 4.68 | 10.74 | 4.69 | 21.79 |
+| Long2ObjectLinkedOpenHashMap, 33 longs | 0.73 | 8.10 | 0.73 | 8.10 |
+| PendingUpdateQueue subclass, 33 longs | 0.49 | 5.43 | 0.49 | 5.43 |
+
+The first row is 3,225 versus 33,933 arrays after generation and 3,361
+versus 31,191 after reload. That puts the respective gaps at 60.45 and
+54.78 MiB. The 2,642 feature change arrays on generation accounted for
+13.18 MiB in UNBOUND. The experiments below show why that smaller
+opportunity is a lower priority.
+
+## Rejected feature change formats
+
+Each row is a fresh uninstrumented UNBOUND process, 16 warmups followed
+by 200 measured contiguous Amplified 8/5 requests. IDs below have the
+prefix `ram-solo-`. Both candidates used a compact encoding for local
+writes with a wide fallback. The first used a primitive ordered buffer.
+The second kept the original map and changed how its output was frozen.
+
+| ID | Format | Median ms | p95 ms | Mean ms | CPU s | p95 RSS MiB | I/O MiB |
+|---|---|---:|---:|---:|---:|---:|---:|
+| ry84z6rf | Control | 108.63 | 313.04 | 135.49 | 64.37 | 925.02 | 5.23 |
+| bf7wv__l | Primitive | 107.78 | 271.21 | 135.28 | 66.33 | 1069.05 | 5.08 |
+| a3p4ghgc | Control | 107.64 | 293.13 | 133.68 | 63.51 | 1034.75 | 5.18 |
+| 3p5hnmzn | Primitive | 109.30 | 281.04 | 135.83 | 65.76 | 1214.51 | 5.10 |
+| ueemqvy2 | Map | 112.48 | 272.44 | 140.02 | 69.66 | 1221.29 | 5.08 |
+| mptj48ym | Control | 108.56 | 294.05 | 137.53 | 67.84 | 1257.77 | 5.19 |
+| ce42bzi4 | Control | 114.68 | 317.85 | 140.56 | 72.87 | 1025.89 | 5.20 |
+| 0yrphg87 | Map | 110.13 | 278.11 | 135.46 | 66.40 | 1365.38 | 5.12 |
+
+Both passed 53 focused tests. The primitive version matched the control
+on all 216 decoded FULL streams in each lifetime in `intent-voxel-6ficv1oy/`.
+Comparing generation against restart within the run still showed 195
+first-arrival light differences. Block and biome bytes agreed.
+The primitive run `retained-memory-3gay6hs6/` had 429,709,168 live bytes,
+down 12.95 MiB from `retained-memory-nivjpt2r/`. Neither series established
+a repeatable process RSS improvement. Both changes were reverted.
+The 34 focused tests passed again and the rebuilt JAR matched SHA-256
+`c5f6ef058faec4e77d9fc74cdc6910792ca17e60cc7f70ce7dd641dabccb8894`.
+Local patches, red and green test reports and restore evidence are in
+`restart/time-focus/resources/zig/`.
+
+## Whole-word dictionary trial
+
+Use the [standalone Java and Zig replay](../scripts/ram/README.md#whole-word-dictionary-experiment).
+The existing captures from `layer-probe-1yrp0o01/` and `pinned-layers-fq3blap6/`
+contain native four-bit block indices at FULL. The two reload files
+are byte-identical. They count as repeat runs. These are separate
+captures from the JVMTI walk, so the sizes cannot be subtracted from
+the live heap gap.
+
+| Index storage candidate | Generation MiB saved | Reload MiB saved |
+|---|---:|---:|
+| Narrow 1, 2 or 4 bits | 9.90 | 9.93 |
+| Zero words omitted, 256-bit mask | 20.12 | 19.60 |
+| Most common word omitted, mask and literal | 24.50 | 24.50 |
+| Dictionary of distinct words, byte index per word | 31.48 | 31.49 |
+| Smallest of all four per section | 31.97 | 31.98 |
+
+These are payload estimates with raw fallback, excluding headers,
+allocator overhead, ownership and scratch. Only the width and dictionary
+encodings have been replayed. The dictionary leaves less than 0.5 MiB
+additional opportunity for the mixed design in these captures.
+
+The original width fixture passed six configurations in
+`build/ram/compare-BcuWFc1Q/`. The 271-section dictionary fixture
+including collision chains and the raw threshold passed all six in
+`build/ram/compare-ZBJVTnk1/`. All 24 real capture runs in
+`build/ram/compare-3rCBNJRu/` passed independent distinct-count,
+word-by-word and checksum checks. Only one section per file fell
+back to raw. The 23,678-section write payload shrank to 15,480,360
+bytes and the 23,693-section reload payload to 15,502,712 bytes.
+
+Medians across four files at batch size 16, after 16 warmups per JVM,
+with staging, JNI where applicable and checksum included in pass times.
+
+| Encoder | Median pass ms | p95 pass ms | CPU for 64 passes ms | Process p95 RSS KiB |
+|---|---:|---:|---:|---:|
+| Java 17 | 37.372 | 38.567 | 2460 | 99938 |
+| Zig 0.17.1 | 26.915 | 28.596 | 1805 | 99802 |
+
+No observed JNI copies or physical I/O in the warmed trials. The
+dictionary takes more encoding time than the [earlier width-only
+trial](phase5-resume.md#p58-zig-batch-comparison). It still stages
+full-width input. No production or storage format changed. Measure the
+eligible immutable subset, actual allocation and lookup costs, and the
+lifetime of raw copies before choosing where to integrate it.

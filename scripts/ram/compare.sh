@@ -4,6 +4,13 @@ set -euo pipefail
 src=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$src/../.." && pwd)
 jdk=${JAVA_HOME:-$(dirname "$(dirname "$(readlink -f "$(command -v javac)")")")}
+dictionary=false
+fixture=()
+if [[ ${1:-} == --dictionary ]]; then
+    dictionary=true
+    fixture=(--dictionary)
+    shift
+fi
 if (( $# == 0 )); then
     echo "Using deterministic test fixture"
 fi
@@ -13,11 +20,11 @@ echo "Diagnostic output in $out"
 export ZIG_LOCAL_CACHE_DIR="$root/build/ram/zig-cache"
 export ZIG_GLOBAL_CACHE_DIR="$root/build/ram/zig-global"
 zig version
-"$jdk/bin/javac" -J-Xmx64m -d "$out" "$src/PackBatch.java"
+"$jdk/bin/javac" -J-Xmx64m -d "$out" "$src/PackBatch.java" "$src/Dictionary.java"
 zig build-lib -dynamic -lc -O ReleaseFast -I"$jdk/include" -I"$jdk/include/linux" \
     "$src/pack.zig" "$src/pack_jni.c" -femit-bin="$out/libpack.so"
 if (( $# == 0 )); then
-    python3 "$src/fixture.py" > "$out/fixture.bin"
+    python3 "$src/fixture.py" "${fixture[@]}" > "$out/fixture.bin"
     set -- "$out/fixture.bin"
 fi
 order=(java zig)
@@ -28,7 +35,7 @@ for file in "$@"; do
     for size in 1 16 256; do
         for impl in "${order[@]}"; do
             result=$(cd "$out" && "$jdk/bin/java" -XX:ActiveProcessorCount=2 -Xms32m -Xmx64m \
-                PackBatch "$impl" "$path" "$size")
+                -Dpack.dictionary="$dictionary" PackBatch "$impl" "$path" "$size")
             echo "$result" | tee -a "$out/results.txt"
             signature=${result#* sections=}
             signature=${signature%% medianMs=*}

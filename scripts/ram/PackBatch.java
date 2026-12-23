@@ -9,7 +9,7 @@ import java.util.Locale;
 
 final class PackBatch {
     static final int STRIDE = 257;
-    static native int packNative(long[] words, int n);
+    static native int packNative(long[] words, int n, boolean dictionary);
 
     private static long pairs(long x) {
         x = (x | x >>> 2) & 0x0f0f0f0f0f0f0f0fL;
@@ -48,7 +48,7 @@ final class PackBatch {
         }
     }
 
-    static long pass(LongBuffer in, long[] batch, boolean nativeCode, boolean check, int[] widths) {
+    static long pass(LongBuffer in, long[] batch, boolean nativeCode, boolean check, int[] widths, Dictionary dict) {
         // Every section reserves a width word plus at most the 256 original words.
         int size = batch.length / STRIDE;
         long checksum = 0;
@@ -56,13 +56,22 @@ final class PackBatch {
             int n = Math.min(size, (in.limit() - off) / 256);
             for (int r = 0; r < n; r++) in.get(off + r * 256, batch, r * STRIDE + 1, 256);
             if (nativeCode) {
-                int rc = packNative(batch, n);
+                int rc = packNative(batch, n, dict != null);
                 if (rc < 0) throw new AssertionError(rc);
                 copies += rc;
-            } else packJava(batch, n);
+            } else if (dict != null) dict.pack(batch, n);
+            else packJava(batch, n);
             for (int r = 0; r < n; r++) {
                 int base = r * STRIDE + 1;
                 int b = (int)batch[base - 1];
+                if (dict != null) {
+                    if (b < 0 || b >= 224) throw new AssertionError(b);
+                    if (check) dict.verify(in, off + r * 256, batch, base, b);
+                    checksum = Long.rotateLeft(checksum, 1) ^ b;
+                    int length = b == 0 ? 256 : 32 + b;
+                    for (int j = 0; j < length; j++) checksum = Long.rotateLeft(checksum, 1) ^ batch[base + j];
+                    continue;
+                }
                 if (b != 1 && b != 2 && b != 4) throw new AssertionError(b);
                 if (check) {
                     long max = 0;
@@ -103,9 +112,10 @@ final class PackBatch {
         if (size < 1 || size > 256) throw new IllegalArgumentException("Batch size must be 1 to 256");
         long[] scratch = new long[size * STRIDE];
         int[] widths = new int[5];
-        long expected = pass(input, scratch, nativeCode, true, widths);
+        Dictionary dict = Boolean.getBoolean("pack.dictionary") ? new Dictionary() : null;
+        long expected = pass(input, scratch, nativeCode, true, widths, dict);
         for (int k = 0; k < 16; k++) {
-            if (pass(input, scratch, nativeCode, false, widths) != expected) throw new AssertionError();
+            if (pass(input, scratch, nativeCode, false, widths, dict) != expected) throw new AssertionError();
         }
         // Measure only warmed passes. The native path includes all JNI calls and staging.
         long[] times = new long[64], rss = new long[64];
@@ -114,7 +124,7 @@ final class PackBatch {
         long startCpu = cpu.getProcessCpuTime();
         for (int k = 0; k < times.length; k++) {
             long start = System.nanoTime();
-            if (pass(input, scratch, nativeCode, false, widths) != expected) throw new AssertionError();
+            if (pass(input, scratch, nativeCode, false, widths, dict) != expected) throw new AssertionError();
             times[k] = System.nanoTime() - start;
             rss[k] = read("status","VmRSS");
         }
@@ -122,8 +132,9 @@ final class PackBatch {
         io = read("io", "read_bytes") + read("io", "write_bytes") - io;
         Arrays.sort(times);
         Arrays.sort(rss);
-        System.out.printf(Locale.ROOT,"%s batch=%d sections=%d widths=%s sum=%x medianMs=%.3f p95Ms=%.3f cpuMs=%.2f rssKiB=%d ioBytes=%d copies=%d%n",
-                args[0], size, input.limit() / 256, Arrays.toString(widths), expected,
+        String details = dict == null ? "widths=" + Arrays.toString(widths) : "payload=" + dict.payload + " raw=" + dict.raw;
+        System.out.printf(Locale.ROOT,"%s batch=%d sections=%d %s sum=%x medianMs=%.3f p95Ms=%.3f cpuMs=%.2f rssKiB=%d ioBytes=%d copies=%d%n",
+                args[0], size, input.limit() / 256, details, expected,
                 (times[31] + times[32]) / 2e6, times[60] / 1e6, used / 1e6, rss[60], io, copies);
     }
 }

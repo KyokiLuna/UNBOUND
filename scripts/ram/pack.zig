@@ -35,3 +35,32 @@ export fn pack_sections(data: [*]u64, n: usize) void {
         }
     }
 }
+
+// Preserve original words until the table is known to be smaller than the input.
+// Zero in a slot denotes vacancy, zero in the record header denotes a raw section.
+fn dictionary(data: []u64) usize {
+    var slots: [512]u8 = @splat(0);
+    var words: [223]u64 = undefined;
+    var indices: [32]u64 = @splat(0);
+    var count: usize = 0;
+    for (data, 0..) |word, i| {
+        var slot: usize = @intCast(((word ^ (word >> 32)) *% 0x9e3779b97f4a7c15) >> 55);
+        while (slots[slot] != 0 and words[slots[slot] - 1] != word) slot = (slot + 1) & 511;
+        if (slots[slot] == 0) {
+            if (count == words.len) return 0;
+            words[count] = word;
+            count += 1;
+            slots[slot] = @intCast(count);
+        }
+        indices[i / 8] |= @as(u64, slots[slot] - 1) << @intCast((i & 7) * 8);
+    }
+    @memcpy(data[0..32], &indices);
+    @memcpy(data[32..][0..count], words[0..count]);
+    return count;
+}
+
+export fn pack_dictionaries(data: [*]u64, n: usize) void {
+    for (0..n) |i| {
+        data[i * 257] = dictionary(data[i * 257 ..][1..257]);
+    }
+}

@@ -1,0 +1,58 @@
+"""Diagnostic accounting on the same ordinal and coordinate in each JVM."""
+import unittest
+
+import perf_costs
+
+
+def row(index):
+    def side(ms):
+        return dict(ns=ms * 1_000_000, resources=dict(cpu_ns=ms * 2_000_000,
+                                                      rss_bytes=ms * 1024**2, io_bytes=1024**2))
+
+    u = side(100 if index < 10 else 20)
+    u.update(private_noise_chunk_calls={'1,2': 2 if index < 10 else 1},
+             public_noise_chunk_calls={'1,3': 1})
+    return dict(index=index, unbound=u, vanilla=side(30 if index < 10 else 5))
+
+
+class CostReportTest(unittest.TestCase):
+    def test_same_request_baseline_and_weighted_tail(self):
+        total, common, heavy = perf_costs.summarize([row(i) for i in range(200)])
+        self.assertEqual(total['p95_ms'], 20)
+        self.assertEqual(total['rss_p95_mib'], 20)
+        self.assertEqual(total['io_mib'], 200)
+        self.assertEqual(common['slowest_5pct_count'], 0)
+        self.assertEqual(heavy['slowest_5pct_count'], 10)
+        self.assertEqual(heavy['private_calls'], 2)
+        self.assertEqual(heavy['public_calls'], 1)
+        self.assertEqual(heavy['excess_ms'], 700)
+        self.assertEqual(common['excess_ms'], 2850)
+        self.assertEqual(total['excess_cpu_s'], 7.1)
+        self.assertEqual(total['excess_ms'], heavy['excess_ms'] + common['excess_ms'])
+
+    def test_solo_does_not_invent_baseline(self):
+        rows = [row(i) for i in range(200)]
+        for r in rows:
+            del r['vanilla']
+        total, *_ = perf_costs.summarize(rows)
+        self.assertIsNone(total['excess_ms'])
+        self.assertIsNone(total['excess_cpu_s'])
+
+    def test_faster_request_without_private_work_counts_in_total(self):
+        rows = [row(i) for i in range(200)]
+        rows[0]['unbound']['private_noise_chunk_calls'] = {}
+        rows[0]['vanilla']['ns'] = 200_000_000
+        total, empty, *_ = perf_costs.summarize(rows)
+        self.assertEqual(empty['private_calls'], 0)
+        self.assertEqual(empty['excess_ms'], -100)
+        self.assertEqual(total['excess_ms'], 3380)
+
+    def test_partial_mixed_or_duplicate_leaves_no_report(self):
+        rows = [row(i) for i in range(200)]
+        with self.assertRaises(ValueError):
+            perf_costs.summarize(rows[:-1])
+        with self.assertRaises(ValueError):
+            perf_costs.summarize(rows[:-1] + [row(0)])
+        del rows[-1]['vanilla']
+        with self.assertRaises(ValueError):
+            perf_costs.summarize(rows)

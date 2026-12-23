@@ -32,3 +32,24 @@ The JNI copy count includes verification and warmup. A smaller encoded
 payload does not by itself reduce RSS. The scratch array still reserves
 the full width. No Minecraft, GPU, network or live storage path uses this
 library. Never include capture instrumentation in a parity measurement.
+
+## Whole-word dictionary experiment
+
+```sh
+python3 scripts/memory_reserve.py --peak-mib 1024 -- scripts/ram/compare.sh --dictionary
+python3 scripts/memory_reserve.py --peak-mib 1024 -- scripts/ram/compare.sh --dictionary path/to/write/palettes.bin path/to/reload/palettes.bin
+```
+
+Each section has up to 223 distinct 64-bit words in first-occurrence
+order and 256 byte indices packed low byte first. At 224 distinct words
+the index and table break even, so the encoder keeps all original words
+and sets the count to zero. The output includes payload bytes excluding
+the staging header, and the number of raw sections. The two encoders
+compare the entire original word on collisions. The independent verifier
+sorts the original words to count distinct values and looks up all 256
+words, covering every four-bit index without changing palette order.
+The 271-record fixture includes 223, 224 and 225 distinct words and
+cases where every key maps to the same initial slot.
+
+This is an offline encoder. It measures neither mutation and lookup
+costs in Minecraft nor simultaneous live storage of compressed sections.

@@ -516,3 +516,28 @@ Keep this visible as a setup cost. A single snapshot cannot attribute
 the whole delay. The first post-handoff active period is epoch 4.
 See the fresh run's `READY.txt`, `console.log` and `play.jsonl`.
 This was a timing and resource playtest. D43 remains pending.
+
+### Active play at 8/8
+
+The client saved and exited normally after 349.25 seconds. Production
+JAR SHA-256 was `3c21aa75c0c99aed9e95cfbdfa28b47157d8e986d1f219dc7edd415c2bc9d0d8`.
+Run `python3 scripts/playtest.py --periods build/gates/phase5/package-9kdf6y1f`
+under the memory guard. See `restart/playtest/periods-final.json`,
+`active-final.log`, `resource-final.log` and `human3.log`.
+
+After excluding setup and pause transitions, 2,823 ticks in 141.77 seconds
+gave 19.91 TPS, p95 work 63.05 ms and p95 interval 67.88 ms. Tick 698
+accounted for 831.36 ms of the longest 834.56 ms interval. The largest
+individual GC pause in that play period was 33.2 ms. Attribution remains open.
+Peak process RSS was 2,910.96 MiB across the run. Compare the two longest
+periods with CPU deltas restricted to samples within each period.
+
+| Epoch | Active seconds | Median sampled FPS | p95 work ms | p95 RSS MiB | Mean cores |
+|---|---:|---:|---:|---:|---:|
+| 14 | 51.70 | 48.5 | 47.70 | 2205.92 | 2.12 |
+| 20 | 42.59 | 49 | 64.36 | 2901.14 | 5.94 |
+
+Both sustained 20 TPS. Sampled FPS misses the D57 target and cannot
+measure frame pacing. No matched vanilla comparison was made in this run.
+The new unmodified server reference `words-solo-3gaj2mbr/` completed write
+and reload. Keep it separate from the interactive measurements.

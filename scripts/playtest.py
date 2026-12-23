@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Read opt-in review telemetry. This diagnostic does not decide a gate."""
 import argparse
+from bisect import bisect_left
+from collections import defaultdict
 import csv
 import json
 import math
@@ -43,17 +45,19 @@ def resume_epoch(lines):
 
 
 def summarize(rows, *, minimum_epoch=0):
-    selected = [(elapsed, work) for epoch, elapsed, work in rows.values()
+    selected = [(tick, elapsed, work) for tick, (epoch, elapsed, work) in rows.items()
                 if epoch >= minimum_epoch]
     if not selected:
         raise ValueError('no active ticks recorded in this window')
-    elapsed, work = zip(*selected)
+    ticks, elapsed, work = zip(*selected)
+    longest = elapsed.index(max(elapsed))
     n = len(selected)
     p95 = math.ceil(0.95 * n) - 1
     return dict(ticks=n, excluded=len(rows) - n, active_seconds=sum(elapsed) / 1e9,
                 tps=n * 1e9 / sum(elapsed), median_work_ms=statistics.median(work) / 1e6,
                 p95_work_ms=sorted(work)[p95] / 1e6, p95_interval_ms=sorted(elapsed)[p95] / 1e6,
-                max_interval_ms=max(elapsed) / 1e6)
+                max_interval_ms=elapsed[longest] / 1e6, longest_interval_tick=ticks[longest],
+                work_at_longest_interval_ms=work[longest] / 1e6)
 
 
 def verify_replay(rows, path):
@@ -69,19 +73,84 @@ def verify_replay(rows, path):
     return count
 
 
+def periods(lines, samples, hz, session):
+    """Join ticks and half-second process samples without charging pauses to play."""
+    first = resume_epoch(lines)
+    ticks = defaultdict(dict)
+    for tick, row in intervals(lines, session).items():
+        if row[0] >= first:
+            ticks[row[0]][tick] = row
+
+    views = defaultdict(list)
+    current = 0
+    previous = None
+    for line in lines:
+        if 'UNBOUND_PLAY_SERVER ' in line:
+            current = int(line.split('UNBOUND_PLAY_SERVER ', 1)[1])
+        if current != session or 'UNBOUND_PLAY_VIEW ' not in line:
+            continue
+        stamp, epoch, fps, view, simulation = map(int, line.split('UNBOUND_PLAY_VIEW ', 1)[1].split())
+        if previous and (stamp < previous[0] or epoch not in (previous[1], previous[1]+1)):
+            raise ValueError('missing pause transition or clock moved backwards')
+        previous = stamp, epoch
+        views[epoch].append((stamp, fps, view, simulation))
+
+    if hz <= 0:
+        raise ValueError('missing process clock rate')
+    samples = [s for s in samples if s['ready']]
+    times = [s['ms'] for s in samples]
+    for a, b in zip(samples, samples[1:]):
+        if b['ms'] <= a['ms'] or b['mono'] <= a['mono'] or b['cpu'] < a['cpu']:
+            raise ValueError('invalid process sample order')
+    result = []
+    for epoch, frames in views.items():
+        if epoch not in ticks:  # The menu can unpause after the last server tick.
+            continue
+        # End an open period at its last known view. A server restart or
+        # logout may leave a long gap without further observations.
+        start = frames[0][0]
+        end = views[epoch+1][0][0] if epoch+1 in views else frames[-1][0]
+        window = samples[bisect_left(times, start):bisect_left(times, end)]
+        report = dict(epoch=epoch, start_ms=start, end_ms=end,
+                      distances=sorted(set(f[2:] for f in frames)), samples=len(window))
+        report['timing'] = summarize(ticks[epoch])
+        # The FPS counter at the instant of resume still reflects the menu.
+        fps = [f[1] for f in frames if f[0] - start >= 1000]
+        if fps:
+            report['median_sampled_fps'] = statistics.median(fps)
+        if len(window) >= 2:
+            lo, hi = window[0], window[-1]
+            rss = sorted(r['rss']['VmRSS'] * 1024 for r in window)
+            report.update(resource_seconds=(hi['mono']-lo['mono']) / 1e9,
+                          cpu_seconds=(hi['cpu']-lo['cpu']) / hz,
+                          p95_rss_bytes=rss[math.ceil(.95*len(rss))-1], peak_sampled_rss_bytes=rss[-1])
+            for key in ('read_bytes', 'write_bytes'):
+                report[key] = hi['io'][key] - lo['io'][key]
+                if report[key] < 0:
+                    raise ValueError('decreasing process I/O counter')
+        result.append(report)
+    return result
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('directory', type=Path)
     parser.add_argument('--session', type=int, default=1, help='integrated server number since launch')
-    parser.add_argument('--replay', action='store_true', help='include setup and compare the automated travel CSV')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--replay', action='store_true', help='include setup and compare the automated travel CSV')
+    mode.add_argument('--periods', action='store_true', help='join human play intervals with play.jsonl samples')
     args = parser.parse_args()
     with (args.directory / 'console.log').open() as stream:
-        rows = intervals(stream, args.session)
-    first = 0
-    if not args.replay:
-        with (args.directory / 'console.log').open() as stream:
-            first = resume_epoch(stream)
+        lines = [line for line in stream if line.endswith('\n') and
+                 ('UNBOUND_PLAY_' in line or 'UNBOUND_REVIEW_READY:' in line)]
+    rows = intervals(lines, args.session)
+    first = 0 if args.replay else resume_epoch(lines)
     result = summarize(rows, minimum_epoch=first)
+    if args.periods:
+        hz = json.loads((args.directory / 'inputs.json').read_text())['tick_hz']
+        with (args.directory / 'play.jsonl').open() as stream:
+            samples = (json.loads(line) for line in stream if line.endswith('\n'))
+            result['periods'] = periods(lines, samples, hz, args.session)
     if args.replay:
         result['matched_replay_ticks'] = verify_replay(rows, args.directory / 'travel-ticks.csv')
     print(json.dumps(result, indent=2))

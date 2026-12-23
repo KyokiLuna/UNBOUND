@@ -159,6 +159,18 @@ logical positions across borders, preserving natural cliffs (`D21`); vertical be
 | P5.13 | Every copied coordinate parses to the original exact position including fractions (D49) | TODO. Parser and real clipboard matrix below. |
 | P5.H | **Human gate:** Kyoki reviews a fresh paused Sodium/Iris client after tuning, including survival at large coordinates across dimensions. Preserve the prerelease record and require acceptance/phase5-d34.md too | `checks.py human-gate 5` |
 
+### P5.8 interactive performance (D57)
+
+Repeat the same route, seed, world state, render/simulation distances (8/8),
+resolution, FPS settings, mods and hardware on the played build and candidate.
+Use actual presentation intervals during active play to verify stable 60 FPS.
+Report median, p95, p99, longest gap and 1% lows, including generation stalls.
+Keep setup and pauses separate. Require peak client process RSS including
+native memory at most 4 GiB. Compare cold and contiguous generation median,
+p95 and mean with the played build, targeting a 30–50% reduction in elapsed
+time. Keep vanilla comparisons, TPS, reload, D53 and D55 independent.
+Do not promote a kernel benchmark or a sampled FPS counter to a pass.
+
 ### Required after the current P5.8 work and before review
 
 All four checks below are mandatory. TODO counts as failure. Prior reports

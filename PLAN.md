@@ -167,6 +167,11 @@ Zig for native experiments. Replay large batches against Java, verify
 exact results, and include copying and call overhead. Establish actual
 gameplay gains and compatibility before shipping native changes.
 
+For D57 compare to the December 22 8/8 playtest build. Target stable
+60 FPS and 30–50% less generation time within 4 GiB peak client RSS.
+Profile frame delivery and generation together. Test Zig batches on
+bounded terrain data with the exact Java reference before integration.
+
 Complete the current P5.8 tuning first. Then implement D46–D50 and D56, remeasure
 affected workloads and rerun the entire Phase 5 gate, including P5.8, on
 the candidate for the fresh paused review. Do not enter Phase 6 before

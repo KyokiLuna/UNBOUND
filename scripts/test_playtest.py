@@ -6,6 +6,55 @@ import playtest
 
 
 class PlaytestTiming(unittest.TestCase):
+    def test_resources_stay_in_their_own_active_window(self):
+        # Include a long pause, stale FPS at resume, a partial resource
+        # interval and a later server that reuses tick numbers.
+        events = ['UNBOUND_PLAY_SERVER 1', 'UNBOUND_PLAY_VIEW 100 3 1 8 8',
+                  'UNBOUND_REVIEW_READY: paused', 'UNBOUND_PLAY_VIEW 200 4 1 8 8',
+                  'UNBOUND_PLAY_VIEW 1200 4 51 8 8', 'UNBOUND_PLAY_VIEW 1300 5 30 8 8',
+                  'UNBOUND_PLAY_VIEW 9000 6 30 8 8', 'UNBOUND_PLAY_VIEW 10100 6 57 8 8',
+                  'UNBOUND_PLAY_TICKS 50 4,50000000,30 -1,8000000000,10 6,900000000,25',
+                  'UNBOUND_PLAY_SERVER 2', 'UNBOUND_PLAY_VIEW 10200 6 13 8 8']
+        def sample(t, cpu, rss):
+            return dict(ms=t, mono=t*10**6, ready=True, cpu=cpu, rss={'VmRSS': rss},
+                        io={'read_bytes': cpu*10, 'write_bytes': cpu*3})
+        samples = [sample(100, 1, 99), sample(200, 4, 10), sample(1201, 16, 12),
+                   sample(1300, 50, 789), sample(9001, 900, 30), sample(10000, 925, 25),
+                   sample(10150, 1000, 990)]
+        result = playtest.periods(events, samples, 100, 1)
+        self.assertEqual([4, 6], [r['epoch'] for r in result])
+        self.assertEqual([51, 57], [r['median_sampled_fps'] for r in result])
+        self.assertEqual([12*1024, 30*1024], [r['p95_rss_bytes'] for r in result])
+        self.assertEqual([.12, .25], [r['cpu_seconds'] for r in result])
+        self.assertEqual(120, result[0]['read_bytes'])
+        self.assertEqual(75, result[1]['write_bytes'])
+        self.assertEqual(900, result[1]['timing']['max_interval_ms'])
+        self.assertEqual(52, result[1]['timing']['longest_interval_tick'])
+        self.assertEqual(.000025, result[1]['timing']['work_at_longest_interval_ms'])
+        self.assertEqual(1, result[0]['timing']['ticks'])
+        self.assertNotIn('cpu_seconds', playtest.periods(events, samples[:2], 100, 1)[0])
+        with self.assertRaises(ValueError):
+            playtest.periods(events, samples[::-1], 100, 1)
+        with self.assertRaises(ValueError):
+            playtest.periods(events[:5] + events[6:], samples, 100, 1)
+
+    def test_slowest_tick_work_can_differ_from_longest_dispatch_gap(self):
+        data = {90: (2, 1000000000, 30000000), 91: (2, 900000000, 899000000),
+                92: (-1, 7000000000, 5400000000)}
+        result = playtest.summarize(data)
+        self.assertEqual(90, result['longest_interval_tick'])
+        self.assertEqual(30, result['work_at_longest_interval_ms'])
+        self.assertEqual(899, result['p95_work_ms'])
+
+    def test_logout_view_after_last_tick_is_not_another_play_period(self):
+        events = ['UNBOUND_PLAY_SERVER 1', 'UNBOUND_PLAY_VIEW 100 1 1 8 8',
+                  'UNBOUND_REVIEW_READY: paused', 'UNBOUND_PLAY_VIEW 200 2 1 8 8',
+                  'UNBOUND_PLAY_VIEW 250 3 1 8 8', 'UNBOUND_PLAY_VIEW 300 4 30 8 8',
+                  'UNBOUND_PLAY_TICKS 10 2,50000000,123']
+        periods = playtest.periods(events, [], 100, 1)
+        self.assertEqual([2], [r['epoch'] for r in periods])
+        self.assertEqual(1, periods[0]['timing']['ticks'])
+
     def test_only_pause_boundaries_are_excluded(self):
         lines = [
             '[Server/INFO] UNBOUND_PLAY_TICKS 41 0,50000000,8000000 0,2100000000,9000000',

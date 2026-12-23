@@ -61,6 +61,7 @@
 | D54 | Prefer Zig for native performance experiments and test large batches. | Decided (Kyoki, 2026-12-22) | Prioritize RAM under D53. Profile CPU, GPU and disk too. Compare exact outputs and end-to-end costs including transfers, fallback and compatibility before adoption. |
 | D55 | Always leave at least 2 GiB of RAM for the system. | Decided (Kyoki, 2026-12-22) | Supersedes the 320 MiB test reserve. On this Linux host deduct reclaimable slab, allow another GiB for bursts, and admit work only with room for the expected peak. Monitor through teardown. Preserve failures and never count aborted measurements. |
 | D56 | Extend D48 and P5.12 to registry-driven world generation and measured terrain improvements. | Decided (Kyoki, 2026-12-22) | After current P5.8, preserve dimension identity, exact ownership and saved state in every direction. Select native, verified isolated or reusable adapter paths by behavior. Keep unsupported cases visible and failing. Require the [coverage and gameplay evidence](docs/phase5-worldgen.md), D46–D50, D34 and D52–D55 on the combined build before D43. |
+| D57 | Target stable 60 FPS and 30–50% faster generation after the 8/8 playtest. | Decided (Kyoki, 2026-12-22) | Measure against the played build at matched settings. Use 30–50% lower latency as the working target and 4 GiB peak client RSS as the absolute ceiling. Keep D34, D53 and D55 independently required. |
 
 ## Open questions
 

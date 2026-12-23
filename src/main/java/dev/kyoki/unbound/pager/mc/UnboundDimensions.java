@@ -19,6 +19,11 @@ public final class UnboundDimensions {
     public static final String NAMESPACE = "unbound";
 
     static final String OWNER = "unbound-storage-owner";
+    enum Density {
+        NONE(""), LOGICAL("density_v1 logical\n"), PACKAGED_V11("density_v1 packaged_v11\n");
+        final String record;
+        Density(String record) { this.record = record; }
+    }
     private record Route(SpaceId id, boolean logical, String policy) {
         String owner() { return id.value() + "\n" + policy; }
     }
@@ -35,13 +40,30 @@ public final class UnboundDimensions {
     }
 
     /** The live key owns storage. A terrain generator can deliberately share a sampling salt with another world. */
-    static synchronized void bind(Path directory, Identifier id, boolean logical, String policy, Setup setup) throws IOException {
+    static synchronized Density bind(Path directory, Identifier id, boolean logical, String policy,
+            boolean samplesDensity, Setup setup) throws IOException {
         Path dir = directory.toAbsolutePath().normalize();
-        var route = new Route(new SpaceId(id.toString()), logical, policy);
         for (String part : (id.getNamespace() + "/" + id.getPath()).split("/", -1)) {
             if (part.isEmpty() || part.equals(".") || part.equals(".."))
                 throw new IllegalStateException("Ambiguous dimension directory for " + id);
         }
+        Path marker = dir.resolve(OWNER);
+        String stored = Files.notExists(marker) ? null : AtomicFiles.read(marker);
+        boolean recorded = stored != null;
+        Density density = Density.NONE;
+        if (samplesDensity) {
+            // Content version 11 alone cannot identify which runtime built the router.
+            // Only a confirmed copy can request the former packaged sampler.
+            if (recorded && stored.equals(id + "\n" + policy + Density.PACKAGED_V11.record)) {
+                density = Density.PACKAGED_V11;
+            } else {
+                if ((recorded && stored.equals(id + "\n" + policy)) || (!recorded && hasLogicalData(dir)))
+                    throw new IllegalStateException("Missing terrain density provenance for " + id + " at " + dir
+                            + ". Verify the creating build and recover on a copy before opening.");
+                density = Density.LOGICAL;
+            }
+        }
+        var route = new Route(new SpaceId(id.toString()), logical, policy + density.record);
         var prior = ROUTES.get(dir);
         var live = FrameRegistry.existing(dir);
         if ((prior != null && !prior.equals(route)) || (live != null && (!logical || !live.space().equals(route.id()))))
@@ -49,15 +71,13 @@ public final class UnboundDimensions {
 
         // An old substring match may have routed this save under a different ID.
         // Never silently hide those edits. Fresh ambiguous paths need a durable owner on reopen.
-        Path marker = dir.resolve(OWNER);
-        boolean recorded = !Files.notExists(marker);
         boolean ambiguous = logical && !legacySpace(dir.resolve("region")).equals(Optional.of(route.id()));
         String owner = route.owner();
         if (!recorded && !Files.notExists(dir.resolve(OWNER + ".tmp")))
             throw new IllegalStateException("Incomplete storage owner for " + id + " at " + dir
                     + ". Preserve the temporary record for recovery on a copy.");
         if (recorded) {
-            if (!logical || !AtomicFiles.read(marker).equals(owner))
+            if (!logical || !stored.equals(owner))
                 throw new IllegalStateException("Storage owner does not match " + id + " at " + dir);
         } else if ((!logical || ambiguous) && hasLogicalData(dir)) {
             throw new IllegalStateException("Cannot establish ownership of existing UNBOUND data for " + id
@@ -65,13 +85,14 @@ public final class UnboundDimensions {
         }
         // Publish the versioned intent first. A crash before the layout is ready
         // can only resume under the same generator, dimension type and biome policy.
-        if (!policy.isEmpty() && !recorded) {
+        if (!route.policy().isEmpty() && !recorded) {
             if (!fresh(dir)) throw new IOException("Cannot enroll a nonempty native dimension at " + dir);
             AtomicFiles.write(marker, owner);
         }
         setup.run();
-        if (ambiguous && !recorded && policy.isEmpty()) AtomicFiles.write(marker, owner);
+        if (ambiguous && !recorded && route.policy().isEmpty()) AtomicFiles.write(marker, owner);
         ROUTES.put(dir, route);
+        return density;
     }
 
     private static boolean hasLogicalData(Path dir) {
@@ -90,7 +111,7 @@ public final class UnboundDimensions {
         if (route != null) {
             // New stores can open well after bootstrap. Never trust a stale enrollment.
             if (!route.policy().isEmpty() && !AtomicFiles.read(dir.resolve(OWNER)).equals(route.owner()))
-                throw new IOException("Automatic storage owner changed after opening " + dir);
+                throw new IOException("Storage owner changed after opening " + dir);
             return route.logical() ? Optional.of(route.id()) : Optional.empty();
         }
         if (dir != null && (!Files.notExists(dir.resolve(OWNER)) || !Files.notExists(dir.resolve(OWNER + ".tmp"))))

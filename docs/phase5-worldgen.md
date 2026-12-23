@@ -901,6 +901,85 @@ protects the old generator where needed. No original save or installation
 was opened. Recheck FULL terrain, climate, lighting, portal anchors,
 feature ownership and D34 performance with the actual production JAR.
 
+## Density provenance on reopen
+
+Content version 11 covers two different samplers. In a controlled comparison
+on 2026-12-23, 411 of 900 raw binary64 outputs differed between the original
+packaged build at `b2e0c53` and the `0c9a1b4` diagnostic. Each cell counts
+changes among 75 scalar samples. These counts do not measure changed blocks.
+
+| Profile | Origin | Opposite signed googolplex sectors | One page up |
+| --- | ---: | ---: | ---: |
+| Overworld | 50 | 50 | 65 |
+| Nether | 15 | 15 | 15 |
+| End | 9 | 15 | 12 |
+| Amplified | 50 | 50 | 65 |
+
+The actual dimension key and the existing adapter policy now precede a
+final line in `unbound-storage-owner` for every logical generator, including
+explicit presets. Fresh directories record `density_v1 logical` atomically
+before identity and layout. Missing, conflicting and unknown records on
+existing logical terrain stop opening before setup. The three store types
+recheck the selected owner. Older builds with the original policy comparison
+reject the new record. Keep the original installation for rollback.
+
+The diagnostic copy path uses `density_v1 packaged_v11`. At construction the
+dimension gets a separate generator with the same settings and biome source.
+Its density router traverses the original graph with an identity visitor
+and keeps the second noise configuration pass. The original surface hooks
+still execute. The choice persists in the owner across sessions and stays
+immutable through sampling resets. The authored generator codec, atlas seed,
+coordinate identity and region format are unchanged.
+
+### Offline copy limits
+
+`scripts/density_copy.py` is a Linux diagnostic for a closed world with
+independently confirmed, exclusively packaged `b2e0c53` generation. It needs
+the source directory, a new destination outside the source, `--creator-jar`
+with the exact original artifact and a repeated
+`--confirmed-packaged-dimension namespace:path` for every logical store.
+The JAR digest verifies the supplied binary. Establish the save's history
+separately from launch and creation records. Never infer provenance from
+version 11, the currently installed loader, or the presence of a JAR.
+
+The tool takes a shared Linux record lock against Minecraft's exclusive
+`SessionLock.create` lock. It rejects links, special files, absent or mixed
+layouts, unconfirmed stores and existing versioned owners. It copies into
+a new directory, preserves existing policy bytes and writes level metadata
+last. Preserve the source and leave an interrupted destination isolated.
+Use a different empty destination for a new attempt. No in-place conversion.
+An old named run, another packaged binary, mixed histories, missing locks,
+special native root paths, foreign nodes that collided with old names,
+foreign unmarked ownership and unknown settings remain unsupported.
+The explicit density marker alone cannot detect a changed datapack.
+
+### Density copy evidence
+
+Evidence is under `build/gates/phase5/restart/requirements/connections/automatic/density-ownership/`.
+`packaged.log` and `fixed.log` replayed the same separate test mod in two
+server-side Fabric Knot loaders using the two hashes above. `comparison.log`
+compares every keyed value. `PackagedDensityTest` fixes the original samples
+as SHA-256 digests over every 75 big-endian binary64 values in test order.
+Use seed `0x71ca1`, all fifteen router fields and physical points
+`(x,64,x/2-1)` with Java integer division for `0,17,-72,2048,-8195`.
+Each sample runs under the matching active generation context.
+`retained.log` passed every digest and fresh-generator isolation in the
+intermediary diagnostic JAR with SHA-256
+`bcb99a4de6865e1869007c91edb5b6d1ceffc9cad9bafad44d534f153fa1146e`.
+This is an isolated remap of the four changed production units over the
+previous probe. No test classes went into it. D55 minimum was 3,100 MiB.
+
+`storage-final.log` passed five isolated ownership and layout tests.
+`copy-final.log` passed six Python tests including a competing lock.
+`replay-final.log` created twelve marker payloads in compact region,
+entity and POI stores at four signed chunk positions. A diagnostic copy
+reopened in two separate JVMs, read all twelve in each and left 31 original
+file hashes unchanged. This fixture used real storage and synthetic level
+metadata. Neither an actual player save nor a running server was used.
+Rebuild through Gradle, run all registration tests in both namespaces,
+compare real edited and reconstructed FULL chunks and repeat performance
+and client acceptance before distribution. P5.12 remains open.
+
 ## Discovery, lifetime and execution
 
 After registry composition and biome modifications, derive an immutable

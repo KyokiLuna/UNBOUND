@@ -2419,3 +2419,19 @@ The six shipped default preset selections now embed logical dimensions and use t
   server-side Knot test ran both remapped suites in `release.log`.
   Never rely on a named lookup to collect test samples either. It
   could leave a green test with an empty comparison loop.
+
+- **2026-12-23, P5.1/P5.6/P5.12, terrain version 11 is ambiguous.**
+  In `automatic/density-ownership/`, `red.log` admitted old unmarked
+  storage without knowing the original router. `comparison.log` found
+  411 changed inputs out of 900 in the corrected build. Never infer a
+  save's original density dispatch from the content number or current
+  loader. [Pin and verify provenance](docs/phase5-worldgen.md#density-provenance-on-reopen).
+  `partial-red.log` showed the first copy helper accepted a missing
+  dimension and mixed layouts. Inventory all owners before writing.
+  `copy-final.log` and `replay-final.log` passed on disposable fixtures.
+  D55 declined several combined launches and the first fixture compile.
+  The following `replay.log` could not load the absent fixture class.
+  Check compilation before launch. Separate storage and sampling runs
+  fit. `stores.log`, `registration.log`, `automatic.log` and `admission.log`
+  still leave registry bootstrap, real server and client runs open.
+  No old world with uncertain or mixed provenance is cleared for migration.

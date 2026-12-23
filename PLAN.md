@@ -260,8 +260,10 @@ release work is authorized by this addition.
    Verify [density node identity](docs/phase5-worldgen.md#density-dispatch-in-packaged-worlds)
    in named and intermediary builds. Compare equivalent logical samples
    and FULL chunks before relying on development results for the client.
-   Resolve content provenance on copies of older packaged saves before
-   migration. Keep edited and intentionally omitted pristine chunks distinct.
+   [Pin density rules](docs/phase5-worldgen.md#density-provenance-on-reopen)
+   before opening any store. Resolve older content provenance on copies.
+   Preserve edits and reconstruct omitted pristine terrain with the original
+   rules. Compare both sides of the boundary on server and client restart.
    Preserve each dimension's identity and extend eligible terrain, carvers,
    features and complete structures in all directions. Prove the first
    unfamiliar biome, cross-edge feature, mineshaft and working settlement

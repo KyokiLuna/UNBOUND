@@ -167,7 +167,7 @@ class DimensionRoutingTest {
             store.write(pos, edit);
         }
         String owner = Files.readString(marker);
-        assertEquals(name + "\n", owner);
+        assertEquals(name + "\ndensity_v1 logical\n", owner);
         CanonicalStorageBootstrap.reset();
         FrameRegistry.reset();
         assertThrows(IOException.class, () -> UnboundStorage.forDirectory(region, true),
@@ -185,6 +185,32 @@ class DimensionRoutingTest {
             assertEquals("survives reopen", reopened.read(pos).getString("changed"));
             assertEquals(name, reopened.captureFrame().space().value());
         }
+    }
+
+    @Test void unmarkedExplicitTerrainCannotAcquireNewDensityRulesOnRestart() throws IOException {
+        var key = key("unbound:overworld");
+        var dir = DimensionType.getSaveDirectory(key, root);
+        var payload = Files.writeString(Files.createDirectories(dir.resolve("unbound-pager")).resolve("edit"), "keep");
+        assertThrows(IllegalStateException.class, () -> CanonicalStorageBootstrap.beforeEntityStorage(dir, key, logical));
+        assertFalse(Files.exists(dir.resolve(UnboundDimensions.OWNER)));
+        assertEquals("keep", Files.readString(payload));
+        assertNull(FrameRegistry.existing(dir));
+    }
+
+    @Test void explicitDensityIntentSurvivesRestartAndRejectsLateChanges() throws IOException {
+        var key = key("unbound:overworld");
+        var dir = DimensionType.getSaveDirectory(key, root);
+        var marker = dir.resolve(UnboundDimensions.OWNER);
+        assertSame(logical.chunkGenerator(), CanonicalStorageBootstrap.beforeEntityStorage(dir, key, logical));
+        assertEquals("unbound:overworld\ndensity_v1 logical\n", Files.readString(marker));
+        CanonicalStorageBootstrap.reset();
+        assertSame(logical.chunkGenerator(), CanonicalStorageBootstrap.beforeEntityStorage(dir, key, logical));
+        Files.writeString(marker, "unbound:overworld\ndensity_v1 unknown\n");
+        for (var kind : java.util.List.of("region", "entities", "poi"))
+            assertThrows(IOException.class, () -> UnboundStorage.forDirectory(dir.resolve(kind), true));
+        CanonicalStorageBootstrap.reset();
+        assertThrows(IllegalStateException.class, () -> CanonicalStorageBootstrap.beforeEntityStorage(dir, key, logical));
+        assertNull(FrameRegistry.existing(dir));
     }
 
     @Test void legacyGeneratorCannotHideNativeDataInAnyStore() throws IOException {

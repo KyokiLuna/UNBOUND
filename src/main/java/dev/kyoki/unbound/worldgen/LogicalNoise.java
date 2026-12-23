@@ -29,6 +29,10 @@ final class LogicalNoise {
     static NoiseConfig bind(NoiseConfig config, GenerationContext fallback) {
         int[] index = {0};
         NoiseRouter source = config.getNoiseRouter();
+        // Packaged v11 traversed the graph but replaced none of the remapped vanilla leaves.
+        // Preserve that traversal and the second NoiseConfig pass, including the surface hooks.
+        if (fallback.generator().packagedV11Density())
+            return fallback.generator().createBoundNoise(source.apply(node -> node), fallback.frame());
         NoiseRouter router = new NoiseRouter(
                 bind(source.barrierNoise(), fallback, index, 1, 1), bind(source.fluidLevelFloodednessNoise(), fallback, index, 1, 1),
                 bind(source.fluidLevelSpreadNoise(), fallback, index, 16, 40), bind(source.lavaNoise(), fallback, index, 64, 40),

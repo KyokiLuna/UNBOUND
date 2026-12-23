@@ -244,6 +244,22 @@ class AutomaticDimensionTest {
         }
     }
 
+    @Test void olderAutomaticPolicyCannotSilentlyChangeDensityDispatch() throws IOException {
+        var dir = DimensionType.getSaveDirectory(valley, root);
+        CanonicalStorageBootstrap.beforeEntityStorage(dir, valley, plains);
+        var file = dir.resolve(UnboundDimensions.OWNER);
+        String owner = Files.readString(file);
+        assertTrue(owner.endsWith("\ndensity_v1 logical\n"));
+        stop();
+        String previous = owner.substring(0, owner.lastIndexOf("density_v1"));
+        for (var suffix : java.util.List.of("", "density_v1", "density_v1 unknown\n", "density_v1 logical\nextra\n")) {
+            Files.writeString(file, previous + suffix);
+            assertThrows(IllegalStateException.class, () -> CanonicalStorageBootstrap.beforeEntityStorage(dir, valley, plains));
+            assertEquals(previous + suffix, Files.readString(file));
+            assertNull(FrameRegistry.existing(dir));
+        }
+    }
+
     @Test void interruptedBeforeEitherFormatMarkerResumesOnlyWithTheOriginalPolicy() throws IOException {
         for (var stage : new String[]{"beforeIdentity", "beforeLayout"}) {
             var dir = DimensionType.getSaveDirectory(valley, root.resolve(stage));
@@ -261,6 +277,42 @@ class AutomaticDimensionTest {
             assertInstanceOf(LogicalChunkGenerator.class, CanonicalStorageBootstrap.beforeEntityStorage(dir, valley, plains));
             assertEquals(layout, Files.readString(dir.resolve(SectionStorageFormat.MARKER)));
             assertEquals(CoordinateIdentity.COMPACT_NUMERIC, CoordinateIdentityStorage.open(dir));
+            stop();
+        }
+    }
+
+    @Test void packagedCopyReopensEditedTerrainOnlyWithItsOwnPolicy() throws IOException {
+        var dir = DimensionType.getSaveDirectory(valley, root);
+        var fresh = assertInstanceOf(LogicalChunkGenerator.class,
+                CanonicalStorageBootstrap.beforeEntityStorage(dir, valley, plains));
+        var file = dir.resolve(UnboundDimensions.OWNER);
+        var owner = Files.readString(file);
+        assertSame(fresh, fresh.forPackagedV11Density(false));
+        stop();
+        // Model an offline copy with confirmed packaged provenance before any chunks exist.
+        var packaged = owner.replace("density_v1 logical\n", "density_v1 packaged_v11\n");
+        assertNotEquals(owner, packaged);
+        Files.writeString(file, packaged);
+        var pos = new ChunkPos(-4, 2);
+        for (int pass = 0; pass < 2; pass++) {
+            assertThrows(IllegalStateException.class, () ->
+                    CanonicalStorageBootstrap.beforeEntityStorage(dir, valley, fixed(BiomeKeys.DESERT)));
+            var copy = assertInstanceOf(LogicalChunkGenerator.class,
+                    CanonicalStorageBootstrap.beforeEntityStorage(dir, valley, plains));
+            assertSame(copy, copy.forPackagedV11Density(true));
+            assertSame(fresh, fresh.forPackagedV11Density(false));
+            assertEquals(fresh.coordinateIdentity(), copy.coordinateIdentity());
+            assertSame(fresh.settings(), copy.settings());
+            try (var store = UnboundStorage.forDirectory(dir.resolve("region"), true).orElseThrow()) {
+                if (pass == 0) {
+                    var edit = new NbtCompound();
+                    edit.putInt("xPos", pos.x);
+                    edit.putInt("zPos", pos.z);
+                    edit.putInt("marker", 53);
+                    store.write(pos, edit);
+                } else assertEquals(53, store.read(pos).getInt("marker"));
+            }
+            assertEquals(packaged, Files.readString(file));
             stop();
         }
     }

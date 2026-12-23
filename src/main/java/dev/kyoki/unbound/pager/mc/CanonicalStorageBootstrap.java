@@ -48,8 +48,8 @@ public final class CanonicalStorageBootstrap {
             if (RebaseEngine.isUnbound(dimension, authored)) {
                 if (RebaseEngine.LIMBO.equals(dimension))
                     throw new IllegalStateException("Cannot enroll the rebase parking dimension");
-                bind(directory, dimension, options, authored, "");
-                return options;
+                var resolved = bind(directory, dimension, options, authored, "");
+                return resolved == authored ? options : new DimensionOptions(options.dimensionTypeEntry(), resolved);
             }
             if (RebaseEngine.LIMBO.equals(dimension)) {
                 bind(directory, dimension, options, authored, "");
@@ -67,9 +67,9 @@ public final class CanonicalStorageBootstrap {
                                 + DimensionType.CODEC.encodeStart(JsonOps.INSTANCE, type.value())
                                         .result().orElseThrow() + "\n";
                     }
-                    bind(directory, dimension, window, candidate.generator(), policy);
+                    var resolved = bind(directory, dimension, window, candidate.generator(), policy);
                     Unbound.LOGGER.info("UNBOUND enrolled {} with {}", dimension.getValue(), candidate.policy().lines().findFirst().orElseThrow());
-                    return new DimensionOptions(window.dimensionTypeEntry(), candidate.generator());
+                    return new DimensionOptions(window.dimensionTypeEntry(), resolved);
                 }
                 reason = candidate.reason();
             }
@@ -82,23 +82,25 @@ public final class CanonicalStorageBootstrap {
         }
     }
 
-    private static void bind(Path directory, RegistryKey<World> dimension, DimensionOptions options,
+    private static ChunkGenerator bind(Path directory, RegistryKey<World> dimension, DimensionOptions options,
             ChunkGenerator actual, String policy) throws IOException {
         boolean logical = RebaseEngine.isUnbound(dimension, actual);
-        UnboundDimensions.bind(directory, dimension.getValue(), logical, policy, () -> {
+        var generator = actual instanceof LogicalChunkGenerator selected ? selected : null;
+        var density = UnboundDimensions.bind(directory, dimension.getValue(), logical, policy, generator != null, () -> {
             if (!logical) return;
-            var generator = actual instanceof LogicalChunkGenerator selected ? selected : null;
             var identity = generator == null ? CoordinateIdentity.LEGACY : generator.coordinateIdentity();
-            if (!policy.isEmpty()) SectionStorageFormat.requireNoNativeRegions(directory);
-            CoordinateIdentityStorage.enroll(directory, identity, !policy.isEmpty());
+            SectionStorageFormat.requireNoNativeRegions(directory);
+            CoordinateIdentityStorage.enroll(directory, identity, generator != null);
             var type = options.dimensionTypeEntry().value();
             if (generator != null && generator.pagedSections()) {
                 SectionStorageFormat.enable(directory, type.minY(), type.height(), identity);
             } else if (identity == CoordinateIdentity.COMPACT_NUMERIC) {
                 SectionStorageFormat.enableCompactSlabs(directory, type.minY(), type.height());
-            } else {
-                SectionStorageFormat.requireNoNativeRegions(directory);
             }
         });
+        if (generator == null) return actual;
+        if (density == UnboundDimensions.Density.PACKAGED_V11)
+            Unbound.LOGGER.warn("Preserving packaged v11 density for {} at {}", dimension.getValue(), directory);
+        return generator.forPackagedV11Density(density == UnboundDimensions.Density.PACKAGED_V11);
     }
 }

@@ -139,6 +139,7 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
 
     private final RegistryEntry<ChunkGeneratorSettings> settings;
     private final Identifier logicalDimension;
+    private final boolean packagedV11Density;
     private final String preset;
     private final boolean pagedSections;
     private final CoordinateIdentity coordinateIdentity;
@@ -193,6 +194,13 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
     LogicalChunkGenerator(BiomeSource source, RegistryEntry<ChunkGeneratorSettings> settings, Identifier logicalDimension,
                           String preset, boolean pagedSections, CoordinateIdentity coordinateIdentity, boolean fixedExtensions,
                           boolean checkOreHosts, boolean checkerboardExtensions, Optional<SuperflatTerrain> flat) {
+        this(source, settings, logicalDimension, preset, pagedSections, coordinateIdentity, fixedExtensions,
+                checkOreHosts, checkerboardExtensions, flat, false);
+    }
+
+    private LogicalChunkGenerator(BiomeSource source, RegistryEntry<ChunkGeneratorSettings> settings, Identifier logicalDimension,
+                          String preset, boolean pagedSections, CoordinateIdentity coordinateIdentity, boolean fixedExtensions,
+                          boolean checkOreHosts, boolean checkerboardExtensions, Optional<SuperflatTerrain> flat, boolean packagedV11Density) {
         super(logicalBiomes(source, checkerboardExtensions), flat.isPresent() ? flat.get()::features
                 : biome -> preset.equals("flat") || preset.equals("debug_all_block_states")
                 ? new net.minecraft.world.biome.GenerationSettings.Builder().build() : biome.value().getGenerationSettings());
@@ -207,6 +215,7 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
                 ? ((FixedBiomeSource)source).getBiomeForNoiseGen(0, 0, 0) : null;
         this.settings = settings;
         this.logicalDimension = logicalDimension;
+        this.packagedV11Density = packagedV11Density;
         var shape = sourceShape();
         // Vanilla Nether/End worlds are 256 blocks tall although their density/noise shape is only
         // 128. FEATURES must retain the whole native build window, including upper End-city pieces.
@@ -239,6 +248,15 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
     private BiomeSource serializedBiomeSource() {
         return getBiomeSource() instanceof LogicalEndBiomeSource end ? end.source() : getBiomeSource();
     }
+
+    /** Storage selects this before world construction. Never mutate a live generator or its worker caches. */
+    public LogicalChunkGenerator forPackagedV11Density(boolean requested) {
+        if (packagedV11Density == requested) return this;
+        return new LogicalChunkGenerator(serializedBiomeSource(), settings, logicalDimension, preset, pagedSections,
+                coordinateIdentity, fixedExtensions, checkOreHosts, checkerboardExtensions, Optional.ofNullable(superflat), requested);
+    }
+
+    boolean packagedV11Density() { return packagedV11Density; }
 
     public static void register() {
         Registry.register(Registries.CHUNK_GENERATOR, new Identifier("unbound", "logical"), CODEC);

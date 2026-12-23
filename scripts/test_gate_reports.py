@@ -285,7 +285,7 @@ Path(props['unboundPerfLaunchFile']).write_text(json.dumps(dict(
 
     def test_phase5_recovery_requires_frame_and_dimension_ownership(self):
         command = next(cmd for cid, _, cmd in gate.gate_defs.PHASES[5] if cid == 'P5.1')
-        for suite in ('GridResidueTest', 'FrameOwnershipTest', 'DimensionRoutingTest', 'StorageReopenTest', 'AutomaticDimensionTest', 'RuntimeWindowTest', 'CheckerboardGenerationTest', 'SingleBiomeEditorTest', 'SuperflatPresetTest', 'AutomaticFlatTest'):
+        for suite in ('GridResidueTest', 'FrameOwnershipTest', 'DimensionRoutingTest', 'DensityOwnershipTest', 'StorageReopenTest', 'AutomaticDimensionTest', 'RuntimeWindowTest', 'CheckerboardGenerationTest', 'SingleBiomeEditorTest', 'SuperflatPresetTest', 'AutomaticFlatTest'):
             self.assertIn(suite, command.split())
         self.assertIn('logicalTravelRecoveryAtomic', command.split())
         self.assertIn('logicalAutomaticNoiseFull', command.split())
@@ -304,7 +304,7 @@ Path(props['unboundPerfLaunchFile']).write_text(json.dumps(dict(
 
     def test_production_density_guard_requires_remapped_classes_and_access(self):
         command = next(cmd for cid, _, cmd in gate.gate_defs.PHASES[5] if cid == 'P5.6')
-        for name in ('density-remap', 'NativeChartSamplingTest', 'GenerationQuartCacheTest', 'DimensionGenerationProfileTest'):
+        for name in ('density-remap', 'NativeChartSamplingTest', 'PackagedDensityTest', 'GenerationQuartCacheTest', 'DimensionGenerationProfileTest'):
             self.assertIn(name, command.split())
         jar = self.root / 'release.jar'
         classes = {f'net/minecraft/class_6916$class_{i}' for i in set().union(*checks.DENSITY_TYPES.values())}

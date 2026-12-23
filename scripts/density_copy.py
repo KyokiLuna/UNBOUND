@@ -17,10 +17,14 @@ OWNER = "unbound-storage-owner"
 IDENTITY = "unbound-coordinate-identity"
 LAYOUT = "unbound-sections.json"
 JOURNAL = "unbound-rebase-journal.json"
-MARKERS = {OWNER, IDENTITY, LAYOUT, JOURNAL, "unbound-frame.json"}
+MARKERS = {OWNER, IDENTITY, LAYOUT, JOURNAL, "unbound-frame.json", "unbound-returns.json"}
 PENDING = {JOURNAL} | {name + ".tmp" for name in MARKERS}
 DENSITY = b"density_v1 packaged_v11\n"
 STORES = {"unbound-slabs-v4", "unbound-sections-v2", "unbound-pager"}
+# Match DimensionDirectory.storage, including temporary marker and store names.
+RESERVED = MARKERS | STORES | {"region", "entities", "poi", "data", "unbound-frame-values",
+                               "unbound-return-values", "unbound-gateway-links"}
+RESERVED = RESERVED | {name + ".tmp" for name in RESERVED}
 
 
 def digest(path):
@@ -108,6 +112,15 @@ def write_owner(path, data):
     os.replace(stream.name, path)
 
 
+def require_disjoint_storage(owners):
+    # Paths are relative to the save. Only an actual ancestor dimension reserves
+    # the next component, so siblings and gaps in a namespace remain independent.
+    for child in owners:
+        for part in (child, *child.parents):
+            if part.parent in owners and part.name in RESERVED:
+                raise ValueError(f"Dimension {child} overlaps storage at {part.parent}")
+
+
 def copy_world(source, dest, jar, keys):
     if sys.platform != "linux":
         raise ValueError("Session lock verification currently requires Linux")
@@ -141,9 +154,11 @@ def copy_world(source, dest, jar, keys):
         if shutil.disk_usage(dest.parent).free < total + (4 << 30):
             raise ValueError("Insufficient disk space for a copy with 4 GiB left free")
         records = [intent(source, key, creator) for key in keys]
-        missing = dimensions - {relative.parent for relative, _ in records}
+        owners = {relative.parent for relative, _ in records}
+        missing = dimensions - owners
         if missing:
             raise ValueError(f"Unconfirmed UNBOUND storage in {sorted(map(str, missing))}")
+        require_disjoint_storage(owners)
         # Leave incomplete copies outside the world list until every owner is ready.
         metadata = ("level.dat_old", "level.dat")
         def skip(path, _):

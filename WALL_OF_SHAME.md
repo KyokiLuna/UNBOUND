@@ -2461,3 +2461,10 @@ The six shipped default preset selections now embed logical dimensions and use t
   D55 declined the first combined run in `green.log`, server and client
   admission in `admission.log`, later compiler jobs and M6 in `m6.log`.
   Keep the final source recompile and lifetime replays open.
+- P5.12, 2026-12-23. The diagnostic copier accepted 8 nested storage
+  collisions in both orders and a pending player return. See
+  `connections/automatic/nested/copy-nested-red.log`. Checking each
+  layout alone cannot prove ownership. Check all confirmed ancestors
+  before copying. The 14 tests in `copy-nested-green.log` passed.
+  D55 refused the first test admission and the separate manifest
+  comparison. Preserve the original until the packaged replay passes.

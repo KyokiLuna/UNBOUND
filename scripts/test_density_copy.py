@@ -1,3 +1,4 @@
+import shutil
 import tempfile
 import subprocess
 import sys
@@ -34,6 +35,46 @@ class DensityCopyTest(unittest.TestCase):
     def copy(self, *keys):
         with patch.object(density_copy, "CREATOR", density_copy.digest(self.jar)):
             density_copy.copy_world(self.source, self.dest, self.jar, keys or [self.key])
+
+    def nested_dimension(self, suffix):
+        child = self.dimension / suffix
+        (child / "unbound-slabs-v4").mkdir(parents=True)
+        (child / self.layout.name).write_bytes(self.layout.read_bytes())
+        (child / self.identity.name).write_bytes(self.identity.read_bytes())
+        return child
+
+    def test_nested_store_conflicts_stop_both_orders_before_copy(self):
+        for suffix in ("data", "region/lower", "entities", "poi/deep", "unbound-slabs-v4/region/mine",
+                       "unbound-return-values", "unbound-frame-values.tmp/child", "unbound-gateway-links"):
+            child = self.nested_dimension(suffix)
+            key = self.key + "/" + suffix
+            for index, keys in enumerate(((self.key, key), (key, self.key))):
+                with self.subTest(keys=keys):
+                    self.dest = self.source.parent / f"copy-{index}-{suffix.replace('/', '-')}"
+                    with self.assertRaisesRegex(ValueError, "overlaps storage"):
+                        self.copy(*keys)
+                    self.assertFalse(self.dest.exists())
+                    self.assertFalse((child / self.owner.name).exists())
+                    self.assertEqual(self.payload.read_bytes(), b"edit")
+            shutil.rmtree(child)
+
+    def test_only_direct_children_of_confirmed_owners_reserve_store_names(self):
+        # No dimension owns caves, so its region subtree is available for a dimension.
+        keys = ["caves/region/deep", "caves/other", "upper"]
+        paths = [self.nested_dimension(name) for name in keys]
+        self.copy(*(self.key + "/" + name for name in keys), self.key)
+        for path, name in zip(paths, keys):
+            marker = self.dest / path.relative_to(self.source) / self.owner.name
+            self.assertEqual(marker.read_text(), self.key + "/" + name + "\ndensity_v1 packaged_v11\n")
+            self.assertFalse((path / self.owner.name).exists())
+
+    def test_pending_player_returns_prevent_copy(self):
+        temp = self.dimension / "unbound-returns.json.tmp"
+        temp.write_bytes(b"interrupted")
+        with self.assertRaisesRegex(ValueError, "interrupted storage"):
+            self.copy()
+        self.assertFalse(self.dest.exists())
+        self.assertEqual(temp.read_bytes(), b"interrupted")
 
     def test_only_copy_gets_provenance_and_original_policies_survive(self):
         policy = b"pack:test/a\nnoise_v1 11 original\n{}\n"

@@ -1005,6 +1005,13 @@ The tool takes a shared Linux record lock against Minecraft's exclusive
 layouts, active rebase journals, interrupted markers, native payloads inside
 claimed stores, unconfirmed stores and existing versioned owners. It checks
 the coordinate identity against the physical window and recorded format.
+Before creating a destination it compares confirmed paths in both directions
+using the same reserved components as the live dimension registry. A child
+below its parent's `data` or `region` directory conflicts. A deeper path
+such as `caves/region/deep` is independent when `caves` has no owner.
+Pending player returns also stop publication. In `automatic/nested/`,
+`copy-nested-red.log` reproduced 16 overlapping registrations and an
+interrupted return. `copy-nested-green.log` passed all 14 Python tests.
 Only unmarked `unbound` paths qualify for the published build. An older
 development build with a later owner format requires its own exact digest.
 Native startup regions outside these paths stay intact. It copies into

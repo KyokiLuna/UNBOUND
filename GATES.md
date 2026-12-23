@@ -293,7 +293,9 @@ proof artifacts, generated storage keys, before/after state and failed trials.
   prove that every store rechecks ownership before opening.
   Test [nested paths](docs/phase5-worldgen.md#nested-dimension-paths)
   with the child first, the parent first and a later addition after
-  restart. Reject directory aliases and conflicting store roots. Require
+  restart. Reject directory aliases and conflicting store roots. Apply
+  the same collision checks to offline copies before creating any files.
+  Verify that pending player returns prevent copy publication. Require
   both `logicalAutomaticParentFull` and `logicalAutomaticNoiseFull`
   in the write and verify lifetimes. Check different saved blocks at
   identical logical coordinates in the parent and child.

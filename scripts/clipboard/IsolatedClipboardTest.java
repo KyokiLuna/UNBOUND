@@ -3,6 +3,7 @@ package dev.kyoki.unbound.client;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.lwjgl.glfw.GLFW.*;
 
+import com.mojang.brigadier.StringReader;
 import dev.kyoki.unbound.gameplay.PagedValueStore;
 import dev.kyoki.unbound.network.HudPageReceiverWorker;
 import dev.kyoki.unbound.network.HudPageTransport;
@@ -18,6 +19,7 @@ import java.util.concurrent.CompletionException;
 import java.util.concurrent.TimeUnit;
 import net.minecraft.client.util.Clipboard;
 import net.minecraft.nbt.NbtCompound;
+import net.minecraft.nbt.StringNbtReader;
 import org.junit.jupiter.api.Test;
 
 class IsolatedClipboardTest {
@@ -75,6 +77,7 @@ class IsolatedClipboardTest {
                 }
             }
             placementDuringCopy(window, clipboard, pages, shortPoint, huge);
+            inspectFilteredData(window, clipboard, base, shortPoint, huge);
         } finally {
             glfwTerminate();
         }
@@ -129,6 +132,29 @@ class IsolatedClipboardTest {
             assertFalse(read.contains("discard"));
             assertEquals(target, CoordinateText.paste(read, previous, 2));
             System.out.println("Independent X11 stale placement and superseded block rejected, entity inspection characters " + read.length());
+        }
+    }
+
+    private static void inspectFilteredData(long window, Clipboard clipboard, GameplayPosition base,
+            GameplayPosition shortPoint, GameplayPosition huge) throws Exception {
+        var nbt = new NbtCompound();
+        nbt.putString("Label", "A\0B\n  \u00a7a\t\\u0000\ud83e\udd8a");
+        for (var point : new GameplayPosition[]{shortPoint, huge}) {
+            String action = InspectionClipboard.entityAction("minecraft:armor_stand", nbt);
+            var writer = CoordinateClipboard.SHARED;
+            int length = writer.publish(writer.query(), () -> CoordinateText.inspect(point, action),
+                    Runnable::run, Runnable::run, () -> true, value -> clipboard.setClipboard(window, value),
+                    () -> clipboard.getClipboard(window, null)).join();
+            String actual = readSelection();
+            assertEquals(length, actual.length());
+            assertEquals(CoordinateText.inspect(point, action), actual);
+            assertEquals(point, CoordinateText.paste(actual, base, 2));
+            var reader = new StringReader(actual.substring(actual.indexOf("\"summon ")));
+            String restored = CoordinateText.parseInspectionAction(reader.readQuotedString());
+            assertFalse(reader.canRead());
+            assertEquals(action, restored);
+            assertEquals(nbt, StringNbtReader.parse(restored.substring(restored.indexOf('{'))));
+            System.out.println("Independent X11 inspection with control characters and literal escapes " + length);
         }
     }
 

@@ -39,7 +39,8 @@ final class ClipboardReplay {
     private boolean stopped;
     private volatile boolean exactOnServer;
     private String copy;
-    private static final String SERVER = "unbound_server_selection", LOCAL = "unbound_local_selection";
+    private static final String SERVER = "unbound_server_selection\0\n  \u00a7a";
+    private static final String LOCAL = "unbound_local_selection\\u0000\t  \ud83e\udd8a";
     private CompletableFuture<UUID> stand;
     private CompletableFuture<Void> removal;
     private GameplayPosition inspected;
@@ -101,7 +102,7 @@ final class ClipboardReplay {
         int start = value.indexOf('"' + summon);
         require(start >= 0, "Expected an armor stand inspection");
         var reader = new StringReader(value.substring(start));
-        var action = reader.readQuotedString();
+        var action = CoordinateText.parseInspectionAction(reader.readQuotedString());
         require(!reader.canRead() && value.equals(CoordinateText.inspect(expected, action))
                 && expected.equals(CoordinateText.paste(value, expected, 0)), "Entity inspection changed the position");
         var nbt = StringNbtReader.parse(action.substring(summon.length()));

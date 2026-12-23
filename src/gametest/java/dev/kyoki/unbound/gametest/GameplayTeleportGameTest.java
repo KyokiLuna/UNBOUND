@@ -70,6 +70,18 @@ public class GameplayTeleportGameTest implements FabricGameTest {
                         && world.getBlockState(pos).get(net.minecraft.block.BarrelBlock.FACING) == net.minecraft.util.math.Direction.EAST
                         && "inspection".equals(world.getBlockEntity(pos).createNbt().getString("Lock")),
                         "block state and NBT survive native dispatch");
+                String label = "two  spaces\0line\n\u00a7a\\u0022";
+                var data = new NbtCompound();
+                data.putString("Lock", label);
+                String labelled = CoordinateText.inspect(block, "setblock ~ ~ ~ minecraft:barrel[facing=west]" + data);
+                c.assertTrue(!labelled.contains("\0") && !labelled.contains("\n") && !labelled.contains("  ")
+                        && labelled.contains("\\\\u0000"), "inspection must survive clipboard and chat filtering");
+                c.assertTrue(commands.executeWithPrefix(operator, labelled.replace("\\\\u0000", "\\\\u0022")) == 0
+                        && "inspection".equals(world.getBlockEntity(pos).createNbt().getString("Lock")),
+                        "escaped syntax cannot change an inspected block");
+                c.assertTrue(commands.executeWithPrefix(operator, labelled) == 1
+                        && label.equals(world.getBlockEntity(pos).createNbt().getString("Lock")),
+                        "quoted block data must survive native inspection dispatch");
                 var point = frame.capture(4.123456789, 81.125, 4.0625);
                 String summon = CoordinateText.inspect(point, "summon minecraft:marker ~ ~ ~ {Tags:[\"" + tag + "\"]}");
                 c.assertTrue(commands.executeWithPrefix(operator, summon) == 1, "summon from inspection");

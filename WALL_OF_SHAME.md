@@ -2345,3 +2345,26 @@ The six shipped default preset selections now embed logical dimensions and use t
   The 80 MiB client-side test with a 1 MiB stack and 16 MiB direct
   limit passed twice. These settings apply to a hidden clipboard window
   only. Do not use them for a rendered Minecraft client.
+
+- **2026-12-23 · P5.13 · Native text filters changed inspection data.**
+  In `build/gates/phase5/restart/requirements/connections/inspection-text/before.log`,
+  Minecraft removed the embedded NUL from an entity label. A NUL also
+  terminates a GLFW clipboard string. Repeated spaces can collapse in
+  chat, and the previous inspection grammar rejected embedded line breaks.
+  Ordinary Brigadier quoting alone does not protect quoted SNBT values.
+  The first escape implementation expanded valid emoji and accepted an
+  escape outside a block argument string (`unsafe.log`). Keep literal
+  backslashes paired, preserve valid supplementary characters and limit
+  decoding to filtered data inside quoted strings. Check both native
+  parsers and read the selection from a separate process. The new
+  gate assertion initially failed in `red-gate.log` because P5.2 omitted
+  both inspection parser suites.
+  A 136 MiB Gradle test worker spent 38 of 39 sampled seconds in
+  the VM thread with the old generation full (`focused.log`). Stopped
+  that diagnostic. D55 refused the larger worker and the first
+  classpath export. The lighter export succeeded. An isolated 48 MiB
+  Gradle launcher forked a daemon that stopped under GC pressure
+  (`standalone.log`). D55 refused its larger replacement. Avoid pairing
+  two constrained JVMs on this host. Run the compiled suites in one
+  guarded JVM at a time with the original runtime and JUnit's XML
+  reporter. Preserve each failed attempt and verify the suite inventory.

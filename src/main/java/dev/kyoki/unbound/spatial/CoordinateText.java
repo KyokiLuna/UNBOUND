@@ -15,8 +15,6 @@ public final class CoordinateText {
     private static final String PREFIX = "ub1_";
     private static final Pattern COPY = Pattern.compile(
             "/execute in ([a-z0-9_.:/-]++) run unbound (tp|inspect) \"([^\"]++)\" \"([^\"]++)\" \"([^\"]++)\"(.*+)");
-    private static final Pattern INSPECTION = Pattern.compile(
-            "(?:setblock ~ ~ ~ [^\\s].*|summon [a-z0-9_.-]++:[a-z0-9_./-]++ ~ ~ ~(?: \\{.*\\})?)");
     private static final Pattern LITERAL = Pattern.compile("-?[0-9]++(?:\\.[0-9]++)?");
     private static final Pattern RATIO = Pattern.compile("([+-]?[0-9]+)/([0-9]+)");
     private static final Pattern DECIMAL = Pattern.compile("[+-]?(?:[0-9]+(?:\\.[0-9]+)?|\\.[0-9]+)(?:[eE][+-]?[0-9]+)?");
@@ -40,12 +38,13 @@ public final class CoordinateText {
 
     /** Keep the entire native action in a required, quoted argument so a clipped copy cannot run. */
     public static String inspect(GameplayPosition point, String action) {
-        if (!inspectionAction(action)) throw new IllegalArgumentException("Invalid inspection action");
-        return destination(point, "inspect") + " \"" + action.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
+        String argument = InspectionText.encode(action);
+        return destination(point, "inspect") + " \"" + argument.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
     }
 
-    public static boolean inspectionAction(String action) {
-        return INSPECTION.matcher(action).matches();
+    /** Decode only after the outer quoted Brigadier argument has been read. */
+    public static String parseInspectionAction(String argument) {
+        return InspectionText.decode(argument);
     }
 
     private static void checkInspection(String tail) {
@@ -61,7 +60,7 @@ public final class CoordinateText {
             }
             action.append(c);
         }
-        if (!inspectionAction(action.toString())) throw new IllegalArgumentException("Invalid inspection action");
+        parseInspectionAction(action.toString());
     }
 
     public static String axis(GameplayPosition point, int index) {

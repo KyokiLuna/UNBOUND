@@ -1935,3 +1935,72 @@ The seven repository checks and all 94 Python tests passed in
 `connections/inspection-final.log`. The two added launcher tests reject
 a block-only or mismatched receipt and a shortened paste. The targeted
 P5.13 invocation still reports TODO in `inspection/P5.13.log`.
+
+### P5.13 inspection text filters
+
+F3+I preserves the original native SNBT inside the final quoted action.
+Minecraft 1.20.1's NbtString.escape quotes literal backslashes and delimiters
+but leaves control characters in the value. Clipboard.setClipboard writes
+NUL-terminated UTF-8. TextFieldWidget.write strips invalid characters and
+ChatScreen.normalize folds whitespace before the chat length check.
+
+InspectionText now escapes only affected UTF-16 units in quoted SNBT
+strings, including keys, before applying outer Brigadier quoting. Ordinary
+text and valid supplementary characters retain their original spelling.
+A literal backslash is already escaped in SNBT and consumed as a pair.
+An escape can restore a filtered character or an additional space. It
+cannot introduce a quote, backslash, identifier, coordinate or operation.
+The inspector validates the argument and returns only the exact position.
+The command handler decodes it after permission and frame checks, then
+requires exact projection and recapture before invoking vanilla. Long
+copies still require the inspector for position-only paste. Vanilla's
+chat limit is unchanged.
+
+Evidence under `build/gates/phase5/restart/requirements/connections/inspection-text/`
+
+- `fixed.log` passed 18 tests after the regressions in `before.log` and
+  `unsafe.log`. They cover the original failure, literal escapes, mixed
+  quotes, malformed input, every clipped prefix of a signed symbolic
+  inspection, permission-independent parsing and stale selections.
+- `argument.log` passed InspectionArgumentTest. In 256 batches, it
+  passed each of the 65,536 UTF-16 code units through block and entity
+  inspection. It independently checked UTF-8, native character filtering,
+  whitespace normalization, coordinate paste, Brigadier string parsing,
+  the Minecraft block argument parser and the summon NBT parser. These
+  batches deliberately exceed chat length. They check the filters and
+  parsers independently of actual chat delivery.
+- `native.log` passed the isolated X11 test. Independent xclip reads of
+  the 186- and 70,365-character inspections recovered the complete label
+  and exact logical position. The old 70,325-character race case still
+  passed. This is a private GLFW clipboard test without a rendered world.
+- `combined.log` built the production JAR, GameTest, review and test
+  classes. Peak child RSS was 425,180 KiB and the minimum D55 sample
+  was 3,235 MiB after slab. The remapped production SHA-256 was
+  `cde27dd19386c0e895aba58f780737d95316bb650fd1068cffdc01db96605e47`.
+  `test-compile.log` additionally compiled the exhaustive argument test.
+- The server fixture checks the changed barrel lock and refusal of
+  an escaped quotation mark. The packaged client checks distinct server
+  and local tags containing filtered characters. Neither new live replay
+  ran. D55 found 3,600 MiB after slab in `admission.log`, below the
+  respective 4,992 and 6,400 MiB launch requirements.
+
+#### P5.2 evidence after the filter repair
+
+P5.2 now requires InspectionArgumentTest and InspectionCoordinateTest
+alongside the previous nine suites. With `UNBOUND_REQUIRE_GPU=1`,
+`runtime-export-light.log` recorded the project's Gradle test runtime,
+classes, working directory and filters. The classpath matched the earlier
+standalone runs byte for byte. After Gradle workers exceeded the available
+budget, two sequential JUnit Platform launches ran the compiled classes
+using this runtime and the matching 1.10.2 JUnit Platform reporting module.
+No build or runtime dependency was added to the mod.
+
+In `inspection-text/`, `hud.log` passed 56 cases and `parsers.log`
+passed one. `verify.log` shows all 14 suite names and 57 unique tests.
+The three extra suites cover exact text, inspector paste and paged
+storage. The reports in `hud-xml/` and `parsers-xml/` were produced by
+JUnit's LegacyXmlReportGeneratingListener. The previous reports are in
+`archived-gradle-xml/`. The gate input contains only the two fresh,
+byte-identical copies of the JUnit XML. P5.2 and M4 passed separately.
+These are targeted results. The full phase, P5.13, native server
+dispatch, packaged replay and performance revalidation are still open.

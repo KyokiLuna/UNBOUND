@@ -1,6 +1,8 @@
 package dev.kyoki.unbound.client;
 
 import static org.junit.jupiter.api.Assertions.*;
+import com.mojang.brigadier.StringReader;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import dev.kyoki.unbound.spatial.CoordinateText;
 import dev.kyoki.unbound.spatial.PhysicalPosition;
 import dev.kyoki.unbound.spatial.SpaceId;
@@ -10,6 +12,7 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import net.minecraft.nbt.NbtCompound;
+import net.minecraft.nbt.StringNbtReader;
 import org.junit.jupiter.api.Test;
 
 class InspectionClipboardTest {
@@ -113,6 +116,41 @@ class InspectionClipboardTest {
         for (int i = 0; i < copy.length(); i++) {
             String partial = copy.substring(0, i);
             assertThrows(IllegalArgumentException.class, () -> CoordinateText.paste(partial, origin, 0));
+        }
+    }
+
+    @Test void nativeTextFiltersMustNotChangeInspectionData() throws CommandSyntaxException {
+        var point = CoordinateText.parse(new SpaceId("test:terrain"), "-0.125", "81.625", "90");
+        var base = CoordinateText.parse(new SpaceId("test:elsewhere"), "0", "0", "0");
+        for (String payload : new String[]{"a\0b", "a   b", "a\tb", "a\rb\nc", "\u00a7c", "\u2028", "\u00a0",
+                "\ud800", "\udfff", "left\u0085right", "\u007f", "\u2029", "\ud83e\udd8a",
+                "\\u0000", "\\\\u000a", "\"'\\ \n  \\u0022", "'\" \t\\"}) {
+            var nbt = new NbtCompound();
+            nbt.putString("Label", payload);
+            nbt.putString("A  B\n", "  \0");
+            for (String prefix : new String[]{"summon test:entity ~ ~ ~ ", "setblock ~ ~ ~ minecraft:barrel"}) {
+                String action = prefix.startsWith("summon") ? InspectionClipboard.entityAction("test:entity", nbt)
+                        : prefix + nbt;
+                String copy = CoordinateText.inspect(point, action);
+                assertTrue(copy.length() <= 256);
+                assertEquals(copy, net.minecraft.SharedConstants.stripInvalidChars(copy));
+                assertEquals(copy, org.apache.commons.lang3.StringUtils.normalizeSpace(copy));
+                assertEquals(copy, new String(copy.getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                        java.nio.charset.StandardCharsets.UTF_8));
+                assertEquals(point, CoordinateText.paste(copy, base, 0));
+                var input = new StringReader(copy.substring(copy.indexOf("inspect ") + "inspect ".length()));
+                String x = input.readQuotedString();
+                input.expect(' ');
+                String y = input.readQuotedString();
+                input.expect(' ');
+                String z = input.readQuotedString();
+                input.expect(' ');
+                assertEquals(point, CoordinateText.parse(point.space(), x, y, z));
+                String restored = CoordinateText.parseInspectionAction(input.readQuotedString());
+                assertFalse(input.canRead());
+                assertEquals(action, restored);
+                assertEquals(nbt, StringNbtReader.parse(restored.substring(prefix.length())));
+            }
         }
     }
 

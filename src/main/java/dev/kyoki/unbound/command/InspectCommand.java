@@ -32,13 +32,19 @@ public final class InspectCommand {
         var world = source.getWorld();
         var engine = RebaseEngine.of(source.getServer());
         var frame = engine.frameOf(world);
-        String action = StringArgumentType.getString(context, "action");
-        if (!source.hasPermissionLevel(2) || !CoordinateText.inspectionAction(action)
+        if (!source.hasPermissionLevel(2)
                 || !RebaseEngine.isUnbound(world) || frame == null || engine.anyBusy()) {
             source.sendError(Text.literal("Requires a stable UNBOUND frame and a block or entity inspection."));
             return 0;
         }
         var state = frame.state();
+        String action;
+        try {
+            action = CoordinateText.parseInspectionAction(StringArgumentType.getString(context, "action"));
+        } catch (IllegalArgumentException invalid) {
+            source.sendError(Text.literal("Invalid or incomplete inspection action."));
+            return 0;
+        }
         Vec3d position;
         try {
             var target = CoordinateText.parse(state.space(), StringArgumentType.getString(context, "x"),

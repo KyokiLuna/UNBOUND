@@ -296,7 +296,8 @@ Path(props['unboundPerfLaunchFile']).write_text(json.dumps(dict(
         command = next(cmd for cid, _, cmd in gate.gate_defs.PHASES[5] if cid == 'P5.2')
         for suite in ('LogicalHudPacketTest', 'HudPageTransportTest', 'HudPageReceiverWorkerTest',
                       'HudStreamsTest', 'ClientHudTest', 'DimensionModeTest', 'CoordinateClipboardTest',
-                      'InspectionClipboardTest', 'CoordinateUploadTest'):
+                      'InspectionClipboardTest', 'InspectionArgumentTest', 'InspectionCoordinateTest',
+                      'CoordinateUploadTest'):
             self.assertIn(suite, command.split())
 
     def test_phase5_keeps_extension_and_mineshaft_controls(self):

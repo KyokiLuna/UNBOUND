@@ -225,6 +225,10 @@ release work is authorized by this addition.
    Check the block state or entity binding again at publication. Preserve
    the sampled coordinates if the same entity moves before the reply.
    Bound formatting to one active request and one waiting request.
+   Transport quoted inspection data losslessly through native clipboard
+   and chat filters. Decode only inside quoted SNBT strings after the
+   outer Brigadier argument has been read. Preserve the command verb,
+   relative coordinates and permission checks.
    Decode complete HUD packets without disk writes. Isolate larger
    temporary transfers from each other and from durable address data.
    Verify cancellation and corruption cleanup without following missing links.

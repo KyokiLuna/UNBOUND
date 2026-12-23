@@ -1,8 +1,11 @@
 package dev.kyoki.unbound.spatial;
 
+import java.math.BigDecimal;
+
 /** Exact finite-radius proximity never expands or narrows an enormous logical displacement. */
 public final class LogicalProximity {
     private static final ExactDecimal HALF = ExactDecimal.parse("0.5");
+    private static final ExactInteger LOCAL_SCALE = ExactInteger.of(8192);
     private LogicalProximity() { }
 
     /** Dedicated spawn protection uses an inclusive square of block columns and ignores altitude. */
@@ -68,6 +71,19 @@ public final class LogicalProximity {
             if (!first.x().sector().hasBoundedDifference(second.x().sector(), -horizontal, horizontal)
                     || !first.y().sector().hasBoundedDifference(second.y().sector(), -vertical, vertical)
                     || !first.z().sector().hasBoundedDifference(second.z().sector(), -horizontal, horizontal)) return false;
+            // Each fraction is in [0, 1), so |delta| is strictly less than |floor delta| + 1.
+            // Once each floor distance is <= r, three (r + 1)^2 terms fit in a signed long here.
+            if (radius == Math.rint(radius) && radius <= (1 << 30)) {
+                long r = (long)radius;
+                long dx = Math.abs((long)first.x().sector().boundedDifference(second.x().sector(), -horizontal, horizontal)
+                        * LogicalAxis.SECTOR_BLOCKS + first.x().block() - second.x().block());
+                long dy = Math.abs((long)first.y().sector().boundedDifference(second.y().sector(), -vertical, vertical)
+                        * LogicalVerticalAxis.SECTOR_BLOCKS + first.y().block() - second.y().block());
+                long dz = Math.abs((long)first.z().sector().boundedDifference(second.z().sector(), -horizontal, horizontal)
+                        * LogicalAxis.SECTOR_BLOCKS + first.z().block() - second.z().block());
+                if (dx > r || dy > r || dz > r) return false;
+                if (square(dx + 1) + square(dy + 1) + square(dz + 1) <= r*r) return true;
+            }
         }
         var limit = ExactDecimal.of(radius);
         var x = ExactDecimal.of(first.x().absoluteBlock().subtract(second.x().absoluteBlock()))
@@ -79,8 +95,23 @@ public final class LogicalProximity {
         var z = ExactDecimal.of(first.z().absoluteBlock().subtract(second.z().absoluteBlock()))
                 .add(first.z().fraction()).subtract(second.z().fraction());
         if (outside(z.abs(), limit, inclusive)) return false;
+        // Only bounded local differences reach this exact decimal product. Avoid building
+        // an enormous rational for every digit of a long finite displacement. Sparse and
+        // nonterminating descriptors retain the general arithmetic path below.
+        if (radius < Integer.MAX_VALUE && localDecimal(x) && localDecimal(y) && localDecimal(z)) {
+            var sum = square(x.toBigDecimalExact()).add(square(y.toBigDecimalExact())).add(square(z.toBigDecimalExact()));
+            int order = sum.compareTo(square(limit.toBigDecimalExact()));
+            return order < 0 || inclusive && order == 0;
+        }
         return !outside(x.multiply(x).add(y.multiply(y)).add(z.multiply(z)), limit.multiply(limit), inclusive);
     }
+
+    private static boolean localDecimal(ExactDecimal value) {
+        return value.explicitRatio() == null && value.scaleExact().compareTo(LOCAL_SCALE) <= 0;
+    }
+
+    private static long square(long n) { return n * n; }
+    private static BigDecimal square(BigDecimal n) { return n.multiply(n); }
 
     private static boolean outside(ExactDecimal value, ExactDecimal limit, boolean inclusive) {
         int order = value.compareTo(limit);

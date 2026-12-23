@@ -152,6 +152,11 @@ final class CoordinatePasteReplay extends ClientConnection {
                 },
                 once(() -> {
                     context.assertTrue(credit() == null && replies.isEmpty(), "one terminal reply for the approved upload");
+                }),
+                // The final credit ends the upload. Remote travel may still be parked in limbo.
+                until(() -> player.getServerWorld().getRegistryKey().equals(FLAT)
+                        && !engine(player.getServerWorld()).anyBusy() && !TeleportService.hasPending(player)),
+                once(() -> {
                     context.assertTrue(target.equals(TeleportService.position(player)) && !TeleportService.hasPending(player),
                             "the exact multi-page fractional destination survived native travel and save");
                     RebaseHarness.disconnect(player.getServer(), player);

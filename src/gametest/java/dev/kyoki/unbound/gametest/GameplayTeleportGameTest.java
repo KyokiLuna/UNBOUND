@@ -43,6 +43,60 @@ import net.minecraft.util.Identifier;
 /** The actual command, a connected native player, and the journaled live frame transaction. */
 public class GameplayTeleportGameTest implements FabricGameTest {
     @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, batchId = "tpCommands", tickLimit = 12000)
+    public void exactInspectionDispatch(TestContext c) {
+        if (skip(c, "exactInspectionDispatch", "single", "verify")) return;
+        var world = flat(c);
+        var chunk = new net.minecraft.util.math.ChunkPos(0, 0);
+        var ticket = net.minecraft.server.world.ChunkTicketType.<net.minecraft.util.math.ChunkPos>create(
+                "unbound_inspection", java.util.Comparator.comparingLong(net.minecraft.util.math.ChunkPos::toLong));
+        run(c, List.of(once(() -> world.getChunkManager().addTicket(ticket, chunk, 2, chunk)),
+                until(() -> world.isChunkLoaded(chunk.toLong()) && world.shouldTick(chunk)), once(() -> {
+            var server = world.getServer();
+            var player = player(server, world, "inspect-probe", 4, 80, 4);
+            var commands = server.getCommandManager();
+            var operator = player.getCommandSource().withLevel(2);
+            var original = TeleportService.position(player);
+            var pos = new net.minecraft.util.math.BlockPos(5, 84, 5);
+            var previous = world.getBlockState(pos);
+            String tag = "inspection_" + java.util.UUID.randomUUID();
+            try {
+                var frame = state(world);
+                var block = frame.capture(5, 84, 5);
+                String place = CoordinateText.inspect(block, "setblock ~ ~ ~ minecraft:barrel[facing=east]{Lock:\"inspection\"}");
+                c.assertTrue(commands.executeWithPrefix(operator.withLevel(0), place) == 0, "guest cannot place inspected block");
+                c.assertTrue(commands.executeWithPrefix(operator, place.substring(0, place.length() - 1)) == 0
+                        && world.getBlockState(pos) == previous, "clipped inspection has no effect");
+                c.assertTrue(commands.executeWithPrefix(operator, place) == 1 && world.getBlockState(pos).isOf(Blocks.BARREL)
+                        && world.getBlockState(pos).get(net.minecraft.block.BarrelBlock.FACING) == net.minecraft.util.math.Direction.EAST
+                        && "inspection".equals(world.getBlockEntity(pos).createNbt().getString("Lock")),
+                        "block state and NBT survive native dispatch");
+                var point = frame.capture(4.123456789, 81.125, 4.0625);
+                String summon = CoordinateText.inspect(point, "summon minecraft:marker ~ ~ ~ {Tags:[\"" + tag + "\"]}");
+                c.assertTrue(commands.executeWithPrefix(operator, summon) == 1, "summon from inspection");
+                var entities = world.getEntitiesByType(net.minecraft.entity.EntityType.MARKER, e -> e.getCommandTags().contains(tag));
+                c.assertTrue(entities.size() == 1, "one marker with the original data");
+                var entity = entities.get(0);
+                c.assertTrue(frame.capture(entity.getX(), entity.getY(), entity.getZ()).equals(point), "no rounding to two places");
+                var remote = CoordinateText.parse(block.space(), "10^(10^100)", "84", "5");
+                var fraction = CoordinateText.parse(block.space(), "13/3", "84", "5");
+                c.assertTrue(commands.executeWithPrefix(operator, CoordinateText.inspect(remote, "setblock ~ ~ ~ air")) == 0
+                        && commands.executeWithPrefix(operator, CoordinateText.inspect(fraction, "summon minecraft:marker ~ ~ ~")) == 0
+                        && commands.executeWithPrefix(operator, CoordinateText.inspect(point, "setblock ~ ~ ~ air")) == 0
+                        && commands.executeWithPrefix(operator, place.replace("setblock ~ ~ ~ ", "say ")) == 0,
+                        "foreign windows, lost fractions, non-block positions and arbitrary commands are refused");
+                c.assertTrue(original.equals(TeleportService.position(player)) && frame.equals(state(world))
+                        && !TeleportService.hasPending(player), "inspection cannot move the player or frame");
+            } finally {
+                world.getEntitiesByType(net.minecraft.entity.EntityType.MARKER, e -> e.getCommandTags().contains(tag))
+                        .forEach(net.minecraft.entity.Entity::discard);
+                world.setBlockState(pos, previous);
+                disconnect(server, player);
+                world.getChunkManager().removeTicket(ticket, chunk, 2, chunk);
+            }
+        })));
+    }
+
+    @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, batchId = "tpCommands", tickLimit = 12000)
     public void coordinatePasteTravel(TestContext c) {
         if (!skip(c, "coordinatePasteTravel", "single", "verify")) new CoordinatePasteReplay(c).runReplay();
     }
@@ -180,9 +234,21 @@ public class GameplayTeleportGameTest implements FabricGameTest {
         if (skip(c, "teleportCommandDispatch", "single", "verify")) return;
         var world = flat(c);
         var server = world.getServer();
+        // The preceding recovery case may have left a distant live frame. Enter the
+        // absolute fixture through real command travel, including parking and save.
+        var actor = new ServerPlayerEntity[1];
+        var start = CoordinateText.parse(state(world).space(), "4", "80", "4");
         run(c, List.of(once(() -> {
-            var player = player(server, world, "tp-dispatch", 4, 80, 4);
+            actor[0] = player(server, world, "tp-dispatch", 4, 80, 4);
+            actor[0].setNoGravity(true);
+            c.assertTrue(server.getCommandManager().executeWithPrefix(actor[0].getCommandSource().withLevel(2),
+                    "/unbound tp 4 80 4") == 1, "absolute setup command accepted");
+        }), until(() -> actor[0].getServerWorld() == world && !engine(world).busy(world)
+                && !TeleportService.hasPending(actor[0])), once(() -> {
+            var player = actor[0];
             try {
+                c.assertTrue(start.equals(TeleportService.position(player)) && state(world).isZero(),
+                        "absolute setup must complete in the exact origin frame before nearby dispatch");
                 var commands = server.getCommandManager();
                 var guest = player.getCommandSource().withLevel(0);
                 var operator = player.getCommandSource().withLevel(2);

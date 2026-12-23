@@ -14,7 +14,9 @@ import java.util.zip.CRC32C;
 public final class CoordinateText {
     private static final String PREFIX = "ub1_";
     private static final Pattern COPY = Pattern.compile(
-            "/execute in ([a-z0-9_.:/-]++) run unbound tp \"([^\"]++)\" \"([^\"]++)\" \"([^\"]++)\"");
+            "/execute in ([a-z0-9_.:/-]++) run unbound (tp|inspect) \"([^\"]++)\" \"([^\"]++)\" \"([^\"]++)\"(.*+)");
+    private static final Pattern INSPECTION = Pattern.compile(
+            "(?:setblock ~ ~ ~ [^\\s].*|summon [a-z0-9_.-]++:[a-z0-9_./-]++ ~ ~ ~(?: \\{.*\\})?)");
     private static final Pattern LITERAL = Pattern.compile("-?[0-9]++(?:\\.[0-9]++)?");
     private static final Pattern RATIO = Pattern.compile("([+-]?[0-9]+)/([0-9]+)");
     private static final Pattern DECIMAL = Pattern.compile("[+-]?(?:[0-9]+(?:\\.[0-9]+)?|\\.[0-9]+)(?:[eE][+-]?[0-9]+)?");
@@ -23,8 +25,38 @@ public final class CoordinateText {
     public static String command(GameplayPosition point) {
         // Quote even plain decimals. If chat clips the last digit, Brigadier must
         // see an unterminated argument rather than a different valid destination.
-        return "/execute in " + point.space().value() + " run unbound tp \""
+        return destination(point, "tp");
+    }
+
+    private static String destination(GameplayPosition point, String operation) {
+        return "/execute in " + point.space().value() + " run unbound " + operation + " \""
                 + axis(point, 0) + "\" \"" + axis(point, 1) + "\" \"" + axis(point, 2) + "\"";
+    }
+
+    /** Keep the entire native action in a required, quoted argument so a clipped copy cannot run. */
+    public static String inspect(GameplayPosition point, String action) {
+        if (!inspectionAction(action)) throw new IllegalArgumentException("Invalid inspection action");
+        return destination(point, "inspect") + " \"" + action.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
+    }
+
+    public static boolean inspectionAction(String action) {
+        return INSPECTION.matcher(action).matches();
+    }
+
+    private static void checkInspection(String tail) {
+        if (!tail.startsWith(" \"") || !tail.endsWith("\"") || tail.length() <= 3)
+            throw new IllegalArgumentException("Incomplete inspection");
+        var action = new StringBuilder();
+        for (int index = 2; index < tail.length() - 1; index++) {
+            char c = tail.charAt(index);
+            if (c == '"') throw new IllegalArgumentException("Trailing inspection data");
+            if (c == '\\') {
+                if (++index >= tail.length() - 1 || ((c = tail.charAt(index)) != '"' && c != '\\'))
+                    throw new IllegalArgumentException("Invalid inspection escape");
+            }
+            action.append(c);
+        }
+        if (!inspectionAction(action.toString())) throw new IllegalArgumentException("Invalid inspection action");
     }
 
     public static String axis(GameplayPosition point, int index) {
@@ -41,7 +73,9 @@ public final class CoordinateText {
         var copy = COPY.matcher(text);
         if (copy.matches()) {
             var space = new SpaceId(copy.group(1));
-            return position(space, copiedAxis(copy.group(2)), copiedAxis(copy.group(3)), copiedAxis(copy.group(4)));
+            if (copy.group(2).equals("inspect")) checkInspection(copy.group(6));
+            else if (!copy.group(6).isEmpty()) throw new IllegalArgumentException("Trailing coordinate data");
+            return position(space, copiedAxis(copy.group(3)), copiedAxis(copy.group(4)), copiedAxis(copy.group(5)));
         }
         var value = copiedAxis(text);
         return switch (selection) {

@@ -1,6 +1,7 @@
 package dev.kyoki.unbound;
 
 import dev.kyoki.unbound.command.FrameCommand;
+import dev.kyoki.unbound.command.InspectCommand;
 import dev.kyoki.unbound.command.UnstickCommand;
 import dev.kyoki.unbound.command.TeleportCommand;
 import dev.kyoki.unbound.network.LogicalHudNetworking;
@@ -19,6 +20,7 @@ public final class Unbound implements ModInitializer {
     public void onInitialize() {
         UnstickCommand.register();
         FrameCommand.register();
+        InspectCommand.register();
         TeleportCommand.register();
         LogicalHudNetworking.register();
         dev.kyoki.unbound.network.CoordinatePasteNetworking.register();

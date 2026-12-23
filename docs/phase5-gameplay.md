@@ -34,6 +34,19 @@ destination. The preview can be abbreviated. The transfer uses the exact
 values and requires the same permission as `/unbound tp`. Paste accepts the
 copy formats above and never executes arbitrary clipboard commands.
 
+**F3+I** copies the targeted block or entity in an UNBOUND frame as an
+`/execute in … run unbound inspect` command. The position is captured
+when you press the keys. The command keeps the block state or entity type
+and includes NBT when permitted. Shift requests local data. Minecraft's
+reduced debug setting still disables inspection.
+
+Executing the complete command in chat requires operator permission and
+an exact target in a loaded chunk of the current frame for that dimension.
+It performs the quoted vanilla setblock or summon action there. Check
+the command and its NBT before running it. **I → Paste** reads only the
+position and asks whether to teleport there. It never places a block or
+summons an entity. The chat length limit still applies to executing actions.
+
 Vanilla `/tp` and `/teleport` retain their native coordinate parser, limits and block centering.
 In an UNBOUND dimension their coordinates refer to the active physical frame. If the resolved
 Y is outside that frame's height, a single player uses the recoverable travel path from the

@@ -9,7 +9,7 @@ import sys
 import tempfile
 
 
-def run():
+def private_display(test):
     env = os.environ.copy()
     for key in ('WAYLAND_DISPLAY', 'DISPLAY', 'XAUTHORITY', 'XDG_SESSION_TYPE'):
         env.pop(key, None)
@@ -21,7 +21,7 @@ def run():
         read, write = os.pipe()
         with os.fdopen(read, 'rb') as ready, os.fdopen(write, 'wb') as notify:
             display = subprocess.Popen(['Xvfb', '-auth', str(auth), '-nolisten', 'tcp',
-                    '-displayfd', str(write), '-screen', '0', '640x480x24', '-noreset'],
+                    '-displayfd', str(write), '-screen', '0', '1024x768x24', '-noreset'],
                     pass_fds=(write,), env=env)
             try:
                 notify.close()
@@ -39,13 +39,17 @@ def run():
                 name = ':' + number.decode('ascii')
                 env.update(DISPLAY=name, UNBOUND_XVFB_DISPLAY=name, XAUTHORITY=str(auth),
                            UNBOUND_XVFB_PID=str(display.pid), MALLOC_ARENA_MAX='2')
-                subprocess.run(['./gradlew', '--offline', '--no-daemon', '--max-workers=1',
-                    '-Dorg.gradle.jvmargs=-Xmx512m -XX:ActiveProcessorCount=4', '--console=plain',
-                    '-I', 'scripts/clipboard/isolated.gradle', 'isolatedClipboardTest'],
-                    check=True, env=env)
+                test(env)
             finally:
                 display.terminate()
                 display.wait(timeout=10)
+
+
+def clipboard_test(env):
+    subprocess.run(['./gradlew', '--offline', '--no-daemon', '--max-workers=1',
+        '-Dorg.gradle.jvmargs=-Xmx512m -XX:ActiveProcessorCount=4', '--console=plain',
+        '-I', 'scripts/clipboard/isolated.gradle', 'isolatedClipboardTest'],
+        check=True, env=env)
 
 
 if __name__ == '__main__':
@@ -55,4 +59,4 @@ if __name__ == '__main__':
             raise SystemExit('usage: python3 scripts/clipboard/run.py')
         os.execv(sys.executable, [sys.executable, 'scripts/memory_reserve.py', '--peak-mib', '3200',
                  '--', sys.executable, __file__, '--private-display'])
-    run()
+    private_display(clipboard_test)

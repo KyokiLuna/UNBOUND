@@ -71,6 +71,7 @@ public final class ReviewClient implements ClientModInitializer {
     private static volatile BlockPos preparedFloor;
     private static volatile GameplayPosition readyPosition;
     private static volatile String failure;
+    private ClipboardReplay clipboard;
 
     @Override public void onInitializeClient() {
         if (VanillaParityClient.enabled()) { new VanillaParityClient().register(); return; }
@@ -82,6 +83,7 @@ public final class ReviewClient implements ClientModInitializer {
     }
 
     private void clientTick(MinecraftClient client) {
+        if (clipboard != null) { clipboard.advance(client); return; }
         if (failure != null) { restorePauseOption(client); return; }
         if (!started && client.currentScreen instanceof TitleScreen && client.getOverlay() == null) {
             started = true;
@@ -115,6 +117,10 @@ public final class ReviewClient implements ClientModInitializer {
         if (!pauseRequested) {
             if (client.currentScreen != null || client.interactionManager == null
                     || client.interactionManager.getCurrentGameMode() != GameMode.SURVIVAL || !client.player.isAlive()) return;
+            if (Boolean.getBoolean("unbound.test.clipboard")) {
+                clipboard = new ClipboardReplay(readyPosition, preparedFloor);
+                return;
+            }
             restorePauseOption(client);
             client.setScreen(new GameMenuScreen(true));
             pauseRequested = true;

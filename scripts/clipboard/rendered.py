@@ -1,0 +1,84 @@
+"""Run the opt-in packaged clipboard replay on a fresh private X11 display."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import time
+
+from run import private_display
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'scripts'))
+from gen_perf import LOW_MEMORY_ARGS
+
+
+def command(work):
+    if work.parent != ROOT / 'build/gates/phase5' or not work.name.startswith('package-'):
+        raise ValueError('Expected a disposable packaged review directory')
+    if any((work / name).exists() for name in ('saves', 'logs', 'rendered.log', 'clipboard-result.txt')):
+        raise ValueError('Create a new package for each replay')
+    launch = json.loads((work / 'launch.json').read_text())
+    args = launch['args']
+    if (args[:3] != ['java', '-Xmx6g', '-cp'] or args[4] != 'net.fabricmc.loader.impl.launch.knot.KnotClient'
+            or args[args.index('--gameDir') + 1] != str(work) or args[args.index('--accessToken') + 1] != '0'):
+        raise ValueError('Expected the isolated offline Fabric review launch')
+    mods = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in (work / 'mods').glob('*.jar')}
+    if mods != launch['mods'] or 'unbound-review.jar' not in mods:
+        raise ValueError('Missing or changed packaged mods')
+    args[1:2] = ['-Xmx1600m', '-XX:ActiveProcessorCount=4', *LOW_MEMORY_ARGS,
+                 '-Dunbound.test.clipboard=true', '-Xlog:gc:file=gc.log:time,uptime:filesize=8M,filecount=2']
+    return args + ['--width', '854', '--height', '540']
+
+
+def replay(work, env):
+    args = command(work)
+    env.update(ALSOFT_DRIVERS='null', LIBGL_ALWAYS_SOFTWARE='1', LP_NUM_THREADS='3', SDL_VIDEODRIVER='x11')
+    with (work / 'options.txt').open('a') as options:
+        options.write('maxFps:30\nenableVsync:false\n')
+    with (work / 'rendered.log').open('x') as log:
+        start = time.monotonic()
+        peak = 0
+        with subprocess.Popen(args, cwd=work, env=env, stdout=log, stderr=subprocess.STDOUT) as proc:
+            try:
+                while proc.poll() is None:
+                    try:
+                        status = Path(f'/proc/{proc.pid}/status').read_text()
+                    except FileNotFoundError:
+                        if proc.poll() is not None:
+                            break
+                        raise
+                    for line in status.splitlines():
+                        if line.startswith('VmHWM:'):
+                            peak = max(peak, int(line.split()[1]))
+                    if peak >= 4 * 1024 * 1024 or time.monotonic() - start > 540:
+                        raise RuntimeError('Replay exceeded client memory or time budget')
+                    time.sleep(.1)
+            finally:
+                if proc.poll() is None:
+                    proc.terminate()
+                try:
+                    proc.wait(timeout=30)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait()
+                print('Exit', proc.returncode, 'peak sample KiB', peak)
+            if proc.returncode:
+                raise RuntimeError(f'Minecraft exit {proc.returncode}')
+    report = (work / 'clipboard-result.txt').read_text()
+    console = (work / 'rendered.log').read_text()
+    if (not report.startswith('PASS ') or 'UNBOUND_CLIPBOARD PASS ' not in console
+            or any(error in console for error in ('Exception in thread "', 'Caught exception in thread ',
+                                                    'java.lang.OutOfMemoryError', 'UNBOUND_CLIPBOARD FAIL'))):
+        raise RuntimeError(f'Replay did not complete cleanly. See {work}')
+    print(report.strip())
+
+
+if __name__ == '__main__':
+    if len(sys.argv) == 2:
+        os.execv(sys.executable, [sys.executable, str(ROOT / 'scripts/memory_reserve.py'), '--peak-mib',
+                                 '3328', '--', sys.executable, __file__, '--private-display', sys.argv[1]])
+    if len(sys.argv) != 3 or sys.argv[1] != '--private-display':
+        raise SystemExit('usage: python3 scripts/clipboard/rendered.py FRESH_PACKAGE_DIRECTORY')
+    private_display(lambda env: replay(Path(sys.argv[2]).resolve(), env))

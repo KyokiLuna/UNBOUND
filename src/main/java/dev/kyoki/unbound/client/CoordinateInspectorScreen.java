@@ -69,7 +69,7 @@ public final class CoordinateInspectorScreen extends Screen {
                     preparingPaste = false;
                     if (game.currentScreen != this) return;
                     if (failure != null) {
-                        exportStatus = "Paste an exact axis or Copy XYZ command.";
+                        exportStatus = "Paste a copied axis, position or inspection.";
                         return;
                     }
                     if (game.player != player || game.world != world || game.getNetworkHandler() != connection) {
@@ -77,7 +77,8 @@ public final class CoordinateInspectorScreen extends Screen {
                         return;
                     }
                     exportStatus = "";
-                    String label = text.startsWith("/") ? "Teleport to copied XYZ?"
+                    String label = text.contains(" run unbound inspect ") ? "Teleport to inspected position only?"
+                            : text.startsWith("/") ? "Teleport to copied XYZ?"
                             : "Replace " + "XYZ".charAt(selected) + " and teleport?";
                     var preview = String.join("\n", new LogicalHudPacket(point).displayLines(36));
                     game.setScreen(new ConfirmScreen(confirmed -> {

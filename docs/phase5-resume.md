@@ -1542,3 +1542,107 @@ GameTest and review classes compiled. The D55 preflight for the full
 P5.1 invocation declined the 4,096 MiB job with 6,582 MiB available
 after slab and 7,168 MiB required. See `p51.log`. No full result was
 produced. The interactive review build remains separate.
+
+### P5.13 native inspection and rendered clipboard
+
+Keyboard.copyLookAt captures an immutable native position before the
+optional NBT request. UNBOUND adds that displacement to the exact
+terrain frame origin. The player-only residual is excluded for blocks
+and other entities. A newer copy invalidates an outstanding query.
+Publication checks the frame, connection, world, player and debug
+permissions again. The inspection command quotes the entire action
+to prevent executing an accidentally clipped command. Native setblock
+and summon receive relative coordinates only after exact projection
+and recapture in a loaded frame. Inspector Paste extracts the position
+without executing the quoted action.
+
+In `inspect-dispatch-7vvmpzoi/verify-executed.xml`, the three selected
+GameTests and harness passed on a verification server. The added
+`exactInspectionDispatch` case checks a barrel's facing and lock, a
+summoned marker's tag and exact position, no guest placement, no
+execution on truncation, and refusal of an unrepresentable fraction,
+a remote window, fractional block placement and an unrelated command.
+P5.1 now requires this case too.
+
+For a packaged diagnostic use `python3 scripts/clipboard/rendered.py`
+with a fresh staged Phase 5 package directory containing the offline
+Fabric `launch.json`, exact mod hashes and review helper. It requires
+Xvfb and xdotool. The wrapper creates a private X server and checks
+the peer credentials. The replay drives native F3+C, F3+I and I,
+clicks rendered buttons, cancels an inspection paste, checks axis and
+XYZ copies, then confirms a long paste. Both server authority and
+client HUD must match before copying the complete command back.
+No performance verdict or human acceptance is issued by this launch.
+
+The first rendered run in `package-1voo_0bp/` took about 44 seconds
+from confirmation to HUD equality and about 66 seconds to copy back.
+The live server stack at 22:55:06 CST was in SafetyEvents.remember,
+RecallLocationIndex.add, LogicalProximity.within and exact decimal
+multiplication. A separate JUnit reproduction measured 19.785 seconds
+inside a single proximity check.
+
+For integral radii through 2^30, the new comparison uses checked local
+sector differences. For each absolute difference of block floors d, the
+absolute coordinate difference is strictly less than d + 1 and strictly
+greater than d - 1. Reject if any d exceeds the radius. Accept if the
+sum of the three squared upper bounds is at most the squared radius.
+For unresolved local differences with terminating scales up to 8,192,
+multiply exact BigDecimals without rounding. Larger scales and explicit
+ratios keep the general exact path. Those thresholds select algorithms
+and impose no coordinate limits. The remaining general path can still
+be expensive near boundaries.
+
+The repeat in `package-e900yez9/` used the same 1,600 MiB heap and the
+same 70,162-character command. Confirmation at 22:59:55 CST, HUD match,
+server check and exact copy back by 22:59:57. These logs resolve whole
+seconds. Peak sampled client high-water RSS was 1,581,868 KiB. The
+13.589-second setup lag warning preceded confirmation. Both packages
+used Sodium 0.5.13 and Iris 1.7.6, Mesa llvmpipe for rendering and
+the AMD terrain compute path. Offline account authentication and
+the flite narrator library were unavailable. Both clients shut down
+normally and saved all dimensions.
+
+Under `restart/requirements/debug-copy/`, `proximity-junit/` passed
+105 tests in 24 suites. The grounded regression took 0.011 seconds
+including setup. Signed sector crossings and a sphere test differing
+only in the 4,400th digit passed. The JAR in `proximity-tested/` and
+the second client have SHA-256
+`71d3633d9c40e8a15ed82be75c939ad4d2869c1e55b19d86ce55da51cd765c52`.
+P5.13 still needs rendered entity and local-data shortcuts, client
+disconnect and stale-origin transitions, additional platform limits,
+multiplayer and restart checks. The server marker case verifies action
+execution separately. Client inspection uses the observed entity pose,
+which does not prove server-authoritative residuals for other players.
+
+### Isolated gameplay heap and D55
+
+`UNBOUND_PARITY_LOW_MEMORY=1 UNBOUND_COMPACT_GAMETEST=1` opts only
+standalone GameTest writer and verifier JVMs into a 1,920 MiB maximum.
+The default is still 3 GiB. Keep the same methods, worlds, restart order,
+tick limits and filtered report checks. P5.8 never uses this heap override.
+The wrapper retains both the original export and each executed command.
+On Linux the compact mode waits for the exact exporter PID to exit before
+a fresh server admission check. The 3,200 MiB job budget includes 1,280 MiB
+outside the game heap. Keep the 3,072 MiB D55 reserve including burst
+headroom and supervise the whole command through shutdown.
+
+```sh
+export UNBOUND_PARITY_LOW_MEMORY=1 UNBOUND_COMPACT_GAMETEST=1 MALLOC_ARENA_MAX=2
+export JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4
+export UNBOUND_GRADLE_ARGS="--offline --max-workers=1 -Dorg.gradle.jvmargs=-Xmx512m"
+python3 scripts/memory_reserve.py --peak-mib 3200 -- python3 scripts/gate.py 5 --only P5.1
+```
+
+The first compact run lost admission while Gradle was exiting. In
+`run-gx1wk42_/` recovery left the player far from sector zero and two
+travel checks observed a transfer in progress. Establish the command
+fixture with a real absolute trip. Wait for the original dimension,
+an idle frame and a clear travel journal in both cases. Preserve the
+exact destination and credit assertions. The repeat in `run-q5d63hcd/`
+passed both lifetimes, including the paste from the remote starting
+frame and a native inspection dispatch. The minimum available memory
+after slab was 4,917 MiB. P5.2 also passed against the focused JUnit run.
+
+P5.5 in `run-mk_urc6_/` passed the three JUnit suites. D55 refused
+the verifying server after export, 42,324 KiB below admission. Both
+native recall checks still need a complete repeat on this build.

@@ -2007,3 +2007,38 @@ The six shipped default preset selections now embed logical dimensions and use t
   D55 blocked the complete P5.1 rerun before launch. Keep the 4,096 MiB
   job estimate and 3,072 MiB reserve with burst headroom. See
   `restart/requirements/paste/p51.log`.
+
+- **2026-12-22 · P5.13 · Native inspection and grounded recall.**
+  The initial parser refused the new inspection form in
+  `restart/requirements/debug-copy/red-junit/`. In `inspect-dispatch-cxy0q424/`
+  vanilla reported a successful summon but the test could not find the
+  entity. Wait for the chunk's entity manager to load and tick, then
+  verify the marker itself. `inspect-dispatch-7vvmpzoi/` passed.
+  `package-1voo_0bp/rendered.log` copied back 70,162 characters correctly
+  but took about 44 seconds between steps 10 and 11. The server stack
+  showed the recall proximity test multiplying a long fractional delta.
+  One isolated sample took 19.785 s in `debug-copy/recall-red-junit/`.
+  Do not relax timeouts, skip recall, or round fractions to pass this case.
+
+- **2026-12-22 · P5.1 · Test process lifetime.** In `run-ghqpmo56/`
+  the 1,920 MiB gameplay JVM never started. The Gradle wrapper had
+  returned but the exporter's heap was still resident at the next
+  admission check. The Linux compact runner now waits for the exporting
+  process to exit using its PID descriptor before testing the 3,200 MiB
+  job budget. Never poll for a more favorable memory sample after refusal.
+
+- **2026-12-22 · P5.1 · Remote starting frame.** In `run-gx1wk42_/`
+  the recovery case left the flat world at sectors −22,888,184 and
+  +22,888,184. The isolated command and paste tests both assumed
+  immediate arrival. The command inspected a parked player and the
+  paste checked the final credit before travel had finished. Exercise
+  an actual absolute setup command and wait for the original world,
+  idle frame and cleared journal before asserting exact placement.
+  Do not force a new origin or reset the shared world between cases.
+
+- **2026-12-22 · P5.5 · Verifier admission.** In `run-mk_urc6_/`
+  the three recall and range JUnit suites passed. The writer exited
+  but available memory after slab was 6,380,204 KiB before the verifier,
+  below 6,422,528 KiB. Neither gameplay assertion ran in that verifier.
+  Preserve this failed gate. Do not resample on refusal or treat the
+  successful writer as a recall pass.

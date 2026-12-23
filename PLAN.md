@@ -94,7 +94,7 @@ human results are reported separately in `STATUS.md`: *machine-complete* vs *acc
 | 2 | Pager | Tiered logical storage, crash-safe, pristine elision, scale proven | no | **yes** |
 | 3 | Frame & rebase engine | Correct (visible) rebase of a live world incl. state, save/reopen at nonzero frame, Y rebase | yes | **yes** |
 | 4 | Worldgen over logical coords | Deterministic, frame-independent generation at any magnitude, seam-free, vertical strata | no | no |
-| 5 | Gameplay systems | Exact `/unbound tp`, native `/tp`, HUD, spawn/respawn, portals, all dimensions, D34 and D46–D50 | yes | **yes** |
+| 5 | Gameplay systems | Exact `/unbound tp`, native `/tp`, HUD, spawn/respawn, portals, all dimensions, D34, D46–D50 and D56 world generation | yes | **yes** |
 | 6 | Seamless client | Invisible rebase (live translation), client continuity, Sodium/Iris compatibility | yes | **yes** |
 | 7 | Multiplayer | Multiple frames/clusters in one dimension, merge/split, per-player saves | yes | no |
 | 8 | Soak & release | 24h soak, corruption fuzz, performance budget, docs, reproducible release | yes | no |
@@ -167,7 +167,7 @@ Zig for native experiments. Replay large batches against Java, verify
 exact results, and include copying and call overhead. Establish actual
 gameplay gains and compatibility before shipping native changes.
 
-Complete the current P5.8 tuning first. Then implement D46–D50, remeasure
+Complete the current P5.8 tuning first. Then implement D46–D50 and D56, remeasure
 affected workloads and rerun the entire Phase 5 gate, including P5.8, on
 the candidate for the fresh paused review. Do not enter Phase 6 before
 Kyoki explicitly accepts that candidate. No Phase 7 cluster work or Phase 8
@@ -217,6 +217,16 @@ release work is authorized by this addition.
    Distinguish pre-existing worlds from new dimensions. Preserve old saves,
    provide explicit reversible migration with conflict detection and recovery,
    and test interrupted migration on copies.
+6. **World generation with enrollment (D48, D56, P5.12).** Follow the
+   [world-generation plan and coverage matrix](docs/phase5-worldgen.md).
+   Build per-world plans from the actual modified registries and generator.
+   Preserve each dimension's identity and extend eligible terrain, carvers,
+   features and complete structures in all directions. Prove the first
+   unfamiliar biome, cross-edge feature, mineshaft and working settlement
+   or fortress in FULL chunks, then widen coverage. Keep compatibility
+   separate from measured cave, mineshaft and ore changes. Preserve D19
+   overlap data and D22 placement. Revalidate performance on the combined
+   build, including real modpacks and their matched controls.
 
 #### General exact residue evaluation (D50)
 

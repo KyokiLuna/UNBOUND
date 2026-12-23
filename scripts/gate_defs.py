@@ -87,7 +87,7 @@ PHASES = {
         ("P5.8", "Matched generation timing and resource limits (D34)", "python3 scripts/gen_perf.py --vanilla-parity --release-target"),
         ("P5.10", "Continuous coordinate arithmetic, alignment and equality proofs (D46, D50)", None),
         ("P5.11", "Numerical boundary crossings and persistent gameplay (D47)", None),
-        ("P5.12", "Automatic enrollment of new worlds and dimensions (D48)", None),
+        ("P5.12", "Automatic enrollment and world-generation compatibility (D48, D56)", None),
         ("P5.13", "Exact clipboard and coordinate parser round-trip (D49)", None),
         ("P5.H", "Human gate", f"{C} human-gate 5"),
     ],

@@ -60,6 +60,7 @@
 | D53 | Prioritize RAM and require p95 resident memory strictly below vanilla. | Decided (Kyoki, 2026-12-22) | Tightens the D34/D42 memory limit. Compare unrounded sampled process p95 RSS bytes separately for every matched cold and contiguous generation group. Equality fails. Keep CPU and disk I/O at or below vanilla, all timing and hardware requirements, and loading and sustained play under D52. |
 | D54 | Prefer Zig for native performance experiments and test large batches. | Decided (Kyoki, 2026-12-22) | Prioritize RAM under D53. Profile CPU, GPU and disk too. Compare exact outputs and end-to-end costs including transfers, fallback and compatibility before adoption. |
 | D55 | Always leave at least 2 GiB of RAM for the system. | Decided (Kyoki, 2026-12-22) | Supersedes the 320 MiB test reserve. On this Linux host deduct reclaimable slab, allow another GiB for bursts, and admit work only with room for the expected peak. Monitor through teardown. Preserve failures and never count aborted measurements. |
+| D56 | Extend D48 and P5.12 to registry-driven world generation and measured terrain improvements. | Decided (Kyoki, 2026-12-22) | After current P5.8, preserve dimension identity, exact ownership and saved state in every direction. Select native, verified isolated or reusable adapter paths by behavior. Keep unsupported cases visible and failing. Require the [coverage and gameplay evidence](docs/phase5-worldgen.md), D46–D50, D34 and D52–D55 on the combined build before D43. |
 
 ## Open questions
 

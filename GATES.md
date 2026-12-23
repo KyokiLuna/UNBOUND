@@ -140,7 +140,7 @@ logical positions across borders, preserving natural cliffs (`D21`); vertical be
 
 ## Phase 5 — Gameplay systems
 
-**Done means:** normal survival works at every logical coordinate, all new worlds and dimensions enroll automatically, D46–D50 pass and no player can be permanently stuck.
+**Done means:** normal survival works at every logical coordinate, all new worlds and dimensions enroll automatically, D46–D50 and D56 pass and no player can be permanently stuck.
 
 | ID | Check | How / threshold |
 |---|---|---|
@@ -155,7 +155,7 @@ logical positions across borders, preserving natural cliffs (`D21`); vertical be
 | P5.8 | Record actual vanilla and UNBOUND cold and contiguous FULL generation, reload and request-to-visible terrain for Normal, Amplified, Nether and End. Use the shipped compact tall presets on UNBOUND, and matched seeds/heaps/settings and 200 alternating samples at 8/5 and 12/12. Keep independent reload/render timings, strict comparison results, process resource measurements, and native CPU worker and GPU terrain evidence. D42 requires D34 in every generation group, with a gap of at most 60 ms above vanilla for cold and contiguous median, p95 and mean, with total JVM CPU time and total disk I/O at or below vanilla. D53 requires sampled process p95 RSS strictly below vanilla in every group. Compare bytes before rounding. Equality fails. | `python3 scripts/gen_perf.py --vanilla-parity --release-target`. |
 | P5.10 | Universal coordinate continuity, exact alignment and independent equality proofs (D46, D50) | TODO. Arithmetic oracle and independent proof replay below. |
 | P5.11 | Continuous numerical entry and gameplay across representations on all six signed directions (D47) | TODO. Native boundary, persistence and multiplayer matrix below. |
-| P5.12 | Automatic enrollment for every fresh world and dimension, with safe handling of existing data (D48) | TODO. Creation and migration matrix below. |
+| P5.12 | Automatic enrollment, world-generation compatibility, terrain and safe migration in every dimension (D48, D56) | TODO. Creation, generation, gameplay and migration matrices below. |
 | P5.13 | Every copied coordinate parses to the original exact position including fractions (D49) | TODO. Parser and real clipboard matrix below. |
 | P5.H | **Human gate:** Kyoki reviews a fresh paused Sodium/Iris client after tuning, including survival at large coordinates across dimensions. Preserve the prerelease record and require acceptance/phase5-d34.md too | `checks.py human-gate 5` |
 
@@ -213,7 +213,7 @@ proof artifacts, generated storage keys, before/after state and failed trials.
   Resolve equivalent expressions to one world and the same edits and queues.
   Verify no alias, duplication, wrap, drift or disconnected symbolic chart.
 
-**P5.12 — creation and migration**
+**P5.12 — creation, generation and migration**
 
 - Inventory every vanilla preset and dimension including Overworld, Nether
   and End. Run fresh creation, entry, movement, save and reopen on integrated
@@ -226,6 +226,21 @@ proof artifacts, generated storage keys, before/after state and failed trials.
   Record unsupported cases as failures. Check existing saves for unintended
   changes. On disposable copies verify opt-in migration, interrupted conversion,
   collisions, rollback, restart and new dimensions added to older saves.
+- Require the complete [D56 matrix](docs/phase5-worldgen.md) on actual
+  integrated and dedicated FULL chunks. Reconcile the live inventory with
+  every supported path, deliberate exclusion and unresolved case. Missing
+  evidence and required unsupported cases fail. Keep P4.5 and P5.6 intact.
+- Exercise an unfamiliar assigned biome, ore and cross-edge non-ore patch,
+  unassigned and excluded controls, a looted mineshaft across frames, a
+  working village and fortress spawns. Prove unique starts, pieces, writes
+  and gameplay through edits, eviction, reverse order, concurrency, restart
+  and interrupted recovery. Unsafe D19 overlap must block publication.
+- Freeze baseline bands before terrain polish. Compare unchanged paths
+  byte-for-byte and version intentional changes. Run the full D34 matrix
+  on the combined build under D52–D55, plus separate identical-pack
+  controls without UNBOUND. Require strictly lower process p95 RSS in
+  unrounded bytes for every vanilla comparison group. Keep P5.12 open
+  until executable checks, pinned real packs and gameplay evidence exist.
 
 **P5.13 — lossless copy and paste**
 

@@ -1,6 +1,6 @@
 # STATUS
 
-**Phase 5 from 5.7.8. Finish P5.8 first, then D46–D50, remeasure and rerun all gates before D43 review.**
+**Phase 5 from 5.7.8. Finish P5.8 first, then D46–D50 with D56 under D48, remeasure and rerun all gates before D43 review.**
 Kyoki accepted Phase 5 again on 2026-12-01 after playing the packaged Iris/Sodium prerelease.
 At 842dfc9 P5.1–7 and P5.9 passed. `vanilla-parity-z5j2lxof/` stopped after 3,062 generation pairs on loss of peer isolation. See [earlier evidence](docs/phase5-resume.md).
 P5.8 at 03153ca: `vanilla-parity-8f7uc293/` 3200 pairs validated, 7/16 timing misses, 16/16 over RSS. Vanilla reload heap failure. Matching write waits passed `reload-pair-7jcbsmpy/` and 59 Python tests.
@@ -22,7 +22,7 @@ P5.8 open. D55 reserves 2 GiB with a 3 GiB stop. [Section dictionaries](docs/pha
 
 ## Phase 5 evidence and open requirements (see GATES.md)
 - P5.10–11 TODO. TreeAddress aligns a named origin using offsets. Numerical entry, independent equality, formal proof replay, D50 residue families and signed gameplay across boundaries remain unproved.
-- P5.12–13 TODO. UnboundPresets uses a specific Overworld. CoordinateInspectorScreen copies paths for large exports. New gate checks and evidence in `restart/requirements/`.
+- P5.12–13 TODO. [D48/D56 world generation](docs/phase5-worldgen.md) starts after P5.8. Fixed biome selection, two ore implementations and D19 overlap remain open. CoordinateInspectorScreen copies paths for large exports. See `restart/requirements/`.
 - D35 storage: 9 chunks, 4 owners, 4 logs after reopening at zero and both signed googolplex windows. See `build/gates/phase5/restart/footprint.log`.
 - P5.1 passed with standalone 3 GiB servers in `run-ajdf5n7w/` (2 writer and 9 verifier cases plus boot). All 10 crash restarts passed at 2 GiB in `native-recovery-rb3f5rd2/`.
 - P5.1 passed at 54dd51e in `run-el3r1f7_/` including interrupted arrival. [Packaged flight and maps](docs/phase5-performance-priorities.md#packaged-playtest-at-930e3a2) passed at 930e3a2 in `package-i193j4ju/` after fixing the 1/3 palette constructor mapping. P5.9 at 350ffa5 in `run-73x1ag1k/`.

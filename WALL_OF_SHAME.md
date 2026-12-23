@@ -2134,3 +2134,6 @@ The six shipped default preset selections now embed logical dimensions and use t
   plan passed including all 289 FULL storage reads, with 4,274 MiB
   minimum after slab. Do not combine this with the earlier writer
   for a gate verdict.
+  D55 refused the 768 MiB writer after export in `run-uumdwlpn/`.
+  The isolated 640 MiB option keeps 1,280 MiB non-heap and 3,072 MiB
+  host headroom. See `mineshaft/640-red.log` and `640-checks.log`.

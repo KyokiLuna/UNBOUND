@@ -1954,3 +1954,18 @@ The six shipped default preset selections now embed logical dimensions and use t
   in this single comparison. Removed the trial. See the [results](docs/phase5-performance-priorities.md#private-sky-ore-heights)
   and `restart/time-focus/resources/ore-geometry/sky-floor.patch`.
   Do not infer time spent from the number of height requests alone.
+- **P5.8 tile blending, December 22.** The first span implementation
+  slowed Y seam sampling. Direct blending and skipping zero-weight
+  faces improved that isolated test but both [server comparisons](docs/phase5-performance-priorities.md#terrain-tile-blending-at-70c04e1)
+  lost on median, mean, p95 and CPU. Removed the runtime change. Do
+  not equate sampled allocation savings with resident memory savings.
+  The first 4,608 MiB restore job was refused before launch. Reduced
+  the test worker heap by 320 MiB to 960 MiB and used a 4,288 MiB
+  estimate. No server settings, acceptance limits or reserve changed.
+  The guarded restore reached a minimum of 6,208 MiB after slab.
+- **P5.8 dungeon read hook, December 22.** Removing the hook in a
+  disposable resource overlay left substantial compilation work.
+  Instrumented p95 RSS rose 188.93 MiB against the unchanged hook.
+  See the [JFR comparison](docs/phase5-performance-priorities.md#dungeon-compilation-during-generation).
+  Keep the production snapshot read. Do not treat overlapping JVM
+  compiler time as time saved on the critical path.

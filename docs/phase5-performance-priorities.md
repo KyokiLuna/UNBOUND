@@ -708,3 +708,97 @@ Keep the trial sources, trace and comparisons in
 `restart/time-focus/resources/ore-geometry/`. Prioritize the cost of
 lower-band block reads and repeated geometry evaluation over the count
 of cheap height lookups. Measure CPU and allocation weight separately.
+
+### Terrain tile blending at 70c04e1
+
+The prior Amplified recording `motion-unbound-79z3dwva` attributed
+812.66 MiB of sampled allocation to stacks through VerticalTerrain.Context.
+Axis records, arrays of axes, seed offsets and the seed lookup closure
+accounted for about 718 MiB. Test a compact description of each tile
+overlap, indexed nearby seeds with an exact fallback, and a direct
+two-tile Y blend. Skip lattice faces only when their weight is zero.
+
+The new TerrainBlendTest captures the prior density, material and device
+seed bits for both coordinate identity formats. It covers 4,374 signed
+samples and 810 device seed slots, plus a separate check for nonlocal
+offsets out to both integer limits. The original fingerprint came from
+the unmodified class in `ore-geometry/lattice/baseline.xml`. It checks
+compatibility with this generator version, not mathematical alignment
+of unrelated symbolic representations.
+
+The candidate passed the physical AMD GPU component comparison. The
+separate Zig interior diagnostic matched 331,776 doubles at each batch
+size (1, 16 and 256). On a 32 by 32 area of columns starting near
+256,000, each warmed sweep of 516,096 full density and material samples
+allocated 40 instead of 320 bytes per sample. Material-only queries
+allocated zero instead of 280 bytes. Across the tile corner near zero,
+full sample allocation fell from 624 to 136 bytes but one candidate
+sweep took 1,046 ns per call against 926 and 934 ns for the controls.
+All four areas, including unaligned offsets, matched the control checksums.
+
+In `blend-voxel-1st38cd0`, all 216 fresh and 216 reload FULL streams
+matched their corresponding `words-voxel-v8j8hi_e` references. The 195
+first-arrival lighting differences remain. The separate server timings
+below use Amplified contiguous 8/5, a 3 GiB heap and 16 warmups followed
+by 200 measured coordinates. Rows are in execution order. Both controls
+use archived 70c04e1 classes and resources in the same harness. Only
+VerticalTerrain and its nested classes differed in the production bytecode.
+
+| Archive | Build | Generation median / p95 / mean ms | CPU s | p95 RSS MiB | I/O MiB |
+|---|---|---|---:|---:|---:|
+| words-solo-jj9u_v59 | Trial | 126.70 / 337.12 / 152.86 | 75.56 | 988.48 | 5.23 |
+| blend-control-v_daxs9t | Original | 113.01 / 281.62 / 138.29 | 67.72 | 943.76 | 5.38 |
+| blend-repeat-tnkh2dh1 | Original | 109.27 / 292.27 / 132.68 | 56.32 | 1216.93 | 5.34 |
+| blend-repeat-rbs_ctwm | Trial | 128.43 / 324.25 / 155.81 | 75.97 | 1159.01 | 5.28 |
+
+Only the first two runs included a second JVM for reload. Reload
+median/p95/mean was 26.88/200.78/61.30 ms for the trial versus
+30.54/210.40/63.40 ms for the original. Neither ran generation stages
+on reload. In separate instrumented runs the trial
+(`motion-unbound-jow_dxlj`) reduced estimated cumulative allocations
+through VerticalTerrain.Context to 282.27 MiB. Total sampled allocation
+went from 10,819.11 to 10,227.45 MiB. The RSS result varied by run.
+Both timing comparisons missed generation and CPU targets. Removed the
+runtime change and retained the regression tests. The restored JAR matches
+the packaged flight build by SHA-256.
+
+Local evidence under `restart/time-focus/resources/ore-geometry/lattice/`
+includes `blend.patch`, `wide.log`, `zig.log`, `voxel.log`, `both.log`,
+`repeat-both.log`, `explain.log` and `restored-960.log`. None of the
+solo UNBOUND runs can establish the matched vanilla gate.
+
+### Dungeon compilation during generation
+
+The first 50 requests in the reversed tile comparison used 19.20 s
+of CPU on the original versus 35.65 s on the trial. The 150 following
+requests used 37.12 and 40.32 s respectively. In separate instrumented
+runs, the largest recorded compilation overlapping the first 50 requests
+was DungeonFeature.generate. The JFR profiles cannot assign compiler
+CPU time to the uninstrumented runs. Event durations measure elapsed
+time, including work concurrent with other threads.
+
+Replay the same Amplified 8/5 coordinates with JFR and native memory
+tracking on the restored build. Both runs loaded a disposable resource
+copy. Omit only DungeonTerrainReadMixin from the first copy. That hook
+lets the first native validation read reuse a completed snapshot if
+the owner has yet to open the chunk. Check for actual wrapper frames.
+There were zero among 1,656 recorded dungeon stacks without the hook
+and 2,015 among 2,092 with the hook. Both runs used the same 3 GiB
+heap, seed zero, 16 warmups, 200 measured coordinates and 4,064 height.
+
+| Archive | Hook | Dungeon compilation overlapping first 50 (ms) | Median / p95 / mean ms | CPU s | p95 RSS MiB |
+|---|---|---:|---|---:|---:|
+| dungeon-without-rfr_0ocu | Removed | 1910.7 | 119.92 / 287.53 / 141.82 | 62.70 | 1264.93 |
+| dungeon-stock-zy1ss4gp | Present | 3661.7 | 119.17 / 310.68 / 146.43 | 68.16 | 1076.00 |
+
+The longest recorded on-stack replacement compilation with the hook
+took 7,603 ms and started 4,192 ms before measurement. These times
+are sensitive to JVM compilation decisions. Removing the hook did
+not eliminate compilation, and p95 RSS rose 188.93 MiB. Keep the hook.
+This single instrumented pair did not test output equivalence or reload.
+The diagnostic budget was 4,352 MiB, including 1,280 MiB outside the
+maximum heap. The previous standalone recording measured 1,274 MiB
+total resident before the final histogram. Both probes kept the separate
+3 GiB stop and at least 6,076 MiB remained available after slab.
+See `restart/time-focus/resources/ore-geometry/compiler/` for the
+overlay, event extraction, timings and compiler receipts.

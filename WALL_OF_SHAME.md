@@ -2042,3 +2042,14 @@ The six shipped default preset selections now embed logical dimensions and use t
   below 6,422,528 KiB. Neither gameplay assertion ran in that verifier.
   Preserve this failed gate. Do not resample on refusal or treat the
   successful writer as a recall pass.
+
+- **2026-12-22 · P5.10 · Named grid and equality.** The independent
+  zero-remainder control failed at width 1,536 as expected. Lean
+  checked 1,023 and 513 for the signed anchors. It also checked that
+  TREE(3) and TREE(4) share every tested phase despite strict inequality.
+  See [the audit](docs/phase5-coordinate-alignment.md) and
+  `restart/requirements/grid/link1.log`. Never identify worlds by
+  these residues or change existing grid offsets in place. A chart
+  half currently accepted by the integer layer would need a fraction.
+  The first standalone replay used a memory flag and cast lemma from
+  newer Lean. Use the external memory guard and the compatible proof.

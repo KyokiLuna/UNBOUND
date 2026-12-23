@@ -1,0 +1,74 @@
+"""Independent finite checks of candidate tower alignment. Never used for world ownership."""
+from fractions import Fraction
+import unittest
+
+
+# Each entry is a positive and a negative Euclidean remainder. The last widths
+# include the eightfold portal lifts of a page stride and horizontal sector.
+GRIDS = {
+    8: (7, 1), 16: (15, 1), 192: (63, 129), 256: (255, 1), 512: (511, 1),
+    1536: (1023, 513), 2048: (2047, 1), 131072: (131071, 1),
+    12288: (4095, 8193), 1048576: (1048575, 1),
+}
+
+
+class ConditionalGridTest(unittest.TestCase):
+    def test_direct_towers_and_threshold(self):
+        # Materialize through b4 independently. b5 cannot be expanded this way.
+        b = [2]
+        for _ in range(4):
+            b.append(2 ** b[-1])
+        self.assertEqual(b[3], 65536)
+        self.assertNotEqual((4 * b[3] - 1) % 1048576, 1048575)
+        for width, (positive, negative) in GRIDS.items():
+            self.assertEqual((4 * b[4] - 1) % width, positive)
+            self.assertEqual((1 - 4 * b[4]) % width, negative)
+
+    def test_power_threshold_and_odd_exponent_counterexample(self):
+        # If the exponent is only known to be large, the mixed modulus is ambiguous.
+        modulus = 3 * 2**20
+        for exponent in (18, 19, 20, 21, 22, 100, 1001, 65538):
+            value = 2 ** exponent - 1
+            self.assertEqual(value % modulus == 1048575, exponent >= 20 and exponent % 2 == 0)
+            self.assertEqual(value % 1536, 1023 if exponent % 2 == 0 else 511)
+            self.assertEqual(value % 1, 0)
+
+    def test_both_floor_carries_and_fractional_portal_lifts(self):
+        actual = 4 * (2 ** 65536) - 1
+        for width, residues in GRIDS.items():
+            for value, phase in zip((actual, -actual), residues):
+                cell = value // width
+                self.assertNotEqual(phase, 0, 'a zero-offset chart gives a different grid')
+                for edge in (-phase, width - phase):
+                    steps = [-1, Fraction(-1, 8), 0, Fraction(1, 8), 1]
+                    for step in steps + steps[::-1]:
+                        change = edge + step
+                        quotient, offset = divmod(phase + change, width)
+                        self.assertEqual(divmod(value + change, width), (cell + quotient, offset))
+                        if width % 8 == 0:
+                            scaled = Fraction(value + change, 8)
+                            self.assertEqual(divmod(scaled, width // 8), (cell + quotient, Fraction(offset, 8)))
+
+    def test_affine_signed_owners_need_a_lifted_modulus(self):
+        # Two values can have the same chunk phase and distinct portal destinations.
+        self.assertEqual(15 % 16, 31 % 16)
+        self.assertNotEqual(15 // 8 % 16, 31 // 8 % 16)
+        for width in (1, 16, 192, 512, 1536, 131072):
+            for denominator in (1, 3, 8, 125):
+                modulus = width * denominator
+                for anchor in (-17, -1, 0, 1, 17, 2**258 - 1, 1 - 2**258):
+                    for factor in (-8, -1, 0, 1, 8):
+                        base = factor * anchor
+                        within = factor * (anchor % modulus)
+                        for delta in (-modulus-1, -1, 0, 1, modulus+1):
+                            direct = Fraction(base + delta, denominator)
+                            block, fraction = divmod(direct, 1)
+                            projected, numerator = divmod(within + delta, denominator)
+                            self.assertEqual((block % width, fraction),
+                                             (projected % width, Fraction(numerator, denominator)))
+                            self.assertEqual(block // width - base // modulus,
+                                             (within % modulus + delta) // modulus)
+
+
+if __name__ == '__main__':
+    unittest.main()

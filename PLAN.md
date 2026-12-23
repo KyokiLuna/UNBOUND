@@ -206,8 +206,11 @@ release work is authorized by this addition.
    including negative controls. Reproduce the alignment deductions with
    independent arithmetic and manageable finite analogues. Do not use a
    claimed residue or an author's build log as a proof of the full value.
-   The paper leaves the numerical height unknown. Its claims are unverified
-   here and supply no production alignment constant.
+   The paper leaves the numerical height unknown. The independent
+   [Lean replay and grid audit](docs/phase5-coordinate-alignment.md)
+   linked two derivations of the game theorem to signed residues and
+   proved that distinct game values can satisfy the same grid tests.
+   Keep production ownership unchanged pending exact identity and migration.
 4. **Consumer validation.** Exercise the signed boundary matrix in GATES.md
    on actual worlds, with persistent state, interdimensional transfers and
    independent multiplayer envelopes. Tie each failure to an exact expression,

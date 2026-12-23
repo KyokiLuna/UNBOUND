@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Independent candidate-family arithmetic only. No dependencies on the paper's code.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+lean=${LEAN:-lean}
+src=proofs/coordinates/ConditionalGrid.lean
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+"$lean" --version
+sha256sum "$src"
+"$lean" -j1 proofs/coordinates/AffineGrid.lean 2>&1 | tee "$work/affine.log"
+if grep -Eq 'sorryAx|warning:|error:' "$work/affine.log"; then exit 1; fi
+"$lean" -j1 "$src" 2>&1 | tee "$work/checked.log"
+if grep -Eq 'sorryAx|warning:|error:' "$work/checked.log"; then exit 1; fi
+grep -q "'Unbound.ConditionalGrid.towerAlignment' depends on axioms:" "$work/checked.log"
+
+# A chart anchored at remainder zero would silently pick the wrong page.
+sed 's/x % 1536 = 1023/x % 1536 = 0/' "$src" > "$work/Wrong.lean"
+if "$lean" -j1 "$work/Wrong.lean" > "$work/rejection.log" 2>&1; then
+    echo "Unexpected acceptance of zero phase" >&2
+    exit 1
+fi
+grep -q 'omega could not prove the goal' "$work/rejection.log"
+echo "Rejected the zero-phase control"
+python3 scripts/test_conditional_grid.py

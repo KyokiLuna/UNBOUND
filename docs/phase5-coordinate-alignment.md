@@ -1,0 +1,182 @@
+# P5.10 verified grid alignment and unresolved identity
+
+The [December 17 preprint](https://hexagonmath.org/2612.03285v1)
+reports a connection between a finite coloured-tree game and a tower
+family. This audit separates the arithmetic of the family from the
+game theorem. No derived phase is enabled in production.
+
+## Independent arithmetic
+
+Let \(b_0=2\), \(b_{i+1}=2^{b_i}\), and \(L_i=4b_i-1\).
+For \(i\ge4\), \(L_i+1=2^{2+b_{i-1}}\) has an even exponent of at
+least 20. Use \(M=3\cdot 2^{20}\). Starting with \(2^{20}\), every
+two extra exponent steps multiply the residue by four. The difference
+from the old residue is \(3\cdot 2^{20}=M\). Induction therefore gives
+\(L_i\bmod M=2^{20}-1\). This argument does not reduce a non-coprime
+base by an unjustified period. Dropping the parity premise changes
+the answer for widths divisible by three.
+
+[ConditionalGrid.lean](../proofs/coordinates/ConditionalGrid.lean)
+uses the Lean standard library. The result concerns the explicit family
+above, independently of its proposed interpretation. Euclidean phases
+are listed for positive and negative members.
+
+| Grid width | Positive | Negative |
+|---:|---:|---:|
+| 8 | 7 | 1 |
+| 16 | 15 | 1 |
+| 192 | 63 | 129 |
+| 256 | 255 | 1 |
+| 512 | 511 | 1 |
+| 1,536 | 1,023 | 513 |
+| 2,048 | 2,047 | 1 |
+| 12,288 | 4,095 | 8,193 |
+| 131,072 | 131,071 | 1 |
+| 1,048,576 | 1,048,575 | 1 |
+
+For example, the positive member already sits at the last block of
+a chunk. Its next block belongs to a different chunk. The negative
+member sits one block into its chunk. For a known phase \(r\) and width
+\(w\), the cell shift from the anchor after an exact displacement \(d\)
+is \(\lfloor (r+d)/w \rfloor\). A negative fractional step across
+the boundary changes the owner immediately. Eightfold lifts cover the
+corresponding pre-scaling boundaries. These facts give relative shifts
+without supplying the anchor's absolute quotient.
+
+## Consequences for UNBOUND
+
+- **Symbolic arithmetic.** TreeAddress tracks a coefficient and offset.
+  It divides by changing the coefficient and using only the local offset
+  for the remainder. TreeAddressTest explicitly checks this behavior.
+- **Local alignment.** For the checked order-tree game, an unshifted
+  named anchor's zero phase disagrees with every width in this table.
+  A split that reconstructs the original symbolic expression can still
+  select the wrong chunk. The residues above concern the unscaled integer.
+  A rational multiple requires a suitable lifted modulus and exact carry.
+- **Continuous progression.** The independent small example materializes
+  \(L_4=2^{65538}-1\). Crossing either side of its signed cell boundaries
+  is feasible. This cannot witness movement from a separately constructed
+  numerical predecessor of TREE(3).
+- **Identity.** Congruence at any listed width is shared by every member
+  with index at least four. It cannot prove equality of members, identify
+  the unknown height or authorize merging, splitting or moving saved data.
+  An existing chart needs an explicit migration and collision audit.
+
+## Formal source boundary
+
+[Section 9 of the paper](https://hexagonmath.org/pdf/2612.03285v1#page=20)
+identifies edition 1.0.0-rc1, commit
+`9ee5e48e06eb868be19577b70ce8b858c5b86f43`, Lean 4.19.0, a pinned
+Mathlib and a [companion archive](https://tree-arithmetic-barstein.barstein.chatgpt.site/).
+The replay scope includes the embedding and size-budget
+definitions, bridge between tree models, attainment, both height
+bounds, axiom dependencies, the exact tower statement, signed
+grid derivations and rejection of the changed-boundary control.
+The author's own logs cannot discharge these checks.
+
+### Source audit and reproduction
+
+Download the [v1 Lean supplement](https://tree-arithmetic-barstein.barstein.chatgpt.site/TREE-Lean.zip).
+The outer SHA-256 was
+`98c4356f588fc19410d8c2b7b73f00662cb8d592b4a86d3055f067ecbd73a8b1`.
+The nested proof archive digest was
+`7a8d4ee88b2e283c991f480ce075fff0fd23c32e06f92b641927198b43bf142a`.
+The [independent archive reader](../proofs/coordinates/audit_archive.py)
+checks both artifacts, all 168 module hashes, the separate inspection
+driver and all 147 excerpts against the indicated source lines. It never
+invokes the supplement's Python. These checks establish consistency with
+the published files. The nested ZIP contains no independent Git history
+to authenticate the named revision.
+
+```sh
+python3 proofs/coordinates/audit_archive.py TREE-Lean.zip --stage replay
+python3 scripts/memory_reserve.py --peak-mib 1024 -- bash proofs/coordinates/check.sh
+```
+
+Use a fresh output directory. The second command needs only Lean with
+Std on PATH or an explicit LEAN executable. For the separate game proof,
+use the staged Lean 4.19.0 specification and Mathlib commit
+`c44e0c8ee63ca166450922a373c7409c5d26b00b`. Build TreeResults in
+isolation, then run `proofs/coordinates/check_tree.sh` with the absolute
+path to the staged `controls/ChangedBoundary.lean` and the rebuilt
+modules and dependencies on LEAN_PATH. Check the boundary failure
+itself. An import failure is inconclusive.
+
+The local replay used a private toolchain, Lean 4.19.0 commit
+`6caaee842e94`. Only the 930 cache entries needed by the four imported
+Mathlib modules and their dependencies were fetched, using the pinned
+project's cache hash calculation. Run one Lean compiler at a time
+with `-j1` in a network-isolated namespace using read-only source,
+toolchain and dependency mounts and a fresh object directory. This
+trusts the Lean distribution and precompiled dependency objects.
+It is a rebuild of the supplied tree sources, without an independent
+kernel implementation or a source rebuild of Mathlib.
+
+### Interpreting the definitions
+
+The root in `FriedmanOrderBridge.Rooted` witnesses nonemptiness. Its
+ancestor order is reflexive, antisymmetric and transitive with linearly
+ordered principal downsets. The finite label count is the input.
+`Emb` is injective, preserves labels exactly and preserves pairwise
+infima. A root may map to a non-root. The two-colour `movement`
+example forces that distinction. In `Indexed`, index zero has size
+budget one when called by `playable`. Every earlier-to-later embedding
+is forbidden. The table and order conversions prove both directions of
+`spectrum` for every sequence length, and `maximumIff` transports
+attainment as well as the upper bound. Lean checked `StandardTree.attained`,
+`FriedmanOrderBridge.orderMaximum` and `TREE_eq_native` with only
+`propext`, `Classical.choice` and `Quot.sound` reported.
+
+A concrete storage issue is `TREE(3)/2`. The current integer parser
+retains it as an affine chart coordinate. Every candidate tower value
+is odd, so a numerical half has a nonzero sub-block component. The
+two interpretations cannot be exchanged by just changing a remainder
+function. Preserve serialized input, recover its interpretation and
+inspect owner collisions before any conversion.
+
+### Replay result on 2026-12-22
+
+Under `build/gates/phase5/restart/requirements/grid/`, `audit.log`,
+`bridge.log`, `full.log` and `link1.log` record the source checks,
+14 initial modules and 155 remaining modules including the inspection
+driver, followed by our linked proof. Direct compilation in import
+order from those sources succeeded. The archive's earlier verification
+logs were excluded. Lean rejected the unmodified negative control at
+line 5 because the cited declaration has threshold \(k+4\) and the
+control asks for \(k+3\). The independent proof's zero-phase control
+failed in the grid deduction itself.
+
+[TreeGrid.lean](../proofs/coordinates/TreeGrid.lean) proves the following
+statements for the archive's order-tree game. Its two routes share
+dependencies, so count one replay of that development.
+
+- For every \(n\ge3\), both `TREEn.friedman` and
+  `AllTreeArithmetic.orderIdentity` give a height large enough to
+  apply the independent tower calculation. The two lower bounds
+  differ by three. Both exceed the necessary threshold. Induction
+  identifies the two tower definitions exactly.
+- The table of twenty signed remainders applies to the game values.
+  The checked small cases are \(\mathrm{TREE}(1)=1\) and
+  \(\mathrm{TREE}(2)=3\).
+- [AffineGrid.lean](../proofs/coordinates/AffineGrid.lean) proves that
+  to recover the block modulo \(w\) and fractional numerator of
+  \((ax+b)/d\), a residue of \(x\) modulo \(wd\) suffices for positive
+  \(w,d\) and arbitrary signed integers \(a,b,x\). A second theorem
+  handles signed relative cell carries. `scaledPage` links this result
+  to the game for \(w=1536,d=8\) using the phase 4095 modulo 12288.
+  A phase modulo 16 alone, for example, cannot distinguish 15 and
+  31 when dividing by eight and choosing a block within a chunk.
+- The linked `gridCannotIdentify` proves strict inequality for
+  \(\mathrm{TREE}(3)\) and \(\mathrm{TREE}(4)\) while both satisfy
+  every signed grid test. The only reported axioms of the linked
+  results and the suffix theorems are `propext`, `Classical.choice`
+  and `Quot.sound`. No unknown height was instantiated numerically.
+
+The [finite tests](../scripts/test_conditional_grid.py) independently
+exercise direct towers, an odd-exponent counterexample, opposite
+boundary traversals and signed affine lifts. The proof over an
+arbitrary displacement supplies local owner changes given the proper
+phase. It gives no efficient absolute quotient for arbitrary scales,
+no equality procedure for independent expressions, no migration
+decision and no evidence of numerical entry through live movement.
+Do not use the named anchor as a second world key.

@@ -1,0 +1,35 @@
+import Std
+
+namespace Unbound
+
+/-- A coordinate (a*x+b)/d uses the phase of x modulo w*d, even when the
+    coefficient, offset or coordinate is negative. Keep the fractional
+    numerator as well as the block within the cell. -/
+theorem affinePhase (x r a b d w : Int) (hd : 0 < d) (_hw : 0 < w)
+    (phase : x % (w*d) = r) :
+    (a*x+b)/d % w = (a*r+b)/d % w ∧ (a*x+b) % d = (a*r+b) % d := by
+  let q := x / (w*d)
+  have split : x = r + q * (w*d) := by
+    rw [← phase]
+    exact (Int.emod_add_ediv' x (w*d)).symm
+  have eq : a*x+b = a*r+b + (a*q*w)*d := by
+    calc
+      a*x+b = a*(r+q*(w*d))+b := congrArg (fun z => a*z+b) split
+      _ = a*r+b + (a*q*w)*d := by
+        rw [Int.mul_add, Int.add_right_comm, Int.mul_assoc (a*q) w d, Int.mul_assoc a q]
+  have nz : d ≠ 0 := by omega
+  rw [eq, Int.add_mul_ediv_right _ _ nz, Int.add_mul_emod_self, Int.add_mul_emod_self]
+  exact ⟨rfl, rfl⟩
+
+/-- The relative owner after any signed change in numerator can be found
+    without evaluating the old absolute owner. -/
+theorem ownerCarry (x delta width : Int) (positive : 0 < width) :
+    (x+delta)/width - x/width = (x%width + delta)/width := by
+  have move : x + delta = x%width + delta + (x/width)*width := by
+    rw [Int.add_right_comm, Int.emod_add_ediv']
+  rw [move, Int.add_mul_ediv_right _ _ (by omega)]
+  omega
+
+#print axioms affinePhase
+#print axioms ownerCarry
+end Unbound

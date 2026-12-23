@@ -196,6 +196,9 @@ proof artifacts, generated storage keys, before/after state and failed trials.
   proven local alignment, continuous numerical progression and proven
   equality across representations. Each requires its own evidence.
   No unproved equality may choose a new or duplicate persistent identity.
+  The [linked tower grid proof](docs/phase5-coordinate-alignment.md)
+  establishes local phases only. Include a wrong-phase negative control
+  and test any saved-chart migration independently before changing ownership.
 
 - D50 requires an evaluation and proof record for each family in PLAN.md,
   including googolplex, power towers, Graham’s number, TREE(n), factorials

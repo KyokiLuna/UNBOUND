@@ -102,9 +102,73 @@ These processes used Fabric development classes with the remapped JAR
 as a data pack. The live server preflight in `server-admission.log` found
 3,992 MiB after slab against 4,992 MiB required. Verify rendered choices,
 FULL generation and spawn, portal behavior, actual save/rejoin, packaged
-execution and performance separately. Superflat has its own configuration
-and structure overrides, including a dedicated server settings path.
-Custom layers remain open.
+execution and performance separately.
+
+## Custom Superflat worlds
+
+Both Minecraft 1.20.1's client modifier and dedicated
+`ServerPropertiesHandler` call `DimensionOptionsRegistryHolder.with` with
+a flat generator. On the bundled startup and played Flat pair, copy
+the selected flat configuration into the logical generator and retain
+the startup world. The screen opens a private, editable copy. Untouched
+presets and saves without a `superflat` field retain the old generator.
+The new field requires `layers_v1`, a matching biome and flat settings.
+Check the saved native configuration against its codec round trip.
+A missing block or changed biome must not quietly become air or plains.
+
+The native generator derives its settings on a separate copy before
+workers start. Minecraft moves non-motion-blocking states from its
+layer array into top-layer features during that step. Preserve these
+features, biome decoration, lake selection and the difference between
+omitted, empty and explicit structure sets. Apply native layers to the
+original 384-block band. Project the result into each physical window.
+The logical column sampler uses that same band and applies D2's
+breakable bedrock replacement. Nonempty profiles use the authored biome
+in lower terrain. Unsupported extension features remain diagnosed by
+the existing placement adapter.
+
+An empty layer stack or one made entirely of air keeps empty space
+below the source band. The native Void starting platform belongs to
+logical spawn. In translated frames project the 33 by 33 platform
+around logical (8, 8), retaining the center cobblestone and native
+feature height. Physical zero at distant origins receives no duplicate.
+The zero-origin path still uses Minecraft's implementation.
+
+### Superflat evidence
+
+Under `build/gates/phase5/restart/requirements/connections/automatic/superflat/`,
+the production JAR in `build/` has SHA-256
+`264bd85aa21417d27a21e68086e18effec66899fb7812f2b100b49c485f05a59`.
+`restart-client.log`, `restart-server.log` and `restart-copy.log` used
+Fabric development classes and that JAR as a data pack. In
+`world-dpw1eIqj/`, JVMs 29624, 29743 and 29863 read the same 582 bytes
+of compressed settings with seed -781615. They checked the custom
+`archipelago:basalt/shore` biome, granite, sandstone, water, the deferred
+snow position, seven dimension entries and a separate region payload at
+chunk (-31, 72). The dedicated settings path produced an equal generator
+NBT value. The returning client recognized the Flat editor. D55's
+minimum was 3,592 MiB available after slab across these processes.
+
+After fixing checkerboard test initialization, all 109 focused tests in
+21 suites passed without skips in `corrected-tests-junit/`, including
+all eight cases in `SuperflatPresetTest`. See `selection.log`,
+`p51-prerequisites.log` and `corrected-tests-gate.log` for the counts,
+P5.1 unit prerequisites and P5.2 result. Minimum available memory after
+slab was 3,290 MiB in `corrected-tests.log`. The custom
+layer case compared 98,304 block positions before decoration and 512
+heightmap readings against Minecraft. The native layer feature then
+placed snow in all 256 columns. Column samples matched at vertical
+offsets of -256, 0 and 256 blocks. All nine built-in choices survived
+NBT round trips. The Void test compared all 1,089 platform cells with
+the original after both horizontal shifts and found no duplicate at
+physical zero, including at opposite signed googolplex sector origins.
+
+The GameTest preflight in `server-admission.log` found 3,828 MiB
+after slab against 4,992 MiB required. A rendered edit,
+full server startup, real structure and feature placement across
+boundaries, lighting, spawn, gameplay, crash recovery and performance
+remain open. Unpaired custom flat generators and old worlds whose
+startup generator was already overwritten still need separate handling.
 
 ## Fixed-source adapter
 

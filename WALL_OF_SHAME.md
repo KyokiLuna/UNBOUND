@@ -2275,3 +2275,37 @@ The six shipped default preset selections now embed logical dimensions and use t
   generator or rewrite old saves to recover an ambiguous menu choice.
   [Single Biome creation screen](docs/phase5-worldgen.md#single-biome-creation-screen)
   tracks the fix. Custom Superflat forwarding remains open.
+- **2026-12-23 · P5.12 / P5.1 · Superflat configuration and Void ownership.**
+  In `connections/automatic/superflat/red/result.log` all three checks
+  failed. The screen exposed startup settings and both creation paths
+  replaced the wrong generator. Keep private copies for editing and
+  native layer preparation. In `void-before/result.log` the all-air
+  preset produced terrain at Y -128. In `platform-before/result.log`
+  the starter platform also repeated at a displaced physical zero.
+  Preserve empty terrain and use the logical center for the platform.
+  See [Superflat evidence](docs/phase5-worldgen.md#superflat-evidence).
+  D55 refused the first focused JVM in `terrain/result.log`. Reduce
+  its actual heap and buffer limits. For compilation, a 208 MiB heap
+  caused 255 full collections in `first-gc.log`. Rebalance heap and
+  native caps within the same job allowance.
+  The combined test worker ran out of heap while binding noise in
+  the Single Biome suite, before Superflat ran. See
+  `integrated-failure/TEST-Gradle*.xml` and `test-gc.log` with 243
+  full collections sampled. Avoid static retention of test registries
+  and isolate suites in sequential workers. D55 rejected the first
+  792 MiB retry in `balanced.log`. Reduce the launcher heap by 8 MiB
+  and keep the worker heap at 176 MiB.
+  Isolating suites exposed a separate order dependency in
+  `isolated-failure/`. Reading static biome keys before Minecraft
+  bootstrap broke all four checkerboard cases and five fixed-source
+  cases in that worker. Read the ordered keys only after registry
+  setup. D55 declined two recompilation profiles (`corrected.log`,
+  `bootstrap.log`). Reduce real Java heap and native limits before
+  retrying and retain every case.
+  The 176 MiB compiler in `limited.log` ran out of heap during
+  `compileTestJava`. Allow 208 MiB for this compilation and bound
+  direct memory, code cache and metaspace separately.
+  All 109 focused tests passed in `corrected-tests-junit/` after
+  the bootstrap fix. The live server preflight in `server-admission.log`
+  found 3,828 MiB after slab against 4,992 MiB required. Retain the
+  server checks and the RAM reserve.

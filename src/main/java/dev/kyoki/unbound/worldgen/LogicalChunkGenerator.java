@@ -20,6 +20,7 @@ import dev.kyoki.unbound.pager.mc.PristineVoidChunk;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.stream.Stream;
@@ -117,8 +118,14 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
             IDENTITY_CODEC.forGetter(LogicalChunkGenerator::coordinateIdentity),
             version("extension_generation", "fixed_v1").forGetter(generator -> generator.fixedExtensions),
             version("feature_merge", "ore_hosts_v1").forGetter(generator -> generator.checkOreHosts),
-            version("checkerboard_generation", "quart_v1").forGetter(generator -> generator.checkerboardExtensions)
+            version("checkerboard_generation", "quart_v1").forGetter(generator -> generator.checkerboardExtensions),
+            SuperflatTerrain.CODEC.forGetter(generator -> Optional.ofNullable(generator.superflat))
     ).apply(instance, LogicalChunkGenerator::new)).flatXmap(generator -> {
+        if (generator.superflat != null && (!generator.preset.equals("flat") || generator.fixedExtensions
+                || generator.checkerboardExtensions || generator.fixedExtensionBiome == null
+                || !generator.settings.getKey().map(key -> key.getValue().equals(new Identifier("unbound:flat"))).orElse(false)
+                || !generator.fixedExtensionBiome.equals(generator.superflat.nativeGenerator.getConfig().getBiome())))
+            return DataResult.error(() -> "Superflat layers need a matching flat preset, biome and settings");
         if (generator.checkerboardExtensions && (generator.checkerboard() == null || generator.fixedExtensions
                 || generator.verticalProfile != VerticalTerrain.Profile.OVERWORLD && generator.verticalProfile != VerticalTerrain.Profile.NETHER
                 || generator.preset.equals("flat") || generator.preset.equals("debug_all_block_states")))
@@ -135,6 +142,7 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
     private final String preset;
     private final boolean pagedSections;
     private final CoordinateIdentity coordinateIdentity;
+    private final SuperflatTerrain superflat;
     private final boolean fixedExtensions;
     private final boolean checkerboardExtensions;
     private final boolean checkOreHosts;
@@ -178,15 +186,24 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
     LogicalChunkGenerator(BiomeSource source, RegistryEntry<ChunkGeneratorSettings> settings, Identifier logicalDimension,
                                   String preset, boolean pagedSections, CoordinateIdentity coordinateIdentity,
                                   boolean fixedExtensions, boolean checkOreHosts, boolean checkerboardExtensions) {
-        super(logicalBiomes(source, checkerboardExtensions), biome -> preset.equals("flat") || preset.equals("debug_all_block_states")
+        this(source, settings, logicalDimension, preset, pagedSections, coordinateIdentity,
+                fixedExtensions, checkOreHosts, checkerboardExtensions, Optional.empty());
+    }
+
+    LogicalChunkGenerator(BiomeSource source, RegistryEntry<ChunkGeneratorSettings> settings, Identifier logicalDimension,
+                          String preset, boolean pagedSections, CoordinateIdentity coordinateIdentity, boolean fixedExtensions,
+                          boolean checkOreHosts, boolean checkerboardExtensions, Optional<SuperflatTerrain> flat) {
+        super(logicalBiomes(source, checkerboardExtensions), flat.isPresent() ? flat.get()::features
+                : biome -> preset.equals("flat") || preset.equals("debug_all_block_states")
                 ? new net.minecraft.world.biome.GenerationSettings.Builder().build() : biome.value().getGenerationSettings());
         this.preset = preset;
         this.pagedSections = pagedSections;
         this.coordinateIdentity = coordinateIdentity;
+        this.superflat = flat.orElse(null);
         this.fixedExtensions = fixedExtensions;
         this.checkerboardExtensions = checkerboardExtensions;
         this.checkOreHosts = checkOreHosts;
-        this.fixedExtensionBiome = fixedExtensions && source.getClass() == FixedBiomeSource.class
+        this.fixedExtensionBiome = (fixedExtensions || superflat != null) && source.getClass() == FixedBiomeSource.class
                 ? ((FixedBiomeSource)source).getBiomeForNoiseGen(0, 0, 0) : null;
         this.settings = settings;
         this.logicalDimension = logicalDimension;
@@ -196,7 +213,8 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
         int sourceHeight = settings.matchesKey(ChunkGeneratorSettings.NETHER) || settings.matchesKey(ChunkGeneratorSettings.END) ? 256 : shape.height();
         this.generationBand = HeightLimitView.create(shape.minimumY(), sourceHeight);
         this.nativeStratum = new Stratum.Band(java.math.BigInteger.valueOf(generationBand.getBottomY()), java.math.BigInteger.valueOf(generationBand.getTopY()));
-        this.verticalProfile = settings.matchesKey(ChunkGeneratorSettings.END) ? VerticalTerrain.Profile.END
+        this.verticalProfile = superflat != null && superflat.empty() ? VerticalTerrain.Profile.NATIVE
+                : settings.matchesKey(ChunkGeneratorSettings.END) ? VerticalTerrain.Profile.END
                 : settings.matchesKey(ChunkGeneratorSettings.NETHER) ? VerticalTerrain.Profile.NETHER
                 : settings.matchesKey(ChunkGeneratorSettings.AMPLIFIED) ? VerticalTerrain.Profile.AMPLIFIED
                 : settings.matchesKey(ChunkGeneratorSettings.OVERWORLD) && preset.equals("normal") ? VerticalTerrain.Profile.NORMAL
@@ -262,6 +280,7 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
     public CoordinateIdentity coordinateIdentity() { return coordinateIdentity; }
     public Stratum stratum() { return stratum; }
     public Stratum nativeStratum() { return nativeStratum; }
+    SuperflatTerrain superflat() { return superflat; }
     boolean checkOreHosts() { return checkOreHosts; }
     LogicalCheckerboardSource checkerboard() {
         return getBiomeSource() instanceof LogicalCheckerboardSource source ? source : null;
@@ -322,6 +341,7 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
 
     @Override public StructurePlacementCalculator createStructurePlacementCalculator(RegistryWrapper<StructureSet> structures, NoiseConfig noise, long seed) {
         this.structureSets = structures;
+        if (superflat != null) return superflat.nativeGenerator.createStructurePlacementCalculator(structures, noise, seed);
         return super.createStructurePlacementCalculator(structures, noise, seed);
     }
 
@@ -332,7 +352,9 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
             result = placements;
             if (result == null || !result.frame().equals(context.frame())) {
                 StructurePlacementCalculator calculator;
-                if (preset.equals("flat")) {
+                if (superflat != null) {
+                    calculator = superflat.nativeGenerator.createStructurePlacementCalculator(structureSets, noise(context), worldSeed());
+                } else if (preset.equals("flat")) {
                     var sets = structureSets.streamEntries().filter(entry -> entry.matchesKey(net.minecraft.structure.StructureSetKeys.STRONGHOLDS)
                             || entry.matchesKey(net.minecraft.structure.StructureSetKeys.VILLAGES)).<RegistryEntry<StructureSet>>map(entry -> entry);
                     calculator = StructurePlacementCalculator.create(noise(context), worldSeed(), getBiomeSource(), sets);
@@ -452,16 +474,24 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
             GenerationRawSource source = sourceRepository(context).source(requireWorld());
             return source.prepareOwnNoise(chunk, context.executor(Util.getMainWorkerExecutor()));
         }
+        if (superflat != null) {
+            // FlatChunkGenerator anchors layers to chunk bottom. Only the complete, untranslated
+            // source band may run it. Public windows receive the same projected FEATURES as noise worlds.
+            if (sourceProjection(context, chunk) || projectedBiomes(context, chunk)) return CompletableFuture.completedFuture(chunk);
+            return context.call(() -> superflat.nativeGenerator.populateNoise(executor, blender, ignored, structures, chunk));
+        }
         if (voidStratum(context) || sourceProjection(context, chunk) || projectedBiomes(context, chunk)) return CompletableFuture.completedFuture(chunk);
         return context.call(() -> delegate(context).populateNoise(context.executor(executor), blender, noise(context), structures, chunk));
     }
 
     @Override public void buildSurface(ChunkRegion region, StructureAccessor structures, NoiseConfig ignored, Chunk chunk) {
+        if (superflat != null) return;
         GenerationContext context = capture();
         if (!voidStratum(context) && !sourceProjection(context, chunk) && !projectedBiomes(context, chunk)) context.run(() -> delegate(context).buildSurface(region, structures, noise(context), chunk));
     }
 
     @Override public void carve(ChunkRegion region, long seed, NoiseConfig ignored, BiomeAccess biomes, StructureAccessor structures, Chunk chunk, GenerationStep.Carver step) {
+        if (superflat != null) return;
         GenerationContext context = capture();
         if (!voidStratum(context) && !sourceProjection(context, chunk) && !projectedBiomes(context, chunk)) {
             context.run(() -> delegate(context).carve(region, seed, noise(context), biomes, structures, chunk, step));
@@ -597,11 +627,13 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
     }
 
     void runNativePopulation(GenerationContext context, ChunkRegion region) {
+        if (superflat != null) return;
         GenerationRegion.run(region, () -> EntityGeneration.run(context, EntityGeneration.Stage.POPULATION, region.getCenterPos().x, region.getCenterPos().z,
                 () -> delegate(context).populateEntities(region)));
     }
 
     @Override public void populateEntities(ChunkRegion region) {
+        if (superflat != null) return;
         GenerationContext context = capture();
         if (voidStratum(context)) return;
         if (sourceProjection(context, region)) {
@@ -643,6 +675,7 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
             GenerationShapeConfig shape = settings.value().generationShapeConfig();
             int bottom = GenerationProjection.physicalY(captured.frame().verticalOrigin(), shape.minimumY());
             HeightLimitView fullSourceBand = HeightLimitView.create(bottom, shape.height());
+            if (superflat != null) return superflat.nativeGenerator.getHeight(x, z, type, fullSourceBand, ignored);
             var nativeGenerator = delegate(captured);
             var actualNoise = noise(captured);
             return GenerationHeightMemo.height(captured, x, z, type, view, fullSourceBand, ignored, actualNoise,
@@ -656,6 +689,10 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
         GenerationContext captured = context;
         VerticalBlockSample nativeColumn = voidStratum(context, view) ? null
                 : captured.call(() -> {
+                    if (superflat != null) {
+                        int bottom = GenerationProjection.physicalY(captured.frame().verticalOrigin(), generationBand.getBottomY());
+                        return superflat.nativeGenerator.getColumnSample(x, z, HeightLimitView.create(bottom, generationBand.getHeight()), ignored);
+                    }
                     var nativeGenerator = delegate(captured);
                     var actualNoise = noise(captured);
                     if (!GenerationHeightMemo.active(captured)) return nativeGenerator.getColumnSample(x, z, view, actualNoise);
@@ -672,10 +709,23 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
 
     @Override public void getDebugHudText(List<String> text, NoiseConfig config, BlockPos pos) { text.add("UNBOUND logical atlas v" + ATLAS_SEED_VERSION + " / content v" + WORLDGEN_VERSION); }
     @Override public int getWorldHeight() { return vanilla.getWorldHeight(); }
+    @Override public int getSpawnHeight(HeightLimitView world) {
+        if (superflat == null) return super.getSpawnHeight(world);
+        int height = superflat.nativeGenerator.getSpawnHeight(generationBand);
+        return generationHeight(height, height);
+    }
     @Override public int getSeaLevel() {
+        if (superflat != null) {
+            int sea = superflat.nativeGenerator.getSeaLevel();
+            return generationHeight(sea, sea);
+        }
         return generationHeight(settings.value().seaLevel(), vanilla.getSeaLevel());
     }
     @Override public int getMinimumY() {
+        if (superflat != null) {
+            int minimum = superflat.nativeGenerator.getMinimumY();
+            return generationHeight(minimum, minimum);
+        }
         return generationHeight(settings.value().generationShapeConfig().minimumY(), vanilla.getMinimumY());
     }
 

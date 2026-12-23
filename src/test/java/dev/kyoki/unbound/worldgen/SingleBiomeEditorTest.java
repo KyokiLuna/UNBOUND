@@ -11,26 +11,17 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
-import net.minecraft.Bootstrap;
-import net.minecraft.SharedConstants;
 import net.minecraft.client.gui.screen.CustomizeBuffetLevelScreen;
 import net.minecraft.client.gui.screen.world.LevelScreenProvider;
 import net.minecraft.client.world.GeneratorOptionsHolder;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.NbtOps;
-import net.minecraft.registry.Registries;
 import net.minecraft.registry.Registry;
 import net.minecraft.registry.RegistryKey;
 import net.minecraft.registry.RegistryKeys;
-import net.minecraft.registry.RegistryLoader;
 import net.minecraft.registry.RegistryOps;
-import net.minecraft.registry.ServerDynamicRegistryType;
 import net.minecraft.registry.entry.RegistryEntry;
-import net.minecraft.resource.DefaultResourcePackBuilder;
-import net.minecraft.resource.DirectoryResourcePack;
-import net.minecraft.resource.LifecycledResourceManagerImpl;
-import net.minecraft.resource.ResourceType;
 import net.minecraft.util.Identifier;
 import net.minecraft.world.biome.Biome;
 import net.minecraft.world.biome.BiomeKeys;
@@ -41,52 +32,35 @@ import net.minecraft.world.gen.WorldPresets;
 import net.minecraft.world.level.WorldGenSettings;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.io.TempDir;
 
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class SingleBiomeEditorTest {
-    private static RegistryKey<DimensionOptions> targetKey;
-    private static GeneratorOptionsHolder fresh;
-    private static Registry<Biome> biomes;
+    private RegistryKey<DimensionOptions> targetKey;
+    private GeneratorOptionsHolder fresh;
+    private Registry<Biome> biomes;
 
-    @BeforeAll static void load(@TempDir Path custom) throws Exception {
-        SharedConstants.createGameVersion();
-        Bootstrap.initialize();
+    @BeforeAll void load(@TempDir Path custom) throws Exception {
+        fresh = PresetEditorFixture.load(custom, "single_biome_surface");
         targetKey = RegistryKey.of(RegistryKeys.DIMENSION, new Identifier("unbound:overworld"));
-        if (!Registries.CHUNK_GENERATOR.containsId(new Identifier("unbound:logical")))
-            Registry.register(Registries.CHUNK_GENERATOR, new Identifier("unbound:logical"), LogicalChunkGenerator.CODEC);
-        var vanilla = new DefaultResourcePackBuilder().withNamespaces("minecraft").withDefaultPaths().build();
-        var root = Path.of("build/resources/main");
-        var external = custom.resolve("data/archipelago/worldgen/biome/basalt/shore.json");
-        Files.createDirectories(external.getParent());
-        Files.copy(root.resolve("data/unbound/worldgen/biome/preset_bootstrap.json"), external);
-        var unbound = new DirectoryResourcePack("unbound", root, false);
-        var extra = new DirectoryResourcePack("archipelago", custom, false);
-        try (var packs = new LifecycledResourceManagerImpl(ResourceType.SERVER_DATA, List.of(vanilla, unbound, extra))) {
-            var base = ServerDynamicRegistryType.createCombinedDynamicRegistries();
-            var loaded = RegistryLoader.load(packs, base.getCombinedRegistryManager(), RegistryLoader.DYNAMIC_REGISTRIES);
-            var combined = base.with(ServerDynamicRegistryType.WORLDGEN, loaded);
-            var dimensions = RegistryLoader.load(packs, combined.getCombinedRegistryManager(),
-                    RegistryLoader.DIMENSION_REGISTRIES).get(RegistryKeys.DIMENSION);
-            var preset = loaded.get(RegistryKeys.WORLD_PRESET).getOrThrow(WorldPresets.SINGLE_BIOME_SURFACE);
-            fresh = new GeneratorOptionsHolder(null, dimensions, preset.createDimensionsRegistryHolder(), combined, null, null);
-            biomes = loaded.get(RegistryKeys.BIOME);
-        }
+        biomes = fresh.getCombinedRegistryManager().get(RegistryKeys.BIOME);
     }
 
-    private static GeneratorOptionsHolder edit(GeneratorOptionsHolder before, RegistryKey<Biome> key) throws Exception {
+    private GeneratorOptionsHolder edit(GeneratorOptionsHolder before, RegistryKey<Biome> key) throws Exception {
         var method = LevelScreenProvider.class.getDeclaredMethod("createModifier", RegistryEntry.class);
         method.setAccessible(true);
         return before.apply((GeneratorOptionsHolder.RegistryAwareModifier)method.invoke(null, biomes.entryOf(key)));
     }
 
-    private static RegistryEntry<?> displayed(GeneratorOptionsHolder options) throws Exception {
+    private RegistryEntry<?> displayed(GeneratorOptionsHolder options) throws Exception {
         var screen = new CustomizeBuffetLevelScreen(null, options, entry -> {});
         var field = CustomizeBuffetLevelScreen.class.getDeclaredField("biome");
         field.setAccessible(true);
         return (RegistryEntry<?>)field.get(screen);
     }
 
-    private static LogicalChunkGenerator target(DimensionOptionsRegistryHolder holder) {
+    private LogicalChunkGenerator target(DimensionOptionsRegistryHolder holder) {
         return assertInstanceOf(LogicalChunkGenerator.class, holder.dimensions().getOrThrow(targetKey).chunkGenerator());
     }
 
@@ -144,7 +118,7 @@ class SingleBiomeEditorTest {
         assertTrue(WorldPresets.getWorldPreset(targetlessRegistry()).isEmpty());
     }
 
-    private static Registry<DimensionOptions> targetlessRegistry() {
+    private Registry<DimensionOptions> targetlessRegistry() {
         var dimensions = fresh.selectedDimensions().dimensions();
         var only = new net.minecraft.registry.SimpleRegistry<>(RegistryKeys.DIMENSION, dimensions.getLifecycle());
         var primary = dimensions.getOrThrow(DimensionOptions.OVERWORLD);

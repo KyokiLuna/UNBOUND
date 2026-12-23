@@ -256,8 +256,10 @@ release work is authorized by this addition.
    versions fresh single-biome terrain separately from old saves. Route
    [Single Biome edits](docs/phase5-worldgen.md#single-biome-creation-screen)
    to the played Overworld while preserving the startup generator.
-   Follow custom Superflat settings through both the creation screen
-   and dedicated server configuration. Extend
+   Follow [Superflat settings](docs/phase5-worldgen.md#custom-superflat-worlds)
+   through both the creation screen and dedicated server configuration.
+   Match native layers and structure choices, respect intentionally
+   empty terrain and keep the starting platform unique. Extend
    discovery beyond this subset without changing old world ownership.
    Exercise [ore conflicts at a mineshaft](docs/phase5-worldgen.md#ore-conflicts-at-a-mineshaft)
    in P5.6. Test other conditional writers, vertical overlap and interrupted

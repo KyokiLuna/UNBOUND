@@ -37,20 +37,23 @@ import org.junit.jupiter.api.Test;
 class CheckerboardGenerationTest {
     private static final SpaceId SPACE = new SpaceId("foreign:alternating");
     private static final int QUARTS = FrameConstants.SECTOR_BLOCKS / 4;
-    private static final List<net.minecraft.registry.RegistryKey<Biome>> ORDER =
-            List.of(BiomeKeys.PLAINS, BiomeKeys.DESERT, BiomeKeys.PLAINS, BiomeKeys.TAIGA, BiomeKeys.SAVANNA);
+    // Resolve keys only after the test has bootstrapped Minecraft in this worker.
+    private static List<net.minecraft.registry.RegistryKey<Biome>> biomeOrder() {
+        return List.of(BiomeKeys.PLAINS, BiomeKeys.DESERT, BiomeKeys.PLAINS, BiomeKeys.TAIGA, BiomeKeys.SAVANNA);
+    }
 
     @Test void allScalesMatchTheRealSourceAndIndependentSignedCellsAcrossBothFrameEdges() {
         var lookup = WorldgenSampling.registries().getWrapperOrThrow(RegistryKeys.BIOME);
-        var entries = RegistryEntryList.of(ORDER.stream().map(lookup::getOrThrow).toList());
+        var order = biomeOrder();
+        var entries = RegistryEntryList.of(order.stream().map(lookup::getOrThrow).toList());
         var far = BigInteger.TEN.pow(180).add(BigInteger.valueOf(7));
         for (int scale = 0; scale <= 62; scale++) {
             var nativeSource = new CheckerboardBiomeSource(entries, scale);
             for (var x : List.of(BigInteger.ZERO, far, far.negate())) {
                 var z = x.multiply(BigInteger.TWO).subtract(BigInteger.ONE);
-                var grid = new CheckerboardGrid(new SimulationOrigin(SPACE, x, z), scale, ORDER.size());
+                var grid = new CheckerboardGrid(new SimulationOrigin(SPACE, x, z), scale, order.size());
                 var shifted = new CheckerboardGrid(new SimulationOrigin(SPACE, x.add(BigInteger.ONE),
-                        z.subtract(BigInteger.ONE)), scale, ORDER.size());
+                        z.subtract(BigInteger.ONE)), scale, order.size());
                 for (int qx : new int[]{-QUARTS - 1, -1, 0, 1, QUARTS - 1, QUARTS, QUARTS + 1}) {
                     for (int qz : new int[]{-QUARTS, -17, -1, 0, 1, 17, QUARTS}) {
                         int i = grid.index(qx, qz);
@@ -58,7 +61,7 @@ class CheckerboardGenerationTest {
                         int shift = (scale + 2) % 32;
                         var a = x.multiply(BigInteger.valueOf(QUARTS)).add(BigInteger.valueOf(qx)).shiftRight(shift);
                         var b = z.multiply(BigInteger.valueOf(QUARTS)).add(BigInteger.valueOf(qz)).shiftRight(shift);
-                        assertEquals(a.add(b).mod(BigInteger.valueOf(ORDER.size())).intValueExact(), i);
+                        assertEquals(a.add(b).mod(BigInteger.valueOf(order.size())).intValueExact(), i);
                         if (x.signum() == 0) assertSame(entries.get(i), nativeSource.getBiome(qx, 0, qz - QUARTS, null));
                     }
                 }
@@ -132,6 +135,7 @@ class CheckerboardGenerationTest {
 
     @Test void nativeWorkerDeepPaletteQueriesAndOreGeometryShareOneFrame() {
         var lookup = WorldgenSampling.registries();
+        var order = biomeOrder();
         var biomes = new SimpleRegistry<Biome>(RegistryKeys.BIOME, Lifecycle.stable());
         lookup.getWrapperOrThrow(RegistryKeys.BIOME).streamEntries().forEach(entry ->
                 Registry.register(biomes, entry.registryKey(), entry.value()));
@@ -140,7 +144,7 @@ class CheckerboardGenerationTest {
         };
         for (var settings : List.of("overworld", "large_biomes", "nether")) {
             var generator = generator(settings);
-            assertEquals(ORDER.stream().distinct().toList(), generator.extensionBiomes(biomes).stream()
+            assertEquals(order.stream().distinct().toList(), generator.extensionBiomes(biomes).stream()
                     .map(b -> b.getKey().orElseThrow()).toList());
             var base = ExactInteger.parse("10^(10^100)");
             var origin = new SimulationOrigin(SPACE, base.add(ExactInteger.ONE), base.negate());
@@ -161,7 +165,7 @@ class CheckerboardGenerationTest {
             var query = new LogicalBiomeQueries(context, biomes);
             for (int x = -4; x < 0; x++) for (int z = 0; z < 4; z++) {
                 // scale 0 has exactly one cell per chunk. Opposite huge sector terms cancel.
-                var wanted = ORDER.get(Math.floorMod(FrameConstants.SECTOR_CHUNKS - 1, ORDER.size()));
+                var wanted = order.get(Math.floorMod(FrameConstants.SECTOR_CHUNKS - 1, order.size()));
                 assertTrue(source.getBiomeForNoiseGen(x, 8, z).matchesKey(wanted));
                 assertTrue(query.sample(x, 8, z).matchesKey(wanted));
                 assertTrue(query.sample(x, -60, z).matchesKey(wanted));

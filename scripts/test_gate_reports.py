@@ -93,6 +93,31 @@ Path(props['unboundPerfLaunchFile']).write_text(json.dumps(dict(
             self.assertTrue(reserve.called)
             start.assert_not_called()
 
+    def test_compact_gameplay_heap_is_opt_in_and_recorded_separately(self):
+        command = ['java', '-Xmx3g', '-Dunbound.test.phase=verify', '-Dunbound.test.only=A,B', 'Main']
+        with patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(command, run_gametest.gameplay_command(command))
+            os.environ['UNBOUND_COMPACT_GAMETEST'] = '1'
+            with self.assertRaises(ValueError):
+                run_gametest.gameplay_command(command)
+            os.environ['UNBOUND_PARITY_LOW_MEMORY'] = '1'
+            result = run_gametest.gameplay_command(command)
+            self.assertEqual(['java', '-Xmx1920m', *command[2:]], result)
+            self.assertEqual('-Xmx3g', command[1])
+            for invalid in [command + ['-Xmx5g'], ['java', 'Main'], ['java', '-Xmx3g', 'Main']]:
+                with self.assertRaises(ValueError):
+                    run_gametest.gameplay_command(invalid)
+
+    def test_compact_gameplay_waits_for_the_exporter_before_admission(self):
+        import subprocess
+        import sys
+        with subprocess.Popen([sys.executable, '-c', 'import time;time.sleep(.15)']) as child:
+            run_gametest.wait_exporter(child.pid)
+            self.assertEqual(child.poll(), 0)
+        run_gametest.wait_exporter(child.pid)
+        with self.assertRaises(ValueError):
+            run_gametest.wait_exporter(None)
+
     def test_standalone_memory_abort_reaps_the_game_and_rejects_its_report(self):
         runtime = self.reports / 'runtime'
         plan = {'command': ['java', '-Xmx3g'], 'working_dir': str(runtime)}

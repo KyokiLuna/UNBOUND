@@ -11,6 +11,9 @@ if (project.hasProperty('unboundPerfLaunchFile')) {
                         jvm_args: options.allJvmArgs, classpath: launch.classpath.files.collect { it.absolutePath },
                         main_class: launch.mainClass.get(), args: (launch.args ?: []) + launch.argumentProviders.collectMany { it.asArguments().collect { it.toString() } },
                         working_dir: file(directory).absolutePath, native_control: project.hasProperty('unboundNativeParity')]
+            if (launch.name == 'runGametest' && System.getenv('UNBOUND_COMPACT_GAMETEST') == '1') {
+                plan.exporter_pid = ProcessHandle.current().pid()
+            }
             output.parentFile.mkdirs()
             output.text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(plan)) + '\n'
             throw new org.gradle.api.tasks.StopExecutionException('Parity launch exported; no Minecraft process started')

@@ -8,17 +8,46 @@ import argparse
 import os
 from pathlib import Path
 import re
+import select
 import shutil
 import subprocess
 import sys
 import tempfile
 import xml.etree.ElementTree as ET
 
-from gen_perf import freeze_java_launch, require_memory_reserve
+from gen_perf import atomic_json, freeze_java_launch, require_memory_reserve
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RUN = os.path.join(ROOT, "build", "gametest")
 SKIPPED = re.compile(r"UNBOUND_GAME_TEST_SKIPPED:([A-Za-z0-9_]+)")
+
+
+def gameplay_command(command):
+    """Only the isolated gameplay JVM may opt into a smaller heap. Keep parity launches unchanged."""
+    if os.environ.get('UNBOUND_COMPACT_GAMETEST') != '1':
+        return command
+    if (os.environ.get('UNBOUND_PARITY_LOW_MEMORY') != '1'
+            or [arg for arg in command if arg.startswith(('-Xmx', '-XX:MaxHeapSize='))] != ['-Xmx3g']
+            or not any(arg in ('-Dunbound.test.phase=write', '-Dunbound.test.phase=verify') for arg in command)):
+        raise ValueError('Expected a standalone gameplay server with the standard 3 GiB heap')
+    return ['-Xmx1920m' if arg == '-Xmx3g' else arg for arg in command]
+
+
+def wait_exporter(pid):
+    """The wrapper can exit before Gradle's single-use daemon releases its heap."""
+    if not isinstance(pid, int) or pid <= 0 or not hasattr(os, 'pidfd_open'):
+        raise ValueError('Compact GameTest requires a Linux exporter PID')
+    try:
+        descriptor = os.pidfd_open(pid)
+    except ProcessLookupError:
+        return
+    try:
+        poll = select.poll()
+        poll.register(descriptor, select.POLLIN)
+        if not any(flags & select.POLLIN for _, flags in poll.poll(30000)):
+            raise RuntimeError('GameTest exporter did not exit before server admission')
+    finally:
+        os.close(descriptor)
 
 
 def standalone(cmd, phase, runtime):
@@ -35,10 +64,18 @@ def standalone(cmd, phase, runtime):
     if Path(plan['working_dir']).resolve() != runtime.resolve() or '-Xmx3g' not in plan['command']:
         raise RuntimeError(f'unexpected GameTest directory or heap in {launch}')
     runtime.mkdir(exist_ok=True)
-    require_memory_reserve()
+    command = gameplay_command(plan['command'])
+    if command != plan['command']:
+        # Budget the smaller heap plus 1,280 MiB for native memory, classes and the launcher.
+        wait_exporter(plan.get('exporter_pid'))
+        require_memory_reserve(3200)
+        atomic_json(runtime.parent / f'{phase}-gameplay-command.json', command)
+        print('Standalone gameplay server heap capped at 1920 MiB', flush=True)
+    else:
+        require_memory_reserve()
     print(f'Running standalone GameTest, log at {console}', flush=True)
     with console.open('x') as log:
-        proc = subprocess.Popen(plan['command'], cwd=runtime, stdout=log, stderr=subprocess.STDOUT)
+        proc = subprocess.Popen(command, cwd=runtime, stdout=log, stderr=subprocess.STDOUT)
         try:
             while proc.poll() is None:
                 require_memory_reserve()
@@ -123,6 +160,8 @@ def main(argv=None):
         return 1
     print(f"GameTest archive: {reports}", flush=True)
     isolated = os.environ.get('UNBOUND_PARITY_LOW_MEMORY') == '1'
+    if os.environ.get('UNBOUND_COMPACT_GAMETEST') == '1' and not isolated:
+        parser.error('UNBOUND_COMPACT_GAMETEST requires an isolated GameTest launch')
     # checks.junit_cases scans recursively. Never expose raw skipped cases to that reader.
     runtime = reports.resolve().with_name(reports.name + '-launch') / 'runtime' if isolated else Path(RUN)
     world = runtime / 'world'

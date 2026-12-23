@@ -77,7 +77,7 @@ PHASES = {
     ],
     5: [
         ("P5.1", "Scalable exact travel and occupied return", f"{C} junit-passed GridResidueTest && {C} gametest-passed bigTeleportExact teleportCommandDispatch coordinatePasteTravel exactInspectionDispatch vanillaVerticalTeleport logicalTravelRecoveryAtomic nearbyTravelSavesOnlyPlayerSnapshot logicalPlayerResidualSurvivesOccupiedRebase logicalNamedChartWalkingProgression logicalCompactCoordinateFull logicalCompactTallPresetFull"),
-        ("P5.2", "Logical HUD packet exact", f"{C} junit-passed LogicalHudPacketTest"),
+        ("P5.2", "Exact HUD streams and clipboard ownership", f"{C} junit-passed LogicalHudPacketTest HudPageTransportTest HudPageReceiverWorkerTest HudStreamsTest ClientHudTest CoordinateClipboardTest InspectionClipboardTest CoordinateUploadTest"),
         ("P5.3", "Initial spawn safety and spawn/respawn/lodestone/map anchors at 10^12", f"{C} gametest-passed logicalInitialSpawnPrefersOpenSurface logicalAnchorsWrite logicalAnchorsFarAway logicalRecoveryCompassAfterRemoteDeathAndRespawn legacyPlayerReturnedVehicleUsesCurrentFrame poiRemoteFramePurgeClearsDerivedCaches"),
         ("P5.4", "Portal scaling exact, native travel and fire", f"{C} junit-passed PortalScalingTest && {C} gametest-passed logicalPortalIgnition logicalScheduledFireSpread logicalPortalTravel logicalNetherScaleAtSymbolicDistance logicalEndFightLifecycle logicalEndGateways entityTransitWrite entityTransitVerify"),
         ("P5.5", "Void policy and mixed-chart recall", f"{C} junit-passed RecallLocationIndexTest LogicalProximityTest ExactPredicateRangesTest && {C} gametest-passed voidPolicy namedChartSafeGroundAndRecall"),

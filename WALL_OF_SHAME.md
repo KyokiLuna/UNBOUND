@@ -2146,3 +2146,12 @@ The six shipped default preset selections now embed logical dimensions and use t
   D55 still denied the 640 MiB writer (5,050,404 KiB after slab,
   5,111,808 KiB required). Retain
   1,280 MiB of non-heap allowance and 3,072 MiB of host headroom.
+- **2026-12-23 · P5.2 / P5.13 · long HUD writers stranded the readers.**
+  See `build/gates/phase5/restart/requirements/connections/`. The first
+  fixture in `first-junit/` fit in one page despite its huge symbolic
+  axes. A long fractional residual forced multiple real pages.
+  `long-junit/` timed out awaiting the first page on reconnect. In
+  `dump.log` both common pool threads are inside
+  `PipedInputStream.awaitSpace` from the two HUD senders. Neither
+  can run the queued readers. Keep the slow peer and 10 second limit.
+  Do not size the pipe to the descriptor or depend on spare CPU cores.

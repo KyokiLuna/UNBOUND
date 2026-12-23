@@ -42,7 +42,8 @@ public final class CoordinatePasteNetworking {
         }
 
         boolean current(MinecraftServer server, ServerPlayNetworkHandler handler) {
-            return handler.isConnectionOpen() && handler.player == player && player.getServerWorld() == world
+            return handler.isConnectionOpen() && handler.player == player && player.networkHandler == handler
+                    && player.getServerWorld() == world
                     && server.getPlayerManager().getPlayer(player.getUuid()) == player
                     && TeleportCommand.allowed(player.getCommandSource())
                     && System.nanoTime() - last < TIMEOUT;
@@ -86,7 +87,7 @@ public final class CoordinatePasteNetworking {
     }
 
     private static void start(MinecraftServer server, ServerPlayNetworkHandler handler, ServerPlayerEntity player, UUID id) {
-        if (handler.player != player || !handler.isConnectionOpen()
+        if (handler.player != player || player.networkHandler != handler || !handler.isConnectionOpen()
                 || server.getPlayerManager().getPlayer(player.getUuid()) != player
                 || !ServerPlayNetworking.canSend(player, CHANNEL)) return;
         if (!TeleportCommand.allowed(player.getCommandSource())) {
@@ -136,7 +137,7 @@ public final class CoordinatePasteNetworking {
 
     private static void reject(ServerPlayNetworkHandler handler, Session session) {
         remove(handler);
-        if (handler.isConnectionOpen() && handler.player == session.player) {
+        if (handler.isConnectionOpen() && handler.player == session.player && session.player.networkHandler == handler) {
             reply(session.player, session.id, null);
             session.player.sendMessage(Text.literal("Coordinate transfer cancelled."), true);
         }

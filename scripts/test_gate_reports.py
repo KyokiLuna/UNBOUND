@@ -263,6 +263,13 @@ Path(props['unboundPerfLaunchFile']).write_text(json.dumps(dict(
                 self.assertEqual(expected, run_gametest.archive_report(
                     source, self.reports / 'verify.xml', skipped, required=['logicalCompactCoordinateFull']))
 
+    def test_phase5_hud_gate_requires_connected_stream_and_clipboard_consumers(self):
+        command = next(cmd for cid, _, cmd in gate.gate_defs.PHASES[5] if cid == 'P5.2')
+        for suite in ('LogicalHudPacketTest', 'HudPageTransportTest', 'HudPageReceiverWorkerTest',
+                      'HudStreamsTest', 'ClientHudTest', 'CoordinateClipboardTest',
+                      'InspectionClipboardTest', 'CoordinateUploadTest'):
+            self.assertIn(suite, command.split())
+
     def test_phase5_keeps_extension_and_mineshaft_controls(self):
         command = next(cmd for cid, _, cmd in gate.gate_defs.PHASES[5] if cid == 'P5.6')
         for method in ('genRegisteredExtensionOreFull', 'genRegisteredExtensionPatchFull', 'genMineshaftLootContinuity'):

@@ -11,6 +11,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import net.minecraft.network.PacketByteBuf;
+import net.minecraft.util.Util;
 
 /** Bounded wire frames with continuation tokens; no aggregate byte length or page counter exists. */
 public final class HudPageTransport {
@@ -43,11 +44,27 @@ public final class HudPageTransport {
         private final UUID id=UUID.randomUUID();
         private UUID cursor=id;
         private final PipedInputStream input;
+        private final PipedOutputStream output;
         private final CompletableFuture<Void> producer;
         private volatile boolean closed;
-        public Sender(LogicalHudPacket value)throws IOException {
-            input=new PipedInputStream(PagedValueStore.PAGE_BYTES);var output=new PipedOutputStream(input);
-            producer=CompletableFuture.runAsync(()->{try(var data=new DataOutputStream(output)){value.writeTo(data);}catch(IOException failure){if(!closed)throw new UncheckedIOException(failure);}});
+
+        public Sender(LogicalHudPacket value) throws IOException {
+            input = new PipedInputStream(PagedValueStore.PAGE_BYTES);
+            output = new PipedOutputStream(input);
+            // A long descriptor waits for the peer to consume each page. Sharing the
+            // fixed pool used by HUD readers can strand every worker on a full pipe.
+            try {
+                producer = CompletableFuture.runAsync(() -> {
+                    try (var data = new DataOutputStream(output)) { value.writeTo(data); }
+                    catch (IOException failure) {
+                        if (!closed) throw new UncheckedIOException(failure);
+                    }
+                }, Util.getIoWorkerExecutor());
+            } catch (RuntimeException rejected) {
+                input.close();
+                output.close();
+                throw rejected;
+            }
         }
         public UUID id(){return id;}
         /** Call on a worker, never the native tick thread: the bounded pipe provides backpressure. */
@@ -57,7 +74,13 @@ public final class HudPageTransport {
             UUID next=bytes.length==PagedValueStore.PAGE_BYTES?UUID.randomUUID():null;
             if(next==null)producer.join();Page page=new Page(id,cursor,next,bytes);cursor=next;return page;
         }
-        @Override public void close()throws IOException{closed=true;input.close();producer.cancel(true);}
+        @Override public void close() throws IOException {
+            closed = true;
+            producer.cancel(true);
+            // CompletableFuture cancellation alone cannot wake a producer waiting for space.
+            try { input.close(); }
+            finally { output.close(); }
+        }
     }
 
     public static final class Receiver {

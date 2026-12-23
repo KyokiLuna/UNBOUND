@@ -11,6 +11,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BooleanSupplier;
+import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.ConfirmScreen;
 import net.minecraft.client.gui.screen.Screen;
@@ -22,12 +24,29 @@ import net.minecraft.util.Util;
 public final class CoordinateInspectorScreen extends Screen {
     private static final AtomicBoolean EXPORTING = new AtomicBoolean();
     private final GameplayPosition position;
+    private final BooleanSupplier current;
     private String exportStatus = "";
     private int axis;
     private boolean preparingPaste;
     private ExactInteger first=ExactInteger.ZERO;
     private String bits;
-    public CoordinateInspectorScreen(GameplayPosition position){super(Text.literal("Logical coordinates"));this.position=position;refresh();}
+    public CoordinateInspectorScreen(GameplayPosition position) {
+        super(Text.literal("Logical coordinates"));
+        this.position = position;
+        var game = MinecraftClient.getInstance();
+        var player = game.player;
+        var world = game.world;
+        var origin = UnboundClient.currentOrigin(game);
+        current = () -> origin != null && game.player == player && game.world == world
+                && UnboundClient.currentOrigin(game) == origin;
+        refresh();
+    }
+
+    private boolean currentView() {
+        if (current.getAsBoolean()) return true;
+        exportStatus = "World changed. Open the inspector again.";
+        return false;
+    }
     private ExactInteger value(){return switch(axis){case 0->position.x().absoluteBlock();case 1->position.y().absoluteBlock();default->position.z().absoluteBlock();};}
     private ExactDecimal fraction(){return switch(axis){case 0->position.x().fraction();case 1->position.y().fraction();default->position.z().fraction();};}
     private void refresh(){bits=CoordinateViewport.bits(value().chartOffset(),first);}
@@ -50,11 +69,8 @@ public final class CoordinateInspectorScreen extends Screen {
     }
 
     private void paste() {
-        if (preparingPaste) return;
+        if (preparingPaste || !currentView()) return;
         var game = client;
-        var player = game.player;
-        var world = game.world;
-        var connection = game.getNetworkHandler();
         int selected = axis;
         String text;
         try { text = game.keyboard.getClipboard(); }
@@ -72,17 +88,14 @@ public final class CoordinateInspectorScreen extends Screen {
                         exportStatus = "Paste a copied axis, position or inspection.";
                         return;
                     }
-                    if (game.player != player || game.world != world || game.getNetworkHandler() != connection) {
-                        exportStatus = "World changed. Open the inspector again.";
-                        return;
-                    }
+                    if (!currentView()) return;
                     exportStatus = "";
                     String label = text.contains(" run unbound inspect ") ? "Teleport to inspected position only?"
                             : text.startsWith("/") ? "Teleport to copied XYZ?"
                             : "Replace " + "XYZ".charAt(selected) + " and teleport?";
                     var preview = String.join("\n", new LogicalHudPacket(point).displayLines(36));
                     game.setScreen(new ConfirmScreen(confirmed -> {
-                        if (game.player != player || game.world != world || game.getNetworkHandler() != connection) {
+                        if (!current.getAsBoolean()) {
                             game.setScreen(null);
                         } else if (confirmed) {
                             game.setScreen(null);
@@ -94,11 +107,12 @@ public final class CoordinateInspectorScreen extends Screen {
                 }, game);
     }
     private void copyExact(int selection) {
+        if (!currentView()) return;
         var game = client;
         String name = selection == CoordinateClipboard.XYZ ? "teleport command" : "XYZ".charAt(selection) + " coordinate";
         exportStatus = "Preparing exact " + name + "…";
         CoordinateClipboard.SHARED.copy(position, selection, Util.getIoWorkerExecutor(), game,
-                () -> game.currentScreen == this, game.keyboard::setClipboard, game.keyboard::getClipboard)
+                () -> game.currentScreen == this && current.getAsBoolean(), game.keyboard::setClipboard, game.keyboard::getClipboard)
                 .whenCompleteAsync((length, failure) -> {
                     exportStatus = failure != null ? "Could not verify coordinate copy. Do not paste."
                             : length > 256 ? "Exact text copied. Use Paste for long coordinates."

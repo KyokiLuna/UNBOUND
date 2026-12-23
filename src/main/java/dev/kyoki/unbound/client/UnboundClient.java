@@ -9,7 +9,7 @@ import dev.kyoki.unbound.network.HudPageReceiverWorker;
 import dev.kyoki.unbound.spatial.ExactInteger;
 import dev.kyoki.unbound.spatial.GameplayPosition;
 import java.io.IOException;
-import java.util.UUID;
+import net.minecraft.client.network.ClientPlayNetworkHandler;
 import java.util.ArrayList;
 import java.util.List;
 import net.fabricmc.api.ClientModInitializer;
@@ -37,12 +37,7 @@ import org.lwjgl.glfw.GLFW;
 /** Client-only exact logical HUD and the permission-free hold-to-confirm escape key. */
 public final class UnboundClient implements ClientModInitializer {
     private static final int UNSTICK_HOLD_TICKS = 40;
-    private static LogicalHudPacket logicalPosition;
-    private static LogicalHudPacket originPosition;
-    private static GameplayPosition frameOrigin;
-    private static UUID originId;
-    private static HudPageTransport.Local localPosition;
-    private static HudPageReceiverWorker pages;
+    private static ClientHud<ClientPlayNetworkHandler> hud;
     private static UnboundClientSettings settings;
     private static KeyBinding unstick;
     private static KeyBinding inspect;
@@ -51,14 +46,17 @@ public final class UnboundClient implements ClientModInitializer {
     private static int heldTicks;
     private static boolean sentUnstick;
 
-    public static LogicalHudPacket logicalPosition() { return logicalPosition; }
+    public static LogicalHudPacket logicalPosition() {
+        return currentOrigin(MinecraftClient.getInstance()) == null ? null : hud.position();
+    }
 
     /** Handles F3+C independently of whether logical debug rows are displayed. */
     public static boolean copyLogicalPosition(MinecraftClient client) {
         var player = client.player;
         var world = client.world;
         if (player == null || world == null) return false;
-        if (!hasCurrentOrigin(client)) {
+        var originPosition = currentOrigin(client);
+        if (originPosition == null) {
             if (!"unbound".equals(world.getRegistryKey().getValue().getNamespace())) return false;
             player.sendMessage(Text.literal("Waiting for exact coordinates. Nothing copied."), true);
             return true;
@@ -67,9 +65,10 @@ public final class UnboundClient implements ClientModInitializer {
         var target = originPosition.position().offset(
                 new dev.kyoki.unbound.spatial.PhysicalPosition(pos.x, pos.y, pos.z));
         CoordinateClipboard.SHARED.copy(target, CoordinateClipboard.XYZ, Util.getIoWorkerExecutor(), client,
-                () -> client.player == player && client.world == world, client.keyboard::setClipboard,
+                () -> client.player == player && client.world == world && currentOrigin(client) == originPosition,
+                client.keyboard::setClipboard,
                 client.keyboard::getClipboard).whenCompleteAsync((length, failure) -> {
-                    if (client.player == player && client.world == world)
+                    if (client.player == player && client.world == world && currentOrigin(client) == originPosition)
                         player.sendMessage(Text.literal(failure != null ? "Could not verify coordinate copy. Do not paste."
                                 : length > 256 ? "Exact command copied. Use I → Paste for long commands."
                                 : "Exact teleport command copied."), true);
@@ -83,27 +82,33 @@ public final class UnboundClient implements ClientModInitializer {
     }
 
     public static GameplayPosition debugOrigin(MinecraftClient client) {
-        return hasCurrentOrigin(client) ? frameOrigin : null;
+        return currentOrigin(client) == null ? null : hud.frame();
     }
 
     public static GameplayPosition debugCameraOrigin(MinecraftClient client) {
-        if (!hasCurrentOrigin(client)) return null;
-        return client.getCameraEntity() == client.player ? originPosition.position() : frameOrigin;
+        var origin = currentOrigin(client);
+        if (origin == null) return null;
+        return client.getCameraEntity() == client.player ? origin.position() : hud.frame();
     }
 
-    private static boolean hasCurrentOrigin(MinecraftClient client) {
-        if (originPosition == null || localPosition == null || !localPosition.origin().equals(originId) || client.world == null)
-            return false;
-        return originPosition.position().space().value().equals(client.world.getRegistryKey().getValue().toString());
+    static LogicalHudPacket currentOrigin(MinecraftClient client) {
+        if (hud == null || client.world == null) return null;
+        var handler = liveConnection(client);
+        return handler == null ? null : hud.origin(handler, client.world.getRegistryKey().getValue().toString());
+    }
+
+    static ClientPlayNetworkHandler liveConnection(MinecraftClient client) {
+        var handler = client.getNetworkHandler();
+        return handler != null && handler.getConnection().isOpen() ? handler : null;
     }
 
     /** Vanilla draws a black lower sky below sea level. The horizon follows the same logical Y in every frame. */
     public static double skyHorizon(HeightLimitView world, double vanilla) {
         var client = MinecraftClient.getInstance();
-        var origin = debugOrigin(client);
-        if (world != client.world || origin == null || vanilla == world.getBottomY()) return vanilla;
+        var originPosition = currentOrigin(client);
+        if (world != client.world || originPosition == null || vanilla == world.getBottomY()) return vanilla;
         if (horizonOwner != originPosition) {
-            skyHorizon = ExactInteger.of((int)vanilla).subtract(origin.y().absoluteBlock())
+            skyHorizon = ExactInteger.of((int)vanilla).subtract(hud.frame().y().absoluteBlock())
                     .max(ExactInteger.of(world.getBottomY() - 1)).min(ExactInteger.of(world.getTopY() + 1)).intValueExact();
             horizonOwner = originPosition;
         }
@@ -115,33 +120,27 @@ public final class UnboundClient implements ClientModInitializer {
         UnboundSettingsScreen.register(settings);
         MapAltitudeScreen.register();
         CoordinatePasteClient.register();
-        pages=new HudPageReceiverWorker(new HudPageTransport.Receiver(new PagedValueStore(MinecraftClient.getInstance().runDirectory.toPath().resolve("unbound-hud-pages"))), net.minecraft.util.Util.getIoWorkerExecutor());
+        var game = MinecraftClient.getInstance();
+        var store = new PagedValueStore(game.runDirectory.toPath().resolve("unbound-hud-pages"));
+        hud = new ClientHud<>(new HudPageReceiverWorker(new HudPageTransport.Receiver(store), Util.getIoWorkerExecutor()), game);
         ClientPlayNetworking.registerGlobalReceiver(LogicalHudNetworking.CHANNEL, (client, handler, buffer, response) -> {
-            var received=HudPageTransport.Local.read(buffer);
-            client.execute(()->{if(client.getNetworkHandler()!=handler)return;localPosition=received;if(!received.origin().equals(originId))logicalPosition=null;updatePosition();});
-        });
-        ClientPlayNetworking.registerGlobalReceiver(LogicalHudNetworking.PAGE,(client,handler,buffer,response)->{
-            var received=HudPageTransport.Page.read(buffer);
-            client.execute(()->{
-                if(localPosition==null||!received.transfer().equals(localPosition.origin()))return;
-                pages.accept(received).whenComplete((value,failure)->client.execute(()->{
-                    if(client.getNetworkHandler()!=handler||localPosition==null||!received.transfer().equals(localPosition.origin()))return;
-                    if(failure!=null){dev.kyoki.unbound.Unbound.LOGGER.error("Logical HUD continuation failed",failure);return;}
-                    if (value.isPresent()) {
-                        originPosition = value.get();
-                        frameOrigin = originPosition.frameOrigin();
-                        originId = received.transfer();
-                        updatePosition();
-                    }
-                    var credit=PacketByteBufs.create();credit.writeLong(received.transfer().getMostSignificantBits());credit.writeLong(received.transfer().getLeastSignificantBits());credit.writeLong(received.cursor().getMostSignificantBits());credit.writeLong(received.cursor().getLeastSignificantBits());ClientPlayNetworking.send(LogicalHudNetworking.ACK,credit);
-                }));
+            var received = HudPageTransport.Local.read(buffer);
+            client.execute(() -> {
+                if (liveConnection(client) == handler) hud.local(handler, received);
             });
         });
+        ClientPlayNetworking.registerGlobalReceiver(LogicalHudNetworking.PAGE, (client, handler, buffer, response) -> {
+            var received = HudPageTransport.Page.read(buffer);
+            client.execute(() -> hud.page(handler, received, () -> liveConnection(client), () -> {
+                var credit = PacketByteBufs.create();
+                credit.writeUuid(received.transfer());
+                credit.writeUuid(received.cursor());
+                ClientPlayNetworking.send(LogicalHudNetworking.ACK, credit);
+            }));
+        });
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
-            logicalPosition = null;
-            originPosition=null;originId=null;localPosition=null;horizonOwner=null;frameOrigin=null;
-            pages.reset().exceptionally(failure->{dev.kyoki.unbound.Unbound.LOGGER.warn("Could not remove temporary logical HUD pages",failure);return null;});
-            resetHold();
+            if (hud.disconnect(handler)) horizonOwner = null;
+            if (client.getNetworkHandler() == handler || client.getNetworkHandler() == null) resetHold();
         });
         unstick = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.unbound.unstick", InputUtil.Type.KEYSYM,
                 GLFW.GLFW_KEY_U, "category.unbound"));
@@ -159,16 +158,12 @@ public final class UnboundClient implements ClientModInitializer {
         }));
     }
 
-    private static void updatePosition(){
-        if(localPosition==null||originPosition==null||!localPosition.origin().equals(originId))return;
-        var origin=originPosition.position();
-        logicalPosition=new LogicalHudPacket(origin.offset(new dev.kyoki.unbound.spatial.PhysicalPosition(localPosition.x(),localPosition.y(),localPosition.z())));
-    }
-
     private static void tick(MinecraftClient client) {
         MapAltitudeScreen.poll(client);
-        while(inspect.wasPressed())if(client.player!=null&&client.currentScreen==null&&logicalPosition!=null
-                && hasCurrentOrigin(client))client.setScreen(new CoordinateInspectorScreen(logicalPosition.position()));
+        while (inspect.wasPressed()) {
+            if (client.currentScreen == null && currentOrigin(client) != null)
+                client.setScreen(new CoordinateInspectorScreen(hud.position().position()));
+        }
         if (client.player == null || client.currentScreen != null || !unstick.isPressed()) { resetHold(); return; }
         if (!sentUnstick && ++heldTicks >= UNSTICK_HOLD_TICKS) {
             client.player.networkHandler.sendChatCommand("unbound unstick");
@@ -182,8 +177,8 @@ public final class UnboundClient implements ClientModInitializer {
         MinecraftClient client = MinecraftClient.getInstance();
         if (client.player == null || client.world == null || client.options.hudHidden) return;
         List<String> lines = new ArrayList<>();
-        if (settings.coordinateOverlay() && logicalPosition != null
-                && logicalPosition.position().space().value().equals(client.world.getRegistryKey().getValue().toString())) {
+        if (settings.coordinateOverlay() && currentOrigin(client) != null) {
+            var logicalPosition = hud.position();
             int characters=Math.max(12,(context.getScaledWindowWidth()-12)/Math.max(1,client.textRenderer.getWidth("0")));
             for(String line:logicalPosition.displayLines(characters))lines.add(client.textRenderer.trimToWidth(line,context.getScaledWindowWidth()-12));
         }

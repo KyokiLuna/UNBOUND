@@ -1614,6 +1614,41 @@ multiplayer and restart checks. The server marker case verifies action
 execution separately. Client inspection uses the observed entity pose,
 which does not prove server-authoritative residuals for other players.
 
+### Connection ownership and exact clipboard transfer
+
+P5.2 now requires eight suites. The player UUID previously selected
+the server's origin stream. A reconnect in the same frame could reuse
+a completed transfer, and a delayed disconnect could remove a newer
+one. Each live play handler now owns its sender and page credits.
+Disconnect retires only that handler. The client checks ownership and
+transfer ID before submitting a page and again before acknowledging
+it. New origin announcements invalidate the old position immediately.
+Pending F3+C and inspector copies, paste confirmation and upload replies
+must still belong to the captured view or live connection.
+
+Evidence in `build/gates/phase5/restart/requirements/connections/`:
+
+- On a JVM with three active processors, the reconnect test with a
+  multi-page residual timed out before reading the first page.
+  `dump.log` recorded both common pool workers blocked on full sender
+  pipes. The blocking writers now use Minecraft's cached I/O executor
+  and closing the sender wakes the pipe. The page size stays at 8 KiB.
+  The same 10-second check passed in `independent-junit/` (0.792 s)
+  and `pipeline-junit/` (0.093 s).
+- `pipeline-junit/` passed 65 tests in 19 suites. One drives the real
+  HUD receiver, clipboard formatter and parser, sender and server upload
+  codec with a command longer than 65,536 characters. The selected
+  position contains signed physical displacements, a long fractional
+  residual, googolplex and a TREE chart offset. An old copy finishing
+  after disconnect cannot overwrite the newer text. The test uses
+  controlled executors, in-memory clipboard callbacks and connection
+  tokens. It does not run a real reconnect or prove numerical chart entry.
+- `verify.log` records 90 Python tests and static checks. The production
+  JAR SHA-256 is
+  `2b5eb6e6a1e71d4ff8fdc0ee521f1254be15369d0b2bde2ace099da02fe62ae3`.
+  Revalidate the packaged client, real disconnects, restart, stalled
+  peer resource costs and D34 before accepting P5.13.
+
 ### Isolated gameplay heap and D55
 
 `UNBOUND_PARITY_LOW_MEMORY=1 UNBOUND_COMPACT_GAMETEST=1` opts only

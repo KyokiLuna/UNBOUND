@@ -58,7 +58,7 @@ final class CoordinatePasteClient {
     }
 
     static void start(MinecraftClient client, GameplayPosition point) {
-        if (client.player == null) return;
+        if (client.player == null || UnboundClient.liveConnection(client) == null) return;
         if (!ClientPlayNetworking.canSend(CoordinatePasteNetworking.CHANNEL)) {
             client.player.sendMessage(Text.literal("This server does not support coordinate paste."), true);
             return;
@@ -77,7 +77,7 @@ final class CoordinatePasteClient {
     }
 
     private boolean current(MinecraftClient client) {
-        return client.player == player && client.world == world && client.getNetworkHandler() == connection
+        return client.player == player && client.world == world && UnboundClient.liveConnection(client) == connection
                 && System.nanoTime() - last < CoordinatePasteNetworking.TIMEOUT;
     }
 
@@ -109,7 +109,7 @@ final class CoordinatePasteClient {
 
     private void cancel(MinecraftClient client) {
         close();
-        if (client.getNetworkHandler() == connection && client.player == player) {
+        if (UnboundClient.liveConnection(client) == connection && client.player == player) {
             signal(CoordinatePasteNetworking.CANCEL);
             player.sendMessage(Text.literal("Coordinate transfer interrupted."), true);
         }

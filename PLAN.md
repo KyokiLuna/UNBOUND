@@ -239,6 +239,9 @@ release work is authorized by this addition.
    separate from measured cave, mineshaft and ore changes. Preserve D19
    overlap data and D22 placement. Revalidate performance on the combined
    build, including real modpacks and their matched controls.
+   The [fixed-source adapter](docs/phase5-worldgen.md#fixed-source-adapter)
+   versions fresh single-biome terrain separately from old saves. Extend
+   discovery beyond this subset without changing old world ownership.
 
 #### General exact residue evaluation (D50)
 

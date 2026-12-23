@@ -2,11 +2,9 @@ package dev.kyoki.unbound.worldgen;
 
 import com.mojang.datafixers.util.Pair;
 import com.mojang.serialization.Codec;
-import dev.kyoki.unbound.spatial.VerticalTerrain;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
 import net.minecraft.registry.Registry;
-import net.minecraft.registry.RegistryKey;
 import net.minecraft.registry.RegistryKeys;
 import net.minecraft.registry.entry.RegistryEntry;
 import net.minecraft.server.world.ServerWorld;
@@ -78,14 +76,7 @@ public final class LogicalBiomeQueries {
     }
 
     private Stream<RegistryEntry<Biome>> extraBiomes() {
-        var profile = context.generator().verticalProfile();
-        Stream<RegistryKey<Biome>> extension = profile == VerticalTerrain.Profile.END || profile == VerticalTerrain.Profile.NATIVE ? Stream.empty()
-                : profile == VerticalTerrain.Profile.NETHER
-                ? Stream.of(BiomeKeys.BASALT_DELTAS, BiomeKeys.SOUL_SAND_VALLEY, BiomeKeys.NETHER_WASTES)
-                : Stream.of(BiomeKeys.LUSH_CAVES, BiomeKeys.DRIPSTONE_CAVES, BiomeKeys.DEEP_DARK);
-        if (profile.hasSkyIslands())
-            extension = Stream.concat(extension, Stream.of(BiomeKeys.GROVE, BiomeKeys.TAIGA, BiomeKeys.FOREST,
-                    BiomeKeys.BIRCH_FOREST, BiomeKeys.MEADOW, BiomeKeys.PLAINS, BiomeKeys.MUSHROOM_FIELDS));
-        return Stream.concat(Stream.of(BiomeKeys.THE_VOID), extension).map(biomes::entryOf);
+        return Stream.concat(Stream.of(biomes.entryOf(BiomeKeys.THE_VOID)),
+                context.generator().extensionBiomes(biomes).stream());
     }
 }

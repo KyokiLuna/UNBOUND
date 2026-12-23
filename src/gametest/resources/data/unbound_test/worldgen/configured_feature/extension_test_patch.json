@@ -1,0 +1,36 @@
+{
+  "type": "minecraft:random_patch",
+  "config": {
+    "tries": 144,
+    "xz_spread": 5,
+    "y_spread": 0,
+    "feature": {
+      "feature": {
+        "type": "minecraft:replace_single_block",
+        "config": {
+          "targets": [
+            {
+              "target": {
+                "predicate_type": "minecraft:block_match",
+                "block": "minecraft:deepslate"
+              },
+              "state": {
+                "Name": "minecraft:blue_concrete"
+              }
+            },
+            {
+              "target": {
+                "predicate_type": "minecraft:block_match",
+                "block": "minecraft:tuff"
+              },
+              "state": {
+                "Name": "minecraft:blue_concrete"
+              }
+            }
+          ]
+        }
+      },
+      "placement": []
+    }
+  }
+}

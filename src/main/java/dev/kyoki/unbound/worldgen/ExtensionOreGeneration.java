@@ -42,7 +42,7 @@ import net.minecraft.world.gen.feature.util.PlacedFeatureIndexer;
 import net.minecraft.world.gen.placementmodifier.PlacementModifier;
 import net.minecraft.world.gen.placementmodifier.PlacementModifierType;
 
-/** Native placed ore recipes evaluated once per exact extension column/source-band owner. */
+/** Native ores and verified replacement patches evaluated once per exact extension column/source-band owner. */
 final class ExtensionOreGeneration {
     private static final long SALT = 0x657874656e646f72L;
     // ChunkStatus.FEATURES permits writes into the eight adjacent chunks. Geometry is
@@ -69,27 +69,46 @@ final class ExtensionOreGeneration {
         var shape = generator.settings().value().generationShapeConfig();
         sourceBottom = shape.minimumY();
         sourceHeight = shape.height();
-        recipes = discover(generator, VerticalTerrainGeneration.oreBiomes(generator.verticalProfile(), biomes));
+        recipes = discover(generator, generator.extensionBiomes(biomes), reason ->
+                dev.kyoki.unbound.Unbound.LOGGER.warn("Unsupported extension placement in {}: {}",
+                        world.getRegistryKey().getValue(), reason));
     }
 
     record Recipe(PlacedFeature placed, long salt, boolean biomeFilter) { }
 
     static List<Recipe> discover(LogicalChunkGenerator generator, Collection<? extends RegistryEntry<Biome>> biomeEntries) {
+        return discover(generator, biomeEntries, reason -> dev.kyoki.unbound.Unbound.LOGGER.warn("{}", reason));
+    }
+
+    private static List<Recipe> discover(LogicalChunkGenerator generator, Collection<? extends RegistryEntry<Biome>> biomeEntries,
+                                         java.util.function.Consumer<String> unsupported) {
         List<RegistryEntry<Biome>> entries = List.copyOf(biomeEntries);
         var index = PlacedFeatureIndexer.collectIndexedFeatures(entries, biome -> generator.getGenerationSettings(biome).getFeatures(), true);
         var identifiers = new java.util.HashMap<PlacedFeature, String>();
         for (var biome : entries) for (var step : generator.getGenerationSettings(biome).getFeatures()) for (var reference : step)
             reference.getKey().ifPresent(key -> identifiers.putIfAbsent(reference.value(), key.getValue().toString()));
         var result = new ArrayList<Recipe>();
+        int oreOrdinal = 0;
         for (int step = 0; step < index.size(); step++) for (var placed : index.get(step).features()) {
             var configured = placed.feature().value();
-            // These two vanilla implementations have a bounded private read/write contract.
-            // A mod can supply any state, rule and placement through them. An unrelated Java
-            // feature using the same config type can still call live-world APIs.
-            if (!(configured.config() instanceof OreFeatureConfig)
-                    || configured.feature() != Feature.ORE && configured.feature() != Feature.SCATTERED_ORE) continue;
             String id = identifiers.get(placed);
-            long salt = (id == null ? SALT ^ result.size() : featureSalt(id)) ^ (step * 0x9e3779b97f4a7c15L);
+            long seed;
+            if (configured.config() instanceof OreFeatureConfig
+                    && (configured.feature() == Feature.ORE || configured.feature() == Feature.SCATTERED_ORE)) {
+                // Preserve legacy inline ore streams even if patches precede them in the step.
+                seed = id == null ? SALT ^ oreOrdinal : featureSalt(id);
+                oreOrdinal++;
+            } else {
+                if (generator.fixedExtensionBiome() == null) continue; // existing saves retain ore-only generation
+                String rejection = id == null ? "missing stable placement key" : BoundedPatch.unsupported(placed);
+                if (rejection != null) {
+                    unsupported.accept("step " + step + " " + id + " ("
+                            + net.minecraft.registry.Registries.FEATURE.getId(configured.feature()) + "): " + rejection);
+                    continue;
+                }
+                seed = featureSalt(id);
+            }
+            long salt = seed ^ (step * 0x9e3779b97f4a7c15L);
             boolean filter = placed.placementModifiers().stream().anyMatch(m -> m.getType() == PlacementModifierType.BIOME);
             result.add(new Recipe(placed, salt, filter));
         }

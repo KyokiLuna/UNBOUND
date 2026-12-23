@@ -10,7 +10,7 @@
     "unbound_perf.mixins.json"
   ],
   "entrypoints": {
-    "main": ["dev.kyoki.unbound.gametest.RegisteredOreGameTest"],
+    "main": ["dev.kyoki.unbound.gametest.RegisteredOreGameTest", "dev.kyoki.unbound.gametest.RegisteredPatchGameTest"],
     "fabric-gametest": [
       "dev.kyoki.unbound.gametest.HarnessGameTest",
       "dev.kyoki.unbound.gametest.UnstickGameTest",
@@ -48,6 +48,7 @@
       "dev.kyoki.unbound.gametest.GameplayTravelRecoveryGameTest",
       "dev.kyoki.unbound.gametest.VerticalTerrainGameTest",
       "dev.kyoki.unbound.gametest.RegisteredOreGameTest",
+      "dev.kyoki.unbound.gametest.RegisteredPatchGameTest",
       "dev.kyoki.unbound.gametest.PresetGameTest",
       "dev.kyoki.unbound.gametest.LegacyPlayerDataGameTest",
       "dev.kyoki.unbound.gametest.PointOfInterestStorageLifecycleGameTest",

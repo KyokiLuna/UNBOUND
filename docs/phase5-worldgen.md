@@ -1,7 +1,7 @@
 # Phase 5 world generation and compatibility
 
-**Required under D48, D56 and P5.12. Implementation pending.** Finish
-the current P5.8 optimization first. Then work through this plan with
+**Required under D48, D56 and P5.12. Partial implementation.** D58
+opened this work after the performance checkpoint. Continue with
 automatic enrollment, retaining D46–D50. Repeat all affected measurements
 and the full Phase 5 gate on the combined build before D43. A performance
 playtest cannot authorize Phase 6. Keep both formal reviews pending.
@@ -46,6 +46,84 @@ Implement in this order, writing failing tests first.
    or fortress through return travel. Widen to the entire matrix below,
    including both village behavior and fortress spawns. Keep fixtures
    out of shipping resources and the production JAR.
+
+## Fixed-source adapter
+
+The fresh single-biome surface preset specifies `extension_generation`
+as `fixed_v1`. Missing metadata preserves the existing material-based
+cave assignment, including on old fixed-source worlds. Reject unknown
+versions, other biome source implementations, island, flat, debug, End
+and native-only profiles for this adapter. Never infer this version
+from a save's coordinate identity. The native noise band, logical
+addresses and seeds stay unchanged. This is a versioned change to
+fresh extension content only. No conversion of existing worlds.
+
+For this path the generator captures the fixed source's registry entry.
+BIOMES, the finished palette, the direct and locate queries, private
+geometry and placed-feature discovery use that same entry. The plan is
+built on world binding after Fabric registration. Existing ore placements
+keep their stream and order. Nested patches use the keyed placement and
+step with the same logical column and source-band owner. The native
+`random_patch` implementation calls `replace_single_block` with no
+nested modifiers. Direct block and block-state tests read the host.
+Only simple block replacements with no fluid, block entity or random
+ticks qualify. The overlay retains the original host and rechecks it
+before merging each final write into the recipient.
+
+The current proof permits one optional in-square shift, biome filters,
+at most 4,096 tries, horizontal spread through 16 and zero vertical
+spread at the band's base. Each horizontal offset stays between −16 and
+31 inclusive. Other patch shapes, block behavior and placements need
+additional adapters. Report unsupported assignments on this path with
+dimension, step, placement, implementation and reason. The original
+ore path still needs an audit of third-party rules and modifiers.
+Unassigned registry entries never join the placement plan.
+
+Multi-noise and sky selection, generator enrollment, registry revision
+changes, general diagnostics, nonlocal structures, the full before/after
+byte comparison, D19 overlap recovery and D34 remain open. The Nether
+profile is eligible for this fixed adapter but requires separate live
+fixed-source coverage. This fixture uses a disposable paged underground
+world. It does not cover integrated creation or migration.
+
+### Dedicated server evidence on 2026-12-23
+
+Evidence under `build/gates/phase5/restart/requirements/features/`:
+
+- `controls-iB1H1DOK/` at `b6de9ee` and `fixed-PpZaSO4I/` on the adapter
+  passed the same seven preset, terrain and registered ore controls.
+  Each terrain comparison uses two independent translated FULL snapshots.
+  The logged before/after rock, air and ore counts agree. The ore fixture
+  retained 89 ore blocks and 254 eligible hosts in the excluded biome.
+  These counts cannot certify byte identity across builds.
+- `genRegisteredExtensionPatchFull` in `fixed-PpZaSO4I/` uses Fabric
+  assignments and an unfamiliar biome. Two independent worlds request
+  adjacent chunks in opposite order. A third unassigned biome supplies
+  the original terrain. Every block in both columns matches across
+  translated frames. The difference from the control contains 346 patch
+  blocks and 331 ore blocks at valid heights on valid hosts. At least one
+  adjoining pair straddles the edge. The west column's last X can only
+  be reached by a negative offset from its east neighbor. The same
+  locations persisted through eviction and a new JVM with no new target
+  NOISE calls. The test counts final writes, not intermediate attempts.
+- `after-dispatch-junit/` passed 46 focused Java tests, including actual
+  codec dispatch and rejected placements. `checks.log` records 89 Python
+  tests and the static checks. The isolated GameTest server had a
+  1,280 MiB heap and minimum 4,650 MiB available after slab across
+  the targeted run. Server delays reached 199 ticks during synchronous
+  generation. No TPS, RSS parity or timing result follows from this run.
+- Remapped mod SHA-256
+  `071c40d091d2d1e5b62ba59c38f61abb961a0e7b3ed2ce6d412ee49ee4f901fd`
+  in `build-tested/`. GameTests exercise the development classes. The
+  packaged JAR passed the shipping-resource and mapping checks.
+
+The expanded P5.6 gate passed in `build/gates/phase5/run-7pbr79vg/`
+with both executed-test reports in `gametest-xq5y9wr9/`. Nether and
+End each matched 1,000 fresh FULL pairs plus the 32×32 occupied area
+before a shift, after the shift and after returning. Both lifetimes
+ran the patch test. D55 minimum after slab was 4,126 MiB, with one
+lag warning in the writer and eleven in the verifier. This is a
+single gate result. Full Phase 5 and the D43 review remain pending.
 
 ## Discovery, lifetime and execution
 

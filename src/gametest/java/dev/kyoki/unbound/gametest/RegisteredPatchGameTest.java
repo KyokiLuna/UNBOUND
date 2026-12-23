@@ -1,0 +1,161 @@
+package dev.kyoki.unbound.gametest;
+
+import static dev.kyoki.unbound.gametest.RebaseHarness.*;
+import dev.kyoki.unbound.frame.FrameState;
+import dev.kyoki.unbound.frame.RebaseEngine;
+import dev.kyoki.unbound.perf.NativeGenerationProbe;
+import dev.kyoki.unbound.spatial.ExactInteger;
+import dev.kyoki.unbound.spatial.FrameConstants;
+import dev.kyoki.unbound.worldgen.LogicalChunkGenerator;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import net.fabricmc.api.ModInitializer;
+import net.fabricmc.fabric.api.biome.v1.BiomeModifications;
+import net.fabricmc.fabric.api.biome.v1.BiomeSelectors;
+import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
+import net.minecraft.block.Blocks;
+import net.minecraft.registry.RegistryKey;
+import net.minecraft.registry.RegistryKeys;
+import net.minecraft.server.world.ServerWorld;
+import net.minecraft.test.GameTest;
+import net.minecraft.test.TestContext;
+import net.minecraft.util.Identifier;
+import net.minecraft.util.math.ChunkPos;
+import net.minecraft.util.WorldSavePath;
+import net.minecraft.world.biome.Biome;
+import net.minecraft.world.chunk.ChunkStatus;
+import net.minecraft.world.chunk.WorldChunk;
+import net.minecraft.world.gen.GenerationStep;
+
+/** Fabric assignments to a datapack biome, with an identical unpopulated terrain control. */
+public final class RegisteredPatchGameTest implements ModInitializer, FabricGameTest {
+    private static final RegistryKey<Biome> CAVERN = biome("cavern");
+    private static final RegistryKey<Biome> EXCLUDED = biome("excluded");
+    private static RegistryKey<Biome> biome(String id) {
+        return RegistryKey.of(RegistryKeys.BIOME, new Identifier("unbound_test", id));
+    }
+
+    @Override public void onInitialize() {
+        String only = System.getProperty("unbound.test.only", "");
+        if (!only.isBlank() && !List.of(only.split(",")).contains("genRegisteredExtensionPatchFull")) return;
+        for (String name : List.of("extension_test_ore", "extension_test_patch"))
+            BiomeModifications.addFeature(BiomeSelectors.includeByKey(CAVERN), GenerationStep.Feature.UNDERGROUND_ORES,
+                    RegistryKey.of(RegistryKeys.PLACED_FEATURE, new Identifier("unbound_test", name)));
+    }
+
+    @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, tickLimit = 2000000)
+    public void genRegisteredExtensionPatchFull(TestContext c) {
+        if (skip(c, "genRegisteredExtensionPatchFull", "single", "write", "verify")) return;
+        boolean verify = phase().equals("verify");
+        var worlds = List.of("testpatcha", "testpatchb", "testpatchcontrol").stream()
+                .map(id -> GenerationGameTest.world(c, GenerationGameTest.key(id))).toList();
+        var steps = new ArrayList<Step>();
+        steps.add(once(() -> calm(c.getWorld().getServer())));
+        var frames = new ArrayList<FrameState>();
+        for (var world : worlds) {
+            var offset = world == worlds.get(1) ? ExactInteger.ONE : ExactInteger.ZERO;
+            var frame = FrameState.zero(state(world).space()).moved(offset, offset.negate(), ExactInteger.ONE.negate());
+            frames.add(frame);
+            if (verify) steps.add(once(() -> c.assertTrue(state(world).equals(frame), "saved extension frame survived restart")));
+            else move(c, steps, world, frame);
+        }
+        var reference = new ArrayList<String>();
+        var marker = c.getWorld().getServer().getSavePath(WorldSavePath.ROOT).resolve("extension-patch.txt");
+        steps.add(once(() -> {
+            var actual = inspect(c, worlds, !verify);
+            try {
+                if (verify) {
+                    var saved = Files.readAllLines(marker);
+                    c.assertTrue(!saved.get(0).equals(Long.toString(ProcessHandle.current().pid()))
+                            && saved.subList(1, saved.size()).equals(actual), "new JVM reopened the complete write set");
+                } else {
+                    reference.addAll(actual);
+                    for (var world : worlds) world.save(null, true, false);
+                    Files.writeString(marker, ProcessHandle.current().pid() + "\n" + String.join("\n", actual) + "\n");
+                }
+            } catch (IOException ex) { throw new UncheckedIOException(ex); }
+        }));
+        if (!verify) {
+            var a = worlds.get(0);
+            move(c, steps, a, FrameState.zero(state(a).space()));
+            steps.add(once(() -> c.assertTrue(a.getChunkManager().getWorldChunk(31, 37) == null,
+                    "old frame holders were evicted")));
+            move(c, steps, a, frames.get(0));
+            steps.add(once(() -> c.assertTrue(reference.equals(inspect(c, worlds, false)), "return after eviction")));
+        }
+        run(c, steps);
+    }
+
+    private static void move(TestContext c, List<Step> steps, ServerWorld world, FrameState frame) {
+        var future = new java.util.concurrent.atomic.AtomicReference<CompletableFuture<RebaseEngine.Result>>();
+        steps.add(once(() -> future.set(engine(world).requestUnoccupied(world, frame))));
+        steps.add(until(() -> future.get().isDone()));
+        steps.add(once(() -> c.assertTrue(future.get().join().ok() && state(world).equals(frame), "extension frame committed")));
+    }
+
+    private static List<String> inspect(TestContext c, List<ServerWorld> worlds, boolean fresh) {
+        WorldChunk[][] chunks = new WorldChunk[3][2];
+        for (int i = 0; i < worlds.size(); i++) {
+            var world = worlds.get(i);
+            var generator = (LogicalChunkGenerator)world.getChunkManager().getChunkGenerator();
+            var key = i == 2 ? EXCLUDED : CAVERN;
+            int shift = i == 1 ? FrameConstants.SECTOR_CHUNKS : 0;
+            for (int j = 0; j < 2; j++) {
+                int side = i == 1 ? 1 - j : j;
+                var pos = new ChunkPos(31 + side - shift, 37 + shift);
+                var probe = NativeGenerationProbe.begin(world, pos.x, pos.z);
+                WorldChunk chunk;
+                try { chunk = world.getChunk(pos.x, pos.z); }
+                finally { NativeGenerationProbe.end(probe); }
+                c.assertTrue((fresh && j == 0 ? probe.targetNoise.get() > 0 : fresh || probe.targetNoise.get() == 0)
+                        && chunk.getStatus() == ChunkStatus.FULL && chunk.isLightOn(), "fresh generation or saved FULL " + pos);
+                chunks[i][side] = chunk;
+                var at = pos.getBlockPos(0, 64, 0);
+                c.assertTrue(chunk.getBiomeForNoiseGen(at.getX() >> 2, 16, at.getZ() >> 2).matchesKey(key)
+                        && world.getBiome(at).matchesKey(key)
+                        && dev.kyoki.unbound.worldgen.LogicalBiomeQueries.stored(world, generator, generator.getBiomeSource(),
+                                at.getX() >> 2, 16, at.getZ() >> 2, null).matchesKey(key),
+                        "stored, jittered and direct extension biome must follow the source " + key);
+            }
+        }
+        var writes = new ArrayList<String>();
+        int patches = 0, ore = 0;
+        boolean crossed = false;
+        for (int side = 0; side < 2; side++) {
+            var a = chunks[0][side];
+            for (int s = 0; s < a.getSectionArray().length; s++) {
+                var left = a.getSection(s);
+                var right = chunks[1][side].getSection(s);
+                var control = chunks[2][side].getSection(s);
+                for (int dy = 0; dy < 16; dy++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
+                    var block = left.getBlockState(x, dy, z);
+                    var host = control.getBlockState(x, dy, z);
+                    c.assertTrue(block == right.getBlockState(x, dy, z), "translation and opposite request order");
+                    c.assertTrue(!block.isOf(Blocks.NETHER_GOLD_ORE) && !block.isOf(Blocks.GILDED_BLACKSTONE)
+                            && !host.isOf(Blocks.NETHER_QUARTZ_ORE) && !host.isOf(Blocks.BLUE_CONCRETE)
+                            && !host.isOf(Blocks.NETHER_GOLD_ORE), "unassigned, unmatched and excluded controls");
+                    if (host == block) continue;
+                    int y = a.getBottomY() + s * 16 + dy;
+                    boolean patch = block.isOf(Blocks.BLUE_CONCRETE);
+                    c.assertTrue((host.isOf(Blocks.DEEPSLATE) || host.isOf(Blocks.TUFF))
+                            && (patch || block.isOf(Blocks.NETHER_QUARTZ_ORE))
+                            && Math.floorMod(y - (patch ? 64 : 128), 384) == 0, "bounded placement on eligible rock");
+                    if (patch) {
+                        patches++;
+                        // Only the east owner's x=0 origin can reach the west chunk's x=15.
+                        if (side == 0 && x == 15 && chunks[0][1].getSection(s).getBlockState(0, dy, z).isOf(Blocks.BLUE_CONCRETE))
+                            crossed = true;
+                    } else ore++;
+                    writes.add((patch ? "P " : "O ") + (16 * side + x) + " " + y + " " + z);
+                }
+            }
+        }
+        c.assertTrue(ore > 0 && patches > 0 && crossed, "both assignments generated with a continuous cross-edge patch");
+        System.out.println("UNBOUND_REGISTERED_PATCH: phase=" + phase() + " fresh=" + fresh + " patches=" + patches + " ore=" + ore);
+        return writes;
+    }
+}

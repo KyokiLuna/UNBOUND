@@ -2064,3 +2064,24 @@ The six shipped default preset selections now embed logical dimensions and use t
   hit Lean's recursion limit by implicit reduction of a huge tower.
   Use the one-step recurrence explicitly. See `residues/link2.log`.
   A successful modular evaluation never authorizes a storage migration.
+
+- **2026-12-23 · P5.12 · Extension biome ownership.** The Phase 4
+  `verticalStrataDefaultVoid` control fails on the unchanged Phase 5
+  Overworld at negative Y because D2 now generates rock there
+  (`restart/requirements/features/baseline-puMmMawP/`). Keep that
+  historical mismatch visible. Use the Phase 5 deep Overworld and
+  vertical End controls for the two current contracts.
+  At `b6de9ee` with the new fixtures, the first FULL cavern chunk lost
+  its assigned biome (`red-iOUpihXH/`). The codec dropped the version
+  and accepted an unknown one (`red-codec-junit/`). Validating the
+  outer codec then broke all six presets at dispatch
+  (`first-xDO0g0Q3/`). Keep validation inside the map codec and
+  exercise actual preset loading in addition to direct parsing.
+  The first map-level revision called a method absent in DFU 6
+  (`dispatch-C5hwTRcC/`). Use `flatXmap` before `codec()`.
+  `map-PkvcntoE/` was denied admission after Gradle exited. No server
+  result. The 1280 MiB isolated option keeps another 1280 MiB for
+  native overhead and the unchanged D55 system reserve. Use separate
+  launch directories for each heap test (`heap-red.log`,
+  `heap-green.log`, `heap-green2.log`). Never use this heap override
+  for the vanilla benchmark.

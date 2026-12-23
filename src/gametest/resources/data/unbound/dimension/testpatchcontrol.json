@@ -1,0 +1,15 @@
+{
+  "type": "unbound:paged_overworld",
+  "generator": {
+    "type": "unbound:logical",
+    "logical_dimension": "unbound:overworld",
+    "paged_sections": true,
+    "preset": "single_biome_surface",
+    "settings": "minecraft:overworld",
+    "biome_source": {
+      "type": "minecraft:fixed",
+      "biome": "unbound_test:excluded"
+    },
+    "extension_generation": "fixed_v1"
+  }
+}

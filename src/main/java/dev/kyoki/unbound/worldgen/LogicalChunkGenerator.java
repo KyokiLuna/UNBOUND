@@ -44,6 +44,8 @@ import net.minecraft.world.ChunkRegion;
 import net.minecraft.world.HeightLimitView;
 import net.minecraft.world.Heightmap;
 import net.minecraft.world.StructureWorldAccess;
+import net.minecraft.world.biome.Biome;
+import net.minecraft.world.biome.source.FixedBiomeSource;
 import net.minecraft.world.biome.source.BiomeAccess;
 import net.minecraft.world.biome.source.BiomeSource;
 import net.minecraft.world.chunk.Chunk;
@@ -88,20 +90,46 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
             return identity == CoordinateIdentity.LEGACY ? output : output.add(IDENTITY_FIELD, ops.createString(identity.serializedName()));
         }
     };
-    public static final Codec<LogicalChunkGenerator> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+    // Existing saves lack this field and must keep the original material-driven underground biomes.
+    // Reject unfamiliar versions instead of letting DFU's optionalFieldOf discard invalid data.
+    private static final MapCodec<Boolean> FIXED_EXTENSIONS = new MapCodec<>() {
+        private static final String FIELD = "extension_generation";
+        @Override public <T> Stream<T> keys(DynamicOps<T> ops) { return Stream.of(ops.createString(FIELD)); }
+        @Override public <T> DataResult<Boolean> decode(DynamicOps<T> ops, MapLike<T> input) {
+            T value = input.get(FIELD);
+            if (value == null) return DataResult.success(false);
+            return ops.getStringValue(value).flatMap(version -> version.equals("fixed_v1")
+                    ? DataResult.success(true) : DataResult.error(() -> "Unsupported extension generation: " + version));
+        }
+        @Override public <T> RecordBuilder<T> encode(Boolean fixed, DynamicOps<T> ops, RecordBuilder<T> output) {
+            return fixed ? output.add(FIELD, ops.createString("fixed_v1")) : output;
+        }
+    };
+
+    // Dispatch expects an inline MapCodec. Keep validation inside it to preserve saved world shapes.
+    public static final Codec<LogicalChunkGenerator> CODEC = RecordCodecBuilder.<LogicalChunkGenerator>mapCodec(instance -> instance.group(
             BiomeSource.CODEC.fieldOf("biome_source").forGetter(LogicalChunkGenerator::serializedBiomeSource),
             ChunkGeneratorSettings.REGISTRY_CODEC.fieldOf("settings").forGetter(LogicalChunkGenerator::settings),
             Identifier.CODEC.optionalFieldOf("logical_dimension", new Identifier("unbound", "overworld")).forGetter(LogicalChunkGenerator::logicalDimension),
             Codec.STRING.optionalFieldOf("preset", "").forGetter(LogicalChunkGenerator::preset),
             Codec.BOOL.optionalFieldOf("paged_sections", false).forGetter(LogicalChunkGenerator::pagedSections),
-            IDENTITY_CODEC.forGetter(LogicalChunkGenerator::coordinateIdentity)
-    ).apply(instance, LogicalChunkGenerator::new));
+            IDENTITY_CODEC.forGetter(LogicalChunkGenerator::coordinateIdentity),
+            FIXED_EXTENSIONS.forGetter(generator -> generator.fixedExtensions)
+    ).apply(instance, LogicalChunkGenerator::new)).flatXmap(generator -> {
+        if (generator.fixedExtensions && (generator.fixedExtensionBiome == null
+                || generator.verticalProfile != VerticalTerrain.Profile.OVERWORLD && generator.verticalProfile != VerticalTerrain.Profile.NETHER
+                || generator.preset.equals("flat") || generator.preset.equals("debug_all_block_states")))
+            return DataResult.error(() -> "fixed_v1 needs a vanilla fixed biome source and compatible non-island terrain");
+        return DataResult.success(generator);
+    }, DataResult::success).codec();
 
     private final RegistryEntry<ChunkGeneratorSettings> settings;
     private final Identifier logicalDimension;
     private final String preset;
     private final boolean pagedSections;
     private final CoordinateIdentity coordinateIdentity;
+    private final boolean fixedExtensions;
+    private final RegistryEntry<Biome> fixedExtensionBiome;
     private final Stratum stratum;
     private final Stratum nativeStratum;
     private final VerticalTerrain.Profile verticalProfile;
@@ -135,16 +163,19 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
     }
 
     public LogicalChunkGenerator(BiomeSource source, RegistryEntry<ChunkGeneratorSettings> settings, Identifier logicalDimension, String preset, boolean pagedSections) {
-        this(source, settings, logicalDimension, preset, pagedSections, CoordinateIdentity.LEGACY);
+        this(source, settings, logicalDimension, preset, pagedSections, CoordinateIdentity.LEGACY, false);
     }
 
     private LogicalChunkGenerator(BiomeSource source, RegistryEntry<ChunkGeneratorSettings> settings, Identifier logicalDimension,
-                                  String preset, boolean pagedSections, CoordinateIdentity coordinateIdentity) {
+                                  String preset, boolean pagedSections, CoordinateIdentity coordinateIdentity, boolean fixedExtensions) {
         super(logicalBiomes(source), biome -> preset.equals("flat") || preset.equals("debug_all_block_states")
                 ? new net.minecraft.world.biome.GenerationSettings.Builder().build() : biome.value().getGenerationSettings());
         this.preset = preset;
         this.pagedSections = pagedSections;
         this.coordinateIdentity = coordinateIdentity;
+        this.fixedExtensions = fixedExtensions;
+        this.fixedExtensionBiome = fixedExtensions && source.getClass() == FixedBiomeSource.class
+                ? ((FixedBiomeSource)source).getBiomeForNoiseGen(0, 0, 0) : null;
         this.settings = settings;
         this.logicalDimension = logicalDimension;
         var shape = settings.value().generationShapeConfig();
@@ -186,6 +217,7 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
         if (this.world != null && this.world != world) throw new IllegalStateException("Generator shared by different live worlds");
         this.world = world;
         initializeSampling(world.getRegistryManager().getWrapperOrThrow(RegistryKeys.NOISE_PARAMETERS), world.getSeed());
+        if (fixedExtensions) extensionOres = new ExtensionOreGeneration(world, this);
         PristineVoidChunk.registerGenerator(RebaseEngine.of(world.getServer()).frameOf(world),
                 WORLDGEN_VERSION, world.getBottomY(), world.getTopY(), stratum);
     }
@@ -214,6 +246,12 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
     public CoordinateIdentity coordinateIdentity() { return coordinateIdentity; }
     public Stratum stratum() { return stratum; }
     public Stratum nativeStratum() { return nativeStratum; }
+    RegistryEntry<Biome> fixedExtensionBiome() { return fixedExtensionBiome; }
+    List<RegistryEntry<Biome>> extensionBiomes(net.minecraft.registry.Registry<Biome> registry) {
+        return fixedExtensionBiome == null ? VerticalTerrainGeneration.oreBiomes(verticalProfile, registry)
+                : List.of(fixedExtensionBiome);
+    }
+
     public VerticalTerrain.Profile verticalProfile() { return verticalProfile; }
     public VerticalTerrain verticalTerrain() { return verticalTerrain; }
     /** The new extension policy deliberately has no live pristine-elision proof yet. */

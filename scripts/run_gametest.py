@@ -31,8 +31,8 @@ def gameplay_command(command):
             or not any(arg in ('-Dunbound.test.phase=write', '-Dunbound.test.phase=verify') for arg in command)):
         raise ValueError('Expected a standalone gameplay server with the standard 3 GiB heap')
     heap = os.environ.get('UNBOUND_GAMETEST_HEAP_MIB', '1920')
-    if heap not in ('1536', '1920'):
-        raise ValueError('Compact gameplay heap must be 1536 or 1920 MiB')
+    if heap not in ('1280', '1536', '1920'):
+        raise ValueError('Compact gameplay heap must be 1280, 1536 or 1920 MiB')
     return [f'-Xmx{heap}m' if arg == '-Xmx3g' else arg for arg in command]
 
 
@@ -181,7 +181,8 @@ def main(argv=None):
         return 1
     report = runtime / 'junit.xml'
     selected = set((args.only or '').split(','))
-    restart_cases = selected & {'logicalCompactCoordinateFull', 'logicalCompactTallPresetFull'}
+    restart_cases = selected & {'logicalCompactCoordinateFull', 'logicalCompactTallPresetFull',
+                                'genRegisteredExtensionPatchFull'}
     for phase, filename in (('write', 'GAMETEST_JUNIT_WRITE.xml'), ('verify', 'GAMETEST_JUNIT.xml')):
         report.unlink(missing_ok=True)  # A missing report must never reuse an earlier lifetime's XML.
         kwargs = dict(runtime=runtime, report=report) if isolated else {}

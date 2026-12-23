@@ -1,0 +1,8 @@
+{
+  "feature": "unbound_test:extension_test_patch",
+  "placement": [
+    {
+      "type": "minecraft:biome"
+    }
+  ]
+}

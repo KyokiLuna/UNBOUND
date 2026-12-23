@@ -109,10 +109,16 @@ Path(props['unboundPerfLaunchFile']).write_text(json.dumps(dict(
                     run_gametest.gameplay_command(invalid)
 
     def test_smaller_actual_game_heap_keeps_the_nonheap_allowance(self):
+        for heap in (1280, 1536):
+            with self.subTest(heap=heap):
+                self.check_gameplay_budget(heap)
+
+    def check_gameplay_budget(self, heap):
         cmd = ['java', '-Xmx3g', '-Dunbound.test.phase=verify', 'Main']
-        runtime = self.reports / 'runtime'
+        runtime = self.reports / str(heap) / 'runtime'
+        runtime.parent.mkdir()
         with patch.dict(os.environ, {'UNBOUND_COMPACT_GAMETEST':'1', 'UNBOUND_PARITY_LOW_MEMORY':'1',
-                'UNBOUND_GAMETEST_HEAP_MIB':'1536'}, clear=True), \
+                'UNBOUND_GAMETEST_HEAP_MIB':str(heap)}, clear=True), \
                 patch.object(run_gametest, 'freeze_java_launch', return_value={
                     'working_dir':str(runtime), 'command':cmd, 'exporter_pid':43}), \
                 patch.object(run_gametest, 'wait_exporter') as wait, \
@@ -124,8 +130,8 @@ Path(props['unboundPerfLaunchFile']).write_text(json.dumps(dict(
             start.return_value.returncode = 0
             self.assertEqual((0, set()), run_gametest.standalone(['gradle'], 'verify', runtime))
             wait.assert_called_once_with(43)
-            reserve.assert_called_with(1536 + 1280)
-            self.assertEqual(['java', '-Xmx1536m', *cmd[2:]], start.call_args.args[0])
+            reserve.assert_called_with(heap + 1280)
+            self.assertEqual(['java', f'-Xmx{heap}m', *cmd[2:]], start.call_args.args[0])
             for invalid in ('0', '1024', '1536m', '2048'):
                 os.environ['UNBOUND_GAMETEST_HEAP_MIB'] = invalid
                 with self.assertRaises(ValueError):
@@ -256,6 +262,11 @@ Path(props['unboundPerfLaunchFile']).write_text(json.dumps(dict(
             with contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(expected, run_gametest.archive_report(
                     source, self.reports / 'verify.xml', skipped, required=['logicalCompactCoordinateFull']))
+
+    def test_phase5_keeps_both_extension_controls(self):
+        command = next(cmd for cid, _, cmd in gate.gate_defs.PHASES[5] if cid == 'P5.6')
+        for method in ('genRegisteredExtensionOreFull', 'genRegisteredExtensionPatchFull'):
+            self.assertIn(method, command.split())
 
     def test_phase5_includes_d35_before_the_matrix(self):
         checks = [cmd for _, _, cmd in gate.gate_defs.PHASES[5]]

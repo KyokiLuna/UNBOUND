@@ -312,9 +312,9 @@ and the terrain salt both use the actual dimension key on this new path.
 
 | Authored settings | Source with a recognized adapter |
 |---|---|
-| Overworld or Large Biomes | Overworld multi-noise list or registered non-void fixed biome |
+| Overworld or Large Biomes | Overworld multi-noise list, registered non-void fixed biome or direct checkerboard |
 | Amplified | Overworld multi-noise list |
-| Nether | Nether multi-noise list or registered non-void fixed biome |
+| Nether | Nether multi-noise list, registered non-void fixed biome or direct checkerboard |
 | End | Native End biome source through the existing logical End wrapper |
 
 The generator and source classes must match, including rejection of a
@@ -504,6 +504,64 @@ its type at 22. The base constructor follows at 45, generator lookup at
 206, entity storage at 247 and the chunk manager at 329. The 92 Python
 tests in `connections/short-types.log` include removal of each lifetime
 from each automatic fixture. Those are archive checks only.
+
+## Checkerboard biome sources
+
+On new compatible noise dimensions, preserve the scale and every ordered
+biome ID, including repeats. The vanilla biome set loses that information.
+`CheckerboardSourceAccess` reads the original list and scale. The storage
+owner records both under `checkerboard_v1`. Changing either prevents
+reopening the region. The logical generator codec uses
+`checkerboard_generation: quart_v1` only for the new behavior. Omission
+keeps old logical saves on their previous path. Registry tags, inline or
+void entries, subclasses, Amplified and End checkerboards still need
+adapters. A stable ID alone cannot certify unchanged registry contents.
+
+Minecraft 1.20.1 `CheckerboardBiomeSource.getBiome` shifts signed quart
+coordinates by the scale plus two using Java's integer shift rules.
+Preserve the effective shift for all 63 encoded scales. A generation
+context reduces each sector origin once modulo one pattern period in
+quart units. The period is the ordered list length times the cell width.
+The bounded remainder and signed local offset determine the cell, so
+the per-sample lookup does no large-integer arithmetic. Existing named
+charts retain their local offsets. This gives no new proof of numerical
+entry into those charts or independent expression equality.
+
+The native biome worker, extension palettes, captured runtime lookups and
+ore filters use the same frame. Discovery visits each distinct biome
+once. Direct calls outside the owning generation context retain vanilla
+sampling. Third-party callers, live features across edges, lighting,
+gameplay, recovery and performance still need verification.
+
+P5.1 requires `logicalCheckerboardFull` in both server processes. The
+short Nether fixture starts with Nether wastes in the native and lower
+bands. Its remote walk crosses from crimson forest to soul sand valley
+near googolplex. Shifting Z by one additional sector prevents cancellation
+between the large signed coordinates from masking a physical-only lookup.
+Check both lit FULL chunks, stored biome queries, the edit and relog.
+
+### Checkerboard evidence
+
+Under `build/gates/phase5/restart/requirements/connections/automatic/checkerboard/`,
+`reduced-junit/` passed 96 tests in 19 suites with no skips. They
+include 3,087 vanilla comparisons and 9,261 independent signed grid
+checks, each with a second frame. Six scales also matched independently
+calculated residues for two different compact powers. Native BIOMES,
+deep palettes, runtime lookups and ore geometry agreed for Overworld,
+Large Biomes and Nether settings. The lowest D55 sample was 3,461 MiB
+after slab. `reduced-gate.log` covers P5.2 only.
+
+In `tight-write.log` and `tight-read.log`, Fabric JVMs 24312 and 24367
+loaded the packs, preserved all four native benchmark generators and
+matched both remote cells. All four valley region payloads at chunk
+(-10, 39) survived process restart under `pack-ZRlhmbZL/`. The remote
+biome check and the local storage check are separate. The minimum D55
+sample was 3,680 MiB. The remapped JAR in `build/` has SHA-256
+`419f12b126c312275008b30fcd56185081eeea47317e12fdb1fadf11d3399f50`.
+`javap.log` matches the pinned ordered-list and scale field mappings.
+The server preflight in `server-admission.log` found 4,021 MiB after
+slab against 4,992 MiB required. The live walk, FULL restart test and
+packaged gameplay remain open.
 
 ## Discovery, lifetime and execution
 

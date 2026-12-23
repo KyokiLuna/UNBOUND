@@ -23,6 +23,8 @@ import net.minecraft.registry.RegistryKey;
 import net.minecraft.registry.RegistryKeys;
 import net.minecraft.registry.RegistryWrapper;
 import net.minecraft.registry.entry.RegistryEntry;
+import net.minecraft.registry.entry.RegistryEntryList;
+import net.minecraft.world.biome.source.CheckerboardBiomeSource;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.ChunkPos;
 import net.minecraft.world.World;
@@ -97,6 +99,47 @@ class AutomaticDimensionTest {
         CanonicalStorageBootstrap.beforeEntityStorage(dir, valley, fixed(BiomeKeys.PLAINS));
         try (var store = UnboundStorage.forDirectory(dir.resolve("region"), true).orElseThrow()) {
             assertEquals("survived", store.read(pos).getString("edit"));
+        }
+    }
+
+    private static DimensionOptions alternating(int scale, boolean reverse) {
+        var biomes = registries.getWrapperOrThrow(RegistryKeys.BIOME);
+        var a = biomes.getOrThrow(BiomeKeys.DESERT);
+        var b = biomes.getOrThrow(BiomeKeys.PLAINS);
+        var ordered = reverse ? RegistryEntryList.of(a, b, a) : RegistryEntryList.of(a, a, b);
+        var source = new CheckerboardBiomeSource(ordered, scale);
+        return new DimensionOptions(plains.dimensionTypeEntry(), new NoiseChunkGenerator(source,
+                ((NoiseChunkGenerator)plains.chunkGenerator()).getSettings()));
+    }
+
+    @Test void alternatingBiomesPreserveOrderRepetitionsAndScaleAcrossReopen() throws IOException {
+        var dir = DimensionType.getSaveDirectory(valley, root);
+        var authored = alternating(3, false);
+        var runtime = assertInstanceOf(LogicalChunkGenerator.class,
+                CanonicalStorageBootstrap.beforeEntityStorage(dir, valley, authored));
+        assertNotSame(authored.chunkGenerator().getBiomeSource(), runtime.getBiomeSource());
+        var file = dir.resolve(UnboundDimensions.OWNER);
+        var policy = Files.readString(file);
+        assertTrue(policy.contains("checkerboard_v1 3 minecraft:desert minecraft:desert minecraft:plains"));
+        var pos = new ChunkPos(2, -8);
+        try (var store = UnboundStorage.forDirectory(dir.resolve("region"), true).orElseThrow()) {
+            var edit = new NbtCompound();
+            edit.putInt("xPos", pos.x);
+            edit.putInt("zPos", pos.z);
+            edit.putInt("marker", 29);
+            store.write(pos, edit);
+        }
+        stop();
+        for (var changed : java.util.List.of(alternating(3, true), alternating(4, false))) {
+            assertThrows(IllegalStateException.class, () ->
+                    CanonicalStorageBootstrap.beforeEntityStorage(dir, valley, changed));
+            assertEquals(policy, Files.readString(file));
+            assertNull(FrameRegistry.existing(dir));
+        }
+        assertInstanceOf(LogicalChunkGenerator.class,
+                CanonicalStorageBootstrap.beforeEntityStorage(dir, valley, alternating(3, false)));
+        try (var store = UnboundStorage.forDirectory(dir.resolve("region"), true).orElseThrow()) {
+            assertEquals(29, store.read(pos).getInt("marker"));
         }
     }
 

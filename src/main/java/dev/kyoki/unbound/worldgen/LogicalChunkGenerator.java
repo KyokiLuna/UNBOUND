@@ -116,8 +116,13 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
             Codec.BOOL.optionalFieldOf("paged_sections", false).forGetter(LogicalChunkGenerator::pagedSections),
             IDENTITY_CODEC.forGetter(LogicalChunkGenerator::coordinateIdentity),
             version("extension_generation", "fixed_v1").forGetter(generator -> generator.fixedExtensions),
-            version("feature_merge", "ore_hosts_v1").forGetter(generator -> generator.checkOreHosts)
+            version("feature_merge", "ore_hosts_v1").forGetter(generator -> generator.checkOreHosts),
+            version("checkerboard_generation", "quart_v1").forGetter(generator -> generator.checkerboardExtensions)
     ).apply(instance, LogicalChunkGenerator::new)).flatXmap(generator -> {
+        if (generator.checkerboardExtensions && (generator.checkerboard() == null || generator.fixedExtensions
+                || generator.verticalProfile != VerticalTerrain.Profile.OVERWORLD && generator.verticalProfile != VerticalTerrain.Profile.NETHER
+                || generator.preset.equals("flat") || generator.preset.equals("debug_all_block_states")))
+            return DataResult.error(() -> "quart_v1 needs a direct checkerboard and compatible non-island terrain");
         if (generator.fixedExtensions && (generator.fixedExtensionBiome == null
                 || generator.verticalProfile != VerticalTerrain.Profile.OVERWORLD && generator.verticalProfile != VerticalTerrain.Profile.NETHER
                 || generator.preset.equals("flat") || generator.preset.equals("debug_all_block_states")))
@@ -131,6 +136,7 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
     private final boolean pagedSections;
     private final CoordinateIdentity coordinateIdentity;
     private final boolean fixedExtensions;
+    private final boolean checkerboardExtensions;
     private final boolean checkOreHosts;
     private final RegistryEntry<Biome> fixedExtensionBiome;
     private final Stratum stratum;
@@ -166,18 +172,19 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
     }
 
     public LogicalChunkGenerator(BiomeSource source, RegistryEntry<ChunkGeneratorSettings> settings, Identifier logicalDimension, String preset, boolean pagedSections) {
-        this(source, settings, logicalDimension, preset, pagedSections, CoordinateIdentity.LEGACY, false, false);
+        this(source, settings, logicalDimension, preset, pagedSections, CoordinateIdentity.LEGACY, false, false, false);
     }
 
     LogicalChunkGenerator(BiomeSource source, RegistryEntry<ChunkGeneratorSettings> settings, Identifier logicalDimension,
                                   String preset, boolean pagedSections, CoordinateIdentity coordinateIdentity,
-                                  boolean fixedExtensions, boolean checkOreHosts) {
-        super(logicalBiomes(source), biome -> preset.equals("flat") || preset.equals("debug_all_block_states")
+                                  boolean fixedExtensions, boolean checkOreHosts, boolean checkerboardExtensions) {
+        super(logicalBiomes(source, checkerboardExtensions), biome -> preset.equals("flat") || preset.equals("debug_all_block_states")
                 ? new net.minecraft.world.biome.GenerationSettings.Builder().build() : biome.value().getGenerationSettings());
         this.preset = preset;
         this.pagedSections = pagedSections;
         this.coordinateIdentity = coordinateIdentity;
         this.fixedExtensions = fixedExtensions;
+        this.checkerboardExtensions = checkerboardExtensions;
         this.checkOreHosts = checkOreHosts;
         this.fixedExtensionBiome = fixedExtensions && source.getClass() == FixedBiomeSource.class
                 ? ((FixedBiomeSource)source).getBiomeForNoiseGen(0, 0, 0) : null;
@@ -200,7 +207,11 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
         this.vanilla = new NoiseChunkGenerator(getBiomeSource(), settings);
     }
 
-    private static BiomeSource logicalBiomes(BiomeSource source) {
+    private static BiomeSource logicalBiomes(BiomeSource source, boolean checkerboard) {
+        if (checkerboard) {
+            var adapted = LogicalCheckerboardSource.adapt(source);
+            return adapted == null ? source : adapted;
+        }
         return source instanceof net.minecraft.world.biome.source.TheEndBiomeSource end ? new LogicalEndBiomeSource(end) : source;
     }
 
@@ -222,7 +233,7 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
         if (this.world != null && this.world != world) throw new IllegalStateException("Generator shared by different live worlds");
         this.world = world;
         initializeSampling(world.getRegistryManager().getWrapperOrThrow(RegistryKeys.NOISE_PARAMETERS), world.getSeed());
-        if (fixedExtensions) extensionOres = new ExtensionOreGeneration(world, this);
+        if (authoredExtensionBiomes()) extensionOres = new ExtensionOreGeneration(world, this);
         PristineVoidChunk.registerGenerator(RebaseEngine.of(world.getServer()).frameOf(world),
                 WORLDGEN_VERSION, world.getBottomY(), world.getTopY(), stratum);
     }
@@ -252,8 +263,15 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
     public Stratum stratum() { return stratum; }
     public Stratum nativeStratum() { return nativeStratum; }
     boolean checkOreHosts() { return checkOreHosts; }
-    RegistryEntry<Biome> fixedExtensionBiome() { return fixedExtensionBiome; }
+    LogicalCheckerboardSource checkerboard() {
+        return getBiomeSource() instanceof LogicalCheckerboardSource source ? source : null;
+    }
+    boolean authoredExtensionBiomes() { return fixedExtensionBiome != null || checkerboardExtensions; }
+    RegistryEntry<Biome> authoredBiome(GenerationContext context, int quartX, int quartZ) {
+        return fixedExtensionBiome != null ? fixedExtensionBiome : checkerboard().sample(context, quartX, quartZ);
+    }
     List<RegistryEntry<Biome>> extensionBiomes(net.minecraft.registry.Registry<Biome> registry) {
+        if (checkerboardExtensions) return checkerboard().distinctBiomes();
         return fixedExtensionBiome == null ? VerticalTerrainGeneration.oreBiomes(verticalProfile, registry)
                 : List.of(fixedExtensionBiome);
     }

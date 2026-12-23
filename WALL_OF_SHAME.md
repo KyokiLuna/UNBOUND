@@ -2254,3 +2254,13 @@ The six shipped default preset selections now embed logical dimensions and use t
   private. Never follow unreceived links to clean up files or reuse the
   scratch write policy for persistent world records. See the
   [receiver timing and syscall traces](docs/phase5-resume.md#p52-temporary-hud-storage-and-receive-timing).
+
+- **2026-12-23 · P5.12 / P5.1 · Direct checkerboards remained bounded.**
+  In `connections/automatic/checkerboard/red/result.log`, one of 11 tests
+  failed because a compatible new world retained its native noise generator.
+  Preserve the source list, repeats and scale before storage opens. A set
+  of biome keys cannot reconstruct the pattern. Test unequal signed frame
+  offsets so matching physical cells cannot hide a lost logical phase.
+  D55 refused the initial Gradle and two registry launches in `fresh.log`,
+  `reload-write.log` and `bounded-write.log`. Smaller JVM limits let
+  those checks run. Preserve the server budget and both lifetimes.

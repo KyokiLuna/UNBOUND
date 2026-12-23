@@ -260,7 +260,10 @@ release work is authorized by this addition.
    saves separately. [Explicit logical generators](docs/phase5-worldgen.md#logical-generators-in-other-namespaces)
    use the actual world key even for foreign namespaces. Exercise the
    [automatic noise adapter](docs/phase5-worldgen.md#automatic-noise-enrollment)
-   through both P5.1 lifetimes. For [short authored types](docs/phase5-worldgen.md#registered-runtime-windows),
+   through both P5.1 lifetimes. Preserve ordered and repeated biome entries
+   in [checkerboards](docs/phase5-worldgen.md#checkerboard-biome-sources)
+   across frame changes, generation stages and restart. For
+   [short authored types](docs/phase5-worldgen.md#registered-runtime-windows),
    select a registered runtime window before constructing the world and
    preserve the original registry entry and save definition. Exercise
    real join, respawn, portal and reconnect paths. Preserve native controls

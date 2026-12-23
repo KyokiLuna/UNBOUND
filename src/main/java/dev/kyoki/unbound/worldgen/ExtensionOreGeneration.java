@@ -99,7 +99,7 @@ final class ExtensionOreGeneration {
                 seed = id == null ? SALT ^ oreOrdinal : featureSalt(id);
                 oreOrdinal++;
             } else {
-                if (generator.fixedExtensionBiome() == null) continue; // existing saves retain ore-only generation
+                if (!generator.authoredExtensionBiomes()) continue; // existing saves retain ore-only generation
                 String rejection = id == null ? "missing stable placement key" : BoundedPatch.unsupported(placed);
                 if (rejection != null) {
                     unsupported.accept("step " + step + " " + id + " ("

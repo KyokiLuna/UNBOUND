@@ -44,12 +44,17 @@ public final class NoiseDimensionAdapter {
         var source = noise.getBiomeSource();
         String biomePolicy;
         boolean fixed = source.getClass() == FixedBiomeSource.class;
+        var checker = LogicalCheckerboardSource.adapt(source);
         String preset = "";
         if (fixed && (surface || nether)) {
             var biome = ((FixedBiomeSource)source).getBiomeForNoiseGen(0, 0, 0);
             if (biome.getKey().isEmpty() || biome.matchesKey(BiomeKeys.THE_VOID))
                 return Selection.unsupported("unregistered or void fixed biome");
             biomePolicy = "fixed_v1 " + biome.getKey().orElseThrow().getValue();
+        } else if (checker != null && (surface || nether)) {
+            biomePolicy = checker.policy();
+        } else if (source instanceof net.minecraft.world.biome.source.CheckerboardBiomeSource) {
+            return Selection.unsupported("checkerboard needs direct registered non-void biomes and non-island surface or Nether terrain");
         } else if (source.getClass() == MultiNoiseBiomeSource.class && !end
                 && ((MultiNoiseBiomeSource)source).matchesInstance(nether
                         ? MultiNoiseBiomeSourceParameterLists.NETHER : MultiNoiseBiomeSourceParameterLists.OVERWORLD)) {
@@ -67,6 +72,6 @@ public final class NoiseDimensionAdapter {
                 + options.dimensionTypeEntry().getKey().map(k -> k.getValue().toString()).orElse("inline")
                 + "\n" + typeData.get() + "\n";
         return new Selection(new LogicalChunkGenerator(source, settings, dimension, preset, false,
-                CoordinateIdentity.COMPACT_NUMERIC, fixed, true), policy, "compatible noise and biome source");
+                CoordinateIdentity.COMPACT_NUMERIC, fixed, true, checker != null), policy, "compatible noise and biome source");
     }
 }

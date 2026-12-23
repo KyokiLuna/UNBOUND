@@ -131,7 +131,7 @@ public final class VerticalTerrainGeneration {
             }
             // Native section biomes are preserved inside the original band. Extension sections use
             // the same immutable 3D field; no noise router ever sees distant logical Y.
-            populateBiomes(generator, window, field, upper, target, biomes, sampler, x0, baseY, z0, bottom);
+            populateBiomes(context, window, field, upper, target, biomes, sampler, x0, baseY, z0, bottom);
         }
         generator.applyExtensionOres(context, chunk, window);
         if (upper != null) upper.decorate(context, window, chunk);
@@ -243,12 +243,12 @@ public final class VerticalTerrainGeneration {
         var window = VerticalTerrain.window(profile, context.frame().verticalOrigin(), bottom, chunk.getTopY());
         int top = chunk.getTopY() - 1;
         if (!window.terrain(bottom) && !window.terrain(top)) return;
-        boolean usesMaterial = generator.fixedExtensionBiome() == null && (window.terrain(bottom) && !window.skyIslands(bottom)
+        boolean usesMaterial = !generator.authoredExtensionBiomes() && (window.terrain(bottom) && !window.skyIslands(bottom)
                 || window.terrain(top) && !window.skyIslands(top));
         var field = usesMaterial ? new MaterialField(context.extensionTerrain(x0, bottom, z0), chunk.getHeight()) : null;
         var upper = upper(context, window, x0, bottom, z0, chunk.getTopY());
         for (int section = 0; section < chunk.getSectionArray().length; section++)
-            populateBiomes(generator, window, field, upper, chunk.getSection(section), biomes, sampler, x0, bottom + section * 16, z0, bottom);
+            populateBiomes(context, window, field, upper, chunk.getSection(section), biomes, sampler, x0, bottom + section * 16, z0, bottom);
     }
 
     /** A runtime quart-cell lookup uses the same aligned eight-corner field as generated palettes. */
@@ -257,7 +257,7 @@ public final class VerticalTerrainGeneration {
         var profile = generator.verticalProfile();
         var window = VerticalTerrain.window(profile, context.frame().verticalOrigin(), y, Math.addExact(y, 1));
         if (!window.terrain(y)) return null;
-        if (generator.fixedExtensionBiome() != null) return generator.fixedExtensionBiome();
+        if (generator.authoredExtensionBiomes()) return generator.authoredBiome(context, x >> 2, z >> 2);
         if (window.skyIslands(y)) {
             var islands = skyIslands(context, x, y, z);
             return biomes.entryOf(upperBiome(islands.column(0, 0, 0).biome()));
@@ -267,13 +267,14 @@ public final class VerticalTerrainGeneration {
         return biome(profile, field.material(x - baseX, y - baseY, z - baseZ), biomes);
     }
 
-    private static void populateBiomes(LogicalChunkGenerator generator, VerticalTerrain.Window window, MaterialSampler field, UpperColumns upper, ChunkSection target,
+    private static void populateBiomes(GenerationContext context, VerticalTerrain.Window window, MaterialSampler field, UpperColumns upper, ChunkSection target,
             Registry<Biome> biomes, MultiNoiseUtil.MultiNoiseSampler sampler, int x0, int baseY, int z0, int bottom) {
         if (!window.terrain(baseY) && !window.terrain(baseY + 15)) return;
+        var generator = context.generator();
         target.populateBiomes((bx, by, bz, ignored) -> {
             int py = by * 4;
             if (!window.terrain(py)) return target.getBiome(bx & 3, by & 3, bz & 3);
-            if (generator.fixedExtensionBiome() != null) return generator.fixedExtensionBiome();
+            if (generator.authoredExtensionBiomes()) return generator.authoredBiome(context, bx, bz);
             if (upper != null && !window.below(py)) {
                 int x = bx * 4 - x0, y = py - bottom, z = bz * 4 - z0;
                 return biomes.entryOf(upperBiome(upper.column(x, y, z).biome()));
@@ -505,7 +506,7 @@ public final class VerticalTerrainGeneration {
     /** The exact same extension host and biome sampler, without neighbor chunks or finalized ores. */
     static final class OreGeometry {
         private final Registry<Biome> biomes;
-        private final RegistryEntry<Biome> fixedBiome;
+        private final GenerationContext context;
         private final VerticalTerrain.Profile profile;
         private final VerticalTerrain.Window window;
         private final int x0, y0, z0, end;
@@ -514,7 +515,7 @@ public final class VerticalTerrainGeneration {
 
         OreGeometry(GenerationContext context, Registry<Biome> biomes, int x0, int y0, int z0, int end) {
             this.biomes = biomes;
-            this.fixedBiome = context.generator().fixedExtensionBiome();
+            this.context = context;
             this.x0 = x0;
             this.y0 = y0;
             this.z0 = z0;
@@ -540,7 +541,7 @@ public final class VerticalTerrainGeneration {
 
         RegistryEntry<Biome> biome(int x, int y, int z) {
             if (y < y0 || y >= end || !window.terrain(y)) return biomes.entryOf(BiomeKeys.THE_VOID);
-            if (fixedBiome != null) return fixedBiome;
+            if (context.generator().authoredExtensionBiomes()) return context.generator().authoredBiome(context, x >> 2, z >> 2);
             return window.skyIslands(y) ? biomes.entryOf(upperBiome(upper.column(x - x0, y - y0, z - z0).biome()))
                     : VerticalTerrainGeneration.biome(profile, field.material(x - x0, y - y0, z - z0), biomes);
         }

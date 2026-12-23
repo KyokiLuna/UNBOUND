@@ -35,6 +35,7 @@
     "AquiferNeighborhoodMixin",
     "NativeBlockSourceSamplingMixin",
     "BiomeAccessMixin",
+    "CheckerboardSourceAccess",
     "ServerBiomeQueryMixin",
     "StrongholdLocateMixin",
     "PositionHashMixin",

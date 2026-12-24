@@ -2179,3 +2179,15 @@ Evidence in `resume-54450aa/inspection-binding/`
 - Repeat target replacement, reconnect, paste and corrections through
   the rendered client. The packaged diagnostic needs D55 admission.
   No P5.13 pass or performance verdict follows from the isolated checks.
+
+### P5.5 at 512 MiB
+
+For small isolated GameTests, set `UNBOUND_GAMETEST_HEAP_MIB=512` with
+[the isolated launch](#isolated-gameplay-heap-and-d55) and a 1,792 MiB
+job budget. The same 1,280 MiB non-heap allowance and 3,072 MiB system
+reserve with burst headroom apply. No change to P5.8 or client settings.
+In `run-7i7sfru4/` both lifetimes passed, including the void policy and
+named-chart recall. Minimum after slab was 4,177 MiB. All 113 Python
+tests passed in `connections/resume-54450aa/compact/512-green.log`.
+Admission covers the selected process size. It cannot guarantee a
+sufficient Java heap for other workloads.

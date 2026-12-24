@@ -22,6 +22,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RUN = os.path.join(ROOT, "build", "gametest")
 SKIPPED = re.compile(r"UNBOUND_GAME_TEST_SKIPPED:([A-Za-z0-9_]+)")
 GAMEPLAY_NONHEAP_MIB = 1280
+GAMEPLAY_HEAPS_MIB = ('512', '640', '768', '896', '1280', '1536', '1920')
 
 
 def gameplay_heap_mib():
@@ -30,8 +31,8 @@ def gameplay_heap_mib():
     if os.environ.get('UNBOUND_PARITY_LOW_MEMORY') != '1':
         raise ValueError('UNBOUND_COMPACT_GAMETEST requires an isolated GameTest launch')
     heap = os.environ.get('UNBOUND_GAMETEST_HEAP_MIB', '1920')
-    if heap not in ('640', '768', '896', '1280', '1536', '1920'):
-        raise ValueError('Compact gameplay heap must be 640, 768, 896, 1280, 1536 or 1920 MiB')
+    if heap not in GAMEPLAY_HEAPS_MIB:
+        raise ValueError('Compact gameplay heap (MiB) must be one of ' + ', '.join(GAMEPLAY_HEAPS_MIB))
     return int(heap)
 
 

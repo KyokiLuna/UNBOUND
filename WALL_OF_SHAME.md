@@ -2516,3 +2516,8 @@ The six shipped default preset selections now embed logical dimensions and use t
   Check the original block entity through publication and retire old
   inspections even on an empty selection. Bootstrap the registry
   before running the chest test by itself.
+- **2026-12-23 · P5.5 · undersized gameplay heap.** A 384 MiB
+  trial exhausted heap during spawn preparation in `run-k2j08cqo/`
+  before the writer could finish. D55 still had 4,263 MiB after slab.
+  The runner now rejects 384 MiB. The 512 MiB replay passed both
+  lifetimes without changing test selection or reducing the reserve.

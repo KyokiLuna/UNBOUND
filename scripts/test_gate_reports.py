@@ -115,13 +115,13 @@ Path(props['unboundPerfLaunchFile']).write_text(json.dumps(dict(
                             command[:4] + command[5:], command[:5] + command[6:]]:
                 with self.assertRaises(ValueError):
                     compact(invalid)
-            for heap in ('0', '1024', '1536m', '2048'):
+            for heap in ('0', '384', '1024', '1536m', '2048'):
                 os.environ['UNBOUND_GAMETEST_HEAP_MIB'] = heap
                 with self.assertRaises(ValueError):
                     compact(command)
 
     def test_smaller_actual_game_heap_keeps_the_nonheap_allowance(self):
-        for heap in (640, 768, 896, 1280, 1536):
+        for heap in (512, 640, 768, 896, 1280, 1536):
             with self.subTest(heap=heap):
                 self.check_compact_launch('example', 'verify', heap=heap)
 
@@ -192,7 +192,7 @@ Path(props['unboundPerfLaunchFile']).write_text(json.dumps(dict(
                 start.assert_not_called()
 
     def test_d35_stops_remaining_cases_after_memory_abort(self):
-        for budget, expected in (('640', 1920), (None, 4352)):
+        for budget, expected in (('512', 1792), ('640', 1920), (None, 4352)):
             env = {'UNBOUND_PARITY_LOW_MEMORY':'1'}
             if budget:
                 env.update(UNBOUND_COMPACT_GAMETEST='1', UNBOUND_GAMETEST_HEAP_MIB=budget)

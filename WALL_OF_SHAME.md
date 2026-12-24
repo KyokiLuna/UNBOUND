@@ -2521,3 +2521,20 @@ The six shipped default preset selections now embed logical dimensions and use t
   before the writer could finish. D55 still had 4,263 MiB after slab.
   The runner now rejects 384 MiB. The 512 MiB replay passed both
   lifetimes without changing test selection or reducing the reserve.
+- **2026-12-23 · P5.3 · native respawn blocked the chunk executor.**
+  The writer finished in `run-mqly9gum/`. Two thread dumps in
+  `gametest-n0611xr0-launch/verify-console.log` show the server waiting
+  in `getChunk` from the replacement player's spawn search, nested inside
+  a landing completion. Stopped the disposable verifier, no verifier XML.
+  A same-thread `server.execute` call can run inline. Return control to
+  the tick loop before validation and native construction. Keep the
+  original deadline and the real restart.
+- **2026-12-23 · P5.3 · invalid historical player fixture.**
+  In `run-71n_5sra/` both respawns completed. Only
+  `legacyPlayerReturnedVehicleUsesCurrentFrame` failed. The recovery
+  case left a symbolic frame, and string concatenation of its sectors
+  put a shortened `integer[bits=…]` display into a historical comma
+  stamp. The parser rejected it before translating the copied player
+  and returned vehicle. Do not teach a loader to guess missing digits.
+  Test the inherited frame with a paged stamp and the old format with a
+  literal triple in a known live frame.

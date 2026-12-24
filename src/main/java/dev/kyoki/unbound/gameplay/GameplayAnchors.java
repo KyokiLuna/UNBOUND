@@ -35,7 +35,7 @@ public final class GameplayAnchors {
     public static final String KEY = "unbound_gameplay";
     private static final Map<UUID, Data> PLAYERS = new HashMap<>();
     private static final Map<UUID, CompletableFuture<ServerPlayerEntity>> RESPAWNS = new HashMap<>();
-    private static final ArrayDeque<Runnable> RESPAWN_STARTS = new ArrayDeque<>();
+    private static final ArrayDeque<Runnable> RESPAWN_STEPS = new ArrayDeque<>();
     private static final ThreadLocal<Boolean> NATIVE_RESPAWN = ThreadLocal.withInitial(() -> false);
     private static final ThreadLocal<Boolean> PROJECTING = ThreadLocal.withInitial(() -> false);
     private static final ThreadLocal<SaveReceipt> SAVING = new ThreadLocal<>();
@@ -56,11 +56,16 @@ public final class GameplayAnchors {
         LogicalEndReturn.register();
         ServerWorldEvents.LOAD.register((server, world) -> { if (RebaseEngine.isUnbound(world)) worldSpawn(world); });
         ServerTickEvents.END_SERVER_TICK.register(server -> {
-            var ready = new ArrayList<>(RESPAWN_STARTS);
-            RESPAWN_STARTS.clear();
+            if (RESPAWN_STEPS.isEmpty()) return;
+            var ready = new ArrayList<>(RESPAWN_STEPS);
+            RESPAWN_STEPS.clear();
             ready.forEach(Runnable::run);
         });
-        ServerLifecycleEvents.SERVER_STOPPED.register(server -> { PLAYERS.clear(); RESPAWNS.clear(); RESPAWN_STARTS.clear(); });
+        ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
+            for (var pending : new ArrayList<>(RESPAWNS.values())) pending.cancel(false);
+            RESPAWN_STEPS.clear();
+            PLAYERS.clear();
+        });
     }
 
     public static GameplayPosition position(ServerWorld world, BlockPos physical) {
@@ -259,58 +264,74 @@ public final class GameplayAnchors {
         if (defaultWorld == null) defaultWorld = player.getServerWorld();
         Anchor fallback = worldSpawn(defaultWorld);
         Anchor chosen = home == null ? fallback : home;
-        if (chosen == null) { RESPAWNS.remove(player.getUuid()); done.completeExceptionally(new IllegalStateException("No logical respawn destination")); return done; }
+        if (chosen == null) { done.completeExceptionally(new IllegalStateException("No logical respawn destination")); return done; }
         // Even a nearby preflight must finish after the caller assigns the native return value to its handler.
-        RESPAWN_STARTS.add(() -> prepareRespawn(player, alive, chosen, home == null, fallback, done));
+        queueRespawn(player, done, () -> prepareRespawn(player, alive, chosen, home == null, fallback, done));
         return done;
+    }
+
+    private static void queueRespawn(ServerPlayerEntity player, CompletableFuture<ServerPlayerEntity> done, Runnable step) {
+        if (done.isDone()) return;
+        RESPAWN_STEPS.add(() -> {
+            if (done.isDone()) return;
+            if (player.getServer().getPlayerManager().getPlayer(player.getUuid()) != player) {
+                done.completeExceptionally(new IllegalStateException("Respawning player disconnected or was replaced"));
+                return;
+            }
+            try {
+                step.run();
+            } catch (Throwable error) {
+                done.completeExceptionally(error);
+                Unbound.LOGGER.error("UNBOUND logical respawn failed", error);
+            }
+        });
     }
 
     private static void prepareRespawn(ServerPlayerEntity player, boolean alive, Anchor chosen, boolean global, Anchor fallback,
                                        CompletableFuture<ServerPlayerEntity> done) {
-        if (done.isDone()) return;
-        if (player.getServer().getPlayerManager().getPlayer(player.getUuid()) != player) {
-            done.completeExceptionally(new IllegalStateException("Respawning player disconnected or was replaced")); return;
-        }
-        TeleportService.teleport(player, chosen.position()).whenComplete((result, failure) -> player.getServer().execute(() -> {
-            if (done.isDone()) return;
-            if (player.getServer().getPlayerManager().getPlayer(player.getUuid()) != player) {
-                done.completeExceptionally(new IllegalStateException("Respawning player disconnected or was replaced")); return;
-            }
-            if (failure != null || !result.ok()) {
-                RESPAWNS.remove(player.getUuid());
-                String message = failure != null ? failure.toString() : result.message();
-                player.sendMessage(Text.literal("Respawn could not prepare its logical destination: " + message));
-                done.completeExceptionally(failure != null ? failure : new IllegalStateException(message));
-                return;
-            }
-            ServerWorld world = player.getServerWorld();
-            BlockPos pos = player.getBlockPos();
-            // The preflight is observational: native respawn alone consumes an anchor charge.
-            if (!global && PlayerEntity.findRespawnPosition(world, pos, chosen.angle(), chosen.forced(), true).isEmpty() && fallback != null) {
-                player.sendMessage(Text.translatable("block.minecraft.spawn.not_valid"));
-                player.setSpawnPoint(World.OVERWORLD, null, 0, false, false);
-                prepareRespawn(player, alive, fallback, true, null, done);
-                return;
-            }
-            try {
-                PROJECTING.set(true);
-                player.setSpawnPoint(world.getRegistryKey(), pos, chosen.angle(), global || chosen.forced(), false);
-                NATIVE_RESPAWN.set(true);
-                ServerPlayerEntity replacement = player.getServer().getPlayerManager().respawnPlayer(player, alive);
-                replacement.networkHandler.player = replacement;
-                if (global) replacement.setSpawnPoint(World.OVERWORLD, null, 0, false, false);
-                if (!alive && player.getServer().isHardcore()) {
-                    replacement.changeGameMode(GameMode.SPECTATOR);
-                    replacement.getWorld().getGameRules().get(GameRules.SPECTATORS_GENERATE_CHUNKS).set(false, player.getServer());
+        // Server.execute may run inline inside chunk completion. The replacement constructor can
+        // synchronously request more chunks, so only enqueue here, even on the server thread.
+        var server = player.getServer();
+        TeleportService.teleport(player, chosen.position()).whenComplete((result, failure) -> server.execute(() ->
+            queueRespawn(player, done, () -> {
+                if (failure != null || !result.ok()) {
+                    String message = failure != null ? failure.toString() : result.message();
+                    player.sendMessage(Text.literal("Respawn could not prepare its logical destination: " + message));
+                    done.completeExceptionally(failure != null ? failure : new IllegalStateException(message));
+                    return;
                 }
-                RESPAWNS.remove(player.getUuid());
-                done.complete(replacement);
-            } catch (Throwable error) {
-                RESPAWNS.remove(player.getUuid());
-                done.completeExceptionally(error);
-                Unbound.LOGGER.error("UNBOUND logical respawn failed", error);
-            } finally { NATIVE_RESPAWN.remove(); PROJECTING.remove(); }
-        }));
+                finishRespawn(player, alive, chosen, global, fallback, done);
+            })));
+    }
+
+    private static void finishRespawn(ServerPlayerEntity player, boolean alive, Anchor chosen, boolean global, Anchor fallback,
+                                      CompletableFuture<ServerPlayerEntity> done) {
+        ServerWorld world = player.getServerWorld();
+        // A tick can pass after arrival. Resolve the original anchor, never a moved player's block.
+        var frame = RebaseEngine.of(world.getServer()).frameOf(world);
+        BlockPos pos = LogicalWorldSpawn.project(frame == null ? null : frame.state(), chosen, world.getBottomY(), world.getTopY())
+                .orElseThrow(() -> new IllegalStateException("Respawn destination left the prepared frame"));
+        // The preflight is observational: native respawn alone consumes an anchor charge.
+        if (!global && PlayerEntity.findRespawnPosition(world, pos, chosen.angle(), chosen.forced(), true).isEmpty() && fallback != null) {
+            player.sendMessage(Text.translatable("block.minecraft.spawn.not_valid"));
+            player.setSpawnPoint(World.OVERWORLD, null, 0, false, false);
+            prepareRespawn(player, alive, fallback, true, null, done);
+            return;
+        }
+        ServerPlayerEntity replacement;
+        try {
+            PROJECTING.set(true);
+            player.setSpawnPoint(world.getRegistryKey(), pos, chosen.angle(), global || chosen.forced(), false);
+            NATIVE_RESPAWN.set(true);
+            replacement = player.getServer().getPlayerManager().respawnPlayer(player, alive);
+            replacement.networkHandler.player = replacement;
+            if (global) replacement.setSpawnPoint(World.OVERWORLD, null, 0, false, false);
+            if (!alive && player.getServer().isHardcore()) {
+                replacement.changeGameMode(GameMode.SPECTATOR);
+                replacement.getWorld().getGameRules().get(GameRules.SPECTATORS_GENERATE_CHUNKS).set(false, player.getServer());
+            }
+        } finally { NATIVE_RESPAWN.remove(); PROJECTING.remove(); }
+        done.complete(replacement);
     }
 
     public static byte[] encode(GameplayPosition position) { return GameplayAddressPersistence.encode(position); }

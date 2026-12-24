@@ -104,7 +104,7 @@ public final class LogicalWorldSpawn {
         return new NativeView(bounded, anchor.angle(), false);
     }
 
-    private static Optional<BlockPos> project(FrameState frame, GameplayAnchors.Anchor anchor, int bottom, int top) {
+    static Optional<BlockPos> project(FrameState frame, GameplayAnchors.Anchor anchor, int bottom, int top) {
         if (frame == null || !frame.space().equals(anchor.position().space())) return Optional.empty();
         try {
             var local = frame.project(anchor.position());

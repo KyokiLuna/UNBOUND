@@ -2191,3 +2191,86 @@ named-chart recall. Minimum after slab was 4,177 MiB. All 113 Python
 tests passed in `connections/resume-54450aa/compact/512-green.log`.
 Admission covers the selected process size. It cannot guarantee a
 sufficient Java heap for other workloads.
+
+### P5.3 native respawn and chunk completion
+
+The failed verifier in `run-mqly9gum/` reached native player construction
+inside the landing task. In the pinned 1.20.1 Yarn sources,
+`ThreadExecutor.execute` may run its argument immediately on the server
+thread. `PlayerManager.respawnPlayer` constructs a `ServerPlayerEntity`,
+whose spawn search can wait for a chunk. The two dumps show this wait
+nested inside the chunk task. The tick loop could no longer advance.
+
+Queue both initial travel and its continuation on the existing end-of-tick
+snapshot. Check cancellation and current player identity when draining.
+Resolve the original logical anchor in the current frame without sampling
+the player's later position or using an inexact spawn placeholder. Keep
+anchor charge consumption in native respawn. Complete the future after
+clearing native projection guards. Cancel pending futures at server stop.
+The bed and recovery-compass fixtures check that their futures cannot
+finish while the test server is pumping its native task queue.
+
+In `connections/resume-54450aa/compact/respawn-green.log`, 171 focused
+JUnit cases passed. The remapped JAR under `respawn-recheck/` passed the
+palette, density and shipping checks. In `packaged-storage-jn91emdr/`
+the 5.7.8 fixture reopened all 36 records twice with all 91 original
+and 93 copied file hashes unchanged. These checks cover storage and
+projection separately from the live server replay.
+
+#### Isolated 512 MiB servers with capped JVM pools
+
+The regular 512 MiB launch still requests 1,792 MiB. With the additional
+`UNBOUND_GAMETEST_NATIVE_LIMITS=1` option, use the following command for
+a small isolated gameplay replay. Keep the same phase filters and world
+sets. The runner rejects mismatched exports and waits for Gradle to exit
+before admitting each game process.
+
+```sh
+export UNBOUND_PARITY_LOW_MEMORY=1 UNBOUND_COMPACT_GAMETEST=1
+export UNBOUND_GAMETEST_HEAP_MIB=512 UNBOUND_GAMETEST_NATIVE_LIMITS=1
+export MALLOC_ARENA_MAX=2 JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4
+export UNBOUND_GRADLE_ARGS="--offline --max-workers=1 -Dorg.gradle.jvmargs=-Xmx320m"
+python3 scripts/memory_reserve.py --peak-mib 1536 -- python3 scripts/gate.py 5 --only P5.3
+```
+
+The exported Java command keeps its original copy. The executed one caps
+direct buffers at 128 MiB, metaspace at 256 MiB and compiled code at
+96 MiB. The 1,536 MiB job estimate allows another 544 MiB above those
+pools and the heap for other resident memory including supervision.
+This is an estimate for these isolated jobs, not a hard RSS limit. D55
+still requires 3,072 MiB after slab in addition to the job budget.
+No benchmark uses these overrides.
+
+The first limited run `run-71n_5sra/` completed both respawns.
+The supervisor's minimum after slab was 3,960 MiB. Sampled aggregate
+resident memory peaked at 873 MiB from early writer startup through
+verifier shutdown (`compact/p53-respawn-rss.tsv`). Sampling began after
+the first export. The gate failed on the legacy fixture below. The new
+profile's admission, archived flags and rejection paths are covered in
+`compact/limited-green.log` with all 114 Python tests passing.
+
+#### Player and boat after a symbolic frame
+
+The legacy fixture previously constructed its input by concatenating
+three display strings. After recovery-compass travel, the sector text
+was abbreviated. Both load hooks correctly rejected this malformed
+integer in `run-71n_5sra/`. Preserve the inherited frame in a separate
+format 3 round trip using the production stamp writer. Then use the
+engine to select sectors (7, −3, 0), load a literal historical
+`6,-3,0` stamp and restore the inherited frame. Each load goes through
+the native save handler with a copying data fixer. Require translation
+of both player and returned RootVehicle, idempotence and equality of
+the entire reread on-disk compound. No production parser changes.
+
+The full isolated P5.3 replay in `run-ksfdhkpj/` passed. Filtered XML
+contains the boot case on both launches plus one writer and five
+verifier cases, including both native respawns and the historical
+player load. Minimum after slab was 3,947 MiB. This run exercised the
+reverse fixture order. The inherited X/Z sectors for the player test
+were 7,629,395 and −7,629,395. It does not establish native player-file
+reload from the earlier symbolic frame. The separate 12-case JUnit
+run in `compact/respawn-frames.log` covers symbolic frame stamps,
+vehicles and passengers, including the expected unsafe shift refusal.
+The test-server login transition from 20:00:40 to 20:01:31 waited on
+841 loaded chunks. The largest lag warning was 7,621 ms. Retain both
+as performance findings. The gameplay run cannot establish parity.

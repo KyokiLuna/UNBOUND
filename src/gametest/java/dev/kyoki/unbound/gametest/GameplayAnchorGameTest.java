@@ -232,7 +232,7 @@ public class GameplayAnchorGameTest implements FabricGameTest {
             c.assertTrue(deferred == p[0], "native respawn waits for logical bed frame instead of guessing a physical bed");
             respawn[0] = GameplayAnchors.respawn(p[0], false);
         }));
-        steps.add(nativeWait(world, "anchor-bed-respawn", () -> respawn[0].isDone()));
+        steps.add(respawnWait(c, world, "anchor-bed-respawn", () -> respawn[0].isDone()));
         steps.add(once(() -> {
             p[0] = respawn[0].join();
             p[0].setNoGravity(true);
@@ -297,7 +297,7 @@ public class GameplayAnchorGameTest implements FabricGameTest {
             c.assertTrue(deferred == p[0], "native respawn defers until the remote logical home is ready");
             respawn[0] = GameplayAnchors.respawn(p[0], false);
         }));
-        steps.add(nativeWait(world, "recovery-home-frame", () -> respawn[0].isDone()));
+        steps.add(respawnWait(c, world, "recovery-home-frame", () -> respawn[0].isDone()));
         steps.add(once(() -> {
             p[0] = respawn[0].join(); p[0].setNoGravity(true);
             c.assertTrue(p[0].isAlive() && p[0].getWorld() == world && GameplayAnchors.home(p[0]).position().equals(home[0]),
@@ -369,6 +369,16 @@ public class GameplayAnchorGameTest implements FabricGameTest {
                     || Math.abs(at.y()) >= FrameConstants.Y_REBASE_THRESHOLD_BLOCKS;
         } catch (IllegalArgumentException outside) { return true; }
     }
+    private static Step respawnWait(TestContext context, ServerWorld world, String name, BooleanSupplier complete) {
+        Step wait = nativeWait(world, name, complete);
+        return () -> {
+            boolean before = complete.getAsBoolean();
+            boolean ready = wait.run();
+            context.assertTrue(before == ready, name + " must not replace the player inside native chunk processing");
+            return ready;
+        };
+    }
+
     /** Match the ordinary server's native task window without changing production drain deadlines. */
     private static Step nativeWait(ServerWorld world, String name, BooleanSupplier complete) {
         int[] ticks = {0};

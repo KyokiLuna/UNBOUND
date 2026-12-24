@@ -21,11 +21,24 @@ from memory_reserve import ReserveError, require_memory_reserve
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RUN = os.path.join(ROOT, "build", "gametest")
 SKIPPED = re.compile(r"UNBOUND_GAME_TEST_SKIPPED:([A-Za-z0-9_]+)")
-GAMEPLAY_NONHEAP_MIB = 1280
 GAMEPLAY_HEAPS_MIB = ('512', '640', '768', '896', '1280', '1536', '1920')
+GAMEPLAY_NONHEAP_MIB = 1280
+# Only the isolated 512 MiB server can opt in. Direct buffers drop from a
+# heap-sized limit to 128 MiB. Budget 544 MiB above all three named pools
+# for native libraries, stacks, GC, mapped files and the supervising tools.
+NATIVE_LIMITS = ('-XX:MaxDirectMemorySize=128m', '-XX:MaxMetaspaceSize=256m',
+                 '-XX:ReservedCodeCacheSize=96m')
+LIMITED_NONHEAP_MIB = 1024
+
+
+def native_limits():
+    return os.environ.get('UNBOUND_GAMETEST_NATIVE_LIMITS') == '1'
 
 
 def gameplay_heap_mib():
+    if native_limits() and (os.environ.get('UNBOUND_COMPACT_GAMETEST') != '1'
+                            or os.environ.get('UNBOUND_GAMETEST_HEAP_MIB') != '512'):
+        raise ValueError('Native memory limits require the isolated 512 MiB GameTest profile')
     if os.environ.get('UNBOUND_COMPACT_GAMETEST') != '1':
         return 3072
     if os.environ.get('UNBOUND_PARITY_LOW_MEMORY') != '1':
@@ -54,7 +67,13 @@ def gameplay_command(command, *, phase, only, report):
             or any([arg for arg in command if arg.partition('=')[0] == key] != [f'{key}={value}']
                    for key, value in expected.items())):
         raise ValueError('Expected a standalone gameplay server with the standard 3 GiB heap')
-    return [f'-Xmx{heap}m' if arg == '-Xmx3g' else arg for arg in command]
+    result = [f'-Xmx{heap}m' if arg == '-Xmx3g' else arg for arg in command]
+    if native_limits():
+        keys = tuple(option.partition('=')[0] for option in NATIVE_LIMITS)
+        if any(arg.startswith(keys) for arg in command) or os.environ.get('_JAVA_OPTIONS'):
+            raise ValueError('Conflicting native memory options on the isolated GameTest JVM')
+        result[1:1] = NATIVE_LIMITS
+    return result
 
 
 def wait_exporter(pid):
@@ -82,7 +101,7 @@ def standalone(cmd, phase, runtime, *, only, report):
         raise RuntimeError(f'refusing to reuse a GameTest launch in {runtime.parent}')
     # Avoid starting even the exporter if there is no room for the selected server.
     # The outer D55 supervisor still monitors the entire build and its descendants.
-    server_budget = gameplay_heap_mib() + GAMEPLAY_NONHEAP_MIB
+    server_budget = gameplay_heap_mib() + (LIMITED_NONHEAP_MIB if native_limits() else GAMEPLAY_NONHEAP_MIB)
     require_memory_reserve(server_budget)
     export = subprocess.run([*cmd, f'-PunboundPerfLaunchFile={launch}'], cwd=ROOT)
     if export.returncode:
@@ -122,7 +141,7 @@ def standalone(cmd, phase, runtime, *, only, report):
 
 def gradle(phase, only, *, runtime=None, report=None):
     # run_d35 calls this entry point directly, bypassing main's argument checks.
-    if os.environ.get('UNBOUND_COMPACT_GAMETEST') == '1' and (
+    if (native_limits() or os.environ.get('UNBOUND_COMPACT_GAMETEST') == '1') and (
             os.environ.get('UNBOUND_PARITY_LOW_MEMORY') != '1' or runtime is None or report is None):
         print('FAIL: compact gameplay requires an isolated runtime and report', flush=True)
         return 1, set()
@@ -192,7 +211,7 @@ def main(argv=None):
         return 1
     print(f"GameTest archive: {reports}", flush=True)
     isolated = os.environ.get('UNBOUND_PARITY_LOW_MEMORY') == '1'
-    if os.environ.get('UNBOUND_COMPACT_GAMETEST') == '1' and not isolated:
+    if (native_limits() or os.environ.get('UNBOUND_COMPACT_GAMETEST') == '1') and not isolated:
         parser.error('UNBOUND_COMPACT_GAMETEST requires an isolated GameTest launch')
     # checks.junit_cases scans recursively. Never expose raw skipped cases to that reader.
     runtime = reports.resolve().with_name(reports.name + '-launch') / 'runtime' if isolated else Path(RUN)

@@ -125,6 +125,16 @@ Path(props['unboundPerfLaunchFile']).write_text(json.dumps(dict(
             with self.subTest(heap=heap):
                 self.check_compact_launch('example', 'verify', heap=heap)
 
+    def test_bounded_native_profile_requires_real_limits_and_isolated_512_heap(self):
+        self.check_compact_launch('example', 'verify', heap=512, bounded=True)
+        self.check_compact_launch('example', 'write', heap=640, bounded=True, valid=False)
+        for option in ('-XX:MaxDirectMemorySize=512m', '-XX:MaxMetaspaceSize=1g',
+                       '-XX:ReservedCodeCacheSize=256m', '-Dunbound.perf.side=vanilla'):
+            self.check_compact_launch('example', 'verify', [option], heap=512, bounded=True, valid=False)
+        with patch.dict(os.environ, {'UNBOUND_GAMETEST_NATIVE_LIMITS':'1'}, clear=True):
+            with self.assertRaises(ValueError):
+                run_gametest.gameplay_heap_mib()
+
     def test_compact_d35_preserves_each_lifetime_selector_and_admission(self):
         launches = []
         for name, phases in run_d35.CASES.items():
@@ -134,14 +144,14 @@ Path(props['unboundPerfLaunchFile']).write_text(json.dumps(dict(
                     launches.append((name, phase))
         self.assertEqual(9, len(launches))
 
-    def check_compact_launch(self, name, phase, extra=(), valid=True, heap=640):
+    def check_compact_launch(self, name, phase, extra=(), valid=True, heap=640, bounded=False):
         directory = Path(tempfile.mkdtemp(dir=self.root))
         runtime = directory / 'runtime'
         report = directory / f'{phase}-raw.xml'
         cmd = ['java', '-Xmx3g', '-Dfabric-api.gametest', f'-Dunbound.test.phase={phase}',
                f'-Dunbound.test.only={name}', f'-Dfabric-api.gametest.report-file={report}', *extra, 'Main']
         with patch.dict(os.environ, {'UNBOUND_COMPACT_GAMETEST':'1', 'UNBOUND_PARITY_LOW_MEMORY':'1',
-                'UNBOUND_GAMETEST_HEAP_MIB':str(heap)}, clear=True), \
+                'UNBOUND_GAMETEST_HEAP_MIB':str(heap), 'UNBOUND_GAMETEST_NATIVE_LIMITS':str(int(bounded))}, clear=True), \
                 patch.object(run_gametest, 'freeze_java_launch', return_value={
                     'working_dir':str(runtime), 'command':cmd, 'exporter_pid':43}), \
                 patch.object(run_gametest, 'wait_exporter') as wait, \
@@ -159,9 +169,12 @@ Path(props['unboundPerfLaunchFile']).write_text(json.dumps(dict(
                 return
             self.assertEqual(0, status)
             wait.assert_called_once_with(43)
-            self.assertEqual([call(heap + 1280), call(heap + 1280)], reserve.call_args_list)
+            budget = heap + (1024 if bounded else 1280)
+            self.assertEqual([call(budget), call(budget)], reserve.call_args_list)
             self.assertEqual('-Xmx3g', cmd[1])
-            expected = ['java', f'-Xmx{heap}m', *cmd[2:]]
+            limits = ['-XX:MaxDirectMemorySize=128m', '-XX:MaxMetaspaceSize=256m',
+                      '-XX:ReservedCodeCacheSize=96m'] if bounded else []
+            expected = ['java', *limits, f'-Xmx{heap}m', *cmd[2:]]
             self.assertEqual(expected, start.call_args.args[0])
             self.assertEqual(expected, json.loads((directory / f'{phase}-gameplay-command.json').read_text()))
 

@@ -2127,3 +2127,21 @@ were 83,298 ms during the writer and 2,369 ms during verification.
 These synthetic workloads include synchronous FULL and save operations.
 Investigate retained and queued save memory separately from normal-play
 TPS. The replay cannot establish either TPS or vanilla parity.
+
+### D35 server replay at 2547722
+
+P5.9 passed on December 23. See `build/gates/phase5/run-in637bi9/P5_9.log`
+and `build/gates/phase5/d35-7678uerc/`. Each of the nine executed commands
+used the requested phase and exactly one named fixture. Each filtered
+report contained its own fixture once and a boot check. Six separate
+saves were used. The three write/verify pairs reopened their own saves.
+The 768 MiB isolated gameplay heap ran under the 2,048 MiB job budget,
+with a minimum 4,000 MiB after slab. This is separate from P5.8.
+
+- Near and far portal walks on both signs reused existing apertures.
+  The prepared and cold googolplex walks used survival ignition and
+  exact bidirectional scaling. These tests start in selected frames and
+  cannot prove P5.11 numerical entry.
+- Native login, return and a second save preserved the portal residual.
+- Both Normal and Amplified sky fixtures reopened the saved player,
+  roof, emitter and light in a separate process.

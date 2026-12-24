@@ -2089,3 +2089,41 @@ Evidence under `build/gates/phase5/restart/requirements/connections/paste-lifeti
   As in the [previous run](#p52-evidence-after-the-filter-repair), the
   JUnit Platform reporter used the project's compiled classes and test
   runtime. P5.2 passed against the two fresh, unedited XML files.
+
+### Checkerboard walk clearance
+
+At `51d50fd`, 161 standalone Java tests across 29 suites passed with no
+skips or aborts. See `build/gates/phase5/restart/requirements/connections/resume-54450aa/travel-51d50fd.log`.
+The isolated gates read a byte-identical copy of the XML in
+`travel-51d50fd-xml/`. P5.2 passed in `run-vgmocxuy/`. The first P5.1
+writer failed after exact arrival in `run-d9lxxyk6/`. The isolated
+`board-path-red` probe reproduced a collision during the native move.
+
+Minecraft 1.20.1 Yarn sources define the standing dimensions in
+`PlayerEntity` line 140 and center the footprint in `EntityDimensions.getBoxAt`
+lines 24–27. `Entity.move` line 928 resolves movement against collisions.
+The test walks from physical (−1, 80, 8) to (0, 80, 8). Its swept box
+extends from approximately −1.3 to 0.3 in X and 7.7 to 8.3 in Z.
+The earlier two-column test path left four intersecting columns untouched.
+Use `BlockPos.stream` over the swept standing box after both FULL and
+biome checks. Verify the live player's path with `isSpaceEmpty` before
+the original native move. Production teleportation and terrain are unchanged.
+
+The 768 MiB run in `run-a0oxtp20/` completed the corrected walk but
+exhausted the Java heap while saving a later world. The repeat in
+`run-pqn_2s6w/` with an 896 MiB gameplay heap passed P5.1 in both
+lifetimes. The filtered writer and verifier reports contain 9 and 18
+executed cases respectively, including a boot check in each. All eight
+compact worlds recorded and reopened their logical frame, edited block
+and exact player position. They include the parent and child, short
+noise, both checkerboards and custom flat terrain. The verifier also
+passed both command paths, coordinate paste, direct inspection, named
+chart movement and interruptions before and after frame commit.
+This proves the selected walks within their prepared frames. General
+numerical entry into symbolic coordinates remains open under P5.11.
+
+The D55 minimum after slab was 4,058 MiB. The largest server lag warnings
+were 83,298 ms during the writer and 2,369 ms during verification.
+These synthetic workloads include synchronous FULL and save operations.
+Investigate retained and queued save memory separately from normal-play
+TPS. The replay cannot establish either TPS or vanilla parity.

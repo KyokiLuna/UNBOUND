@@ -2488,3 +2488,22 @@ The six shipped default preset selections now embed logical dimensions and use t
   dependencies. See the [registration baseline](docs/phase5-worldgen.md#vanilla-registration-baseline).
   D55 declined the Java compile in `connections/vanilla-features/compile-inventory.log`.
   Keep registry and gameplay verification open.
+- **2026-12-23 · P5.1 · checkerboard walk clipped at the chunk boundary.**
+  At `51d50fd`, `run-d9lxxyk6/` failed `logicalCheckerboardFull` after
+  the command reached the exact west position. The isolated collision
+  probe in `restart/requirements/connections/resume-54450aa/board-path-red-launch/runtime/junit.xml`
+  recorded a native stop at X −0.30000001192092896. The original setup
+  cleared only X −1 and 0 in Z 8. The player also occupied Z 7 and
+  started partly in X −2. Prepare the full swept standing box only
+  after checking the fresh terrain. Require native collision clearance
+  and retain the exact movement, ownership and restart assertions.
+  Do not shift the destination, bypass collisions or round the result.
+- **2026-12-23 · P5.1 · 768 MiB writer exhausted during save.**
+  `run-a0oxtp20/` completed the corrected checkerboard walk and
+  seven compact writes, then ran out of Java heap while saving the
+  tagged checkerboard. The I/O worker was encoding NBT and the server
+  thread was serializing a palette in `world.save`. See the crash
+  report and `gametest-vtra2bnz-launch/write-console.log`. These stacks
+  identify failed allocations, not the source of all retained memory.
+  D55 recorded a 4,218 MiB minimum after slab. No completed report or
+  restarted reader. Keep the full world set and native save checks.

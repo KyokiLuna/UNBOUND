@@ -21,6 +21,7 @@ import java.util.function.BooleanSupplier;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
 import net.minecraft.block.Blocks;
 import net.minecraft.entity.MovementType;
+import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.registry.RegistryKey;
 import net.minecraft.registry.RegistryKeys;
 import net.minecraft.util.Identifier;
@@ -46,6 +47,7 @@ public final class CompactCoordinateGameTest implements FabricGameTest {
     private static final Identifier PARENT = new Identifier("unbound_test", "valley");
     private static final String GOOGOLPLEX = "10^(10^100)";
     private static final BlockPos EDIT = new BlockPos(0, 78, 8);
+    private static final Vec3d WALK = new Vec3d(1, 0, 0);
     private static final ChunkPos EAST = new ChunkPos(0, 0);
     private static final ChunkPos WEST = new ChunkPos(-1, 0);
     private static final ChunkTicketType<ChunkPos> RESIDENCY =
@@ -250,12 +252,13 @@ public final class CompactCoordinateGameTest implements FabricGameTest {
                     once(() -> {
                         assertFull(eastChunk.join());
                         assertFull(westChunk.join());
-                        // The proof samples genuine FULL before preparing the two-block walk fixture.
-                        for (int x = -1; x <= 0; x++) {
-                            world.setBlockState(new BlockPos(x, 79, 8), Blocks.STONE.getDefaultState());
-                            world.setBlockState(new BlockPos(x, 80, 8), Blocks.AIR.getDefaultState());
-                            world.setBlockState(new BlockPos(x, 81, 8), Blocks.AIR.getDefaultState());
-                        }
+                        // After sampling genuine FULL, prepare the swept player box. Integer
+                        // feet positions straddle the blocks on both sides of each grid line.
+                        var corridor = PlayerEntity.STANDING_DIMENSIONS.getBoxAt(-1, 80, 8).stretch(WALK);
+                        BlockPos.stream(corridor).forEach(pos -> {
+                            if (pos.getY() == 80) world.setBlockState(pos.down(), Blocks.STONE.getDefaultState());
+                            world.setBlockState(pos.toImmutable(), Blocks.AIR.getDefaultState());
+                        });
                         player = player(world.getServer(), world, playerName, 0, 80, 8);
                         player.changeGameMode(GameMode.SURVIVAL);
                         player.setNoGravity(true);
@@ -272,7 +275,9 @@ public final class CompactCoordinateGameTest implements FabricGameTest {
                     waitFor("exact command arrival", () -> player.getServerWorld() == world && TeleportService.position(player).equals(west)),
                     () -> {
                         context.assertTrue(player.getX() == -1 && player.getZ() == 8, "the native chart projects the exact signed local coordinates");
-                        player.move(MovementType.SELF, new Vec3d(1, 0, 0));
+                        var path = player.getBoundingBox().stretch(WALK);
+                        context.assertTrue(world.isSpaceEmpty(player, path), "unexpected collision on exact walk " + path);
+                        player.move(MovementType.SELF, WALK);
                         context.assertTrue(player.getX() == 0 && TeleportService.position(player).equals(east),
                                 "ordinary movement reaches the independently expressed googolplex address");
                         world.setBlockState(EDIT, editBlock().getDefaultState());

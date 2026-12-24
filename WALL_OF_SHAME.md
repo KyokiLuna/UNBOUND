@@ -2538,3 +2538,12 @@ The six shipped default preset selections now embed logical dimensions and use t
   and returned vehicle. Do not teach a loader to guess missing digits.
   Test the inherited frame with a paged stamp and the old format with a
   literal triple in a known live frame.
+- **2026-12-23 · P5.4 · portal verifier exhausted 512 MiB.**
+  In `run-jzdy_ex5/` the writer finished. After passenger fault
+  injection, gateways, End lifecycle and portal travel, the verifier
+  ran out of Java heap during the Overworld change for portal ignition.
+  A server dump shows sky-light serialization while unloading. This
+  identifies an allocation site only. No passing verifier XML. See
+  `gametest-aon6b0c4-launch/runtime/crash-reports/` and
+  `compact/p54-limited-gc-29553.log`. Minimum after slab 3,822 MiB.
+  Preserve every selector and the memory reserve.

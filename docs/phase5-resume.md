@@ -2274,3 +2274,15 @@ vehicles and passengers, including the expected unsafe shift refusal.
 The test-server login transition from 20:00:40 to 20:01:31 waited on
 841 loaded chunks. The largest lag warning was 7,621 ms. Retain both
 as performance findings. The gameplay run cannot establish parity.
+
+### Catch-up at ab0b940
+
+P5.7 passed in `run-ay0fsipq/` with the isolated 512 MiB heap and
+capped JVM pools. The filtered writer XML contains the boot check.
+The verifier ran the native furnace and crop comparisons, elapsed
+farm and timer reload, and pending piston ownership after changing
+windows. The farm test requires a different FULL chunk object on
+return and an unchanged furnace until activation. This tests pager
+unload and reload within the verifier. The farm itself does not
+cross a process restart. Minimum after slab was 3,948 MiB.
+The largest server lag warning was 3,013 ms.

@@ -222,7 +222,8 @@ release work is authorized by this addition.
    acknowledgement, with unchanged frame and binding, a new transfer ID
    and a fresh pose. Never revive a pending copy or inspection.
    Keep the inspection tied to its original selection until native write.
-   Check the block state or entity binding again at publication. Preserve
+   Retire it even when the next inspection misses. Check block state,
+   block entity identity or entity binding again at publication. Preserve
    the sampled coordinates if the same entity moves before the reply.
    Bound formatting to one active request and one waiting request.
    Transport quoted inspection data losslessly through native clipboard

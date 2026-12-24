@@ -2507,3 +2507,12 @@ The six shipped default preset selections now embed logical dimensions and use t
   identify failed allocations, not the source of all retained memory.
   D55 recorded a 4,218 MiB minimum after slab. No completed report or
   restarted reader. Keep the full world set and native save checks.
+- **2026-12-23 · P5.13 · stale inspection writes.** Returning on a
+  miss before obtaining a ticket left the preceding query live.
+  A replacement chest can have the same block state and position.
+  Both previous checks admitted stale data in the extracted regression
+  harness. See `resume-54450aa/inspection-binding/red-test.log` and
+  [the repair](docs/phase5-resume.md#missed-inspections-and-replaced-block-entities).
+  Check the original block entity through publication and retire old
+  inspections even on an empty selection. Bootstrap the registry
+  before running the chest test by itself.

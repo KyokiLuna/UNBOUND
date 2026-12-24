@@ -358,8 +358,10 @@ proof artifacts, generated storage keys, before/after state and failed trials.
 - During same-connection native corrections and respawns, verify that no
   copy combines the old origin with the new pose. Delay credits, inspection
   replies and clipboard writes. Repeat F3+I while an older write is
-  queued. Only the newest inspection may reach the clipboard. Check
-  a changed block and an entity removed or replaced under the same ID.
+  queued. Only the newest inspection may reach the clipboard. A miss
+  or absent target must retire the old write. Check a changed block, a
+  replacement block entity with identical state and an entity removed
+  or replaced under the same ID.
   Drive F3+I and Shift+F3+I on the same fractional entity with distinct
   server and client NBT. Reject leaked native identity and position tags.
   Exercise embedded NULs, whitespace, formatting codes, literal escapes

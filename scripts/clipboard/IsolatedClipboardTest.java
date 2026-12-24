@@ -20,6 +20,10 @@ import java.util.concurrent.TimeUnit;
 import net.minecraft.client.util.Clipboard;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.StringNbtReader;
+import net.minecraft.util.hit.BlockHitResult;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Direction;
+import net.minecraft.util.math.Vec3d;
 import org.junit.jupiter.api.Test;
 
 class IsolatedClipboardTest {
@@ -114,6 +118,16 @@ class IsolatedClipboardTest {
             String inspected = CoordinateText.inspect(target, action);
             // The first NBT reply finished formatting. Hold its native write until after a new selection.
             var writer = CoordinateClipboard.SHARED;
+            var hit = new BlockHitResult(Vec3d.ZERO, Direction.UP, BlockPos.ORIGIN, false);
+            var attempt = writer.publish(InspectionClipboard.begin(writer, hit).orElseThrow(), () -> inspected,
+                    Runnable::run, queued::add, () -> true, text -> clipboard.setClipboard(window, text),
+                    () -> clipboard.getClipboard(window, null));
+            var miss = BlockHitResult.createMissed(Vec3d.ZERO, Direction.UP, BlockPos.ORIGIN);
+            assertTrue(InspectionClipboard.begin(writer, miss).isEmpty());
+            queued.remove().run();
+            assertTrue(attempt.isCompletedExceptionally());
+            assertEquals("intervening text", readSelection());
+            System.out.println("Independent X11 clipboard unchanged after a missed inspection");
             var block = writer.publish(writer.query(),
                     () -> CoordinateText.inspect(previous, "setblock ~ ~ ~ minecraft:stone"),
                     Runnable::run, queued::add, () -> true, text -> clipboard.setClipboard(window, text),

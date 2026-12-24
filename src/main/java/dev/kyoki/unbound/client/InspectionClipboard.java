@@ -3,8 +3,11 @@ package dev.kyoki.unbound.client;
 import dev.kyoki.unbound.spatial.CoordinateText;
 import dev.kyoki.unbound.spatial.GameplayPosition;
 import dev.kyoki.unbound.spatial.PhysicalPosition;
+import java.util.Optional;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import net.minecraft.block.BlockState;
+import net.minecraft.block.entity.BlockEntity;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.command.argument.BlockArgumentParser;
 import net.minecraft.nbt.NbtCompound;
@@ -19,7 +22,20 @@ import net.minecraft.util.hit.HitResult;
 public final class InspectionClipboard {
     private InspectionClipboard() { }
 
+    static Optional<BooleanSupplier> begin(CoordinateClipboard clipboard, HitResult hit) {
+        // A keypress with no target must still retire both queued writes and late NBT replies.
+        var ticket = clipboard.query();
+        if (hit == null || hit.getType() == HitResult.Type.MISS) return Optional.empty();
+        return Optional.of(ticket);
+    }
+
+    static boolean sameBlock(BlockState state, BlockEntity entity, BlockState liveState, BlockEntity liveEntity) {
+        return state == liveState && entity == liveEntity && (entity == null || !entity.isRemoved());
+    }
+
     public static boolean copy(MinecraftClient client, boolean allowed, boolean queryServer) {
+        var hit = client.crosshairTarget;
+        var request = begin(CoordinateClipboard.SHARED, hit);
         var world = client.world;
         var player = client.player;
         if (world == null || player == null) return false;
@@ -29,29 +45,27 @@ public final class InspectionClipboard {
             player.sendMessage(Text.literal("Waiting for exact coordinates. Nothing copied."), true);
             return true;
         }
-        var hit = client.crosshairTarget;
-        if (hit == null || hit.getType() == HitResult.Type.MISS || player.hasReducedDebugInfo()) return true;
+        if (request.isEmpty() || player.hasReducedDebugInfo()) return true;
         var connection = player.networkHandler;
-        var ticket = CoordinateClipboard.SHARED.query();
+        var ticket = request.get();
         BooleanSupplier current = () -> ticket.getAsBoolean() && client.world == world && client.player == player
                 && client.getNetworkHandler() == connection && UnboundClient.debugOrigin(client) == origin
                 && !player.hasReducedDebugInfo() && (!allowed || player.hasPermissionLevel(2));
         if (hit instanceof BlockHitResult block) {
             var pos = block.getBlockPos().toImmutable();
             var state = world.getBlockState(pos);
+            var blockEntity = state.hasBlockEntity() ? world.getBlockEntity(pos) : null;
             var point = origin.offset(new PhysicalPosition(pos.getX(), pos.getY(), pos.getZ()));
             String action = "setblock ~ ~ ~ " + BlockArgumentParser.stringifyBlockState(state);
-            BooleanSupplier selected = () -> current.getAsBoolean() && world.getBlockState(pos) == state;
+            BooleanSupplier selected = () -> current.getAsBoolean() && sameBlock(state, blockEntity,
+                    world.getBlockState(pos), state.hasBlockEntity() ? world.getBlockEntity(pos) : null);
             Consumer<NbtCompound> ready = nbt -> {
                 if (!selected.getAsBoolean()) return;
                 publish(client, ticket, point, action + (nbt == null ? "" : nbt.toString()), selected);
             };
             if (!allowed) ready.accept(null);
             else if (queryServer) connection.getDataQueryHandler().queryBlockNbt(pos, ready);
-            else {
-                var blockEntity = world.getBlockEntity(pos);
-                ready.accept(blockEntity == null ? null : blockEntity.createNbt());
-            }
+            else ready.accept(blockEntity == null ? null : blockEntity.createNbt());
         } else if (hit instanceof EntityHitResult selected) {
             var entity = selected.getEntity();
             int id = entity.getId();

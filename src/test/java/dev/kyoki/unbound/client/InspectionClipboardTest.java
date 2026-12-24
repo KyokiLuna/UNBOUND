@@ -11,11 +11,67 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
+import net.minecraft.block.Blocks;
+import net.minecraft.block.entity.ChestBlockEntity;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.StringNbtReader;
+import net.minecraft.util.hit.BlockHitResult;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Direction;
+import net.minecraft.util.math.Vec3d;
 import org.junit.jupiter.api.Test;
 
 class InspectionClipboardTest {
+    @Test void missAndAbsentTargetRetireQueuedWritesAndLateReplies() {
+        var hit = new BlockHitResult(Vec3d.ZERO, Direction.UP, BlockPos.ORIGIN, false);
+        var miss = BlockHitResult.createMissed(Vec3d.ZERO, Direction.UP, BlockPos.ORIGIN);
+        for (var empty : new BlockHitResult[]{miss, null}) {
+            var clipboard = new CoordinateClipboard();
+            var client = new ArrayDeque<Runnable>();
+            var text = new AtomicReference<>("unrelated selection");
+            var first = InspectionClipboard.begin(clipboard, hit).orElseThrow();
+            var old = clipboard.publish(first, () -> "old", Runnable::run, client::add, () -> true, text::set, text::get);
+            assertTrue(InspectionClipboard.begin(clipboard, empty).isEmpty());
+            client.remove().run();
+            assertTrue(old.isCompletedExceptionally());
+            var late = InspectionClipboard.begin(clipboard, hit).orElseThrow();
+            assertTrue(InspectionClipboard.begin(clipboard, empty).isEmpty());
+            assertTrue(clipboard.publish(late, () -> "late", Runnable::run, Runnable::run,
+                    () -> true, text::set, text::get).isCompletedExceptionally());
+            assertEquals("unrelated selection", text.get());
+            var retry = InspectionClipboard.begin(clipboard, hit).orElseThrow();
+            clipboard.publish(retry, () -> "next", Runnable::run, Runnable::run, () -> true, text::set, text::get).join();
+            assertEquals("next", text.get());
+        }
+    }
+
+    @Test void sameStateReplacementCannotPublishTheOldBlockEntity() {
+        net.minecraft.SharedConstants.createGameVersion();
+        net.minecraft.Bootstrap.initialize();
+        var chest = Blocks.CHEST.getDefaultState();
+        var original = new ChestBlockEntity(BlockPos.ORIGIN, chest);
+        var replacement = new ChestBlockEntity(BlockPos.ORIGIN, chest);
+        var live = new AtomicReference<>(original);
+        var clipboard = new CoordinateClipboard();
+        var client = new ArrayDeque<Runnable>();
+        var text = new AtomicReference<>("untouched");
+        BooleanSupplier bound = () -> InspectionClipboard.sameBlock(chest, original, chest, live.get());
+        assertTrue(bound.getAsBoolean());
+        var old = clipboard.publish(clipboard.query(), () -> "old", Runnable::run, client::add,
+                bound, text::set, text::get);
+        live.set(replacement);
+        client.remove().run();
+        assertTrue(old.isCompletedExceptionally());
+        assertEquals("untouched", text.get());
+        original.markRemoved();
+        live.set(original);
+        assertFalse(bound.getAsBoolean());
+        var stone = Blocks.STONE.getDefaultState();
+        assertTrue(InspectionClipboard.sameBlock(stone, null, stone, null));
+        assertFalse(InspectionClipboard.sameBlock(stone, null, Blocks.AIR.getDefaultState(), null));
+    }
+
     @Test void delayedQueryCannotOverwriteANewerCopy() {
         var clipboard = new CoordinateClipboard();
         var first = clipboard.query();

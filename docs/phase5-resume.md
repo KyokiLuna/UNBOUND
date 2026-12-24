@@ -2081,9 +2081,9 @@ Evidence under `build/gates/phase5/restart/requirements/connections/paste-lifeti
   payload, client and paste session. Production SHA-256 from `digest.log`
   is `1a62c2459883fbcc3c84c16e7361f9db6e4a445748fb73023730db2f12267f2a`.
 - `admission.log` recorded 3,548 MiB after slab against 4,992 MiB for
-  the server and 6,400 MiB for the packaged client. Both live runs are
-  pending. In particular, the v2 Fabric exchange, actual same-handler
-  correction, cross-dimension restart and performance are unverified.
+  the server and 6,400 MiB for the packaged client. P5.1 later passed
+  the server fixture in `run-pqn_2s6w/`. Packaged v2 Fabric exchange,
+  client correction, cross-dimension restart and performance remain open.
 - `hud.log`, `parsers.log` and `verify.log` cover all 12 P5.2 suites
   plus three clipboard and storage suites. All 62 unique cases passed.
   As in the [previous run](#p52-evidence-after-the-filter-repair), the
@@ -2145,3 +2145,37 @@ with a minimum 4,000 MiB after slab. This is separate from P5.8.
 - Native login, return and a second save preserved the portal residual.
 - Both Normal and Amplified sky fixtures reopened the saved player,
   roof, emitter and light in a separate process.
+
+### Missed inspections and replaced block entities
+
+At `cf3501e`, all 1,080 regular Java cases passed with physical GPU
+coverage, including 10,000 distinct boundaries. See
+`build/gates/phase5/restart/requirements/connections/resume-54450aa/cf3501e-regular.log`.
+That run preceded the following fix.
+
+The native F3+I hook now starts a new selection even if the crosshair
+misses or is absent. It retires old queries and queued native writes.
+For a block with data, the client captures the actual block entity and
+checks its identity and removal flag as well as the block state at
+reply and publication. This leaves the client's original entity position
+intact when the same entity moves. No additional polling runs while walking.
+
+Evidence in `resume-54450aa/inspection-binding/`
+
+- `red-test.log` exercised the extracted previous predicates. Both new
+  cases failed. The first attempt in `red.log` also needed a Minecraft
+  registry bootstrap for the independent chest test.
+- `green.log` passed all 163 focused Java tests. P5.2 passed against the
+  unchanged standalone XML in `run-xzqc5u1v/`. The headless X11 replay
+  in `private-native.log` saw the original selection after the miss,
+  and parsed independent clipboard reads up to 70,365 characters.
+  This replay injects the hit results and uses a real native clipboard.
+  The first launch in `private.log` lacked Xvfb on PATH. The repeat
+  used the isolated X11 tools in `restart/requirements/paste/usr/bin/`.
+- Gradle built the release JAR with SHA-256
+  `02bb8609734c1d0d2af6c01e95c534dfe29ed64a8e4c9c630600b504e2b51c23`.
+  Packaging checks passed. The 5.7.8 storage fixture reopened in both
+  reader processes in `packaged-storage-13yie0ee/`.
+- Repeat target replacement, reconnect, paste and corrections through
+  the rendered client. The packaged diagnostic needs D55 admission.
+  No P5.13 pass or performance verdict follows from the isolated checks.

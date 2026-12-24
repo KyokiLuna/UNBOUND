@@ -20,6 +20,7 @@ import net.minecraft.registry.Registry;
 import net.minecraft.registry.RegistryKeys;
 import net.minecraft.registry.entry.RegistryEntry;
 import net.minecraft.server.world.ServerWorld;
+import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.ChunkPos;
 import net.minecraft.util.math.random.Random;
@@ -74,7 +75,12 @@ final class ExtensionOreGeneration {
                         world.getRegistryKey().getValue(), reason));
     }
 
-    record Recipe(PlacedFeature placed, long salt, boolean biomeFilter) { }
+    record Recipe(PlacedFeature placed, long salt, boolean biomeFilter, int step, Identifier id) { }
+
+    List<LogicalChunkGenerator.ExtensionPlacement> placements() {
+        return recipes.stream().map(recipe -> new LogicalChunkGenerator.ExtensionPlacement(
+                recipe.step(), java.util.Optional.ofNullable(recipe.id()), recipe.biomeFilter())).toList();
+    }
 
     static List<Recipe> discover(LogicalChunkGenerator generator, Collection<? extends RegistryEntry<Biome>> biomeEntries) {
         return discover(generator, biomeEntries, reason -> dev.kyoki.unbound.Unbound.LOGGER.warn("{}", reason));
@@ -84,14 +90,14 @@ final class ExtensionOreGeneration {
                                          java.util.function.Consumer<String> unsupported) {
         List<RegistryEntry<Biome>> entries = List.copyOf(biomeEntries);
         var index = PlacedFeatureIndexer.collectIndexedFeatures(entries, biome -> generator.getGenerationSettings(biome).getFeatures(), true);
-        var identifiers = new java.util.HashMap<PlacedFeature, String>();
+        var identifiers = new java.util.HashMap<PlacedFeature, Identifier>();
         for (var biome : entries) for (var step : generator.getGenerationSettings(biome).getFeatures()) for (var reference : step)
-            reference.getKey().ifPresent(key -> identifiers.putIfAbsent(reference.value(), key.getValue().toString()));
+            reference.getKey().ifPresent(key -> identifiers.putIfAbsent(reference.value(), key.getValue()));
         var result = new ArrayList<Recipe>();
         int oreOrdinal = 0;
         for (int step = 0; step < index.size(); step++) for (var placed : index.get(step).features()) {
             var configured = placed.feature().value();
-            String id = identifiers.get(placed);
+            Identifier id = identifiers.get(placed);
             long seed;
             if (configured.config() instanceof OreFeatureConfig
                     && (configured.feature() == Feature.ORE || configured.feature() == Feature.SCATTERED_ORE)) {
@@ -110,12 +116,13 @@ final class ExtensionOreGeneration {
             }
             long salt = seed ^ (step * 0x9e3779b97f4a7c15L);
             boolean filter = placed.placementModifiers().stream().anyMatch(m -> m.getType() == PlacementModifierType.BIOME);
-            result.add(new Recipe(placed, salt, filter));
+            result.add(new Recipe(placed, salt, filter, step, id));
         }
         return List.copyOf(result);
     }
 
-    private static long featureSalt(String id) {
+    private static long featureSalt(Identifier key) {
+        String id = key.toString();
         long h = SALT;
         for (int i = 0; i < id.length(); i++) h = (h ^ id.charAt(i)) * 0x100000001b3L;
         return h;

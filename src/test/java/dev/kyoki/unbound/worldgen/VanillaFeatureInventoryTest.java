@@ -87,6 +87,7 @@ class VanillaFeatureInventoryTest {
         // Supply each biome independently, including biomes the stock extension terrain never selects.
         // A registration in a different biome must not add a recipe to the one under test.
         var generator = DimensionGenerationProfileTest.generator("overworld");
+        assertTrue(generator.extensionPlacements().isEmpty(), "unbound sampler has no finalized world plan");
         var assigned = new HashMap<String, List<String>>();
         var ores = new HashSet<String>();
         var patches = new HashSet<String>();
@@ -99,6 +100,7 @@ class VanillaFeatureInventoryTest {
             var actual = generator.getGenerationSettings(biome).getFeatures();
             assertEquals(expected.size(), actual.size(), key);
             var expectedOres = new ArrayList<String>();
+            var expectedSteps = new ArrayList<Integer>();
             for (int step = 0; step < expected.size(); step++) {
                 var stage = expected.get(step).getAsJsonArray();
                 assertEquals(stage.size(), actual.get(step).size(), key + " step " + step);
@@ -112,6 +114,7 @@ class VanillaFeatureInventoryTest {
                     switch (placedTypes.get(name)) {
                         case "minecraft:ore", "minecraft:scattered_ore" -> {
                             expectedOres.add(name);
+                            expectedSteps.add(step);
                             ores.add(name);
                         }
                         case "minecraft:random_patch" -> patches.add(name);
@@ -120,6 +123,9 @@ class VanillaFeatureInventoryTest {
             }
             var selected = ExtensionOreGeneration.discover(generator, List.of(biome));
             assertEquals(expectedOres, selected.stream().map(recipe -> names.get(recipe.placed())).toList(), key);
+            assertEquals(expectedOres, selected.stream().map(recipe -> recipe.id().toString()).toList(), key);
+            assertEquals(expectedSteps, selected.stream().map(ExtensionOreGeneration.Recipe::step).toList(), key);
+            assertThrows(UnsupportedOperationException.class, selected::clear);
             assertTrue(selected.stream().allMatch(ExtensionOreGeneration.Recipe::biomeFilter), key);
             oreAssignments += expectedOres.size();
         }

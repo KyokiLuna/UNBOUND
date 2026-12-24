@@ -102,6 +102,15 @@ public class RegisteredOreGameTest implements FabricGameTest, ModInitializer {
                     absent.forEach(CompletableFuture::join);
                     var expected = oreLocations(c, first, full(c, a, admitted));
                     var relocated = oreLocations(c, second, full(c, b, translated));
+                    var plan = generator.extensionPlacements().orElseThrow();
+                    var other = (LogicalChunkGenerator)b.getChunkManager().getChunkGenerator();
+                    c.assertTrue(plan.equals(other.extensionPlacements().orElseThrow()),
+                            "independent legacy worlds selected different extension recipes");
+                    var additions = plan.stream().filter(placement -> placement.key()
+                            .map(id -> id.getNamespace().equals("unbound_test")).orElse(false)).toList();
+                    c.assertTrue(additions.equals(List.of(new LogicalChunkGenerator.ExtensionPlacement(
+                                    GenerationStep.Feature.UNDERGROUND_ORES.ordinal(), java.util.Optional.of(ASSIGNED.getValue()), true))),
+                            "legacy biome union must admit only the attached ore, found " + additions);
                     c.assertTrue(expected.stream().anyMatch(p -> p.getY() == LAYER),
                             "the biome-linked datapack ore reaches the selected native Y0 projection");
                     c.assertTrue(expected.equals(relocated), "independently generated ore positions match across the horizontal frame shift");

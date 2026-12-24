@@ -320,7 +320,12 @@ proof artifacts, generated storage keys, before/after state and failed trials.
   evidence and required unsupported cases fail. Keep P4.5 and P5.6 intact.
   Require P5.6 to compare every [vanilla placement](docs/phase5-worldgen.md#vanilla-registration-baseline),
   modifier order, biome slot, named random selector branch and legacy
-  per-biome ore selection. Retain separate post-modification checks.
+  per-biome ore selection. After Fabric modifications compare the
+  [bound recipe order](docs/phase5-worldgen.md#bound-extension-placements),
+  placement keys, stages and biome filters against each fixed biome,
+  including the empty control. Require matching plans after eviction
+  and restart. Check the two legacy worlds independently for leaked
+  placements from unrelated biomes and unattached registry entries.
 - Exercise an unfamiliar assigned biome, ore and cross-edge non-ore patch,
   unassigned and excluded controls, a looted mineshaft across frames, a
   working village and fortress spawns. Prove unique starts, pieces, writes

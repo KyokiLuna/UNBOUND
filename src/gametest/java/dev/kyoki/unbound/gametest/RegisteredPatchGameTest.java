@@ -12,6 +12,7 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.biome.v1.BiomeModifications;
@@ -30,6 +31,7 @@ import net.minecraft.world.biome.Biome;
 import net.minecraft.world.chunk.ChunkStatus;
 import net.minecraft.world.chunk.WorldChunk;
 import net.minecraft.world.gen.GenerationStep;
+import net.minecraft.world.gen.placementmodifier.PlacementModifierType;
 
 /** Fabric assignments to a datapack biome, with an identical unpopulated terrain control. */
 public final class RegisteredPatchGameTest implements ModInitializer, FabricGameTest {
@@ -110,12 +112,43 @@ public final class RegisteredPatchGameTest implements ModInitializer, FabricGame
         steps.add(once(() -> c.assertTrue(future.get().join().ok() && state(world).equals(frame), "extension frame committed")));
     }
 
+    private static String inventory(TestContext c, ServerWorld world, LogicalChunkGenerator generator, RegistryKey<Biome> key) {
+        var placed = world.getRegistryManager().get(RegistryKeys.PLACED_FEATURE);
+        var biome = world.getRegistryManager().get(RegistryKeys.BIOME).entryOf(key);
+        var settings = generator.getGenerationSettings(biome);
+        var steps = settings.getFeatures();
+        var unassigned = placed.entryOf(RegistryKey.of(RegistryKeys.PLACED_FEATURE,
+                new Identifier("unbound_test", "unassigned_test_ore")));
+        c.assertTrue(!settings.isFeatureAllowed(unassigned.value()), "unassigned ore is registered but absent from " + key);
+        var actual = new ArrayList<LogicalChunkGenerator.ExtensionPlacement>();
+        for (int step = 0; step < steps.size(); step++) {
+            for (var entry : steps.get(step)) {
+                var id = entry.getKey().orElseThrow();
+                c.assertTrue(placed.entryOf(id).value() == entry.value(), "stale placement " + id);
+                boolean filtered = entry.value().placementModifiers().stream()
+                        .anyMatch(modifier -> modifier.getType() == PlacementModifierType.BIOME);
+                actual.add(new LogicalChunkGenerator.ExtensionPlacement(step, Optional.of(id.getValue()), filtered));
+            }
+        }
+        var expected = key.equals(EXCLUDED) ? List.of() : List.of("extension_test_ore", "extension_test_patch").stream()
+                .map(name -> new LogicalChunkGenerator.ExtensionPlacement(GenerationStep.Feature.UNDERGROUND_ORES.ordinal(),
+                        Optional.of(new Identifier("unbound_test", name)), true)).toList();
+        c.assertTrue(actual.equals(expected), "unexpected live biome assignments for " + key + ": " + actual);
+        var plan = generator.extensionPlacements().orElseThrow();
+        c.assertTrue(plan.equals(actual), "bound placements disagree with biome slots in " + world.getRegistryKey() + ": " + plan);
+        String row = "I " + world.getRegistryKey().getValue() + " " + key.getValue() + " " + plan;
+        System.out.println("UNBOUND_EXTENSION_INVENTORY " + phase() + " " + row);
+        return row;
+    }
+
     private static List<String> inspect(TestContext c, List<ServerWorld> worlds, boolean fresh) {
         WorldChunk[][] chunks = new WorldChunk[worlds.size()][2];
+        var writes = new ArrayList<String>();
         for (int i = 0; i < worlds.size(); i++) {
             var world = worlds.get(i);
             var generator = (LogicalChunkGenerator)world.getChunkManager().getChunkGenerator();
             var key = i == 2 ? EXCLUDED : CAVERN;
+            writes.add(inventory(c, world, generator, key));
             int shift = i == 1 ? FrameConstants.SECTOR_CHUNKS : 0;
             for (int j = 0; j < 2; j++) {
                 int side = i == 1 ? 1 - j : j;
@@ -135,7 +168,6 @@ public final class RegisteredPatchGameTest implements ModInitializer, FabricGame
                         "stored, jittered and direct extension biome must follow the source " + key);
             }
         }
-        var writes = new ArrayList<String>();
         int patches = 0, ore = 0;
         boolean crossed = false;
         for (int side = 0; side < 2; side++) {

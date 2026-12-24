@@ -104,7 +104,58 @@ fallback and swapping modifiers all failed. `VanillaFeatureInventoryTest`
 checks the bootstrapped registries and passes each biome separately
 through the legacy selector. Include `BoundedPatchTest` for unsupported
 placement controls. D55 declined compilation in `compile-inventory.log`.
-Java execution and live, post-modification inventories are still pending.
+The [candidate replay](#candidate-replay-at-54450aa) subsequently passed
+both suites. The live fixtures below cover selected assignments only.
+
+### Bound extension placements
+
+`LogicalChunkGenerator.extensionPlacements()` reads the immutable recipe
+list that feeds extension generation. It never initiates discovery. An
+absent result means no plan has been built. An empty list means the world
+selected zero recipes. Authored sources build their plan at bind. Legacy
+sources build it on first use. Sampling initialization clears the prior
+plan. The snapshot is allocated only on request and contains no live
+world or feature references.
+
+The reported key is the one used to seed the placement. Inline ores
+without a key keep their original ordinal seed. The 1.20.1
+`PlacedFeatureIndexer.collectIndexedFeatures` orders by generation step
+and an index based on feature equality. Two equal placements can share
+an index. An execution plan alone cannot enumerate aliases, unassigned
+registry entries, rejected features or named branches of selectors.
+Keep those checks separate from the plan and the generated block checks.
+
+`genRegisteredExtensionPatchFull` reads the actual stage lists after
+Fabric registration in two fixed worlds, a foreign world and an excluded
+control. It compares ordered keys, step and filters to both expected
+assignments and the bound plans. The test saves those rows with the block
+locations for comparison after eviction and process restart.
+`genRegisteredExtensionOreFull` checks both legacy worlds after generation.
+Only the ore attached to lush caves belongs in their extension plans.
+
+Evidence under `build/gates/phase5/restart/requirements/connections/resume-54450aa/placement/`
+starts with the missing plan, step and key accessors in `red.log`.
+The Gradle rebuild in `build.log` produced SHA-256
+`68af2783a2bf8e9a1f327e371b7ac758da88b1bd4701d1987253bce88008ff86`.
+All 89 standalone JUnit cases passed including the six P5.6 suites.
+For the isolated gate, `build/test-results/test` received an unchanged
+copy of `verification-xml/` after archiving the previous reports.
+No Gradle test task or combined gate is credited from this run.
+All 12 intermediary cases passed again in `packaged/candidate.log`.
+The published save fixture passed in `packaged-storage-fu_gv2j6/`,
+including the deliberate missing region. Performance is unmeasured here.
+
+P5.6 passed both headless lifetimes in `build/gates/phase5/run-sv5boh8v/`.
+The filtered reports contain four writer and 26 verifier cases, including
+a boot harness in each. The writer, eviction return and independent
+verifier agreed on the four plan rows, 346 patch blocks and 331 ore
+blocks. Both legacy plans agreed, including 89 ore blocks and 254
+eligible hosts in the excluded control. The Nether and End each passed
+1,000 fresh FULL pairs and three occupied 32×32 checksum passes.
+Post-fountain retirement completed in 3,822 ms. The isolated gameplay
+heap was 896 MiB with a 2,176 MiB supervised job budget. The minimum
+after slab was 4,131 MiB. This development-class run does not cover
+unseen modpacks, all registered features or the paired P5.8 matrix.
 
 ## Single Biome creation screen
 
@@ -1325,3 +1376,40 @@ reproducible visual review coordinates.
   Continue independent work while unsupported cases are investigated.
   Neither inventory membership, density results nor locate alone proves
   compatibility.
+
+## Candidate replay at 54450aa
+
+On December 23 the guarded build compiled production, test, GameTest
+and review classes, then packaged the production mod with Gradle
+`remapJar`. See `build/gates/phase5/restart/requirements/connections/resume-54450aa/`.
+The candidate SHA-256 is
+`1c375f0f332900080cee17110f4ecd5419d1dac7c5796ccde4aef546267cd803`.
+Both palette and density remapping checks passed, along with M2, M4,
+M5, M6 and M8 individually. The 71 focused Java tests passed in
+`focus-xml/`, including the vanilla biome inventory, patch controls,
+nested dimension ownership, frame persistence and later storage opens.
+
+The published 5.7.8 writer and this candidate reader passed the
+storage-only replay in `build/gates/phase5/packaged-storage-x35ze8i7/verified.json`.
+Each of two independent reader processes recovered all 36 records.
+Hashes matched for all 91 original files and 93 copy files. Removing
+an End region from a separate test copy triggered the expected refusal.
+This leaves live FULL generation across old and new chunk boundaries,
+restart under gameplay load and matched performance measurements open.
+
+Before rebuilding with the live placement checks, all 1,080 regular
+JUnit tests passed with `UNBOUND_REQUIRE_GPU=1`, including the physical
+AMD Custom GPU 0405 (RADV VANGOGH). See `regular.log` and `regular-xml/`.
+A standalone JUnit Platform launcher selected the compiled test root and
+excluded the slow tag. It reported no aborted or skipped tests. The
+lowest guarded memory reading after slab was 4,872 MiB.
+
+In `packaged/`, Fabric Knot in the intermediary namespace loaded
+`LogicalNoise` directly from the byte-identical candidate named
+`probe.jar`. The unchanged separate test mod from the density copy
+experiment passed all 12 cases in `PackagedDensityTest`,
+`NativeChartSamplingTest` and `DimensionGenerationProfileTest`.
+The packaged-v11 compatibility mode matched the original raw-bit digests
+for all 900 samples across four profiles and three frames, while the
+fresh generator kept its own output. These reference bits are from
+`b2e0c53`. The storage writer in the preceding replay was 5.7.8.

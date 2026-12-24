@@ -1742,8 +1742,10 @@ sessions for signed, googolplex and cold googolplex portal walking.
 The older results used the standard heap. See
 `restart/requirements/connections/d35-compact/archive-phases.json`.
 This is a comparison of archived arguments only. D55 refused the new
-runner tests in `red.log` and `runner.log`. Both the Python tests and
-the actual P5.9 replay remain outstanding.
+runner tests in `red.log` and `runner.log`. The later run at `54450aa`
+passed all 113 Python tests, including the single-session selector checks,
+in `restart/requirements/connections/resume-54450aa/python.log`. Keep the
+nine actual P5.9 lifetimes separate from this launcher result.
 
 The first compact run lost admission while Gradle was exiting. In
 `run-gx1wk42_/` recovery left the player far from sector zero and two

@@ -310,6 +310,16 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
         return getBiomeSource() instanceof LogicalCheckerboardSource source ? source : null;
     }
     boolean authoredExtensionBiomes() { return fixedExtensionBiome != null || checkerboardExtensions; }
+
+    /** The placement key used for seeding is absent for an inline ore. */
+    public record ExtensionPlacement(int step, Optional<Identifier> key, boolean biomeFilter) { }
+
+    /** Inspect the actual extension recipes without triggering discovery or retaining another copy.
+     * An absent plan has not been built. A present empty list means discovery selected no features. */
+    public Optional<List<ExtensionPlacement>> extensionPlacements() {
+        return Optional.ofNullable(extensionOres).map(ExtensionOreGeneration::placements);
+    }
+
     RegistryEntry<Biome> authoredBiome(GenerationContext context, int quartX, int quartZ) {
         return fixedExtensionBiome != null ? fixedExtensionBiome : checkerboard().sample(context, quartX, quartZ);
     }

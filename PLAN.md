@@ -267,6 +267,8 @@ release work is authorized by this addition.
    Compare against the [vanilla registration baseline](docs/phase5-worldgen.md#vanilla-registration-baseline).
    Trace selector branches separately from direct biome assignments and
    verify ore eligibility per biome before widening extension adapters.
+   Compare the [bound placement plan](docs/phase5-worldgen.md#bound-extension-placements)
+   with live biome assignments after Fabric modifications. Repeat on restart.
    Verify [density node identity](docs/phase5-worldgen.md#density-dispatch-in-packaged-worlds)
    in named and intermediary builds. Compare equivalent logical samples
    and FULL chunks before relying on development results for the client.

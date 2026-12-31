@@ -2645,3 +2645,30 @@ The six shipped default preset selections now embed logical dimensions and use t
   behind in `freeze-d556356/native-xml-launch/{write,verify}-console.log`.
   Treat this as a correctness run. The diagnostic heap, overlapping
   fixtures and fresh generation preclude a steady TPS verdict.
+- **P5.8 mapped terrain, December 31.** `e449ea3` allocated 13,672
+  bytes per fresh sample in the corner test. See
+  `restart/requirements/connections/lag-e449ea3/red.log`. Sharing
+  tile seeds at frame scope improved both timing pairs in the isolated
+  deep Overworld replay. The candidate end RSS samples were both
+  higher than the two controls. Mean increase 25.21 MiB. Do not
+  claim a whole-game RAM or parity improvement from allocation savings.
+  The candidate JFR server warned of 9,901 ms accumulated lag.
+- **P5.8 saved skylight variation.** In the same folder, the first
+  candidate recorded 18 fewer SkyLight arrays in an INITIALIZE_LIGHT
+  neighbor at (15,15). All missing arrays had been all-zero in the
+  control. The raw records differ. `promote-{0,1}/` used copies of both
+  inputs and the same candidate reader. It confirmed 256 versus 238
+  arrays before requesting FULL, with four identical translated lit
+  snapshots after promotion. No general first-arrival lighting verdict.
+  The first reader diagnostic had a duplicate variable name. Piping
+  full details to head cut off the report. Use `readback-verified.log`.
+  `marker-missing/` expected a frame change on an already restored
+  frame. Both later diagnostics used the actual saved proto read.
+- **P5.8 local remap pressure.** The 192 MiB packaging daemon warned
+  of heap exhaustion and spent 89% CPU in the VM thread while the
+  output stayed at 261 bytes. Stopped that disposable daemon and
+  isolated `interrupted-remap.incomplete`. See `ship.log` and
+  `failed-remap-memory`. The daemon and launcher had respective
+  high water marks of 396,916 and 88,976 KiB. A standalone remap
+  with a 288 MiB worker heap, one processor, explicit native caps and
+  the same 1,536 MiB whole-job allowance passed in `package-build.log`.

@@ -7,6 +7,60 @@ import static org.junit.jupiter.api.Assertions.*;
 class VerticalTerrainTest {
     private static final SpaceId SPACE = new SpaceId("unbound:overworld");
 
+    @Test void neighboringColumnsReuseTheCapturedCornerSeeds() {
+        if (!(java.lang.management.ManagementFactory.getThreadMXBean() instanceof com.sun.management.ThreadMXBean bean)
+                || !bean.isThreadAllocatedMemoryEnabled()) return;
+        var terrain = new VerticalTerrain(34157L, SPACE, 1);
+        var atlas = new GenerationAtlas(34157L, SPACE, 1);
+        var huge = BigInteger.TEN.pow(30);
+        var frame = terrain.frameMapping(atlas.address(huge, huge.negate(), huge));
+        for (int i = 0; i < 128; i++) frame.map(i, -i, i).sample(0, 0, 0);
+        long thread = Thread.currentThread().getId();
+        long start = bean.getThreadAllocatedBytes(thread);
+        double sum = 0;
+        for (int i = 0; i < 1024; i++)
+            sum += frame.map(i, -i, i).sample(0, 0, 0).material();
+        long bytes = bean.getThreadAllocatedBytes(thread) - start;
+        assertTrue(Double.isFinite(sum));
+        // A fresh local sampler and the three blend axes fit without hashing eight tiles again.
+        assertTrue(bytes < 1024L * 1024, "bytes per mapped sample: " + bytes / 1024);
+    }
+
+    @Test void simultaneousMappedColumnsMatchPrivateSeedsAcrossAndBeyondNeighborTiles() throws Exception {
+        int tile = VerticalTerrain.TILE_BLOCKS;
+        var pool = java.util.concurrent.Executors.newFixedThreadPool(4);
+        try {
+            for (var identity : CoordinateIdentity.values()) {
+                var terrain = new VerticalTerrain(-127L, SPACE, 2, identity);
+                var atlas = new GenerationAtlas(-127L, SPACE, 2, identity);
+                var huge = ExactInteger.parse("2^(10^100)");
+                var origin = new SimulationOrigin(SPACE, huge.negate(), huge);
+                var vertical = new VerticalOrigin(huge.negate());
+                var frame = terrain.frameMapping(atlas.map(origin, vertical, 0, 0).address());
+                var ready = new java.util.concurrent.CyclicBarrier(4);
+                var tasks = new java.util.ArrayList<java.util.concurrent.Future<?>>();
+                for (int worker = 0; worker < 4; worker++) tasks.add(pool.submit(() -> {
+                    ready.await();
+                    for (int x : new int[]{-1, 0, 1, -2, 2}) for (int y = -1; y <= 1; y++) for (int z = -1; z <= 1; z++) {
+                        var shared = frame.map(x * tile, y * tile, z * tile);
+                        var own = terrain.map(origin, vertical, x * tile, y * tile, z * tile);
+                        for (int d : new int[]{0, 8, -8, 2 * tile, -2 * tile, 0}) {
+                            assertEquals(own.sample(d, -d, d), shared.sample(d, -d, d));
+                            assertEquals(own.material(-d, d, d), shared.material(-d, d, d));
+                        }
+                        var a = own.grid(0, 5);
+                        var b = shared.grid(0, 5);
+                        for (int j = 0; j < a.seedCount(); j++) assertEquals(a.seed(j), b.seed(j));
+                    }
+                    return null;
+                }));
+                for (var task : tasks) task.get();
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
     @Test void octaveInterpolationMatchesFloorArithmeticInEveryResidueAndAcrossNegativeTiles() {
         var random = new java.util.Random(1478);
         for (int scale : new int[]{2, 15, 32, 37, 64, 128, 256, 512}) {

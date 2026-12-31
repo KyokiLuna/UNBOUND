@@ -4,6 +4,7 @@ package dev.kyoki.unbound.spatial;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.atomic.AtomicReferenceArray;
 
 /** Exact three-dimensional addresses feeding bounded, smoothly joined extension terrain charts. */
 public final class VerticalTerrain {
@@ -54,7 +55,7 @@ public final class VerticalTerrain {
     /** Capture once for a chunk/column; all subsequent coordinates are checked local offsets. */
     public Context at(java.math.BigInteger x,java.math.BigInteger y,java.math.BigInteger z) { return at(ExactInteger.of(x),ExactInteger.of(y),ExactInteger.of(z)); }
     public Context at(ExactInteger x, ExactInteger y, ExactInteger z) {
-        return new Context(GridMath.split(x, TILE_BLOCKS), GridMath.split(y, TILE_BLOCKS), GridMath.split(z, TILE_BLOCKS));
+        return new Context(GridMath.split(x, TILE_BLOCKS), GridMath.split(y, TILE_BLOCKS), GridMath.split(z, TILE_BLOCKS), null);
     }
 
     public Context map(SimulationOrigin origin,java.math.BigInteger y,int x,int physicalY,int z) { return map(origin,ExactInteger.of(y),x,physicalY,z); }
@@ -77,6 +78,9 @@ public final class VerticalTerrain {
         private final GenerationAddress captured;
         private final TileAxis x, z;
         private volatile TileAxis y;
+        // Keep the mapped base tile and its blend offset separate, preserving
+        // the exact addition order of both coordinate identity formats.
+        private final AtomicReferenceArray<AtomicReferenceArray<Long>> neighborhoods = new AtomicReferenceArray<>(27);
 
         private FrameMapping(GenerationAddress captured) {
             this.captured = captured;
@@ -85,7 +89,18 @@ public final class VerticalTerrain {
         }
 
         public Context map(int physicalX, int physicalY, int physicalZ) {
-            return new Context(x.at(physicalX), vertical().at(physicalY), z.at(physicalZ));
+            var vertical = vertical();
+            int tx = x.delta(physicalX), ty = vertical.delta(physicalY), tz = z.delta(physicalZ);
+            int slot = neighbor(tx, ty, tz);
+            return new Context(x.at(physicalX, tx), vertical.at(physicalY, ty), z.at(physicalZ, tz),
+                    slot < 0 ? null : neighborhood(slot));
+        }
+
+        private AtomicReferenceArray<Long> neighborhood(int slot) {
+            var selected = neighborhoods.get(slot);
+            if (selected != null) return selected;
+            var created = new AtomicReferenceArray<Long>(27);
+            return neighborhoods.compareAndSet(slot, null, created) ? created : neighborhoods.get(slot);
         }
 
         private TileAxis vertical() {
@@ -105,10 +120,13 @@ public final class VerticalTerrain {
 
         TileAxis(GridMath.ExactCell origin) { this.origin = origin; }
 
-        GridMath.ExactCell at(int physical) {
+        int delta(int physical) {
+            return Math.toIntExact(Math.floorDiv((long) origin.offset() + physical, TILE_BLOCKS));
+        }
+
+        GridMath.ExactCell at(int physical, int delta) {
             if (physical == 0) return origin;
             long local = (long) origin.offset() + physical;
-            int delta = Math.toIntExact(Math.floorDiv(local, TILE_BLOCKS));
             ExactInteger tile = switch (delta) {
                 case 0 -> origin.index();
                 case -1, 1 -> adjacent(delta);
@@ -207,12 +225,20 @@ public final class VerticalTerrain {
     private record Offset(int x, int y, int z) { }
     private record Axis(int tile, int local, double weight) { }
 
+    private static int neighbor(int x, int y, int z) {
+        if (x < -1 || x > 1 || y < -1 || y > 1 || z < -1 || z > 1) return -1;
+        return (x + 1) * 9 + (y + 1) * 3 + z + 1;
+    }
+
     public final class Context {
         private final GridMath.ExactCell x, y, z;
-        private final Map<Offset, Long> seeds = new HashMap<>();
+        private final AtomicReferenceArray<Long> nearby;
+        private Map<Offset, Long> seeds;
         private boolean centerSeedReady;
         private long centerSeed;
-        private Context(GridMath.ExactCell x, GridMath.ExactCell y, GridMath.ExactCell z) { this.x = x; this.y = y; this.z = z; }
+        private Context(GridMath.ExactCell x, GridMath.ExactCell y, GridMath.ExactCell z, AtomicReferenceArray<Long> nearby) {
+            this.x = x; this.y = y; this.z = z; this.nearby = nearby;
+        }
 
         public Grid grid(int firstRow, int rows) {
             return grid(new GridRows(firstRow, rows, rows, 0));
@@ -231,16 +257,32 @@ public final class VerticalTerrain {
             for (int tx = minX[0].tile; tx <= maxX[maxX.length - 1].tile; tx++) {
                 for (int ty = minY[0].tile; ty <= maxY[maxY.length - 1].tile; ty++) {
                     for (int tz = minZ[0].tile; tz <= maxZ[maxZ.length - 1].tile; tz++) {
-                        tileSeeds[(tx + 1) * 9 + (ty + 1) * 3 + tz + 1] = tileSeed(new Offset(tx, ty, tz));
+                        tileSeeds[(tx + 1) * 9 + (ty + 1) * 3 + tz + 1] = tileSeed(tx, ty, tz);
                     }
                 }
             }
             return new Grid(x.offset(), y.offset(), z.offset(), rows, tileSeeds);
         }
 
-        private long tileSeed(Offset offset) {
-            return seeds.computeIfAbsent(offset, o -> GenerationSeed.hash("unbound-vertical-terrain-v1", seed, dimension, version, coordinateIdentity,
-                    x.index().add(ExactInteger.of(o.x)), y.index().add(ExactInteger.of(o.y)), z.index().add(ExactInteger.of(o.z))));
+        private long tileSeed(int tx, int ty, int tz) {
+            int slot = nearby == null ? -1 : neighbor(tx, ty, tz);
+            if (slot < 0) {
+                // Standalone samplers and wider offsets keep their own exact keys.
+                if (seeds == null) seeds = new HashMap<>();
+                return seeds.computeIfAbsent(new Offset(tx, ty, tz), o -> derive(o.x, o.y, o.z));
+            }
+            Long cached = nearby.get(slot);
+            if (cached != null) return cached;
+            // A concurrent first lookup may derive the same seed. No worker
+            // publishes an address, mutable digest or partially computed value.
+            long value = derive(tx, ty, tz);
+            nearby.compareAndSet(slot, null, value);
+            return value;
+        }
+
+        private long derive(int tx, int ty, int tz) {
+            return GenerationSeed.hash("unbound-vertical-terrain-v1", seed, dimension, version, coordinateIdentity,
+                    x.index().add(ExactInteger.of(tx)), y.index().add(ExactInteger.of(ty)), z.index().add(ExactInteger.of(tz)));
         }
 
         public Sample sample(int dx, int dy, int dz) {
@@ -256,7 +298,7 @@ public final class VerticalTerrain {
             Axis[] xs = axes(px), ys = axes(py), zs = axes(pz);
             double coarseSum = 0, detailSum = 0, tunnelASum = 0, tunnelBSum = 0, material = 0, weightSquares = 0;
             for (Axis ax : xs) for (Axis ay : ys) for (Axis az : zs) {
-                long tileSeed = tileSeed(new Offset(ax.tile, ay.tile, az.tile));
+                long tileSeed = tileSeed(ax.tile, ay.tile, az.tile);
                 int sx = ax.local, sy = ay.local, sz = az.local;
                 double weight = ax.weight * ay.weight * az.weight;
                 double coarse = noise(tileSeed, sx, sy, sz, 256);
@@ -281,7 +323,7 @@ public final class VerticalTerrain {
             Axis[] xs = axes(px), ys = axes(py), zs = axes(pz);
             double material = 0, weightSquares = 0;
             for (Axis ax : xs) for (Axis ay : ys) for (Axis az : zs) {
-                long seed = tileSeed(new Offset(ax.tile, ay.tile, az.tile));
+                long seed = tileSeed(ax.tile, ay.tile, az.tile);
                 double weight = ax.weight * ay.weight * az.weight;
                 weightSquares += weight * weight;
                 material += weight * materialNoise(seed, ax.local, ay.local, az.local);
@@ -291,7 +333,7 @@ public final class VerticalTerrain {
 
         private long centerSeed() {
             if (!centerSeedReady) {
-                centerSeed = tileSeed(new Offset(0, 0, 0));
+                centerSeed = tileSeed(0, 0, 0);
                 centerSeedReady = true;
             }
             return centerSeed;

@@ -1441,3 +1441,135 @@ individually. In `packaged-storage-_j0xkyzp/`, two separate readers
 reopened 36 records each from the published 5.7.8 fixture. All 91
 original and 93 copied file hashes were preserved and the missing
 region was detected. P5.8 and the D43 human review remain open.
+
+### Frame-local terrain seeds
+
+The 9,342 ms warning in the six-fixture replay reports server
+schedule debt. Yarn MinecraftServer compares its clock with the next
+scheduled tick. The value covers earlier work too. In the focused
+`genDeepOverworldFull` test, `GenerationGameTest.generated` synchronously
+requests two 3×3 neighborhoods, runs postprocessing, waits for lighting,
+serializes the centers and compares translated snapshots. Each
+ServerChunkManager cache miss can execute pending tasks until its
+future completes. Idle loops in ThreadExecutor request 100 μs parks.
+
+The isolated control on `e449ea3` recorded a 10,347 ms warning before
+shutdown saving started. In
+`build/gates/phase5/restart/requirements/connections/lag-e449ea3/deep/`,
+the earliest and latest observed test stacks span 8,111 ms. Of 926
+execution samples in this interval, 875 were on three generation
+workers and 25 on the server thread. Server parks of at least 1 ms
+under the neighborhood request totaled 531 ms. This excludes shorter
+waits. Parallel workers parked for an aggregate 3,987 ms joining
+private ore contributions. Those waits can overlap. GC pauses totaled
+312 ms. No single event in this recording explains all of the debt.
+
+The baseline had 127 execution samples at the vertical tile seed
+lookup in `Context.sample`. That line accounted for 310,827 KiB
+of sampled allocation weight for temporary offsets alone. The
+`VerticalTerrainTest` corner check recorded 13,672 bytes per fresh
+mapped sample in `red.log`. Each sampler had a separate map and could
+hash the same eight exact seed inputs again.
+
+A mapping belongs to one captured generation frame. Workers share
+only its immutable seed results, with separate indices for each
+nearby base tile and blend offset. The two steps preserve how the
+exact seed inputs were constructed under both coordinate policies.
+Each of 27 base slots can lazily publish up to 27 results. No
+physical block addresses are used as persistent identities. Distant
+offsets and independent samplers retain the local exact lookup.
+Concurrent first misses may repeat the calculation. A failed
+calculation publishes no seed. Frames do not share the table.
+Blend weights, lattice operations and native ordering are unchanged.
+
+The corrected corner test in `green.log` stayed below 1 KiB per
+mapped sample. All 11 terrain cases passed, including four workers
+sharing the frame at a signed symbolic tile corner. The CPU and
+device seed comparison used both coordinate identity policies.
+The separate `Sweep.java` benchmark compared the previous source
+under a different class name with the candidate. Each sweep creates
+1,024 local samplers, takes 65,536 samples and prepares 1,024 grids.
+The checksums cover all three doubles and each device seed. They
+matched throughout ten paired warmups and twelve measured ABBA
+pairs per location. The three input offsets below are physical
+offsets in the synthetic sweep. See `sweep-summary.log`.
+
+| Offset | Thread CPU ms before / after | Allocated bytes before / after |
+|---:|---:|---:|
+| 0 | 72.11 / 49.99 | 49,366,352 / 20,678,304 |
+| 262,144 | 7.73 / 7.06 | 4,333,568 / 3,391,488 |
+| −256 | 65.63 / 51.54 | 49,757,032 / 20,704,424 |
+
+Four independent development GameTest servers then exercised
+`genDeepOverworldFull` in ABBA order with the observer off, four active
+processors, capped native pools and 512 MiB heaps. `manifest.json`
+limits production bytecode differences to VerticalTerrain and its
+nested classes. In `replay.py` the observer reads process counters on
+the first Overworld A frame request and on the printed terrain result.
+Timing includes frame selection, both neighborhoods and the test's
+full-column scan. It excludes startup and shutdown. RSS is one sample
+at the second marker. See `summary.log` and `server-{0,1,2,3}/`.
+
+| Build | Elapsed s | Process CPU s | End RSS MiB |
+|---|---:|---:|---:|
+| e449ea3 | 8.190 | 34.02 | 682.42 |
+| Shared seeds | 7.569 | 32.32 | 692.12 |
+| Shared seeds | 7.017 | 25.29 | 731.46 |
+| e449ea3 | 7.824 | 34.05 | 690.75 |
+
+The candidate mean interval fell 8.9%, mean process CPU fell 15.4%
+and mean end RSS **rose 25.21 MiB**. Two runs each cannot establish
+a population effect. The isolated runs applied zero biome modifications.
+All four reported 837,239 non-air blocks, 203,145 air and 12,295 ores
+and passed the FULL pair comparison. The combined fixture also selects
+the lush cave registration and has a different ore count. Keep the
+two tests separate. JFR diagnostics under `deep/` and `deep-new/`
+reported 4,812,601 and 3,508,245 KiB of sampled allocation weight
+respectively in their observed windows. Sample weights are estimates.
+The candidate still reported a 9,901 ms server lag warning.
+
+`Readback.java` checked header and record CRC32C, decoded the last
+stored value in each slot using NbtPayload and compared all top-level
+fields against the first control. Each frame had nine FULL records
+and 16 INITIALIZE_LIGHT neighbors. Across all four runs all block
+states, biomes, scheduled events and FULL light fields matched.
+`readback-verified.log` shows differences in LastUpdate and one
+unfinished neighbor. At (15,15) in frame A, 18 sections with explicit
+all-zero SkyLight arrays in the control lacked that field in the
+first candidate. The second candidate and last control agreed with
+the first control there. Yarn ChunkSerializer reads present arrays
+even at this stage. Do not discard the discrepancy on the grounds
+that the arrays contained zeros.
+
+For the restart check, `promote.py` used the candidate as the single
+reader on independent copies of the first control and first candidate
+worlds. The diagnostic GameTest under `promote/` required saved
+INITIALIZE_LIGHT records for the differing neighbor and its translation
+before requesting FULL at those coordinates. Frame A read 256 SkyLight
+tags in the control and 238 in the candidate. Frame B read 256 each.
+Both processes saved and closed. `Full.java` checked FULL and isLightOn,
+then compared each translated snapshot against the first one. All four
+snapshots matched including the 256 sections (`compare.log`). The
+existing snapshot helper shifts to a common physical origin and omits
+only LastUpdate and InhabitedTime. This resolves the effect of those
+18 missing tags for this case. It does not resolve other first-arrival
+light differences or prove identical intermediate records.
+
+`checks.log` passed 102 focused tests including the physical AMD GPU.
+The remapped production JAR
+`b8246aa283f449c50dd7c30a434e9cc1b23a65b9b6182daa045d6ff6873ea373`
+passed all 32 packaged tests under the intermediary loader. M2, M4,
+M5, M6 and M8 passed individually with both mapping checks. The
+published 5.7.8 storage replay in `packaged-storage-ex51l7y0/` verified
+36 records in each of two reader lifetimes, unchanged hashes for 91
+original and 93 copied files and detection of the missing region.
+
+In `deep/alloc.log` and `deep-new/alloc.log` the summed allocation
+weight of stacks through VerticalTerrain.Context or FrameMapping was
+1,225,166 and 468,641 KiB respectively. Separate from tile sampling,
+the three dense axis calls in GenerationSeed.Positions.Axis.update
+accounted for 1,016,619 KiB on the candidate under the exact integer
+allocation filter. Investigate that path next, preserving the full
+signed field bytes and both identity formats without retaining an
+address per visited position. The strict D34 and D53 comparisons,
+D57 play measurements and D43 review remain outstanding.

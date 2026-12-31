@@ -28,6 +28,7 @@ public final class CoordinateInspectorScreen extends Screen {
     private String exportStatus = "";
     private int axis;
     private boolean preparingPaste;
+    private CompletableFuture<Integer> pendingCopy;
     private ExactInteger first=ExactInteger.ZERO;
     private String bits;
     public CoordinateInspectorScreen(GameplayPosition position) {
@@ -107,18 +108,32 @@ public final class CoordinateInspectorScreen extends Screen {
                     }, Text.literal(label), Text.literal(preview), Text.literal("Teleport"), Text.literal("Cancel")));
                 }, game);
     }
+    @Override public void removed() {
+        // Cancelling a paste confirmation can reopen this very same screen instance.
+        var copy = pendingCopy;
+        pendingCopy = null;
+        if (copy != null) {
+            copy.cancel(false);
+            exportStatus = "";
+        }
+        super.removed();
+    }
+
     private void copyExact(int selection) {
-        if (!currentView()) return;
+        if (pendingCopy != null || !currentView()) return;
         var game = client;
         String name = selection == CoordinateClipboard.XYZ ? "teleport command" : "XYZ".charAt(selection) + " coordinate";
         exportStatus = "Preparing exact " + name + "…";
-        CoordinateClipboard.SHARED.copy(position, selection, Util.getIoWorkerExecutor(), game,
-                () -> game.currentScreen == this && current.getAsBoolean(), game.keyboard::setClipboard, game.keyboard::getClipboard)
-                .whenCompleteAsync((length, failure) -> {
-                    exportStatus = failure != null ? "Could not verify coordinate copy. Do not paste."
-                            : length > 256 ? "Exact text copied. Use Paste for long coordinates."
-                            : "Exact " + name + " copied.";
-                }, game);
+        var copy = CoordinateClipboard.SHARED.copy(position, selection, Util.getIoWorkerExecutor(), game,
+                () -> game.currentScreen == this && current.getAsBoolean(), game.keyboard::setClipboard, game.keyboard::getClipboard);
+        pendingCopy = copy;
+        copy.whenCompleteAsync((length, failure) -> {
+            if (pendingCopy != copy) return;
+            pendingCopy = null;
+            exportStatus = failure != null ? "Could not verify coordinate copy. Do not paste."
+                    : length > 256 ? "Exact text copied. Use Paste for long coordinates."
+                    : "Exact " + name + " copied.";
+        }, game);
     }
 
     private void saveExact() {

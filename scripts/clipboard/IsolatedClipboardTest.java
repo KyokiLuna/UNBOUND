@@ -147,9 +147,21 @@ class IsolatedClipboardTest {
             clipboard.setClipboard(window, "intervening text");
             hud.local(handler, new HudPageTransport.Local(second.id(), 0, 0, 0));
             while (hud.position() == null) hud.page(handler, second.next(), () -> handler, () -> {});
+            var corrected = hud.origin(handler, arrived.space().value());
+            var retry = CoordinateClipboard.SHARED.copy(hud.position().position(), CoordinateClipboard.XYZ,
+                    Runnable::run, queued::add, () -> hud.origin(handler, arrived.space().value()) == corrected,
+                    text -> clipboard.setClipboard(window, text), () -> clipboard.getClipboard(window, null));
+            assertFalse(retry.isDone());
             queued.remove().run();
             assertTrue(pending.isCompletedExceptionally());
             assertEquals("intervening text", readSelection());
+            queued.remove().run();
+            assertEquals(CoordinateText.command(arrived).length(), retry.join());
+            var actual = readSelection();
+            assertEquals(CoordinateText.command(arrived), actual);
+            assertEquals(arrived, CoordinateText.paste(actual, previous, 0));
+            System.out.println("Independent X11 corrected view copied without waiting for stale write " + actual.length());
+            clipboard.setClipboard(window, "intervening text");
             assertFalse(hud.invalidate(handler, new HudPageTransport.Placement(first.id(), null)));
             var target = hud.position().position();
             assertEquals(arrived, target);

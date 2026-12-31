@@ -2440,3 +2440,51 @@ not physical power loss or the entire Minecraft save lifecycle.
 The minimum after slab was 5,352 MiB. See
 `connections/login-cb9982c/crash-check.log` and
 [`gates/results/crash_fuzz.json`](../gates/results/crash_fuzz.json).
+
+### P5.13 copy retries and page worker lifetime
+
+At `1a06042` the clipboard checked ownership before writing but a
+direct copy still occupied the slot after its owner retired. During
+a same-pose correction the new view's first copy could fail even
+though the previous write would never be valid. A cancelled result
+could also leave the native callback live. See `red.log` under
+`build/gates/phase5/restart/requirements/connections/clipboard-1a06042/`.
+
+The inspector now cancels its copy when removed. This includes the
+transition to confirmation, which can return to the same screen.
+A cancelled write cannot publish or replace the status of a later
+copy. A live direct selection stays protected. A retired direct
+selection can yield its waiting slot, and at most one formatter runs
+while its replacement waits. All nine HUD and queue checks passed
+in `green.log`.
+
+On a single logical processor, Fabric exposed a separate failure
+in `HudStreamsTest` after the first fix. See `fabric.log`. Consecutive
+credits can run on short-lived workers. Java's pipe interpreted the
+previous worker exiting as loss of the reader. The sender now hands
+off one 8,192-byte buffer per stream. The writer waits for room and
+the reader waits for a full page or writer completion. Disconnect
+wakes both sides. The last read checks the producer result before
+delivering a terminal page. Wire framing and persistence are unchanged.
+The transfer tests exercise worker replacement, a slow peer, correction
+with pending credit, and a payload ending on a full page followed by an
+empty terminal credit for both HUD and paste. See `handoff-fabric.log`
+and `boundary.log`.
+
+The hidden GLFW replay used a private Xvfb server and separate xclip
+reads in `x11.log`. It submitted a corrected copy while the previous
+write was still queued, read the untouched intervening selection after
+the stale callback, then recovered all 70,260 characters of the new
+command and parsed the exact position. It also verified 65,535,
+65,536 and 65,537 byte commands and inspection text through 70,365
+characters. This replay injected the HUD changes. A rendered reconnect,
+server restart, platform limits, and performance revalidation remain open.
+
+After adding the exact-boundary case, direct javac compilation against
+the named runtime and a single-processor Fabric run with a 174 MiB heap
+passed 66 tests in 15 suites. See `boundary-build.log`,
+`full-clipboard.log` and `full-clipboard-xml/`. The old test directory
+is archived as `prior-test-results/`. P5.2 passed with a copy of the
+unchanged fresh XML in `p52.log`. The gate requires ClipboardLifetimeTest.
+All 35 report tests passed in `gate-coverage.log`. These are focused
+development classes, with packaging and the whole Phase 5 run pending.

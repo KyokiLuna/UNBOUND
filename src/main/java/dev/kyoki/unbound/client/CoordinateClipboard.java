@@ -18,6 +18,8 @@ final class CoordinateClipboard {
     private record Request(BooleanSupplier ticket, Supplier<String> format, Executor worker, Executor client,
             BooleanSupplier current, Consumer<String> write, Supplier<String> read, CompletableFuture<Integer> result) {
         boolean superseded() { return ticket != null && !ticket.getAsBoolean(); }
+        // Only checked on client-thread admission. Direct owners test screen and HUD identity.
+        boolean liveDirect() { return ticket == null && !result.isCancelled() && current.getAsBoolean(); }
     }
 
     /** Selection and native writes run on the client thread. A failed worker may release the slot itself. */
@@ -54,9 +56,9 @@ final class CoordinateClipboard {
         synchronized (this) {
             if (request.superseded())
                 return CompletableFuture.failedFuture(new IllegalStateException("Inspection superseded"));
-            // Direct copies capture a specific screen selection and cannot replace another direct copy.
-            if ((active != null && active.ticket == null && ticket == null)
-                    || (waiting != null && waiting.ticket == null))
+            // A retired view may still be formatting. Keep that worker serial, but admit its successor.
+            if ((ticket == null && active != null && active.liveDirect())
+                    || (waiting != null && waiting.liveDirect()))
                 return CompletableFuture.failedFuture(new IllegalStateException("Coordinate copy already running"));
             if (ticket == null) pendingQuery = null;
             obsolete = waiting;
@@ -73,7 +75,7 @@ final class CoordinateClipboard {
         try {
             CompletableFuture.supplyAsync(request.format, request.worker)
                     .thenApplyAsync(text -> {
-                        if (request.superseded() || !request.current.getAsBoolean())
+                        if (request.result.isCancelled() || request.superseded() || !request.current.getAsBoolean())
                             throw new IllegalStateException("Coordinate view closed");
                         request.write.accept(text);
                         if (!text.equals(request.read.get())) throw new IllegalStateException("Clipboard verification failed");
@@ -88,6 +90,7 @@ final class CoordinateClipboard {
         Request next;
         synchronized (this) {
             next = waiting;
+            if (next != null && next.result.isCancelled()) next = null;
             active = next;
             waiting = null;
         }

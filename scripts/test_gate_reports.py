@@ -409,7 +409,7 @@ Path(props['unboundPerfLaunchFile']).write_text(json.dumps(dict(
     def test_phase5_hud_gate_requires_connected_stream_and_clipboard_consumers(self):
         command = next(cmd for cid, _, cmd in gate.gate_defs.PHASES[5] if cid == 'P5.2')
         for suite in ('LogicalHudPacketTest', 'HudPageTransportTest', 'HudPageReceiverWorkerTest',
-                      'HudStreamsTest', 'ClientHudTest', 'DimensionModeTest', 'CoordinateClipboardTest',
+                      'HudStreamsTest', 'ClientHudTest', 'DimensionModeTest', 'CoordinateClipboardTest', 'ClipboardLifetimeTest',
                       'InspectionClipboardTest', 'InspectionArgumentTest', 'InspectionCoordinateTest', 'PasteSessionTest',
                       'CoordinateUploadTest'):
             self.assertIn(suite, command.split())

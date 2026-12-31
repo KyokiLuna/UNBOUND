@@ -226,6 +226,12 @@ release work is authorized by this addition.
    block entity identity or entity binding again at publication. Preserve
    the sampled coordinates if the same entity moves before the reply.
    Bound formatting to one active request and one waiting request.
+   Cancel an inspector copy when the screen is removed, including when
+   confirmation can reopen the same instance. Admit the corrected view's
+   first retry while an obsolete write drains. Keep a live selection.
+   Tie page lifetime to the transfer, independent of worker lifetime.
+   Keep one buffered page per writer and release it on cancellation.
+   Preserve the terminal credit even at an exact page boundary.
    Transport quoted inspection data losslessly through native clipboard
    and chat filters. Decode only inside quoted SNBT strings after the
    outer Brigadier argument has been read. Preserve the command verb,

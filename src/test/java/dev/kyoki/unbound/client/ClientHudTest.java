@@ -178,9 +178,16 @@ class ClientHudTest {
             assertFalse(hud.invalidate(handler, new HudPageTransport.Placement(old.id(), null)));
             assertEquals(selected, hud.position().position());
             assertNotSame(atCopy, hud.origin(handler, origin.space().value()));
+            var corrected = hud.origin(handler, origin.space().value());
+            var retry = clipboard.copy(hud.position().position(), 1, Runnable::run, client::add,
+                    () -> hud.origin(handler, origin.space().value()) == corrected, text::set, text::get);
+            assertFalse(retry.isDone(), "old copy must yield its place to the corrected view");
             client.remove().run();
             assertTrue(copy.isCompletedExceptionally());
             assertEquals("unchanged", text.get());
+            client.remove().run();
+            retry.join();
+            assertEquals(CoordinateText.quotedAxis(selected, 1), text.get());
         }
     }
 

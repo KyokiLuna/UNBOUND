@@ -2848,3 +2848,23 @@ The six shipped default preset selections now embed logical dimensions and use t
   the source bounds directly. It verifies placement only. Do not infer
   real world publication, survival across owner collisions, restart,
   performance or release readiness from its results.
+
+- **P5.2 / P5.13 · Copy retry and page worker retirement at 1a06042.**
+  Evidence under `build/gates/phase5/restart/requirements/connections/clipboard-1a06042/`.
+  In `red.log` four tests failed. Cancelling a formatted copy still allowed
+  a native write callback. Active or waiting requests could deny the first
+  request after a correction, cancellation or reconnect. Checking the old
+  view only at publication was too late for queue admission.
+  After the copy fix `fabric.log` still failed one of 59 cases. A placement
+  with pending credit triggered `Read end dead` in the writer. A Java pipe
+  ties liveness to the last thread that read it. The next credited worker
+  can be a different thread. The worker-exit fixture alone passed before
+  repair in `pipe-red.log`, so keep the actual single-processor Fabric case.
+  The diagnostic `pipe-worker.log` lacked Fabric mixins and access widening
+  and failed two unrelated handler checks. The initial private display
+  attempt `native.log` lacked Xvfb on PATH. Use the isolated tools under
+  `restart/requirements/paste/usr/bin/`. The gate coverage assertion in
+  `gate-red.log` caught the missing retry suite in P5.2.
+  The expanded Fabric suite exhausted a 144 MiB heap in `focused.log`.
+  The thread dump showed full young and tenured generations during
+  block entity bootstrap. Keep sufficient heap for the vanilla registry.

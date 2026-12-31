@@ -2626,3 +2626,22 @@ The six shipped default preset selections now embed logical dimensions and use t
   before the zero sentinel can alias a real slot. Keep the original
   coordinates and state identities through growth. Do not infer a
   whole-game memory or latency improvement from the table replay.
+- **P5.8 ore contribution staging, December 31.** The 8,192-write
+  regression allocated 126,256 bytes for a small palette at `d556356`
+  (`restart/requirements/connections/freeze-d556356/red.log`).
+  Building full state and height arrays before encoding made that cost
+  proportional to write count even with two tuples. Populate the
+  palette directly and reserve full arrays for overflow.
+- **P5.8 invalid paired scan harness and rejected compression.** In
+  the same folder `direct-bench.log` showed a sixfold scan slowdown.
+  `identical-bench.log` reproduced it on identical source with different
+  class names. Discard both timing runs. The two scan loops had shared
+  a method. With separate methods the identical-code control differed
+  by less than 0.5% in median scan CPU. The separate 32-position mask
+  trial in `runs/` reduced charged cache bytes but increased scan CPU
+  by 45.5% (`runindex-summary.log`). Leave it out of the mod.
+- **P5.8 compact registration and vertical replay.** All six selected
+  P5.6 fixtures passed, but the servers logged 4,638 and 9,342 ms
+  behind in `freeze-d556356/native-xml-launch/{write,verify}-console.log`.
+  Treat this as a correctness run. The diagnostic heap, overlapping
+  fixtures and fresh generation preclude a steady TPS verdict.

@@ -1367,3 +1367,77 @@ palette and density mapping checks. The same JAR read 36 published
 and 93 copy hashes remained unchanged, and the withheld region was
 detected in `packaged-storage-6u68ikoa/`. This checks archived storage.
 The full gameplay and performance gates and D43 review remain open.
+
+### Direct ore contribution encoding
+
+After `d556356`, the next step in private placement still copied two
+state references and the high Y bits per changed block into temporary
+arrays, then discarded them for ordinary palettes. The earlier
+Amplified profile assigned 182,267 KiB of sampled allocation weight
+to the constructor. The direct encoder assigns the palette entry as
+it fills the destination column. The 257th distinct tuple triggers a
+second pass over the same local write list with full references and
+height values. This cannot repeat generation, consume random draws or
+expose a partially built contribution. The producer still publishes
+only after construction. The consumer still checks the original host
+identity and applies writes in first-insertion order per column.
+
+Evidence in
+`build/gates/phase5/restart/requirements/connections/freeze-d556356/`
+uses the recorded event streams from `section-299c2f3/record/trace/`.
+The source bottom for replay was −64. After excluding restored
+positions, 256 owners contained 1,728,849 changes and 5 to 38 distinct
+tuples each. `FreezeReplay.java` checks every column boundary, local
+position, full signed relative Y, host and output identity against
+`Original.java`, the previous implementation with its class renamed.
+Both versions charged 5,566,051 bytes across these contributions. The
+12 MiB cache and 2,048-owner limit are unchanged.
+
+The initial benchmark showed an apparent sixfold scan regression, also
+seen when comparing identical code. Those timings are excluded. Separate
+methods for each loop in `control-split-bench.log` gave 7.63 and 7.60 ms
+median thread CPU for the identical-code scan. The corrected benchmark
+uses 32 warmup pairs per stage and 16 measured runs per implementation
+in ABBA order. Medians from `separate-summary.log` cover the full trace
+in a single thread on a 512 MiB heap.
+
+| Measurement | Previous | Direct |
+|---|---:|---:|
+| Allocated bytes during construction | 26,864,016 | 6,109,080 |
+| Construction thread CPU ms | 24.624 | 19.176 |
+| Construction elapsed ms | 24.755 | 19.243 |
+| Readback thread CPU ms | 7.587 | 7.587 |
+| Readback elapsed ms | 7.607 | 7.607 |
+
+The readback consumes each position and both states. It excludes chunk
+writes, lighting and disk. A separate 32-position change mask trial
+charged 4,419,479 bytes, but increased median readback CPU from 7.62 to
+11.09 ms. Keep direct encoding alone. The 8,192-block fixture allocated
+27,920 bytes instead of 126,256. `direct.log` passed ten tests including
+255, 256 and 257 distinct tuples across nine interleaved columns and
+writes restoring the original host. None of these measurements establishes
+whole-game RSS, frame time or generation parity.
+
+The rebuilt classes passed 64 tests including the physical AMD GPU
+(`affected-xml/`). Both isolated 512 MiB servers with capped native
+pools saved all dimensions and shut down cleanly. The D55 minimum
+after slab was 4,031 MiB. The six selected P5.6 fixtures passed in
+`native-xml/`. The four translated FULL pairs at signed vertical sector
+magnitudes of 10^30 reported 12,366 ores in the deep Overworld, 4,002
+in the upper Nether and 540 each in Normal and Amplified islands.
+The registered ore test matched 89 placements and excluded 254 hosts.
+The writer generated 346 patch blocks and 331 ores and retained them
+through eviction and return. A fresh verifier JVM reopened those
+changes. The console logs under `native-xml-launch/` include lag
+warnings of 4,638 ms during write and 9,342 ms during verification.
+These simultaneous GameTests exercise synchronous FULL requests and
+frame selection. Their warnings are not a steady gameplay comparison.
+
+The production JAR
+`aafa6658e77c6014b0b6728bc29e116c57aedc5c6ba10e820962ee57ab7fb6b4`
+passed all 29 packaged tests in `production/launch-xml/`. The same
+bytes passed M4 and both mapping checks. M2, M5, M6 and M8 passed
+individually. In `packaged-storage-_j0xkyzp/`, two separate readers
+reopened 36 records each from the published 5.7.8 fixture. All 91
+original and 93 copied file hashes were preserved and the missing
+region was detected. P5.8 and the D43 human review remain open.

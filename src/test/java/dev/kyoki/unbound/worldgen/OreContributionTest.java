@@ -58,6 +58,54 @@ class OreContributionTest {
         assertEquals(10000, data.end(4) - data.start(4));
     }
 
+    @Test void freezingRepeatedVeinsAvoidsFullWidthStagingArrays() {
+        if (!(java.lang.management.ManagementFactory.getThreadMXBean() instanceof com.sun.management.ThreadMXBean bean)
+                || !bean.isThreadAllocatedMemoryEnabled()) return;
+        var host = Blocks.STONE.getDefaultState();
+        var ore = Blocks.DIAMOND_ORE.getDefaultState();
+        var writes = new OreWrites((x,y,z) -> host);
+        for (int i = 0; i < 8192; i++) writes.set(i & 15, (i >> 8) - 16, (i >> 4) & 15, ore);
+        for (int i = 0; i < 16; i++) writes.freeze(0);
+        long thread = Thread.currentThread().getId();
+        long start = bean.getThreadAllocatedBytes(thread);
+        int total = 0;
+        for (int i = 0; i < 32; i++) total += writes.freeze(0).end(4);
+        long bytes = (bean.getThreadAllocatedBytes(thread) - start) / 32;
+        assertEquals(32 * 8192, total);
+        // Two position bytes and one palette byte per change, plus bounded palette scratch.
+        assertTrue(bytes < 3 * 8192 + 8192, "bytes allocated per freeze: " + bytes);
+    }
+
+    @Test void paletteOverflowPreservesInterleavedColumnsAndIgnoresUndoneWrites() {
+        var host = Blocks.STONE.getDefaultState();
+        var states = Registries.BLOCK.stream().flatMap(b -> b.getStateManager().getStates().stream())
+                .filter(s -> s != host).limit(257).toList();
+        for (int count : new int[]{255, 256, 257}) {
+            var writes = new OreWrites((x,y,z) -> host);
+            for (int row = 0; row < 3; row++) for (int i = 0; i < count; i++) {
+                int column = i % 9;
+                int x = (column % 3 - 1) * 16 + (i & 15), z = (column / 3 - 1) * 16 + row;
+                int y = (i >> 4) - 20;
+                writes.set(x, y, z, states.get(i));
+                if (row == 1) writes.set(x, y, z, host);
+            }
+            var data = writes.freeze(-20);
+            assertEquals(count * 2, data.end(8));
+            if (count <= 256) assertTrue(data.bytes() < 8192);
+            for (int column = 0; column < 9; column++) {
+                int at = data.start(column);
+                for (int row : new int[]{0, 2}) for (int i = column; i < count; i += 9) {
+                    assertEquals(i & 15, data.x(at));
+                    assertEquals(i >> 4, data.y(at));
+                    assertEquals(row, data.z(at));
+                    assertSame(host, data.host(at));
+                    assertSame(states.get(i), data.state(at++));
+                }
+                assertEquals(data.end(column), at);
+            }
+        }
+    }
+
     @Test void repeatedStatePairsPreserveAllHeightBitsAndOrder() {
         var writes = new Long2ObjectLinkedOpenHashMap<BlockState>();
         var stone = Blocks.STONE.getDefaultState();

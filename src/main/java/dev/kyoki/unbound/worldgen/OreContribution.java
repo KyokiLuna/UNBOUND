@@ -48,53 +48,63 @@ final class OreContribution {
             total += count;
         }
         positions = new char[total];
-        var upper = new int[total];
-        var raw = new BlockState[2 * total];
-        for (int j = 0; j < writes.size(); j++) {
-            var before = writes.original(j);
-            if (before == writes.replacement(j)) continue;
-            int x = writes.x(j), y = writes.y(j), z = writes.z(j);
-            int i = ends[column(x >> 4, z >> 4)]++;
-            // All coordinates are bounded offsets in the native placement chart.
-            positions[i] = (char)(((y - sourceBottom) << 8) | ((z & 15) << 4) | (x & 15));
-            upper[i] = (y - sourceBottom) & ~255;
-            raw[2 * i] = before;
-            raw[2 * i + 1] = writes.replacement(j);
-        }
-
-        // Veins commonly repeat the same host, output and high Y bits for many
-        // consecutive positions. Keep one byte per tuple reference, including negative halos.
+        // Adjacent writes in a vein often share the same host, output and high Y
+        // bits. Assign the tuple before scattering each write to its column.
         int capacity = Math.min(total, 256);
         var palette = new BlockState[2 * capacity];
         var heights = new int[capacity];
         byte[] ids = new byte[total];
         int size = 0, last = 0;
-        for (int i = 0; i < total; i++) {
-            var before = raw[2 * i];
-            var after = raw[2 * i + 1];
+        for (int j = 0; j < writes.size(); j++) {
+            var before = writes.original(j);
+            var after = writes.replacement(j);
+            if (before == after) continue;
+            int y = writes.y(j) - sourceBottom;
+            int upper = y & ~255;
             int id = last;
-            if (palette[2 * id] != before || palette[2 * id + 1] != after || heights[id] != upper[i]) {
+            if (palette[2 * id] != before || palette[2 * id + 1] != after || heights[id] != upper) {
                 id = 0;
-                while (id < size && (palette[2 * id] != before || palette[2 * id + 1] != after || heights[id] != upper[i])) id++;
+                while (id < size && (palette[2 * id] != before || palette[2 * id + 1] != after || heights[id] != upper)) id++;
                 if (id == 256) {
-                    // Preserve arbitrary modded states and identity checks without truncation.
-                    states = raw;
-                    highY = upper;
+                    // Only unusual registries need full arrays. Rewind the private
+                    // column cursors and replay the final writes, never world generation.
+                    states = new BlockState[2 * total];
+                    highY = new int[total];
                     indices = null;
+                    writeDirect(writes, sourceBottom);
                     return;
                 }
                 if (id == size) {
                     palette[2 * id] = before;
                     palette[2 * id + 1] = after;
-                    heights[id] = upper[i];
+                    heights[id] = upper;
                     size++;
                 }
                 last = id;
             }
-            ids[i] = (byte)id;
+            ids[append(writes.x(j), y, writes.z(j))] = (byte)id;
         }
         states = Arrays.copyOf(palette, size * 2);
         highY = Arrays.copyOf(heights, size);
         indices = ids;
+    }
+
+    private int append(int x, int y, int z) {
+        int i = ends[column(x >> 4, z >> 4)]++;
+        // All coordinates are bounded offsets in the native placement chart.
+        positions[i] = (char)((y << 8) | ((z & 15) << 4) | (x & 15));
+        return i;
+    }
+
+    private void writeDirect(OreWrites writes, int sourceBottom) {
+        System.arraycopy(starts, 0, ends, 0, starts.length);
+        for (int j = 0; j < writes.size(); j++) {
+            if (writes.original(j) == writes.replacement(j)) continue;
+            int y = writes.y(j) - sourceBottom;
+            int i = append(writes.x(j), y, writes.z(j));
+            highY[i] = y & ~255;
+            states[2 * i] = writes.original(j);
+            states[2 * i + 1] = writes.replacement(j);
+        }
     }
 }

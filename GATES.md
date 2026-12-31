@@ -342,7 +342,10 @@ proof artifacts, generated storage keys, before/after state and failed trials.
   one matching native zero-delay fluid tick per spring, in the same
   order on translated frames and on independent restart. Check a later
   replacement, unchanged owners and rejected height and fluid inputs.
-  Separate queued work from evidence of flow after tick activation.
+  After the restart checks, activate the center through the native
+  ticket manager. Require natural interior outlets, flowing lava in
+  previously empty cells, retained sources and scheduled follow-up
+  work. Never excavate a path or invoke the fluid handler directly.
 - Exercise an unfamiliar assigned biome, ore and cross-edge non-ore patch,
   unassigned and excluded controls, a looted mineshaft across frames, a
   working village and fortress spawns. Prove unique starts, pieces, writes

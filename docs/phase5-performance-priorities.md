@@ -1654,3 +1654,34 @@ M2, M4, M5, M6 and M8 passed individually, along with both mapping checks.
 `packaged-storage-61zx9eql/` read 36 records twice from the published
 5.7.8 fixture, detected the missing region and left all 91 original
 files and 93 copied files unchanged.
+
+### Nether spring generation profile
+
+At 3ca49c0 two isolated servers ran the same translated upper Nether FULL
+case, first on the D59 owner policy and then on D60. Each generated two
+3×3 neighborhoods. The interval spans both generation calls including
+postprocessing, lighting and comparison work inside those calls. The
+diagnostic used a 448 MiB heap and JFR on both runs. See
+`connections/flow-3ca49c0/{priorProfile,currentProfile}/` for the recording,
+GC log, launch inputs and `profile.log`. The adjacent `*-single.log` files
+contain the timestamps and process totals.
+
+| Metric | D59 | D60 |
+| --- | ---: | ---: |
+| Generation interval (s) | 14.963 | 17.450 |
+| Sampled allocation weight in interval (KiB) | 1,835,008 | 2,043,638 |
+| Process CPU (s) | 101.64 | 112.27 |
+| Process peak RSS (KiB) | 688,164 | 723,652 |
+| Process input / output block counts | 437,776 / 101,464 | 483,712 / 102,784 |
+
+Only six of 419 execution samples fell directly in spring generation.
+Lighting samples went from 40 to 64 and biome filtering from 30 to 41.
+The sample counts cannot assign the 16.6% slowdown to one feature.
+Both versions spent substantial allocation weight on terrain axis arrays
+and records. D60 attributed 417,095 KiB to the two axis construction sites.
+This is cumulative sampled allocation, distinct from live memory. Compare
+reuse of immutable grid weights against the existing arithmetic before
+revisiting the [previous timing loss](#terrain-tile-blending-at-70c04e1).
+The D60 save reached 446 of 448 MiB after a mixed collection. Both
+processes finished. This fixed-order diagnostic provides no vanilla
+comparison or evidence of frame pacing.

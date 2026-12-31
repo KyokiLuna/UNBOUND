@@ -276,6 +276,8 @@ release work is authorized by this addition.
    Carry [native lava springs](docs/phase5-worldgen.md#nether-lava-springs)
    and their immediate fluid updates through owner publication. Verify
    their positions, light, scheduling and recovery across revisions.
+   Exercise natural spring flow on server ticks after restart and
+   profile identical terrain requests under both stored policies.
    Verify [density node identity](docs/phase5-worldgen.md#density-dispatch-in-packaged-worlds)
    in named and intermediary builds. Compare equivalent logical samples
    and FULL chunks before relying on development results for the client.

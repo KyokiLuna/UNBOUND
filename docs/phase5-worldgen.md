@@ -1727,3 +1727,28 @@ This single fixed-order comparison saw 15.5% more time in the selected
 case, 7.3% more lifetime CPU and 2,392 KiB higher peak RSS. These
 adverse observations require further profiling. They do not measure
 per-request latency, p95 RSS or matched vanilla performance.
+
+#### Natural flow after restart
+
+The D60 restart fixture now requests native block ticking for the
+center chunk only after comparing the complete saved queue. A
+temporary radius-one ticket changes FULL level 33 to block-ticking
+level 32 and registers the center with the simulation distance
+tracker. The test waits for the ticking future. The server processes
+the scheduled updates through its own fluid scheduler. The test
+does not invoke a fluid callback, request an additional fluid tick,
+or change any blocks. It releases its ticket on success or failure.
+
+The isolated writer and verifier in
+`connections/flow-3ca49c0/board/selected-{write,verify}.xml`
+ran the boot case and `genRegisteredExtensionPatchFull` on development
+classes. The verifier found the same 194 queued sources and two
+interior sources with a single air outlet below or beside them.
+After three polls, both outlets contained flowing lava with a
+follow-up update in the world scheduler. Both source blocks remained
+still lava. See `board-verify.log`. The two processes also matched
+the five-world inventory, glowstone, patch, ore and foreign edit
+checks. The lowest D55 guard sample was 3,530 MiB after slab.
+This covers the first flow and follow-up scheduling in the negative
+checkerboard fixture. Propagation across ownership boundaries, later
+simulation, and saves after flow still need separate checks.

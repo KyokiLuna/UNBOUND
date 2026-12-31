@@ -2748,3 +2748,12 @@ The six shipped default preset selections now embed logical dimensions and use t
   complete source/tick checks while profiling repeated placement
   queries and light work. Do not treat the isolated server pair as
   vanilla evidence or remove spring work to recover the earlier time.
+
+- P5.8 / P5.12 at 3ca49c0. The second fixed-order Nether comparison
+  with JFR again took longer with springs enabled, 17.450 s vs 14.963 s.
+  G1 also exhausted evacuation space repeatedly. During the save GC(957)
+  ended at 446 of 448 MiB. Both processes finished, but this configuration
+  has little headroom. See `connections/flow-3ca49c0/currentProfile/gc-single.log`
+  and [profile](docs/phase5-performance-priorities.md#nether-spring-generation-profile).
+  Do not infer live memory savings from sampled allocation or blame only
+  the fluid feature. Preserve natural flow and the saved tick checks.

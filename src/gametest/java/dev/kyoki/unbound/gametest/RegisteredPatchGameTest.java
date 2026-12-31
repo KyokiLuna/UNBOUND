@@ -20,7 +20,11 @@ import net.fabricmc.fabric.api.biome.v1.BiomeModifications;
 import net.fabricmc.fabric.api.biome.v1.BiomeSelectors;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
 import net.minecraft.block.Blocks;
+import net.minecraft.fluid.Fluids;
 import net.minecraft.registry.RegistryKey;
+import net.minecraft.server.world.ChunkTicketType;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Direction;
 import net.minecraft.registry.RegistryKeys;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.test.GameTest;
@@ -130,7 +134,79 @@ public final class RegisteredPatchGameTest implements ModInitializer, FabricGame
                 }
             } catch (IOException ex) { throw new UncheckedIOException(ex); }
         }));
+        if (verify) steps.add(new SpringFlow(c, board, new ChunkPos(13, 17)));
         run(c, steps);
+    }
+
+    /** Allow actual server ticks only after the saved source and queue comparisons. */
+    private static final class SpringFlow implements Step {
+        private static final ChunkTicketType<ChunkPos> TICKET = ChunkTicketType.create(
+                "unbound_test_spring_flow", java.util.Comparator.comparingLong(ChunkPos::toLong));
+        private record Outlet(BlockPos source, BlockPos destination) { }
+        private final TestContext test;
+        private final ServerWorld world;
+        private final ChunkPos center;
+        private final List<Outlet> outlets = new ArrayList<>();
+        private int attempts;
+
+        SpringFlow(TestContext test, ServerWorld world, ChunkPos center) {
+            this.test = test;
+            this.world = world;
+            this.center = center;
+        }
+
+        private void locate() {
+            var chunk = world.getChunk(center.x, center.z);
+            var cursor = new BlockPos.Mutable();
+            for (int y = chunk.getBottomY() + 1; y < chunk.getTopY() - 1; y++)
+                for (int z = 1; z < 15; z++) for (int x = 1; x < 15; x++) {
+                    cursor.set(center.getStartX() + x, y, center.getStartZ() + z);
+                    if (!chunk.getFluidState(cursor).isOf(Fluids.LAVA)) continue;
+                    BlockPos opening = null;
+                    int count = 0;
+                    for (var direction : Direction.values()) {
+                        var neighbor = cursor.offset(direction);
+                        if (direction != Direction.UP && chunk.getBlockState(neighbor).isAir()) {
+                            opening = neighbor;
+                            count++;
+                        }
+                    }
+                    if (count != 1) continue;
+                    test.assertTrue(world.getFluidTickScheduler().isQueued(cursor, Fluids.LAVA),
+                            "world queue missing spring at " + cursor);
+                    outlets.add(new Outlet(cursor.toImmutable(), opening));
+                }
+            test.assertTrue(!outlets.isEmpty(), "fixture needs a naturally open interior spring");
+        }
+
+        @Override public boolean run() {
+            var manager = world.getChunkManager();
+            if (attempts == 0) {
+                locate();
+                manager.addTicket(TICKET, center, 1, center);
+            }
+            boolean waiting = false;
+            try {
+                test.assertTrue(++attempts <= 200, "spring tick timeout, outlets=" + outlets.size());
+                if (!manager.isTickingFutureReady(center.toLong())) { waiting = true; return false; }
+                int flowing = 0;
+                for (var outlet : outlets) {
+                    test.assertTrue(world.getFluidState(outlet.source()).isOf(Fluids.LAVA), "spring source lost " + outlet);
+                    var next = world.getFluidState(outlet.destination());
+                    if (next.isEmpty()) continue;
+                    test.assertTrue(next.isOf(Fluids.FLOWING_LAVA)
+                            && world.getFluidTickScheduler().isQueued(outlet.destination(), Fluids.FLOWING_LAVA),
+                            "natural spring did not schedule flowing lava " + outlet);
+                    flowing++;
+                }
+                if (flowing == 0) { waiting = true; return false; }
+                test.assertTrue(flowing == outlets.size(), "partial natural flow " + flowing + "/" + outlets.size());
+                System.out.println("UNBOUND_SPRING_FLOW outlets=" + outlets.size() + " flowing=" + flowing + " polls=" + attempts);
+                return true;
+            } finally {
+                if (!waiting) manager.removeTicket(TICKET, center, 1, center);
+            }
+        }
     }
 
     private static void move(TestContext c, List<Step> steps, ServerWorld world, FrameState frame) {

@@ -4,9 +4,9 @@
   "failures": 0,
   "killed": 871,
   "killed_mid_operation": 417,
-  "tail_damaged": 215,
-  "recovered_to_new_value": 21,
-  "seconds": 272.8,
+  "tail_damaged": 305,
+  "recovered_to_new_value": 23,
+  "seconds": 903.0,
   "platform": "linux"
  },
  "failures": []

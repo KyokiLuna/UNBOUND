@@ -2419,3 +2419,24 @@ purge, map and compass persistence, bed and death recovery and vehicle
 restoration. The bed, death, home and return probes each saw zero
 holders and no tickets at tick 100. The verifier still reported a
 2,765 ms lag warning. The minimum after slab was 4,776 MiB.
+
+### Pager crash replay after the flush change
+
+On December 31 the Linux driver ran the compiled classes from the
+POI relocation at `b1c852c` with one disposable case at a time.
+
+```sh
+python3 scripts/memory_reserve.py --peak-mib 896 -- python3 scripts/crash_fuzz.py --no-build --cases 1000 --jobs 1
+```
+
+All 1,000 cases passed. Of 871 process kills, 417 occurred during
+an operation. The driver damaged 305 uncommitted tails. These counts
+overlap. Each verifier required the old value or the complete new
+value for the in-flight key, checked other acknowledged data and
+verified a new write across another restart. In 23 cases it saw the
+complete new value in place of the old one. The test alternates
+write-through with explicit warm flush. This covers pager recovery,
+not physical power loss or the entire Minecraft save lifecycle.
+The minimum after slab was 5,352 MiB. See
+`connections/login-cb9982c/crash-check.log` and
+[`gates/results/crash_fuzz.json`](../gates/results/crash_fuzz.json).

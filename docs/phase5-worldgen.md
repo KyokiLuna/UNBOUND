@@ -2364,3 +2364,56 @@ path. Nylium is currently selected only for authored forest biomes.
 Update biome storage, lookup, private placement geometry and exposed
 surfaces together under a new saved policy. Check both signs of remote
 Y and compare translated quarts and restart before claiming coverage.
+
+## Standard Nether climate
+
+D69 targets the two forests missing in the standard extensions.
+Older owners through v10 keep their original rules. Fresh Nether owners
+record the v11 extension policy. Fixed and checkerboard declarations
+still control their own biome selection. The native stratum is unchanged.
+
+For the standard Nether preset the candidate reads the ordered entries
+of the decoded multi-noise source. Feature selection uses the unique
+registered biome keys in that order. The new temperature and humidity
+channels sample two independently salted 128-block noise fields from
+the existing exact terrain tile identities and blend weights. Each
+four-block biome cell samples at its origin. The noise inputs are bounded
+local offsets. The climate values are floats for the vanilla noise
+point API. Logical coordinates remain exact.
+
+The native linear lookup takes the first equal-distance entry in source
+order. That avoids carrying the search tree's previous best leaf across
+worker queries. Biome-only palettes, terrain palettes, runtime lookups,
+private geometry and exposed netherrack use the same selection. Only an
+exposed netherrack face can change to nylium or valley soil. The terrain
+density and material channels keep their earlier seeds.
+
+The v11 standard path requires the registered Nether parameter list
+with keyed entries. A source needing a nonzero additional channel, an
+unregistered biome or a different unadapted parameter list requires a
+separate adapter. Resolve the generator against the recorded revision
+before writing a fresh marker or setting up the storage layout.
+
+Evidence in `build/gates/phase5/restart/requirements/connections/forests-28df462/`
+
+- `pure.log` passed ten terrain tests. 1,008 independently translated
+  temperature and humidity pairs agreed across both coordinate identity
+  formats, positive and negative symbolic corners, seams and interiors.
+  Both samples use the same noise implementation. This is coordinate
+  consistency evidence only.
+- `intent.log` passed five storage tests including a deliberately
+  rejected plan, a subsequent v10 reopen, interrupted v11 setup and
+  late reader checks. The tests exercise the resolution callback
+  without constructing the Minecraft climate source.
+- `gate-red.log` showed the missing P5.6 suite requirements.
+  `reports.log` passed 35 runner tests after adding them.
+- The new interpolation test compares the registered preset, both
+  signs of remote Y, palette reads, runtime queries, private terrain,
+  chunk writes and columns. The translated FULL fixture checks all
+  91 assignments and every center quart in each frame. Neither result
+  has been established. Fabric hook application, actual forest coverage,
+  survival, placement, lighting, persistence and performance remain open.
+- D55 declined the integrated compiler and the gate jobs. Only the
+  terrain and storage subsets compiled. The class-only development
+  dependencies under `named/` are disposable and remain available for
+  the next incremental compile. No new gate result or JAR was published.

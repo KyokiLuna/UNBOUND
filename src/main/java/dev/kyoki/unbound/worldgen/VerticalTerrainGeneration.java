@@ -253,7 +253,6 @@ public final class VerticalTerrainGeneration {
     /** A runtime quart-cell lookup uses the same aligned eight-corner field as generated palettes. */
     static RegistryEntry<Biome> extensionBiome(GenerationContext context, int x, int y, int z, Registry<Biome> biomes) {
         var generator = context.generator();
-        var profile = generator.verticalProfile();
         var window = generator.terrainWindow(context.frame(), y, Math.addExact(y, 1));
         if (!window.terrain(y)) return null;
         if (generator.authoredExtensionBiomes()) return generator.authoredBiome(context, x >> 2, z >> 2);
@@ -261,9 +260,14 @@ public final class VerticalTerrainGeneration {
             var islands = skyIslands(context, x, y, z);
             return biomes.entryOf(upperBiome(islands.column(0, 0, 0).biome()));
         }
+        if (generator.netherClimate() != null) {
+            // Runtime queries already use block coordinates at the start of a biome quart.
+            var terrain = context.extensionTerrain(x & ~3, y & ~3, z & ~3);
+            return biomes.entryOf(generator.netherClimate().biome(terrain, 0, 0, 0));
+        }
         int baseX = Math.floorDiv(x, STEP) * STEP, baseY = Math.floorDiv(y, STEP) * STEP, baseZ = Math.floorDiv(z, STEP) * STEP;
         var field = new MaterialField(context.extensionTerrain(baseX, baseY, baseZ), STEP);
-        return biome(profile, field.material(x - baseX, y - baseY, z - baseZ), biomes);
+        return biome(generator, field, x - baseX, y - baseY, z - baseZ, biomes);
     }
 
     private static void populateBiomes(GenerationContext context, VerticalTerrain.Window window, MaterialSampler field, UpperColumns upper, ChunkSection target,
@@ -278,7 +282,7 @@ public final class VerticalTerrainGeneration {
                 int x = bx * 4 - x0, y = py - bottom, z = bz * 4 - z0;
                 return biomes.entryOf(upperBiome(upper.column(x, y, z).biome()));
             }
-            return biome(generator.verticalProfile(), field.material(bx * 4 - x0, py - bottom, bz * 4 - z0), biomes);
+            return biome(generator, field, bx * 4 - x0, py - bottom, bz * 4 - z0, biomes);
         }, sampler, x0 / 4, baseY / 4, z0 / 4);
     }
 
@@ -468,7 +472,12 @@ public final class VerticalTerrainGeneration {
         };
     }
 
-    private static RegistryEntry<Biome> biome(VerticalTerrain.Profile profile, double material, Registry<Biome> biomes) {
+    private static RegistryEntry<Biome> biome(LogicalChunkGenerator generator, MaterialSampler field,
+            int x, int y, int z, Registry<Biome> biomes) {
+        var climate = generator.netherClimate();
+        if (climate != null) return biomes.entryOf(climate.biome(field.terrain(), x, y, z));
+        var profile = generator.verticalProfile();
+        double material = field.material(x, y, z);
         if (profile == VerticalTerrain.Profile.NETHER)
             return biomes.entryOf(material > 0.22 ? BiomeKeys.BASALT_DELTAS : material < NETHER_VALLEY ? BiomeKeys.SOUL_SAND_VALLEY : BiomeKeys.NETHER_WASTES);
         return biomes.entryOf(material > 0.24 ? BiomeKeys.LUSH_CAVES : material < -0.24 ? BiomeKeys.DRIPSTONE_CAVES : BiomeKeys.DEEP_DARK);
@@ -549,7 +558,7 @@ public final class VerticalTerrainGeneration {
             if (y < y0 || y >= end || !window.terrain(y)) return biomes.entryOf(BiomeKeys.THE_VOID);
             if (context.generator().authoredExtensionBiomes()) return context.generator().authoredBiome(context, x >> 2, z >> 2);
             return window.skyIslands(y) ? biomes.entryOf(upperBiome(upper.column(x - x0, y - y0, z - z0).biome()))
-                    : VerticalTerrainGeneration.biome(profile, field.material(x - x0, y - y0, z - z0), biomes);
+                    : VerticalTerrainGeneration.biome(context.generator(), field, x - x0, y - y0, z - z0, biomes);
         }
 
         boolean hasSkyHost(int bottom, int top) {
@@ -598,19 +607,24 @@ public final class VerticalTerrainGeneration {
             double join = window.join(above);
             if (0.8 * (1 - join) + field.underground * join > 0) return host;
             var generator = context.generator();
-            if (!generator.authoredExtensionBiomes()) {
-                // This profile chooses the valley by the material at the start of the biome quart.
+            net.minecraft.registry.RegistryKey<Biome> key;
+            if (generator.netherClimate() != null) {
+                key = generator.netherClimate().biome(field.terrain(), x, y, z);
+            } else if (generator.authoredExtensionBiomes()) {
+                key = generator.authoredBiome(context, (x0 + x) >> 2, (z0 + z) >> 2).getKey().orElse(null);
+            } else {
+                // Earlier standard owners select the valley from rock material at the quart origin.
                 return field.material(x & ~3, y & ~3, z & ~3) < NETHER_VALLEY ? Blocks.SOUL_SOIL.getDefaultState() : host;
             }
-            var biome = generator.authoredBiome(context, (x0 + x) >> 2, (z0 + z) >> 2);
-            if (biome.matchesKey(BiomeKeys.SOUL_SAND_VALLEY)) return Blocks.SOUL_SOIL.getDefaultState();
-            if (biome.matchesKey(BiomeKeys.CRIMSON_FOREST)) return Blocks.CRIMSON_NYLIUM.getDefaultState();
-            if (biome.matchesKey(BiomeKeys.WARPED_FOREST)) return Blocks.WARPED_NYLIUM.getDefaultState();
+            if (key == BiomeKeys.SOUL_SAND_VALLEY) return Blocks.SOUL_SOIL.getDefaultState();
+            if (key == BiomeKeys.CRIMSON_FOREST) return Blocks.CRIMSON_NYLIUM.getDefaultState();
+            if (key == BiomeKeys.WARPED_FOREST) return Blocks.WARPED_NYLIUM.getDefaultState();
             return host;
         }
     }
 
     private interface MaterialSampler {
+        VerticalTerrain.Context terrain();
         double material(int x, int y, int z);
     }
 
@@ -632,6 +646,7 @@ public final class VerticalTerrainGeneration {
             return value;
         }
 
+        @Override public VerticalTerrain.Context terrain() { return context; }
         @Override public double material(int x, int y, int z) {
             int ix = x >> 3, iy = y >> 3, iz = z >> 3;
             return Field.blend(Field.weightOffset(x, y, z),
@@ -675,6 +690,7 @@ public final class VerticalTerrainGeneration {
             return sample;
         }
         double landmass(int x, int y, int z) { evaluate(x, y, z, LANDMASS); return landmass; }
+        @Override public VerticalTerrain.Context terrain() { return context; }
         @Override public double material(int x, int y, int z) { evaluate(x, y, z, MATERIAL); return material; }
 
         private void selectCell(int x, int y, int z) {

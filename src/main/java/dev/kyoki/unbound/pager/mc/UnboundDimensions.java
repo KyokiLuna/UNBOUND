@@ -51,6 +51,12 @@ public final class UnboundDimensions {
 
     static synchronized Generation bind(Path directory, Identifier id, boolean logical, String policy,
             boolean samplesDensity, boolean nether, Setup setup) throws IOException {
+        return bind(directory, id, logical, policy, samplesDensity, nether, java.util.function.Function.identity(), setup);
+    }
+
+    static synchronized <T> T bind(Path directory, Identifier id, boolean logical, String policy,
+            boolean samplesDensity, boolean nether, java.util.function.Function<Generation, T> resolve,
+            Setup setup) throws IOException {
         Path dir = directory.toAbsolutePath().normalize();
         for (String part : (id.getNamespace() + "/" + id.getPath()).split("/", -1)) {
             if (part.isEmpty() || part.equals(".") || part.equals(".."))
@@ -72,7 +78,7 @@ public final class UnboundDimensions {
         // a fresh enrollment, including after interruption between ownership and layout.
         var extensions = NetherExtensions.LEGACY;
         if (samplesDensity && nether) {
-            if (!recorded) extensions = NetherExtensions.TWISTING;
+            if (!recorded) extensions = NetherExtensions.FORESTS;
             else for (var revision : NetherExtensions.values()) {
                 if (stored.equals(id + "\n" + policy + revision.ownerRecord() + Density.LOGICAL.record)) {
                     extensions = revision;
@@ -114,6 +120,9 @@ public final class UnboundDimensions {
             throw new IllegalStateException("Cannot establish ownership of existing UNBOUND data for " + id
                     + " at " + dir + ". Recover on a copy before opening this dimension.");
         }
+        // Resolve the saved revision before claiming a fresh directory. An incompatible
+        // generator must leave neither a new owner marker nor a live storage route.
+        T selected = resolve.apply(new Generation(density, extensions));
         // Publish the versioned intent first. A crash before the layout is ready
         // can only resume under the same generator, dimension type and biome policy.
         if (!route.policy().isEmpty() && !recorded) {
@@ -124,7 +133,7 @@ public final class UnboundDimensions {
         if (ambiguous && !recorded && route.policy().isEmpty()) AtomicFiles.write(marker, owner);
         ROUTES.put(dir, route);
         for (Path parent : storageParents) STORAGE_CHILDREN.putIfAbsent(parent, dir);
-        return new Generation(density, extensions);
+        return selected;
     }
 
     private static boolean hasLogicalData(Path dir) {

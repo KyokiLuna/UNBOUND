@@ -147,6 +147,39 @@ class VerticalTerrainTest {
         }
     }
 
+    @Test void independentNetherClimateAxesAgreeAcrossSignedTilesAndTranslatedQuartOrigins() {
+        var space = new SpaceId("unbound:the_nether");
+        var huge = ExactInteger.parse("2^(10^100)");
+        int tile = VerticalTerrain.TILE_BLOCKS;
+        int checked = 0;
+        for (var identity : CoordinateIdentity.values()) {
+            var terrain = new VerticalTerrain(34157L, space, 1, identity);
+            var atlas = new GenerationAtlas(34157L, space, 1, identity);
+            for (var corner : new ExactInteger[]{ExactInteger.ZERO, huge, huge.negate()}) {
+                var origin = new SimulationOrigin(space, corner.negate(), corner);
+                var vertical = new VerticalOrigin(corner);
+                var mapped = terrain.frameMapping(atlas.map(origin, vertical, 0, 0).address());
+                var field = mapped.map(-16, -152, 32);
+                var unique = new java.util.HashSet<VerticalTerrain.Climate>();
+                for (int x : new int[]{-tile, -2048, -4, 0, 2048, tile / 2}) {
+                    for (int y : new int[]{-tile, -132, -4, 0, 128, 2048, tile / 2}) {
+                        for (int z : new int[]{-4, 0, 2048, tile / 2}) {
+                            var climate = field.netherClimate(x + 16, y + 152, z - 32);
+                            assertEquals(terrain.map(origin, vertical, x, y, z).netherClimate(0, 0, 0), climate);
+                            assertTrue(Float.isFinite(climate.temperature()) && Float.isFinite(climate.humidity()));
+                            unique.add(climate);
+                            checked++;
+                        }
+                    }
+                }
+                assertTrue(unique.size() > 150);
+                assertTrue(unique.stream().anyMatch(c -> c.temperature() > 0 && c.humidity() < 0));
+                assertTrue(unique.stream().anyMatch(c -> c.temperature() < 0 && c.humidity() > 0));
+            }
+        }
+        System.out.println("UNBOUND_CLIMATE_TRANSLATIONS " + checked);
+    }
+
     @Test void materialOnlySamplingKeepsCombinedBitsAtInteriorAndSignedSymbolicSeams() {
         var terrain = new VerticalTerrain(34157L, SPACE, 1);
         var huge = ExactInteger.parse("2^(10^100)");

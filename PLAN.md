@@ -317,6 +317,10 @@ release work is authorized by this addition.
    to the registered warped forest placement. Keep each earlier owner
    on its recorded rules. Verify upward growth and conflicts independently
    of forest biome selection in standard terrain.
+   Select [standard Nether biomes](docs/phase5-worldgen.md#standard-nether-climate)
+   from the registered preset in source order. Compare climate values
+   across signed frames. Verify the resulting quart palettes, runtime
+   lookups, exposed terrain, placement and persistence together.
    Verify [density node identity](docs/phase5-worldgen.md#density-dispatch-in-packaged-worlds)
    in named and intermediary builds. Compare equivalent logical samples
    and FULL chunks before relying on development results for the client.

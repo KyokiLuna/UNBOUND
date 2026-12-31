@@ -87,7 +87,13 @@ public final class CanonicalStorageBootstrap {
         boolean logical = RebaseEngine.isUnbound(dimension, actual);
         var generator = actual instanceof LogicalChunkGenerator selected ? selected : null;
         boolean nether = generator != null && generator.verticalProfile() == dev.kyoki.unbound.spatial.VerticalTerrain.Profile.NETHER;
-        var generation = UnboundDimensions.bind(directory, dimension.getValue(), logical, policy, generator != null, nether, () -> {
+        return UnboundDimensions.bind(directory, dimension.getValue(), logical, policy, generator != null, nether, generation -> {
+            if (generator == null) return actual;
+            boolean packaged = generation.density() == UnboundDimensions.Density.PACKAGED_V11;
+            if (packaged)
+                Unbound.LOGGER.warn("Preserving packaged v11 density for {} at {}", dimension.getValue(), directory);
+            return generator.forStorage(packaged, generation.extensions());
+        }, () -> {
             if (!logical) return;
             var identity = generator == null ? CoordinateIdentity.LEGACY : generator.coordinateIdentity();
             SectionStorageFormat.requireNoNativeRegions(directory);
@@ -99,10 +105,5 @@ public final class CanonicalStorageBootstrap {
                 SectionStorageFormat.enableCompactSlabs(directory, type.minY(), type.height());
             }
         });
-        if (generator == null) return actual;
-        boolean packaged = generation.density() == UnboundDimensions.Density.PACKAGED_V11;
-        if (packaged)
-            Unbound.LOGGER.warn("Preserving packaged v11 density for {} at {}", dimension.getValue(), directory);
-        return generator.forStorage(packaged, generation.extensions());
     }
 }

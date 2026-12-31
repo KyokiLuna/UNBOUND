@@ -60,6 +60,77 @@ class VerticalTerrainInterpolationTest {
         assertEquals(7680, columns);
     }
 
+    @Test void standardNetherUsesAllRegisteredClimatesAcrossPalettesQueriesOwnersAndExposedFloors() {
+        var lookup = WorldgenSampling.registries();
+        var registry = biomes();
+        var raw = generator("nether");
+        var previous = raw.forStorage(false, NetherExtensions.TWISTING);
+        var current = raw.forStorage(false, NetherExtensions.FORESTS);
+        assertEquals(3, previous.extensionBiomes(registry).size());
+        assertEquals(5, current.extensionBiomes(registry).size());
+        var entries = lookup.getWrapperOrThrow(RegistryKeys.MULTI_NOISE_BIOME_SOURCE_PARAMETER_LIST)
+                .getOrThrow(net.minecraft.world.biome.source.MultiNoiseBiomeSourceParameterLists.NETHER).value().getEntries();
+        var expectedKeys = entries.getEntries().stream().map(e -> e.getSecond().getKey().orElseThrow()).toList();
+        assertEquals(expectedKeys, current.extensionBiomes(registry).stream().map(b -> b.getKey().orElseThrow()).toList());
+        var noises = lookup.getWrapperOrThrow(RegistryKeys.NOISE_PARAMETERS);
+        current.initializeSampling(noises, 31);
+        previous.initializeSampling(noises, 31);
+        var origin = FrameState.zero(new SpaceId(current.logicalDimension().toString())).origin();
+        for (int sign : new int[]{-1, 1}) {
+            var frame = new FrameState(origin, BigInteger.TEN.pow(100).multiply(BigInteger.valueOf(sign)));
+            var context = current.context(frame);
+            var queries = new LogicalBiomeQueries(context, registry);
+            var seen = new java.util.HashSet<net.minecraft.registry.RegistryKey<Biome>>();
+            var surfaces = new java.util.HashSet<Block>();
+            for (int index = 0; index < 48; index++) {
+                int x0 = -48 + index * 256, z0 = 32 - index * 128;
+                var target = new ProtoChunk(new ChunkPos(x0 >> 4, z0 >> 4), UpgradeData.NO_UPGRADE_DATA,
+                        HeightLimitView.create(-128, 512), registry, null);
+                var owner = new VerticalTerrainGeneration.OreGeometry(context, registry, x0, -152, z0, 408);
+                var old = new VerticalTerrainGeneration.OreGeometry(previous.context(frame), registry, x0, -152, z0, 408);
+                VerticalTerrainGeneration.populateBiomes(context, target, registry, null);
+                target.setStatus(net.minecraft.world.chunk.ChunkStatus.BIOMES);
+                var terrain = context.extensionTerrain(x0, -128, z0);
+                for (int y = -128; y < 384; y += 4) for (int dx : new int[]{0, 4, 12}) {
+                    int x = x0 + dx, z = z0 + 12 - dx;
+                    var climate = terrain.netherClimate(dx, y + 128, 12 - dx);
+                    var point = net.minecraft.world.biome.source.util.MultiNoiseUtil.createNoiseValuePoint(
+                            climate.temperature(), climate.humidity(), 0, 0, 0, 0);
+                    var key = entries.getValueSimple(point).getKey().orElseThrow();
+                    seen.add(key);
+                    var expected = registry.entryOf(key);
+                    assertEquals(expected, target.getBiomeForNoiseGen(x >> 2, y >> 2, z >> 2));
+                    assertEquals(expected, queries.sample(x >> 2, y >> 2, z >> 2));
+                    assertEquals(expected, owner.biome(x, y, z));
+                }
+                VerticalTerrainGeneration.apply(context, target, registry, null);
+                var column = VerticalTerrainGeneration.column(context, x0 + 3, z0 + 9, target, null);
+                var pos = new net.minecraft.util.math.BlockPos.Mutable();
+                for (int y = -128; y < 384; y++) {
+                    int x = x0 + 3, z = z0 + 9;
+                    var before = old.block(x, y, z);
+                    var actual = owner.block(x, y, z);
+                    assertSame(actual, column.getState(y));
+                    assertSame(actual, target.getBlockState(pos.set(x, y, z)));
+                    boolean wasFloor = before.isOf(Blocks.NETHERRACK) || before.isOf(Blocks.SOUL_SOIL);
+                    if (!wasFloor || !old.block(x, y + 1, z).isAir()) {
+                        assertSame(before, actual);
+                        continue;
+                    }
+                    var biome = target.getBiomeForNoiseGen(x >> 2, y >> 2, z >> 2);
+                    var floor = biome.matchesKey(BiomeKeys.CRIMSON_FOREST) ? Blocks.CRIMSON_NYLIUM
+                            : biome.matchesKey(BiomeKeys.WARPED_FOREST) ? Blocks.WARPED_NYLIUM
+                            : biome.matchesKey(BiomeKeys.SOUL_SAND_VALLEY) ? Blocks.SOUL_SOIL : Blocks.NETHERRACK;
+                    assertSame(floor.getDefaultState(), actual);
+                    surfaces.add(floor);
+                }
+                if (seen.containsAll(expectedKeys) && surfaces.size() == 4) break;
+            }
+            assertEquals(new java.util.HashSet<>(expectedKeys), seen);
+            assertEquals(java.util.Set.of(Blocks.NETHERRACK, Blocks.SOUL_SOIL, Blocks.CRIMSON_NYLIUM, Blocks.WARPED_NYLIUM), surfaces);
+        }
+    }
+
     @Test void exposedNetherFloorsAgreeInChunksColumnsAndPrivateOwnersAcrossBothSigns() {
         var lookup = WorldgenSampling.registries();
         var biomes = biomes();

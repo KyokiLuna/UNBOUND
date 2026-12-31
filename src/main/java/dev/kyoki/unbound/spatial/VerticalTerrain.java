@@ -181,6 +181,9 @@ public final class VerticalTerrain {
         }
     }
 
+    /** Bounded climate values for a single logical Nether biome cell. */
+    public record Climate(float temperature, float humidity) { }
+
     public record Sample(double undergroundDensity, double landmassDensity, double material) { }
 
     /** Grid rows to compute, with a possible hole occupied by the separately generated native band. */
@@ -313,6 +316,28 @@ public final class VerticalTerrain {
                 material += weight * materialNoise(tileSeed, sx, sy, sz);
             }
             return normalize(coarseSum, detailSum, tunnelASum, tunnelBSum, material, weightSquares);
+        }
+
+        /** Both channels share exact tile addresses and seam weights, independent of rock type. */
+        public Climate netherClimate(int dx, int dy, int dz) {
+            int px = Math.addExact(x.offset(), dx), py = Math.addExact(y.offset(), dy), pz = Math.addExact(z.offset(), dz);
+            final long heat = 0x3d89085e69fc172bL, moisture = 0x21adf658fc1d2943L;
+            if (inTileInterior(px) && inTileInterior(py) && inTileInterior(pz)) {
+                long s = centerSeed();
+                return new Climate((float)(0.0 + noise(s ^ heat, px, py, pz, 128)),
+                        (float)(0.0 + noise(s ^ moisture, px, py, pz, 128)));
+            }
+            Axis[] xs = axes(px), ys = axes(py), zs = axes(pz);
+            double t = 0, h = 0, weightSquares = 0;
+            for (Axis ax : xs) for (Axis ay : ys) for (Axis az : zs) {
+                long s = tileSeed(ax.tile, ay.tile, az.tile);
+                double weight = ax.weight * ay.weight * az.weight;
+                weightSquares += weight * weight;
+                t += weight * noise(s ^ heat, ax.local, ay.local, az.local, 128);
+                h += weight * noise(s ^ moisture, ax.local, ay.local, az.local, 128);
+            }
+            double scale = 1 / Math.sqrt(weightSquares);
+            return new Climate((float)(t * scale), (float)(h * scale));
         }
 
         /** Biome queries need only the material component of the same normalized chart. */

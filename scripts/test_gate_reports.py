@@ -417,7 +417,7 @@ Path(props['unboundPerfLaunchFile']).write_text(json.dumps(dict(
     def test_production_density_guard_requires_remapped_classes_and_access(self):
         command = next(cmd for cid, _, cmd in gate.gate_defs.PHASES[5] if cid == 'P5.6')
         for name in ('density-remap', 'NativeChartSamplingTest', 'PackagedDensityTest', 'GenerationQuartCacheTest', 'DimensionGenerationProfileTest', 'VanillaFeatureInventoryTest', 'BoundedPatchTest',
-                     'PrivatePatchTest', 'HugeFungusTest', 'OreContributionTest', 'NetherDeltasTest', 'TwistingVinesTest'):
+                     'PrivatePatchTest', 'HugeFungusTest', 'OreContributionTest', 'NetherDeltasTest', 'TwistingVinesTest', 'VerticalTerrainTest', 'VerticalTerrainInterpolationTest'):
             self.assertIn(name, command.split())
         jar = self.root / 'release.jar'
         classes = {f'net/minecraft/class_6916$class_{i}' for i in set().union(*checks.DENSITY_TYPES.values())}

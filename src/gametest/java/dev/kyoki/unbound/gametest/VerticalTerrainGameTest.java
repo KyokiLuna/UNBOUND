@@ -859,17 +859,19 @@ public class VerticalTerrainGameTest implements FabricGameTest {
             var chunk = world.getChunk(cx + dx, cz + dz);
             for (int i = 0; i < chunk.getSectionArray().length; i++) {
                 var section = chunk.getSection(i);
-                if (!section.hasAny(state -> state.isOf(Blocks.CRIMSON_ROOTS)
-                        || state.isOf(Blocks.CRIMSON_FUNGUS) || state.isOf(Blocks.WARPED_FUNGUS))) continue;
+                if (!section.hasAny(state -> state.isOf(Blocks.CRIMSON_ROOTS) || state.isOf(Blocks.WARPED_ROOTS)
+                        || state.isOf(Blocks.NETHER_SPROUTS) || state.isOf(Blocks.CRIMSON_FUNGUS) || state.isOf(Blocks.WARPED_FUNGUS))) continue;
                 for (int y = 0; y < 16; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
                     var state = section.getBlockState(x, y, z);
-                    boolean root = state.isOf(Blocks.CRIMSON_ROOTS);
+                    boolean warpedGround = state.isOf(Blocks.WARPED_ROOTS) || state.isOf(Blocks.NETHER_SPROUTS);
+                    if (warpedGround) c.assertTrue(!checkerboard, "unexpected warped vegetation on the three-biome board");
+                    boolean root = state.isOf(Blocks.CRIMSON_ROOTS) || warpedGround;
                     if (!root && !state.isOf(Blocks.CRIMSON_FUNGUS) && !state.isOf(Blocks.WARPED_FUNGUS)) continue;
                     pos.set((cx + dx) * 16 + x, chunk.getBottomY() + 16 * i + y, (cz + dz) * 16 + z);
                     var floor = chunk.getBlockState(pos.down());
                     c.assertTrue(state.canPlaceAt(world, pos), "unsupported plant at " + pos + " on " + floor);
                     if (floor.isOf(Blocks.SOUL_SOIL)) soil++;
-                    else if (floor.isOf(Blocks.CRIMSON_NYLIUM)) nylium++;
+                    else if (floor.isOf(Blocks.CRIMSON_NYLIUM) || !checkerboard && floor.isOf(Blocks.WARPED_NYLIUM)) nylium++;
                     else c.assertTrue(false, "unexpected test floor " + floor);
                     if (root) roots++; else fungi++;
                     if (x == 0 || z == 0 || x == 15 || z == 15) edge++;
@@ -969,6 +971,30 @@ public class VerticalTerrainGameTest implements FabricGameTest {
         return positions;
     }
 
+    private static void checkNetherClimate(TestContext c, ServerWorld world, int cx, int cz) {
+        var generator = (dev.kyoki.unbound.worldgen.LogicalChunkGenerator)world.getChunkManager().getChunkGenerator();
+        var report = generator.extensionInventory().orElseThrow();
+        c.assertTrue(java.util.Set.copyOf(report.biomes()).equals(java.util.Set.of("minecraft:nether_wastes",
+                "minecraft:crimson_forest", "minecraft:warped_forest", "minecraft:soul_sand_valley", "minecraft:basalt_deltas"))
+                && report.assignments().size() == 91, "five registered Nether biomes and 91 assignment slots");
+        for (var slot : report.assignments()) {
+            var key = report.nodes().get(slot.node()).key();
+            c.assertTrue(slot.recipe() != null && key.equals(slot.seedKey()), "missing Nether placement " + key);
+        }
+        var chunk = world.getChunk(cx, cz);
+        var seen = new java.util.TreeSet<String>();
+        for (int y = chunk.getBottomY() >> 2; y < chunk.getTopY() >> 2; y++) {
+            for (int dx = 0; dx < 4; dx++) for (int dz = 0; dz < 4; dz++) {
+                int x = cx * 4 + dx, z = cz * 4 + dz;
+                var stored = chunk.getBiomeForNoiseGen(x, y, z);
+                c.assertTrue(stored.equals(world.getGeneratorStoredBiome(x, y, z)), "Nether palette and runtime query disagree");
+                seen.add(stored.getKey().orElseThrow().getValue().toString());
+            }
+        }
+        c.assertTrue(report.biomes().containsAll(seen), "Nether palette outside registered source");
+        System.out.println("UNBOUND_NETHER_CLIMATE " + world.getRegistryKey().getValue() + " stored=" + seen);
+    }
+
     private static void full(TestContext c, String profile, BigInteger ySector, boolean terrain) {
         ServerWorld a = GenerationGameTest.world(c, GenerationGameTest.key("testvertical" + profile + "a"));
         ServerWorld b = GenerationGameTest.world(c, GenerationGameTest.key("testvertical" + profile + "b"));
@@ -1009,6 +1035,8 @@ public class VerticalTerrainGameTest implements FabricGameTest {
                     snapshots[1] = GenerationGameTest.generated(b, bx, bz);
                     GenerationGameTest.compare(c, snapshots[0], snapshots[1], profile + " extension FULL frame pair");
                     if (profile.equals("nether")) {
+                        checkNetherClimate(c, a, ax, az);
+                        checkNetherClimate(c, b, bx, bz);
                         c.assertTrue(hugeFungi(c, a, ax, az, false).equals(hugeFungi(c, b, bx, bz, false)),
                                 "translated huge fungus stems, caps and shroomlights");
                         c.assertTrue(vines(c, a, ax, az, false).equals(vines(c, b, bx, bz, false)),

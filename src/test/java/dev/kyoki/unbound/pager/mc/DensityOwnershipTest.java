@@ -40,12 +40,32 @@ class DensityOwnershipTest {
         }
     }
 
+    @Test void unsupportedExtensionPlanCannotClaimAFreshDirectoryOrChangeAnOlderOwner() throws IOException {
+        var key = new Identifier("foreign:lava/valley");
+        var dir = root.resolve("dimensions/foreign/lava/valley");
+        var file = dir.resolve(UnboundDimensions.OWNER);
+        String policy = "noise_v1 11 minecraft:the_nether\n";
+        assertThrows(IllegalArgumentException.class, () -> UnboundDimensions.bind(dir, key, true, policy, true, true,
+                generation -> {
+                    assertEquals(NetherExtensions.FORESTS, generation.extensions());
+                    throw new IllegalArgumentException("unsupported climate");
+                }, () -> fail("layout after failed selection")));
+        assertFalse(Files.exists(file));
+        Files.createDirectories(dir);
+        var old = key + "\n" + policy + NetherExtensions.TWISTING.ownerRecord() + "density_v1 logical\n";
+        Files.writeString(file, old);
+        var selected = UnboundDimensions.bind(dir, key, true, policy, true, true,
+                UnboundDimensions.Generation::extensions, () -> {});
+        assertEquals(NetherExtensions.TWISTING, selected);
+        assertEquals(old, Files.readString(file));
+    }
+
     @Test void interruptedNetherEnrollmentKeepsItsOriginalRecipeAndProtectsLateReaders() throws IOException {
         var key = new Identifier("foreign:lava/valley");
         var dir = root.resolve("dimensions/foreign/lava/valley");
         var file = dir.resolve(UnboundDimensions.OWNER);
         String policy = "noise_v1 11 minecraft:the_nether\n";
-        String current = key + "\n" + policy + "extension_v10 glowstone springs fire mushrooms flora pillars vines fungi deltas twisting\n"
+        String current = key + "\n" + policy + "extension_v11 glowstone springs fire mushrooms flora pillars vines fungi deltas twisting forests\n"
                 + "density_v1 logical\n";
         assertThrows(IOException.class, () -> UnboundDimensions.bind(dir, key, true, policy, true, true, () -> {
             assertEquals(current, Files.readString(file));
@@ -53,7 +73,7 @@ class DensityOwnershipTest {
         }));
         stop();
         assertEquals(current, Files.readString(file));
-        assertEquals(NetherExtensions.TWISTING, UnboundDimensions.bind(dir, key, true, policy, true, true, () -> {}).extensions());
+        assertEquals(NetherExtensions.FORESTS, UnboundDimensions.bind(dir, key, true, policy, true, true, () -> {}).extensions());
         stop();
         for (var revision : NetherExtensions.values()) {
             String recorded = key + "\n" + policy + revision.ownerRecord() + "density_v1 logical\n";
@@ -63,7 +83,7 @@ class DensityOwnershipTest {
             assertEquals(recorded, Files.readString(file));
             for (String kind : new String[]{"region", "poi", "entities"})
                 assertEquals(key.toString(), UnboundDimensions.spaceOf(dir.resolve(kind)).orElseThrow().value());
-            Files.writeString(file, revision == NetherExtensions.TWISTING ? current.replace(" twisting", "") : current);
+            Files.writeString(file, revision == NetherExtensions.FORESTS ? current.replace(" forests", "") : current);
             for (String kind : new String[]{"region", "poi", "entities"})
                 assertThrows(IOException.class, () -> UnboundDimensions.spaceOf(dir.resolve(kind)));
             stop();

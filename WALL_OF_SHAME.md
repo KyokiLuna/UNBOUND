@@ -2927,3 +2927,14 @@ The six shipped default preset selections now embed logical dimensions and use t
   (`fabric/rising.log`). Do not shrink that bootstrap heap again or
   count the model as native generation. Replay the full registry,
   translated server and performance checks with sufficient headroom.
+
+- P5.12 D69 in `connections/forests-28df462/`. A 32 MiB compiler
+  heap exhausted while indexing the full classpath in `logic-build.log`.
+  D55 declined the grouped and reduced builds in `main-build.log`,
+  `selector-build.log`, `climate-build.log`, `stage-build.log`,
+  `generator-build.log` and `binding-build.log`. It also declined
+  Python ZIP expansion. Unzip with a class-only filter enabled an
+  isolated storage compile and test. Do not count that as climate
+  binding evidence. The new gate selectors failed first in `gate-red.log`.
+  D55 also declined the combined metadata run and the isolated
+  P5.12 invocation (`meta.log`, `p512.log`). No verdict was produced.

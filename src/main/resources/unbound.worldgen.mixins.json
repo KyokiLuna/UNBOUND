@@ -38,6 +38,7 @@
     "NativeBlockSourceSamplingMixin",
     "BiomeAccessMixin",
     "CheckerboardSourceAccess",
+    "NetherClimateAccess",
     "PatchFilterAccess",
     "HeightmapPlacementAccess",
     "RarityPlacementAccess",

@@ -141,6 +141,7 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
     private final Identifier logicalDimension;
     private final boolean packagedV11Density;
     private final NetherExtensions extensions;
+    private final NetherClimate netherClimate;
     private final String preset;
     private final boolean pagedSections;
     private final CoordinateIdentity coordinateIdentity;
@@ -219,6 +220,8 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
         this.logicalDimension = logicalDimension;
         this.packagedV11Density = packagedV11Density;
         this.extensions = java.util.Objects.requireNonNull(extensions);
+        this.netherClimate = extensions == NetherExtensions.FORESTS && !authoredExtensionBiomes()
+                ? NetherClimate.capture(source) : null;
         var shape = sourceShape();
         // Vanilla Nether/End worlds are 256 blocks tall although their density/noise shape is only
         // 128. FEATURES must retain the whole native build window, including upper End-city pieces.
@@ -266,7 +269,8 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
     public boolean extensionVines() { return extensions == NetherExtensions.VINES || extensionFungi(); }
     public boolean extensionFungi() { return extensions == NetherExtensions.FUNGI || extensionDeltas(); }
     public boolean extensionDeltas() { return extensions == NetherExtensions.DELTAS || extensionTwisting(); }
-    public boolean extensionTwisting() { return extensions == NetherExtensions.TWISTING; }
+    public boolean extensionTwisting() { return extensions == NetherExtensions.TWISTING || extensions == NetherExtensions.FORESTS; }
+    NetherClimate netherClimate() { return netherClimate; }
 
     public LogicalChunkGenerator forStorage(boolean requested, NetherExtensions revision) {
         if (revision != NetherExtensions.LEGACY && (requested || verticalProfile != VerticalTerrain.Profile.NETHER))
@@ -349,6 +353,7 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
         return fixedExtensionBiome != null ? fixedExtensionBiome : checkerboard().sample(context, quartX, quartZ);
     }
     List<RegistryEntry<Biome>> extensionBiomes(net.minecraft.registry.Registry<Biome> registry) {
+        if (netherClimate != null) return netherClimate.biomes(registry);
         if (checkerboardExtensions) return checkerboard().distinctBiomes();
         return fixedExtensionBiome == null ? VerticalTerrainGeneration.oreBiomes(verticalProfile, registry)
                 : List.of(fixedExtensionBiome);

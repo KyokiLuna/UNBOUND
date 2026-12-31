@@ -10,7 +10,8 @@ public enum NetherExtensions {
     VINES("extension_v7 glowstone springs fire mushrooms flora pillars vines\n"),
     FUNGI("extension_v8 glowstone springs fire mushrooms flora pillars vines fungi\n"),
     DELTAS("extension_v9 glowstone springs fire mushrooms flora pillars vines fungi deltas\n"),
-    TWISTING("extension_v10 glowstone springs fire mushrooms flora pillars vines fungi deltas twisting\n");
+    TWISTING("extension_v10 glowstone springs fire mushrooms flora pillars vines fungi deltas twisting\n"),
+    FORESTS("extension_v11 glowstone springs fire mushrooms flora pillars vines fungi deltas twisting forests\n");
 
     private final String record;
     NetherExtensions(String record) { this.record = record; }

@@ -68,15 +68,26 @@ final class GenerationSeed {
         final class Axis {
             private static final int RETAINED_OFFSETS = 512;
             private final ExactInteger base;
+            private final byte[] denseBase;
             private final LinkedHashMap<Integer, Field> offsets;
 
             Axis(ExactInteger base) {
                 this.base = base;
+                denseBase = base.signum() != 0 && base.staysDenseForIntOffset() ? base.denseBytes() : null;
                 offsets = base.isDense() ? null : new LinkedHashMap<>(RETAINED_OFFSETS, .75f, true);
             }
 
             private void update(Worker worker, int offset) {
+                if (denseBase != null) {
+                    worker.updateDenseOffset(denseBase, offset);
+                    return;
+                }
+                if (base.signum() == 0) {
+                    worker.updateLong(offset);
+                    return;
+                }
                 if (offsets == null) {
+                    // A boundary value can become paged. Select its marker only after addition.
                     worker.updateInteger(identity, base.add(ExactInteger.of(offset)));
                     return;
                 }
@@ -154,7 +165,7 @@ final class GenerationSeed {
     /** The same worker owns digest and scratch; no caller-controlled callback occurs during encoding. */
     private static final class Worker {
         private final MessageDigest hash = sha256();
-        private final byte[] field = new byte[Integer.BYTES + Long.BYTES];
+        private byte[] field = new byte[Integer.BYTES + Long.BYTES];
         private final ByteBuffer result = ByteBuffer.allocate(32);
 
         private long finish() {
@@ -176,6 +187,25 @@ final class GenerationSeed {
             }
         }
 
+        /** Add in signed big-endian bytes, then strip only redundant sign extension. */
+        private void updateDenseOffset(byte[] base, int offset) {
+            // One extra sign byte covers both carry and borrow beyond the wider operand.
+            int end = Integer.BYTES + Math.max(base.length, Integer.BYTES) + 1;
+            if (field.length < end) field = new byte[end];
+            int sign = base[0] < 0 ? 255 : 0;
+            long carry = offset; // Integer.MAX_VALUE plus a byte can overflow int.
+            for (int i = end - 1, j = base.length - 1; i >= Integer.BYTES; i--, j--) {
+                carry += j >= 0 ? base[j] & 255 : sign;
+                field[i] = (byte)carry;
+                carry >>= 8;
+            }
+            int first = Integer.BYTES;
+            while (first < end - 1 && field[first] == (field[first + 1] >> 7)) first++;
+            int header = first - Integer.BYTES;
+            putInt(header, end - first);
+            hash.update(field, header, end - header);
+        }
+
         /** Bounded seed bits or physical offsets, encoded exactly like BigInteger.valueOf(value).toByteArray(). */
         private void updateLong(long value) {
             int bytes = Long.BYTES;
@@ -185,18 +215,18 @@ final class GenerationSeed {
                 if (top == 0 && (next & 128) == 0 || top == 255 && (next & 128) != 0) bytes--;
                 else break;
             }
-            putInt(bytes);
+            putInt(0, bytes);
             for (int i = 0; i < bytes; i++) field[Integer.BYTES + i] = (byte)(value >> ((bytes - 1 - i) * 8));
             hash.update(field, 0, Integer.BYTES + bytes);
         }
 
         private void updateInt(int value) {
-            putInt(value); hash.update(field, 0, Integer.BYTES);
+            putInt(0, value); hash.update(field, 0, Integer.BYTES);
         }
 
-        private void putInt(int value) {
-            field[0] = (byte)(value >>> 24); field[1] = (byte)(value >>> 16);
-            field[2] = (byte)(value >>> 8); field[3] = (byte)value;
+        private void putInt(int at, int value) {
+            field[at] = (byte)(value >>> 24); field[at + 1] = (byte)(value >>> 16);
+            field[at + 2] = (byte)(value >>> 8); field[at + 3] = (byte)value;
         }
     }
 

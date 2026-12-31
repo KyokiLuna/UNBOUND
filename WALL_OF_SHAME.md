@@ -2672,3 +2672,22 @@ The six shipped default preset selections now embed logical dimensions and use t
   high water marks of 396,916 and 88,976 KiB. A standalone remap
   with a 288 MiB worker heap, one processor, explicit native caps and
   the same 1,536 MiB whole-job allowance passed in `package-build.log`.
+- **P5.8 dense position seeds at eebddac.** Evidence in
+  `build/gates/phase5/restart/requirements/connections/dense-eebddac/`.
+  The original path failed the allocation regression at 1,335 bytes
+  per position. The revised path passed and reduced seed-loop times,
+  but the four fresh server runs in `summary.log` measured 3.0% longer
+  mean generation and 8.7% more CPU despite 18.86 MiB lower mean end
+  RSS. Both builds logged tick backlogs. No server speed or vanilla
+  parity claim. Repeat on a larger matched sample before attributing
+  changes to the encoder. `readback.log` also shows 18 zero SkyLight
+  arrays omitted only in the first control's INITIALIZE_LIGHT neighbor.
+  Do not infer a candidate-specific lighting change or identical saves.
+  The small wrapper failed to start with Xmx48m alone (`classes.log`).
+  Pair it with Xms16m as in `build.log`.
+- **P5.8 archaeology test runtime names.** The first production loader
+  replay in `dense-eebddac/production/launch.log` passed 53 of 54.
+  Reflection could not find the Yarn name placeSuspiciousSand on
+  class_3006. The proxy also matched named world methods by string.
+  Resolve intermediary method_51181 using the pinned descriptor and
+  check the exact arguments of both world accesses in either runtime.

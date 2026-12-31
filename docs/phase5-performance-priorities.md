@@ -1573,3 +1573,84 @@ allocation filter. Investigate that path next, preserving the full
 signed field bytes and both identity formats without retaining an
 address per visited position. The strict D34 and D53 comparisons,
 D57 play measurements and D43 review remain outstanding.
+
+### Dense position seed fields
+
+The deep Overworld allocation trace above led to the three adjustments in
+`GenerationSeed.Positions.Axis`. The captured base stays immutable. If an
+int offset cannot cross the dense representation boundary, each worker
+adds it directly into its own signed byte buffer, including a sign byte
+for carries. It strips redundant sign extension before writing the length.
+An individual zero axis needs only the physical offset. At the boundary
+the ordinary exact sum still selects the dense field or the correct
+identity marker. Sparse retention, seed domain, storage and coordinate
+equality are unchanged.
+
+Evidence under `build/gates/phase5/restart/requirements/connections/dense-eebddac/`
+uses eebddac as control. The new allocation test failed at 1,335 bytes
+per position before the change. All 17 focused cases passed afterwards
+(`red.log`, `green.log`). The reference uses independent BigInteger sums,
+signed DataOutputStream framing for dense results and the direct identity
+stream for paged results. It covers both policies, sign changes, int
+extremes and crossings at 4,096 bits.
+
+`Sweep.java` ran separate warmed loops in ABBA order for 12 measured
+batches per build and frame. Each batch mixed 32,768 seeds into a checksum.
+All checksums agreed for each frame. The table reports per-batch medians
+from `sweep.log` and `sweep-summary.log`.
+
+| Base axes | Elapsed ms before → after | CPU ms before → after | Allocated bytes before → after |
+|---|---:|---:|---:|
+| 0, −8192, 0 | 12.33 → 9.49 | 12.04 → 9.47 | 22,017,608 → 0 |
+| ±262144 | 13.26 → 9.78 | 12.75 → 9.75 | 31,192,528 → 0 |
+| ±2^800 | 35.51 → 25.35 | 35.07 → 25.28 | 50,066,704 → 0 |
+
+The first candidate batch recorded 416 bytes. Every other measured
+candidate batch recorded zero. This counts allocations on the calling
+thread after frame creation. It cannot establish process RAM or FPS.
+
+The paired vanilla suite did not fit the D55 budget. For a smaller
+diagnostic, `replay.py` launched four separate headless servers in ABBA
+order. Each had a 448 MiB heap and caps of 96 MiB direct, 224 MiB
+metaspace and 80 MiB code cache. The guard budget was 1,392 MiB per
+sequential run, accounting for the 144 MiB reduction in these caps
+and heap combined. The control came from the prior build's candidate
+directory. Only ExactInteger and GenerationSeed classes differed.
+All four fresh `genDeepOverworldFull` runs reported 837,239 rock,
+203,145 air and 12,295 ore blocks. The interval starts when the first
+frame change starts and ends at the terrain report.
+
+| Build | Elapsed seconds | Process CPU seconds | End RSS MiB |
+|---|---:|---:|---:|
+| eebddac | 7.471 | 30.01 | 684.95 |
+| Candidate | 7.784 | 33.36 | 665.76 |
+| Candidate | 7.117 | 29.33 | 682.67 |
+| eebddac | 6.992 | 27.67 | 701.20 |
+
+In `summary.log` the candidate mean end RSS fell by 18.86 MiB but
+elapsed time rose 3.0% and CPU rose 8.7%. Both builds showed server
+backlogs (8.87–9.77 seconds). Retain this as an allocation change
+pending a larger timing comparison. Two observations per build cannot
+establish a trend, p95 RSS or any of the D34, D53 or D57 requirements.
+
+`readback.log` checked CRCs, keys and decoded records in both translated
+frames (9 FULL and 16 INITIALIZE_LIGHT each per server). Across all four
+worlds only LastUpdate and 18 empty SkyLight arrays varied. The first
+control omitted these arrays in the same frame A neighbor at (15,15)
+as the previous experiment. The other control and both candidates
+included them. These fresh worlds have not been promoted for a repeated
+FULL readback of that neighbor.
+
+`checks.log` passed 108 focused tests including the physical AMD GPU.
+The first packaged run failed one archaeology test on a named-only
+reflective lookup. The 1.20.1 DesertPyramidStructure source and Yarn
+mapping identify the private static helper as method_51181. After
+resolving that name through Fabric and verifying the actual placement
+and block entity arguments, both named loot tests passed again in
+`archaeology.log` and all 54 packaged cases passed in `fixed/launch.log`
+against the same production JAR, SHA-256
+`00d2b3245c8c5b0f24fc48df858488841fd89b7ee2ef4c32af160ec9223c5900`.
+M2, M4, M5, M6 and M8 passed individually, along with both mapping checks.
+`packaged-storage-61zx9eql/` read 36 records twice from the published
+5.7.8 fixture, detected the missing region and left all 91 original
+files and 93 copied files unchanged.

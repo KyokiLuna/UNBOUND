@@ -669,6 +669,11 @@ public final class ExactInteger extends Number implements Comparable<ExactIntege
     String chartLabel(int budget){return named.label(budget);}
     private void requireDigits(){if(named!=null)throw new ArithmeticException("TREE(3) digits are unavailable; use the exact chart offset");}
     public byte[] denseBytes(){if(dense==null)throw new ArithmeticException("Use canonical digest or paged integer stream");return dense.toByteArray();}
+
+    /** One spare magnitude bit guarantees that adding any signed int still uses dense encoding. */
+    boolean staysDenseForIntOffset() {
+        return dense != null && dense.abs().bitLength() < DENSE_BITS;
+    }
     /** Cached canonical value identity for routing/seeding, never an equality proof. */
     public byte[] canonicalDigest(){
         byte[] value=digest;

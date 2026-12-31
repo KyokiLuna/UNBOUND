@@ -5,7 +5,10 @@ import static org.junit.jupiter.api.Assertions.*;
 import java.lang.reflect.Proxy;
 import java.math.BigInteger;
 import java.util.Optional;
+import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.block.Block;
 import net.minecraft.block.Blocks;
+import net.minecraft.block.entity.BlockEntityType;
 import net.minecraft.block.entity.BrushableBlockEntity;
 import net.minecraft.block.entity.ChestBlockEntity;
 import net.minecraft.loot.LootTables;
@@ -22,12 +25,21 @@ class GenerationLootSeedTest {
         var blockEntity = new BrushableBlockEntity(pos, Blocks.SUSPICIOUS_SAND.getDefaultState());
         var world = (StructureWorldAccess)Proxy.newProxyInstance(StructureWorldAccess.class.getClassLoader(),
                 new Class<?>[]{StructureWorldAccess.class}, (proxy, method, args) -> {
-                    if (method.getName().equals("setBlockState")) return true;
-                    if (method.getName().equals("getBlockEntity")) return args.length == 2 ? Optional.of(blockEntity) : blockEntity;
+                    // The proxy sees runtime method names. Verify the exact native calls in either namespace.
+                    if (method.getReturnType() == boolean.class && method.getParameterCount() == 3) {
+                        assertArrayEquals(new Object[]{pos, Blocks.SUSPICIOUS_SAND.getDefaultState(), Block.NOTIFY_LISTENERS}, args);
+                        return true;
+                    }
+                    if (method.getReturnType() == Optional.class && method.getParameterCount() == 2) {
+                        assertArrayEquals(new Object[]{pos, BlockEntityType.BRUSHABLE_BLOCK}, args);
+                        return Optional.of(blockEntity);
+                    }
                     throw new AssertionError("Unexpected native archaeology world access: " + method);
                 });
         assertDoesNotThrow(() -> {
-            var method = DesertPyramidStructure.class.getDeclaredMethod("placeSuspiciousSand", BlockBox.class, StructureWorldAccess.class, BlockPos.class);
+            var name = FabricLoader.getInstance().getMappingResolver().mapMethodName("intermediary",
+                    "net.minecraft.class_3006", "method_51181", "(Lnet/minecraft/class_3341;Lnet/minecraft/class_5281;Lnet/minecraft/class_2338;)V");
+            var method = DesertPyramidStructure.class.getDeclaredMethod(name, BlockBox.class, StructureWorldAccess.class, BlockPos.class);
             method.setAccessible(true);
             method.invoke(null, new BlockBox(pos), world, pos);
         });

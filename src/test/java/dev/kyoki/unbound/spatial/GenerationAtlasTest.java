@@ -40,6 +40,45 @@ class GenerationAtlasTest {
         }
     }
 
+    @Test void capturedDenseFieldsMatchSignedCarriesAndTransitionsToPagedIdentity() throws Exception {
+        for (var identity : CoordinateIdentity.values()) {
+            var stream = new GenerationSeed.Positions(731, SPACE, 2, identity);
+            var zero = stream.new Axis(ExactInteger.ZERO);
+            for (int bits : new int[]{0, 7, 8, 15, 16, 23, 24, 31, 32, 63, 64, 800, 4094, 4095, 4096}) {
+                var power = BigInteger.ONE.shiftLeft(bits);
+                for (var base : List.of(power.subtract(BigInteger.ONE), power)) {
+                    var x = stream.new Axis(ExactInteger.of(base));
+                    var y = stream.new Axis(ExactInteger.of(base.negate()));
+                    for (int delta : new int[]{Integer.MIN_VALUE, -256, -129, -1, 0, 1, 127, 256, Integer.MAX_VALUE}) {
+                        var a = ExactInteger.of(base.add(BigInteger.valueOf(delta)));
+                        var b = ExactInteger.of(BigInteger.valueOf(~delta).subtract(base));
+                        var c = ExactInteger.of(delta);
+                        long expected = a.isDense() && b.isDense()
+                                ? canonicalPositionSeedReference(731, 42, -91, new ExactInteger[]{a, b, c})
+                                : stream.hash(42, -91, a, b, c);
+                        assertEquals(expected, stream.hashAt(42, -91, x, delta, y, ~delta, zero, delta));
+                    }
+                }
+            }
+        }
+    }
+
+    @Test void denseFrameDoesNotAllocateThreeAdjustedAddressesPerSeed() {
+        var bean = java.lang.management.ManagementFactory.getThreadMXBean();
+        if (!(bean instanceof com.sun.management.ThreadMXBean allocation) || !allocation.isThreadAllocatedMemoryEnabled()) return;
+        var sector = ExactInteger.of(BigInteger.ONE.shiftLeft(800));
+        var origin = new SimulationOrigin(SPACE, sector, sector.negate());
+        var positions = new GenerationAtlas(731, SPACE, 2).positionSeeds(origin, ExactInteger.of(-5));
+        long thread = Thread.currentThread().getId();
+        long expected = 0, actual = 0;
+        for (int i = 0; i < 8192; i++) expected ^= positions.seed(i, -91, i, -i, ~i);
+        long start = allocation.getThreadAllocatedBytes(thread);
+        for (int i = 0; i < 8192; i++) actual ^= positions.seed(i, -91, i, -i, ~i);
+        long bytes = allocation.getThreadAllocatedBytes(thread) - start;
+        assertEquals(expected, actual);
+        assertTrue(bytes < 8192L * 32, "bytes per dense position " + bytes / 8192);
+    }
+
     @Test void negativeCoordinatesUseFloorTilesAndExactRemainders() {
         var a = new GenerationAtlas(7, SPACE, 2);
         var p = a.address(BigInteger.valueOf(-1), TILE.negate(), BigInteger.TEN);

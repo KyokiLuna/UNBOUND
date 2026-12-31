@@ -64,6 +64,7 @@
 | D57 | Target stable 60 FPS and 30–50% faster generation after the 8/8 playtest. | Decided (Kyoki, 2026-12-22) | Measure against the played build at matched settings. Use 30–50% lower latency as the working target and 4 GiB peak client RSS as the absolute ceiling. Keep D34, D53 and D55 independently required. |
 | D58 | Proceed with the remaining Phase 5 work after the lighting checkpoint. | Decided (Kyoki, 2026-12-22) | Kyoki found the reported performance acceptable for moving on. Keep the full performance gates and remeasure after integration. D43 still requires a fresh review and explicit approval before Phase 6. |
 | D59 | Record the Nether extension recipe revision in the dimension owner before opening stores. | Provisional implementation (2026-12-31) | Under D56, fresh Nether terrain uses `extension_v1 glowstone`. Owners with no such line retain the previous recipe set. Keep coordinate identity, density provenance and ore seeds independent. Require [native lighting and restart evidence](docs/phase5-worldgen.md#nether-glowstone-extensions). |
+| D60 | Preserve the spring update with the successful lava write in the extension owner. | Provisional implementation (2026-12-31) | Fresh logical Nether owners select `extension_v2 glowstone springs`. D59 and older owners keep their original policies. Require [spring source and tick evidence](docs/phase5-worldgen.md#nether-lava-springs) through translation and restart before counting support. |
 
 ## Open questions
 

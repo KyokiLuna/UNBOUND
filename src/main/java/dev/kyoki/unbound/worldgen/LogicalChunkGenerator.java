@@ -140,7 +140,7 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
     private final RegistryEntry<ChunkGeneratorSettings> settings;
     private final Identifier logicalDimension;
     private final boolean packagedV11Density;
-    private final boolean extensionGlowstone;
+    private final NetherExtensions extensions;
     private final String preset;
     private final boolean pagedSections;
     private final CoordinateIdentity coordinateIdentity;
@@ -196,13 +196,13 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
                           String preset, boolean pagedSections, CoordinateIdentity coordinateIdentity, boolean fixedExtensions,
                           boolean checkOreHosts, boolean checkerboardExtensions, Optional<SuperflatTerrain> flat) {
         this(source, settings, logicalDimension, preset, pagedSections, coordinateIdentity, fixedExtensions,
-                checkOreHosts, checkerboardExtensions, flat, false, false);
+                checkOreHosts, checkerboardExtensions, flat, false, NetherExtensions.LEGACY);
     }
 
     private LogicalChunkGenerator(BiomeSource source, RegistryEntry<ChunkGeneratorSettings> settings, Identifier logicalDimension,
                           String preset, boolean pagedSections, CoordinateIdentity coordinateIdentity, boolean fixedExtensions,
                           boolean checkOreHosts, boolean checkerboardExtensions, Optional<SuperflatTerrain> flat,
-                          boolean packagedV11Density, boolean extensionGlowstone) {
+                          boolean packagedV11Density, NetherExtensions extensions) {
         super(logicalBiomes(source, checkerboardExtensions), flat.isPresent() ? flat.get()::features
                 : biome -> preset.equals("flat") || preset.equals("debug_all_block_states")
                 ? new net.minecraft.world.biome.GenerationSettings.Builder().build() : biome.value().getGenerationSettings());
@@ -218,7 +218,7 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
         this.settings = settings;
         this.logicalDimension = logicalDimension;
         this.packagedV11Density = packagedV11Density;
-        this.extensionGlowstone = extensionGlowstone;
+        this.extensions = java.util.Objects.requireNonNull(extensions);
         var shape = sourceShape();
         // Vanilla Nether/End worlds are 256 blocks tall although their density/noise shape is only
         // 128. FEATURES must retain the whole native build window, including upper End-city pieces.
@@ -254,17 +254,18 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
 
     /** Storage selects this before world construction. Never mutate a live generator or its worker caches. */
     public LogicalChunkGenerator forPackagedV11Density(boolean requested) {
-        return forStorage(requested, !requested && extensionGlowstone);
+        return forStorage(requested, requested ? NetherExtensions.LEGACY : extensions);
     }
 
-    public boolean extensionGlowstone() { return extensionGlowstone; }
+    public boolean extensionGlowstone() { return extensions != NetherExtensions.LEGACY; }
+    public boolean extensionSprings() { return extensions == NetherExtensions.SPRINGS; }
 
-    public LogicalChunkGenerator forStorage(boolean requested, boolean glowstone) {
-        if (glowstone && (requested || verticalProfile != VerticalTerrain.Profile.NETHER))
-            throw new IllegalArgumentException("Glowstone extension requires current Nether generation");
-        if (packagedV11Density == requested && extensionGlowstone == glowstone) return this;
+    public LogicalChunkGenerator forStorage(boolean requested, NetherExtensions revision) {
+        if (revision != NetherExtensions.LEGACY && (requested || verticalProfile != VerticalTerrain.Profile.NETHER))
+            throw new IllegalArgumentException("Nether extensions require current Nether generation");
+        if (packagedV11Density == requested && extensions == revision) return this;
         return new LogicalChunkGenerator(serializedBiomeSource(), settings, logicalDimension, preset, pagedSections,
-                coordinateIdentity, fixedExtensions, checkOreHosts, checkerboardExtensions, Optional.ofNullable(superflat), requested, glowstone);
+                coordinateIdentity, fixedExtensions, checkOreHosts, checkerboardExtensions, Optional.ofNullable(superflat), requested, revision);
     }
 
     boolean packagedV11Density() { return packagedV11Density; }

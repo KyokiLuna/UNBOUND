@@ -2727,3 +2727,24 @@ The six shipped default preset selections now embed logical dimensions and use t
   In the two 448 MiB owner comparison runs, the new policy had a
   longer server lifetime and higher input and output counts. Do not
   claim an overall performance improvement from one selected case.
+- **P5.12 spring ownership and update checks at 503fd7b.** See
+  `build/gates/phase5/restart/requirements/connections/springs-503fd7b/`.
+  The ownership regression in `red.log` found only D59 glowstone on a
+  fresh enrollment. Require a separate version before enabling springs.
+  The first diagnostic reader incorrectly required zero relative delay
+  at shutdown for already activated queues (`zero-delay-red.log`).
+  Activation at 8 and LastUpdate 19 gave −11. Retain exact deadlines.
+  The second reader keyed across two distinct dimension storage roots
+  (`order-red.log`). `CheckSprings.java` compares the two translated
+  neighborhoods by their corresponding X/Z without sorting tick lists.
+  It checks the observed center deadline and zero still-pending neighbor
+  delays. Do not treat a queued update as proof of flowing lava.
+  The 1,088 MiB control was refused before launch (`prior-single.log`).
+  The next profile used one compiler and one parallel GC thread,
+  smaller metaspace and 512 KiB stacks. The same D55 guard admitted
+  1,056 MiB. See `priorN-single.log` and `currentN-single.log`.
+  The spring case took 17.491 s against 15.146 s with D59 in this
+  single pair. CPU, peak RSS and I/O increased as well. Keep the
+  complete source/tick checks while profiling repeated placement
+  queries and light work. Do not treat the isolated server pair as
+  vanilla evidence or remove spring work to recover the earlier time.

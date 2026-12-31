@@ -336,6 +336,13 @@ proof artifacts, generated storage keys, before/after state and failed trials.
   restart below the native band and across translated FULL frames above
   it. Require emission 15 and adjacent air 14. Keep unlit probes, old
   feature streams and existing storage owners intact.
+  For [Nether lava springs](docs/phase5-worldgen.md#nether-lava-springs)
+  check every assigned stream in all five native biomes, preserving
+  earlier placement salts. Require a still, emitting source and exactly
+  one matching native zero-delay fluid tick per spring, in the same
+  order on translated frames and on independent restart. Check a later
+  replacement, unchanged owners and rejected height and fluid inputs.
+  Separate queued work from evidence of flow after tick activation.
 - Exercise an unfamiliar assigned biome, ore and cross-edge non-ore patch,
   unassigned and excluded controls, a looted mineshaft across frames, a
   working village and fortress spawns. Prove unique starts, pieces, writes

@@ -103,6 +103,6 @@ public final class CanonicalStorageBootstrap {
         boolean packaged = generation.density() == UnboundDimensions.Density.PACKAGED_V11;
         if (packaged)
             Unbound.LOGGER.warn("Preserving packaged v11 density for {} at {}", dimension.getValue(), directory);
-        return generator.forStorage(packaged, generation.glowstone());
+        return generator.forStorage(packaged, generation.extensions());
     }
 }

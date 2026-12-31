@@ -273,6 +273,9 @@ release work is authorized by this addition.
    Version [Nether glowstone extensions](docs/phase5-worldgen.md#nether-glowstone-extensions)
    in the storage owner. Test both signs of vertical travel, cross-column
    light, placement identity, and old owners with no new extension policy.
+   Carry [native lava springs](docs/phase5-worldgen.md#nether-lava-springs)
+   and their immediate fluid updates through owner publication. Verify
+   their positions, light, scheduling and recovery across revisions.
    Verify [density node identity](docs/phase5-worldgen.md#density-dispatch-in-packaged-worlds)
    in named and intermediary builds. Compare equivalent logical samples
    and FULL chunks before relying on development results for the client.

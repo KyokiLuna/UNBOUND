@@ -1,0 +1,10 @@
+package dev.kyoki.unbound.worldgen;
+
+/** A dimension keeps its extension recipe revision for the lifetime of its saved terrain. */
+public enum NetherExtensions {
+    LEGACY(""), GLOWSTONE("extension_v1 glowstone\n"), SPRINGS("extension_v2 glowstone springs\n");
+
+    private final String record;
+    NetherExtensions(String record) { this.record = record; }
+    public String ownerRecord() { return record; }
+}

@@ -49,6 +49,33 @@ class OreContributionTest {
         }
     }
 
+    @Test void springUpdatesFollowOnlyTheAcceptedFinalWriteThroughColumnScatterAndOverflow() {
+        var rock = Blocks.NETHERRACK.getDefaultState();
+        var lava = Blocks.LAVA.getDefaultState();
+        for (int size : new int[]{0, 257}) {
+            var writes = new OreWrites((x,y,z) -> rock);
+            assertThrows(IllegalStateException.class, () -> writes.scheduleSpring(1, -48, 3));
+            writes.set(17, 0, 0, lava);
+            writes.set(1, -48, 3, lava);
+            writes.scheduleSpring(1, -48, 3);
+            writes.set(4, 0, 5, lava);
+            writes.scheduleSpring(4, 0, 5);
+            writes.set(4, 0, 5, Blocks.BLACKSTONE.getDefaultState());
+            writes.set(4, 0, 5, lava);
+            int y = 1;
+            for (var state : Registries.BLOCK.stream().flatMap(b -> b.getStateManager().getStates().stream())
+                    .filter(s -> s != rock && s != lava).limit(size).toList()) writes.set(-1, y++, 0, state);
+            var frozen = writes.freeze(-64);
+            writes.set(1, -48, 3, rock);
+            int i = frozen.start(4);
+            assertEquals(16, frozen.y(i));
+            assertTrue(frozen.spring(i));
+            assertFalse(frozen.spring(i+1));
+            assertFalse(frozen.spring(frozen.start(5)));
+            assertFalse(writes.freeze(-64).spring(size));
+        }
+    }
+
     @Test void ordinaryContributionsFitWithoutIncreasingTheBudget() {
         var writes = new Long2ObjectLinkedOpenHashMap<BlockState>();
         for (int i = 0; i < 10000; i++) writes.put(BlockPos.asLong(i & 15, i >> 8, i >> 4 & 15),

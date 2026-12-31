@@ -681,6 +681,35 @@ public class VerticalTerrainGameTest implements FabricGameTest {
         })));
     }
 
+    /** In this remote Nether slice only springs place lava. Match every source to its own queued update. */
+    static List<String> springs(TestContext c, ServerWorld world, int cx, int cz, NbtCompound generated) {
+        var chunk = world.getChunk(cx, cz);
+        var remaining = new java.util.HashSet<BlockPos>();
+        var pos = new BlockPos.Mutable();
+        for (int y = chunk.getBottomY(); y < chunk.getTopY(); y++)
+            for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
+                pos.set(cx * 16 + x, y, cz * 16 + z);
+                if (!chunk.getBlockState(pos).isOf(Blocks.LAVA)) continue;
+                c.assertTrue(chunk.getFluidState(pos).isStill() && world.getLightLevel(LightType.BLOCK, pos) == 15,
+                        "spring source state and emission at " + pos);
+                c.assertTrue(chunk.getFluidTickScheduler().isQueued(pos, net.minecraft.fluid.Fluids.LAVA),
+                        "missing native spring tick at " + pos);
+                remaining.add(new BlockPos(x, y, z));
+            }
+        var ticks = new ArrayList<String>();
+        for (var tag : generated.getList("fluid_ticks", 10)) {
+            var tick = (NbtCompound)tag;
+            var local = new BlockPos(tick.getInt("x"), tick.getInt("y"), tick.getInt("z"));
+            c.assertTrue("minecraft:lava".equals(tick.getString("i")) && tick.contains("t", 3) && tick.getInt("t") == 0
+                    && tick.contains("p", 3) && tick.getInt("p") == 0 && remaining.remove(local),
+                    "unexpected or duplicate spring update " + tick);
+            ticks.add(local.getX() + " " + local.getY() + " " + local.getZ());
+        }
+        c.assertTrue(!ticks.isEmpty() && remaining.isEmpty(), "missing saved spring updates " + remaining.size());
+        System.out.println("UNBOUND_SPRINGS " + world.getRegistryKey().getValue() + " queued=" + ticks.size());
+        return ticks;
+    }
+
     /** Call after the 3x3 FULL neighborhood has completed actual native lighting. */
     static List<String> glowstone(TestContext c, ServerWorld world, int cx, int cz) {
         var chunk = world.getChunk(cx, cz);
@@ -746,8 +775,11 @@ public class VerticalTerrainGameTest implements FabricGameTest {
                     snapshots[0] = GenerationGameTest.generated(a, ax, az);
                     snapshots[1] = GenerationGameTest.generated(b, bx, bz);
                     GenerationGameTest.compare(c, snapshots[0], snapshots[1], profile + " extension FULL frame pair");
-                    if (profile.equals("nether"))
+                    if (profile.equals("nether")) {
                         c.assertTrue(glowstone(c, a, ax, az).equals(glowstone(c, b, bx, bz)), "translated glowstone locations");
+                        c.assertTrue(springs(c, a, ax, az, snapshots[0]).equals(springs(c, b, bx, bz, snapshots[1])),
+                                "translated spring tick order and positions");
+                    }
                     var chunk = a.getChunk(ax, az);
                     int rock = 0, air = 0, ores = 0, grass = 0, trees = 0;
                     var pos = new BlockPos.Mutable();

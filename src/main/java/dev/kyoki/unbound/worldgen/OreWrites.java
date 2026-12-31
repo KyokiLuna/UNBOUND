@@ -16,6 +16,7 @@ final class OreWrites {
     private BlockState[] states = new BlockState[32];
     private int lastKey, lastBucket;
     private BlockState lastRead;
+    private java.util.BitSet springs;
 
     OreWrites(OreContribution.Host host) { this.host = host; }
 
@@ -77,6 +78,7 @@ final class OreWrites {
         int bucket = observed ? lastBucket : bucket(key);
         int slot = slotAt(bucket);
         if (slot != 0) {
+            if (springs != null) springs.clear(slot - 1);
             var previous = states[2 * slot - 1];
             states[2 * slot - 1] = state;
             return previous;
@@ -96,6 +98,17 @@ final class OreWrites {
         size++;
         return before;
     }
+
+    void scheduleSpring(int x, int y, int z) {
+        int slot = local(x, y, z) ? slotAt(bucket(key(x, y, z))) : 0;
+        if (slot == 0 || states[2 * slot - 1] != net.minecraft.block.Blocks.LAVA.getDefaultState())
+            throw new IllegalStateException("Spring tick without a still lava write");
+        if (springs == null) springs = new java.util.BitSet();
+        springs.set(slot - 1);
+    }
+
+    boolean hasSprings() { return springs != null && !springs.isEmpty(); }
+    boolean spring(int i) { return springs != null && springs.get(i); }
 
     int size() { return size; }
     int x(int i) { return (keys[i] & 63) - 16; }

@@ -16,6 +16,9 @@ import java.util.stream.Stream;
 import java.util.function.Supplier;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
+import net.minecraft.fluid.Fluid;
+import net.minecraft.fluid.Fluids;
+import net.minecraft.world.tick.OrderedTick;
 import net.minecraft.registry.Registry;
 import net.minecraft.registry.RegistryKeys;
 import net.minecraft.registry.entry.RegistryEntry;
@@ -74,7 +77,10 @@ final class ExtensionOreGeneration {
         recipes = discover(generator, generator.extensionBiomes(biomes), reason ->
                 dev.kyoki.unbound.Unbound.LOGGER.warn("Unsupported extension placement in {}: {}",
                         world.getRegistryKey().getValue(), reason));
-        writesAir = recipes.stream().anyMatch(recipe -> recipe.placed().feature().value().feature() == Feature.GLOWSTONE_BLOB);
+        writesAir = recipes.stream().anyMatch(recipe -> {
+            var feature = recipe.placed().feature().value().feature();
+            return feature == Feature.GLOWSTONE_BLOB || feature == Feature.SPRING_FEATURE;
+        });
     }
 
     record Recipe(PlacedFeature placed, long salt, boolean biomeFilter, int step, Identifier id) { }
@@ -123,9 +129,10 @@ final class ExtensionOreGeneration {
                 oreOrdinal++;
             } else {
                 boolean blob = generator.extensionGlowstone() && configured.feature() == Feature.GLOWSTONE_BLOB;
-                if (!blob && !generator.authoredExtensionBiomes()) continue;
+                boolean spring = generator.extensionSprings() && configured.feature() == Feature.SPRING_FEATURE;
+                if (!blob && !spring && !generator.authoredExtensionBiomes()) continue;
                 String rejection = id == null ? "missing stable placement key"
-                        : blob ? BoundedGlowstone.unsupported(placed, shape.minimumY(), shape.height())
+                        : blob || spring ? BoundedNetherPlacement.unsupported(placed, shape.minimumY(), shape.height())
                         : BoundedPatch.unsupported(placed);
                 if (rejection != null) {
                     unsupported.accept(new Rejection(step, placed, id, rejection));
@@ -205,6 +212,7 @@ final class ExtensionOreGeneration {
             });
         }
         OreBandWork.run(context, net.minecraft.util.Util.getMainWorkerExecutor(), builds);
+        long tickOrder = 0;
         for (var work : bands) {
             if (work.prepared() == null && !hasHost(target, window, work.min(), work.max())) continue;
             int band = work.start();
@@ -218,6 +226,10 @@ final class ExtensionOreGeneration {
                     var section = target.getSection((y - bottom) >> 4);
                     if (section.getBlockState(contribution.x(i), y & 15, contribution.z(i)) == contribution.host(i)) {
                         section.setBlockState(contribution.x(i), y & 15, contribution.z(i), contribution.state(i), false);
+                        if (contribution.spring(i)) {
+                            var at = new BlockPos(pos.getStartX() + contribution.x(i), y, pos.getStartZ() + contribution.z(i));
+                            target.getFluidTickScheduler().scheduleTick(new OrderedTick<>(Fluids.LAVA, at, 0L, tickOrder++));
+                        }
                     }
                 }
             }
@@ -420,6 +432,13 @@ final class ExtensionOreGeneration {
             if (!isValidForSetBlock(p)) return false;
             writes.set(p.getX(), p.getY(), p.getZ(), state);
             return true;
+        }
+
+        // Never ask ChunkRegion to resolve a live scheduler from a private owner.
+        @Override public void scheduleFluidTick(BlockPos pos, Fluid fluid, int delay) {
+            if (fluid != Fluids.LAVA || delay != 0 || !isValidForSetBlock(pos))
+                throw new IllegalStateException("Unexpected extension fluid tick");
+            writes.scheduleSpring(pos.getX(), pos.getY(), pos.getZ());
         }
 
         OreContribution finish() {

@@ -286,19 +286,22 @@ class AutomaticDimensionTest {
         var file = dir.resolve(UnboundDimensions.OWNER);
         CanonicalStorageBootstrap.beforeEntityStorage(dir, valley, authored);
         var current = Files.readString(file);
-        assertTrue(current.endsWith("extension_v1 glowstone\ndensity_v1 logical\n"), current);
+        assertTrue(current.endsWith("extension_v2 glowstone springs\ndensity_v1 logical\n"), current);
         stop();
-        var old = current.replace("extension_v1 glowstone\n", "");
-        for (String owner : java.util.List.of(current, old, old.replace("density_v1 logical", "density_v1 packaged_v11"))) {
+        var old = current.replace("extension_v2 glowstone springs\n", "");
+        var previous = current.replace("extension_v2 glowstone springs", "extension_v1 glowstone");
+        for (String owner : java.util.List.of(current, previous, old, old.replace("density_v1 logical", "density_v1 packaged_v11"))) {
             Files.writeString(file, owner);
             var runtime = assertInstanceOf(LogicalChunkGenerator.class,
                     CanonicalStorageBootstrap.beforeEntityStorage(dir, valley, authored));
             assertEquals(owner, Files.readString(file));
-            assertEquals(owner.equals(current), runtime.extensionGlowstone());
+            assertEquals(owner.equals(current) || owner.equals(previous), runtime.extensionGlowstone());
+            assertEquals(owner.equals(current), runtime.extensionSprings());
             assertSame(runtime, runtime.forPackagedV11Density(owner.contains("packaged_v11")));
             stop();
         }
         for (String invalid : java.util.List.of(current.replace("glowstone", "unknown"),
+                current.replace(" springs", ""), current.replace("extension_v2", "extension_v1"),
                 current.replace("density_v1 logical", "density_v1 packaged_v11"), current.replace("density_v1 logical\n", ""))) {
             Files.writeString(file, invalid);
             assertThrows(IllegalStateException.class, () -> CanonicalStorageBootstrap.beforeEntityStorage(dir, valley, authored));

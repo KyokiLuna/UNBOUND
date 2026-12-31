@@ -14,7 +14,7 @@ class BoundedPatchTest {
         var biome = WorldgenSampling.registries().getWrapperOrThrow(net.minecraft.registry.RegistryKeys.BIOME)
                 .getOrThrow(net.minecraft.world.biome.BiomeKeys.NETHER_WASTES);
         var legacy = DimensionGenerationProfileTest.generator("nether");
-        var updated = legacy.forStorage(false, true);
+        var updated = legacy.forStorage(false, NetherExtensions.GLOWSTONE);
         var previous = ExtensionOreGeneration.discover(legacy, List.of(biome));
         var recipes = ExtensionOreGeneration.discover(updated, List.of(biome));
         assertEquals(previous, recipes.stream().filter(r -> r.placed().feature().value().feature() != Feature.GLOWSTONE_BLOB).toList());
@@ -22,8 +22,50 @@ class BoundedPatchTest {
         assertEquals(List.of("minecraft:glowstone_extra", "minecraft:glowstone"), blobs.stream().map(r -> r.id().toString()).toList());
         assertNotEquals(blobs.get(0).salt(), blobs.get(1).salt());
         assertTrue(blobs.stream().allMatch(ExtensionOreGeneration.Recipe::biomeFilter));
-        assertThrows(IllegalArgumentException.class, () -> legacy.forStorage(true, true));
-        assertThrows(IllegalArgumentException.class, () -> DimensionGenerationProfileTest.generator("overworld").forStorage(false, true));
+        assertThrows(IllegalArgumentException.class, () -> legacy.forStorage(true, NetherExtensions.GLOWSTONE));
+        assertThrows(IllegalArgumentException.class, () -> DimensionGenerationProfileTest.generator("overworld").forStorage(false, NetherExtensions.GLOWSTONE));
+    }
+
+    @Test void freshNetherBindsNativeLavaSpringsWithoutChangingPreviousStreams() {
+        var registry = WorldgenSampling.registries().getWrapperOrThrow(net.minecraft.registry.RegistryKeys.BIOME);
+        var generator = DimensionGenerationProfileTest.generator("nether");
+        var before = generator.forStorage(false, NetherExtensions.GLOWSTONE);
+        var current = generator.forStorage(false, NetherExtensions.SPRINGS);
+        var all = new java.util.HashSet<String>();
+        for (var key : List.of(net.minecraft.world.biome.BiomeKeys.NETHER_WASTES,
+                net.minecraft.world.biome.BiomeKeys.BASALT_DELTAS, net.minecraft.world.biome.BiomeKeys.CRIMSON_FOREST,
+                net.minecraft.world.biome.BiomeKeys.WARPED_FOREST, net.minecraft.world.biome.BiomeKeys.SOUL_SAND_VALLEY)) {
+            var source = List.of(registry.getOrThrow(key));
+            var previous = ExtensionOreGeneration.discover(before, source);
+            var actual = ExtensionOreGeneration.discover(current, source);
+            assertEquals(previous, actual.stream().filter(r -> r.placed().feature().value().feature() != Feature.SPRING_FEATURE).toList());
+            var springs = actual.stream().filter(r -> r.placed().feature().value().feature() == Feature.SPRING_FEATURE).toList();
+            int expected = key.equals(net.minecraft.world.biome.BiomeKeys.BASALT_DELTAS) ? 2 : 3;
+            assertEquals(expected, springs.size(), key.toString());
+            assertEquals(expected, springs.stream().map(ExtensionOreGeneration.Recipe::salt).distinct().count());
+            assertTrue(springs.stream().allMatch(ExtensionOreGeneration.Recipe::biomeFilter));
+            for (var spring : springs) all.add(spring.id().getPath());
+        }
+        assertEquals(java.util.Set.of("spring_open", "spring_closed", "spring_closed_double", "spring_lava", "spring_delta"), all);
+    }
+
+    @Test void boundBiasedSpringHeightByActualLastDrawAndRejectWater() {
+        WorldgenSampling.registries();
+        var blocks = net.minecraft.registry.entry.RegistryEntryList.of(Blocks.NETHERRACK.getRegistryEntry());
+        var count = CountPlacementModifier.of(1);
+        var height = net.minecraft.world.gen.heightprovider.VeryBiasedToBottomHeightProvider.create(
+                net.minecraft.world.gen.YOffset.getBottom(), net.minecraft.world.gen.YOffset.belowTop(0), 8);
+        for (var fluid : List.of(net.minecraft.fluid.Fluids.LAVA, net.minecraft.fluid.Fluids.WATER)) {
+            var config = new SpringFeatureConfig(fluid.getDefaultState(), true, 4, 1, blocks);
+            RegistryEntry<ConfiguredFeature<?, ?>> root = RegistryEntry.of(new ConfiguredFeature<>(Feature.SPRING_FEATURE, config));
+            var biased = new PlacedFeature(root, List.of(count, SquarePlacementModifier.of(),
+                    HeightRangePlacementModifier.of(height), BiomePlacementModifier.of()));
+            assertNotNull(BoundedNetherPlacement.unsupported(biased, 0, 128));
+            var valid = new PlacedFeature(root, List.of(count, SquarePlacementModifier.of(),
+                    HeightRangePlacementModifier.uniform(net.minecraft.world.gen.YOffset.getBottom(),
+                            net.minecraft.world.gen.YOffset.belowTop(0)), BiomePlacementModifier.of()));
+            assertEquals(fluid == net.minecraft.fluid.Fluids.LAVA, BoundedNetherPlacement.unsupported(valid, 0, 128) == null);
+        }
     }
 
     @Test void validateTheEntireBlobChainBeforeSamplingAnyProvider() {
@@ -37,14 +79,14 @@ class BoundedPatchTest {
                 net.minecraft.world.gen.YOffset.fixed(127));
         var count = CountPlacementModifier.of(10);
         var valid = new PlacedFeature(configured, List.of(count, square, range, biome));
-        assertNull(BoundedGlowstone.unsupported(valid, 0, 128));
-        assertNull(BoundedGlowstone.unsupported(valid, -64, 192));
+        assertNull(BoundedNetherPlacement.unsupported(valid, 0, 128));
+        assertNull(BoundedNetherPlacement.unsupported(valid, -64, 192));
         var fixed = new PlacedFeature(configured, List.of(count, square, clipped, biome));
-        assertNull(BoundedGlowstone.unsupported(fixed, -64, 192));
-        assertNotNull(BoundedGlowstone.unsupported(fixed, -64, 176));
+        assertNull(BoundedNetherPlacement.unsupported(fixed, -64, 192));
+        assertNotNull(BoundedNetherPlacement.unsupported(fixed, -64, 176));
         var shifted = HeightRangePlacementModifier.uniform(net.minecraft.world.gen.YOffset.fixed(0),
                 net.minecraft.world.gen.YOffset.belowTop(0));
-        assertNotNull(BoundedGlowstone.unsupported(
+        assertNotNull(BoundedNetherPlacement.unsupported(
                 new PlacedFeature(configured, List.of(count, square, shifted, biome)), 16, 128));
         var foreign = new net.minecraft.util.math.intprovider.IntProvider() {
             @Override public int get(net.minecraft.util.math.random.Random random) { throw new AssertionError("sampled"); }
@@ -59,7 +101,7 @@ class BoundedPatchTest {
                 new PlacedFeature(configured, List.of(count, square, square, biome)),
                 new PlacedFeature(configured, List.of(count, square, range)),
                 new PlacedFeature(RegistryEntry.of(new ConfiguredFeature<>(Feature.BASALT_PILLAR, DefaultFeatureConfig.INSTANCE)),
-                        valid.placementModifiers()))) assertNotNull(BoundedGlowstone.unsupported(invalid, 0, 128));
+                        valid.placementModifiers()))) assertNotNull(BoundedNetherPlacement.unsupported(invalid, 0, 128));
     }
 
     private static PlacedFeature patch(int xz, int y, EmeraldOreFeatureConfig config,

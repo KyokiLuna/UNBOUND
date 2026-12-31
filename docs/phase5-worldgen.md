@@ -1607,3 +1607,123 @@ unchanged. That replay covers storage only. The live GameTests above
 ran on the development classes. The new `boardFinal/matrix.md`
 matches the previous report and still exits 2 for 25 unsupported
 assignments. P5.12, performance revalidation and the full gate remain open.
+
+### Nether lava springs
+
+D60 records `extension_v2 glowstone springs` before the density line
+for new logical Nether owners. Pre-D59 saves keep the legacy policy
+and D59 saves keep glowstone only. Existing density and extension
+records must agree on the complete policy before a store can open.
+Keep the owner file with its dimension. The earlier warning about
+manual removal of a version line still applies.
+
+Discovery follows the assigned native spring feature and exact still
+lava configuration. Retain registration keys, step order, biome tests
+and all valid-block, rock, floor and hole checks in the native feature.
+The configuration is significant. The shared `spring_lava` placement
+uses Overworld host rocks, so assignment alone does not predict a
+successful placement in Nether rock. Four biomes assign open, closed
+and shared lava placements. Basalt Deltas assigns the delta and
+double-count closed streams. No selection depends on the names.
+
+Reuse the checked count, square, height and biome placement chain.
+Uniform height anchors use the signed source minimum. The actual
+1.20.1 very-biased sampler draws k up to max, l up to k−1, then
+a height up to l−1+inner. Verify both anchors, the nonempty first
+range and max−2+inner before accepting that provider for springs.
+Water, flowing fluids, unknown placement chains and heights outside
+the source are unsupported by this adapter.
+
+SpringFeature reads its origin and six immediate neighbors. A
+successful placement writes the source and requests a normal
+zero-delay fluid tick. The private region records that request in a
+bit set on the write slot. Later replacement clears the bit. The
+immutable contribution translates the bits into its column order,
+including the direct encoding used after palette overflow. Count
+the optional bit set against the existing cache budget. Only the
+recipient publishes an update after checking the final host and
+placing the source. Clipping or rejecting a write drops its tick.
+A native proto chunk owns the pending tick. Fresh activation uses
+D24 ordering and the save path retains execution order.
+
+Under `connections/springs-503fd7b/`, the initial ownership test in
+`red.log` detected the old version. All 113 focused tests in `focus.log`
+passed after implementation. They include placement discovery across
+the five Nether biomes, negative provider and fluid inputs, prior
+owner records and overwritten ticks under both position encodings.
+
+The two positive sector +10³⁰ frames matched full center snapshots in
+`upper/selected-single.xml`. Both had 207 queued spring sources, 52
+glowstone emitters and 184 lit faces. The independent reader
+`CheckSprings.java` checked saved record CRCs, palettes, lights and
+updates across nine FULL columns in each frame. Both had 1,857 still
+sources with level 15 light. Each had a corresponding lava update
+at normal priority. The ordered lists matched after translating the
+column coordinates, including delays. The centers had zero delay
+at first activation. By shutdown at LastUpdate 19 their serialized
+delay was −11, giving a deadline of 8. The eight neighbors retained
+unactivated zero-delay updates. See `readback.log`. The two dimensions
+use different storage roots even though their generated terrain agrees.
+
+The independent negative sector −10³⁰ writer and verifier in
+`board/selected-{write,verify}.xml` selected 37 of 53 biome slots
+across the checkerboard. Both processes recorded 194 springs with
+matching still lava, level 15 light and ordered normal zero-delay
+updates in the center chunk. The verifier had no target noise calls.
+Both processes retained the 31 glowstone emitters, 114 lit faces,
+four cross-boundary faces, 346 patch and 331 ore blocks. The live
+inventory matched after eviction and restart, SHA-256
+`169f5a13ebea29d3b4e3dd9ee9e226ad7764f2fd567c27c08cd1b93606089569`.
+The 16 rejections in `board/matrix.md` still make the reader exit 2.
+The three servers used two processors, a 448 MiB heap, 152 MiB
+metaspace, 24 MiB direct limit and 32 MiB code cache. The lowest
+guard sample was 3,567 MiB after slab.
+
+`center.log` compares these new positive frames with D59
+`glow-0c097cd/upperFinal/`. Storage keys within each dimension and
+all saved section biome data matched. In each frame all 1,857 changed
+blocks became lava. Their previous states were 1,825 netherrack,
+six blackstone, four gravel, three magma, two gold and 17 quartz ore
+blocks. The center difference was one quartz ore at local X 6, physical
+Y −397, local Z 10. Spring and ore hosts compete in the new ordered
+plan even though the existing ore keys and seeds remain identical.
+
+The remapped JAR SHA-256 is
+`88cd0336e2e7348ca0486e3074a15a00c1e3948b4b792f50211347ef00a98cef`.
+All 42 intermediary tests in `production/launch.log` passed, as
+did the 119 Python tests, palette and density mapping checks and the
+individual M2, M4, M5, M6 and M8 checks. The 5.7.8 storage replay
+`packaged-storage-58bsu5fl/` read 36 records in each of two restarts,
+caught the missing region, and preserved 91 original and 93 copied
+files. These are storage and selected packaged tests. The live
+GameTests used development classes. Flow after actual activation,
+other feature implementations, modpack compatibility, complete
+performance validation and the combined Phase 5 gate remain open.
+
+#### Repeat generation under both stored policies
+
+Two further private servers ran the same pinned 0c097cd version of
+`genUpperNetherFull` on this implementation. The first began with
+D59 owner records and fresh terrain. The second had no prior owner
+and selected D60. Both used 448 MiB heaps, a 136 MiB metaspace limit,
+16 MiB direct limit, 24 MiB code cache, two processors, tier 1 JIT
+and the D55 supervisor. The lowest guard sample was 3,523 MiB.
+
+| Owner | Selected case s | Lifetime s | JVM CPU s | Peak RSS KiB | Input / output blocks |
+|---|---:|---:|---:|---:|---:|
+| D59 priorN | 15.146 | 102.358 | 98.71 | 676612 | 398776 / 85400 |
+| D60 currentN | 17.491 | 107.246 | 105.94 | 679004 | 454776 / 85744 |
+
+`PolicyReplay.java` checked each translated neighborhood against the
+corresponding reference. The D59 run matched the 503fd7b development
+fixture in `glow-0c097cd/upperFinal/` across all 18 FULL columns,
+including section data, heightmaps, block ticks, block entities and
+structures. No fluid updates appeared. D60 reproduced `upper/`
+on the same fields with 1,857 updates per frame and the same ordered
+fluid work. See `prior-policy.log` and `current-policy.log`.
+`owner.py` retained the owner text on shutdown. CPU, peak RSS and
+input/output are child process lifetime measurements via getrusage.
+This single fixed-order comparison saw 15.5% more time in the selected
+case, 7.3% more lifetime CPU and 2,392 KiB higher peak RSS. These
+adverse observations require further profiling. They do not measure
+per-request latency, p95 RSS or matched vanilla performance.

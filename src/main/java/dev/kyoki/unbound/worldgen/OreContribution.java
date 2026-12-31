@@ -14,6 +14,8 @@ final class OreContribution {
     private final int[] highY;
     private final BlockState[] states;
     private final byte[] indices;
+    private final java.util.BitSet springs;
+    boolean spring(int i) { return springs != null && springs.get(i); }
 
     static int column(int dx, int dz) { return (dz + 1) * 3 + dx + 1; }
     int start(int column) { return starts[column]; }
@@ -26,9 +28,11 @@ final class OreContribution {
     private int index(int i) { return indices == null ? i : indices[i] & 255; }
 
     // Include unused slots, array headers, cache entry and conservative uncompressed references.
-    long bytes() { return 1024L + 2L * positions.length + 4L * highY.length + 8L * states.length + (indices == null ? 0 : indices.length); }
+    long bytes() { return 1024L + 2L * positions.length + 4L * highY.length + 8L * states.length + (indices == null ? 0 : indices.length)
+            + (springs == null ? 0 : 64L + springs.size() / 8L); }
 
     private OreContribution() {
+        springs = null;
         positions = new char[0];
         highY = new int[0];
         states = new BlockState[0];
@@ -48,6 +52,7 @@ final class OreContribution {
             total += count;
         }
         positions = new char[total];
+        springs = writes.hasSprings() ? new java.util.BitSet(total) : null;
         // Adjacent writes in a vein often share the same host, output and high Y
         // bits. Assign the tuple before scattering each write to its column.
         int capacity = Math.min(total, 256);
@@ -82,7 +87,9 @@ final class OreContribution {
                 }
                 last = id;
             }
-            ids[append(writes.x(j), y, writes.z(j))] = (byte)id;
+            int at = append(writes.x(j), y, writes.z(j));
+            if (writes.spring(j)) springs.set(at);
+            ids[at] = (byte)id;
         }
         states = Arrays.copyOf(palette, size * 2);
         highY = Arrays.copyOf(heights, size);
@@ -102,6 +109,7 @@ final class OreContribution {
             if (writes.original(j) == writes.replacement(j)) continue;
             int y = writes.y(j) - sourceBottom;
             int i = append(writes.x(j), y, writes.z(j));
+            if (writes.spring(j)) springs.set(i);
             highY[i] = y & ~255;
             states[2 * i] = writes.original(j);
             states[2 * i + 1] = writes.replacement(j);

@@ -110,15 +110,21 @@ public final class RegisteredPatchGameTest implements ModInitializer, FabricGame
         steps.add(once(() -> {
             c.assertTrue(state(board).equals(below), "negative checkerboard frame across restart");
             var probe = NativeGenerationProbe.begin(board, 13, 17);
-            try { GenerationGameTest.generated(board, 13, 17); }
+            net.minecraft.nbt.NbtCompound generated;
+            try { generated = GenerationGameTest.generated(board, 13, 17); }
             finally { NativeGenerationProbe.end(probe); }
             c.assertTrue(verify ? probe.targetNoise.get() == 0 : probe.targetNoise.get() > 0,
                     "checkerboard must load saved terrain on restart");
             var positions = VerticalTerrainGameTest.glowstone(c, board, 13, 17);
+            var ticks = VerticalTerrainGameTest.springs(c, board, 13, 17, generated);
+            var savedTicks = marker.resolveSibling("extension-springs.txt");
             var saved = marker.resolveSibling("extension-glowstone.txt");
             try {
-                if (verify) c.assertTrue(Files.readAllLines(saved).equals(positions), "saved checkerboard glowstone positions");
-                else {
+                if (verify) {
+                    c.assertTrue(Files.readAllLines(saved).equals(positions), "saved checkerboard glowstone positions");
+                    c.assertTrue(Files.readAllLines(savedTicks).equals(ticks), "saved checkerboard spring tick order");
+                } else {
+                    Files.write(savedTicks, ticks, java.nio.file.StandardOpenOption.CREATE_NEW);
                     board.save(null, true, false);
                     Files.write(saved, positions, java.nio.file.StandardOpenOption.CREATE_NEW);
                 }
@@ -264,7 +270,8 @@ public final class RegisteredPatchGameTest implements ModInitializer, FabricGame
             reports.add(generator.extensionInventory().orElseThrow());
         }
         var board = reports.get(reports.size() - 1);
-        var selected = java.util.Set.of("minecraft:glowstone", "minecraft:glowstone_extra",
+        var selected = java.util.Set.of("minecraft:spring_open", "minecraft:spring_closed", "minecraft:spring_lava",
+                "minecraft:glowstone", "minecraft:glowstone_extra",
                 "minecraft:ore_ancient_debris_large", "minecraft:ore_debris_small",
                 "minecraft:ore_blackstone", "minecraft:ore_gravel_nether", "minecraft:ore_gold_nether",
                 "minecraft:ore_magma", "minecraft:ore_quartz_nether", "minecraft:ore_soul_sand");

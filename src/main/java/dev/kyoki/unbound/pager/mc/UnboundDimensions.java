@@ -5,6 +5,7 @@ import dev.kyoki.unbound.frame.FrameRegistry;
 import dev.kyoki.unbound.frame.LiveFrame;
 import dev.kyoki.unbound.frame.RebaseJournal;
 import dev.kyoki.unbound.spatial.SpaceId;
+import dev.kyoki.unbound.worldgen.NetherExtensions;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -19,8 +20,7 @@ public final class UnboundDimensions {
     public static final String NAMESPACE = "unbound";
 
     static final String OWNER = "unbound-storage-owner";
-    private static final String GLOWSTONE = "extension_v1 glowstone\n";
-    record Generation(Density density, boolean glowstone) { }
+    record Generation(Density density, NetherExtensions extensions) { }
     enum Density {
         NONE(""), LOGICAL("density_v1 logical\n"), PACKAGED_V11("density_v1 packaged_v11\n");
         final String record;
@@ -70,9 +70,17 @@ public final class UnboundDimensions {
         boolean recorded = stored != null;
         // Old owners keep their exact recipe set. Only the complete current intent can resume
         // a fresh enrollment, including after interruption between ownership and layout.
-        boolean glowstone = samplesDensity && nether && (!recorded
-                || stored.equals(id + "\n" + policy + GLOWSTONE + Density.LOGICAL.record));
-        if (glowstone) policy += GLOWSTONE;
+        var extensions = NetherExtensions.LEGACY;
+        if (samplesDensity && nether) {
+            if (!recorded) extensions = NetherExtensions.SPRINGS;
+            else for (var revision : NetherExtensions.values()) {
+                if (stored.equals(id + "\n" + policy + revision.ownerRecord() + Density.LOGICAL.record)) {
+                    extensions = revision;
+                    break;
+                }
+            }
+            policy += extensions.ownerRecord();
+        }
         Density density = Density.NONE;
         if (samplesDensity) {
             // Content version 11 alone cannot identify which runtime built the router.
@@ -116,7 +124,7 @@ public final class UnboundDimensions {
         if (ambiguous && !recorded && route.policy().isEmpty()) AtomicFiles.write(marker, owner);
         ROUTES.put(dir, route);
         for (Path parent : storageParents) STORAGE_CHILDREN.putIfAbsent(parent, dir);
-        return new Generation(density, glowstone);
+        return new Generation(density, extensions);
     }
 
     private static boolean hasLogicalData(Path dir) {

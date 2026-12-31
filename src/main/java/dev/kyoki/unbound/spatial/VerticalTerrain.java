@@ -361,7 +361,31 @@ public final class VerticalTerrain {
         return new Sample(underground, landmass, material * normalizer);
     }
 
+    // The grid repeatedly crosses the same two seams relative to a captured tile.
+    // Keep only immutable geometry here. No seed, frame or world is retained.
+    private static final class GridAxes {
+        private static final Axis[][] LOWER = window(0);
+        private static final Axis[][] UPPER = window(TILE_BLOCKS);
+
+        private static Axis[][] window(int center) {
+            var table = new Axis[2 * BORDER / GRID_STEP + 1][];
+            for (int i = 0; i < table.length; i++)
+                table[i] = computeAxes(center - BORDER + i * GRID_STEP);
+            return table;
+        }
+    }
+
     private static Axis[] axes(int total) {
+        if (total % GRID_STEP == 0) {
+            if (total >= -BORDER && total <= BORDER)
+                return GridAxes.LOWER[(total + BORDER) / GRID_STEP];
+            if (total >= TILE_BLOCKS - BORDER && total <= TILE_BLOCKS + BORDER)
+                return GridAxes.UPPER[(total - TILE_BLOCKS + BORDER) / GRID_STEP];
+        }
+        return computeAxes(total);
+    }
+
+    private static Axis[] computeAxes(int total) {
         int tile = Math.floorDiv(total, TILE_BLOCKS), local = Math.floorMod(total, TILE_BLOCKS);
         if (local < BORDER) {
             double weight = smooth((local + BORDER) / (2.0 * BORDER));

@@ -2757,3 +2757,14 @@ The six shipped default preset selections now embed logical dimensions and use t
   and [profile](docs/phase5-performance-priorities.md#nether-spring-generation-profile).
   Do not infer live memory savings from sampled allocation or blame only
   the fluid feature. Preserve natural flow and the saved tick checks.
+
+- P5.8 at 5b2cf00. Aligned terrain axis reuse reduced generation
+  time in both pairs but mean JVM lifetime rose 1.10%. Full collections
+  remain. The separate private biome query experiment passed the scalar
+  and GPU checks but used 0.36 s more process CPU and 33,840 additional
+  input blocks in one comparison. D55 stopped the first JFR trial and
+  the later unrecorded reverse trial at admission. Neither is a completed
+  measurement. See `connections/flow-3ca49c0/currentBiome-single.log`,
+  `currentBiomeTiming2-single.log` and the [experiment](docs/phase5-performance-priorities.md#private-ore-biome-experiment).
+  Do not ship the second grid on these results. Investigate actual
+  corner reuse and the allocation cost of maintaining a second array.

@@ -1685,3 +1685,87 @@ revisiting the [previous timing loss](#terrain-tile-blending-at-70c04e1).
 The D60 save reached 446 of 448 MiB after a mixed collection. Both
 processes finished. This fixed-order diagnostic provides no vanilla
 comparison or evidence of frame pacing.
+
+### Reuse of aligned terrain blend axes
+
+The two edges of a captured tile have 513 aligned positions each
+within ±2,048 blocks, including the endpoints. Both tables hold only
+local axis descriptors, generated lazily with the existing formula.
+The lookup checks the full signed offset before indexing. Wider
+offsets and off-grid points still compute the exact contributors, with
+the same seed lookup, order of operations and normalization. This
+adds 1,026 arrays and 2,048 axis records once per class loader. It
+retains no address, dimension, seed or generator. The interior fast
+path remains independent.
+
+In `connections/flow-3ca49c0/`, the original test run in `red.log`
+measured 567 allocated bytes per paired terrain and material query.
+The trial passed the 96-byte bound across 1,026 query pairs in
+`green.log`, along with all 13 other terrain, concurrency, device
+seed fingerprint and island cases. The two frames exercise both
+relative tile indices at identical absolute points.
+
+The same D60 case as in the [Nether profile](#nether-spring-generation-profile)
+ran in order control, trial, trial, control. Both classes were built
+from the same source revision with only VerticalTerrain changed for
+the trial. Separate fresh test worlds and JFR were used in all four
+JVMs. The measured interval begins immediately before the two
+generation calls and ends before the independent frame comparison.
+
+| Run in order | Generation ms | Allocation samples weighted KiB | Lifetime s | CPU s | Peak RSS KiB | Input / output block counts |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| currentProfile | 17,450 | 2,043,638 | 99.97 | 112.27 | 723,652 | 483,712 / 102,784 |
+| currentAxes | 17,063 | 1,636,333 | 105.00 | 111.66 | 692,472 | 460,760 / 101,840 |
+| currentAxes2 | 16,768 | 1,662,602 | 106.37 | 109.72 | 689,820 | 450,664 / 101,416 |
+| currentControl2 | 17,404 | 2,067,541 | 109.09 | 110.49 | 691,788 | 474,328 / 101,696 |
+
+In these two pairs mean generation elapsed fell 2.94%, sampled
+allocation weight 19.76%, process CPU 0.62% and mean peak RSS 2.34%.
+Mean whole-process time rose 1.10%. Startup, save and close varied
+more than generation. Both builds still needed full collections.
+Read the individual `*-single.log`, `profile.log` and `gc-single.log`
+files before inferring a change outside this case.
+
+The independent reader compared all 18 FULL columns from each run
+with the first control. Region checksums validated. Logical keys, section
+NBT (including 18,726,912 block positions), heightmaps, coordinates,
+block entities, structures, block ticks and 3,714 queued fluid ticks
+matched. Fluid delays already negative at save were compared by
+absolute deadline with order intact. See `*-policy.log`. This covers
+one translated upper Nether fixture. Full paired vanilla D34/D53,
+D57 frame intervals and the complete Phase 5 rerun remain open.
+
+The integrated JAR in `connections/flow-3ca49c0/package/candidate.jar`
+has SHA-256 `42d41079a5e0252f5eb7d750112979d42b3ed1bf93c36165212ee8af65535e2b`.
+All 121 focused cases passed in `axis-final.log` including real AMD
+terrain grids and base noise for all four profiles. All 45 intermediary
+tests passed on identical JAR bytes in `production/launch.log`.
+Both suites require allocation counters for the new check. The palette
+and density mapping checks passed. The published 5.7.8 storage replay
+in `build/gates/phase5/packaged-storage-0lr3iu4b/` matched all 36
+records across two launches, preserved 91 original and 93 copy hashes
+and detected the deliberately missing region. This replay covers the
+storage format only.
+
+#### Private ore biome experiment
+
+The first placement filter in an isolated ore region can ask for
+a biome before any host blocks. A new diagnostic in `biome-src/`
+caught the eager construction of full density samples (`biome-red.log`).
+The experiment reused the private field's already computed samples
+and lazily allocated a second grid of material values for the rest.
+The test compared 704 quart positions each in deep Overworld and
+Nether with scalar interpolation and subsequent block reads. All
+11 interpolation and physical GPU cases passed in `biome-green.log`.
+
+The guard declined the 944 MiB JFR trial at the nested check. A
+separate unrecorded pair used a 912 MiB estimate for each server.
+Both runs matched the original D60 control in the same 18-column
+readback. Against aligned axes alone (`currentWeightTiming`), adding
+the extra grid (`currentBiomeTiming`) changed the generation interval
+from 16.855 to 16.624 s, lifetime CPU from 111.43 to 111.79 s,
+peak RSS from 679,848 to 679,436 KiB and process input / output
+counts from 443,512 / 85,800 to 477,352 / 85,808. Whole-process time
+was 113.94 vs 101.31 s including startup, save and shutdown.
+D55 refused the reverse pair before launch. With only one observation
+and mixed resource effects, keep the extra grid out of the build.

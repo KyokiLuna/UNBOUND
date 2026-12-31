@@ -39,6 +39,40 @@ class TerrainBlendTest {
                 HexFormat.of().formatHex(digest.digest()));
     }
 
+    @Test void alignedSeamsReuseBlendWeightsAcrossBothTileEdges() {
+        var terrain = new VerticalTerrain(34157L, SPACE, 1);
+        var atlas = new GenerationAtlas(34157L, SPACE, 1);
+        var zero = java.math.BigInteger.ZERO;
+        var frame = terrain.frameMapping(atlas.address(zero, zero, zero));
+        var origin = frame.map(0, 0, 0);
+        int step = VerticalTerrain.GRID_STEP;
+        var previous = frame.map(-step, -step, -step);
+        // Warm both seed neighborhoods. The same absolute samples must be bit-identical
+        // even though the contributions use different relative tile numbers.
+        for (int d = -2048; d <= 2048; d += step) {
+            var expected = origin.sample(d, -d, 0);
+            assertEquals(expected, previous.sample(d + step, step - d, step));
+            assertEquals(expected.material(), origin.material(d, -d, 0));
+            assertEquals(expected.material(), previous.material(d + step, step - d, step));
+        }
+        var bean = assertInstanceOf(com.sun.management.ThreadMXBean.class,
+                java.lang.management.ManagementFactory.getThreadMXBean());
+        assertTrue(bean.isThreadAllocatedMemoryEnabled(), "terrain allocation check requires allocation counters");
+        long thread = Thread.currentThread().getId();
+        double sum = 0;
+        long start = bean.getThreadAllocatedBytes(thread);
+        for (int d = -2048; d <= 2048; d += step) {
+            sum += origin.sample(d, -d, 0).material() + origin.material(d, -d, 0);
+            sum += previous.sample(d + step, step - d, step).material()
+                    + previous.material(d + step, step - d, step);
+        }
+        long bytes = bean.getThreadAllocatedBytes(thread) - start;
+        assertTrue(Double.isFinite(sum));
+        int count = 2 * (4096 / step + 1);
+        // Allow a Sample record plus VM overhead, without six fresh blend arrays.
+        assertTrue(bytes >= 0 && bytes < count * 96L, "bytes per full and material sample: " + bytes / count);
+    }
+
     @Test void farLocalOffsetsCannotAliasNearSeedsOrOverflowAtIntegerLimits() {
         var terrain = new VerticalTerrain(-19, SPACE, 1);
         var chart = terrain.at(ExactInteger.ZERO, ExactInteger.ZERO, ExactInteger.ZERO);

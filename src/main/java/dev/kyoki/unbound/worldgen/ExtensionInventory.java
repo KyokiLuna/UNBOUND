@@ -70,7 +70,8 @@ public record ExtensionInventory(String dimension, List<String> biomes, List<Nod
                     } else {
                         reason = rejected.get(stage);
                         if (reason == null && !generator.authoredExtensionBiomes())
-                            reason = generator.extensionVines() ? "outside ore, glowstone, spring, fire, mushroom, flora, pillar and vine policy"
+                            reason = generator.extensionFungi() ? "outside verified Nether fungus and earlier extension policies"
+                                    : generator.extensionVines() ? "outside ore, glowstone, spring, fire, mushroom, flora, pillar and vine policy"
                                     : generator.extensionPillars() ? "outside ore, glowstone, spring, fire, mushroom, flora and pillar policy"
                                     : generator.extensionFlora() ? "outside ore, glowstone, spring, fire, mushroom and flora policy"
                                     : generator.extensionMushrooms() ? "outside ore, glowstone, spring, fire and mushroom policy"

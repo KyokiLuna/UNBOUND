@@ -3,6 +3,7 @@ package dev.kyoki.unbound.worldgen;
 import it.unimi.dsi.fastutil.HashCommon;
 import java.util.Arrays;
 import net.minecraft.block.BlockState;
+import net.minecraft.block.Blocks;
 
 /** A single private ore owner's sparse overlay. Slots retain first-write order and
  * the original immutable host, even when several recipes change the same block. */
@@ -16,7 +17,7 @@ final class OreWrites {
     private BlockState[] states = new BlockState[32];
     private int lastKey, lastBucket;
     private BlockState lastRead;
-    private java.util.BitSet springs, vines;
+    private java.util.BitSet springs, vines, retired;
 
     OreWrites(OreContribution.Host host) { this.host = host; }
 
@@ -79,8 +80,11 @@ final class OreWrites {
         int slot = slotAt(bucket);
         if (slot != 0) {
             if (springs != null) springs.clear(slot - 1);
-            if (vines != null) vines.clear(slot - 1);
             var previous = states[2 * slot - 1];
+            if (previous != state) {
+                if (vine(slot - 1)) retireStrand(slot - 1);
+                if (retired != null) retired.clear(slot - 1);
+            }
             states[2 * slot - 1] = state;
             return previous;
         }
@@ -100,6 +104,12 @@ final class OreWrites {
         return before;
     }
 
+    void setFeature(int x, int y, int z, BlockState state, boolean canGrowVines) {
+        if (canGrowVines && (state.isOf(Blocks.WEEPING_VINES_PLANT) || state.isOf(Blocks.WEEPING_VINES)))
+            setVine(x, y, z, state);
+        else set(x, y, z, state);
+    }
+
     void setVine(int x, int y, int z, BlockState state) {
         // Native strands only replace untouched air, in descending order through the terminal stem.
         int next = size;
@@ -111,6 +121,19 @@ final class OreWrites {
 
     boolean hasVines() { return vines != null && !vines.isEmpty(); }
     boolean vine(int i) { return vines != null && vines.get(i); }
+
+    // A later native stem can cut an earlier vine. Keep the partial states visible to
+    // native generation until freeze, but never publish an orphan or invent a new tip.
+    private void retireStrand(int cut) {
+        int first = cut, last = cut;
+        while (first > 0 && vine(first - 1) && replacement(first - 1).isOf(Blocks.WEEPING_VINES_PLANT))
+            first--;
+        while (last + 1 < size && vine(last + 1) && replacement(last).isOf(Blocks.WEEPING_VINES_PLANT))
+            last++;
+        if (retired == null) retired = new java.util.BitSet();
+        retired.set(first, last + 1);
+        vines.clear(first, last + 1);
+    }
 
     void scheduleSpring(int x, int y, int z) {
         int slot = local(x, y, z) ? slotAt(bucket(key(x, y, z))) : 0;
@@ -128,7 +151,9 @@ final class OreWrites {
     int y(int i) { return keys[i] >> 12; }
     int z(int i) { return ((keys[i] >> 6) & 63) - 16; }
     BlockState original(int i) { return states[2 * i]; }
-    BlockState replacement(int i) { return states[2 * i + 1]; }
+    BlockState replacement(int i) {
+        return retired != null && retired.get(i) ? original(i) : states[2 * i + 1];
+    }
     OreContribution freeze(int sourceBottom) {
         return size() == 0 ? OreContribution.EMPTY : new OreContribution(this, sourceBottom);
     }

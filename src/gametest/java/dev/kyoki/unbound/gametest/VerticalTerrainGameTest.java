@@ -710,6 +710,53 @@ public class VerticalTerrainGameTest implements FabricGameTest {
         return ticks;
     }
 
+    static List<String> hugeFungi(TestContext c, ServerWorld world, int cx, int cz, boolean checkerboard) {
+        var result = new ArrayList<String>();
+        var pos = new BlockPos.Mutable();
+        int rooted = 0, stems = 0, lights = 0, faces = 0;
+        for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) {
+            var chunk = world.getChunk(cx + dx, cz + dz);
+            for (int i = 0; i < chunk.getSectionArray().length; i++) {
+                var section = chunk.getSection(i);
+                if (!section.hasAny(state -> state.isOf(Blocks.CRIMSON_STEM) || state.isOf(Blocks.WARPED_STEM)
+                        || state.isOf(Blocks.SHROOMLIGHT) || state.isOf(Blocks.WARPED_WART_BLOCK)
+                        || state.isOf(Blocks.NETHER_WART_BLOCK))) continue;
+                for (int y = 0; y < 16; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
+                    var state = section.getBlockState(x, y, z);
+                    boolean stem = state.isOf(Blocks.CRIMSON_STEM) || state.isOf(Blocks.WARPED_STEM);
+                    boolean light = state.isOf(Blocks.SHROOMLIGHT);
+                    if (!stem && !light && !state.isOf(Blocks.WARPED_WART_BLOCK) && !state.isOf(Blocks.NETHER_WART_BLOCK)) continue;
+                    pos.set((cx + dx) * 16 + x, chunk.getBottomY() + 16 * i + y, (cz + dz) * 16 + z);
+                    if (stem) {
+                        stems++;
+                        var base = state.isOf(Blocks.CRIMSON_STEM) ? Blocks.CRIMSON_NYLIUM : Blocks.WARPED_NYLIUM;
+                        if (chunk.getBlockState(pos.down()).isOf(base) && chunk.getBlockState(pos.up()) == state) rooted++;
+                    }
+                    if (light) {
+                        lights++;
+                        c.assertTrue(world.getLightLevel(LightType.BLOCK, pos) == 15, "shroomlight emission at " + pos);
+                        for (var direction : net.minecraft.util.math.Direction.values()) {
+                            var next = pos.offset(direction);
+                            // Do not pull in a fourth column beyond the prepared FULL neighborhood.
+                            if (Math.abs((next.getX() >> 4) - cx) > 1 || Math.abs((next.getZ() >> 4) - cz) > 1
+                                    || world.isOutOfHeightLimit(next) || !world.isAir(next)) continue;
+                            c.assertTrue(world.getLightLevel(LightType.BLOCK, next) == 14, "air beside shroomlight at " + next);
+                            result.add("face " + (dx * 16 + x) + " " + pos.getY() + " " + (dz * 16 + z) + " " + direction);
+                            faces++;
+                        }
+                    }
+                    if (checkerboard) c.assertTrue(!state.isOf(Blocks.WARPED_STEM) && !state.isOf(Blocks.WARPED_WART_BLOCK),
+                            "warped fungus outside its assigned biomes");
+                    result.add((dx * 16 + x) + " " + pos.getY() + " " + (dz * 16 + z) + " " + state);
+                }
+            }
+        }
+        System.out.println("UNBOUND_HUGE_FUNGI " + world.getRegistryKey().getValue() + " stems=" + stems
+                + " rooted=" + rooted + " lights=" + lights + " exposed=" + faces);
+        if (checkerboard) c.assertTrue(rooted > 0 && lights > 0 && faces > 0, "need rooted huge crimson fungus and exposed shroomlight");
+        return result;
+    }
+
     static List<String> vines(TestContext c, ServerWorld world, int cx, int cz, boolean checkerboard) {
         var result = new ArrayList<String>();
         var pos = new BlockPos.Mutable();
@@ -942,6 +989,8 @@ public class VerticalTerrainGameTest implements FabricGameTest {
                     snapshots[1] = GenerationGameTest.generated(b, bx, bz);
                     GenerationGameTest.compare(c, snapshots[0], snapshots[1], profile + " extension FULL frame pair");
                     if (profile.equals("nether")) {
+                        c.assertTrue(hugeFungi(c, a, ax, az, false).equals(hugeFungi(c, b, bx, bz, false)),
+                                "translated huge fungus stems, caps and shroomlights");
                         c.assertTrue(vines(c, a, ax, az, false).equals(vines(c, b, bx, bz, false)),
                                 "translated wart and vine locations and ages");
                         c.assertTrue(pillars(c, a, ax, az, false).equals(pillars(c, b, bx, bz, false)),

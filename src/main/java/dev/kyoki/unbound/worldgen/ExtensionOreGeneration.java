@@ -81,16 +81,20 @@ final class ExtensionOreGeneration {
         writesAir = recipes.stream().anyMatch(Recipe::writesAir);
     }
 
-    enum Plant { NONE, MUSHROOM, ROOTS, LAYER }
+    enum Plant { NONE, MUSHROOM, ROOTS, LAYER, FUNGUS }
     record Recipe(PlacedFeature placed, long salt, boolean biomeFilter, int step, Identifier id, Plant plant) {
-        boolean vines() { return placed.feature().value().feature() == Feature.WEEPING_VINES; }
+        boolean vines() {
+            var configured = placed.feature().value();
+            return configured.feature() == Feature.WEEPING_VINES || plant == Plant.FUNGUS
+                    && ((net.minecraft.world.gen.feature.HugeFungusFeatureConfig)configured.config()).hatState.isOf(Blocks.NETHER_WART_BLOCK);
+        }
         boolean writesAir() {
             var feature = placed.feature().value().feature();
             return feature == Feature.GLOWSTONE_BLOB || feature == Feature.SPRING_FEATURE
                     || feature == Feature.BASALT_PILLAR || vines() || plant != Plant.NONE || NetherSimplePatch.ground(placed) != null;
         }
         boolean mushroom() { return plant == Plant.MUSHROOM; }
-        boolean scansSurface() { return mushroom() || plant == Plant.LAYER; }
+        boolean scansSurface() { return mushroom() || plant == Plant.LAYER || plant == Plant.FUNGUS; }
     }
 
     record Rejection(int step, PlacedFeature placed, Identifier id, String reason) {
@@ -145,10 +149,12 @@ final class ExtensionOreGeneration {
                 if (generator.extensionMushrooms() && NetherSimplePatch.mushroom(placed)) plant = Plant.MUSHROOM;
                 else if (generator.extensionFlora() && NetherFlora.roots(placed)) plant = Plant.ROOTS;
                 else if (generator.extensionFlora() && configured.feature() == Feature.NETHER_FOREST_VEGETATION) plant = Plant.LAYER;
+                else if (generator.extensionFungi() && configured.feature() == Feature.HUGE_FUNGUS) plant = Plant.FUNGUS;
                 if (!vine && !pillar && !blob && !spring && !fire && plant == Plant.NONE && !generator.authoredExtensionBiomes()) continue;
                 String rejection = id == null ? "missing stable placement key" : switch (plant) {
                     case MUSHROOM -> BoundedNetherPlacement.unsupportedMushroom(placed, shape.minimumY(), shape.height(), generator.hasSkyLight());
                     case ROOTS -> NetherFlora.unsupportedRoots(placed, shape.minimumY(), shape.height());
+                    case FUNGUS -> NetherFlora.unsupportedFungus(placed, shape.minimumY(), shape.height());
                     case LAYER -> NetherFlora.unsupportedLayer(placed, shape.height());
                     case NONE -> vine ? BoundedNetherPlacement.unsupportedVines(placed, shape.minimumY(), shape.height())
                             : pillar ? BoundedNetherPlacement.unsupportedPillar(placed, shape.minimumY(), shape.height())
@@ -499,8 +505,7 @@ final class ExtensionOreGeneration {
         @Override public net.minecraft.fluid.FluidState getFluidState(BlockPos p) { return getBlockState(p).getFluidState(); }
         @Override public boolean setBlockState(BlockPos p, BlockState state, int flags, int depth) {
             if (!isValidForSetBlock(p)) return false;
-            if (vine && !state.isOf(Blocks.NETHER_WART_BLOCK)) writes.setVine(p.getX(), p.getY(), p.getZ(), state);
-            else writes.set(p.getX(), p.getY(), p.getZ(), state);
+            writes.setFeature(p.getX(), p.getY(), p.getZ(), state, vine);
             return true;
         }
 

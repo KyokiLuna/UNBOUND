@@ -7,6 +7,7 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.intprovider.ConstantIntProvider;
 import net.minecraft.util.math.intprovider.IntProvider;
 import net.minecraft.world.gen.feature.Feature;
+import net.minecraft.world.gen.feature.HugeFungusFeatureConfig;
 import net.minecraft.world.gen.feature.NetherForestVegetationFeatureConfig;
 import net.minecraft.world.gen.feature.PlacedFeature;
 import net.minecraft.world.gen.feature.RandomPatchFeatureConfig;
@@ -58,6 +59,38 @@ public final class NetherFlora {
         if (count.getClass() != ConstantIntProvider.class || count.getMin() < 1 || count.getMax() > 256
                 || ((height + 1L) / 2 + 1) * count.getMax() * config.spreadWidth * config.spreadWidth > 65536)
             return "forest layer work budget";
+        return null;
+    }
+
+    static String unsupportedFungus(PlacedFeature placed, int bottom, int height) {
+        var feature = placed.feature().value();
+        if (feature.feature() != Feature.HUGE_FUNGUS || feature.config().getClass() != HugeFungusFeatureConfig.class)
+            return "unverified huge fungus";
+        var config = (HugeFungusFeatureConfig)feature.config();
+        // HugeFungusFeature compares local Y against getWorldHeight(), not top Y.
+        // With a zero-based source, the tallest cap stays inside the band. The lowest
+        // hanging vine reaches 11 below the origin, within the normal 16-row halo.
+        if (bottom != 0 || height <= 0 || config.planted) return "unverified fungus height or planted mode";
+        boolean crimson = config.validBaseBlock == Blocks.CRIMSON_NYLIUM.getDefaultState();
+        if (!crimson && config.validBaseBlock != Blocks.WARPED_NYLIUM.getDefaultState()
+                || config.stemState != (crimson ? Blocks.CRIMSON_STEM : Blocks.WARPED_STEM).getDefaultState()
+                || config.hatState != (crimson ? Blocks.NETHER_WART_BLOCK : Blocks.WARPED_WART_BLOCK).getDefaultState()
+                || config.decorationState != Blocks.SHROOMLIGHT.getDefaultState()) return "unverified fungus states";
+        var predicate = config.replaceableBlocks;
+        if (predicate.getClass() != net.minecraft.world.gen.blockpredicate.BlockPredicate.IS_AIR.getClass()
+                || !net.minecraft.util.math.Vec3i.ZERO.equals(((NetherSimplePatch.Offset)predicate).unbound$offset()))
+            return "unverified fungus replacement predicate";
+        var blocks = ((NetherSimplePatch.BlocksList)predicate).unbound$blocks();
+        if (blocks.getTagKey().isPresent() || blocks.size() > 128) return "unverified fungus replacement list";
+        var modifiers = placed.placementModifiers();
+        if (modifiers.size() != 2 || modifiers.get(0).getClass() != CountMultilayerPlacementModifier.class
+                || modifiers.get(1) != BiomePlacementModifier.of()) return "unverified fungus layers";
+        var count = ((Layers)modifiers.get(0)).unbound$layers();
+        // Bound the number of native attempts including the final unsuccessful layer.
+        // One attempt visits at most 9 stem columns, 14 cap layers of radius four,
+        // and a vine of length at most 11 under each crimson cap cell.
+        if (count.getClass() != ConstantIntProvider.class || count.getMin() < 1
+                || ((height + 1L) / 2 + 1) * count.getMax() > 1024) return "fungus layer work budget";
         return null;
     }
 

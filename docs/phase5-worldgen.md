@@ -2165,3 +2165,73 @@ FULL comparisons and restart checks of natural placements remain open.
 Also outstanding are foreign features rewriting a strand in the same
 owner, live cross-owner conflicts, release packaging and performance
 including the memory cost of the extra claims.
+
+### Nether huge fungi
+
+D66 selects the registered natural huge fungus implementation in fresh
+Nether plans. Older markers retain their exact selection. Both natural
+forest variants use the native layer search with the source-band height
+and the biome filter. The check uses implementation and configuration,
+so a foreign placement key can use the same path and its own seed.
+
+The vanilla height test compares candidate Y plus height plus one with
+the generator's height. In a zero-based source this keeps the tallest
+cap inside the band even when the stem doubles to 26. A thick stem
+extends one cell horizontally. A cap can reach four cells from the
+center, and a crimson cap can emit up to 11 descending vine cells.
+These fit the existing private neighborhood. The adapter reports
+nonzero source bottoms, planted mode, different base or output states,
+unverified replacement predicates, tag-backed or oversized replacement
+lists and unsupported layer counts or placement graphs. Only direct
+matching-block lists at zero offset with at most 128 entries and at
+most 1,024 layer probes per recipe per band are certified here.
+
+Native stems may replace a weeping vine. Keep the working overlay
+identical for later reads and random draws. When the owner freezes,
+omit remaining fragments of a cut strand and preserve subsequent
+writes over them. This deliberately avoids publishing an orphan. The
+untouched-strand comparison and this conflict rule are separate tests.
+
+Evidence under `build/gates/phase5/restart/requirements/connections/fungi-dd9aefb/`:
+
+- `red/mapped.log` reproduced a stem replacing a tip with all 16 body
+  blocks still pending. `strand/mapped.log` passed 14 tests including
+  cuts at each of 17 positions, preserving both adjacent strands.
+- `native/mapped.log` passed 15 tests on the remapped Minecraft and
+  UNBOUND classes without Fabric hooks. Across 256 seeds per variant
+  the actual native generator on independent map storage and on the
+  private overlay matched final block positions, states and next random
+  draw. This includes wrong-floor and near-ceiling controls. Both
+  variants reached height 26. Crimson produced 21,341 writes including
+  12,587 outside the source column, 559 lights and 527 vine tips.
+  Warped produced 19,090 writes including 11,012 outside the column,
+  562 lights and zero vine tips. These controlled origins bypass layer
+  discovery and do not measure live biome frequencies.
+- `fabric/registration.log` passed all 50 tests in six suites through
+  Fabric's intermediary server loader. This interpreted diagnostic
+  overlays the D66 main classes on the D65 probe with a separate test
+  archive. Both native write counts repeated. The three-biome board
+  binds 53 of 53 assignments. The five single-biome plans add huge
+  fungi only in the two forests. The ownership test reopens the current
+  marker and all older versions and rejects malformed combinations.
+- `build/gates/phase5/packaged-storage-ltcm_fd3/verified.json` matched
+  36 records from 5.7.8 in each of two reader processes. All 91 original
+  and 93 copied hashes were stable. Withholding an End region triggered
+  the expected failure. This proves storage compatibility for that
+  fixture only. The expanded P5.6 selector requires the new fungus
+  and contribution tests. All 119 Python tests passed in `python.log`.
+
+`game-final-build.log` confirms compilation of the live fixtures.
+The checkerboard requires rooted stems, exposed shroomlight with
+emission 15 and adjacent air at 14, and saved positions on restart.
+The translated upper Nether pair compares relative stem, cap, light
+and exposed-face lists. These server tests have yet to run. D62 at
+48/53 remains the last verified live checkerboard inventory.
+
+The checkerboard omits warped forest and basalt deltas. The vanilla
+baseline also lists twisting vines, delta features, both sizes of
+basalt column and basalt and blackstone blobs outside this fixture.
+These need additional adapters and live evidence. Other open items
+include naturally generated warped growth, cap and stem collisions
+between owners, foreign placements that recreate air in previously
+written cells, full release packaging and matched performance.

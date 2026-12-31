@@ -286,21 +286,23 @@ class AutomaticDimensionTest {
         var file = dir.resolve(UnboundDimensions.OWNER);
         CanonicalStorageBootstrap.beforeEntityStorage(dir, valley, authored);
         var current = Files.readString(file);
-        assertTrue(current.endsWith("extension_v7 glowstone springs fire mushrooms flora pillars vines\ndensity_v1 logical\n"), current);
+        assertTrue(current.endsWith("extension_v8 glowstone springs fire mushrooms flora pillars vines fungi\ndensity_v1 logical\n"), current);
         stop();
-        var pillars = current.replace("extension_v7 glowstone springs fire mushrooms flora pillars vines", "extension_v6 glowstone springs fire mushrooms flora pillars");
+        var vines = current.replace("extension_v8 glowstone springs fire mushrooms flora pillars vines fungi", "extension_v7 glowstone springs fire mushrooms flora pillars vines");
+        var pillars = vines.replace("extension_v7 glowstone springs fire mushrooms flora pillars vines", "extension_v6 glowstone springs fire mushrooms flora pillars");
         var flora = pillars.replace("extension_v6 glowstone springs fire mushrooms flora pillars", "extension_v5 glowstone springs fire mushrooms flora");
         var mushrooms = flora.replace("extension_v5 glowstone springs fire mushrooms flora", "extension_v4 glowstone springs fire mushrooms");
         var fire = mushrooms.replace("extension_v4 glowstone springs fire mushrooms", "extension_v3 glowstone springs fire");
         var old = fire.replace("extension_v3 glowstone springs fire\n", "");
         var springs = fire.replace("extension_v3 glowstone springs fire", "extension_v2 glowstone springs");
         var previous = springs.replace("extension_v2 glowstone springs", "extension_v1 glowstone");
-        for (String owner : java.util.List.of(current, pillars, flora, mushrooms, fire, springs, previous, old, old.replace("density_v1 logical", "density_v1 packaged_v11"))) {
+        for (String owner : java.util.List.of(current, vines, pillars, flora, mushrooms, fire, springs, previous, old, old.replace("density_v1 logical", "density_v1 packaged_v11"))) {
             Files.writeString(file, owner);
             var runtime = assertInstanceOf(LogicalChunkGenerator.class,
                     CanonicalStorageBootstrap.beforeEntityStorage(dir, valley, authored));
             assertEquals(owner, Files.readString(file));
-            assertEquals(owner.equals(current), runtime.extensionVines());
+            assertEquals(owner.equals(current), runtime.extensionFungi());
+            assertEquals(runtime.extensionFungi() || owner.equals(vines), runtime.extensionVines());
             assertEquals(runtime.extensionVines() || owner.equals(pillars), runtime.extensionPillars());
             assertEquals(runtime.extensionPillars() || owner.equals(flora), runtime.extensionFlora());
             assertEquals(runtime.extensionFlora() || owner.equals(mushrooms), runtime.extensionMushrooms());
@@ -315,7 +317,8 @@ class AutomaticDimensionTest {
                 mushrooms.replace("extension_v4", "extension_v3"), mushrooms.replace(" mushrooms", ""),
                 flora.replace("extension_v5", "extension_v4"), flora.replace(" flora", ""),
                 pillars.replace("extension_v6", "extension_v5"), pillars.replace(" pillars", ""),
-                current.replace("extension_v7", "extension_v6"), current.replace(" vines", ""),
+                vines.replace("extension_v7", "extension_v6"), vines.replace(" vines", ""),
+                current.replace("extension_v8", "extension_v7"), current.replace(" fungi", ""),
                 current.replace(" fire", ""), springs.replace("extension_v2", "extension_v1"),
                 current.replace("density_v1 logical", "density_v1 packaged_v11"), current.replace("density_v1 logical\n", ""))) {
             Files.writeString(file, invalid);

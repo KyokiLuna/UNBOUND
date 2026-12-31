@@ -39,11 +39,12 @@ class VanillaFeatureInventoryTest {
         List<ExtensionOreGeneration.Recipe> previous = List.of();
         var missing = new HashSet<>(List.of("minecraft:crimson_fungi", "minecraft:weeping_vines",
                 "minecraft:patch_crimson_roots", "minecraft:crimson_forest_vegetation", "minecraft:basalt_pillar"));
-        for (var revision : List.of(NetherExtensions.MUSHROOMS, NetherExtensions.FLORA, NetherExtensions.PILLARS, NetherExtensions.VINES)) {
+        for (var revision : List.of(NetherExtensions.MUSHROOMS, NetherExtensions.FLORA, NetherExtensions.PILLARS, NetherExtensions.VINES, NetherExtensions.FUNGI)) {
             if (revision == NetherExtensions.FLORA)
                 missing.removeAll(List.of("minecraft:patch_crimson_roots", "minecraft:crimson_forest_vegetation"));
             if (revision == NetherExtensions.PILLARS) missing.remove("minecraft:basalt_pillar");
             if (revision == NetherExtensions.VINES) missing.remove("minecraft:weeping_vines");
+            if (revision == NetherExtensions.FUNGI) missing.remove("minecraft:crimson_fungi");
             var generator = raw.forStorage(false, revision);
             var plan = ExtensionOreGeneration.discover(generator, sources, ignored -> {});
             assertEquals(previous, plan.stream().filter(previous::contains).toList());

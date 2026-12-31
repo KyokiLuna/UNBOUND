@@ -25,6 +25,32 @@ class OreContributionTest {
         return overlay.freeze(sourceBottom);
     }
 
+    @Test void stemThroughAnyPartOfAVineRetiresOnlyTheInterruptedStrandAtPublication() {
+        var air = Blocks.AIR.getDefaultState();
+        var stem = Blocks.CRIMSON_STEM.getDefaultState();
+        var body = Blocks.WEEPING_VINES_PLANT.getDefaultState();
+        var tip = Blocks.WEEPING_VINES.getDefaultState();
+        for (int cut = 1; cut <= 17; cut++) {
+            var writes = new OreWrites((x, y, z) -> air);
+            // Adjacent runs have no gap in the insertion order.
+            writes.setVine(15, 2, 0, tip);
+            for (int y = 17; y > 0; --y) writes.setVine(16, y, 0, y == 1 ? tip : body);
+            writes.setVine(17, 3, 0, body);
+            writes.setVine(17, 2, 0, tip);
+            writes.set(16, cut, 0, stem);
+            for (int y = 17; y > 0; --y)
+                assertSame(y == cut ? stem : y == 1 ? tip : body, writes.read(16, y, 0));
+            var frozen = writes.freeze(0);
+            int east = OreContribution.column(1, 0), i = frozen.start(east);
+            assertEquals(3, frozen.end(east) - i, "cut at " + cut);
+            assertFalse(frozen.vine(i));
+            assertSame(stem, frozen.state(i));
+            assertEquals(cut, frozen.y(i));
+            assertTrue(frozen.vine(i + 1) && frozen.vine(i + 2));
+            assertTrue(frozen.hasVines(OreContribution.column(0, 0)));
+        }
+    }
+
     @Test void orderedWritesPreserveNegativeCoordinatesHalosAndLastValue() {
         var writes = new Long2ObjectLinkedOpenHashMap<BlockState>();
         var host = Blocks.STONE.getDefaultState();

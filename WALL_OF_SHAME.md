@@ -2888,3 +2888,15 @@ The six shipped default preset selections now embed logical dimensions and use t
   hidden cell conflicts. Test support, body and tip collisions on
   split views. D55 refused the job in `policy.log`. Keep that refusal
   separate from the later diagnostic run and the pending server replay.
+
+- **P5.12 D66 · A stem through a vine.** In
+  `connections/fungi-dd9aefb/red/mapped.log`, replacing a tip left
+  all 16 bodies pending. Native huge fungus stems can replace vines.
+  Retire the interrupted strand when freezing without changing earlier
+  native reads. Preserve other strands and newer writes. The first
+  named check was refused by D55 (`red.log`). Running the named game
+  without Fabric failed registry access in `collision.log`. Use the
+  intermediary game for plain storage tests and the Fabric loader for
+  adapter access. `gate-red.log` caught the missing P5.6 test selector.
+  The 53/53 registry result is specific to three biomes. Do not infer
+  complete Nether coverage or restart safety from it.

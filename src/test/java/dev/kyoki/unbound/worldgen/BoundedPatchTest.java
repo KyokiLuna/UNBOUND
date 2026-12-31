@@ -142,6 +142,49 @@ class BoundedPatchTest {
         }
     }
 
+    @Test void bothHugeFungiUseNativeLayersAndPreserveTheEarlierPlan() {
+        var registry = WorldgenSampling.registries().getWrapperOrThrow(net.minecraft.registry.RegistryKeys.BIOME);
+        var raw = DimensionGenerationProfileTest.generator("nether");
+        var before = raw.forStorage(false, NetherExtensions.VINES);
+        var current = raw.forStorage(false, NetherExtensions.FUNGI);
+        for (var key : List.of(BiomeKeys.NETHER_WASTES, BiomeKeys.BASALT_DELTAS, BiomeKeys.CRIMSON_FOREST,
+                BiomeKeys.WARPED_FOREST, BiomeKeys.SOUL_SAND_VALLEY)) {
+            var source = List.of(registry.getOrThrow(key));
+            var previous = ExtensionOreGeneration.discover(before, source);
+            var actual = ExtensionOreGeneration.discover(current, source);
+            var additions = actual.stream().filter(r -> !previous.contains(r)).toList();
+            assertEquals(previous, actual.stream().filter(r -> !additions.contains(r)).toList());
+            boolean crimson = key == BiomeKeys.CRIMSON_FOREST;
+            assertEquals(crimson || key == BiomeKeys.WARPED_FOREST ? 1 : 0, additions.size(), key.toString());
+            for (var recipe : additions) {
+                assertEquals(crimson ? "minecraft:crimson_fungi" : "minecraft:warped_fungi", recipe.id().toString());
+                assertTrue(recipe.scansSurface() && recipe.biomeFilter() && recipe.writesAir());
+                assertEquals(crimson, recipe.vines());
+                var placed = recipe.placed();
+                assertNull(NetherFlora.unsupportedFungus(placed, 0, 128));
+                assertNotNull(NetherFlora.unsupportedFungus(placed, -64, 128));
+                var cfg = (HugeFungusFeatureConfig)placed.feature().value().config();
+                for (var bad : List.of(
+                        new HugeFungusFeatureConfig(cfg.validBaseBlock, cfg.stemState, cfg.hatState,
+                                cfg.decorationState, cfg.replaceableBlocks, true),
+                        new HugeFungusFeatureConfig(cfg.validBaseBlock, cfg.stemState, cfg.hatState,
+                                Blocks.CHEST.getDefaultState(), cfg.replaceableBlocks, false),
+                        new HugeFungusFeatureConfig(cfg.validBaseBlock, cfg.stemState, cfg.hatState,
+                                cfg.decorationState, BlockPredicate.matchingBlocks(Direction.DOWN.getVector(), Blocks.STONE), false),
+                        new HugeFungusFeatureConfig(cfg.validBaseBlock, cfg.stemState, cfg.hatState,
+                                cfg.decorationState, BlockPredicate.not(BlockPredicate.IS_AIR), false))) {
+                    var candidate = new PlacedFeature(RegistryEntry.of(new ConfiguredFeature<>(Feature.HUGE_FUNGUS, bad)),
+                            placed.placementModifiers());
+                    assertNotNull(NetherFlora.unsupportedFungus(candidate, 0, 128));
+                }
+                assertNotNull(NetherFlora.unsupportedFungus(new PlacedFeature(placed.feature(),
+                        List.of(CountMultilayerPlacementModifier.of(8))), 0, 128));
+                assertNotNull(NetherFlora.unsupportedFungus(new PlacedFeature(placed.feature(),
+                        List.of(CountMultilayerPlacementModifier.of(256), BiomePlacementModifier.of())), 0, 128));
+            }
+        }
+    }
+
     @Test void vinesRequireTheNativeGraphFullSourceBoundsAndFiniteWork() {
         var registry = WorldgenSampling.registries().getWrapperOrThrow(net.minecraft.registry.RegistryKeys.BIOME);
         var raw = DimensionGenerationProfileTest.generator("nether");

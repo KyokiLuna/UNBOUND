@@ -305,6 +305,10 @@ release work is authorized by this addition.
    feature in new extension plans. Preserve the full reach of a strand
    across source bands and arbitrate conflicts before writing any part.
    Check translated bodies, tip ages and supports through restart.
+   Route natural [huge fungi](docs/phase5-worldgen.md#nether-huge-fungi)
+   through vanilla layer searches and growth. Check both forest types,
+   interruptions of earlier vines, clipping, cross-chunk cap writes and
+   shroomlight propagation across translated frames and restarts.
    Verify [density node identity](docs/phase5-worldgen.md#density-dispatch-in-packaged-worlds)
    in named and intermediary builds. Compare equivalent logical samples
    and FULL chunks before relying on development results for the client.

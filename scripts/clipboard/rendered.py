@@ -37,9 +37,20 @@ def valid_result(report, console):
     match = re.fullmatch(
         r'PASS F3\+C, F3\+I block, F3\+I server entity, Shift\+F3\+I local entity, '
         r'inspector cancellation, axis, XYZ, confirmed travel, server and HUD, '
-        r'([0-9]+) characters copied back, X replacement preserved ([0-9]+)-character Z', line)
-    return (match is not None and all(int(n) > 65536 for n in match.groups())
-            and any(entry.endswith('UNBOUND_CLIPBOARD ' + line) for entry in console.splitlines())
+        r'([0-9]+) characters copied back, X replacement preserved ([0-9]+)-character Z, '
+        r'restart F3\+C ([0-9]+) characters, stale confirmation refused, fresh paste verified', line)
+    if not match or any(int(n) <= 65536 for n in match.groups()):
+        return False
+    # Require the actual save and second join. A receipt from one lifetime cannot attest to a restart.
+    start = 'Starting integrated minecraft server version 1.20.1'
+    join = 'UnboundReview joined the game'
+    stop = 'Stopping server'
+    saved = 'ThreadedAnvilChunkStorage: All dimensions are saved'
+    result = 'UNBOUND_CLIPBOARD ' + line
+    lifecycle = [start, join, stop, saved, start, join, result, stop, saved]
+    entries = iter(console.splitlines())
+    return (all(console.count(marker) == 2 for marker in (start, join, stop))
+            and all(any(entry.endswith(marker) for entry in entries) for marker in lifecycle)
             and not any(error in console for error in ('Exception in thread "', 'Caught exception in thread ',
                                                        'java.lang.OutOfMemoryError', 'UNBOUND_CLIPBOARD FAIL')))
 

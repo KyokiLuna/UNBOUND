@@ -2987,3 +2987,20 @@ The six shipped default preset selections now embed logical dimensions and use t
   structure tests having run first or hardcode an exception for
   nylium in production. With explicit fixture tag setup and restoration
   `units2.log` passed the focused suite.
+
+- **2026-12-31 · P5.13 · Reopen prompt.** The pre-restart receipt
+  parser failed two replay tests in `connections/restart-clipboard-1276d3b/red.log`.
+  The first integrated restart in `package-ukpdhihp/rendered.log` reached
+  step 26 and timed out on `class_405`, the vanilla backup prompt.
+  A normal exit code did not mean a second join. Require both launches,
+  joins, saves and shutdowns in order. Handle only the expected
+  experimental-world prompt in this opt-in private replay. Never
+  apply the handler to the human review client or an existing save.
+
+- **2026-12-31 · P5.12 · Packaged integrated enrollment still incomplete.**
+  `package-gtw1fye4/rendered.log` reported existing data on the new
+  primary Overworld and no matching runtime height for the vanilla
+  Nether and End. The review helper uses separate UNBOUND dimensions.
+  A clipboard pass there cannot certify default enrollment. Trace fresh
+  creation and native controller ownership before changing the guard
+  that protects existing saves.

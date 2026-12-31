@@ -2488,3 +2488,49 @@ is archived as `prior-test-results/`. P5.2 passed with a copy of the
 unchanged fresh XML in `p52.log`. The gate requires ClipboardLifetimeTest.
 All 35 report tests passed in `gate-coverage.log`. These are focused
 development classes, with packaging and the whole Phase 5 run pending.
+
+### P5.13 packaged restart and stale confirmation
+
+The opt-in `scripts/clipboard/rendered.py` run retains an unsubmitted
+confirmation for a third destination. After replacing only X, it saves
+and disconnects from the integrated server. It requires the first
+server thread to exit, no active client HUD, a distinct connection and
+the previous channel closed. It reopens only the world just created
+by the review helper. When vanilla presents its experimental-world
+backup prompt it selects backup and load. The ordinary paused human
+review never enters this test.
+
+On reconnect the helper waits for rendered terrain and checks the
+restored position on the server and HUD before delivering the old
+button click. It requests a new native F3+C copy, checks all three
+axes against the exact expected text and parser, checks the server
+again and confirms a new paste. The receipt reader requires an ordered
+pair of native starts, player joins, server stops and completed saves.
+
+Evidence under `build/gates/phase5/`
+
+- `restart/requirements/connections/restart-clipboard-1276d3b/` contains
+  the initial receipt failures in `red.log` and all 124 Python tests
+  passing in `green.log`. The initial client in `package-ukpdhihp/`
+  stopped at the backup prompt. It was never reused.
+- `package-gtw1fye4/rendered.log` and `clipboard-result.txt` passed the
+  block, server entity and local entity inspections with different
+  tags, cancellation, the 70,162-character XYZ copy and a 70,094-character
+  Z preserved across X replacement. After restart F3+C produced exactly
+  70,164 characters including the 4,400-place Z fraction. The stale
+  confirmation did not move the player. The new paste matched server
+  and HUD. The helper's SHA-256 was
+  `c68d4ecf22eb506f0002d6bea0a22625d9e88b0d3eba6c31dfb3556d4c7b9aeb`.
+- The production JAR at 68e0864 had SHA-256
+  `7efca3148f7c311153e20c9c10b04bbb8673a1b50417edf24bd21e8b33e36608`.
+  `packaged-storage-o1fo1fpm/` reopened 36 prerelease records twice,
+  detected missing region data and preserved all 91 source and 93 copy
+  file hashes. M2, M4, M5, M6 and M8 passed individually.
+- These results use a private X11 display with llvmpipe, Sodium 0.5.13
+  and Iris 1.7.6. Sampled peak client RSS was 1,762,760 KiB. Offline
+  authentication, icon, resource pack and narrator errors occurred.
+  No vanilla performance comparison or human review follows from this.
+  The fixture travels in `unbound:overworld`. The three vanilla IDs
+  remained bounded. P5.12 stays open. P5.13 remains TODO, including
+  other platforms, larger inputs, same-pose corrections, delayed
+  transfers, cross-dimension persistence and multiple active clients.

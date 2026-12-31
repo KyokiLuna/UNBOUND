@@ -17,12 +17,16 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gui.screen.BackupPromptScreen;
 import net.minecraft.client.gui.screen.ConfirmScreen;
 import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.gui.screen.TitleScreen;
 import net.minecraft.client.gui.widget.ButtonWidget;
+import net.minecraft.client.network.ClientPlayNetworkHandler;
 import net.minecraft.entity.decoration.ArmorStandEntity;
 import net.minecraft.nbt.NbtElement;
 import net.minecraft.nbt.StringNbtReader;
+import net.minecraft.text.Text;
 import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.hit.EntityHitResult;
 import net.minecraft.util.hit.HitResult;
@@ -33,6 +37,12 @@ import org.lwjgl.glfw.GLFWNativeX11;
 final class ClipboardReplay {
     private final GameplayPosition initial, target, adjusted;
     private final BlockPos floor;
+    private final String folder;
+    private ConfirmScreen stale;
+    private boolean backedUp;
+    private ClientPlayNetworkHandler oldConnection;
+    private int axisLength, restartedLength;
+    private CompletableFuture<Void> authority;
     private int stage, logged = -1;
     private long since;
     private Process keys;
@@ -45,9 +55,10 @@ final class ClipboardReplay {
     private CompletableFuture<Void> removal;
     private GameplayPosition inspected;
 
-    ClipboardReplay(GameplayPosition initial, BlockPos floor) {
+    ClipboardReplay(GameplayPosition initial, BlockPos floor, String folder) {
         this.initial = initial;
         this.floor = floor;
+        this.folder = folder;
         target = new GameplayPosition(initial.space(), initial.x(), initial.y(),
                 LogicalAxis.ofBlock(initial.z().absoluteBlock(), ExactDecimal.parse("0." + "12".repeat(2200))));
         adjusted = new GameplayPosition(target.space(),
@@ -94,6 +105,16 @@ final class ClipboardReplay {
             entity.setNoGravity(true);
             require(entity.addCommandTag(SERVER) && world.spawnEntity(entity), "Cannot spawn inspection fixture");
             return entity.getUuid();
+        });
+    }
+
+    private static CompletableFuture<Void> verifyServer(MinecraftClient game, GameplayPosition expected) {
+        var server = game.getServer();
+        var id = game.player.getUuid();
+        return server.submit(() -> {
+            var player = server.getPlayerManager().getPlayer(id);
+            require(player != null && !TeleportService.hasPending(player)
+                    && expected.equals(TeleportService.position(player)), "Wrong authoritative position or pending travel");
         });
     }
 
@@ -269,9 +290,90 @@ final class ClipboardReplay {
                     require(value.length() > 65536 && CoordinateText.quotedAxis(adjusted, 2).equals(value)
                             && target.equals(CoordinateText.paste(value, initial, 2)),
                             "X-only travel or later selection changed the long Z");
+                    axisLength = value.length();
+                    // Hold a real confirmation for a third, distinct destination across the restart.
+                    game.keyboard.setClipboard(CoordinateText.command(initial));
+                    click(screen, "Paste");
+                }
+                case 24 -> {
+                    if (!(screen instanceof ConfirmScreen confirm)) return;
+                    require(confirm.getTitle().getString().contains("copied XYZ"), "Wrong pending confirmation");
+                    stale = confirm;
+                    oldConnection = game.getNetworkHandler();
+                    var server = game.getServer();
+                    require(server != null && oldConnection != null, "No integrated session");
+                    game.world.disconnect();
+                    game.disconnect();
+                    require(!server.getThread().isAlive() && game.getNetworkHandler() == null
+                            && UnboundClient.logicalPosition() == null, "Original session did not retire");
+                    game.setScreen(new TitleScreen());
+                }
+                case 25 -> {
+                    if (!(screen instanceof TitleScreen) || game.getOverlay() != null) return;
+                    require(game.getLevelStorage().levelExists(folder), "Missing disposable save after disconnect");
+                    game.createIntegratedServerLoader().start(screen, folder);
+                }
+                case 26 -> {
+                    if (screen instanceof BackupPromptScreen) {
+                        require(!backedUp && screen.getTitle().equals(Text.translatable("selectWorld.backupQuestion.experimental")),
+                                "Unexpected save warning during disposable restart");
+                        click(screen, Text.translatable("selectWorld.backupJoinConfirmButton").getString());
+                        backedUp = true;
+                        return;
+                    }
+                    if (screen != null || game.getOverlay() != null || game.world == null || game.player == null
+                            || UnboundClient.logicalPosition() == null
+                            || !game.worldRenderer.isRenderingReady(game.player.getBlockPos())) return;
+                    require(game.getNetworkHandler() != oldConnection && !oldConnection.getConnection().isOpen(),
+                            "Original connection reused");
+                    require(adjusted.equals(UnboundClient.logicalPosition().position()), "Restart lost the long position");
+                    authority = verifyServer(game, adjusted);
+                }
+                case 27 -> {
+                    if (!authority.isDone()) return;
+                    authority.join();
+                    click(stale, "Teleport");
+                    stale = null;
+                    oldConnection = null;
+                    game.keyboard.setClipboard("waiting for restart copy");
+                    press(game, "F3+c");
+                }
+                case 28 -> {
+                    String value = game.keyboard.getClipboard();
+                    if ("waiting for restart copy".equals(value)) return;
+                    require(value.length() > 65536 && value.equals(CoordinateText.command(adjusted))
+                            && adjusted.equals(CoordinateText.paste(value, initial, 0)), "Restart copy changed exact position");
+                    restartedLength = value.length();
+                    authority = verifyServer(game, adjusted);
+                }
+                case 29 -> {
+                    if (!authority.isDone()) return;
+                    authority.join();
+                    press(game, "i");
+                }
+                case 30 -> {
+                    if (!(screen instanceof CoordinateInspectorScreen)) return;
+                    game.keyboard.setClipboard(copy);
+                    require(copy.equals(game.keyboard.getClipboard()), "Retry paste truncated");
+                    click(screen, "Paste");
+                }
+                case 31 -> {
+                    if (!(screen instanceof ConfirmScreen)) return;
+                    require(adjusted.equals(UnboundClient.logicalPosition().position()), "Stale confirmation moved player");
+                    click(screen, "Teleport");
+                }
+                case 32 -> {
+                    if (screen != null || UnboundClient.logicalPosition() == null
+                            || !target.equals(UnboundClient.logicalPosition().position())) return;
+                    authority = verifyServer(game, target);
+                }
+                case 33 -> {
+                    if (!authority.isDone()) return;
+                    authority.join();
                     finish(game, "PASS F3+C, F3+I block, F3+I server entity, Shift+F3+I local entity, "
                             + "inspector cancellation, axis, XYZ, confirmed travel, server and HUD, "
-                            + copy.length() + " characters copied back, X replacement preserved " + value.length() + "-character Z");
+                            + copy.length() + " characters copied back, X replacement preserved " + axisLength + "-character Z, "
+                            + "restart F3+C " + restartedLength + " characters, stale confirmation refused, fresh paste verified");
                 }
                 default -> throw new IllegalStateException("Unexpected clipboard stage");
             }

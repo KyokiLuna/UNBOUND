@@ -487,7 +487,10 @@ proof artifacts, generated storage keys, before/after state and failed trials.
   earn credit, the new view can retry, and ordinary movement and
   unrelated connections retain their own authority. The [private X11 diagnostic](docs/phase5-resume.md#p513-inspector-paste)
   and P5.1 server replay cover separate parts of this path. Require an
-  integrated rendered-client run as well.
+  integrated rendered-client run as well. Require two ordered integrated
+  server lifetimes, the exact post-restart F3+C text, rejection of a
+  confirmation retained across disconnect and a fresh successful paste.
+  See the [packaged replay](docs/phase5-resume.md#p513-packaged-restart-and-stale-confirmation).
 
 ### Historical 5.7.8 GitHub prerelease checkpoint
 

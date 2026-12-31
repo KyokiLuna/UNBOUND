@@ -118,7 +118,7 @@ public final class ReviewClient implements ClientModInitializer {
             if (client.currentScreen != null || client.interactionManager == null
                     || client.interactionManager.getCurrentGameMode() != GameMode.SURVIVAL || !client.player.isAlive()) return;
             if (Boolean.getBoolean("unbound.test.clipboard")) {
-                clipboard = new ClipboardReplay(readyPosition, preparedFloor);
+                clipboard = new ClipboardReplay(readyPosition, preparedFloor, FOLDER);
                 return;
             }
             restorePauseOption(client);

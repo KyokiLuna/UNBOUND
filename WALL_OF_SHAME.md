@@ -2563,3 +2563,13 @@ The six shipped default preset selections now embed logical dimensions and use t
   samples. The compact numeric restart sampled section and sky index
   reads instead. Do not attribute the entire delay to login tickets
   or evaluate both paths with a single arithmetic microbenchmark.
+- **2026-12-31 · P5.1 and P5.8 · writer heap failure after green XML.**
+  In `run-izu8f_hy/` at `77e7e13`, the writer printed all eight markers
+  and reported success. Four I/O workers then logged uncaught heap
+  errors during shutdown, including region creation and NBT writing.
+  GC 1586 exhausted to-space at 1,278 MiB out of 1,280 MiB, followed
+  by a full collection to 675 MiB in
+  `connections/login-cb9982c/p51-cache-gc-9171.log`. The process
+  exited zero and the old runner launched verification. Reject this
+  entire run regardless of XML or the reader result. Check worker
+  failures through process exit on standalone and Gradle launches.

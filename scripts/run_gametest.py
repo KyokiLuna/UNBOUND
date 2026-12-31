@@ -17,6 +17,7 @@ import xml.etree.ElementTree as ET
 
 from gen_perf import atomic_json, freeze_java_launch
 from memory_reserve import ReserveError, require_memory_reserve
+from minecraft_console import runtime_failure
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RUN = os.path.join(ROOT, "build", "gametest")
@@ -93,6 +94,20 @@ def wait_exporter(pid):
         os.close(descriptor)
 
 
+def inspect_console(lines, *, echo=False):
+    """Drain through shutdown, including errors after Minecraft writes its XML."""
+    skipped = set()
+    failed = False
+    for number, line in enumerate(lines, 1):
+        if echo:
+            print(line, end="", flush=True)
+        skipped.update(SKIPPED.findall(line))
+        if not failed and runtime_failure(line):
+            print(f'FAIL: Minecraft runtime failure at console line {number}: {line.strip()}', flush=True)
+            failed = True
+    return int(failed), skipped
+
+
 def standalone(cmd, phase, runtime, *, only, report):
     """Retire Gradle before starting its exported GameTest JVM. Keep a log even on abort."""
     launch = runtime.parent / f'{phase}-launch.json'
@@ -136,7 +151,8 @@ def standalone(cmd, phase, runtime, *, only, report):
                     proc.kill()
                     proc.wait()
     with console.open() as log:
-        return proc.returncode, {name for line in log for name in SKIPPED.findall(line)}
+        failure, skipped = inspect_console(log)
+        return proc.returncode or failure, skipped
 
 
 def gradle(phase, only, *, runtime=None, report=None):
@@ -159,12 +175,9 @@ def gradle(phase, only, *, runtime=None, report=None):
         except (OSError, ValueError, RuntimeError) as error:
             print(f'FAIL: standalone GameTest {phase}: {error}', flush=True)
             return 1, set()
-    skipped = set()
     with subprocess.Popen(cmd, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True) as proc:
-        for line in proc.stdout:
-            print(line, end="", flush=True)
-            skipped.update(SKIPPED.findall(line))
-        return proc.wait(), skipped
+        failure, skipped = inspect_console(proc.stdout, echo=True)
+        return proc.wait() or failure, skipped
 
 
 def archive_report(source, destination, skipped, *, required=()):

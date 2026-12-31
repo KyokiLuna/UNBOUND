@@ -81,6 +81,37 @@ Path(props['unboundPerfLaunchFile']).write_text(json.dumps(dict(
             self.assertNotIn('filteredNoOp', report)
         self.assertEqual(3, self.check(['filteredNoOp'], UNBOUND_GAMETEST_REPORTS=str(self.reports)))
 
+    def test_standalone_rejects_worker_oom_after_passing_xml_and_zero_exit(self):
+        import sys
+        runtime = self.reports.with_name('reports-launch') / 'runtime'
+        plan = dict(working_dir=str(runtime), command=[sys.executable, '-c',
+            f"from pathlib import Path; Path('junit.xml').write_text({xml('actuallyRan')!r}); "
+            "print('UNBOUND_GAME_TEST_SKIPPED:filteredNoOp'); print('All required tests passed'); "
+            "print('java.lang.OutOfMemoryError: Java heap space')", '-Xmx3g'])
+        with patch.dict(os.environ, {'UNBOUND_PARITY_LOW_MEMORY':'1',
+                                     'UNBOUND_GAMETEST_REPORTS':str(self.reports)}, clear=True), \
+                patch.object(run_gametest, 'ROOT', str(self.root)), \
+                patch.object(run_gametest, 'freeze_java_launch', return_value=plan), \
+                patch.object(run_gametest, 'require_memory_reserve'), \
+                patch.object(run_gametest.subprocess, 'run') as export, contextlib.redirect_stdout(io.StringIO()):
+            export.return_value.returncode = 0
+            self.assertEqual(1, run_gametest.main(['--only', 'actuallyRan']))
+            self.assertEqual(1, export.call_count)
+        self.assertIn('java.lang.OutOfMemoryError', (runtime.parent / 'write-console.log').read_text())
+        self.assertFalse((runtime.parent / 'verify-console.log').exists())
+
+    def test_gradle_rejects_worker_failures_while_retaining_filter_evidence(self):
+        gradle = self.root / 'gradlew'
+        for failure in ('Caused by: java.lang.OutOfMemoryError: Java heap space',
+                        'Caught exception in thread Thread[IO-Worker-9,5,main]',
+                        'Exception in thread "Worker-Main-4" java.lang.IllegalStateException'):
+            gradle.write_text(f"#!/bin/sh\necho '{failure}' >&2\n"
+                              "echo UNBOUND_GAME_TEST_SKIPPED:filteredNoOp\necho 'BUILD SUCCESSFUL'\n")
+            gradle.chmod(0o700)
+            with self.subTest(failure=failure), patch.object(run_gametest, 'ROOT', str(self.root)), \
+                    patch.dict(os.environ, {}, clear=True), contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual((1, {'filteredNoOp'}), run_gametest.gradle('single', 'actuallyRan'))
+
     def test_low_memory_gameplay_fails_closed_on_export_or_reserve_failure(self):
         with patch.object(run_gametest, 'ROOT', str(self.root)), patch.dict(os.environ, {'UNBOUND_PARITY_LOW_MEMORY':'1'}), \
                 patch.object(run_gametest.subprocess, 'run') as export, \

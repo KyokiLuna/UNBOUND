@@ -1008,3 +1008,56 @@ P5.6 server lifetimes remain unverified. After the suite, 4,496 MiB
 was available after slab against 4,992 MiB required for the smallest
 supported standalone game run. Preserve the full performance matrix
 and fresh D43 review before Phase 6.
+
+## Repeated decimal powers in compact terrain
+
+At `5ac6866` the [travel replay](phase5-resume.md#travel-replay-after-the-login-repair)
+showed repeated leading-bit calculations for neighboring logical
+positions. At `77e7e13` a shared 32-slot table retains only the
+immutable power enclosure. Hits require equality of the full exponent
+and working precision. A collision replaces one entry. An exponent or
+precision exceeding 1,024 bits follows the original algorithm without
+retention. Every affine adjustment, rounding check and precision
+refinement still runs. The table stores no player, world or chunk state.
+
+`scripts/ram/compare-decimal.sh 5ac6866` wrote
+`build/ram/decimal-terrain-ZKEV1vJh/`. Only DecimalPowerBinary differed.
+Each JVM measured 4,096 positions after 256 warmups. The times include
+writing the window bounds and all three raw sample values. The bytes
+are cumulative allocations by the main thread, including freed memory.
+
+| Coordinate | First JVM | Baseline ms | Trial ms | Baseline bytes | Trial bytes |
+|---|---|---:|---:|---:|---:|
+| Googolplex | Baseline | 10,640.519 | 618.108 | 39,512,794,592 | 493,213,824 |
+| Googolplex | Trial | 10,270.032 | 605.359 | 39,511,321,224 | 491,833,456 |
+| 1234 | Baseline | 127.742 | 123.230 | 57,460,304 | 57,455,064 |
+| 1234 | Trial | 131.559 | 203.489 | 57,459,488 | 57,455,008 |
+
+All four 131,072-byte files per coordinate matched. Ordinary time was
+mixed. The 216 focused JUnit cases in
+`connections/login-cb9982c/cache-green-xml/` include independent dense
+integer prefixes, signed quotients, concurrent eviction, colliding hashes
+and oversized requests. The reuse assertion failed on the prior code
+with test access enabled in `decimal/red-xml/`. The packaged JAR
+`2d91c3834f3ae2de34fe679546b570d79ad2b2ae0b07583c37995f75e040fd97`
+read all 36 baseline records twice in `packaged-storage-roy2gotb/`.
+All 91 original and 93 copied files kept their hashes. That replay
+exercises storage only. P5.2 and M2, M4, M5, M6 and M8 passed separately.
+
+In `run-izu8f_hy/`, the same heap and P5.1 selection reached the two
+checkerboard writer markers 9 s and 8 s after login. The earlier
+`run-p5fas_9j/` took 60 s and 61 s with sampling enabled. Batch order
+also differed. Four writer threads later ran out of heap during shutdown,
+invalidating the replay. A zero process exit and completed test assertions
+failed to catch the loss of those workers. No performance gate or gameplay
+pass follows from these times.
+
+The gate printed a pass for that invalid run. The corrected runner now
+reads both console paths through shutdown, applying the same runtime
+failure markers as the travel replay. The two new tests reproduced four
+missed errors. All 39 gate report and Phase 5 regression tests passed
+after the repair. In `connections/login-cb9982c/console-replay.log`,
+the new reader rejected line 579 of the failed writer. The remaining
+22 logs had none of these markers, including both lifetimes of P5.1
+at `5ac6866`, P5.3 through P5.7 and the nine P5.9 launches. This
+retrospective check does not change the original archived reports.

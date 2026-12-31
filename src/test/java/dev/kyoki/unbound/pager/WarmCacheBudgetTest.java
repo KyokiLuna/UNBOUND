@@ -20,6 +20,8 @@ class WarmCacheBudgetTest {
         final Map<LogicalChunkKey, StoredChunk> data = new HashMap<>();
         boolean failWrites;
         int writes;
+        int syncs;
+        boolean failSync;
         @Override public Optional<StoredChunk> read(LogicalChunkKey key) { return Optional.ofNullable(data.get(key)); }
         @Override public boolean contains(LogicalChunkKey key) { return data.containsKey(key); }
         @Override public void write(LogicalChunkKey key, byte[] payload, int v) throws IOException {
@@ -30,7 +32,10 @@ class WarmCacheBudgetTest {
             if (failWrites) throw new IOException("injected delete failure");
             data.remove(key);
         }
-        @Override public void sync() { }
+        @Override public void sync() throws IOException {
+            syncs++;
+            if (failSync) throw new IOException("injected sync failure");
+        }
         @Override public void close() { }
     }
 
@@ -136,6 +141,62 @@ class WarmCacheBudgetTest {
                 else assertArrayEquals(expected.get(k), pager.activate(k).payload().orElse(null));
                 assertTrue(pager.warmBytes() <= 5_000);
             }
+        }
+    }
+
+    @Test void flushPreservesRecentReadsWhenCleaningAnOlderEntry() throws IOException {
+        var backing = new FlakyBacking();
+        var older = key(1, 0);
+        var newer = key(2, 0);
+        try (var pager = new Pager(backing, config(2, 1))) {
+            pager.activate(older);
+            pager.deactivate(older, new byte[]{1}, false);
+            pager.store(newer, new byte[]{2});
+            pager.flush();
+            pager.store(key(3, 0), new byte[]{3});
+            assertEquals(Residency.COLD, pager.residency(older));
+            assertEquals(Residency.WARM, pager.residency(newer));
+            assertArrayEquals(new byte[]{1}, backing.data.get(older).payload());
+        }
+    }
+
+    @Test void cleanFlushStillSyncsUnpublishedWritesAndRetriesFailedSync() throws IOException {
+        var backing = new FlakyBacking();
+        try (var pager = new Pager(backing, config(128, 1))) {
+            pager.storeUnpublished(key(1, 0), new byte[]{1});
+            backing.failSync = true;
+            assertThrows(UncheckedIOException.class, pager::flush);
+            backing.failSync = false;
+            pager.flush();
+            assertEquals(2, backing.syncs);
+            assertEquals(1, backing.writes);
+            pager.flush();
+            assertEquals(3, backing.syncs);
+        }
+        assertEquals(4, backing.syncs);
+    }
+
+    @Test void failedFlushRetainsPendingDeleteUntilRetryAndRestoresBudget() throws IOException {
+        var backing = new FlakyBacking();
+        var removed = key(4, 0);
+        var kept = key(5, 0);
+        try (var pager = new Pager(backing, config(128, 1))) {
+            pager.store(removed, new byte[]{4});
+            pager.activate(removed);
+            pager.deactivate(removed, new byte[0], true);
+            pager.activate(kept);
+            pager.deactivate(kept, new byte[]{5, 6}, false);
+            backing.failWrites = true;
+            assertThrows(UncheckedIOException.class, pager::flush);
+            assertEquals(3, pager.warmBytes());
+            assertTrue(backing.contains(removed));
+            assertTrue(pager.peek(removed).isEmpty());
+            backing.failWrites = false;
+            pager.flush();
+            assertEquals(2, pager.warmBytes());
+            assertEquals(1, pager.warmCount());
+            assertFalse(backing.contains(removed));
+            assertArrayEquals(new byte[]{5, 6}, backing.data.get(kept).payload());
         }
     }
 }

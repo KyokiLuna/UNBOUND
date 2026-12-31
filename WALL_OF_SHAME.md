@@ -2573,3 +2573,9 @@ The six shipped default preset selections now embed logical dimensions and use t
   exited zero and the old runner launched verification. Reject this
   entire run regardless of XML or the reader result. Check worker
   failures through process exit on standalone and Gradle launches.
+- **2026-12-31 · P5.8 · clean cache copies and eviction order.**
+  The larger baseline in `connections/login-cb9982c/flush/base/`
+  was stopped during logical key comparisons in Map.copyOf. It
+  supplies no completed timing. Reinserting cleaned entries evicted
+  the newer of two keys in `flush/red-only-xml/`. Keep cache order
+  stable during flush and never skip sync on a clean cache.

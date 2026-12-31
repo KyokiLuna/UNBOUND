@@ -1061,3 +1061,49 @@ the new reader rejected line 579 of the failed writer. The remaining
 22 logs had none of these markers, including both lifetimes of P5.1
 at `5ac6866`, P5.3 through P5.7 and the nine P5.9 launches. This
 retrospective check does not change the original archived reports.
+
+## Warm cache flush and publication
+
+In two of three compact verifier samples in `run-p5fas_9j/`, the thread
+holding the sky roof index lock was copying the warm map in
+`Pager.flush`. In the third it was forcing a retired record deletion.
+The roof index flushes the section store before and after publishing
+replacement heads. Each section flush has two pager barriers of its
+own. Rebuilding the entire map at each barrier also compares logical
+keys during collisions. Even without dirty entries this can dominate
+the cost of a barrier. When dirty entries were present, reinserting
+a cleaned value promoted it in access order. The old implementation
+evicted a newer entry in `connections/login-cb9982c/flush/red-only-xml/`.
+
+Only a dirty insertion requests a scan. Keep that flag until the scan
+completes, clean in place, and remove pending deletes only after
+successful persistence. Always call the cold store sync, even with
+no dirty entries or after a failed sync. This preserves unpublished
+write barriers. It leaves force-on-delete and the disk format intact.
+
+The local `flush-small/FlushProbe.java` uses a fresh compact SYNC
+store per JVM, 1,024 initial unpublished records at signed googolplex
+coordinates, 20 warmup flushes and 16 additional writes with four
+flushes each. Every run reopened and compared all 1,040 payloads.
+The baseline was the pager at `77e7e13`. The following amounts measure
+main-thread allocation over the 64 flushes and associated writes.
+
+| First JVM | Baseline ms | Trial ms | Baseline bytes | Trial bytes |
+|---|---:|---:|---:|---:|
+| Baseline | 503.028 | 77.957 | 538,674,016 | 556,976 |
+| Trial | 520.010 | 79.372 | 538,674,168 | 556,808 |
+
+The larger baseline under `flush/base/` was interrupted after a
+stack sample showed Map.copyOf probing logical key equality. The
+trial alone completed 1,024 flushes in 1,045.158 ms, allocated
+8,333,856 bytes and reopened all 4,352 records. No paired result for
+that size or claim about Minecraft RSS follows.
+
+The 349 cases in `connections/login-cb9982c/flush-green-xml/` passed
+without skips, including the three new cache regressions, interrupted
+publication, native I/O worker and lighting ownership. M2, M4, M5,
+M6, M8, P5.2 and both remap checks passed. In
+`packaged-storage-uf6e0ggu/` the remapped JAR
+`4c0d225be7fcc85080bf047c2aee5f76a858b082e7876bc6e5bd2becde073d4b`
+read 36 records on each restart with 91 original and 93 copied files
+unchanged. The replay detected a deliberately missing region.

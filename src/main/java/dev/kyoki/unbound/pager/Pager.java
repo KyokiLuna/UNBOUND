@@ -53,6 +53,8 @@ public final class Pager implements Closeable {
     private final Set<LogicalChunkKey> hot = new HashSet<>();
     private final LinkedHashMap<LogicalChunkKey, Warm> warm = new LinkedHashMap<>(16, 0.75f, true);
     private long warmBytes;
+    // Eviction or replacement can leave a harmless extra scan until the next flush.
+    private boolean mayHaveDirtyEntries;
     private boolean closed;
 
     public Pager(ColdBacking cold, PagerConfig config) {
@@ -169,13 +171,24 @@ public final class Pager implements Closeable {
     public synchronized void flush() {
         requireOpen();
         try {
-            var snapshot = Map.copyOf(warm);
-            for (var e : snapshot.entrySet()) {
-                var w = e.getValue();
-                if (w.dirty) persist(e.getKey(), w);
-                if (w.payload == null) removeWarm(e.getKey()); // a persisted delete marker has nothing left to cache
-                else if (w.dirty) warm.put(e.getKey(), new Warm(w.payload, w.version, false));
+            if (mayHaveDirtyEntries) {
+                var entries = warm.entrySet().iterator();
+                while (entries.hasNext()) {
+                    var entry = entries.next();
+                    var w = entry.getValue();
+                    if (!w.dirty) continue;
+                    persist(entry.getKey(), w); // On failure keep this entry dirty and retry the scan.
+                    if (w.payload == null) {
+                        entries.remove();
+                        warmBytes -= w.bytes();
+                    } else {
+                        // Updating in place preserves access order and does not invalidate the iterator.
+                        entry.setValue(new Warm(w.payload, w.version, false));
+                    }
+                }
+                mayHaveDirtyEntries = false;
             }
+            // Even a clean cache can have unpublished records awaiting a durability barrier.
             cold.sync();
         } catch (IOException e) {
             throw new UncheckedIOException(e);
@@ -194,6 +207,7 @@ public final class Pager implements Closeable {
     // ---- internals ----
 
     private void putWarm(LogicalChunkKey key, Warm w) {
+        if (w.dirty) mayHaveDirtyEntries = true;
         var old = warm.put(key, w);
         if (old != null) warmBytes -= old.bytes();
         warmBytes += w.bytes();

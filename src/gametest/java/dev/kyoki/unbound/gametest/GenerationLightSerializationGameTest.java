@@ -16,6 +16,7 @@ import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtElement;
+import net.minecraft.registry.RegistryKeys;
 import net.minecraft.server.world.ChunkHolder;
 import net.minecraft.server.world.ServerLightingProvider;
 import net.minecraft.server.world.ServerWorld;
@@ -27,7 +28,10 @@ import net.minecraft.util.math.ChunkSectionPos;
 import net.minecraft.world.ChunkSerializer;
 import net.minecraft.world.LightType;
 import net.minecraft.world.chunk.Chunk;
+import net.minecraft.world.chunk.ChunkNibbleArray;
 import net.minecraft.world.chunk.ChunkStatus;
+import net.minecraft.world.chunk.ProtoChunk;
+import net.minecraft.world.chunk.UpgradeData;
 import net.minecraft.world.chunk.WrapperProtoChunk;
 
 /** Actual serialization must preserve native sparse sky semantics without encoding allocation history. */
@@ -148,6 +152,7 @@ public final class GenerationLightSerializationGameTest implements FabricGameTes
         GenerationLightBarrier.awaitNeighborhood(world, CX, CZ);
         assertUniformImport(c, provider, input, LightType.BLOCK, "BlockLight", 0);
         assertUniformImport(c, provider, input, LightType.SKY, "SkyLight", 15);
+        assertUniformSave(c, world, provider);
         assertGeometry(c, decoded, geometry);
         Function<Chunk, CompletableFuture<Either<Chunk, ChunkHolder.Unloaded>>> converter =
                 chunk -> CompletableFuture.completedFuture(Either.left(chunk));
@@ -164,6 +169,37 @@ public final class GenerationLightSerializationGameTest implements FabricGameTes
         GenerationLightBarrier.awaitNeighborhood(world, CX, CZ);
         field.assertEqual(c, world, "native FULL round-trip");
         assertGeometry(c, world.getChunk(CX, CZ), geometry);
+    }
+
+    private static void assertUniformSave(TestContext c, ServerWorld world, ServerLightingProvider provider) {
+        // A save can see queued imports before the native load task publishes them.
+        // Expanding those live layers commits 2 KiB per section for the rest of their lifetime.
+        var sky = provider.get(LightType.SKY);
+        var uniform = new java.util.HashMap<Integer, ChunkNibbleArray>();
+        for (int y = provider.getBottomY(); y < provider.getTopY(); y++) {
+            var layer = sky.getLightSection(ChunkSectionPos.from(CX, y, CZ));
+            if (layer != null && layer.isUninitialized(15)) uniform.put(y, layer);
+        }
+        c.assertTrue(!uniform.isEmpty(), "restore must exercise a queued full-sky layer");
+        ChunkSerializer.serialize(world, world.getChunk(CX, CZ));
+        // An unlit protochunk bypasses effective-sky canonicalization. Inspect the
+        // raw output here so that a missing or misplaced native tag cannot hide.
+        var proto = new ProtoChunk(new ChunkPos(CX, CZ), UpgradeData.NO_UPGRADE_DATA, world,
+                world.getRegistryManager().get(RegistryKeys.BIOME), null);
+        c.assertTrue(!proto.isLightOn(), "the raw save fixture must be unlit");
+        var raw = ChunkSerializer.serialize(world, proto);
+        c.assertTrue(!raw.contains("SkyLight") && !raw.contains("BlockLight"), "light belongs inside sections");
+        var expected = new byte[ChunkNibbleArray.BYTES_LENGTH];
+        java.util.Arrays.fill(expected, (byte)0xff);
+        var remaining = new java.util.HashSet<>(uniform.keySet());
+        for (var tag : raw.getList("sections", NbtElement.COMPOUND_TYPE)) {
+            var section = (NbtCompound)tag;
+            if (remaining.remove((int)section.getByte("Y")))
+                c.assertTrue(java.util.Arrays.equals(expected, section.getByteArray("SkyLight")), "raw full-sky bytes must survive");
+        }
+        c.assertTrue(remaining.isEmpty(), "missing uniform sky section in raw save");
+        for (var layer : uniform.values()) c.assertTrue(layer.isUninitialized(15),
+                "saving must not expand a live uniform SKY layer into a writable byte array");
     }
 
     private static void assertUniformImport(TestContext c, ServerLightingProvider provider, NbtCompound input,

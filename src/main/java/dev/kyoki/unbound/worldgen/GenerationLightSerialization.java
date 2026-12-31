@@ -31,6 +31,19 @@ public final class GenerationLightSerialization {
 
     private GenerationLightSerialization() { }
 
+    /**
+     * After the serializer has excluded native zero layers, avoid expanding the
+     * queued or published layer in place. Return true only after writing its tag.
+     * Keep the raw value here. Canonicalization still resolves effective sky later.
+     */
+    public static boolean writeUniform(NbtCompound section, String key, ChunkNibbleArray layer) {
+        if (layer.getClass() != ChunkNibbleArray.class || !layer.isArrayUninitialized() || layer.isUninitialized())
+            return false;
+        if (layer.isUninitialized(15)) section.put(key, new UniformTag(FULL_BYTES));
+        else section.putByteArray(key, layer.copy().asByteArray());
+        return true;
+    }
+
     /** Queue the same layer in vanilla's uniform format, including zeros replacing older light. */
     public static ChunkNibbleArray compactImported(ChunkNibbleArray layer) {
         if (layer.getClass() != ChunkNibbleArray.class || layer.isArrayUninitialized()) return layer;

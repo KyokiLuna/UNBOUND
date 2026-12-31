@@ -1218,3 +1218,73 @@ again compacted from 766 to 535 MiB. D55 minimum was 4,119 MiB after slab.
 The remaining JFR samples in `light/alloc.log` include block and biome
 codec results, state properties and uniform arrays detaching on actual
 NBT output. Sample weights alone cannot rank retained memory.
+
+### Keeping live sky layers compact during saves
+
+Evidence directory `restart/requirements/connections/retention-3ad440a/`.
+The JVM histogram around the full collection in `before/` reported
+180,751,208 bytes of byte arrays still live. The class count alone
+cannot identify the owners. The separate `baseline/` writer with a
+test-only counter at the two native byte reads recorded 18,938 calls
+on uniform level-15 sky layers, all on lit chunks. These calls
+materialized about 37 MiB of payload across the run. They were not
+necessarily all live together. Both diagnostics ran the three fresh
+checkerboard, tagged checkerboard and compact tall fixtures.
+
+In the pinned 1.20.1 serializer, the light provider may return queued
+imports before their publication. Its native byte accessor expands the
+original layer permanently until a reset. The two native restore tests
+in `red/selected.xml` detected that side effect. Preserve the original
+zero omission and raw tag on the current section. Write a compact
+full-bright tag for an exact native uniform 15, copy intermediate
+levels privately and keep initialized or custom layers on their own
+path. Effective sky correction still runs after raw serialization.
+No live light, queue order, persistence format or coordinate changes.
+
+The separate `TagProbeTest.java` fixture fills 18,938 fresh compounds
+and writes the same row set twice more. Two opposite orders. All 18
+checksums matched in `tag-probe.log`. Bytes below are thread allocations
+for the tag-building loop, excluding final output and compression.
+
+| Path | Second and third pass, each | Source layers expanded |
+|---|---:|---:|
+| Previous native byte read | 454,512 | 18,938 |
+| Private copy trial | 39,997,056 | 0 |
+| Uniform tags | 454,512 | 0 |
+
+First-pass allocations for uniform tags were 2,846,592 and 2,575,568
+bytes against 42,152,224 and 41,663,600 for direct byte reads. An
+actual output stream can still require private bytes. This measures
+tag construction only. No timing, server heap or RSS pass follows.
+
+Both native fixtures then passed in `raw-fixed/selected.xml` under
+a 512 MiB heap. They serialize during real FULL restoration and check
+that the queued full-sky layers remain unexpanded. An unlit protochunk
+at the same coordinates bypasses effective-sky correction. It emits
+2,048 bytes of 0xff for every expected full-sky section and no light tag
+at the root. The previous geometry, sparse/dense equivalence and
+diamond-shadow tests still run. The server exited after saving all
+dimensions. These were the two selected methods, not an entire P4 gate.
+
+The production JAR with SHA-256
+`852ebbaf61750559c5d5d5379b903afc913a7d3720527b5d4154031a25ae17be`
+passed all 21 packaged tests in `tag-production/handlers-xml/`. The
+intermediary loader found the two expected section handlers on
+`class_2852`. Diagnostic probes and test classes stay outside the JAR.
+
+All 130 tests passed in `tag-regressions-xml/`. The same JAR reopened
+36 records from the 5.7.8 fixture twice, preserving the hashes of 91
+original and 93 copied files and detecting the missing region in
+`packaged-storage-cg7rxos_/`. M2, M4, M5, M6, M8 and both remap checks
+passed individually.
+
+At 640 MiB per server, both fresh JVMs passed the three-world stress
+test in `stress-xml/` and `stress-xml-launch/`. Each filtered report
+has the boot case plus the checkerboard, tagged checkerboard and
+compact tall preset. The verifier confirmed exact frame, native relog
+and persisted edits. Both processes saved all dimensions and exited
+cleanly. Minimum D55 sample after slab was 4,082 MiB. The writer
+still needed three full collections at shutdown, reaching 637 MiB
+in `stress-gc-22930.log`. The different heap sizes preclude a matched
+comparison to the 768 MiB histogram. The full P5.1 replay, strict P5.8
+matrix, stable 60 FPS and human review remain outstanding on this code.

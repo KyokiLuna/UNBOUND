@@ -1,5 +1,8 @@
 package dev.kyoki.unbound.pager.mc.mixin;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.sugar.Local;
 import dev.kyoki.unbound.pager.mc.PristineTerrainChunk;
 import dev.kyoki.unbound.worldgen.GenerationSerialization;
 import dev.kyoki.unbound.worldgen.GenerationLightSerialization;
@@ -13,6 +16,7 @@ import net.minecraft.structure.StructureStart;
 import net.minecraft.util.math.ChunkPos;
 import net.minecraft.world.ChunkSerializer;
 import net.minecraft.world.chunk.Chunk;
+import net.minecraft.world.chunk.ChunkNibbleArray;
 import net.minecraft.world.chunk.ProtoChunk;
 import net.minecraft.world.chunk.WorldChunk;
 import net.minecraft.world.chunk.WrapperProtoChunk;
@@ -42,6 +46,21 @@ public abstract class PristineChunkSerializerMixin {
     @Redirect(method = "readStructureStarts", at = @At(value = "INVOKE", target = "Lnet/minecraft/structure/StructureStart;fromNbt(Lnet/minecraft/structure/StructureContext;Lnet/minecraft/nbt/NbtCompound;J)Lnet/minecraft/structure/StructureStart;"))
     private static StructureStart unbound$nativeRead(StructureContext registries, NbtCompound nbt, long seed) {
         return GenerationStructureClone.read(registries, nbt, seed);
+    }
+
+    // The first compound is the chunk root. The second is the current section.
+    @WrapOperation(method = "serialize", at = @At(value = "INVOKE", ordinal = 0,
+            target = "Lnet/minecraft/world/chunk/ChunkNibbleArray;isUninitialized()Z"), require = 1)
+    private static boolean unbound$writeBlockLight(ChunkNibbleArray layer, Operation<Boolean> omitted,
+            @Local(ordinal = 1) NbtCompound section) {
+        return omitted.call(layer) || GenerationLightSerialization.writeUniform(section, "BlockLight", layer);
+    }
+
+    @WrapOperation(method = "serialize", at = @At(value = "INVOKE", ordinal = 1,
+            target = "Lnet/minecraft/world/chunk/ChunkNibbleArray;isUninitialized()Z"), require = 1)
+    private static boolean unbound$writeSkyLight(ChunkNibbleArray layer, Operation<Boolean> omitted,
+            @Local(ordinal = 1) NbtCompound section) {
+        return omitted.call(layer) || GenerationLightSerialization.writeUniform(section, "SkyLight", layer);
     }
 
     @Inject(method = "serialize", at = @At("RETURN"))

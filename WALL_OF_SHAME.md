@@ -2599,3 +2599,21 @@ The six shipped default preset selections now embed logical dimensions and use t
   matrix with 5,367,212 of 5,373,952 KiB available after slab.
   `shutdown-7598af5/combined.log` is an admission refusal. The separate
   three-world restart pass covers only those selected cases.
+- **P5.8 live light during native saves.** At 3ad440a both selected
+  lighting cases expanded restored uniform SKY while saving. See
+  `connections/retention-3ad440a/red/selected.xml`. Copying first
+  fixed live ownership but allocated 39,997,056 bytes per repeated
+  18,938-tag batch in `tag-probe.log`. Build the raw uniform tag
+  directly. Check the raw unlit path before effective-sky correction
+  can mask missing tags. The first extracted helper moved the decoded
+  geometry assertion out of scope (`raw.log`). Keep the assertion
+  in the restoration fixture. `raw-fixed/` passed both methods.
+- **P5.8 diagnostic limits.** In the same directory `counts/` failed
+  because the development loader could not load the counter. The
+  separate bootstrap counter in `baseline/` completed. D55 declined
+  the copy trial at server admission in `after.log` and the combined
+  build in `tag-build.log`. Split compilation and remapping with a
+  288 MiB build heap, two processors and explicit native caps.
+  `tag-production/launch.log` counted generated bridge methods too.
+  Check both actual handler names and the NBT parameter in
+  `tag-production/handlers.log`. No three-world paired RSS result.

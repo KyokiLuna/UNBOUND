@@ -158,6 +158,49 @@ class GenerationLightSerializationTest {
         assertArrayEquals(new byte[2048], GenerationLightSerialization.effectiveSection(view, LightType.BLOCK, new ChunkPos(40, -20), 0));
     }
 
+    @Test void uniformSavesKeepAllLevelsAndLeaveOtherLayerTypesAlone() {
+        for (String key : new String[]{"BlockLight", "SkyLight"}) {
+            var section = new NbtCompound();
+            for (int level = 0; level <= 15; level++) {
+                var source = new ChunkNibbleArray(level);
+                if (level == 0) {
+                    assertFalse(GenerationLightSerialization.writeUniform(section, key, source));
+                    assertFalse(section.contains(key));
+                    continue;
+                }
+                var expected = new byte[ChunkNibbleArray.BYTES_LENGTH];
+                java.util.Arrays.fill(expected, (byte)(level | level << 4));
+                assertTrue(GenerationLightSerialization.writeUniform(section, key, source));
+                byte[] first = section.getByteArray(key);
+                assertArrayEquals(expected, first);
+                first[0] = 0;
+                assertTrue(source.isUninitialized(level));
+                assertTrue(GenerationLightSerialization.writeUniform(section, key, source));
+                assertArrayEquals(expected, section.getByteArray(key));
+                source.set(0, 0, 0, 0);
+                assertFalse(GenerationLightSerialization.writeUniform(section, key, source));
+                assertArrayEquals(expected, section.getByteArray(key));
+            }
+            var custom = new ChunkNibbleArray(15) { };
+            assertFalse(GenerationLightSerialization.writeUniform(section, key, custom));
+            assertTrue(custom.isUninitialized(15));
+        }
+    }
+
+    @Test void fullSkySavesAvoidPerSectionByteArraysOnRepeatedPasses() {
+        var source = new ChunkNibbleArray(15);
+        var section = new NbtCompound();
+        var bean = java.lang.management.ManagementFactory.getThreadMXBean();
+        if (!(bean instanceof com.sun.management.ThreadMXBean alloc) || !alloc.isThreadAllocatedMemoryEnabled()) return;
+        for (int i = 0; i < 128; i++) GenerationLightSerialization.writeUniform(section, "SkyLight", source);
+        long thread = Thread.currentThread().getId(), before = alloc.getThreadAllocatedBytes(thread);
+        for (int i = 0; i < 1024; i++) GenerationLightSerialization.writeUniform(section, "SkyLight", source);
+        long allocated = alloc.getThreadAllocatedBytes(thread) - before;
+        assertTrue(allocated < 1024L * 256, "repeated saves allocated " + allocated + " bytes");
+        assertTrue(source.isUninitialized(15));
+        assertEquals(2048, section.getByteArray("SkyLight").length);
+    }
+
     @Test void queuedUniformLightCopiesStaySmallAndDetachOnEveryByteEscape() throws Exception {
         var lookup = WorldgenSampling.registries();
         var biomes = new SimpleRegistry<Biome>(RegistryKeys.BIOME, Lifecycle.stable());

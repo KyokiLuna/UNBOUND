@@ -88,13 +88,15 @@ final class ExtensionOreGeneration {
             return configured.feature() == Feature.WEEPING_VINES || plant == Plant.FUNGUS
                     && ((net.minecraft.world.gen.feature.HugeFungusFeatureConfig)configured.config()).hatState.isOf(Blocks.NETHER_WART_BLOCK);
         }
+        boolean pool() { return placed.feature().value().feature() == Feature.DELTA_FEATURE; }
+        boolean deltaLayers() { return pool() || placed.feature().value().feature() == Feature.BASALT_COLUMNS; }
         boolean writesAir() {
             var feature = placed.feature().value().feature();
             return feature == Feature.GLOWSTONE_BLOB || feature == Feature.SPRING_FEATURE
-                    || feature == Feature.BASALT_PILLAR || vines() || plant != Plant.NONE || NetherSimplePatch.ground(placed) != null;
+                    || feature == Feature.BASALT_PILLAR || deltaLayers() || vines() || plant != Plant.NONE || NetherSimplePatch.ground(placed) != null;
         }
         boolean mushroom() { return plant == Plant.MUSHROOM; }
-        boolean scansSurface() { return mushroom() || plant == Plant.LAYER || plant == Plant.FUNGUS; }
+        boolean scansSurface() { return deltaLayers() || mushroom() || plant == Plant.LAYER || plant == Plant.FUNGUS; }
     }
 
     record Rejection(int step, PlacedFeature placed, Identifier id, String reason) {
@@ -141,6 +143,7 @@ final class ExtensionOreGeneration {
                 seed = id == null ? SALT ^ oreOrdinal : featureSalt(id);
                 oreOrdinal++;
             } else {
+                boolean delta = generator.extensionDeltas() && NetherDeltas.handles(configured.feature());
                 boolean vine = generator.extensionVines() && configured.feature() == Feature.WEEPING_VINES;
                 boolean pillar = generator.extensionPillars() && configured.feature() == Feature.BASALT_PILLAR;
                 boolean blob = generator.extensionGlowstone() && configured.feature() == Feature.GLOWSTONE_BLOB;
@@ -150,13 +153,14 @@ final class ExtensionOreGeneration {
                 else if (generator.extensionFlora() && NetherFlora.roots(placed)) plant = Plant.ROOTS;
                 else if (generator.extensionFlora() && configured.feature() == Feature.NETHER_FOREST_VEGETATION) plant = Plant.LAYER;
                 else if (generator.extensionFungi() && configured.feature() == Feature.HUGE_FUNGUS) plant = Plant.FUNGUS;
-                if (!vine && !pillar && !blob && !spring && !fire && plant == Plant.NONE && !generator.authoredExtensionBiomes()) continue;
+                if (!delta && !vine && !pillar && !blob && !spring && !fire && plant == Plant.NONE && !generator.authoredExtensionBiomes()) continue;
                 String rejection = id == null ? "missing stable placement key" : switch (plant) {
                     case MUSHROOM -> BoundedNetherPlacement.unsupportedMushroom(placed, shape.minimumY(), shape.height(), generator.hasSkyLight());
                     case ROOTS -> NetherFlora.unsupportedRoots(placed, shape.minimumY(), shape.height());
                     case FUNGUS -> NetherFlora.unsupportedFungus(placed, shape.minimumY(), shape.height());
                     case LAYER -> NetherFlora.unsupportedLayer(placed, shape.height());
-                    case NONE -> vine ? BoundedNetherPlacement.unsupportedVines(placed, shape.minimumY(), shape.height())
+                    case NONE -> delta ? NetherDeltas.unsupported(placed, shape.minimumY(), shape.height())
+                            : vine ? BoundedNetherPlacement.unsupportedVines(placed, shape.minimumY(), shape.height())
                             : pillar ? BoundedNetherPlacement.unsupportedPillar(placed, shape.minimumY(), shape.height())
                             : blob || spring || fire ? BoundedNetherPlacement.unsupported(placed, shape.minimumY(), shape.height())
                             : BoundedPatch.unsupported(placed);
@@ -275,6 +279,10 @@ final class ExtensionOreGeneration {
                     if (y < bottom || y >= top || !window.terrain(y)) continue;
                     var section = target.getSection((y - bottom) >> 4);
                     if (section.getBlockState(contribution.x(i), y & 15, contribution.z(i)) == contribution.host(i)) {
+                        if (contribution.delta(i)) {
+                            NetherDeltas.publish(target, contribution.x(i), y, contribution.z(i), contribution.state(i));
+                            continue;
+                        }
                         section.setBlockState(contribution.x(i), y & 15, contribution.z(i), contribution.state(i), false);
                         if (contribution.spring(i)) {
                             var at = new BlockPos(pos.getStartX() + contribution.x(i), y, pos.getStartZ() + contribution.z(i));
@@ -362,10 +370,12 @@ final class ExtensionOreGeneration {
                             || !region.isValidForSetBlock(pos)) return;
                     region.preLightMushroom = recipe.mushroom();
                     region.vine = recipe.vines();
+                    region.deltaPool = recipe.pool();
+                    region.sourceLimits = NetherDeltas.handles(recipe.placed().feature().value().feature());
                     try {
                         recipe.placed().feature().value().generate(region, generator, random, pos);
                     } finally {
-                        region.preLightMushroom = region.vine = false;
+                        region.preLightMushroom = region.vine = region.deltaPool = region.sourceLimits = false;
                     }
                 });
             }
@@ -389,7 +399,7 @@ final class ExtensionOreGeneration {
         private final BiomeAccess actualBiomes;
         private final BlockPos.Mutable cursor = new BlockPos.Mutable();
         private final Random random;
-        private boolean preLightMushroom, vine;
+        private boolean preLightMushroom, vine, deltaPool, sourceLimits;
 
         // The existing eight-block geometry margin covers the six extra rows. Do not
         // change the section view, pillar stop height or other recipes' allowed writes.
@@ -458,8 +468,10 @@ final class ExtensionOreGeneration {
             return registered.contains(placed);
         }
 
-        @Override public int getBottomY() { return bottom; }
-        @Override public int getHeight() { return top - bottom; }
+        // Bound native column and blob searches to this owner. Reads and writes from
+        // the resulting shape still extend into the ordinary one-section halo.
+        @Override public int getBottomY() { return sourceLimits ? sourceBottom : bottom; }
+        @Override public int getHeight() { return sourceLimits ? sourceHeight : top - bottom; }
         @Override public ChunkPos getCenterPos() { return new ChunkPos(0, 0); }
         @Override public Random getRandom() { return random; }
         @Override public boolean isChunkLoaded(int x, int z) { return Math.abs(x) <= 8 && Math.abs(z) <= 8; }
@@ -505,7 +517,8 @@ final class ExtensionOreGeneration {
         @Override public net.minecraft.fluid.FluidState getFluidState(BlockPos p) { return getBlockState(p).getFluidState(); }
         @Override public boolean setBlockState(BlockPos p, BlockState state, int flags, int depth) {
             if (!isValidForSetBlock(p)) return false;
-            writes.setFeature(p.getX(), p.getY(), p.getZ(), state, vine);
+            if (deltaPool) writes.setDelta(p.getX(), p.getY(), p.getZ(), state);
+            else writes.setFeature(p.getX(), p.getY(), p.getZ(), state, vine);
             return true;
         }
 

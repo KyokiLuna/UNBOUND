@@ -17,6 +17,7 @@ import java.util.stream.Collectors;
 import net.minecraft.registry.Registries;
 import net.minecraft.registry.RegistryKeys;
 import net.minecraft.registry.entry.RegistryEntry;
+import net.minecraft.world.biome.BiomeKeys;
 import net.minecraft.world.gen.feature.PlacedFeature;
 import net.minecraft.world.gen.feature.RandomFeatureConfig;
 import org.junit.jupiter.api.Test;
@@ -24,6 +25,41 @@ import org.junit.jupiter.api.Test;
 /** Compare built-in bootstrap and the legacy extension selector to the shipped 1.20.1 data.
  * This is a registration control. Fabric modifications and generated blocks need live worlds. */
 class VanillaFeatureInventoryTest {
+    @Test void accountForAllFiveNetherBiomesAndEveryDeltaPlacement() {
+        var lookup = WorldgenSampling.registries();
+        var biomes = lookup.getWrapperOrThrow(RegistryKeys.BIOME);
+        var sources = List.of(biomes.getOrThrow(BiomeKeys.NETHER_WASTES), biomes.getOrThrow(BiomeKeys.BASALT_DELTAS),
+                biomes.getOrThrow(BiomeKeys.SOUL_SAND_VALLEY), biomes.getOrThrow(BiomeKeys.CRIMSON_FOREST),
+                biomes.getOrThrow(BiomeKeys.WARPED_FOREST));
+        var registry = lookup.getWrapperOrThrow(RegistryKeys.PLACED_FEATURE).streamEntries().toList();
+        var raw = DimensionGenerationProfileTest.generator("nether");
+        var previous = ExtensionOreGeneration.discover(raw.forStorage(false, NetherExtensions.FUNGI), sources);
+        var generator = raw.forStorage(false, NetherExtensions.DELTAS);
+        var plan = ExtensionOreGeneration.discover(generator, sources);
+        assertEquals(previous, plan.stream().filter(previous::contains).toList());
+        var additions = plan.stream().filter(r -> !previous.contains(r)).toList();
+        assertEquals(List.of("delta", "small_basalt_columns", "large_basalt_columns", "basalt_blobs", "blackstone_blobs"),
+                additions.stream().map(r -> r.id().getPath()).toList());
+        for (var recipe : additions) {
+            assertTrue(recipe.biomeFilter());
+            assertEquals(recipe.step() == 4, recipe.scansSurface());
+        }
+        var report = ExtensionInventory.capture("unbound_test:all_nether", generator, sources, registry, plan);
+        assertEquals(91, report.assignments().size());
+        var gaps = new ArrayList<String>();
+        for (var slot : report.assignments()) {
+            var id = report.nodes().get(slot.node()).key();
+            if (slot.recipe() == null) {
+                assertNotNull(slot.reason());
+                gaps.add(id);
+            } else {
+                assertEquals(id, slot.seedKey());
+                if (additions.contains(plan.get(slot.recipe()))) assertEquals(1, slot.biome());
+            }
+        }
+        assertEquals(List.of("minecraft:twisting_vines"), gaps);
+    }
+
     @Test void netherCheckerboardRetainsEveryPreviousRecipeAndAccountsForUnselectedSlots() {
         var lookup = WorldgenSampling.registries();
         var json = JsonParser.parseString("""
@@ -39,7 +75,7 @@ class VanillaFeatureInventoryTest {
         List<ExtensionOreGeneration.Recipe> previous = List.of();
         var missing = new HashSet<>(List.of("minecraft:crimson_fungi", "minecraft:weeping_vines",
                 "minecraft:patch_crimson_roots", "minecraft:crimson_forest_vegetation", "minecraft:basalt_pillar"));
-        for (var revision : List.of(NetherExtensions.MUSHROOMS, NetherExtensions.FLORA, NetherExtensions.PILLARS, NetherExtensions.VINES, NetherExtensions.FUNGI)) {
+        for (var revision : List.of(NetherExtensions.MUSHROOMS, NetherExtensions.FLORA, NetherExtensions.PILLARS, NetherExtensions.VINES, NetherExtensions.FUNGI, NetherExtensions.DELTAS)) {
             if (revision == NetherExtensions.FLORA)
                 missing.removeAll(List.of("minecraft:patch_crimson_roots", "minecraft:crimson_forest_vegetation"));
             if (revision == NetherExtensions.PILLARS) missing.remove("minecraft:basalt_pillar");

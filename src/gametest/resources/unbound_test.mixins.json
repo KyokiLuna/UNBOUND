@@ -6,7 +6,8 @@
   "mixins": [
     "SaveLoadingMixin",
     "GeneratorOptionsMixin",
-    "GenerationProbeMixin"
+    "GenerationProbeMixin",
+    "DeltaReplayMixin"
   ],
   "injectors": {
     "defaultRequire": 1

@@ -309,6 +309,10 @@ release work is authorized by this addition.
    through vanilla layer searches and growth. Check both forest types,
    interruptions of earlier vines, clipping, cross-chunk cap writes and
    shroomlight propagation across translated frames and restarts.
+   Bind the [Basalt Deltas features](docs/phase5-worldgen.md#basalt-deltas)
+   by their native placement rules. Compare the full five-biome plan,
+   both sizes of basalt column, both rock replacements, lava pools and
+   magma rims. Keep still pool lava distinct from scheduled springs.
    Verify [density node identity](docs/phase5-worldgen.md#density-dispatch-in-packaged-worlds)
    in named and intermediary builds. Compare equivalent logical samples
    and FULL chunks before relying on development results for the client.

@@ -14,7 +14,8 @@ final class OreContribution {
     private final int[] highY;
     private final BlockState[] states;
     private final byte[] indices;
-    private final java.util.BitSet springs, vines;
+    private final java.util.BitSet springs, vines, deltas;
+    boolean delta(int i) { return deltas != null && deltas.get(i); }
     boolean vine(int i) { return vines != null && vines.get(i); }
     boolean hasVines(int column) {
         if (vines == null) return false;
@@ -36,10 +37,11 @@ final class OreContribution {
     // Include unused slots, array headers, cache entry and conservative uncompressed references.
     long bytes() { return 1024L + 2L * positions.length + 4L * highY.length + 8L * states.length + (indices == null ? 0 : indices.length)
             + (springs == null ? 0 : 64L + springs.size() / 8L)
+            + (deltas == null ? 0 : 64L + deltas.size() / 8L)
             + (vines == null ? 0 : 64L + vines.size() / 8L); }
 
     private OreContribution() {
-        springs = vines = null;
+        springs = vines = deltas = null;
         positions = new char[0];
         highY = new int[0];
         states = new BlockState[0];
@@ -59,6 +61,7 @@ final class OreContribution {
             total += count;
         }
         positions = new char[total];
+        deltas = writes.hasDeltas() ? new java.util.BitSet(total) : null;
         vines = writes.hasVines() ? new java.util.BitSet(total) : null;
         springs = writes.hasSprings() ? new java.util.BitSet(total) : null;
         // Adjacent writes in a vein often share the same host, output and high Y
@@ -96,6 +99,7 @@ final class OreContribution {
                 last = id;
             }
             int at = append(writes.x(j), y, writes.z(j));
+            if (writes.delta(j)) deltas.set(at);
             if (writes.spring(j)) springs.set(at);
             if (writes.vine(j)) vines.set(at);
             ids[at] = (byte)id;
@@ -118,6 +122,7 @@ final class OreContribution {
             if (writes.original(j) == writes.replacement(j)) continue;
             int y = writes.y(j) - sourceBottom;
             int i = append(writes.x(j), y, writes.z(j));
+            if (writes.delta(j)) deltas.set(i);
             if (writes.spring(j)) springs.set(i);
             if (writes.vine(j)) vines.set(i);
             highY[i] = y & ~255;

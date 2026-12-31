@@ -2900,3 +2900,19 @@ The six shipped default preset selections now embed logical dimensions and use t
   adapter access. `gate-red.log` caught the missing P5.6 test selector.
   The 53/53 registry result is specific to three biomes. Do not infer
   complete Nether coverage or restart safety from it.
+
+- **P5.12 D67 · Basalt Deltas.** Under `connections/deltas-dc55000/`
+  the initial game proxy delegated its bottom-height method to a
+  missing dimension. The bare intermediary game also lacks Fabric's
+  layer accessor (`initial/mapped.log`). Delegate height queries to
+  the source view and run graph checks with the actual accessors.
+  The first split loader omitted transformed accessor interfaces
+  (`fabric/bounded.log`). Include the interfaces alongside targets.
+  D55 refused two remaps (`bounds/map.log`, `pool/map.log`) and
+  `fabric/owners.log`. The 84 MiB registry heap failed in
+  `compact/mapped.log`. The interpreted native run used 106 MiB.
+  `gate-red.log` caught the missing P5.6 selector. Do not infer
+  a lava source's origin from the absence of a fluid tick. Require
+  a recorded delta write on replay. Live server checks remain open.
+  D55 admitted M2, M5, M6 and M8, then declined the separate
+  P5.12 invocation in `p512.log`. No fresh gate result was generated.

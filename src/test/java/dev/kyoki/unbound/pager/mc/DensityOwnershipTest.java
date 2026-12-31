@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import dev.kyoki.unbound.frame.FrameRegistry;
 import dev.kyoki.unbound.spatial.CoordinateIdentity;
+import dev.kyoki.unbound.worldgen.NetherExtensions;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -36,6 +37,36 @@ class DensityOwnershipTest {
             assertThrows(IllegalStateException.class, () ->
                     UnboundDimensions.bind(dir, id, true, policy, true, () -> fail("accepted unverified build")));
             assertEquals(id + "\n" + policy, Files.readString(file));
+        }
+    }
+
+    @Test void interruptedNetherEnrollmentKeepsItsOriginalRecipeAndProtectsLateReaders() throws IOException {
+        var key = new Identifier("foreign:lava/valley");
+        var dir = root.resolve("dimensions/foreign/lava/valley");
+        var file = dir.resolve(UnboundDimensions.OWNER);
+        String policy = "noise_v1 11 minecraft:the_nether\n";
+        String current = key + "\n" + policy + "extension_v9 glowstone springs fire mushrooms flora pillars vines fungi deltas\n"
+                + "density_v1 logical\n";
+        assertThrows(IOException.class, () -> UnboundDimensions.bind(dir, key, true, policy, true, true, () -> {
+            assertEquals(current, Files.readString(file));
+            throw new IOException("interrupted before layout");
+        }));
+        stop();
+        assertEquals(current, Files.readString(file));
+        assertEquals(NetherExtensions.DELTAS, UnboundDimensions.bind(dir, key, true, policy, true, true, () -> {}).extensions());
+        stop();
+        for (var revision : NetherExtensions.values()) {
+            String recorded = key + "\n" + policy + revision.ownerRecord() + "density_v1 logical\n";
+            Files.writeString(file, recorded);
+            var reopened = UnboundDimensions.bind(dir, key, true, policy, true, true, () -> {});
+            assertEquals(revision, reopened.extensions());
+            assertEquals(recorded, Files.readString(file));
+            for (String kind : new String[]{"region", "poi", "entities"})
+                assertEquals(key.toString(), UnboundDimensions.spaceOf(dir.resolve(kind)).orElseThrow().value());
+            Files.writeString(file, revision == NetherExtensions.DELTAS ? current.replace(" deltas", "") : current);
+            for (String kind : new String[]{"region", "poi", "entities"})
+                assertThrows(IOException.class, () -> UnboundDimensions.spaceOf(dir.resolve(kind)));
+            stop();
         }
     }
 

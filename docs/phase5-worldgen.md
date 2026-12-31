@@ -2235,3 +2235,86 @@ These need additional adapters and live evidence. Other open items
 include naturally generated warped growth, cap and stem collisions
 between owners, foreign placements that recreate air in previously
 written cells, full release packaging and matched performance.
+
+### Basalt Deltas
+
+D67 uses vanilla's delta, basalt column and netherrack replacement
+implementations. Both sizes of column and both replacement rocks
+share the same implementation checks. A key selects the seed stream.
+The configured feature, block states, providers and placement chain
+determine eligibility. Earlier Nether owners keep their existing plans.
+
+The layer modifier samples the source band including earlier private
+writes. The column and replacement searches use its original height
+limits. This prevents a descending blob search from starting another
+shape at the bottom of a neighboring band. The resulting writes can
+cross the boundary. From an in-square origin the column center can
+move eight cells and the reach adds three more. A vertical search moves
+at most five cells before adding at most ten rows above its start.
+The replacement radius is at most twelve. Pool reach includes both
+the Manhattan disk and the rim shift. All fit in one horizontal neighbor
+and the existing vertical halo. The validator bounds work per recipe
+before accepting a provider and rejects unverified states or graphs.
+
+The private overlay carries a separate bit for delta lava and magma.
+A replacement clears it. Both palette encodings transfer it to the
+recipient, including writes that cross an edge. Charge its capacity to
+the owner cache. After the original host matches, mark the surviving
+magma for post-processing at the actual recipient position. Vanilla
+does not schedule a spring update for the pool. The GameTest-only
+hook records those accepted writes during synchronous private replay.
+Compare their states to lit FULL terrain, require no spring tick on
+pool lava, and require exactly one saved update for every other lava
+source. The three-biome checkerboard continues to require a spring
+update for every source. The new hook never ships.
+
+Evidence under `build/gates/phase5/restart/requirements/connections/deltas-dc55000/`:
+
+- `compact/native.log` passed 17 tests with the intermediary game.
+  Each of the five native placements ran at 64 controlled origins
+  with an independent map and with the private overlay. The following
+  final states, original hosts, coordinates and next random draws
+  matched. Counts across horizontal and vertical edges can overlap.
+
+| Native placement | Changes | Outside column | Below source | Above source |
+|---|---:|---:|---:|---:|
+| Delta | 4,505 | 3,064 | 0 | 0 |
+| Small basalt columns | 3,526 | 2,264 | 0 | 555 |
+| Large basalt columns | 42,864 | 30,239 | 0 | 9,750 |
+| Basalt blobs | 24,488 | 15,762 | 447 | 5,043 |
+| Blackstone blobs | 24,488 | 15,762 | 447 | 5,043 |
+
+- The pool cases contained 669 rims and 3,836 lava sources. A real
+  ProtoChunk at negative X and negative test Y recorded the rim once
+  and no spring tick for adjacent pool lava. The scatter test checks
+  overwritten cells and distinguishes equal lava states from different
+  features across the direct encoding fallback.
+- `game-build.log` compiled the live fixture. Fabric loaded all 13
+  placement access targets and applied the test-only replay injection
+  to `NetherDeltas` in `fabric/exported.log`. `python.log` passed 119
+  tests after adding the placement suite to P5.6.
+- `fabric/access.log` passed 21 tests including the five-biome
+  inventory. D67 selected 90 of 91 assignments. The only remaining
+  omission was `minecraft:twisting_vines` in warped forest. The
+  original three-biome board still selects all 53. For RAM reasons,
+  this diagnostic used two processes. Fabric exported the transformed
+  placement classes and accessor interfaces in the first process.
+  The second loaded these ahead of the intermediary game and ran the
+  real registry bootstrap and UNBOUND discovery with JUnit. This does
+  not cover unrelated Fabric transformations or a running server.
+- `intent.log` passed four ownership tests including an interruption
+  after the fresh v9 intent, each previous revision, and rejection
+  of a changed marker on late region, entity and POI opens. The larger
+  automatic-dimension suite compiled but D55 declined its launch.
+- In `build/gates/phase5/packaged-storage-9dwig0b5/` two restarts
+  each recovered 36 records written by the published 5.7.8 mod.
+  All 91 source and 93 copied hashes held. The withheld End region
+  triggered the expected failure. This reader was a diagnostic overlay
+  on the previous candidate. The replay covers storage only.
+
+These checks leave live frequency, lighting, actual spring ticks,
+pool integrity across competing owners, structure interactions,
+translated FULL terrain, restart, release packaging and performance
+open. This also leaves ordinary stock extension selection at three
+biomes. An inventory of five biomes does not make the two forests
+appear in those worlds. Verify actual biome selection independently.

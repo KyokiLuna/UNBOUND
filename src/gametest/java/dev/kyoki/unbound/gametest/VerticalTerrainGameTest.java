@@ -681,17 +681,32 @@ public class VerticalTerrainGameTest implements FabricGameTest {
         })));
     }
 
-    /** In this remote Nether slice only springs place lava. Match every source to its own queued update. */
+    /** The three-biome checkerboard has no delta features. Every source must have its own queued update. */
     static List<String> springs(TestContext c, ServerWorld world, int cx, int cz, NbtCompound generated) {
+        return springs(c, world, cx, cz, generated, java.util.Map.of());
+    }
+
+    private static List<String> springs(TestContext c, ServerWorld world, int cx, int cz, NbtCompound generated,
+            java.util.Map<BlockPos, net.minecraft.block.BlockState> deltas) {
         var chunk = world.getChunk(cx, cz);
         var remaining = new java.util.HashSet<BlockPos>();
         var pos = new BlockPos.Mutable();
+        for (var entry : deltas.entrySet()) {
+            var at = entry.getKey().add(cx * 16, 0, cz * 16);
+            c.assertTrue(chunk.getBlockState(at) == entry.getValue(), "private delta differs from FULL at " + at);
+            c.assertTrue(world.getLightLevel(LightType.BLOCK, at) >= entry.getValue().getLuminance(), "delta light at " + at);
+        }
         for (int y = chunk.getBottomY(); y < chunk.getTopY(); y++)
             for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
                 pos.set(cx * 16 + x, y, cz * 16 + z);
                 if (!chunk.getBlockState(pos).isOf(Blocks.LAVA)) continue;
                 c.assertTrue(chunk.getFluidState(pos).isStill() && world.getLightLevel(LightType.BLOCK, pos) == 15,
-                        "spring source state and emission at " + pos);
+                        "lava source state and emission at " + pos);
+                if (deltas.containsKey(new BlockPos(x, y, z))) {
+                    c.assertTrue(!chunk.getFluidTickScheduler().isQueued(pos, net.minecraft.fluid.Fluids.LAVA),
+                            "delta lava incorrectly scheduled as a spring at " + pos);
+                    continue;
+                }
                 c.assertTrue(chunk.getFluidTickScheduler().isQueued(pos, net.minecraft.fluid.Fluids.LAVA),
                         "missing native spring tick at " + pos);
                 remaining.add(new BlockPos(x, y, z));
@@ -1001,7 +1016,11 @@ public class VerticalTerrainGameTest implements FabricGameTest {
                                 "translated mushroom locations, types and light");
                         c.assertTrue(fires(c, a, ax, az).equals(fires(c, b, bx, bz)), "translated fire locations and types");
                         c.assertTrue(glowstone(c, a, ax, az).equals(glowstone(c, b, bx, bz)), "translated glowstone locations");
-                        c.assertTrue(springs(c, a, ax, az, snapshots[0]).equals(springs(c, b, bx, bz, snapshots[1])),
+                        var poolsA = DeltaReplay.replay(a, ax, az);
+                        var poolsB = DeltaReplay.replay(b, bx, bz);
+                        c.assertTrue(poolsA.equals(poolsB), "translated delta lava and rims");
+                        System.out.println("UNBOUND_DELTA_FULL accepted=" + poolsA.size());
+                        c.assertTrue(springs(c, a, ax, az, snapshots[0], poolsA).equals(springs(c, b, bx, bz, snapshots[1], poolsB)),
                                 "translated spring tick order and positions");
                     }
                     var chunk = a.getChunk(ax, az);

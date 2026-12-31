@@ -9,6 +9,8 @@ import net.minecraft.world.gen.stateprovider.BlockStateProvider;
 import net.minecraft.world.biome.BiomeKeys;
 import net.minecraft.world.gen.YOffset;
 import net.minecraft.registry.entry.RegistryEntry;
+import net.minecraft.registry.RegistryKeys;
+import net.minecraft.util.math.intprovider.ConstantIntProvider;
 import net.minecraft.structure.rule.BlockMatchRuleTest;
 import net.minecraft.world.gen.feature.*;
 import net.minecraft.world.gen.placementmodifier.*;
@@ -140,6 +142,35 @@ class BoundedPatchTest {
             assertEquals(expected.size(), additions.stream().map(ExtensionOreGeneration.Recipe::salt).distinct().count());
             assertTrue(additions.stream().allMatch(ExtensionOreGeneration.Recipe::biomeFilter));
         }
+    }
+
+    @Test void rejectUnsafeDeltaGraphsBeforeAttemptingGeneration() {
+        var lookup = WorldgenSampling.registries().getWrapperOrThrow(RegistryKeys.PLACED_FEATURE);
+        var pool = lookup.getOrThrow(NetherPlacedFeatures.DELTA).value();
+        var column = lookup.getOrThrow(NetherPlacedFeatures.LARGE_BASALT_COLUMNS).value();
+        var blob = lookup.getOrThrow(NetherPlacedFeatures.BASALT_BLOBS).value();
+        var one = ConstantIntProvider.create(1);
+        var large = ConstantIntProvider.create(16);
+        var excessive = List.<PlacementModifier>of(CountMultilayerPlacementModifier.of(256), BiomePlacementModifier.of());
+        for (var bad : List.of(new PlacedFeature(pool.feature(), List.of()),
+                new PlacedFeature(pool.feature(), excessive), new PlacedFeature(column.feature(), excessive),
+                new PlacedFeature(column.feature(), blob.placementModifiers()),
+                new PlacedFeature(blob.feature(), pool.placementModifiers()),
+                new PlacedFeature(RegistryEntry.of(new ConfiguredFeature<>(Feature.DELTA_FEATURE,
+                        new DeltaFeatureConfig(Blocks.WATER.getDefaultState(), Blocks.MAGMA_BLOCK.getDefaultState(), one, one))),
+                        pool.placementModifiers()),
+                new PlacedFeature(RegistryEntry.of(new ConfiguredFeature<>(Feature.DELTA_FEATURE,
+                        new DeltaFeatureConfig(Blocks.LAVA.getDefaultState(), Blocks.MAGMA_BLOCK.getDefaultState(), large, one))),
+                        pool.placementModifiers()),
+                new PlacedFeature(RegistryEntry.of(new ConfiguredFeature<>(Feature.BASALT_COLUMNS,
+                        new BasaltColumnsFeatureConfig(large, one))), column.placementModifiers()),
+                new PlacedFeature(RegistryEntry.of(new ConfiguredFeature<>(Feature.NETHERRACK_REPLACE_BLOBS,
+                        new ReplaceBlobsFeatureConfig(Blocks.NETHERRACK.getDefaultState(), Blocks.CHEST.getDefaultState(), one))),
+                        blob.placementModifiers()),
+                new PlacedFeature(RegistryEntry.of(new ConfiguredFeature<>(Feature.NETHERRACK_REPLACE_BLOBS,
+                        new ReplaceBlobsFeatureConfig(Blocks.NETHERRACK.getDefaultState(), Blocks.BLACKSTONE.getDefaultState(), large))),
+                        blob.placementModifiers())))
+            assertNotNull(NetherDeltas.unsupported(bad, 0, 128));
     }
 
     @Test void bothHugeFungiUseNativeLayersAndPreserveTheEarlierPlan() {

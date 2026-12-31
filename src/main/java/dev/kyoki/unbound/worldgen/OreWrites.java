@@ -17,7 +17,7 @@ final class OreWrites {
     private BlockState[] states = new BlockState[32];
     private int lastKey, lastBucket;
     private BlockState lastRead;
-    private java.util.BitSet springs, vines, retired;
+    private java.util.BitSet springs, vines, retired, deltas;
 
     OreWrites(OreContribution.Host host) { this.host = host; }
 
@@ -80,6 +80,7 @@ final class OreWrites {
         int slot = slotAt(bucket);
         if (slot != 0) {
             if (springs != null) springs.clear(slot - 1);
+            if (deltas != null) deltas.clear(slot - 1);
             var previous = states[2 * slot - 1];
             if (previous != state) {
                 if (vine(slot - 1)) retireStrand(slot - 1);
@@ -103,6 +104,17 @@ final class OreWrites {
         size++;
         return before;
     }
+
+    void setDelta(int x, int y, int z, BlockState state) {
+        if (state != Blocks.LAVA.getDefaultState() && state != Blocks.MAGMA_BLOCK.getDefaultState())
+            throw new IllegalArgumentException("Unexpected delta state");
+        set(x, y, z, state);
+        if (deltas == null) deltas = new java.util.BitSet();
+        deltas.set(slotAt(bucket(key(x, y, z))) - 1);
+    }
+
+    boolean hasDeltas() { return deltas != null && !deltas.isEmpty(); }
+    boolean delta(int i) { return deltas != null && deltas.get(i); }
 
     void setFeature(int x, int y, int z, BlockState state, boolean canGrowVines) {
         if (canGrowVines && (state.isOf(Blocks.WEEPING_VINES_PLANT) || state.isOf(Blocks.WEEPING_VINES)))

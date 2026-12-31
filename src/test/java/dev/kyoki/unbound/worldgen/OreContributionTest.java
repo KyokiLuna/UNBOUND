@@ -75,6 +75,36 @@ class OreContributionTest {
         }
     }
 
+    @Test void deltaLavaDoesNotImpersonateASpringAndReplacementsClearProvenance() {
+        var rock = Blocks.NETHERRACK.getDefaultState();
+        var lava = Blocks.LAVA.getDefaultState();
+        var rim = Blocks.MAGMA_BLOCK.getDefaultState();
+        for (int size : new int[]{0, 257}) {
+            var writes = new OreWrites((x,y,z) -> rock);
+            int y = 1;
+            for (var state : Registries.BLOCK.stream().flatMap(b -> b.getStateManager().getStates().stream())
+                    .filter(s -> s != rock).limit(size).toList()) writes.set(-1, y++, 0, state);
+            writes.setDelta(16, 0, 1, rim);
+            writes.setDelta(16, 0, 1, lava);
+            writes.setDelta(17, 0, 1, rim);
+            writes.setDelta(18, 0, 1, lava);
+            writes.set(18, 0, 1, Blocks.BASALT.getDefaultState());
+            writes.set(19, 0, 1, lava);
+            writes.scheduleSpring(19, 0, 1);
+            var frozen = writes.freeze(0);
+            int at = frozen.start(5);
+            assertTrue(frozen.delta(at) && frozen.delta(at + 1));
+            assertFalse(frozen.delta(at + 2) || frozen.delta(at + 3));
+            assertFalse(frozen.spring(at));
+            assertTrue(frozen.spring(at + 3));
+            assertSame(lava, frozen.state(at));
+            assertSame(rim, frozen.state(at + 1));
+            writes.set(16, 0, 1, rock);
+            assertTrue(frozen.delta(at));
+            assertThrows(IllegalArgumentException.class, () -> writes.setDelta(0, 0, 0, rock));
+        }
+    }
+
     @Test void springUpdatesFollowOnlyTheAcceptedFinalWriteThroughColumnScatterAndOverflow() {
         var rock = Blocks.NETHERRACK.getDefaultState();
         var lava = Blocks.LAVA.getDefaultState();

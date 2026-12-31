@@ -2475,3 +2475,56 @@ D55 admitted the sequential reruns after the earlier low-memory stop.
 - `meta.log` passed M2, M4, M5, M6 and M8 individually. `p512.log`
   still reports TODO. The above checks cannot establish live placement
   selection, cross-mod compatibility, save migration or vanilla parity.
+
+## Nether plant support
+
+The v11 checkerboard produced a plant over a basalt floor even though
+the native feature had validated its own private terrain. At the merge,
+the plant and its floor occupy different cells. Comparing just the
+original block at the plant's position cannot detect a changed floor.
+
+D70 uses `extension_v12 glowstone springs fire mushrooms flora pillars vines fungi deltas twisting forests support`
+only on fresh Nether owners. The generator still runs the native
+features with the same seeds and private reads. For a recipient with
+roots, forest vegetation or fire, index only the proposed dependent
+cells. Inspect the nine source columns of each contributing band
+in publication order. The first change to each floor wins because
+the proposals start from the same immutable terrain. The sparse
+index lives for one recipient. The lowest visible plant can have its
+floor one row below the view. Include the owner of that row even in a
+plan without vines. The larger vine halo already includes it.
+
+If the floor changes, check the winning replacement with the native
+ground rules for roots, sprouts and small fungi. Keep both fire patch
+predicates intact. Ordinary fire requires Netherrack and soul fire
+requires soul soil, including soil placed by a vein. Never restore a lost
+floor over a pillar. Keep the earlier owners' original arbitration
+even if their terrain contains a detached plant. No saved chunk or
+player edit is rewritten. This covers the registered small plants
+and both kinds of fire on these extension floors. It does not certify arbitrary
+modded predicates, subsequent fluid flow or every support dependency.
+
+Evidence in `build/gates/phase5/restart/requirements/connections/ground-1276d3b/`
+
+- `red.log` failed the fresh marker assertion. `paired/` passed
+  the original plant regression across restart and exposed the
+  separate fire failure. `fire/archived.xml` identifies the floor as
+  still lava. `fire-red.log` reproduced it with two competing writes.
+- `units.log` failed the new nylium case without loaded tags. The
+  fixture now binds and restores the nylium tag. `units2.log` and
+  `units2-xml/` passed 106 cases across 15 suites. These include the
+  order of competing soil and lava writes, plants above an invisible
+  floor at three band offsets, both v11 and v12 registered climate
+  lookups, every existing owner revision and interrupted setup.
+- `replay/` archived two executed cases for the write and three for
+  verification, including the boot harness in each. The nine checkerboard
+  columns retained 431 roots, 49 small fungi and three basalt shafts.
+  Two of two outlets flowed on activation. The fixed biome retained
+  six ordinary fires and five soul fires. `replay-launch/verify-console.log`
+  shows all five standard biomes in both translated centers. The paired
+  scans agreed on 448 roots, 44 small fungi, one ordinary fire and nine
+  soul fires. The delta replay accepted 235 writes and each center had
+  149 spring ticks. `ledger.log` independently checked all 91 assignments
+  against the ledger and their counterparts in the second frame.
+  This selected replay does not complete P5.6 or P5.12. CPU, RSS and
+  disk comparisons after this change are pending.

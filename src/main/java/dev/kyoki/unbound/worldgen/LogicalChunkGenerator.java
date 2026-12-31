@@ -220,7 +220,7 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
         this.logicalDimension = logicalDimension;
         this.packagedV11Density = packagedV11Density;
         this.extensions = java.util.Objects.requireNonNull(extensions);
-        this.netherClimate = extensions == NetherExtensions.FORESTS && !authoredExtensionBiomes()
+        this.netherClimate = extensionForests() && !authoredExtensionBiomes()
                 ? NetherClimate.capture(source) : null;
         var shape = sourceShape();
         // Vanilla Nether/End worlds are 256 blocks tall although their density/noise shape is only
@@ -269,7 +269,9 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
     public boolean extensionVines() { return extensions == NetherExtensions.VINES || extensionFungi(); }
     public boolean extensionFungi() { return extensions == NetherExtensions.FUNGI || extensionDeltas(); }
     public boolean extensionDeltas() { return extensions == NetherExtensions.DELTAS || extensionTwisting(); }
-    public boolean extensionTwisting() { return extensions == NetherExtensions.TWISTING || extensions == NetherExtensions.FORESTS; }
+    public boolean extensionTwisting() { return extensions == NetherExtensions.TWISTING || extensionForests(); }
+    private boolean extensionForests() { return extensions == NetherExtensions.FORESTS || extensionSupport(); }
+    public boolean extensionSupport() { return extensions == NetherExtensions.SUPPORT; }
     NetherClimate netherClimate() { return netherClimate; }
 
     public LogicalChunkGenerator forStorage(boolean requested, NetherExtensions revision) {

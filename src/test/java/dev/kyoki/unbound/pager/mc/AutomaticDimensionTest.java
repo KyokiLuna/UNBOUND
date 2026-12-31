@@ -286,9 +286,10 @@ class AutomaticDimensionTest {
         var file = dir.resolve(UnboundDimensions.OWNER);
         CanonicalStorageBootstrap.beforeEntityStorage(dir, valley, authored);
         var current = Files.readString(file);
-        assertTrue(current.endsWith("extension_v11 glowstone springs fire mushrooms flora pillars vines fungi deltas twisting forests\ndensity_v1 logical\n"), current);
+        assertTrue(current.endsWith("extension_v12 glowstone springs fire mushrooms flora pillars vines fungi deltas twisting forests support\ndensity_v1 logical\n"), current);
         stop();
-        var twisting = current.replace("extension_v11 glowstone springs fire mushrooms flora pillars vines fungi deltas twisting forests", "extension_v10 glowstone springs fire mushrooms flora pillars vines fungi deltas twisting");
+        var forests = current.replace("extension_v12", "extension_v11").replace(" forests support", " forests");
+        var twisting = forests.replace("extension_v11 glowstone springs fire mushrooms flora pillars vines fungi deltas twisting forests", "extension_v10 glowstone springs fire mushrooms flora pillars vines fungi deltas twisting");
         var deltas = twisting.replace("extension_v10 glowstone springs fire mushrooms flora pillars vines fungi deltas twisting", "extension_v9 glowstone springs fire mushrooms flora pillars vines fungi deltas");
         var fungi = deltas.replace("extension_v9 glowstone springs fire mushrooms flora pillars vines fungi deltas", "extension_v8 glowstone springs fire mushrooms flora pillars vines fungi");
         var vines = fungi.replace("extension_v8 glowstone springs fire mushrooms flora pillars vines fungi", "extension_v7 glowstone springs fire mushrooms flora pillars vines");
@@ -299,12 +300,13 @@ class AutomaticDimensionTest {
         var old = fire.replace("extension_v3 glowstone springs fire\n", "");
         var springs = fire.replace("extension_v3 glowstone springs fire", "extension_v2 glowstone springs");
         var previous = springs.replace("extension_v2 glowstone springs", "extension_v1 glowstone");
-        for (String owner : java.util.List.of(current, twisting, deltas, fungi, vines, pillars, flora, mushrooms, fire, springs, previous, old, old.replace("density_v1 logical", "density_v1 packaged_v11"))) {
+        for (String owner : java.util.List.of(current, forests, twisting, deltas, fungi, vines, pillars, flora, mushrooms, fire, springs, previous, old, old.replace("density_v1 logical", "density_v1 packaged_v11"))) {
             Files.writeString(file, owner);
             var runtime = assertInstanceOf(LogicalChunkGenerator.class,
                     CanonicalStorageBootstrap.beforeEntityStorage(dir, valley, authored));
             assertEquals(owner, Files.readString(file));
-            assertEquals(owner.equals(current) || owner.equals(twisting), runtime.extensionTwisting());
+            assertEquals(owner.equals(current), runtime.extensionSupport());
+            assertEquals(owner.equals(current) || owner.equals(forests) || owner.equals(twisting), runtime.extensionTwisting());
             assertEquals(runtime.extensionTwisting() || owner.equals(deltas), runtime.extensionDeltas());
             assertEquals(runtime.extensionDeltas() || owner.equals(fungi), runtime.extensionFungi());
             assertEquals(runtime.extensionFungi() || owner.equals(vines), runtime.extensionVines());
@@ -324,7 +326,8 @@ class AutomaticDimensionTest {
                 pillars.replace("extension_v6", "extension_v5"), pillars.replace(" pillars", ""),
                 vines.replace("extension_v7", "extension_v6"), vines.replace(" vines", ""),
                 fungi.replace("extension_v8", "extension_v7"), fungi.replace(" fungi", ""),
-                current.replace("extension_v11", "extension_v10"), current.replace(" forests", ""),
+                current.replace("extension_v12", "extension_v11"), current.replace(" support", ""),
+                forests.replace("extension_v11", "extension_v10"), forests.replace(" forests", ""),
                 twisting.replace("extension_v10", "extension_v9"), twisting.replace(" twisting", ""),
                 deltas.replace("extension_v9", "extension_v8"), deltas.replace(" deltas", ""),
                 current.replace(" fire", ""), springs.replace("extension_v2", "extension_v1"),

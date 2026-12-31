@@ -61,11 +61,17 @@ class VerticalTerrainInterpolationTest {
     }
 
     @Test void standardNetherUsesAllRegisteredClimatesAcrossPalettesQueriesOwnersAndExposedFloors() {
+        checkRegisteredClimates(NetherExtensions.FORESTS);
+        checkRegisteredClimates(NetherExtensions.SUPPORT);
+    }
+
+    private void checkRegisteredClimates(NetherExtensions revision) {
         var lookup = WorldgenSampling.registries();
         var registry = biomes();
         var raw = generator("nether");
         var previous = raw.forStorage(false, NetherExtensions.TWISTING);
-        var current = raw.forStorage(false, NetherExtensions.FORESTS);
+        var current = raw.forStorage(false, revision);
+        assertEquals(revision == NetherExtensions.SUPPORT, current.extensionSupport());
         assertEquals(3, previous.extensionBiomes(registry).size());
         assertEquals(5, current.extensionBiomes(registry).size());
         var entries = lookup.getWrapperOrThrow(RegistryKeys.MULTI_NOISE_BIOME_SOURCE_PARAMETER_LIST)

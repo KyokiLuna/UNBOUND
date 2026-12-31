@@ -2960,3 +2960,30 @@ The six shipped default preset selections now embed logical dimensions and use t
   Resume with the extracted registry control, inventory and gate-report
   tests, then compile and replay the cumulative D68 and D69 candidate.
   Do not count matching vanilla resources as UNBOUND placement evidence.
+
+- **2026-12-31 · P5.6 / P5.12 · Unsupported checkerboard plant.**
+  `build/gates/phase5/run-_ibqnbs_/` failed the write lifetime in
+  `genRegisteredExtensionPatchFull`. At (228, 569, 302) the plant failed
+  native placement on basalt after combining owners. Native private
+  placement and successful registry checks do not prove survival on
+  the final floor. Preserve this fixture, its nine-column search, and
+  the original save rules. Do not force the ground back to nylium or
+  delete unsupported plants from old saves. The v12 owner test failed
+  against v11 in `restart/requirements/connections/ground-1276d3b/red.log`.
+
+- **2026-12-31 · P5.6 · Fire above a lava source.** In
+  `restart/requirements/connections/ground-1276d3b/paired-launch/`
+  the first support fix passed the checkerboard restart but failed
+  on translated standard Nether terrain. The isolated `fire/archived.xml`
+  shows an age-zero fire at (218, 619, 285) on level-zero lava.
+  `fire-red.log` reproduced the missing Netherrack check. Checking
+  only the original nylium and soul soil misses competing lava writes
+  and new soil from a vein. Keep the native fire state, placement,
+  light and translation checks, and verify both final substrates.
+
+- **2026-12-31 · P5.6 · Bootstrap-only block tags.**
+  `ground-1276d3b/units.log` failed the positive nylium floor test.
+  Bootstrap alone does not bind datapack tags. Do not depend on
+  structure tests having run first or hardcode an exception for
+  nylium in production. With explicit fixture tag setup and restoration
+  `units2.log` passed the focused suite.

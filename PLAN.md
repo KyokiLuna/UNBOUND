@@ -321,6 +321,9 @@ release work is authorized by this addition.
    from the registered preset in source order. Compare climate values
    across signed frames. Verify the resulting quart palettes, runtime
    lookups, exposed terrain, placement and persistence together.
+   Resolve [Nether plant support](docs/phase5-worldgen.md#nether-plant-support)
+   against neighboring feature writes before publication, including a
+   changed floor just below a visible slice. Keep older terrain reproducible.
    Compare the [two translated plans](docs/phase5-worldgen.md#translated-nether-inventory)
    with the checked vanilla registration ledger, independently of
    the in-process inventory count and the generated terrain.

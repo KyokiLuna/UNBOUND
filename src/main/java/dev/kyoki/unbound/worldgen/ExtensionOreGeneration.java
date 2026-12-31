@@ -62,7 +62,7 @@ final class ExtensionOreGeneration {
     private final Registry<Biome> biomes;
     private final int sourceBottom, sourceHeight;
     private final List<Recipe> recipes;
-    private final boolean writesAir, vines;
+    private final boolean writesAir, vines, checkSupport;
     private final Map<Owner, CompletableFuture<OreContribution>> building = new java.util.HashMap<>();
     private final Map<Owner, OreContribution> completed = new LinkedHashMap<>(16, .75f, true);
     private long retainedBytes;
@@ -79,6 +79,9 @@ final class ExtensionOreGeneration {
                         world.getRegistryKey().getValue(), reason));
         vines = recipes.stream().anyMatch(Recipe::vines);
         writesAir = recipes.stream().anyMatch(Recipe::writesAir);
+        checkSupport = generator.extensionSupport() && recipes.stream().anyMatch(recipe ->
+                recipe.plant() == Plant.ROOTS || recipe.plant() == Plant.LAYER
+                || NetherSimplePatch.ground(recipe.placed()) != null);
     }
 
     enum Plant { NONE, MUSHROOM, ROOTS, LAYER, FUNGUS }
@@ -225,8 +228,8 @@ final class ExtensionOreGeneration {
         int bottom = target.getBottomY(), top = target.getTopY();
         ExactInteger y0 = context.frame().originYBlocks();
         int remainder = Math.floorMod(bandOffset(y0, sourceBottom, sourceHeight) + bottom, sourceHeight);
-        // Include claims against an unseen tail when a strand crosses the bottom of this view.
-        int claimBottom = vines ? bottom - (NetherVines.LENGTH - 1) : bottom;
+        // A visible plant may depend on a hidden floor or an unseen part of its strand.
+        int claimBottom = vines ? bottom - (NetherVines.LENGTH - 1) : checkSupport ? bottom - 1 : bottom;
         int below = vines ? NetherVines.BELOW : SECTION_HALO;
         int first = firstBand(bottom - remainder, sourceHeight, claimBottom);
         var pos = target.getPos();
@@ -254,6 +257,15 @@ final class ExtensionOreGeneration {
             });
         }
         OreBandWork.run(context, net.minecraft.util.Util.getMainWorkerExecutor(), builds);
+        NetherFlora.Support support = null;
+        if (checkSupport) {
+            support = new NetherFlora.Support(bottom, top);
+            // Invert both offsets to select the recipient's column within each owner's 3x3 grid.
+            for (var work : bands) for (int i = 0; i < 9; i++)
+                support.watch(work.prepared()[i], 8 - i, work.start());
+            for (var work : bands) for (int i = 0; i < 9; i++)
+                support.collect(work.prepared()[i], 8 - i, work.start());
+        }
         NetherVines strands = null;
         if (vines) {
             outer: for (var work : bands) for (int i = 0; i < 9; i++) {
@@ -280,6 +292,8 @@ final class ExtensionOreGeneration {
                     }
                     int y = band + contribution.y(i);
                     if (y < bottom || y >= top || !window.terrain(y)) continue;
+                    if (support != null && !support.allows(contribution.x(i), y, contribution.z(i), contribution.state(i)))
+                        continue;
                     var section = target.getSection((y - bottom) >> 4);
                     if (section.getBlockState(contribution.x(i), y & 15, contribution.z(i)) == contribution.host(i)) {
                         if (contribution.delta(i)) {

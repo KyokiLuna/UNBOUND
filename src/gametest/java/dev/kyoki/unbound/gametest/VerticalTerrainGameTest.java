@@ -927,9 +927,10 @@ public class VerticalTerrainGameTest implements FabricGameTest {
                 if (!state.isOf(Blocks.FIRE) && !state.isOf(Blocks.SOUL_FIRE)) continue;
                 boolean blue = state.isOf(Blocks.SOUL_FIRE);
                 int emission = blue ? 10 : 15;
-                if (blue) c.assertTrue(chunk.getBlockState(pos.down()).isOf(Blocks.SOUL_SOIL), "soul fire ground at " + pos);
+                c.assertTrue(chunk.getBlockState(pos.down()).isOf(blue ? Blocks.SOUL_SOIL : Blocks.NETHERRACK),
+                        "wrong fire ground at " + pos + ": " + state + " on " + chunk.getBlockState(pos.down()));
                 c.assertTrue(state == state.getBlock().getDefaultState() && state.canPlaceAt(world, pos),
-                        "unsupported or altered fire at " + pos);
+                        "unsupported or altered fire at " + pos + ": " + state + " on " + chunk.getBlockState(pos.down()));
                 c.assertTrue(world.getLightLevel(LightType.BLOCK, pos) >= emission, "fire emission at " + pos);
                 for (var direction : net.minecraft.util.math.Direction.values()) {
                     var next = pos.offset(direction);

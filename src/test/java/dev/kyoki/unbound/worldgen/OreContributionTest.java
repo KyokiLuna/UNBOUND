@@ -25,6 +25,86 @@ class OreContributionTest {
         return overlay.freeze(sourceBottom);
     }
 
+    @Test void fireRequiresItsFinalSubstrateEvenAcrossAPrivateOwnerBoundary() {
+        var rock = Blocks.NETHERRACK.getDefaultState();
+        var fire = Blocks.FIRE.getDefaultState();
+        var blue = Blocks.SOUL_FIRE.getDefaultState();
+        var lava = new OreWrites((x, y, z) -> rock);
+        lava.setDelta(26, 106, -3, Blocks.LAVA.getDefaultState());
+        var soil = new OreWrites((x, y, z) -> rock);
+        soil.set(26, 106, -3, Blocks.SOUL_SOIL.getDefaultState());
+        int column = OreContribution.column(1, -1);
+        var patch = new OreWrites((x, y, z) -> Blocks.AIR.getDefaultState());
+        patch.set(10, 107, 13, fire);
+        patch.set(9, 107, 13, fire);
+        var support = new NetherFlora.Support(619, 640);
+        support.watch(patch.freeze(0), OreContribution.column(0, 0), 512);
+        support.collect(lava.freeze(0), column, 512);
+        support.collect(soil.freeze(0), column, 512);
+        assertFalse(support.allows(10, 619, 13, fire));
+        assertFalse(support.allows(10, 619, 13, blue));
+        assertTrue(support.allows(9, 619, 13, fire));
+        var reversed = new NetherFlora.Support(619, 640);
+        reversed.watch(patch.freeze(0), OreContribution.column(0, 0), 512);
+        reversed.collect(soil.freeze(0), column, 512);
+        reversed.collect(lava.freeze(0), column, 512);
+        assertTrue(reversed.allows(10, 619, 13, blue));
+        assertFalse(reversed.allows(10, 619, 13, fire));
+    }
+
+    @Test void neighboringBasaltInvalidatesGroundPlantsEvenWhenOnlyThePlantIsVisible() {
+        // Bootstrap alone doesn't load datapack tags. Avoid relying on another test having loaded them.
+        var registry = Registries.BLOCK;
+        var saved = new java.util.HashMap<net.minecraft.registry.tag.TagKey<net.minecraft.block.Block>,
+                java.util.List<net.minecraft.registry.entry.RegistryEntry<net.minecraft.block.Block>>>();
+        registry.streamTagsAndEntries().forEach(pair -> saved.put(pair.getFirst(), pair.getSecond().stream().toList()));
+        var nylium = net.minecraft.registry.tag.BlockTags.NYLIUM;
+        saved.putIfAbsent(nylium, java.util.List.of());
+        var tagged = new java.util.HashMap<>(saved);
+        tagged.put(nylium, java.util.List.of(Blocks.CRIMSON_NYLIUM.getRegistryEntry(), Blocks.WARPED_NYLIUM.getRegistryEntry()));
+        try {
+            registry.populateTags(tagged);
+            checkBasaltConflicts();
+        } finally {
+            registry.populateTags(saved);
+        }
+    }
+
+    private static void checkBasaltConflicts() {
+        int east = OreContribution.column(1, 0);
+        for (var ground : new BlockState[]{Blocks.SOUL_SOIL.getDefaultState(),
+                Blocks.CRIMSON_NYLIUM.getDefaultState(), Blocks.WARPED_NYLIUM.getDefaultState()}) {
+            var pillar = new OreWrites((x, y, z) -> ground);
+            pillar.set(20, -1, 14, Blocks.BASALT.getDefaultState());
+            var roots = new OreWrites((x, y, z) -> Blocks.AIR.getDefaultState());
+            roots.set(4, 0, 14, Blocks.CRIMSON_ROOTS.getDefaultState());
+            var other = new OreWrites((x, y, z) -> ground);
+            other.set(20, 127, 14, ground.isOf(Blocks.SOUL_SOIL)
+                    ? Blocks.CRIMSON_NYLIUM.getDefaultState() : Blocks.SOUL_SOIL.getDefaultState());
+            for (int band : new int[]{-256, 0, 512}) for (int visible : new int[]{band - 16, band}) {
+                var support = new NetherFlora.Support(visible, band + 16);
+                support.watch(roots.freeze(0), OreContribution.column(0, 0), band);
+                support.collect(pillar.freeze(0), east, band);
+                support.collect(other.freeze(0), east, band - 128);
+                for (var plant : java.util.List.of(Blocks.CRIMSON_ROOTS, Blocks.WARPED_ROOTS,
+                        Blocks.NETHER_SPROUTS, Blocks.CRIMSON_FUNGUS, Blocks.WARPED_FUNGUS, Blocks.SOUL_FIRE)) {
+                    var state = plant.getDefaultState();
+                    assertFalse(support.allows(4, band, 14, state));
+                    assertTrue(support.allows(5, band, 14, state));
+                    assertTrue(support.allows(4, band, 13, state));
+                    assertTrue(support.allows(4, band + 1, 14, state));
+                }
+                assertTrue(support.allows(4, band, 14, Blocks.BASALT.getDefaultState()));
+                var reversed = new NetherFlora.Support(visible, band + 16);
+                reversed.watch(roots.freeze(0), OreContribution.column(0, 0), band);
+                reversed.collect(other.freeze(0), east, band - 128);
+                reversed.collect(pillar.freeze(0), east, band);
+                assertTrue(reversed.allows(4, band, 14, Blocks.CRIMSON_ROOTS.getDefaultState()));
+                assertEquals(!ground.isOf(Blocks.SOUL_SOIL), reversed.allows(4, band, 14, Blocks.SOUL_FIRE.getDefaultState()));
+            }
+        }
+    }
+
     @Test void stemThroughAnyPartOfAVineRetiresOnlyTheInterruptedStrandAtPublication() {
         var air = Blocks.AIR.getDefaultState();
         var stem = Blocks.CRIMSON_STEM.getDefaultState();

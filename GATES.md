@@ -423,6 +423,11 @@ proof artifacts, generated storage keys, before/after state and failed trials.
   enrollment cases. Preserve fixed and checkerboard choices and every
   earlier owner. Reject unsupported climate selection before publishing
   any storage marker. Rerun the complete performance comparison.
+  For [D70](docs/phase5-worldgen.md#nether-plant-support), require changed
+  floors to resolve in owner order across chunk and band boundaries,
+  including hidden supports. Recheck actual plant survival, both fire substrates,
+  pillar shafts and identical positions on restart. Reopen v11 without
+  changing its terrain rules or marker.
   Require the [translated Nether inventory](docs/phase5-worldgen.md#translated-nether-inventory)
   from the P5.6 verification lifetime. Match each assignment by
   biome, step and index against the vanilla 1.20.1 ledger. Require

@@ -1487,3 +1487,123 @@ and M8) and both mapping checks passed. The 5.7.8 storage replay
 detected the missing region and preserved all 91 original and 93 copied
 files. This is focused evidence. Full P5.6, P5.8, P5.12 and the combined
 gate remain open on this build.
+
+### Nether glowstone extensions
+
+Fresh dimensions using the logical Nether terrain profile now persist
+`extension_v1 glowstone` immediately before the density line in their
+storage owner. This applies to explicit generators and automatic
+enrollment, including fixed and checkerboard sources. The marker is
+independent of the dimension name and coordinate identity. A complete
+matching owner can resume after interruption. An existing owner without
+the extension line retains the old recipe set, including a confirmed
+packaged v11 copy. Reject mismatches and unknown versions. This change
+does not enable retrogen. Keep the storage owner with the dimension.
+An offline removal of just this line would be indistinguishable on a
+cold start from a previous owner. Active stores still check the entire
+record on subsequent opens.
+
+Discovery follows the actual assigned placement key and generation
+step. The implementation must be the stock glowstone blob with its
+native default configuration. The accepted chain is one native count
+(constant, uniform or biased to bottom within 0–256), one in-square
+shift, one uniform height range inside the Nether source and the
+biome filter, in that order. The check inspects the actual providers
+before sampling. Unknown providers and out-of-band anchors remain
+unsupported. The two stock placements share a configured feature
+but keep separate keyed random streams and their native draw order.
+Existing inline ore ordinals are unaffected.
+
+The 1.20.1 GlowstoneBlobFeature starts in air below netherrack,
+basalt or blackstone. Its 1,500 candidate draws reach seven blocks
+horizontally and eleven below the start. With the six adjacency
+reads, an in-square origin needs local X/Z from −8 through 23 and
+a vertical halo of twelve below and one above. The existing private
+owner covers this range. Its overlay retains the original destination
+state and rechecks that host at publication. An emitting cluster can
+reach an otherwise empty section or column, so plans containing this
+feature must evaluate neighboring owners even for empty recipients.
+The existing BLOCK reconciliation scans the resulting emitter states.
+Keep the source band, the dark SKY contract and the old unlit probes.
+
+The development server pair in `connections/glow-0c097cd/board/`
+ran `genRegisteredExtensionPatchFull` with a 448 MiB heap. The
+five-dimension inventory matched across eviction and restart, SHA-256
+`4ebdc6c850deda5a1906005f5d94e8449cfd7b84e5bf9510729595a269d4a4f2`.
+The Nether checkerboard selected 28 of 53 assignments, up from 22.
+The six additional assignments use two keyed placements. The other
+25 remain unsupported. In sector −10³⁰ both processes found the
+same 31 emitters at level 15 and 114 exposed faces next to level 14
+air, including four across chunk boundaries. The fixed fixtures
+retained all 346 patch and 331 ore positions. See `board-write.log`
+and `board-compact-verify.log`. The first verifier was refused before
+launch. Smaller native pools let the retry finish under the same
+system reserve. These checks establish neither general compatibility
+nor performance parity.
+
+In the separate positive sector +10³⁰ run, `upper/selected-single.xml`
+records the selected `genUpperNetherFull` case. Both translated frames
+matched at 52 glowstone sources and 184 exposed faces each. No exposed
+faces crossed a chunk edge in this pair. The rock, air and ore counts
+were 751,971, 288,413 and 4,002. The server saved and exited cleanly.
+The inventory checker exited 2 as expected for the missing assignments
+listed in `board/matrix.md`.
+
+All 110 focused JUnit tests passed on the named development classes
+(`focus.log`).
+
+#### Shifted floors and comparison with the previous policy
+
+The original height-only validator rejected Y −1 through 127 for
+a source starting at −64 with height 192. The fixed-offset check
+now uses the source minimum. Relative anchors stay relative.
+`before.log` captures the rejection. `focus-shape.log` records 110
+passing tests including shifted floors and both clipping directions.
+
+The two private server runs `prior448/` and `current448/` used this
+same implementation and the unmodified `genUpperNetherFull` test from
+0c097cd. Both started with fresh terrain. The first had the previous
+two-line logical owner in each Nether test dimension. The second
+created new owners. The launcher checked the owner text
+after shutdown. Neither case touched an existing user world.
+The reader in `Compare.java` checked record CRCs, compared logical
+record keys, physical column coordinates, section indices and biome
+data, and decoded every palette index in all 254 sections of nine
+FULL chunks per frame. Of 9,363,456 positions per frame, exactly 308
+air blocks became glowstone with emission 15. No other block states
+changed. Both centers retained 4,002 ore blocks. See `compare.log`.
+
+| Owner | Selected test seconds | Server lifetime seconds | CPU seconds | Peak RSS KiB | Input / output blocks |
+|---|---:|---:|---:|---:|---:|
+| Previous | 6.801 | 62.915 | 181.39 | 792768 | 469864 / 85168 |
+| Fresh | 6.311 | 68.034 | 172.44 | 762920 | 473024 / 85368 |
+
+These are single observations from separate 448 MiB development
+servers in that order. CPU, maximum RSS and block operations are
+child process totals from getrusage, including startup and saving.
+The selected test includes both frame requests and validation.
+The longer total time and higher I/O need further measurement.
+This comparison cannot establish a speedup or vanilla parity.
+
+After the shifted-floor fix, `upperFinal/selected-single.xml` and
+`boardFinal/selected-{write,verify}.xml` each include the boot harness
+and the one selected case. The positive frames repeated 52 sources
+and 184 exposed faces each. The negative frame repeated 31 sources,
+114 lit faces and four across the boundary, including on restart
+without target noise generation. Its saved positions and inventory
+were byte-identical to the previous run. Each server used a 448 MiB
+heap, 152 MiB metaspace, 32 MiB code cache and 24 MiB direct limit.
+The lowest guard sample was 3,578 MiB after slab.
+
+The remapped production JAR, SHA-256
+`6f50bb3c2d4aced3c48e9aa5e210d3bb133c26a26a2c2b154b1e0b793d0cb96c`,
+passed all 29 selected intermediary tests including native provider
+inspection and both recipe streams (`production/launch.log`).
+All 119 Python tests, M2, M4, M5, M6, M8 and the palette and density
+mapping checks passed. The 5.7.8 storage replay
+`packaged-storage-nr4fvwu8/` read 36 records on each of two restarts,
+detected the missing region and left all 91 source and 93 copied files
+unchanged. That replay covers storage only. The live GameTests above
+ran on the development classes. The new `boardFinal/matrix.md`
+matches the previous report and still exits 2 for 25 unsupported
+assignments. P5.12, performance revalidation and the full gate remain open.

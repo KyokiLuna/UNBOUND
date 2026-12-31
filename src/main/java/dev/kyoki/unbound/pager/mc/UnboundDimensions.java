@@ -19,6 +19,8 @@ public final class UnboundDimensions {
     public static final String NAMESPACE = "unbound";
 
     static final String OWNER = "unbound-storage-owner";
+    private static final String GLOWSTONE = "extension_v1 glowstone\n";
+    record Generation(Density density, boolean glowstone) { }
     enum Density {
         NONE(""), LOGICAL("density_v1 logical\n"), PACKAGED_V11("density_v1 packaged_v11\n");
         final String record;
@@ -44,6 +46,11 @@ public final class UnboundDimensions {
     /** The live key owns storage. A terrain generator can deliberately share a sampling salt with another world. */
     static synchronized Density bind(Path directory, Identifier id, boolean logical, String policy,
             boolean samplesDensity, Setup setup) throws IOException {
+        return bind(directory, id, logical, policy, samplesDensity, false, setup).density();
+    }
+
+    static synchronized Generation bind(Path directory, Identifier id, boolean logical, String policy,
+            boolean samplesDensity, boolean nether, Setup setup) throws IOException {
         Path dir = directory.toAbsolutePath().normalize();
         for (String part : (id.getNamespace() + "/" + id.getPath()).split("/", -1)) {
             if (part.isEmpty() || part.equals(".") || part.equals(".."))
@@ -61,6 +68,11 @@ public final class UnboundDimensions {
         Path marker = dir.resolve(OWNER);
         String stored = Files.notExists(marker) ? null : AtomicFiles.read(marker);
         boolean recorded = stored != null;
+        // Old owners keep their exact recipe set. Only the complete current intent can resume
+        // a fresh enrollment, including after interruption between ownership and layout.
+        boolean glowstone = samplesDensity && nether && (!recorded
+                || stored.equals(id + "\n" + policy + GLOWSTONE + Density.LOGICAL.record));
+        if (glowstone) policy += GLOWSTONE;
         Density density = Density.NONE;
         if (samplesDensity) {
             // Content version 11 alone cannot identify which runtime built the router.
@@ -104,7 +116,7 @@ public final class UnboundDimensions {
         if (ambiguous && !recorded && route.policy().isEmpty()) AtomicFiles.write(marker, owner);
         ROUTES.put(dir, route);
         for (Path parent : storageParents) STORAGE_CHILDREN.putIfAbsent(parent, dir);
-        return density;
+        return new Generation(density, glowstone);
     }
 
     private static boolean hasLogicalData(Path dir) {

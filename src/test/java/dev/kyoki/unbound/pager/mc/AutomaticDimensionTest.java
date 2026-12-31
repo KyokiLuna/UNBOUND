@@ -278,6 +278,35 @@ class AutomaticDimensionTest {
         }
     }
 
+    @Test void netherExtensionVersionSurvivesRestartWithoutChangingPreviousOwners() throws IOException {
+        var source = new FixedBiomeSource(registries.getWrapperOrThrow(RegistryKeys.BIOME).getOrThrow(BiomeKeys.NETHER_WASTES));
+        var settings = registries.getWrapperOrThrow(RegistryKeys.CHUNK_GENERATOR_SETTINGS).getOrThrow(ChunkGeneratorSettings.NETHER);
+        var authored = new DimensionOptions(type("nether"), new NoiseChunkGenerator(source, settings));
+        var dir = DimensionType.getSaveDirectory(valley, root);
+        var file = dir.resolve(UnboundDimensions.OWNER);
+        CanonicalStorageBootstrap.beforeEntityStorage(dir, valley, authored);
+        var current = Files.readString(file);
+        assertTrue(current.endsWith("extension_v1 glowstone\ndensity_v1 logical\n"), current);
+        stop();
+        var old = current.replace("extension_v1 glowstone\n", "");
+        for (String owner : java.util.List.of(current, old, old.replace("density_v1 logical", "density_v1 packaged_v11"))) {
+            Files.writeString(file, owner);
+            var runtime = assertInstanceOf(LogicalChunkGenerator.class,
+                    CanonicalStorageBootstrap.beforeEntityStorage(dir, valley, authored));
+            assertEquals(owner, Files.readString(file));
+            assertEquals(owner.equals(current), runtime.extensionGlowstone());
+            assertSame(runtime, runtime.forPackagedV11Density(owner.contains("packaged_v11")));
+            stop();
+        }
+        for (String invalid : java.util.List.of(current.replace("glowstone", "unknown"),
+                current.replace("density_v1 logical", "density_v1 packaged_v11"), current.replace("density_v1 logical\n", ""))) {
+            Files.writeString(file, invalid);
+            assertThrows(IllegalStateException.class, () -> CanonicalStorageBootstrap.beforeEntityStorage(dir, valley, authored));
+            assertEquals(invalid, Files.readString(file));
+            stop();
+        }
+    }
+
     @Test void olderAutomaticPolicyCannotSilentlyChangeDensityDispatch() throws IOException {
         var dir = DimensionType.getSaveDirectory(valley, root);
         CanonicalStorageBootstrap.beforeEntityStorage(dir, valley, plains);

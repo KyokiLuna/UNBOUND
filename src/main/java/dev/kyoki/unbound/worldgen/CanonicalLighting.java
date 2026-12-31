@@ -139,7 +139,7 @@ public final class CanonicalLighting {
                 && context.generator().stratum().physicalBand(context.frame().verticalOrigin(), window.getBottomY(), window.getTopY()).isPresent();
     }
 
-    /** Extension caves have no sky above their infinite rock/landmass columns and no generated emitters. */
+    /** Start extension caves dark. The subsequent BLOCK reconciliation seeds actual emitters. */
     public static void prepareExtensions(LightingProvider lighting, GenerationContext context, Chunk target) {
         var window = context.generator().terrainWindow(context.frame(), target.getBottomY(), target.getTopY());
         var nativeBand = context.generator().nativeStratum().physicalBand(context.frame().verticalOrigin(), target.getBottomY(), target.getTopY());

@@ -67,10 +67,10 @@ public record ExtensionInventory(String dimension, List<String> biomes, List<Nod
                     String reason = null, seedKey = null;
                     if (recipe != null) {
                         seedKey = Objects.toString(bound.get(recipe).id(), null);
-                    } else if (!generator.authoredExtensionBiomes()) {
-                        reason = "legacy ore-only policy";
                     } else {
                         reason = rejected.get(stage);
+                        if (reason == null && !generator.authoredExtensionBiomes())
+                            reason = generator.extensionGlowstone() ? "outside ore and glowstone policy" : "legacy ore-only policy";
                         if (reason == null) throw new IllegalStateException("Unaccounted extension assignment in " + dimension);
                     }
                     slots.add(new Assignment(source, step, index++, graph.index(entry), recipe, seedKey, reason));

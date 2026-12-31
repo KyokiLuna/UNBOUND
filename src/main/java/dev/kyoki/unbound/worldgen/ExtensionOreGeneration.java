@@ -43,7 +43,7 @@ import net.minecraft.world.gen.feature.util.PlacedFeatureIndexer;
 import net.minecraft.world.gen.placementmodifier.PlacementModifier;
 import net.minecraft.world.gen.placementmodifier.PlacementModifierType;
 
-/** Native ores and verified replacement patches evaluated once per exact extension column/source-band owner. */
+/** Verified native features evaluated once per exact extension column/source-band owner. */
 final class ExtensionOreGeneration {
     private static final long SALT = 0x657874656e646f72L;
     // ChunkStatus.FEATURES permits writes into the eight adjacent chunks. Geometry is
@@ -59,6 +59,7 @@ final class ExtensionOreGeneration {
     private final Registry<Biome> biomes;
     private final int sourceBottom, sourceHeight;
     private final List<Recipe> recipes;
+    private final boolean writesAir;
     private final Map<Owner, CompletableFuture<OreContribution>> building = new java.util.HashMap<>();
     private final Map<Owner, OreContribution> completed = new LinkedHashMap<>(16, .75f, true);
     private long retainedBytes;
@@ -73,6 +74,7 @@ final class ExtensionOreGeneration {
         recipes = discover(generator, generator.extensionBiomes(biomes), reason ->
                 dev.kyoki.unbound.Unbound.LOGGER.warn("Unsupported extension placement in {}: {}",
                         world.getRegistryKey().getValue(), reason));
+        writesAir = recipes.stream().anyMatch(recipe -> recipe.placed().feature().value().feature() == Feature.GLOWSTONE_BLOB);
     }
 
     record Recipe(PlacedFeature placed, long salt, boolean biomeFilter, int step, Identifier id) { }
@@ -108,6 +110,7 @@ final class ExtensionOreGeneration {
         for (var biome : entries) for (var step : generator.getGenerationSettings(biome).getFeatures()) for (var reference : step)
             reference.getKey().ifPresent(key -> identifiers.putIfAbsent(reference.value(), key.getValue()));
         var result = new ArrayList<Recipe>();
+        var shape = generator.sourceShape();
         int oreOrdinal = 0;
         for (int step = 0; step < index.size(); step++) for (var placed : index.get(step).features()) {
             var configured = placed.feature().value();
@@ -119,8 +122,11 @@ final class ExtensionOreGeneration {
                 seed = id == null ? SALT ^ oreOrdinal : featureSalt(id);
                 oreOrdinal++;
             } else {
-                if (!generator.authoredExtensionBiomes()) continue; // existing saves retain ore-only generation
-                String rejection = id == null ? "missing stable placement key" : BoundedPatch.unsupported(placed);
+                boolean blob = generator.extensionGlowstone() && configured.feature() == Feature.GLOWSTONE_BLOB;
+                if (!blob && !generator.authoredExtensionBiomes()) continue;
+                String rejection = id == null ? "missing stable placement key"
+                        : blob ? BoundedGlowstone.unsupported(placed, shape.minimumY(), shape.height())
+                        : BoundedPatch.unsupported(placed);
                 if (rejection != null) {
                     unsupported.accept(new Rejection(step, placed, id, rejection));
                     continue;
@@ -187,7 +193,9 @@ final class ExtensionOreGeneration {
             // No earlier band can touch an entire section above its last writable halo row.
             // A host confined to that halo must be checked after earlier writes instead.
             int stableMin = Math.max(bottom, (band + SECTION_HALO + 15) & ~15);
-            boolean independent = stableMin < max && hasHost(target, window, stableMin, max);
+            // Glowstone can enter an all-air recipient from an adjacent ceiling, including
+            // across the top of this window. Never use the ore-only empty-section shortcut.
+            boolean independent = writesAir || stableMin < max && hasHost(target, window, stableMin, max);
             var work = new Band(band, min, max, y0.add(ExactInteger.of(band)), independent ? new OreContribution[9] : null);
             bands.add(work);
             if (independent) builds.add(() -> {

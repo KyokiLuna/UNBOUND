@@ -681,6 +681,32 @@ public class VerticalTerrainGameTest implements FabricGameTest {
         })));
     }
 
+    /** Call after the 3x3 FULL neighborhood has completed actual native lighting. */
+    static List<String> glowstone(TestContext c, ServerWorld world, int cx, int cz) {
+        var chunk = world.getChunk(cx, cz);
+        var positions = new ArrayList<String>();
+        var pos = new BlockPos.Mutable();
+        int faces = 0, edges = 0;
+        for (int y = chunk.getBottomY(); y < chunk.getTopY(); y++)
+            for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
+                pos.set(cx * 16 + x, y, cz * 16 + z);
+                if (!chunk.getBlockState(pos).isOf(Blocks.GLOWSTONE)) continue;
+                positions.add(x + " " + y + " " + z);
+                c.assertTrue(world.getLightLevel(LightType.BLOCK, pos) == 15, "glowstone emission at " + pos);
+                for (var direction : net.minecraft.util.math.Direction.values()) {
+                    var next = pos.offset(direction);
+                    if (world.isOutOfHeightLimit(next) || !world.isAir(next)) continue;
+                    c.assertTrue(world.getLightLevel(LightType.BLOCK, next) == 14, "adjacent air at " + next);
+                    faces++;
+                    if (next.getX() >> 4 != cx || next.getZ() >> 4 != cz) edges++;
+                }
+            }
+        c.assertTrue(!positions.isEmpty() && faces > 0, "Nether extension needs exposed glowstone");
+        System.out.println("UNBOUND_GLOWSTONE " + world.getRegistryKey().getValue() + " sources=" + positions.size()
+                + " exposed=" + faces + " acrossEdge=" + edges);
+        return positions;
+    }
+
     private static void full(TestContext c, String profile, BigInteger ySector, boolean terrain) {
         ServerWorld a = GenerationGameTest.world(c, GenerationGameTest.key("testvertical" + profile + "a"));
         ServerWorld b = GenerationGameTest.world(c, GenerationGameTest.key("testvertical" + profile + "b"));
@@ -720,6 +746,8 @@ public class VerticalTerrainGameTest implements FabricGameTest {
                     snapshots[0] = GenerationGameTest.generated(a, ax, az);
                     snapshots[1] = GenerationGameTest.generated(b, bx, bz);
                     GenerationGameTest.compare(c, snapshots[0], snapshots[1], profile + " extension FULL frame pair");
+                    if (profile.equals("nether"))
+                        c.assertTrue(glowstone(c, a, ax, az).equals(glowstone(c, b, bx, bz)), "translated glowstone locations");
                     var chunk = a.getChunk(ax, az);
                     int rock = 0, air = 0, ores = 0, grass = 0, trees = 0;
                     var pos = new BlockPos.Mutable();

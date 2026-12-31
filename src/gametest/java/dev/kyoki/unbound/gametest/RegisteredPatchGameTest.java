@@ -37,6 +37,7 @@ import net.minecraft.world.gen.placementmodifier.PlacementModifierType;
 /** Fabric assignments to a datapack biome, with an identical unpopulated terrain control. */
 public final class RegisteredPatchGameTest implements ModInitializer, FabricGameTest {
     private static final Identifier FOREIGN = new Identifier("unbound_test", "valley/deep");
+    private static final Identifier BOARD = new Identifier("unbound_test", "valley/board");
     private static final RegistryKey<Biome> CAVERN = biome("cavern");
     private static final RegistryKey<Biome> EXCLUDED = biome("excluded");
     private static RegistryKey<Biome> biome(String id) {
@@ -103,6 +104,26 @@ public final class RegisteredPatchGameTest implements ModInitializer, FabricGame
             move(c, steps, foreign, frames.get(3));
             steps.add(once(() -> c.assertTrue(reference.equals(inspect(c, worlds, false)), "return after eviction")));
         }
+        var board = GenerationGameTest.world(c, RegistryKey.of(RegistryKeys.WORLD, BOARD));
+        var below = FrameState.zero(state(board).space()).moved(ExactInteger.ZERO, ExactInteger.ZERO, ExactInteger.parse("-10^30"));
+        if (!verify) move(c, steps, board, below);
+        steps.add(once(() -> {
+            c.assertTrue(state(board).equals(below), "negative checkerboard frame across restart");
+            var probe = NativeGenerationProbe.begin(board, 13, 17);
+            try { GenerationGameTest.generated(board, 13, 17); }
+            finally { NativeGenerationProbe.end(probe); }
+            c.assertTrue(verify ? probe.targetNoise.get() == 0 : probe.targetNoise.get() > 0,
+                    "checkerboard must load saved terrain on restart");
+            var positions = VerticalTerrainGameTest.glowstone(c, board, 13, 17);
+            var saved = marker.resolveSibling("extension-glowstone.txt");
+            try {
+                if (verify) c.assertTrue(Files.readAllLines(saved).equals(positions), "saved checkerboard glowstone positions");
+                else {
+                    board.save(null, true, false);
+                    Files.write(saved, positions, java.nio.file.StandardOpenOption.CREATE_NEW);
+                }
+            } catch (IOException ex) { throw new UncheckedIOException(ex); }
+        }));
         run(c, steps);
     }
 
@@ -237,23 +258,24 @@ public final class RegisteredPatchGameTest implements ModInitializer, FabricGame
     private static void checkInventories(TestContext c, List<ServerWorld> worlds, boolean fresh) {
         var reports = new ArrayList<ExtensionInventory>();
         var sources = new ArrayList<>(worlds);
-        sources.add(GenerationGameTest.world(c, RegistryKey.of(RegistryKeys.WORLD, new Identifier("unbound_test", "valley/board"))));
+        sources.add(GenerationGameTest.world(c, RegistryKey.of(RegistryKeys.WORLD, BOARD)));
         for (var world : sources) {
             var generator = (LogicalChunkGenerator)world.getChunkManager().getChunkGenerator();
             reports.add(generator.extensionInventory().orElseThrow());
         }
         var board = reports.get(reports.size() - 1);
-        var ores = java.util.Set.of("minecraft:ore_ancient_debris_large", "minecraft:ore_debris_small",
+        var selected = java.util.Set.of("minecraft:glowstone", "minecraft:glowstone_extra",
+                "minecraft:ore_ancient_debris_large", "minecraft:ore_debris_small",
                 "minecraft:ore_blackstone", "minecraft:ore_gravel_nether", "minecraft:ore_gold_nether",
                 "minecraft:ore_magma", "minecraft:ore_quartz_nether", "minecraft:ore_soul_sand");
         c.assertTrue(java.util.Set.copyOf(board.biomes()).equals(java.util.Set.of(
                 "minecraft:nether_wastes", "minecraft:crimson_forest", "minecraft:soul_sand_valley"))
                 && board.assignments().size() == 53 && board.assignments().stream()
                 .filter(a -> a.recipe() != null).map(ExtensionInventory.Assignment::seedKey)
-                .collect(java.util.stream.Collectors.toSet()).equals(ores), "checkerboard assignments and selected keys");
+                .collect(java.util.stream.Collectors.toSet()).equals(selected), "checkerboard assignments and selected keys");
         for (var slot : board.assignments()) {
             var key = board.nodes().get(slot.node()).key();
-            c.assertTrue(ores.contains(key) ? slot.recipe() != null && key.equals(slot.seedKey())
+            c.assertTrue(selected.contains(key) ? slot.recipe() != null && key.equals(slot.seedKey())
                     : slot.recipe() == null && slot.reason() != null, "checkerboard assignment decision " + key);
         }
         c.assertTrue(board.assignments().stream().anyMatch(a -> "minecraft:patch_fire".equals(board.nodes().get(a.node()).key())

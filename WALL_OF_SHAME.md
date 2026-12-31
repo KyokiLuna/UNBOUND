@@ -2700,3 +2700,30 @@ The six shipped default preset selections now embed logical dimensions and use t
   assignments. Compare the actual eight checkerboard ore keys. The real
   writer found 31 unsupported checkerboard slots (12 outer placements
   and 19 implementations). Do not count reporting a rejection as support.
+- **P5.12 Nether glowstone at 0c097cd.** In
+  `build/gates/phase5/restart/requirements/connections/glow-0c097cd/`,
+  `red.log` failed the missing owner revision and `red-patch.log`
+  found neither glowstone stream in the new mode. Do not carry the
+  ore-only empty-recipient shortcut into air writes. Keep the existing
+  dark probes as controls. The initial compiler saw a misplaced file
+  delimiter (`compile.log`). The provider negative test then inferred
+  the wrong generic registry entry (`checks-build.log`). Both source
+  issues were fixed before `checks-fixed.log`. The 1,280 MiB verifier
+  was refused admission before launch after the successful writer.
+  Preserve `board-verify.log`. The compact restart uses smaller JVM
+  pools with the same 448 MiB heap and unchanged D55 reserve.
+  The height-only check rejected fixed −1 through 127 in a 192-block
+  source beginning at −64 (`before.log`, after the missing signature
+  in `red-shape.log`). Compare fixed and relative offsets in the same
+  source frame and widen the subtraction. All 110 checks passed after
+  correction (`focus-shape.log`). Do not shrink the legacy comparison
+  to a 416 MiB heap. Its server exhausted the heap during spawn setup
+  and kept collecting at 414 MiB live until terminated
+  (`prior/single.log`, `prior/gc-single.log`). Discard that measurement.
+  The separate 1,224 MiB positive replay fell 2,416 KiB short at
+  admission (`upperShape-single.log`). Keep the 448 MiB heap and reduce
+  direct memory to 24 MiB and code cache to 32 MiB. The 1,200 MiB
+  replay completed all three lifetimes with the D55 guard intact.
+  In the two 448 MiB owner comparison runs, the new policy had a
+  longer server lifetime and higher input and output counts. Do not
+  claim an overall performance improvement from one selected case.

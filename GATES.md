@@ -331,6 +331,11 @@ proof artifacts, generated storage keys, before/after state and failed trials.
   key, source biome slots, selected seed keys, rejected assignments and
   nested patch dependency. A reproducible exclusion is still an open
   compatibility case. Keep the inventory separate from generated blocks.
+  Require the two [Nether glowstone placements](docs/phase5-worldgen.md#nether-glowstone-extensions)
+  in all three checkerboard biomes. Compare generated positions on
+  restart below the native band and across translated FULL frames above
+  it. Require emission 15 and adjacent air 14. Keep unlit probes, old
+  feature streams and existing storage owners intact.
 - Exercise an unfamiliar assigned biome, ore and cross-edge non-ore patch,
   unassigned and excluded controls, a looted mineshaft across frames, a
   working village and fortress spawns. Prove unique starts, pieces, writes

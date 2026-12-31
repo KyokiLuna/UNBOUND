@@ -2640,3 +2640,34 @@ setup backlog. It used private X11, llvmpipe and the local Sodium/Iris
 assets with the same missing icon, pack, offline authentication and
 narrator errors. It is a single-player correctness test. P5.13 and
 performance revalidation remain open.
+
+### P5.13 concurrent pastes
+
+The previous P5.1 selector list omitted concurrent paste coverage. See
+`build/gates/phase5/restart/requirements/connections/isolation-5e4d560/red.log`.
+The gate now requires both `coordinatePasteTravel` and
+`coordinatePasteIsolation`. All 126 Python tests passed in `python.log`.
+
+The isolation case registers two separate server players and captures the
+play packets on their connections. Both players confirm initial placement
+and obtain a second credit for a destination with a 4,400-place Z fraction.
+The peer moves a quarter block via the native movement handler. A same-pose
+correction retires the first player's view. Both players send their next
+page with the outstanding credit. Only the first player's paste must end.
+The peer must finish without reconfirming while the corrected player's
+retry waits, then retain its exact destination through the other arrival.
+This exercises Fabric handlers on a shared server with captured connections.
+It does not exercise two external clients or their operating system clipboards.
+
+The P5.1 replay in `run-8ykbt2sl/gametest-slywbmle/` passed 9 writer
+and 19 verifier cases including one boot per lifetime. Both paste names
+are in the filtered verifier XML. All eight relog and edit markers were
+present. The verifier reported a 2,668 ms backlog, and D55 sampled a
+minimum of 7,022 MiB after slab adjustment. This covers correctness only.
+P5.1 and P5.2 used existing JUnit results for unchanged production and
+unit sources. Each individual gate reported the following in `p51.log`
+and `p52.log` under `isolation-5e4d560/`.
+
+```
+GATE 5: PASS (1 pass, 0 fail, 0 todo) | human gate: PENDING
+```

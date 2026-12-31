@@ -113,6 +113,11 @@ public class GameplayTeleportGameTest implements FabricGameTest {
         if (!skip(c, "coordinatePasteTravel", "single", "verify")) new CoordinatePasteReplay(c).runReplay();
     }
 
+    @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, batchId = "tpCommands", tickLimit = 12000)
+    public void coordinatePasteIsolation(TestContext c) {
+        if (!skip(c, "coordinatePasteIsolation", "single", "verify")) new CoordinatePasteReplay(c).runIsolation();
+    }
+
     private static boolean locationTick(ServerPlayerEntity player) {
         // A biome-only request can block on BIOMES without ever promoting the chunk to FULL.
         // Observe the actual location criterion independently of the installed data packs.

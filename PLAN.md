@@ -255,6 +255,9 @@ release work is authorized by this addition.
    the old confirmation cannot move the player, then use a fresh paste
    after delaying [START, a credit and the final decoded destination](docs/phase5-resume.md#p513-delayed-play-messages)
    to [cross dimensions and restart](docs/phase5-resume.md#p513-corrections-and-end-restart).
+   Interleave [two players' active uploads](docs/phase5-resume.md#p513-concurrent-pastes).
+   A correction retires only its owner's confirmation. Ordinary movement
+   preserves the other player's view and remaining upload credits.
 5. **Automatic enrollment.** Trace fresh creation, registry freeze, server
    startup, late registration, dimension entry and reopen. Use generator
    capabilities and dimension metadata to select a compatible adapter for

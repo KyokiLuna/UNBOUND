@@ -11,6 +11,7 @@ import dev.kyoki.unbound.network.LogicalHudNetworking;
 import dev.kyoki.unbound.network.LogicalHudPacket;
 import dev.kyoki.unbound.spatial.CoordinateText;
 import dev.kyoki.unbound.spatial.GameplayPosition;
+import dev.kyoki.unbound.spatial.PhysicalPosition;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -27,6 +28,7 @@ import net.minecraft.network.PacketByteBuf;
 import net.minecraft.network.PacketCallbacks;
 import net.minecraft.network.packet.Packet;
 import net.minecraft.network.packet.c2s.play.CustomPayloadC2SPacket;
+import net.minecraft.network.packet.c2s.play.PlayerMoveC2SPacket;
 import net.minecraft.network.packet.c2s.play.TeleportConfirmC2SPacket;
 import net.minecraft.network.packet.s2c.play.CustomPayloadS2CPacket;
 import net.minecraft.network.packet.s2c.play.PlayerPositionLookS2CPacket;
@@ -83,14 +85,14 @@ final class CoordinatePasteReplay extends ClientConnection {
         new CustomPayloadC2SPacket(id, message).apply(player.networkHandler);
     }
 
-    private void connect() {
+    private void connect(String name, double x, String destinationX) {
         var world = flat(context);
         var server = world.getServer();
-        player = new ServerPlayerEntity(server, world, new GameProfile(UUID.randomUUID(), "paste-probe")) {
+        player = new ServerPlayerEntity(server, world, new GameProfile(UUID.randomUUID(), name)) {
             @Override protected int getPermissionLevel() { return permission; }
         };
         server.getPlayerManager().onPlayerConnect(this, player);
-        player.teleport(world, 4, 80, 4, 0, 0);
+        player.teleport(world, x, 80, 4, 0, 0);
         player.setNoGravity(true);
         initial = TeleportService.position(player);
         var register = PacketByteBufs.create();
@@ -98,7 +100,7 @@ final class CoordinatePasteReplay extends ClientConnection {
                 LogicalHudNetworking.PAGE.toString(), LogicalHudNetworking.INVALIDATE.toString())
                 .getBytes(StandardCharsets.UTF_8));
         send(new Identifier("minecraft", "register"), register);
-        target = CoordinateText.parse(initial.space(), "-0.125", "81.5", "4." + "12".repeat(2200));
+        target = CoordinateText.parse(initial.space(), destinationX, "81.5", "4." + "12".repeat(2200));
         prepared = CompletableFuture.supplyAsync(() -> {
             String copy = CoordinateText.command(target);
             if (copy.length() <= 65536) throw new AssertionError("clipboard must exceed both limits");
@@ -155,9 +157,112 @@ final class CoordinatePasteReplay extends ClientConnection {
                 "unapproved or partial uploads cannot change player authority or start travel");
     }
 
+    private void correct() {
+        previous = view;
+        teleportId = -1;
+        player.networkHandler.requestTeleport(player.getX(), player.getY(), player.getZ(),
+                player.getYaw(), player.getPitch());
+        context.assertTrue(teleportId >= 0 && view == null, "same-pose correction retires the view");
+        player.networkHandler.onTeleportConfirm(new TeleportConfirmC2SPacket(teleportId));
+    }
+
+    private boolean pump() {
+        if (replies.isEmpty()) return false;
+        if (sent == prepared.join().size()) return true;
+        unchanged();
+        sendNext();
+        return false;
+    }
+
+    private void terminal() {
+        context.assertTrue(credit() == null && replies.isEmpty(), "one terminal reply for the approved upload");
+    }
+
+    // The final credit ends the upload. Remote travel may still be parked in limbo.
+    private boolean settled() {
+        return player.getServerWorld().getRegistryKey().equals(FLAT)
+                && !engine(player.getServerWorld()).anyBusy() && !TeleportService.hasPending(player);
+    }
+
+    private void authorize() {
+        context.assertTrue(teleportId >= 0, "initial placement must be acknowledged before movement");
+        player.networkHandler.onTeleportConfirm(new TeleportConfirmC2SPacket(teleportId));
+        permission = 2;
+    }
+
+    private boolean ready() {
+        return prepared.isDone() && ServerPlayNetworking.canSend(player, CHANNEL) && viewReady();
+    }
+
+    private void move() {
+        player.networkHandler.onPlayerMove(new PlayerMoveC2SPacket.Full(player.getX() + 0.25, player.getY(),
+                player.getZ(), player.getYaw(), player.getPitch(), false));
+        initial = initial.offset(new PhysicalPosition(0.25, 0, 0));
+        context.assertTrue(initial.equals(TeleportService.position(player)), "ordinary quarter-block step applied exactly");
+    }
+
+    /** Interleave active uploads. Only the corrected connection should lose its credit. */
+    void runIsolation() {
+        var peer = new CoordinatePasteReplay(context);
+        run(context, List.of(once(() -> {
+                    connect("paste-probe", 4, "-0.125");
+                    peer.connect("paste-peer", 8, "8.875");
+                    authorize();
+                    peer.authorize();
+                }),
+                until(() -> ready() && peer.ready()),
+                once(() -> {
+                    context.assertTrue(!view.equals(peer.view) && prepared.join().size() > 2
+                            && peer.prepared.join().size() > 2, "two independent views and multi-page uploads");
+                    peer.previous = peer.view;
+                    start();
+                    peer.start();
+                }),
+                until(() -> !replies.isEmpty() && !peer.replies.isEmpty()),
+                once(() -> {
+                    sendNext();
+                    peer.sendNext();
+                }),
+                until(() -> !replies.isEmpty() && !peer.replies.isEmpty()),
+                once(() -> {
+                    unchanged();
+                    peer.unchanged();
+                    peer.move();
+                    correct();
+                    sendNext();
+                    peer.sendNext();
+                }),
+                until(() -> !replies.isEmpty() && !peer.replies.isEmpty() && viewReady()),
+                once(() -> {
+                    context.assertTrue(credit() == null && replies.isEmpty() && !view.equals(previous),
+                            "only the corrected upload was retired");
+                    context.assertTrue(peer.previous.equals(peer.view), "movement and another correction retain peer view");
+                    unchanged();
+                    peer.unchanged();
+                    start();
+                }),
+                until(peer::pump),
+                once(peer::terminal),
+                until(peer::settled),
+                once(() -> {
+                    context.assertTrue(peer.target.equals(TeleportService.position(peer.player)), "peer kept original upload");
+                    unchanged();
+                }),
+                until(this::pump),
+                once(this::terminal),
+                until(this::settled),
+                once(() -> {
+                    context.assertTrue(target.equals(TeleportService.position(player)) && peer.settled()
+                            && peer.target.equals(TeleportService.position(peer.player))
+                            && replies.isEmpty() && peer.replies.isEmpty(), "both distinct destinations survived retry");
+                    RebaseHarness.disconnect(player.getServer(), player);
+                    RebaseHarness.disconnect(peer.player.getServer(), peer.player);
+                })));
+    }
+
     void runReplay() {
-        run(context, List.of(once(this::connect),
-                until(() -> prepared.isDone() && ServerPlayNetworking.canSend(player, CHANNEL) && viewReady()),
+        run(context, List.of(once(() -> connect("paste-probe", 4, "-0.125")),
+                until(this::ready),
                 once(() -> {
                     context.assertTrue(prepared.join().size() > 2, "requires repeated continuation credits");
                     start();
@@ -189,12 +294,7 @@ final class CoordinatePasteReplay extends ClientConnection {
                 until(() -> !replies.isEmpty()),
                 once(() -> {
                     unchanged();
-                    previous = view;
-                    teleportId = -1;
-                    player.networkHandler.requestTeleport(player.getX(), player.getY(), player.getZ(),
-                            player.getYaw(), player.getPitch());
-                    context.assertTrue(teleportId >= 0 && view == null, "same-pose correction retires the view");
-                    player.networkHandler.onTeleportConfirm(new TeleportConfirmC2SPacket(teleportId));
+                    correct();
                     sendNext(); // The old credit was already in flight.
                 }),
                 until(() -> !replies.isEmpty()),
@@ -213,19 +313,9 @@ final class CoordinatePasteReplay extends ClientConnection {
                     unchanged();
                     start();
                 }),
-                () -> {
-                    if (replies.isEmpty()) return false;
-                    if (sent == prepared.join().size()) return true;
-                    unchanged();
-                    sendNext();
-                    return false;
-                },
-                once(() -> {
-                    context.assertTrue(credit() == null && replies.isEmpty(), "one terminal reply for the approved upload");
-                }),
-                // The final credit ends the upload. Remote travel may still be parked in limbo.
-                until(() -> player.getServerWorld().getRegistryKey().equals(FLAT)
-                        && !engine(player.getServerWorld()).anyBusy() && !TeleportService.hasPending(player)),
+                until(this::pump),
+                once(this::terminal),
+                until(this::settled),
                 once(() -> {
                     context.assertTrue(target.equals(TeleportService.position(player)) && !TeleportService.hasPending(player),
                             "the exact multi-page fractional destination survived native travel and save");

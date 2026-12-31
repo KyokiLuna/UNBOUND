@@ -3031,3 +3031,9 @@ The six shipped default preset selections now embed logical dimensions and use t
   Two assertions failed in `connections/delay-e4feee7/red.log`. Require
   [all three delay observations](docs/phase5-resume.md#p513-delayed-play-messages)
   in order before the End retry, even when the final position matches.
+
+- **2026-12-31 · P5.13 · Concurrent pastes.** The prior server selection
+  passed without an active second upload. The selector assertion failed
+  in `connections/isolation-5e4d560/red.log`. Require the
+  [two-connection replay](docs/phase5-resume.md#p513-concurrent-pastes)
+  alongside the permission and stale-credit case.

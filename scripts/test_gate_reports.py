@@ -399,6 +399,8 @@ Path(props['unboundPerfLaunchFile']).write_text(json.dumps(dict(
         for suite in ('GridResidueTest', 'FrameOwnershipTest', 'FramePersistenceTest', 'DimensionRoutingTest', 'DensityOwnershipTest', 'NestedDimensionTest', 'StorageReopenTest', 'AutomaticDimensionTest', 'RuntimeWindowTest', 'CheckerboardGenerationTest', 'SingleBiomeEditorTest', 'SuperflatPresetTest', 'AutomaticFlatTest'):
             self.assertIn(suite, command.split())
         self.assertIn('logicalTravelRecoveryAtomic', command.split())
+        self.assertIn('coordinatePasteTravel', command.split())
+        self.assertIn('coordinatePasteIsolation', command.split())
         self.assertIn('logicalAutomaticNoiseFull', command.split())
         self.assertIn('logicalAutomaticParentFull', command.split())
         self.assertIn('logicalAutomaticShortFull', command.split())

@@ -3,6 +3,11 @@ package dev.kyoki.unbound.worldgen;
 import static org.junit.jupiter.api.Assertions.*;
 import java.util.List;
 import net.minecraft.block.Blocks;
+import net.minecraft.util.math.Direction;
+import net.minecraft.world.gen.blockpredicate.BlockPredicate;
+import net.minecraft.world.gen.stateprovider.BlockStateProvider;
+import net.minecraft.world.biome.BiomeKeys;
+import net.minecraft.world.gen.YOffset;
 import net.minecraft.registry.entry.RegistryEntry;
 import net.minecraft.structure.rule.BlockMatchRuleTest;
 import net.minecraft.world.gen.feature.*;
@@ -47,6 +52,58 @@ class BoundedPatchTest {
             for (var spring : springs) all.add(spring.id().getPath());
         }
         assertEquals(java.util.Set.of("spring_open", "spring_closed", "spring_closed_double", "spring_lava", "spring_delta"), all);
+    }
+
+    @Test void netherFireIsDiscoveredByPlacementAndPreservesPriorRecipeStreams() {
+        var registry = WorldgenSampling.registries().getWrapperOrThrow(net.minecraft.registry.RegistryKeys.BIOME);
+        var generator = DimensionGenerationProfileTest.generator("nether");
+        var before = generator.forStorage(false, NetherExtensions.SPRINGS);
+        var current = generator.forStorage(false, NetherExtensions.FIRE);
+        for (var key : List.of(BiomeKeys.NETHER_WASTES, BiomeKeys.BASALT_DELTAS, BiomeKeys.CRIMSON_FOREST,
+                BiomeKeys.WARPED_FOREST, BiomeKeys.SOUL_SAND_VALLEY)) {
+            var source = List.of(registry.getOrThrow(key));
+            var previous = ExtensionOreGeneration.discover(before, source);
+            var actual = ExtensionOreGeneration.discover(current, source);
+            var added = actual.stream().filter(r -> !previous.contains(r)).toList();
+            assertEquals(previous, actual.stream().filter(r -> !added.contains(r)).toList());
+            assertTrue(added.stream().allMatch(ExtensionOreGeneration.Recipe::biomeFilter));
+            var keys = added.stream().map(r -> r.id().getPath()).collect(java.util.stream.Collectors.toSet());
+            var expected = new java.util.HashSet<String>();
+            for (var step : current.getGenerationSettings(source.get(0)).getFeatures()) for (var entry : step)
+                entry.getKey().map(k -> k.getValue().getPath()).filter(id -> id.equals("patch_fire")
+                        || id.equals("patch_soul_fire")).ifPresent(expected::add);
+            assertFalse(expected.isEmpty(), key.toString());
+            assertEquals(expected, keys, key.toString());
+            assertEquals(expected.size(), added.stream().map(ExtensionOreGeneration.Recipe::salt).distinct().count());
+        }
+    }
+
+    private static PlacedFeature fire(net.minecraft.block.Block block, BlockPredicate predicate, int spread, int y, int tries) {
+        var child = PlacedFeatures.createEntry(Feature.SIMPLE_BLOCK,
+                new SimpleBlockFeatureConfig(BlockStateProvider.of(block)), predicate);
+        var cfg = new RandomPatchFeatureConfig(tries, spread, y, child);
+        return new PlacedFeature(RegistryEntry.of(new ConfiguredFeature<>(Feature.RANDOM_PATCH, cfg)),
+                List.of(CountPlacementModifier.of(5), SquarePlacementModifier.of(),
+                        HeightRangePlacementModifier.uniform(YOffset.aboveBottom(4), YOffset.belowTop(4)),
+                        BiomePlacementModifier.of()));
+    }
+
+    @Test void requireAirAndExactGroundAndBoundEveryFireAttemptInsideTheRegion() {
+        WorldgenSampling.registries();
+        var air = BlockPredicate.matchingBlocks(Blocks.AIR);
+        var host = BlockPredicate.matchingBlocks(Direction.DOWN.getVector(), Blocks.NETHERRACK);
+        var valid = BlockPredicate.bothOf(air, host);
+        assertNull(BoundedNetherPlacement.unsupported(fire(Blocks.FIRE, valid, 7, 3, 96), -64, 128));
+        assertNull(BoundedNetherPlacement.unsupported(fire(Blocks.SOUL_FIRE, BlockPredicate.bothOf(air,
+                BlockPredicate.matchingBlocks(Direction.DOWN.getVector(), Blocks.SOUL_SOIL)), 7, 3, 96), 0, 128));
+        for (var bad : List.of(fire(Blocks.FIRE, host, 7, 3, 96), fire(Blocks.FIRE, air, 7, 3, 96),
+                fire(Blocks.FIRE, BlockPredicate.eitherOf(air, host), 7, 3, 96),
+                fire(Blocks.FIRE, BlockPredicate.bothOf(air, BlockPredicate.matchingBlocks(Direction.UP.getVector(), Blocks.NETHERRACK)), 7, 3, 96),
+                fire(Blocks.FIRE, BlockPredicate.bothOf(BlockPredicate.IS_AIR_OR_WATER, host), 7, 3, 96),
+                fire(Blocks.SOUL_FIRE, valid, 7, 3, 96), fire(Blocks.LAVA, valid, 7, 3, 96),
+                fire(Blocks.FIRE, valid, 17, 3, 96), fire(Blocks.FIRE, valid, 7, 4, 96),
+                fire(Blocks.FIRE, valid, 7, 3, 0), fire(Blocks.FIRE, valid, 7, 3, 10000)))
+            assertNotNull(BoundedNetherPlacement.unsupported(bad, 0, 128));
     }
 
     @Test void boundBiasedSpringHeightByActualLastDrawAndRejectWater() {

@@ -710,6 +710,37 @@ public class VerticalTerrainGameTest implements FabricGameTest {
         return ticks;
     }
 
+    static List<String> fires(TestContext c, ServerWorld world, int cx, int cz) {
+        var chunk = world.getChunk(cx, cz);
+        var positions = new ArrayList<String>();
+        var pos = new BlockPos.Mutable();
+        int ordinary = 0, soul = 0, faces = 0;
+        for (int y = chunk.getBottomY(); y < chunk.getTopY(); y++)
+            for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
+                pos.set(cx * 16 + x, y, cz * 16 + z);
+                var state = chunk.getBlockState(pos);
+                if (!state.isOf(Blocks.FIRE) && !state.isOf(Blocks.SOUL_FIRE)) continue;
+                boolean blue = state.isOf(Blocks.SOUL_FIRE);
+                int emission = blue ? 10 : 15;
+                if (blue) c.assertTrue(chunk.getBlockState(pos.down()).isOf(Blocks.SOUL_SOIL), "soul fire ground at " + pos);
+                c.assertTrue(state == state.getBlock().getDefaultState() && state.canPlaceAt(world, pos),
+                        "unsupported or altered fire at " + pos);
+                c.assertTrue(world.getLightLevel(LightType.BLOCK, pos) >= emission, "fire emission at " + pos);
+                for (var direction : net.minecraft.util.math.Direction.values()) {
+                    var next = pos.offset(direction);
+                    if (chunk.isOutOfHeightLimit(next) || !world.getBlockState(next).isAir()) continue;
+                    c.assertTrue(world.getLightLevel(LightType.BLOCK, next) >= emission - 1, "air beside fire at " + next);
+                    faces++;
+                }
+                positions.add(x + " " + y + " " + z + (blue ? " soul" : " fire"));
+                if (blue) soul++; else ordinary++;
+            }
+        c.assertTrue(ordinary > 0 && faces > 0, "expected naturally generated fire and exposed faces");
+        System.out.println("UNBOUND_FIRE " + world.getRegistryKey().getValue() + " ordinary=" + ordinary
+                + " soul=" + soul + " exposed=" + faces);
+        return positions;
+    }
+
     /** Call after the 3x3 FULL neighborhood has completed actual native lighting. */
     static List<String> glowstone(TestContext c, ServerWorld world, int cx, int cz) {
         var chunk = world.getChunk(cx, cz);
@@ -776,6 +807,7 @@ public class VerticalTerrainGameTest implements FabricGameTest {
                     snapshots[1] = GenerationGameTest.generated(b, bx, bz);
                     GenerationGameTest.compare(c, snapshots[0], snapshots[1], profile + " extension FULL frame pair");
                     if (profile.equals("nether")) {
+                        c.assertTrue(fires(c, a, ax, az).equals(fires(c, b, bx, bz)), "translated fire locations and types");
                         c.assertTrue(glowstone(c, a, ax, az).equals(glowstone(c, b, bx, bz)), "translated glowstone locations");
                         c.assertTrue(springs(c, a, ax, az, snapshots[0]).equals(springs(c, b, bx, bz, snapshots[1])),
                                 "translated spring tick order and positions");

@@ -36,13 +36,14 @@ public final class BoundedNetherPlacement {
     static String unsupported(PlacedFeature placed, int bottom, int height) {
         var root = placed.feature().value();
         boolean spring = root.feature() == Feature.SPRING_FEATURE;
+        var fireGround = NetherFirePatch.ground(placed);
         if (spring) {
             // The native spring inspects six neighbors and writes only its origin.
             // Only a still lava source with the normal zero-delay update is published.
             if (root.config().getClass() != SpringFeatureConfig.class
                     || ((SpringFeatureConfig)root.config()).state != Fluids.LAVA.getDefaultState())
                 return "unverified spring fluid";
-        } else if (root.feature() != Feature.GLOWSTONE_BLOB || root.config().getClass() != DefaultFeatureConfig.class)
+        } else if (fireGround == null && (root.feature() != Feature.GLOWSTONE_BLOB || root.config().getClass() != DefaultFeatureConfig.class))
             return "unverified glowstone implementation";
         var modifiers = placed.placementModifiers();
         if (modifiers.size() != 4 || modifiers.get(0).getClass() != CountPlacementModifier.class
@@ -61,6 +62,8 @@ public final class BoundedNetherPlacement {
         long min = sourceY(range.unbound$minOffset(), bottom, height);
         long max = sourceY(range.unbound$maxOffset(), bottom, height);
         if (min < 0 || min > max || max >= height) return "range outside Nether source";
+        if (fireGround != null) return NetherFirePatch.unsupported(
+                (net.minecraft.world.gen.feature.RandomPatchFeatureConfig)root.config(), fireGround, count.getMax(), min, max, height);
         if (biased) {
             // k <= max, l <= k-1, final draw <= l-1+inner. max alone is insufficient.
             int inner = ((Biased)range).unbound$inner();

@@ -346,6 +346,15 @@ proof artifacts, generated storage keys, before/after state and failed trials.
   ticket manager. Require natural interior outlets, flowing lava in
   previously empty cells, retained sources and scheduled follow-up
   work. Never excavate a path or invoke the fluid handler directly.
+  Require [Nether fire patches](docs/phase5-worldgen.md#nether-fire-patches)
+  across all five biome plans. Keep earlier recipes and salts intact.
+  Reject mismatched ground, water, foreign outputs, oversized or
+  out-of-band attempts. Match ordinary fire and light across translated
+  FULL terrain and restart. Require a separate fixed biome assigning a
+  soil vein before a foreign placement of the native soul fire patch.
+  Require actual soul fire on generated soul soil, exposed faces,
+  identical locations on restart and no fresh target noise on load.
+  Keep all unverified placements visible in the live inventory.
 - Exercise an unfamiliar assigned biome, ore and cross-edge non-ore patch,
   unassigned and excluded controls, a looted mineshaft across frames, a
   working village and fortress spawns. Prove unique starts, pieces, writes

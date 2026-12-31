@@ -79,7 +79,8 @@ final class ExtensionOreGeneration {
                         world.getRegistryKey().getValue(), reason));
         writesAir = recipes.stream().anyMatch(recipe -> {
             var feature = recipe.placed().feature().value().feature();
-            return feature == Feature.GLOWSTONE_BLOB || feature == Feature.SPRING_FEATURE;
+            return feature == Feature.GLOWSTONE_BLOB || feature == Feature.SPRING_FEATURE
+                    || NetherFirePatch.ground(recipe.placed()) != null;
         });
     }
 
@@ -130,9 +131,10 @@ final class ExtensionOreGeneration {
             } else {
                 boolean blob = generator.extensionGlowstone() && configured.feature() == Feature.GLOWSTONE_BLOB;
                 boolean spring = generator.extensionSprings() && configured.feature() == Feature.SPRING_FEATURE;
-                if (!blob && !spring && !generator.authoredExtensionBiomes()) continue;
+                boolean fire = generator.extensionFire() && NetherFirePatch.ground(placed) != null;
+                if (!blob && !spring && !fire && !generator.authoredExtensionBiomes()) continue;
                 String rejection = id == null ? "missing stable placement key"
-                        : blob || spring ? BoundedNetherPlacement.unsupported(placed, shape.minimumY(), shape.height())
+                        : blob || spring || fire ? BoundedNetherPlacement.unsupported(placed, shape.minimumY(), shape.height())
                         : BoundedPatch.unsupported(placed);
                 if (rejection != null) {
                     unsupported.accept(new Rejection(step, placed, id, rejection));

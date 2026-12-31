@@ -2768,3 +2768,22 @@ The six shipped default preset selections now embed logical dimensions and use t
   `currentBiomeTiming2-single.log` and the [experiment](docs/phase5-performance-priorities.md#private-ore-biome-experiment).
   Do not ship the second grid on these results. Investigate actual
   corner reuse and the allocation cost of maintaining a second array.
+
+- P5.12 / P5.8 after c683a78. The live checkerboard bound both soul
+  fire assignments but generated no soul fire at the probe. Keep
+  the separate [generated soul soil case](docs/phase5-worldgen.md#foreign-soul-fire-placement).
+  Do not infer stock substrate coverage from a registered placement.
+  The upper Nether selection took 20.843 s vs 17.483 s in the earlier
+  aligned-axis run. The comparison includes new fire assertions and
+  different test bytecode. Reprofile with identical observers before
+  attributing the difference. See `connections/placement-c683a78/currentUpper-single.log`
+  and `connections/flow-3ca49c0/currentWeightTiming-single.log`.
+- In `connections/placement-c683a78/` D55 refused a combined build
+  (`game-compile.log`) and the expanded writer (`embers-write.log`).
+  Separate compilation and packaging jobs fit. The first selected
+  resource copy in `soul/` omitted the required UNBOUND Overworld.
+  After restoring it, `soulRoot/` exhausted 352 MiB during preparation
+  of the vanilla primary spawn region. D55 refused the 416 MiB G1
+  job at the nested check (`soul416-write.log`). Keep the bootstrap
+  fixture, preserve the primary spawn workload and never reuse those
+  partial worlds. The fresh Serial GC run in `serial/` completed.

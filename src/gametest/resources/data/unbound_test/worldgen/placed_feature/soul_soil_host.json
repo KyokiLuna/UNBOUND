@@ -1,0 +1,28 @@
+{
+  "feature": {
+    "type": "minecraft:ore",
+    "config": {
+      "size": 40,
+      "discard_chance_on_air_exposure": 0.0,
+      "targets": [
+        {
+          "target": { "predicate_type": "minecraft:block_match", "block": "minecraft:netherrack" },
+          "state": { "Name": "minecraft:soul_soil" }
+        }
+      ]
+    }
+  },
+  "placement": [
+    { "type": "minecraft:count", "count": 8 },
+    { "type": "minecraft:in_square" },
+    {
+      "type": "minecraft:height_range",
+      "height": {
+        "type": "minecraft:uniform",
+        "min_inclusive": { "above_bottom": 4 },
+        "max_inclusive": { "below_top": 4 }
+      }
+    },
+    { "type": "minecraft:biome" }
+  ]
+}

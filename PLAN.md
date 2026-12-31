@@ -278,6 +278,10 @@ release work is authorized by this addition.
    their positions, light, scheduling and recovery across revisions.
    Exercise natural spring flow on server ticks after restart and
    profile identical terrain requests under both stored policies.
+   Discover [Nether fire placements](docs/phase5-worldgen.md#nether-fire-patches)
+   through the full native patch chain. Preserve prior owners and
+   verify real generated substrates, activation, lighting and restart
+   for ordinary fire and soul fire separately.
    Verify [density node identity](docs/phase5-worldgen.md#density-dispatch-in-packaged-worlds)
    in named and intermediary builds. Compare equivalent logical samples
    and FULL chunks before relying on development results for the client.

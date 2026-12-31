@@ -1752,3 +1752,110 @@ checks. The lowest D55 guard sample was 3,530 MiB after slab.
 This covers the first flow and follow-up scheduling in the negative
 checkerboard fixture. Propagation across ownership boundaries, later
 simulation, and saves after flow still need separate checks.
+
+### Nether fire patches
+
+D61 gives freshly enrolled Nether generators the owner line
+`extension_v3 glowstone springs fire`. Prior owners keep their exact
+recipe revision. The previous D60 and D59 revisions and older owners
+without extensions must still open with unchanged bytes. A missing
+part, mixed revision or incompatible packaged density is an error.
+
+Inspect the registry assignment, not the placement name. The
+1.20.1 `NetherPlacedFeatures` chain uses count, square, uniform height
+and biome. `NetherConfiguredFeatures` supplies a random patch whose
+nested placement filters for air and an exact substrate immediately
+below. `ConfiguredFeatures.createBlockPredicate` uses a two-term
+conjunction. The adapter verifies the native predicate classes,
+offsets, singleton block lists, constant state provider and default
+fire state. Direct references to the air block and Netherrack or soul
+soil are required. The built-in assignment has up to five patches,
+96 trials each, horizontal spread seven and vertical spread three
+with four blocks of margin. Include the floor read when checking the
+reachable band. Bound the combined attempts and the private 3×3
+neighborhood. Other chains remain unresolved.
+
+Keep `RandomPatchFeature`, `PlacedFeature.generateUnregistered` and
+`SimpleBlockFeature` responsible for sampling, native survival checks
+and writes. Keep native recipe order and the per-key random streams.
+The region can write into air even when a recipient has no ore hosts.
+An ordinary proto-chunk placement does not invoke the live
+`FireBlock.onBlockAdded` callback. These placements introduce no
+synthetic fire tick. The native FULL tests cover post-processing,
+survival at inspection and light. Later spread, extinguishing, entity
+contact and frame-crossing fire gameplay require separate evidence.
+
+The original ownership test failed with the D60 marker in
+`connections/placement-c683a78/red.log`. All 24 initial placement and
+ownership checks passed after the change in `first.log`. In
+`board/selected-{write,verify}.xml` the five-world inventory now
+selects 42 of 53 checkerboard assignments. The three ordinary
+and two soul fire assignments bind, with 11 other assignments still
+unresolved. Both processes found 13 ordinary fires, 49 exposed faces,
+31 glowstone emitters and 194 spring ticks. Both natural spring
+outlets flowed on activation. No soul fire generated in that center.
+
+In `currentUpper/selected-single.xml` the two translated upper Nether
+centers matched complete snapshots, including 20 ordinary fires each
+and 88 exposed air faces. Each also retained 52 glowstone blocks and
+207 spring updates. The independent saved-record reader compared
+18 FULL columns to `flow-3ca49c0/currentWeightTiming/`. Across
+18,726,912 block positions the only changes were 152 air blocks
+becoming fire in each frame, including 25 edge positions per frame.
+The positions and states matched after translation, as did biome
+palettes, structures, block entities and block ticks across revisions.
+Six floor blocks per frame were subsequently changed by other writes
+to gold ore, quartz ore or soul sand. A private placement condition
+does not guarantee the identical floor material after all owners
+publish. See `CheckFire.log`. The two frames retained 1,857 emitting
+sources each, with identical translated fluid tick order and deadlines
+in `CheckSprings.log`.
+
+#### Foreign soul fire placement
+
+The `unbound_test:valley/embers` fixed Nether fixture assigns a native
+ore vein replacing Netherrack with soul soil before ordinary fire and
+`unbound_test:blue_embers`. The last assignment reuses the stock
+configured soul fire patch with a different placement key and count.
+All three bound in order. The world generated the supporting blocks
+itself. No test code placed a fire or supplied a floor at the probe.
+
+After adding the fixture, the isolated six-world write and restart in
+`serial/selected-{write,verify}.xml` found five soul fires on soul soil
+and six ordinary fires, with 36 exposed faces, in sector +10³⁰. Three
+of those soul fires were on the east edge. Both processes compared
+positions, default states, emission, exposed-neighbor light and
+placement survival. The second process loaded the saved section with
+zero target noise calls. The negative checkerboard, natural spring
+flow and existing foreign placement and edit checks also passed.
+The complete inventory matched across eviction and restart. Each
+world reported 293 graph nodes after adding the two fixture placements.
+
+The isolated resource copy retained the six relevant dimension
+definitions and the required UNBOUND Overworld bootstrap, with the
+full feature and biome registry. The runner used one active CPU,
+Serial GC, a 408 MiB heap and the unchanged D55 supervisor. The
+lowest available-memory sample after slab was 3,276 MiB. This is
+focused development evidence. The full P5.6 run, integrated clients,
+stock soul-soil terrain and later gameplay still need verification.
+
+#### Packaged fire discovery and remaining assignments
+
+The production JAR in `connections/placement-c683a78/package/candidate.jar`
+has SHA-256 `7eca4c88b4d5023ffcbda11ff10eaa8540bcb31f614e70e7590ee2effea93d8e`.
+All 123 focused checks including the AMD GPU, 47 intermediary checks
+on the production JAR and 119 Python tests passed in `final.log`,
+`production/launch.log` and `python.log`. Both mapping checks passed.
+The storage-only comparison with 5.7.8 in `packaged-storage-wy2g6i3e/`
+verified 36 records twice, detected a missing region and preserved 91
+original and 93 copy hashes.
+
+The live inventory checker exited 2. See `inventory.md` for the eleven
+missing assignments. Six mushroom assignments use a rarity filter and
+either a height range or a heightmap. Others require weeping vines,
+crimson fungi, crimson forest vegetation, basalt pillars and crimson
+roots. The actual 1.20.1 weeping vine feature can descend 22 blocks
+from its start, exceeding the 16-block writable halo. The pillar can
+descend to a floor, with additional downward reads for its base.
+Both require explicit cross-band handling before publishing writes.
+The current adapter makes no general claim for other random patches.

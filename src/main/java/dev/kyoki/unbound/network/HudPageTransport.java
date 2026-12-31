@@ -6,8 +6,8 @@ import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.PipedInputStream;
-import java.io.PipedOutputStream;
+import java.io.InterruptedIOException;
+import java.io.OutputStream;
 import java.io.UncheckedIOException;
 import java.util.Optional;
 import java.util.UUID;
@@ -62,43 +62,92 @@ public final class HudPageTransport {
     public static final class Sender implements AutoCloseable {
         private final UUID id=UUID.randomUUID();
         private UUID cursor=id;
-        private final PipedInputStream input;
-        private final PipedOutputStream output;
+        private final PageBuffer output = new PageBuffer();
         private final CompletableFuture<Void> producer;
-        private volatile boolean closed;
 
         public Sender(LogicalHudPacket value) throws IOException {
-            input = new PipedInputStream(PagedValueStore.PAGE_BYTES);
-            output = new PipedOutputStream(input);
-            // A long descriptor waits for the peer to consume each page. Sharing the
-            // fixed pool used by HUD readers can strand every worker on a full pipe.
-            try {
-                producer = CompletableFuture.runAsync(() -> {
-                    try (var data = new DataOutputStream(output)) { value.writeTo(data); }
-                    catch (IOException failure) {
-                        if (!closed) throw new UncheckedIOException(failure);
-                    }
-                }, Util.getIoWorkerExecutor());
-            } catch (RuntimeException rejected) {
-                input.close();
-                output.close();
-                throw rejected;
+            // Keep blocked writers off the fixed pool used by HUD readers.
+            producer = CompletableFuture.runAsync(() -> {
+                try (var data = new DataOutputStream(output)) { value.writeTo(data); }
+                catch (IOException failure) { throw new UncheckedIOException(failure); }
+            }, Util.getIoWorkerExecutor());
+        }
+
+        public UUID id() { return id; }
+
+        /** One worker per credit. Successive credits need not run on the same thread. */
+        public Page next() throws IOException {
+            if (cursor == null) throw new IOException("HUD continuation stream is closed");
+            var page = output.take(id, cursor);
+            if (page.next() == null) producer.join();
+            cursor = page.next();
+            return page;
+        }
+
+        @Override public void close() throws IOException {
+            output.abort();
+            producer.cancel(true);
+        }
+    }
+
+    /** Single-page handoff. A Java pipe treats the last reader thread exiting as a disconnect. */
+    private static final class PageBuffer extends OutputStream {
+        private final byte[] bytes = new byte[PagedValueStore.PAGE_BYTES];
+        private int size;
+        private boolean finished, aborted;
+
+        synchronized Page take(UUID transfer, UUID cursor) throws IOException {
+            while (!aborted && !finished && size < bytes.length) awaitChange();
+            if (aborted) throw new IOException("HUD continuation stream is closed");
+            // Page snapshots the buffer before we release it. An exact multiple ends with an empty page.
+            var page = size == bytes.length
+                    ? new Page(transfer, cursor, UUID.randomUUID(), bytes)
+                    : new Page(transfer, cursor, null, java.util.Arrays.copyOf(bytes, size));
+            size = 0;
+            notifyAll();
+            return page;
+        }
+
+        private void awaitChange() throws InterruptedIOException {
+            try { wait(); }
+            catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                throw new InterruptedIOException("Interrupted HUD continuation");
             }
         }
-        public UUID id(){return id;}
-        /** Call on a worker, never the native tick thread: the bounded pipe provides backpressure. */
-        public Page next()throws IOException {
-            if(closed||cursor==null)throw new IOException("HUD continuation stream is closed");
-            byte[] bytes=input.readNBytes(PagedValueStore.PAGE_BYTES);
-            UUID next=bytes.length==PagedValueStore.PAGE_BYTES?UUID.randomUUID():null;
-            if(next==null)producer.join();Page page=new Page(id,cursor,next,bytes);cursor=next;return page;
+
+        private void awaitSpace() throws IOException {
+            while (!aborted && !finished && size == bytes.length) awaitChange();
+            if (aborted || finished) throw new IOException("HUD continuation stream is closed");
         }
-        @Override public void close() throws IOException {
-            closed = true;
-            producer.cancel(true);
-            // CompletableFuture cancellation alone cannot wake a producer waiting for space.
-            try { input.close(); }
-            finally { output.close(); }
+
+        @Override public synchronized void write(int value) throws IOException {
+            awaitSpace();
+            bytes[size++] = (byte)value;
+            if (size == bytes.length) notifyAll();
+        }
+
+        @Override public synchronized void write(byte[] data, int offset, int length) throws IOException {
+            java.util.Objects.checkFromIndexSize(offset, length, data.length);
+            while (length > 0) {
+                awaitSpace();
+                int count = Math.min(length, bytes.length - size);
+                System.arraycopy(data, offset, bytes, size, count);
+                offset += count;
+                length -= count;
+                size += count;
+                if (size == bytes.length) notifyAll();
+            }
+        }
+
+        @Override public synchronized void close() {
+            finished = true;
+            notifyAll();
+        }
+
+        synchronized void abort() {
+            aborted = true;
+            notifyAll();
         }
     }
 

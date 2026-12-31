@@ -45,6 +45,67 @@ class HudPageTransportTest {
         assertEquals("not a directory", Files.readString(spool));
     }
 
+    @Test void exactPageBoundaryNeedsAnEmptyTerminalCreditInBothDirections() throws Exception {
+        var base = position(ExactInteger.of(23));
+        int size = payload(new LogicalHudPacket(base)).length;
+        // Each additional dimension character takes three bytes in GameplayAddressCodec.
+        int limit = PagedValueStore.PAGE_BYTES;
+        while ((limit - size) % 3 != 0) limit += PagedValueStore.PAGE_BYTES;
+        var space = new SpaceId(base.space().value() + "x".repeat((limit - size) / 3));
+        var point = new GameplayPosition(space, base.x(), base.y(), base.z());
+        var packet = new LogicalHudPacket(point);
+        assertEquals(limit, payload(packet).length);
+        var receiver = new HudPageTransport.Receiver(new PagedValueStore(directory));
+        try (var sender = new HudPageTransport.Sender(packet);
+             var upload = new CoordinateUpload(sender.id(), directory, Runnable::run)) {
+            for (int offset = 0; offset < limit; offset += PagedValueStore.PAGE_BYTES) {
+                var page = sender.next();
+                assertEquals(PagedValueStore.PAGE_BYTES, page.bytes().length);
+                assertNotNull(page.next());
+                assertTrue(receiver.accept(page).isEmpty());
+                assertTrue(upload.accept(new CoordinateUpload.Frame(upload.credit(), page)).join().isEmpty());
+            }
+            var end = sender.next();
+            assertNull(end.next());
+            assertEquals(0, end.bytes().length);
+            assertEquals(packet, receiver.accept(end).orElseThrow());
+            assertEquals(point, upload.accept(new CoordinateUpload.Frame(upload.credit(), end)).join().orElseThrow());
+            assertThrows(java.io.IOException.class, sender::next);
+        } finally {
+            receiver.reset();
+        }
+        try (var files = Files.list(directory)) { assertEquals(0, files.count()); }
+    }
+
+    @Test void successiveCreditsCanRunOnWorkersThatExitBetweenPages() throws Exception {
+        var point = dev.kyoki.unbound.spatial.CoordinateText.parse(new SpaceId("test:world"),
+                "-10^(10^100)", "-0." + "12".repeat(2200), "TREE(3)-2");
+        var packet = new LogicalHudPacket(point);
+        var receiver = new HudPageTransport.Receiver(new PagedValueStore(directory));
+        try (var sender = new HudPageTransport.Sender(packet)) {
+            var cursor = sender.id();
+            int count = 0;
+            do {
+                var read = new java.util.concurrent.FutureTask<>(sender::next);
+                var worker = new Thread(read);
+                worker.start();
+                worker.join(10000);
+                assertFalse(worker.isAlive(), "credit blocked on a previous reader");
+                var page = read.get();
+                assertEquals(cursor, page.cursor());
+                cursor = page.next();
+                var received = receiver.accept(page);
+                if (cursor == null) assertEquals(packet, received.orElseThrow());
+                else assertTrue(received.isEmpty());
+                count++;
+            } while (cursor != null);
+            assertTrue(count > 2);
+            assertThrows(java.io.IOException.class, sender::next);
+        } finally {
+            receiver.reset();
+        }
+    }
+
     @Test void cancellingBeforeContinuationDoesNotDeleteAnUnrelatedChain() throws Exception {
         var store = new PagedValueStore(directory);
         var unrelated = store.write(out -> out.writeInt(37));

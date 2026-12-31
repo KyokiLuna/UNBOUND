@@ -710,6 +710,45 @@ public class VerticalTerrainGameTest implements FabricGameTest {
         return ticks;
     }
 
+    static List<String> vines(TestContext c, ServerWorld world, int cx, int cz, boolean checkerboard) {
+        var result = new ArrayList<String>();
+        var pos = new BlockPos.Mutable();
+        int bodies = 0, tips = 0, warts = 0;
+        for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) {
+            var chunk = world.getChunk(cx + dx, cz + dz);
+            for (int i = 0; i < chunk.getSectionArray().length; i++) {
+                var section = chunk.getSection(i);
+                if (!section.hasAny(state -> state.isOf(Blocks.NETHER_WART_BLOCK)
+                        || state.isOf(Blocks.WEEPING_VINES_PLANT) || state.isOf(Blocks.WEEPING_VINES))) continue;
+                for (int y = 0; y < 16; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
+                    var state = section.getBlockState(x, y, z);
+                    boolean tip = state.isOf(Blocks.WEEPING_VINES), body = state.isOf(Blocks.WEEPING_VINES_PLANT);
+                    if (!body && !tip && !state.isOf(Blocks.NETHER_WART_BLOCK)) continue;
+                    pos.set((cx + dx) * 16 + x, chunk.getBottomY() + 16 * i + y, (cz + dz) * 16 + z);
+                    if ((tip || body) && pos.getY() + 1 < chunk.getTopY())
+                        c.assertTrue(state.canPlaceAt(world, pos), "detached vine at " + pos);
+                    if (body) {
+                        bodies++;
+                        if (pos.getY() > chunk.getBottomY()) {
+                            var below = chunk.getBlockState(pos.down());
+                            c.assertTrue(below.isOf(Blocks.WEEPING_VINES_PLANT) || below.isOf(Blocks.WEEPING_VINES),
+                                    "missing vine tip at " + pos);
+                        }
+                    } else if (tip) {
+                        int age = state.get(net.minecraft.block.AbstractPlantStemBlock.AGE);
+                        c.assertTrue(age >= 17 && age <= 25, "unexpected generated vine age at " + pos);
+                        tips++;
+                    } else warts++;
+                    result.add((dx * 16 + x) + " " + pos.getY() + " " + (dz * 16 + z) + " " + state);
+                }
+            }
+        }
+        System.out.println("UNBOUND_VINES " + world.getRegistryKey().getValue() + " tips=" + tips
+                + " bodies=" + bodies + " wart=" + warts);
+        if (checkerboard) c.assertTrue(tips > 0 && bodies > 0 && warts > 0, "need native wart and complete vines");
+        return result;
+    }
+
     /** Basalt is also terrain. Count only shafts replacing at least three consecutive air cells. */
     static List<String> pillars(TestContext c, ServerWorld world, int cx, int cz, boolean checkerboard) {
         var manager = world.getChunkManager();
@@ -903,6 +942,8 @@ public class VerticalTerrainGameTest implements FabricGameTest {
                     snapshots[1] = GenerationGameTest.generated(b, bx, bz);
                     GenerationGameTest.compare(c, snapshots[0], snapshots[1], profile + " extension FULL frame pair");
                     if (profile.equals("nether")) {
+                        c.assertTrue(vines(c, a, ax, az, false).equals(vines(c, b, bx, bz, false)),
+                                "translated wart and vine locations and ages");
                         c.assertTrue(pillars(c, a, ax, az, false).equals(pillars(c, b, bx, bz, false)),
                                 "translated basalt shafts in natural air");
                         c.assertTrue(flora(c, a, ax, az, false).equals(flora(c, b, bx, bz, false)),

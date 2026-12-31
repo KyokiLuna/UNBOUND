@@ -14,7 +14,13 @@ final class OreContribution {
     private final int[] highY;
     private final BlockState[] states;
     private final byte[] indices;
-    private final java.util.BitSet springs;
+    private final java.util.BitSet springs, vines;
+    boolean vine(int i) { return vines != null && vines.get(i); }
+    boolean hasVines(int column) {
+        if (vines == null) return false;
+        int i = vines.nextSetBit(start(column));
+        return i >= 0 && i < end(column);
+    }
     boolean spring(int i) { return springs != null && springs.get(i); }
 
     static int column(int dx, int dz) { return (dz + 1) * 3 + dx + 1; }
@@ -29,10 +35,11 @@ final class OreContribution {
 
     // Include unused slots, array headers, cache entry and conservative uncompressed references.
     long bytes() { return 1024L + 2L * positions.length + 4L * highY.length + 8L * states.length + (indices == null ? 0 : indices.length)
-            + (springs == null ? 0 : 64L + springs.size() / 8L); }
+            + (springs == null ? 0 : 64L + springs.size() / 8L)
+            + (vines == null ? 0 : 64L + vines.size() / 8L); }
 
     private OreContribution() {
-        springs = null;
+        springs = vines = null;
         positions = new char[0];
         highY = new int[0];
         states = new BlockState[0];
@@ -52,6 +59,7 @@ final class OreContribution {
             total += count;
         }
         positions = new char[total];
+        vines = writes.hasVines() ? new java.util.BitSet(total) : null;
         springs = writes.hasSprings() ? new java.util.BitSet(total) : null;
         // Adjacent writes in a vein often share the same host, output and high Y
         // bits. Assign the tuple before scattering each write to its column.
@@ -89,6 +97,7 @@ final class OreContribution {
             }
             int at = append(writes.x(j), y, writes.z(j));
             if (writes.spring(j)) springs.set(at);
+            if (writes.vine(j)) vines.set(at);
             ids[at] = (byte)id;
         }
         states = Arrays.copyOf(palette, size * 2);
@@ -110,6 +119,7 @@ final class OreContribution {
             int y = writes.y(j) - sourceBottom;
             int i = append(writes.x(j), y, writes.z(j));
             if (writes.spring(j)) springs.set(i);
+            if (writes.vine(j)) vines.set(i);
             highY[i] = y & ~255;
             states[2 * i] = writes.original(j);
             states[2 * i + 1] = writes.replacement(j);

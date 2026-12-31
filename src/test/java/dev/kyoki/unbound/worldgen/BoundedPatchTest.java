@@ -142,6 +142,43 @@ class BoundedPatchTest {
         }
     }
 
+    @Test void vinesRequireTheNativeGraphFullSourceBoundsAndFiniteWork() {
+        var registry = WorldgenSampling.registries().getWrapperOrThrow(net.minecraft.registry.RegistryKeys.BIOME);
+        var raw = DimensionGenerationProfileTest.generator("nether");
+        var before = raw.forStorage(false, NetherExtensions.PILLARS);
+        var current = raw.forStorage(false, NetherExtensions.VINES);
+        for (var key : List.of(BiomeKeys.NETHER_WASTES, BiomeKeys.BASALT_DELTAS, BiomeKeys.CRIMSON_FOREST,
+                BiomeKeys.WARPED_FOREST, BiomeKeys.SOUL_SAND_VALLEY)) {
+            var source = List.of(registry.getOrThrow(key));
+            var previous = ExtensionOreGeneration.discover(before, source);
+            var actual = ExtensionOreGeneration.discover(current, source);
+            assertEquals(previous, actual.stream().filter(r -> !r.vines()).toList());
+            var vines = actual.stream().filter(ExtensionOreGeneration.Recipe::vines).toList();
+            assertEquals(key.equals(BiomeKeys.CRIMSON_FOREST) ? 1 : 0, vines.size());
+            for (var recipe : vines) {
+                assertEquals("minecraft:weeping_vines", recipe.id().toString());
+                assertEquals(9, recipe.step());
+                assertTrue(recipe.biomeFilter() && recipe.writesAir());
+                assertNull(BoundedNetherPlacement.unsupportedVines(recipe.placed(), -64, 128));
+                assertNotNull(BoundedNetherPlacement.unsupportedPillar(recipe.placed(), -64, 128));
+                assertNotNull(BoundedNetherPlacement.unsupported(recipe.placed(), -64, 128));
+                var config = recipe.placed().feature();
+                var square = SquarePlacementModifier.of();
+                var count = CountPlacementModifier.of(10);
+                var range = HeightRangePlacementModifier.uniform(YOffset.aboveBottom(0), YOffset.belowTop(0));
+                var biome = BiomePlacementModifier.of();
+                for (var bad : List.of(new PlacedFeature(config, List.of(count, square, range)),
+                        new PlacedFeature(config, List.of(CountPlacementModifier.of(35), square, range, biome)),
+                        new PlacedFeature(config, List.of(square, count, range, biome)),
+                        new PlacedFeature(config, List.of(count, square,
+                                HeightRangePlacementModifier.uniform(YOffset.fixed(-64), YOffset.fixed(64)), biome)),
+                        new PlacedFeature(RegistryEntry.of(new ConfiguredFeature<>(Feature.BASALT_PILLAR,
+                                DefaultFeatureConfig.INSTANCE)), recipe.placed().placementModifiers())))
+                    assertNotNull(BoundedNetherPlacement.unsupportedVines(bad, -64, 128));
+            }
+        }
+    }
+
     @Test void nativePillarsRetainPriorPlacementOrderAndOnlyBindInAssignedBiomes() {
         var registry = WorldgenSampling.registries().getWrapperOrThrow(net.minecraft.registry.RegistryKeys.BIOME);
         var raw = DimensionGenerationProfileTest.generator("nether");

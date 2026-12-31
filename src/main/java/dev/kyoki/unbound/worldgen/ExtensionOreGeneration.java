@@ -62,7 +62,7 @@ final class ExtensionOreGeneration {
     private final Registry<Biome> biomes;
     private final int sourceBottom, sourceHeight;
     private final List<Recipe> recipes;
-    private final boolean writesAir;
+    private final boolean writesAir, vines;
     private final Map<Owner, CompletableFuture<OreContribution>> building = new java.util.HashMap<>();
     private final Map<Owner, OreContribution> completed = new LinkedHashMap<>(16, .75f, true);
     private long retainedBytes;
@@ -77,15 +77,17 @@ final class ExtensionOreGeneration {
         recipes = discover(generator, generator.extensionBiomes(biomes), reason ->
                 dev.kyoki.unbound.Unbound.LOGGER.warn("Unsupported extension placement in {}: {}",
                         world.getRegistryKey().getValue(), reason));
+        vines = recipes.stream().anyMatch(Recipe::vines);
         writesAir = recipes.stream().anyMatch(Recipe::writesAir);
     }
 
     enum Plant { NONE, MUSHROOM, ROOTS, LAYER }
     record Recipe(PlacedFeature placed, long salt, boolean biomeFilter, int step, Identifier id, Plant plant) {
+        boolean vines() { return placed.feature().value().feature() == Feature.WEEPING_VINES; }
         boolean writesAir() {
             var feature = placed.feature().value().feature();
             return feature == Feature.GLOWSTONE_BLOB || feature == Feature.SPRING_FEATURE
-                    || feature == Feature.BASALT_PILLAR || plant != Plant.NONE || NetherSimplePatch.ground(placed) != null;
+                    || feature == Feature.BASALT_PILLAR || vines() || plant != Plant.NONE || NetherSimplePatch.ground(placed) != null;
         }
         boolean mushroom() { return plant == Plant.MUSHROOM; }
         boolean scansSurface() { return mushroom() || plant == Plant.LAYER; }
@@ -135,6 +137,7 @@ final class ExtensionOreGeneration {
                 seed = id == null ? SALT ^ oreOrdinal : featureSalt(id);
                 oreOrdinal++;
             } else {
+                boolean vine = generator.extensionVines() && configured.feature() == Feature.WEEPING_VINES;
                 boolean pillar = generator.extensionPillars() && configured.feature() == Feature.BASALT_PILLAR;
                 boolean blob = generator.extensionGlowstone() && configured.feature() == Feature.GLOWSTONE_BLOB;
                 boolean spring = generator.extensionSprings() && configured.feature() == Feature.SPRING_FEATURE;
@@ -142,12 +145,13 @@ final class ExtensionOreGeneration {
                 if (generator.extensionMushrooms() && NetherSimplePatch.mushroom(placed)) plant = Plant.MUSHROOM;
                 else if (generator.extensionFlora() && NetherFlora.roots(placed)) plant = Plant.ROOTS;
                 else if (generator.extensionFlora() && configured.feature() == Feature.NETHER_FOREST_VEGETATION) plant = Plant.LAYER;
-                if (!pillar && !blob && !spring && !fire && plant == Plant.NONE && !generator.authoredExtensionBiomes()) continue;
+                if (!vine && !pillar && !blob && !spring && !fire && plant == Plant.NONE && !generator.authoredExtensionBiomes()) continue;
                 String rejection = id == null ? "missing stable placement key" : switch (plant) {
                     case MUSHROOM -> BoundedNetherPlacement.unsupportedMushroom(placed, shape.minimumY(), shape.height(), generator.hasSkyLight());
                     case ROOTS -> NetherFlora.unsupportedRoots(placed, shape.minimumY(), shape.height());
                     case LAYER -> NetherFlora.unsupportedLayer(placed, shape.height());
-                    case NONE -> pillar ? BoundedNetherPlacement.unsupportedPillar(placed, shape.minimumY(), shape.height())
+                    case NONE -> vine ? BoundedNetherPlacement.unsupportedVines(placed, shape.minimumY(), shape.height())
+                            : pillar ? BoundedNetherPlacement.unsupportedPillar(placed, shape.minimumY(), shape.height())
                             : blob || spring || fire ? BoundedNetherPlacement.unsupported(placed, shape.minimumY(), shape.height())
                             : BoundedPatch.unsupported(placed);
                 };
@@ -198,18 +202,26 @@ final class ExtensionOreGeneration {
                 origin.sectorZ().multiply(scale).add(ExactInteger.of(z)));
     }
 
+    static int firstBand(int aligned, int height, int claimBottom) {
+        while (aligned + SECTION_HALO > claimBottom) aligned -= height;
+        return aligned;
+    }
+
     void apply(GenerationContext context, Chunk target, VerticalTerrain.Window window) {
         if (recipes.isEmpty()) return;
         int bottom = target.getBottomY(), top = target.getTopY();
         ExactInteger y0 = context.frame().originYBlocks();
         int remainder = Math.floorMod(bandOffset(y0, sourceBottom, sourceHeight) + bottom, sourceHeight);
-        int first = bottom - remainder - (remainder < SECTION_HALO ? sourceHeight : 0);
+        // Include claims against an unseen tail when a strand crosses the bottom of this view.
+        int claimBottom = vines ? bottom - (NetherVines.LENGTH - 1) : bottom;
+        int below = vines ? NetherVines.BELOW : SECTION_HALO;
+        int first = firstBand(bottom - remainder, sourceHeight, claimBottom);
         var pos = target.getPos();
         record Band(int start, int min, int max, ExactInteger logical, OreContribution[] prepared) { }
         var bands = new ArrayList<Band>();
         var builds = new ArrayList<Runnable>();
-        for (int band = first; band < top + SECTION_HALO; band += sourceHeight) {
-            int min = Math.max(bottom, band - SECTION_HALO), max = Math.min(top, band + sourceHeight + SECTION_HALO);
+        for (int band = first; band < top + below; band += sourceHeight) {
+            int min = Math.max(claimBottom, band - below), max = Math.min(top, band + sourceHeight + SECTION_HALO);
             if (min >= max || !window.terrain(min) && !window.terrain(max - 1)) continue;
             // The native-only band's placement stage has already executed.
             var originBand = generator.terrainWindow(context.frame(), band, band + sourceHeight);
@@ -229,6 +241,17 @@ final class ExtensionOreGeneration {
             });
         }
         OreBandWork.run(context, net.minecraft.util.Util.getMainWorkerExecutor(), builds);
+        NetherVines strands = null;
+        if (vines) {
+            outer: for (var work : bands) for (int i = 0; i < 9; i++) {
+                if (work.prepared()[i].hasVines(8 - i)) {
+                    strands = new NetherVines(bottom, top, window::terrain,
+                            (x, y, z) -> target.getSection((y - bottom) >> 4).getBlockState(x, y & 15, z),
+                            (x, y, z, state) -> target.getSection((y - bottom) >> 4).setBlockState(x, y & 15, z, state, false));
+                    break outer;
+                }
+            }
+        }
         long tickOrder = 0;
         for (var work : bands) {
             if (work.prepared() == null && !hasHost(target, window, work.min(), work.max())) continue;
@@ -238,6 +261,10 @@ final class ExtensionOreGeneration {
                         : contribution(context, target, pos.x + dx, band, work.logical(), pos.z + dz);
                 int column = OreContribution.column(-dx, -dz);
                 for (int i = contribution.start(column); i < contribution.end(column); i++) {
+                    if (strands != null && contribution.vine(i)) {
+                        i = strands.publish(contribution, column, band, i) - 1;
+                        continue;
+                    }
                     int y = band + contribution.y(i);
                     if (y < bottom || y >= top || !window.terrain(y)) continue;
                     var section = target.getSection((y - bottom) >> 4);
@@ -249,6 +276,7 @@ final class ExtensionOreGeneration {
                         }
                     }
                 }
+                if (strands != null) strands.reserve(contribution, column, band);
             }
         }
     }
@@ -327,10 +355,11 @@ final class ExtensionOreGeneration {
                     if (pos.getY() < sourceBottom || pos.getY() > end || pos.getY() == end && !recipe.scansSurface()
                             || !region.isValidForSetBlock(pos)) return;
                     region.preLightMushroom = recipe.mushroom();
+                    region.vine = recipe.vines();
                     try {
                         recipe.placed().feature().value().generate(region, generator, random, pos);
                     } finally {
-                        region.preLightMushroom = false;
+                        region.preLightMushroom = region.vine = false;
                     }
                 });
             }
@@ -354,7 +383,11 @@ final class ExtensionOreGeneration {
         private final BiomeAccess actualBiomes;
         private final BlockPos.Mutable cursor = new BlockPos.Mutable();
         private final Random random;
-        private boolean preLightMushroom;
+        private boolean preLightMushroom, vine;
+
+        // The existing eight-block geometry margin covers the six extra rows. Do not
+        // change the section view, pillar stop height or other recipes' allowed writes.
+        private int placementBottom() { return vine ? sourceBottom - NetherVines.BELOW : bottom; }
 
         @Override public int getBaseLightLevel(BlockPos pos, int ambientDarkness) {
             // The no-sky private FEATURES pass precedes INITIALIZE_LIGHT and LIGHT.
@@ -443,7 +476,7 @@ final class ExtensionOreGeneration {
 
         @Override public boolean isValidForSetBlock(BlockPos p) { return writable(p.getX(), p.getY(), p.getZ()); }
         private boolean writable(int x, int y, int z) {
-            return y >= bottom && y < top && Math.abs(x >> 4) <= WRITE_NEIGHBORS && Math.abs(z >> 4) <= WRITE_NEIGHBORS
+            return y >= placementBottom() && y < top && Math.abs(x >> 4) <= WRITE_NEIGHBORS && Math.abs(z >> 4) <= WRITE_NEIGHBORS
                     && window.terrain(realY + y);
         }
 
@@ -457,14 +490,17 @@ final class ExtensionOreGeneration {
         }
 
         private BlockState base(int x, int y, int z) {
-            if (y < bottom || y >= top) return AIR;
+            if (y < placementBottom() || y >= top) return AIR;
             return geometry(x, z).block(realX + x, realY + y, realZ + z);
         }
-        @Override public BlockState getBlockState(BlockPos p) { return writes.read(p.getX(), p.getY(), p.getZ()); }
+        @Override public BlockState getBlockState(BlockPos p) {
+            return p.getY() < placementBottom() ? AIR : writes.read(p.getX(), p.getY(), p.getZ());
+        }
         @Override public net.minecraft.fluid.FluidState getFluidState(BlockPos p) { return getBlockState(p).getFluidState(); }
         @Override public boolean setBlockState(BlockPos p, BlockState state, int flags, int depth) {
             if (!isValidForSetBlock(p)) return false;
-            writes.set(p.getX(), p.getY(), p.getZ(), state);
+            if (vine && !state.isOf(Blocks.NETHER_WART_BLOCK)) writes.setVine(p.getX(), p.getY(), p.getZ(), state);
+            else writes.set(p.getX(), p.getY(), p.getZ(), state);
             return true;
         }
 

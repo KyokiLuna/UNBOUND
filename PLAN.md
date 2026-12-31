@@ -301,6 +301,10 @@ release work is authorized by this addition.
    native shaft and footing placement. Count generated shafts only where
    independent source columns contained air. Compare their locations
    across translations and restart, preserving prior generation owners.
+   Use the native [Nether weeping vines](docs/phase5-worldgen.md#nether-weeping-vines)
+   feature in new extension plans. Preserve the full reach of a strand
+   across source bands and arbitrate conflicts before writing any part.
+   Check translated bodies, tip ages and supports through restart.
    Verify [density node identity](docs/phase5-worldgen.md#density-dispatch-in-packaged-worlds)
    in named and intermediary builds. Compare equivalent logical samples
    and FULL chunks before relying on development results for the client.

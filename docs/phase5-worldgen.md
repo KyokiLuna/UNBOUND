@@ -2121,3 +2121,47 @@ The last verified live inventory is still D62 at 48/53. D63 and D64
 need standard server evidence. The host lacked the D55 headroom for
 the normal spawn workload. Full release packaging, cross-owner
 collisions, gameplay and matched performance remain open.
+
+### Nether weeping vines
+
+D65 selects the registered native weeping vine implementation with
+default configuration and a bounded count, square, uniform source
+height and biome filter. Earlier owners keep their existing recipes.
+A start can sit six blocks below the origin and place 17 blocks
+including the tip. Only this recipe extends the lower write limit
+to 22 blocks. The existing geometry margin covers the extra rows.
+
+A separate bit marks native strand writes through both palette and
+direct encoding. Wart blocks retain normal placement rules. Before
+writing a strand, check every visible host, visible support and earlier
+claims including the hidden tip or support. Reject strands crossing
+into the native-only band. Keep the original tip age when clipping.
+An earlier proposal reserves its cells even if it lost a conflict.
+This conservative rule can suppress a later strand. It avoids deciding
+ownership from the visible part alone. A recipient with vine writes
+uses a temporary bitset of 256 bits per row plus 33 rows for claims,
+about 49 KiB at height 1,536 before object overhead.
+
+Evidence under `build/gates/phase5/restart/requirements/connections/vines-eda05cb/`:
+
+- `red.log` caught the old owner and missing recipe. Registry checks
+  select 48, 50, 51 and 52 of 53 checkerboard assignments for D62
+  through D65 respectively. D65 still reports `minecraft:crimson_fungi`.
+- `intermediary/vanilla.log` passed 87 tests with a remapped diagnostic
+  build and separate tests. Across 256 controlled seeds, the native
+  feature on an independent map and the private write, freeze and
+  publication path agreed on positions, states and the next random
+  draw. Of 4,589 tips, 3,155 crossed a horizontal owner boundary.
+  The deepest reached 22 rows below the origin. Other tests cover
+  sliced conflicts, native seams and palette overflow.
+- `build/gates/phase5/packaged-storage-0yj2i0u_/verified.json` records
+  36 published 5.7.8 records on each of two reader restarts. All 91
+  original and 93 copied files kept their hashes. The missing End
+  region was detected. This covers storage only.
+
+The GameTests compiled in `game-build.log`. The last live inventory
+remains D62 at 48/53. Standard server runs for D63–D65, translated
+FULL comparisons and restart checks of natural placements remain open.
+Also outstanding are foreign features rewriting a strand in the same
+owner, live cross-owner conflicts, release packaging and performance
+including the memory cost of the extra claims.

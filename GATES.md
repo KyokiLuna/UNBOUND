@@ -374,11 +374,20 @@ proof artifacts, generated storage keys, before/after state and failed trials.
   across all five native Nether biome plans. Require unchanged earlier
   recipe order and salts, old-owner reopen, invalid envelope rejection,
   native footing and open-shaft comparisons including adjacent owners
-  and the lower halo. Check 51 of 53 checkerboard assignments with both
+  and the lower halo. Check 51 of 53 D64 checkerboard assignments with both
   remaining gaps identified. Require real multi-block shafts in natural
   air, translated FULL comparisons and an identical saved checkerboard
   shaft list after restart without target regeneration. Keep the
   remaining unsupported assignments open until verified.
+  Verify [weeping vines](docs/phase5-worldgen.md#nether-weeping-vines)
+  against native positions, states and random draws. Require D65 to
+  select 52 of 53 checkerboard assignments and report the remaining
+  huge crimson fungus gap. Preserve earlier plans on reopen. Exercise
+  the full 22-block descent, horizontal edges, negative and positive
+  slices, hidden conflicts, support and native-only seams. Require
+  actual wart blocks, bodies and aged tips in translated FULL chunks,
+  native survival where support is visible and identical saved locations
+  and ages after restart without regenerating the target.
 - Exercise an unfamiliar assigned biome, ore and cross-edge non-ore patch,
   unassigned and excluded controls, a looted mineshaft across frames, a
   working village and fortress spawns. Prove unique starts, pieces, writes

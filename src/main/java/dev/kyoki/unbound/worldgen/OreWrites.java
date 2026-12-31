@@ -16,7 +16,7 @@ final class OreWrites {
     private BlockState[] states = new BlockState[32];
     private int lastKey, lastBucket;
     private BlockState lastRead;
-    private java.util.BitSet springs;
+    private java.util.BitSet springs, vines;
 
     OreWrites(OreContribution.Host host) { this.host = host; }
 
@@ -79,6 +79,7 @@ final class OreWrites {
         int slot = slotAt(bucket);
         if (slot != 0) {
             if (springs != null) springs.clear(slot - 1);
+            if (vines != null) vines.clear(slot - 1);
             var previous = states[2 * slot - 1];
             states[2 * slot - 1] = state;
             return previous;
@@ -98,6 +99,18 @@ final class OreWrites {
         size++;
         return before;
     }
+
+    void setVine(int x, int y, int z, BlockState state) {
+        // Native strands only replace untouched air, in descending order through the terminal stem.
+        int next = size;
+        set(x, y, z, state);
+        if (next == size || !original(next).isAir()) throw new IllegalStateException("Unexpected vine host");
+        if (vines == null) vines = new java.util.BitSet();
+        vines.set(next);
+    }
+
+    boolean hasVines() { return vines != null && !vines.isEmpty(); }
+    boolean vine(int i) { return vines != null && vines.get(i); }
 
     void scheduleSpring(int x, int y, int z) {
         int slot = local(x, y, z) ? slotAt(bucket(key(x, y, z))) : 0;

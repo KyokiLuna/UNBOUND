@@ -2879,3 +2879,12 @@ The six shipped default preset selections now embed logical dimensions and use t
   it with the reduced spawn workload. The first remap of the ordered
   inventory test pointed to an existing scratch archive and exclusive
   creation refused it. The separate `mapped-final/` run passed.
+
+- **P5.12 D65 · Weeping vine reach.** The initial owner and inventory
+  tests in `connections/vines-eda05cb/red.log` still selected D64 and
+  omitted vines. The usual 16-row margin cannot cover a native tip
+  22 rows below the origin. Preserve that margin for other recipes.
+  Checking only visible blocks can leave a partial strand when a
+  hidden cell conflicts. Test support, body and tip collisions on
+  split views. D55 refused the job in `policy.log`. Keep that refusal
+  separate from the later diagnostic run and the pending server replay.

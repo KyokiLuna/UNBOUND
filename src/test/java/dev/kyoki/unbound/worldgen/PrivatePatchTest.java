@@ -24,6 +24,106 @@ class PrivatePatchTest {
                 isolated ? new Class<?>[]{type, PrivatePatchRegion.class} : new Class<?>[]{type}, access);
     }
 
+    @Test void nativeVinesKeepFullReachAgesAndCrossColumnPositions() {
+        var generator = DimensionGenerationProfileTest.generator("nether").forStorage(false, NetherExtensions.VINES);
+        int deepest = 0, outside = 0, tips = 0;
+        for (int seed = 0; seed < 256; seed++) {
+            var start = new BlockPos((seed & 1) * 15, 0, (seed & 2) == 0 ? 0 : 15);
+            // A second shelf lets the lowest valid start hang six blocks below the origin.
+            OreContribution.Host host = (x, y, z) -> y == 1 || y == -5 && (x & 1) == 0
+                    ? Blocks.NETHERRACK.getDefaultState() : Blocks.AIR.getDefaultState();
+            var expected = new java.util.HashMap<BlockPos, BlockState>();
+            var writes = new OreWrites(host);
+            var draws = new ArrayList<Long>();
+            for (boolean isolated : List.of(false, true)) {
+                var world = region(isolated, (self, method, args) -> {
+                    if (method.isDefault()) return InvocationHandler.invokeDefault(self, method, args);
+                    var pos = (BlockPos)args[0];
+                    int x = pos.getX(), y = pos.getY(), z = pos.getZ();
+                    assertTrue(Math.abs(x - start.getX()) <= 7 && Math.abs(z - start.getZ()) <= 7);
+                    assertTrue(y >= -NetherVines.BELOW && y <= 2);
+                    if (method.getReturnType() == BlockState.class)
+                        return isolated ? writes.read(x, y, z) : expected.getOrDefault(pos, host.at(x, y, z));
+                    if (args.length == 4 && args[1] instanceof BlockState state) {
+                        if (!isolated) assertNull(expected.put(pos.toImmutable(), state));
+                        else if (state.isOf(Blocks.NETHER_WART_BLOCK)) writes.set(x, y, z, state);
+                        else writes.setVine(x, y, z, state);
+                        return true;
+                    }
+                    throw new AssertionError(method);
+                });
+                var random = new Xoroshiro128PlusPlusRandom(seed);
+                assertTrue(Feature.WEEPING_VINES.generateIfValid(
+                        net.minecraft.world.gen.feature.DefaultFeatureConfig.INSTANCE, world, generator, random, start));
+                draws.add(random.nextLong());
+            }
+            assertEquals(draws.get(0), draws.get(1));
+            var frozen = writes.freeze(0);
+            for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) {
+                int column = OreContribution.column(dx, dz);
+                var actual = new java.util.HashMap<BlockPos, BlockState>();
+                int ox = dx * 16, oz = dz * 16;
+                var merger = new NetherVines(-32, 16, y -> true, (x, y, z) -> actual.getOrDefault(
+                        new BlockPos(x, y, z), host.at(ox + x, y, oz + z)),
+                        (x, y, z, state) -> assertNull(actual.put(new BlockPos(x, y, z), state)));
+                for (int i = frozen.start(column); i < frozen.end(column); i++) {
+                    if (frozen.vine(i)) i = merger.publish(frozen, column, 0, i) - 1;
+                    else actual.put(new BlockPos(frozen.x(i), frozen.y(i), frozen.z(i)), frozen.state(i));
+                }
+                for (var entry : actual.entrySet()) {
+                    var pos = entry.getKey().add(ox, 0, oz);
+                    assertSame(expected.remove(pos), entry.getValue());
+                    if (entry.getValue().isOf(Blocks.WEEPING_VINES)) {
+                        int age = entry.getValue().get(net.minecraft.block.AbstractPlantStemBlock.AGE);
+                        assertTrue(age >= 17 && age <= 25);
+                        tips++;
+                        deepest = Math.max(deepest, -pos.getY());
+                        if (dx != 0 || dz != 0) outside++;
+                    }
+                }
+            }
+            assertTrue(expected.isEmpty());
+        }
+        System.out.println("UNBOUND_VINE_TIPS tips=" + tips + " outside=" + outside + " deepest=" + deepest);
+        assertTrue(outside > 0);
+        assertEquals(22, deepest);
+    }
+
+    @Test void strandConflictsOutsideTheVisibleSliceNeverLeavePartialVines() {
+        WorldgenSampling.registries();
+        var air = Blocks.AIR.getDefaultState();
+        var ceiling = Blocks.NETHER_WART_BLOCK.getDefaultState();
+        var writes = new OreWrites((x, y, z) -> air);
+        for (int y = -6; y >= -22; y--)
+            writes.setVine(-1, y, 16, (y == -22 ? Blocks.WEEPING_VINES : Blocks.WEEPING_VINES_PLANT).getDefaultState());
+        var strand = writes.freeze(0);
+        int column = OreContribution.column(-1, 1);
+        assertTrue(strand.hasVines(column));
+        assertFalse(strand.hasVines(4));
+        for (int bottom : List.of(-32, -16, -22, -6)) {
+            int top = bottom + 16;
+            for (int collision = -23; collision <= -5; collision++) {
+                var prior = new OreWrites((x, y, z) -> air);
+                prior.set(15, collision + 128, 0, Blocks.BASALT.getDefaultState());
+                var accepted = new ArrayList<Integer>();
+                var merger = new NetherVines(bottom, top, y -> true, (x, y, z) -> {
+                    assertTrue(y >= bottom && y < top);
+                    return y == -5 ? ceiling : air;
+                }, (x, y, z, state) -> accepted.add(y));
+                merger.reserve(prior.freeze(0), 4, -128);
+                assertEquals(17, merger.publish(strand, column, 0, 0));
+                int visible = Math.min(-5, top) - Math.max(bottom, -22);
+                assertEquals(collision == -23 ? visible : 0, accepted.size(), bottom + "/" + collision);
+            }
+        }
+        var changed = new NetherVines(-32, 0, y -> true, (x, y, z) -> y == -5 || y == -21 ? ceiling : air,
+                (x, y, z, state) -> fail("published before validating the last host"));
+        assertEquals(17, changed.publish(strand, column, 0, 0));
+        var seam = new NetherVines(-32, -16, y -> y < -5, (x, y, z) -> air,
+                (x, y, z, state) -> fail("unverified attachment to a native band sentinel"));
+        assertEquals(17, seam.publish(strand, column, 0, 0));
+    }
+
     @Test void nativePillarsMatchPrivateWritesAcrossAllFourEdgesAndTheLowerHalo() {
         var generator = DimensionGenerationProfileTest.generator("nether").forStorage(false, NetherExtensions.PILLARS);
         int bottom = -64, halo = ExtensionOreGeneration.SECTION_HALO;

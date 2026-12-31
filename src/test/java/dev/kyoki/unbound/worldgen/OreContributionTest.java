@@ -76,6 +76,37 @@ class OreContributionTest {
         }
     }
 
+    @Test void vineMarksSurviveColumnScatterAndDirectEncodingWithoutTaggingForeignStates() {
+        for (int size : new int[]{0, 257}) {
+            var writes = new OreWrites((x, y, z) -> Blocks.AIR.getDefaultState());
+            var tip = Blocks.WEEPING_VINES.getDefaultState();
+            writes.setVine(17, -22, -1, tip);
+            writes.set(1, -22, 15, tip);
+            int y = 1;
+            for (var state : Registries.BLOCK.stream().flatMap(b -> b.getStateManager().getStates().stream())
+                    .filter(s -> !s.isAir()).limit(size).toList()) writes.set(-1, y++, 0, state);
+            var frozen = writes.freeze(0);
+            int index = frozen.start(2);
+            assertTrue(frozen.vine(index));
+            assertEquals(-22, frozen.y(index));
+            assertSame(tip, frozen.state(index));
+            assertFalse(frozen.vine(frozen.start(4)));
+            writes.set(17, -22, -1, Blocks.BLACKSTONE.getDefaultState());
+            assertFalse(writes.freeze(0).hasVines(2));
+            assertTrue(frozen.hasVines(2));
+        }
+    }
+
+    @Test void everyVisibleVineIncludesClaimsAgainstItsHiddenTail() {
+        for (int bottom : new int[]{-256, 0, 256}) for (int remainder = 0; remainder < 128; remainder++) {
+            int aligned = bottom - remainder;
+            int first = ExtensionOreGeneration.firstBand(aligned, 128, bottom - NetherVines.LENGTH + 1);
+            assertEquals(remainder < 32 ? aligned - 128 : aligned, first);
+            assertEquals(remainder < 16 ? aligned - 128 : aligned,
+                    ExtensionOreGeneration.firstBand(aligned, 128, bottom));
+        }
+    }
+
     @Test void ordinaryContributionsFitWithoutIncreasingTheBudget() {
         var writes = new Long2ObjectLinkedOpenHashMap<BlockState>();
         for (int i = 0; i < 10000; i++) writes.put(BlockPos.asLong(i & 15, i >> 8, i >> 4 & 15),

@@ -2631,3 +2631,17 @@ The 16 required suites passed 119 cases with no skips after the repair
 (`halo-bb6349a/gate-xml/`). All 124 Python tests passed. The rebuilt
 production artifact has SHA-256
 `ab2ece738316ecb0bda7c443b2b994c8af0fdd844b16581619209fa5fa051a6d`.
+
+At 2287b29 the complete P5.6 replay in `run-a46qcu1i/` passed both
+server lifetimes. Of 129 listed selectors per JVM, 125 and 103 were
+filtered respectively, leaving 4 writer and 26 reader cases including
+boot. The original order of all 1,000 Nether pairs now passed, as did
+1,000 End pairs, both 32×32 occupied shift and return comparisons
+(three 1,024-cell passes per dimension), and the translated Nether
+inventory with all 91 assignments. D55 sampled at least 7,681 MiB after
+slab adjustment. `connections/halo-bb6349a/full.log` records the
+single-check summary.
+
+```
+GATE 5: PASS (1 pass, 0 fail, 0 todo) | human gate: PENDING
+```

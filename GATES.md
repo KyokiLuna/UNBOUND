@@ -241,6 +241,11 @@ proof artifacts, generated storage keys, before/after state and failed trials.
   before and after the first metadata write, failed or interrupted setup,
   same-session ownership, metadata replacement and restart. Never claim
   an existing uninitialized world solely because its region data is absent.
+  Require [primary noise spawn](docs/phase5-worldgen.md#primary-noise-spawn)
+  in the real Overworld. Check both type records and all storage routes,
+  native spawn, a first remote shift, edit, exact relog and return. Test
+  an unrelated player joining with spawn outside the loaded frame,
+  forced chunks, death without a home and a changed global spawn.
   Require [Single Biome editing](docs/phase5-worldgen.md#single-biome-creation-screen)
   to display the played biome, keep datapack choices and preserve the
   selected biome through registry merge, save and restart. Re-create a

@@ -17,7 +17,9 @@ abstract class NativeControlWindowMixin {
     private static void unbound$nativeControl(RegistryKey<World> id, DimensionOptions authored,
             DimensionOptions window, DynamicRegistryManager manager,
             CallbackInfoReturnable<DimensionAdapter.Selection> cir) {
-        if (id.getValue().getNamespace().equals("unbound_vanilla_perf"))
+        // The rendered comparison stages both sides in native Normal before entering the measured worlds.
+        if (id.getValue().getNamespace().equals("unbound_vanilla_perf")
+                || id == World.OVERWORLD && System.getProperty("unbound.perf.mode", "").startsWith("client-"))
             cir.setReturnValue(new DimensionAdapter.Selection(null, "", "native benchmark control"));
     }
 }

@@ -151,6 +151,41 @@ class RuntimeWindowTest {
         }
     }
 
+    @Test void freshStockHeightPrimaryBindsBothTypesAndChecksThemOnRestart() throws Exception {
+        var manager = load(3.25);
+        var storage = LevelStorage.create(root.resolve("saves"));
+        String owner;
+        try (var session = storage.createSession("standard")) {
+            var properties = properties();
+            session.backupLevelDataFile(manager, properties);
+            session.createSaveHandler();
+            var source = noise(manager.get(RegistryKeys.DIMENSION_TYPE), DimensionTypes.OVERWORLD);
+            var actual = primary(session, properties, source, manager);
+            assertInstanceOf(LogicalChunkGenerator.class, actual.chunkGenerator());
+            assertEquals(384, source.dimensionTypeEntry().value().height());
+            assertEquals(2 * FrameConstants.Y_WINDOW_HALF_BLOCKS, actual.dimensionTypeEntry().value().height());
+            var dir = session.getWorldDirectory(World.OVERWORLD);
+            owner = Files.readString(dir.resolve(UnboundDimensions.OWNER));
+            assertTrue(owner.startsWith("minecraft:overworld\nnoise_v1 "));
+            assertTrue(owner.contains("source_v1 minecraft:overworld\n"));
+            try (var store = UnboundStorage.forDirectory(dir.resolve("region"), true).orElseThrow()) {
+                assertEquals("minecraft:overworld", store.captureFrame().space().value());
+            }
+        }
+        close();
+        var reloaded = load(3.25);
+        try (var session = storage.createSession("standard")) {
+            var existing = properties();
+            existing.setInitialized(true);
+            session.backupLevelDataFile(reloaded, existing);
+            var types = reloaded.get(RegistryKeys.DIMENSION_TYPE);
+            var source = noise(types, DimensionTypes.OVERWORLD);
+            assertThrows(IllegalStateException.class, () -> primary(session, existing, noise(types, custom), reloaded));
+            assertInstanceOf(LogicalChunkGenerator.class, primary(session, existing, source, reloaded).chunkGenerator());
+            assertEquals(owner, Files.readString(session.getWorldDirectory(World.OVERWORLD).resolve(UnboundDimensions.OWNER)));
+        }
+    }
+
     @Test void primaryMetadataAloneNeverProvesFreshness() throws Exception {
         var manager = load(3.25);
         var types = manager.get(RegistryKeys.DIMENSION_TYPE);

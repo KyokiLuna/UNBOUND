@@ -211,6 +211,14 @@ public final class GameplayAnchors {
         return TeleportService.teleport(player, destination);
     }
 
+    private static ServerWorld defaultOverworld(ServerPlayerEntity player) {
+        var server = player.getServer();
+        var primary = server.getOverworld();
+        if (RebaseEngine.isUnbound(primary) && !RebaseEngine.legacyDimension(player.getServerWorld().getRegistryKey()))
+            return primary;
+        return server.getWorld(OVERWORLD);
+    }
+
     public static Anchor worldSpawn(ServerWorld world) {
         if (!RebaseEngine.isUnbound(world)) return null;
         return spawnState(world).anchor;
@@ -237,7 +245,7 @@ public final class GameplayAnchors {
             ServerWorld world = player.getServerWorld();
             var nativePosition = PlayerEntity.findRespawnPosition(world, player.getBlockPos(), anchor.angle(), global || anchor.forced(), true);
             if (nativePosition.isEmpty() && !global) {
-                ServerWorld fallback = player.getServer().getWorld(OVERWORLD);
+                ServerWorld fallback = defaultOverworld(player);
                 if (fallback == null) fallback = world;
                 return returnFromEnd(player, worldSpawn(fallback), true);
             }
@@ -279,7 +287,7 @@ public final class GameplayAnchors {
         RESPAWNS.put(player.getUuid(), done);
         done.whenComplete((replacement, failure) -> RESPAWNS.remove(player.getUuid(), done));
         Anchor home = home(player);
-        ServerWorld defaultWorld = player.getServer().getWorld(OVERWORLD);
+        ServerWorld defaultWorld = defaultOverworld(player);
         if (defaultWorld == null) defaultWorld = player.getServerWorld();
         Anchor fallback = worldSpawn(defaultWorld);
         Anchor chosen = home == null ? fallback : home;

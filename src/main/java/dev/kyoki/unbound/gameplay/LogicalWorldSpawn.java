@@ -6,8 +6,11 @@ import dev.kyoki.unbound.spatial.PhysicalPosition;
 import dev.kyoki.unbound.spatial.LogicalProximity;
 import java.util.Optional;
 import net.minecraft.network.packet.s2c.play.PlayerSpawnPositionS2CPacket;
+import net.minecraft.server.world.ChunkTicketType;
+import net.minecraft.server.world.ServerChunkManager;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.ChunkPos;
 import net.minecraft.util.math.Position;
 import net.minecraft.world.World;
 
@@ -25,6 +28,21 @@ public final class LogicalWorldSpawn {
         return world instanceof ServerWorld server && server.getServer() != null
                 && RebaseEngine.isUnbound(world)
                 && RebaseEngine.of(server.getServer()).frameOf(server) != null;
+    }
+
+    /** Vanilla writes the initial spawn directly to level properties, bypassing ServerWorld.setSpawnPos. */
+    public static void initialized(ServerWorld world) {
+        if (!handles(world)) return;
+        var properties = world.getLevelProperties();
+        GameplayAnchors.worldSpawnChanged(world, new BlockPos(properties.getSpawnX(), properties.getSpawnY(),
+                properties.getSpawnZ()), properties.getSpawnAngle());
+    }
+
+    /** Keep the full native preparation workload. Its permanent ticket cannot follow a logical frame. */
+    public static <T> Runnable releaseAfterPreparation(ServerWorld world, ServerChunkManager manager,
+            ChunkTicketType<T> type, ChunkPos pos, int radius, T key) {
+        if (type != ChunkTicketType.START || manager != world.getChunkManager() || !handles(world)) return null;
+        return () -> manager.removeTicket(type, pos, radius, key);
     }
 
     public static NativeView view(ServerWorld world) {

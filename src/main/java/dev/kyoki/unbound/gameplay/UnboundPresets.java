@@ -61,7 +61,7 @@ public final class UnboundPresets {
         var source=player.getServerWorld();
         var server=player.getServer();
         ServerWorld target=server.getWorld(LOGICAL_OVERWORLD);
-        if(!source.getRegistryKey().equals(World.OVERWORLD)||target==null
+        if(!source.getRegistryKey().equals(World.OVERWORLD)||RebaseEngine.isUnbound(source)||target==null
                 ||!(target.getChunkManager().getChunkGenerator() instanceof LogicalChunkGenerator selected)
                 ||selected.preset().isEmpty()||!STARTING.add(player.getUuid()))return;
         if(!isBootstrap(source.getChunkManager().getChunkGenerator()) && !selected.preset().equals("flat")

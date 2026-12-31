@@ -2645,3 +2645,61 @@ single-check summary.
 ```
 GATE 5: PASS (1 pass, 0 fail, 0 todo) | human gate: PENDING
 ```
+
+### Primary noise spawn
+
+The creation guard and generator selection are independent. Before D72
+a stock-height fixed plains Overworld stayed on native noise even after
+a verified initial metadata write. The earlier primary fixture supplied
+a type that had already been expanded. D72 lets eligible ordinary noise
+primaries request their own registered window. The original dimension
+key and the native properties remain in place. Record both source and
+effective type. Reject mismatched policy before opening any store.
+
+Yarn 1.20.1 `MinecraftServer.createWorlds` and `setupSpawn` (362–447)
+write the first spawn directly to the primary properties. Reconcile it
+with the exact spawn after the search and optional bonus chest. The
+normal `ServerWorld.setSpawnPos` hook cannot observe these writes.
+`prepareStartRegion` (460–487) installs a START ticket and waits for
+441 chunks. Capture its actual manager, type, position, radius and key,
+then release it only after vanilla preparation including forced chunks.
+The ticket would otherwise retain the old physical frame. Leave native
+primaries untouched. Keep native Normal as the rendered benchmark's
+staging world through the existing test-only adapter hook. Check that
+staging separately when rerunning P5.8.
+
+The session and spawn suites in
+`build/gates/phase5/restart/requirements/connections/primary-c375539/`
+record the original failure in `red.xml` and 47 passing cases in
+`units-xml/`. The new fixture checks the original 384-block type,
+the 4,064-block runtime type, root owner, region route, incompatible
+reopen and matching reopen. All 127 Python tests passed in `python.log`.
+
+The private integrated replay in `package-_5v2pwd7/` used Sodium 0.5.13
+and Iris 1.7.6 with production JAR SHA-256
+`6c5a518d7cf42534f660df95ba8f2b3e03188df0f89cb5bc79e5b1c98173dc84`.
+The helper installs the original Normal multi-noise generator and settings
+in the primary slot via the vanilla holder API. It does not replace the
+generator after creation or override the production adapter. Use
+`scripts/clipboard/stage.gradle` and `stage.py` as for the private clipboard
+run, then `python3 scripts/clipboard/rendered.py --primary FRESH_PACKAGE_DIRECTORY`.
+Require two enrollments, joins and complete saves in order.
+
+The server and client agreed on a 4,064-block `minecraft:overworld`.
+After survival entry the test used spectator travel to
+`1000000000037.625 345.5 -1000000000019.125`. An emerald block rendered
+under the player, persisted through shutdown and rendered again. The saved
+logical spawn remained outside the remote window. The exact HUD, player
+position and spawn survived reopen and the return to the starting position.
+Both shifts finished. See `rendered.log`, `launch.json`, `primary-result.txt`
+and `primary-c375539/trial.log`. Sampled peak RSS was 2,289,420 KiB. The
+minimum D55 sample after slab was 6,470 MiB. Preparation took 88,728 ms
+and 79,559 ms. Restart reported a 3,306 ms backlog. This private 2/5
+software-rendered diagnostic also logged offline authentication, narrator,
+icon and missing pack errors. D34, D53 and D57 still require measured runs.
+
+Remaining work includes startup at an unprojectable spawn, independent
+new arrivals, death and respawn, automatic bundled preset ownership,
+portal and dragon controllers, dedicated servers, other generators,
+migration and performance. Both native Nether and End remained bounded
+in this replay. The bundled preset still has a separate bootstrap generator.

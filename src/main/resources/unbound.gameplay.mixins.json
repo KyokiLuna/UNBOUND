@@ -18,6 +18,7 @@
     "ScreenHandlerContextGameplayMixin",
     "RaidGameplayMixin",
     "WorldSpawnGameplayMixin",
+    "PrimarySpawnGameplayMixin",
     "SpawnHelperGameplayMixin",
     "ServerWorldOverworldGameplayMixin",
     "TimeCommandOverworldGameplayMixin",

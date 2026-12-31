@@ -69,3 +69,25 @@ class ClipboardReplayTest(unittest.TestCase):
                        self.receipt.replace('70164', '65536'), self.receipt.replace('End restart F3+C 70162', 'End restart F3+C 65536'),
                        self.receipt.split('X replacement')[0]):
             self.assertFalse(valid_result(report, self.console(report)))
+
+
+class PrimaryReplayTest(unittest.TestCase):
+    def test_primary_requires_two_enrollments_and_remote_edit_after_restart(self):
+        from clipboard.rendered import valid_primary
+        receipt = 'PASS primary spawn, remote edit, exact restart and return'
+        start = 'Starting integrated minecraft server version 1.20.1\n'
+        owner = 'UNBOUND enrolled minecraft:overworld with noise_v1 11 minecraft:overworld multi_overworld unbound:window_v1/minecraft/overworld\n'
+        join = 'UnboundReview joined the game\n'
+        spawn = 'UNBOUND_PRIMARY spawn verified\n'
+        edit = 'UNBOUND_PRIMARY remote edit rendered\n'
+        restart = 'UNBOUND_PRIMARY remote restart verified\n'
+        saved = ClipboardReplayTest.saved
+        log = (start + owner + join + spawn + edit + saved + start + owner + join + restart
+               + 'UNBOUND_PRIMARY ' + receipt + '\n' + saved)
+        self.assertTrue(valid_primary(receipt, log))
+        for marker in (owner, start, join, spawn, edit, restart, saved):
+            self.assertFalse(valid_primary(receipt, log.replace(marker, '', 1)))
+        self.assertFalse(valid_primary(receipt, log.replace(edit, '').replace(restart, restart + edit)))
+        self.assertFalse(valid_primary(receipt, log.replace('minecraft:overworld', 'unbound:overworld')))
+        self.assertFalse(valid_primary(receipt, log + 'UNBOUND dimension minecraft:overworld remains bounded'))
+        self.assertFalse(valid_primary(receipt, log + 'java.lang.OutOfMemoryError'))

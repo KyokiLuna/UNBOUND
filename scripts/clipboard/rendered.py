@@ -14,10 +14,10 @@ from clipboard.run import private_display
 from gen_perf import LOW_MEMORY_ARGS
 
 
-def command(work):
+def command(work, primary=False):
     if work.parent != ROOT / 'build/gates/phase5' or not work.name.startswith('package-'):
         raise ValueError('Expected a disposable packaged review directory')
-    if any((work / name).exists() for name in ('saves', 'logs', 'rendered.log', 'clipboard-result.txt')):
+    if any((work / name).exists() for name in ('saves', 'logs', 'rendered.log', 'clipboard-result.txt', 'primary-result.txt')):
         raise ValueError('Create a new package for each replay')
     launch = json.loads((work / 'launch.json').read_text())
     args = launch['args']
@@ -28,7 +28,7 @@ def command(work):
     if mods != launch['mods'] or 'unbound-review.jar' not in mods:
         raise ValueError('Missing or changed packaged mods')
     args[1:2] = ['-Xmx1600m', '-XX:ActiveProcessorCount=4', *LOW_MEMORY_ARGS,
-                 '-Dunbound.test.clipboard=true', '-Xlog:gc:file=gc.log:time,uptime:filesize=8M,filecount=2']
+                 '-Dunbound.test.primary=true' if primary else '-Dunbound.test.clipboard=true', '-Xlog:gc:file=gc.log:time,uptime:filesize=8M,filecount=2']
     return args + ['--width', '854', '--height', '540']
 
 
@@ -63,8 +63,29 @@ def valid_result(report, console):
                                                        'java.lang.OutOfMemoryError', 'UNBOUND_CLIPBOARD FAIL')))
 
 
-def replay(work, env):
-    args = command(work)
+def valid_primary(report, console):
+    line = 'PASS primary spawn, remote edit, exact restart and return'
+    if report.strip() != line:
+        return False
+    start = 'Starting integrated minecraft server version 1.20.1'
+    owner = 'UNBOUND enrolled minecraft:overworld with noise_v1 '
+    join = 'UnboundReview joined the game'
+    stop = 'Stopping server'
+    saved = 'ThreadedAnvilChunkStorage: All dimensions are saved'
+    spawn, edit, restart, done = ('UNBOUND_PRIMARY ' + marker for marker in
+                                  ('spawn verified', 'remote edit rendered', 'remote restart verified', line))
+    entries = iter(console.splitlines())
+    lifecycle = (start, owner, join, spawn, edit, stop, saved, start, owner, join, restart, done, stop, saved)
+    return (all(console.count(marker) == 2 for marker in (start, owner, join, stop))
+            and all(console.count(marker) == 1 for marker in (spawn, edit, restart, done))
+            and all(any((marker in entry and entry.endswith(' minecraft:overworld multi_overworld unbound:window_v1/minecraft/overworld'))
+                        if marker == owner else entry.endswith(marker) for entry in entries) for marker in lifecycle)
+            and not any(error in console for error in ('Exception in thread "', 'Caught exception in thread ',
+                         'java.lang.OutOfMemoryError', 'UNBOUND_PRIMARY FAIL', 'UNBOUND dimension minecraft:overworld remains bounded')))
+
+
+def replay(work, env, primary=False):
+    args = command(work, primary)
     env.update(ALSOFT_DRIVERS='null', LIBGL_ALWAYS_SOFTWARE='1', LP_NUM_THREADS='3', SDL_VIDEODRIVER='x11')
     with (work / 'options.txt').open('a') as options:
         options.write('maxFps:30\nenableVsync:false\n')
@@ -97,17 +118,18 @@ def replay(work, env):
                 print('Exit', proc.returncode, 'peak sample KiB', peak)
             if proc.returncode:
                 raise RuntimeError(f'Minecraft exit {proc.returncode}')
-    report = (work / 'clipboard-result.txt').read_text()
+    report = (work / ('primary-result.txt' if primary else 'clipboard-result.txt')).read_text()
     console = (work / 'rendered.log').read_text()
-    if not valid_result(report, console):
+    if not (valid_primary if primary else valid_result)(report, console):
         raise RuntimeError(f'Replay did not complete cleanly. See {work}')
     print(report.strip())
 
 
 if __name__ == '__main__':
-    if len(sys.argv) == 2:
+    args = sys.argv[1:]
+    if '--private-display' not in args:
         os.execv(sys.executable, [sys.executable, str(ROOT / 'scripts/memory_reserve.py'), '--peak-mib',
-                                 '3328', '--', sys.executable, __file__, '--private-display', sys.argv[1]])
-    if len(sys.argv) != 3 or sys.argv[1] != '--private-display':
-        raise SystemExit('usage: python3 scripts/clipboard/rendered.py FRESH_PACKAGE_DIRECTORY')
-    private_display(lambda env: replay(Path(sys.argv[2]).resolve(), env))
+                                 '4610', '--', sys.executable, __file__, '--private-display', *args])
+    if args[:-1] not in (['--private-display'], ['--private-display', '--primary']):
+        raise SystemExit('usage: python3 scripts/clipboard/rendered.py [--primary] FRESH_PACKAGE_DIRECTORY')
+    private_display(lambda env: replay(Path(args[-1]).resolve(), env, '--primary' in args))

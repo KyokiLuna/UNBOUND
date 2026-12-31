@@ -3037,3 +3037,11 @@ The six shipped default preset selections now embed logical dimensions and use t
   in `connections/isolation-5e4d560/red.log`. Require the
   [two-connection replay](docs/phase5-resume.md#p513-concurrent-pastes)
   alongside the permission and stale-credit case.
+
+- **2026-12-31 · P5.12 · Primary noise spawn.** The tall fixture missed
+  the native-height rejection in `connections/primary-c375539/red.xml`.
+  Capturing a BlockPos local at the end of start-region preparation
+  failed mixin validation (`injection.xml`). Capture the actual ticket
+  arguments at insertion and [release that ticket](docs/phase5-worldgen.md#primary-noise-spawn)
+  after the full preparation returns. Do not infer its position from a
+  subsequent spawn read.

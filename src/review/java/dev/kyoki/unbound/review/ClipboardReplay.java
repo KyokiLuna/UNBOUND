@@ -92,7 +92,7 @@ final class ClipboardReplay {
                 "key", "--delay", "80", shortcut).inheritIO().start();
     }
 
-    private static void click(Screen screen, String label) {
+    static void click(Screen screen, String label) {
         var button = screen.children().stream().filter(ButtonWidget.class::isInstance).map(ButtonWidget.class::cast)
                 .filter(b -> b.active && b.getMessage().getString().equals(label)).findFirst().orElseThrow();
         int x = button.getX() + button.getWidth() / 2;

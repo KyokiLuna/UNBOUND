@@ -282,6 +282,10 @@ release work is authorized by this addition.
    Check [primary save creation](docs/phase5-worldgen.md#primary-save-creation)
    across the startup metadata write. Keep the creation check independent
    of generator eligibility, spawn, portal and dragon controller ownership.
+   For a [primary noise world](docs/phase5-worldgen.md#primary-noise-spawn),
+   reconcile the spawn in native properties with its logical anchor. Keep
+   the entire startup preparation, then release its ticket before travel.
+   Verify a remote save, restart and return under the original world key.
    Build per-world plans from the actual modified registries and generator.
    Compare against the [vanilla registration baseline](docs/phase5-worldgen.md#vanilla-registration-baseline).
    Trace selector branches separately from direct biome assignments and

@@ -35,25 +35,31 @@ public final class CanonicalStorageBootstrap {
 
     public static DimensionOptions openWorld(LevelStorage.Session session, SaveProperties properties,
             RegistryKey<World> dimension, DimensionOptions options, DynamicRegistryManager manager) {
-        var creation = dimension == World.OVERWORLD ? ((PrimaryCreation.Session)session).unbound$takeCreation() : null;
-        return beforeWorld(session.getWorldDirectory(dimension), dimension, options,
+        var scope = (PrimaryCreation.Session)session;
+        boolean primary = dimension == World.OVERWORLD;
+        if (primary) scope.unbound$setLogicalPrimary(null);
+        var creation = primary ? scope.unbound$takeCreation() : null;
+        var result = beforeWorld(session.getWorldDirectory(dimension), dimension, options,
                 manager.get(RegistryKeys.DIMENSION_TYPE), manager,
-                creation != null && creation.matches(properties) ? creation : null);
+                creation != null && creation.matches(properties) ? creation : null, scope.unbound$hasLogicalPrimary(properties));
+        if (primary && RebaseEngine.isUnbound(dimension, result.chunkGenerator()))
+            scope.unbound$setLogicalPrimary(properties);
+        return result;
     }
 
     public static DimensionOptions openWorld(Path directory, RegistryKey<World> dimension,
             DimensionOptions options, DynamicRegistryManager manager) {
-        return beforeWorld(directory, dimension, options, manager.get(RegistryKeys.DIMENSION_TYPE), manager, null);
+        return beforeWorld(directory, dimension, options, manager.get(RegistryKeys.DIMENSION_TYPE), manager, null, false);
     }
 
     public static DimensionOptions beforeWorld(Path directory, RegistryKey<World> dimension,
             DimensionOptions options, Registry<DimensionType> types) {
-        return beforeWorld(directory, dimension, options, types, null, null);
+        return beforeWorld(directory, dimension, options, types, null, null, false);
     }
 
     private static synchronized DimensionOptions beforeWorld(Path directory, RegistryKey<World> dimension,
             DimensionOptions options, Registry<DimensionType> types, DynamicRegistryManager manager,
-            PrimaryCreation creation) {
+            PrimaryCreation creation, boolean logicalPrimary) {
         try {
             var authored = options.chunkGenerator();
             if (RebaseEngine.isUnbound(dimension, authored)) {
@@ -68,7 +74,9 @@ public final class CanonicalStorageBootstrap {
             }
             String reason = "existing data requires explicit migration";
             if (!Files.notExists(directory.resolve(UnboundDimensions.OWNER)) || UnboundDimensions.fresh(directory, dimension.getValue(), creation)) {
-                var window = RuntimeWindows.resolve(dimension, options, types);
+                // A short native Nether can join only the same live save's enrolled primary.
+                boolean unpaired = dimension == World.NETHER && !logicalPrimary;
+                var window = unpaired ? options : RuntimeWindows.resolve(dimension, options, types);
                 var candidate = DimensionAdapter.select(dimension, options, window, manager);
                 if (candidate.generator() != null) {
                     String policy = candidate.policy();
@@ -83,7 +91,8 @@ public final class CanonicalStorageBootstrap {
                     return new DimensionOptions(window.dimensionTypeEntry(), resolved);
                 }
                 reason = dimension == World.OVERWORLD && dev.kyoki.unbound.gameplay.UnboundPresets.isBootstrap(authored)
-                        ? "bundled startup generator requires primary hand-off" : candidate.reason();
+                        ? "bundled startup generator requires primary hand-off"
+                        : unpaired ? "native Nether requires a logical primary in this save" : candidate.reason();
             }
             bind(directory, dimension, options, authored, "", creation);
             Unbound.LOGGER.warn("UNBOUND dimension {} remains bounded ({}): {}", dimension.getValue(),

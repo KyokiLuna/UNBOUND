@@ -22,8 +22,11 @@ import net.minecraft.client.gui.screen.TitleScreen;
 import net.minecraft.registry.RegistryKeys;
 import net.minecraft.resource.DataConfiguration;
 import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.server.world.ServerWorld;
 import net.minecraft.text.Text;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Direction;
+import net.minecraft.world.dimension.NetherPortal;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.GameMode;
 import net.minecraft.world.GameRules;
@@ -41,6 +44,9 @@ final class PrimaryReplay {
     private static final String FOLDER = "UNBOUND-Primary";
     private final GameplayPosition remote = CoordinateText.parse(new SpaceId("minecraft:overworld"),
             "1000000000037.625", "345.5", "-1000000000019.125");
+    // Independent decimal division by eight, including negative floor and exact fractional parts.
+    private final GameplayPosition nether = CoordinateText.parse(new SpaceId("minecraft:the_nether"),
+            "125000000004.703125", "345.5", "-125000000002.390625");
     private GameplayAnchors.Anchor spawn;
     private GameplayPosition origin;
     private CompletableFuture<?> work;
@@ -55,17 +61,22 @@ final class PrimaryReplay {
 
     private boolean rendered(MinecraftClient game, GameplayPosition expected) {
         if (game.currentScreen != null || game.getOverlay() != null || game.player == null || game.world == null) return false;
-        require(game.world.getRegistryKey() == World.OVERWORLD
-                && game.world.getHeight() == 2 * FrameConstants.Y_WINDOW_HALF_BLOCKS, "Wrong client world or height");
+        var key = expected != null && expected.space().equals(nether.space()) ? World.NETHER : World.OVERWORLD;
+        if (game.world.getRegistryKey() != key) return false;
+        require(game.world.getHeight() == 2 * FrameConstants.Y_WINDOW_HALF_BLOCKS, "Wrong client world or height");
         var hud = UnboundClient.logicalPosition();
         return hud != null && (expected == null || expected.equals(hud.position()))
                 && game.worldRenderer.isRenderingReady(game.player.getBlockPos());
     }
 
     private static ServerPlayerEntity checked(MinecraftClient game) {
+        return checked(game, false);
+    }
+
+    private static ServerPlayerEntity checked(MinecraftClient game, boolean inNether) {
         var server = game.getServer();
         var player = server.getPlayerManager().getPlayerList().get(0);
-        var world = server.getOverworld();
+        var world = inNether ? server.getWorld(World.NETHER) : server.getOverworld();
         require(player.getServerWorld() == world && world.getChunkManager().getChunkGenerator() instanceof LogicalChunkGenerator
                 && world.getHeight() == 2 * FrameConstants.Y_WINDOW_HALF_BLOCKS
                 && !TeleportService.hasPending(player) && !RebaseEngine.of(server).anyBusy(), "Primary authority missing");
@@ -79,6 +90,37 @@ final class PrimaryReplay {
         var marker = player.getBlockPos().down();
         if (write) require(world.setBlockState(marker, Blocks.EMERALD_BLOCK.getDefaultState()), "Cannot place marker");
         require(world.getBlockState(marker).isOf(Blocks.EMERALD_BLOCK), "Missing remote edit");
+    }
+
+    // Author a dry linked pair so the independent arithmetic oracle has a unique exact aperture.
+    private static void aperture(ServerWorld world, BlockPos base) {
+        for (int x = -2; x <= 3; ++x) for (int y = -1; y <= 4; ++y) for (int z = -2; z <= 2; ++z) {
+            boolean shell = x == -2 || x == 3 || z == -2 || z == 2 || y == -1 || y == 4;
+            boolean rim = z == 0 && y <= 3 && (x == -1 || x == 2 || y == 3);
+            world.setBlockState(base.add(x, y, z), (shell || rim ? Blocks.OBSIDIAN : Blocks.AIR).getDefaultState());
+        }
+        NetherPortal.getNewPortal(world, base, Direction.Axis.X).orElseThrow().createPortal();
+    }
+
+    private CompletableFuture<Void> linkedPair(ServerPlayerEntity player) {
+        var from = player.getServerWorld();
+        var server = from.getServer();
+        var destination = server.getWorld(World.NETHER);
+        require(RebaseEngine.isUnbound(destination), "Nether not enrolled");
+        return TeleportService.prepareWindow(destination, nether).thenAcceptAsync(result -> {
+            require(result.ok(), result.message());
+            var at = RebaseEngine.of(server).frameOf(destination).state().project(nether);
+            aperture(destination, BlockPos.ofFloored(at.x(), at.y(), at.z()));
+            require(player.getServerWorld() == from && remote.equals(TeleportService.position(player)), "Entry moved");
+            aperture(from, player.getBlockPos());
+            enterPortal(player, false);
+        }, server);
+    }
+
+    private static void enterPortal(ServerPlayerEntity player, boolean returning) {
+        var world = player.getServerWorld();
+        require(world.getBlockState(player.getBlockPos()).isOf(Blocks.NETHER_PORTAL), "Missing portal aperture");
+        player.moveToWorld(world.getServer().getWorld(returning ? World.OVERWORLD : World.NETHER));
     }
 
     private void tick(MinecraftClient game) {
@@ -149,10 +191,31 @@ final class PrimaryReplay {
                         var player = checked(game);
                         checkRemote(player, false);
                         Unbound.LOGGER.info("UNBOUND_PRIMARY remote restart verified");
-                        return TeleportService.teleport(player, origin);
+                        return linkedPair(player);
                     }).thenCompose(f -> f);
                 }
                 case 6 -> {
+                    if (!rendered(game, nether)) return;
+                    work = game.getServer().submit(() -> {
+                        var player = checked(game, true);
+                        require(nether.equals(TeleportService.position(player))
+                                && remote.equals(GameplayAnchors.travel(player).netherEntry()), "Wrong Nether arrival");
+                        Unbound.LOGGER.info("UNBOUND_PRIMARY native Nether entry verified");
+                        enterPortal(player, true);
+                    });
+                }
+                case 7 -> {
+                    if (!rendered(game, remote)) return;
+                    work = game.getServer().submit(() -> {
+                        var player = checked(game);
+                        require(remote.equals(TeleportService.position(player))
+                                && player.getServerWorld().getBlockState(player.getBlockPos()).isOf(Blocks.NETHER_PORTAL)
+                                && GameplayAnchors.travel(player).netherEntry() == null, "Wrong Nether return");
+                        Unbound.LOGGER.info("UNBOUND_PRIMARY native Nether return verified");
+                        return TeleportService.teleport(player, origin);
+                    }).thenCompose(f -> f);
+                }
+                case 8 -> {
                     if (!rendered(game, origin)) return;
                     work = game.getServer().submit(() -> {
                         var player = checked(game);
@@ -161,7 +224,7 @@ final class PrimaryReplay {
                                 && LogicalWorldSpawn.projected(world).isPresent(), "Return drifted");
                     });
                 }
-                case 7 -> { finish(game, "PASS primary spawn, remote edit, exact restart and return"); return; }
+                case 9 -> { finish(game, "PASS primary spawn, remote edit, exact restart, Nether round trip and return"); return; }
             }
             Unbound.LOGGER.info("UNBOUND_PRIMARY step {}", ++step);
         } catch (RuntimeException failure) {

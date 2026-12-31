@@ -64,24 +64,35 @@ def valid_result(report, console):
 
 
 def valid_primary(report, console):
-    line = 'PASS primary spawn, remote edit, exact restart and return'
+    line = 'PASS primary spawn, remote edit, exact restart, Nether round trip and return'
     if report.strip() != line:
         return False
     start = 'Starting integrated minecraft server version 1.20.1'
     owner = 'UNBOUND enrolled minecraft:overworld with noise_v1 '
+    nether = 'UNBOUND enrolled minecraft:the_nether with noise_v1 '
     join = 'UnboundReview joined the game'
     stop = 'Stopping server'
     saved = 'ThreadedAnvilChunkStorage: All dimensions are saved'
-    spawn, edit, restart, done = ('UNBOUND_PRIMARY ' + marker for marker in
-                                  ('spawn verified', 'remote edit rendered', 'remote restart verified', line))
+    receipts = ['UNBOUND_PRIMARY ' + marker for marker in ('spawn verified', 'remote edit rendered',
+                'remote restart verified', 'native Nether entry verified', 'native Nether return verified', line)]
+    spawn, edit, restart, enter, back, done = receipts
     entries = iter(console.splitlines())
-    lifecycle = (start, owner, join, spawn, edit, stop, saved, start, owner, join, restart, done, stop, saved)
-    return (all(console.count(marker) == 2 for marker in (start, owner, join, stop))
-            and all(console.count(marker) == 1 for marker in (spawn, edit, restart, done))
-            and all(any((marker in entry and entry.endswith(' minecraft:overworld multi_overworld unbound:window_v1/minecraft/overworld'))
-                        if marker == owner else entry.endswith(marker) for entry in entries) for marker in lifecycle)
+    lifecycle = (start, owner, nether, join, spawn, edit, stop, saved, start, owner, nether, join, restart,
+                 enter, back, done, stop, saved)
+
+    def matches(entry, marker):
+        if marker == owner:
+            return marker in entry and entry.endswith(' minecraft:overworld multi_overworld unbound:window_v1/minecraft/overworld')
+        if marker == nether:
+            return marker in entry and entry.endswith(' minecraft:nether multi_nether unbound:window_v1/minecraft/the_nether')
+        return entry.endswith(marker)
+
+    return (all(console.count(marker) == 2 for marker in (start, owner, nether, join, stop))
+            and all(console.count(marker) == 1 for marker in receipts)
+            and all(any(matches(entry, marker) for entry in entries) for marker in lifecycle)
             and not any(error in console for error in ('Exception in thread "', 'Caught exception in thread ',
-                         'java.lang.OutOfMemoryError', 'UNBOUND_PRIMARY FAIL', 'UNBOUND dimension minecraft:overworld remains bounded')))
+                         'java.lang.OutOfMemoryError', 'UNBOUND_PRIMARY FAIL', 'UNBOUND dimension minecraft:overworld remains bounded',
+                         'UNBOUND dimension minecraft:the_nether remains bounded')))
 
 
 def replay(work, env, primary=False):

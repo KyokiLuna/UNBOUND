@@ -2703,3 +2703,77 @@ new arrivals, death and respawn, automatic bundled preset ownership,
 portal and dragon controllers, dedicated servers, other generators,
 migration and performance. Both native Nether and End remained bounded
 in this replay. The bundled preset still has a separate bootstrap generator.
+
+### Native Nether pair
+
+Vanilla 1.20.1 constructs the Overworld before its other dimensions
+(`MinecraftServer.createWorlds`, 362–409). Remember the save properties
+on the session only after the primary storage selection succeeds. Clear
+that reference before opening another primary and when the session closes.
+Expanding the stock Nether requires both this reference and the usual
+generator, type, ownership and freshness checks. An existing enrolled
+Nether cannot be reopened as native when the primary is unavailable.
+Use the actual `DIM-1` directory from `DimensionType.getSaveDirectory`.
+
+For a logical source, distinguish the two world keys chosen by
+`Entity.tickPortal` (2729–2755) from the earlier bundled portal graph.
+Check the destination instance, logical mode and relative dimension scales
+before using exact 8-to-1 scaling. The dimension type scale factors are
+metadata. No logical coordinate becomes a floating point value. Retain
+the native keys through the search, arrival safety checks, travel journal
+and remembered Nether entry. A foreign world's generator still does not
+specify a portal graph.
+
+The registered-window test failed on bounded noise in `nether-red.xml`.
+Seven focused suites passed 55 cases in `pair-xml/`. The tests cover
+all three storage paths, session isolation, reopening with and without
+an enrolled primary and an untouched native region. See
+`build/gates/phase5/restart/requirements/connections/primary-c375539/`.
+A separate receipt test rejects missing, reordered or substituted
+enrollments and travel markers. All 127 Python tests passed.
+
+The private `--primary` replay now continues the D72 procedure through
+a prepared Nether round trip after the remote restart. Production JAR
+SHA-256 `ff351a2ba5cf7375188d06a26ef26d5ad97e0b2a7c342029c11248bab1fcf7ab`
+passed in `package-jrlcewvf/`. The client and server observed both
+4,064-block native worlds. Both server lifetimes opened logical
+Overworld and Nether stores. The second lifetime verified the original
+emerald block, then replaced that test area with a dry linked portal
+aperture. Both portals were created with the native frame API. The
+helper called the actual player's `moveToWorld` in each direction.
+
+| Dimension | Exact X | Exact Y | Exact Z |
+|---|---:|---:|---:|
+| minecraft:overworld | 1000000000037.625 | 345.5 | −1000000000019.125 |
+| minecraft:the_nether | 125000000004.703125 | 345.5 | −125000000002.390625 |
+| minecraft:overworld | 1000000000037.625 | 345.5 | −1000000000019.125 |
+
+The expected decimals are independent of the portal conversion helper.
+The server retained the exact entry anchor in the Nether and cleared it
+on return. The HUD and player agreed on both sides. The final Overworld
+shift restored the starting position and the projected spawn. Both
+shutdowns completed. The test uses spectator travel and prepared apertures.
+It leaves walking, ignition, cold discovery, vehicles, independent
+players, unsupported scales and the native dragon controller open.
+The native End remained bounded. The original bundled graph is separate.
+
+See `rendered.log`, `primary-result.txt`, `launch.json` and
+`primary-c375539/pair.log`. Sampled peak RSS was 2,323,272 KiB and
+the minimum D55 sample after slab was 6,210 MiB. Spawn preparation
+took 87,684 and 82,454 ms. The server reported backlogs of 3,123 and
+3,245 ms. Offline authentication, pack, icon and narrator diagnostics
+persisted. These are isolated correctness observations with no paired
+vanilla comparison. P5.8 and P5.12 remain open.
+
+The final 55-case replay (`recheck-xml/`) also exercised mismatched
+properties on the same session. P5.4 passed in `run-w2q8ocpu/` using
+the same production sources. The filtered reports contain one writer,
+seven verifier methods and a boot per lifetime. Both passenger recovery
+faults matched their intended boundaries. This regression covers the
+existing portal graph and dedicated test dimensions independently of
+the native-key integrated replay. Minimum D55 sample after slab was
+7,015 MiB. See `primary-c375539/pair-gate.log`.
+
+```
+GATE 5: PASS (1 pass, 0 fail, 0 todo) | human gate: PENDING
+```

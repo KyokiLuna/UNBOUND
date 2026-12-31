@@ -51,7 +51,7 @@ final class NetherPortalExit {
         var mapped = new Vec3d(projected.x(), projected.y(), projected.z());
         var mappedBlock = BlockPos.ofFloored(mapped);
         var forcer = world.getPortalForcer();
-        boolean nether = world.getRegistryKey().equals(PortalTravel.NETHER);
+        boolean nether = LogicalDimensionPredicates.matches(net.minecraft.world.World.NETHER, world.getRegistryKey());
         var linked = forcer.getPortalRect(mappedBlock, nether, world.getWorldBorder());
         boolean mayCreate = entity instanceof ServerPlayerEntity;
         if (linked.isPresent() && (!mayCreate || !nether && nearMappedHeight(linked.get(), mappedBlock.getY())))

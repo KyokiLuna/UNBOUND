@@ -74,18 +74,21 @@ class ClipboardReplayTest(unittest.TestCase):
 class PrimaryReplayTest(unittest.TestCase):
     def test_primary_requires_two_enrollments_and_remote_edit_after_restart(self):
         from clipboard.rendered import valid_primary
-        receipt = 'PASS primary spawn, remote edit, exact restart and return'
+        receipt = 'PASS primary spawn, remote edit, exact restart, Nether round trip and return'
         start = 'Starting integrated minecraft server version 1.20.1\n'
         owner = 'UNBOUND enrolled minecraft:overworld with noise_v1 11 minecraft:overworld multi_overworld unbound:window_v1/minecraft/overworld\n'
+        nether = "UNBOUND enrolled minecraft:the_nether with noise_v1 11 minecraft:nether multi_nether unbound:window_v1/minecraft/the_nether\n"
+        enter = 'UNBOUND_PRIMARY native Nether entry verified\n'
+        back = 'UNBOUND_PRIMARY native Nether return verified\n'
         join = 'UnboundReview joined the game\n'
         spawn = 'UNBOUND_PRIMARY spawn verified\n'
         edit = 'UNBOUND_PRIMARY remote edit rendered\n'
         restart = 'UNBOUND_PRIMARY remote restart verified\n'
         saved = ClipboardReplayTest.saved
-        log = (start + owner + join + spawn + edit + saved + start + owner + join + restart
+        log = (start + owner + nether + join + spawn + edit + saved + start + owner + nether + join + restart + enter + back
                + 'UNBOUND_PRIMARY ' + receipt + '\n' + saved)
         self.assertTrue(valid_primary(receipt, log))
-        for marker in (owner, start, join, spawn, edit, restart, saved):
+        for marker in (owner, nether, start, join, spawn, edit, restart, enter, back, saved):
             self.assertFalse(valid_primary(receipt, log.replace(marker, '', 1)))
         self.assertFalse(valid_primary(receipt, log.replace(edit, '').replace(restart, restart + edit)))
         self.assertFalse(valid_primary(receipt, log.replace('minecraft:overworld', 'unbound:overworld')))

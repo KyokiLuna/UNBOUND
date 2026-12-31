@@ -17,6 +17,15 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(LevelStorage.Session.class)
 abstract class PrimaryCreationMixin implements PrimaryCreation.Session {
     @Unique private PrimaryCreation unbound$creation;
+    @Unique private SaveProperties unbound$logicalPrimary;
+
+    @Override public void unbound$setLogicalPrimary(SaveProperties properties) {
+        unbound$logicalPrimary = properties;
+    }
+
+    @Override public boolean unbound$hasLogicalPrimary(SaveProperties properties) {
+        return properties != null && unbound$logicalPrimary == properties;
+    }
 
     @WrapOperation(method = "backupLevelDataFile(Lnet/minecraft/registry/DynamicRegistryManager;Lnet/minecraft/world/SaveProperties;)V",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/storage/LevelStorage$Session;backupLevelDataFile(Lnet/minecraft/registry/DynamicRegistryManager;Lnet/minecraft/world/SaveProperties;Lnet/minecraft/nbt/NbtCompound;)V"),
@@ -37,6 +46,7 @@ abstract class PrimaryCreationMixin implements PrimaryCreation.Session {
 
     @Inject(method = "close", at = @At("HEAD"), require = 1)
     private void unbound$discardCreation(CallbackInfo ci) {
+        unbound$logicalPrimary = null;
         unbound$creation = null;
     }
 }

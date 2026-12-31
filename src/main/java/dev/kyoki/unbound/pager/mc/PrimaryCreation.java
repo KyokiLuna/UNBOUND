@@ -15,6 +15,8 @@ import static java.nio.file.LinkOption.NOFOLLOW_LINKS;
 public final class PrimaryCreation {
     public interface Session {
         PrimaryCreation unbound$takeCreation();
+        void unbound$setLogicalPrimary(SaveProperties properties);
+        boolean unbound$hasLogicalPrimary(SaveProperties properties);
     }
 
     private record Stamp(Object key, long size, FileTime modified) {

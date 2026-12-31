@@ -3045,3 +3045,12 @@ The six shipped default preset selections now embed logical dimensions and use t
   arguments at insertion and [release that ticket](docs/phase5-worldgen.md#primary-noise-spawn)
   after the full preparation returns. Do not infer its position from a
   subsequent spawn read.
+
+- **2026-12-31 · P5.12 · Native Nether pairing.** The first registered
+  primary replay left the native Nether on bounded noise. The paired
+  test failed in `connections/primary-c375539/nether-red.xml`. A bundled
+  portal test cannot establish which native world acquired the edit or
+  the entry anchor. Require both [live native keys](docs/phase5-worldgen.md#native-nether-pair)
+  and both travel directions. The first mock receipt reused the runtime
+  Overworld type on its Nether line (`pair-fixture-red.log`). Require the
+  exact rendered Nether registration separately from the settings key.

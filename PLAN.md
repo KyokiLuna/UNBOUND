@@ -286,6 +286,9 @@ release work is authorized by this addition.
    reconcile the spawn in native properties with its logical anchor. Keep
    the entire startup preparation, then release its ticket before travel.
    Verify a remote save, restart and return under the original world key.
+   Pair [native Nether storage and portals](docs/phase5-worldgen.md#native-nether-pair)
+   only with the logical primary accepted in that save. Keep independent
+   ownership for the legacy bundled graph and all other dimensions.
    Build per-world plans from the actual modified registries and generator.
    Compare against the [vanilla registration baseline](docs/phase5-worldgen.md#vanilla-registration-baseline).
    Trace selector branches separately from direct biome assignments and

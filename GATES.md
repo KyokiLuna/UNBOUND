@@ -246,6 +246,12 @@ proof artifacts, generated storage keys, before/after state and failed trials.
   native spawn, a first remote shift, edit, exact relog and return. Test
   an unrelated player joining with spawn outside the loaded frame,
   forced chunks, death without a home and a changed global spawn.
+  Require the [native Nether pair](docs/phase5-worldgen.md#native-nether-pair)
+  to preserve both registry keys, the exact divided X and Z, unchanged
+  Y and the original remembered source through a linked round trip. Check
+  before and after restart, unrelated saves and properties, existing
+  native regions, unsupported scales, cold portal creation, walking and
+  actual entity transfer independently of prepared player travel.
   Require [Single Biome editing](docs/phase5-worldgen.md#single-biome-creation-screen)
   to display the played biome, keep datapack choices and preserve the
   selected biome through registry merge, save and restart. Re-create a

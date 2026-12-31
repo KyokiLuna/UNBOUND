@@ -52,13 +52,27 @@ public final class PortalTravel {
         // generator alone does not specify a portal graph.
         if (!(entity.getWorld() instanceof ServerWorld source) || !RebaseEngine.isUnbound(source)) return false;
         RegistryKey<World> from = source.getRegistryKey(), request = requested.getRegistryKey();
+        boolean primaryPair = from == World.OVERWORLD && request == World.NETHER
+                || from == World.NETHER && request == World.OVERWORLD;
         RegistryKey<World> destination;
-        if (request.equals(World.NETHER)) destination = from.equals(NETHER) ? OVERWORLD : NETHER;
+        if (primaryPair) {
+            if (requested != source.getServer().getWorld(request) || !RebaseEngine.isUnbound(requested)) {
+                fail(entity, "The corresponding native portal world has no logical frame.");
+                return true;
+            }
+            var surface = from == World.OVERWORLD ? source : requested;
+            var nether = from == World.NETHER ? source : requested;
+            if (surface.getDimension().coordinateScale() * 8 != nether.getDimension().coordinateScale()) {
+                fail(entity, "The native dimension scales require a different exact portal mapping.");
+                return true;
+            }
+            destination = request;
+        } else if (request.equals(World.NETHER)) destination = from.equals(NETHER) ? OVERWORLD : NETHER;
         else if (request.equals(World.END)) destination = from.equals(END) ? OVERWORLD : END;
         else if (request.equals(World.OVERWORLD)) destination = OVERWORLD;
         else if (request.equals(OVERWORLD) || request.equals(NETHER) || request.equals(END)) destination = request;
         else return false;
-        if (!RebaseEngine.legacyDimension(from)) {
+        if (!primaryPair && !RebaseEngine.legacyDimension(from)) {
             fail(entity, "No exact portal mapping from " + from.getValue() + " to " + request.getValue());
             return true;
         }
@@ -79,7 +93,8 @@ public final class PortalTravel {
             target = endReturn.position();
             ServerWorld homeWorld = source.getServer().getWorld(RegistryKey.of(RegistryKeys.WORLD,new Identifier(target.space().value())));
             if (homeWorld != null) world = homeWorld;
-        } else target = destination.equals(NETHER) ? PortalScaling.toNether(at,new SpaceId(destination.getValue().toString()))
+        } else target = LogicalDimensionPredicates.matches(World.NETHER, destination)
+                ? PortalScaling.toNether(at,new SpaceId(destination.getValue().toString()))
                 : PortalScaling.toOverworld(at,new SpaceId(destination.getValue().toString()));
         if (leavingEnd && entity instanceof ServerPlayerEntity player) {
             LogicalEndReturn.begin(player);

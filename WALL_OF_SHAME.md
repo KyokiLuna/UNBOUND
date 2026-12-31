@@ -2585,3 +2585,8 @@ The six shipped default preset selections now embed logical dimensions and use t
   POI sections durable before the cache purge. Keep the frame interface
   and move the hook and its registration together into the pager.
   Do not bypass the source check.
+- **P5.8 mixed palette saves.** At 7598af5 the two-state fixture allocated
+  2,460,672 bytes in 128 saves (`connections/shutdown-7598af5/red.log`).
+  Reusing scratch cut isolated allocation but the three-world server
+  still needed full GC at 766 MiB. These format-4 worlds use the slab
+  queue. Optimizing the separate canonical section queue would miss them.

@@ -1126,3 +1126,36 @@ The writer still reached 1,278 MiB before full collection to 686 MiB at
 1,278 MiB too. The near-exhaustion and earlier intermittent failure
 remain open. This run establishes neither safe shutdown under every
 load nor vanilla timing or RSS parity.
+
+### Mixed section palette saves
+
+At 7598af5 a 768 MiB G1 server wrote the checkerboard, tall and tagged
+checkerboard P5.1 worlds under JFR. See
+`restart/requirements/connections/shutdown-7598af5/`. During shutdown
+`before/alloc.log` sampled native palette remapping and 4,096-entry
+scratch arrays. Only singular palettes had a shortcut. The new local
+path reuses 17 KiB of primitive scratch per active encoding thread,
+preserves vanilla identity and first-encounter order under the existing
+guard and packs fresh output. Registry-wide, custom and subclass paths
+stay native. No on-disk or network format change.
+
+All 19 focused tests passed in `palette-green.log`. Native subclasses
+provided the reference across block and biome widths, contractions and
+delayed stream consumption. `PaletteProbeTest.java` in the same evidence
+directory alternated two implementations for eight rounds of 1,024
+mixed block saves each. Median per call after two warmup rounds in
+`probe.log`, with equal checksums across all rounds:
+
+| Distinct states | Native bytes | Candidate bytes | Native µs | Candidate µs |
+|---|---:|---:|---:|---:|
+| 2 | 19,312 | 2,352 | 42.33 | 12.03 |
+| 8 | 19,248 | 2,376 | 39.99 | 11.66 |
+| 16 | 19,992 | 2,408 | 39.71 | 11.80 |
+| 33 | 21,537.5 | 3,688 | 45.77 | 13.52 |
+| 128 | 28,384 | 4,456 | 49.11 | 16.84 |
+| 256 | 37,064 | 5,416 | 58.93 | 29.49 |
+
+Both writer-only runs validated all three selected tests. The candidate
+also exercised the new path in `after/alloc.log`. The full GC remained
+(765 to 572 MiB before, 766 to 573 MiB after). Allocation sampling is
+statistical. No claim of a server RSS, shutdown time or D34 pass.

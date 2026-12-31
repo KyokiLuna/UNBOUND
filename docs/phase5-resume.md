@@ -2534,3 +2534,49 @@ Evidence under `build/gates/phase5/`
   remained bounded. P5.12 stays open. P5.13 remains TODO, including
   other platforms, larger inputs, same-pose corrections, delayed
   transfers, cross-dimension persistence and multiple active clients.
+
+### P5.13 corrections and End restart
+
+The private rendered replay now follows the Overworld restart and
+successful retry with a second unsubmitted confirmation. While that
+confirmation is detached, the integrated server sends two native
+position corrections with unchanged position and rotation. Before each
+one, the client view must be current on the server. Each correction must
+immediately retire that view. The same connection must establish three
+distinct views with identical exact coordinates. The replay then clicks
+the old button, checks F3+C and the server position, and requires a
+separate fresh paste into the End. Only the disposable client's
+cross-dimension portion uses spectator to avoid falling or collisions
+at an arbitrary destination.
+
+The real End save closes, reopens, and supplies the exact position to
+the HUD and server. F3+C must round-trip through the clipboard and
+parser. The original Overworld copy then returns through the inspector,
+confirmation, server and a final independent F3+C read. The verifier
+requires three starts, joins, stops and ordered save completions plus
+the correction and travel receipts. The probes live only in the review
+source set. Neither the probes nor the review entrypoint ship.
+
+Evidence under `build/gates/phase5/`
+
+- `restart/requirements/connections/clipboard-2287b29/` has two initial
+  receipt test failures against the previous verifier and 125 passing
+  Python tests in `green.log`. The old receipt cannot attest to this run.
+- `package-qy7_iqiy/rendered.log` and `clipboard-result.txt` passed all
+  three lifetimes on private X11 with Sodium and Iris. The initial
+  complete copy had 70,162 characters. X replacement preserved the
+  70,094-character Z. The Overworld and End restarts copied 70,164
+  and 70,162 characters respectively. The review helper SHA-256 was
+  `629c2f4f9ecfedd460f320851dab1ab695765c58c2b0d3a86b21b281e5f5df82`.
+- The production JAR SHA-256 was
+  `ab2ece738316ecb0bda7c443b2b994c8af0fdd844b16581619209fa5fa051a6d`.
+  `packaged-storage-sfiguisr/` recovered 36 published records twice,
+  rejected missing region data and retained 91 original and 93 copy
+  hashes. This is separate storage evidence.
+- Sampled peak client RSS was 1,691,784 KiB. The server logged a
+  13,774 ms backlog just before clipboard step 0. Offline authentication,
+  icon, resource pack and narrator errors occurred. This run measures
+  neither performance parity nor human acceptance. The worlds were
+  UNBOUND's own Overworld and End. Real delayed page delivery, unrelated
+  active clients, platform limits, broader coordinate inputs and the
+  rest of the P5.13 matrix still require independent evidence.

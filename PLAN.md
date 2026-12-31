@@ -251,6 +251,9 @@ release work is authorized by this addition.
    and on delivery of a decoded destination to the server thread.
    Carry an unsubmitted confirmation through a [packaged restart](docs/phase5-resume.md#p513-packaged-restart-and-stale-confirmation).
    Check the restored fraction, stale button and a new confirmed paste.
+   Repeat on a single connection across two same-pose corrections. Verify
+   the old confirmation cannot move the player, then use a fresh paste
+   to [cross dimensions and restart](docs/phase5-resume.md#p513-corrections-and-end-restart).
 5. **Automatic enrollment.** Trace fresh creation, registry freeze, server
    startup, late registration, dimension entry and reopen. Use generator
    capabilities and dimension metadata to select a compatible adapter for

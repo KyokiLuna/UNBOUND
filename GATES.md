@@ -491,10 +491,14 @@ proof artifacts, generated storage keys, before/after state and failed trials.
   earn credit, the new view can retry, and ordinary movement and
   unrelated connections retain their own authority. The [private X11 diagnostic](docs/phase5-resume.md#p513-inspector-paste)
   and P5.1 server replay cover separate parts of this path. Require an
-  integrated rendered-client run as well. Require two ordered integrated
+  integrated rendered-client run as well. Require three ordered integrated
   server lifetimes, the exact post-restart F3+C text, rejection of a
   confirmation retained across disconnect and a fresh successful paste.
-  See the [packaged replay](docs/phase5-resume.md#p513-packaged-restart-and-stale-confirmation).
+  In the second lifetime, require three distinct acknowledged views across
+  two identical-pose corrections on one connection. Reject the earlier
+  confirmation, paste into the End, restart there, read F3+C through
+  the parser, return and verify the original Overworld position. See
+  [the extended replay](docs/phase5-resume.md#p513-corrections-and-end-restart).
 
 ### Historical 5.7.8 GitHub prerelease checkpoint
 

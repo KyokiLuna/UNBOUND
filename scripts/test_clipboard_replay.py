@@ -8,12 +8,32 @@ class ClipboardReplayTest(unittest.TestCase):
     receipt = ('PASS F3+C, F3+I block, F3+I server entity, Shift+F3+I local entity, '
                'inspector cancellation, axis, XYZ, confirmed travel, server and HUD, '
                '70162 characters copied back, X replacement preserved 70088-character Z, '
-               'restart F3+C 70164 characters, stale confirmation refused, fresh paste verified')
+               'restart F3+C 70164 characters, stale confirmation refused, fresh paste verified, '
+               'two corrections verified, End restart F3+C 70162 characters, Overworld return verified')
     boot = 'Starting integrated minecraft server version 1.20.1\nUnboundReview joined the game\n'
     saved = 'Stopping server\nThreadedAnvilChunkStorage: All dimensions are saved\n'
 
+    corrections = ('UNBOUND_CLIPBOARD same-pose correction 1 acknowledged\n'
+                   'UNBOUND_CLIPBOARD same-pose correction 2 acknowledged\n')
+    end = 'UNBOUND_CLIPBOARD exact End paste verified\n'
+    reopened = 'UNBOUND_CLIPBOARD exact End restart verified\n'
+    returned = 'UNBOUND_CLIPBOARD Overworld return verified\n'
+
     def console(self, receipt):
-        return self.boot + self.saved + self.boot + '[Render thread/INFO] UNBOUND_CLIPBOARD ' + receipt + '\n' + self.saved
+        return (self.boot + self.saved + self.boot + self.corrections + self.end + self.saved
+                + self.boot + self.reopened + self.returned + '[Render thread/INFO] UNBOUND_CLIPBOARD '
+                + receipt + '\n' + self.saved)
+
+    def test_requires_repeated_corrections_and_cross_dimension_reopen(self):
+        original = self.console(self.receipt)
+        for missing in (*self.corrections.splitlines(True), self.end, self.reopened, self.returned):
+            self.assertFalse(valid_result(self.receipt, original.replace(missing, '')))
+        reordered = original.replace(self.end + self.saved + self.boot, self.saved + self.boot + self.end)
+        self.assertFalse(valid_result(self.receipt, reordered))
+        self.assertFalse(valid_result(self.receipt, original.replace(self.returned, self.returned * 2)))
+        old = self.receipt.split(', two corrections')[0]
+        old_log = self.boot + self.saved + self.boot + 'UNBOUND_CLIPBOARD ' + old + '\n' + self.saved
+        self.assertFalse(valid_result(old, old_log))
 
     def test_requires_both_entity_sources_and_matching_console(self):
         log = self.console(self.receipt)
@@ -35,5 +55,6 @@ class ClipboardReplayTest(unittest.TestCase):
 
     def test_short_or_incomplete_long_paste_cannot_pass(self):
         for report in (self.receipt.replace('70162', '256'), self.receipt.replace('70088', '65536'),
-                       self.receipt.replace('70164', '65536'), self.receipt.split('X replacement')[0]):
+                       self.receipt.replace('70164', '65536'), self.receipt.replace('End restart F3+C 70162', 'End restart F3+C 65536'),
+                       self.receipt.split('X replacement')[0]):
             self.assertFalse(valid_result(report, self.console(report)))

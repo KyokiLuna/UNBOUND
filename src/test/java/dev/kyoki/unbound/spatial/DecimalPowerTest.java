@@ -5,10 +5,16 @@ import static java.math.BigInteger.TEN;
 import static java.math.BigInteger.ZERO;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.math.BigInteger;
+import java.util.ArrayList;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import org.junit.jupiter.api.Test;
 
 class DecimalPowerTest {
@@ -81,5 +87,54 @@ class DecimalPowerTest {
         var atBoundary = expanded.bitLength() - exponent.intValueExact();
         assertEquals(expanded.shiftRight(exponent.intValueExact()),
                 DecimalPowerBinary.leadingMagnitude(DecimalPower.powerOfTen(exponent), atBoundary).bits());
+    }
+
+    @Test void reusesOnlyTheSamePowerAtTheSamePrecisionWithinTheRetentionBudget() {
+        var power = DecimalPowerBinary.powerOfTen(GOOGOL, 357);
+        assertSame(power, DecimalPowerBinary.powerOfTen(new BigInteger(GOOGOL.toByteArray()), 357));
+        assertNotEquals(power, DecimalPowerBinary.powerOfTen(GOOGOL, 613));
+        var first = ONE.shiftLeft(32).add(BigInteger.valueOf(31));
+        var second = ONE.shiftLeft(33);
+        assertEquals(first.hashCode(), second.hashCode());
+        var original = DecimalPowerBinary.powerOfTen(first, 128);
+        assertNotEquals(original.scale(), DecimalPowerBinary.powerOfTen(second, 128).scale());
+        assertEquals(original, DecimalPowerBinary.powerOfTen(first, 128));
+        for (var exponent : new BigInteger[]{GOOGOL, ONE.shiftLeft(1024)}) {
+            int precision = exponent.equals(GOOGOL) ? 1025 : 357;
+            var uncached = DecimalPowerBinary.powerOfTen(exponent, precision);
+            var repeated = DecimalPowerBinary.powerOfTen(exponent, precision);
+            assertEquals(uncached, repeated);
+            assertNotSame(uncached, repeated);
+        }
+    }
+
+    @Test void concurrentSignedQuotientPrefixesMatchExpandedIntegersDuringEviction() throws Exception {
+        var workers = Executors.newFixedThreadPool(3);
+        try {
+            var jobs = new ArrayList<Future<?>>();
+            for (int worker = 0; worker < 3; worker++) {
+                int start = worker;
+                jobs.add(workers.submit(() -> {
+                    var divisor = BigInteger.valueOf(24);
+                    for (int i = start; i < start + 64; i++) {
+                        int exponent = 512 + (i % 32) * 16;
+                        var factor = BigInteger.valueOf(i % 2 == 0 ? 7 : -13);
+                        var offset = BigInteger.valueOf(i - 32);
+                        var numerator = TEN.pow(exponent).multiply(factor).add(offset);
+                        var expected = numerator.subtract(numerator.mod(divisor)).divide(divisor).abs();
+                        var compact = DecimalPower.of(factor, BigInteger.valueOf(exponent), offset, ONE)
+                                .floorDivMod(divisor).quotient();
+                        for (int width : new int[]{0, 96, 256, 1100}) {
+                            var head = DecimalPowerBinary.leadingMagnitude(compact, width);
+                            assertEquals(BigInteger.valueOf(expected.bitLength()), head.bitLength());
+                            assertEquals(expected.shiftRight(expected.bitLength() - width), head.bits());
+                        }
+                    }
+                }));
+            }
+            for (var job : jobs) job.get();
+        } finally {
+            workers.shutdownNow();
+        }
     }
 }

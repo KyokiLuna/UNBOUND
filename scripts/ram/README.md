@@ -72,3 +72,17 @@ contexts reachable while sampling used heap after requesting collection.
 The heap delta includes other reachable state and collector variation.
 Treat the elapsed loop time as diagnostic. Neither measurement is a
 Minecraft RSS or generation latency comparison.
+
+## Decimal terrain sampling
+
+With JDK 17 main classes compiled, run `scripts/ram/compare-decimal.sh`.
+The optional baseline revision defaults to `5ac6866`. Only
+`DecimalPowerBinary` changes between versions. All other compiled
+dependencies must be compatible. Each version runs first and second in
+fresh supervised JVMs for both a googolplex and an ordinary control.
+After 256 warmup positions the probe writes 4,096 records per run.
+Each record contains two window bounds and the raw bits of underground
+density, landmass density and material. All four files for each coordinate
+must agree byte for byte. The logs under `build/ram/` measure elapsed
+time including output and cumulative main-thread allocation. They cannot
+establish live memory usage, server tick times or vanilla parity.

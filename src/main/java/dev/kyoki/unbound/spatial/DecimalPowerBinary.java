@@ -2,6 +2,7 @@ package dev.kyoki.unbound.spatial;
 
 import java.math.BigInteger;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReferenceArray;
 
 import static java.math.BigInteger.ONE;
 import static java.math.BigInteger.TEN;
@@ -22,11 +23,14 @@ final class DecimalPowerBinary {
     }
 
     /** Closed interval with each mantissa multiplied by the exact binary scale. */
-    private record Interval(BigInteger lower, BigInteger upper, BigInteger scale) {
+    record Interval(BigInteger lower, BigInteger upper, BigInteger scale) {
         static Interval exact(BigInteger value) { return new Interval(value, value, ZERO); }
     }
 
     private static final BigInteger FIVE = BigInteger.valueOf(5);
+    private record Power(BigInteger exponent, int precision, Interval interval) { }
+    private static final AtomicReferenceArray<Power> POWERS = new AtomicReferenceArray<>(32);
+    private static final int RETAINED_BITS = 1024;
     private DecimalPowerBinary() { }
 
     static Head leadingMagnitude(DecimalPower value, int requestedWidth) {
@@ -150,7 +154,25 @@ final class DecimalPowerBinary {
         return rounded(new Interval(lo, hi, numerator.scale().subtract(BigInteger.valueOf(extra))), precision);
     }
 
-    private static Interval powerOfTen(BigInteger exponent, int precision) {
+    static Interval powerOfTen(BigInteger exponent, int precision) {
+        // Nearby positions share the pure power, even when their affine terms differ.
+        // The retention budget never limits computation or precision refinement.
+        if (precision > RETAINED_BITS || exponent.bitLength() > RETAINED_BITS) {
+            return computePowerOfTen(exponent, precision);
+        }
+        int hash = 31 * exponent.hashCode() + precision;
+        int slot = (hash ^ (hash >>> 8)) & (POWERS.length() - 1);
+        var saved = POWERS.get(slot);
+        if (saved != null && saved.precision() == precision && saved.exponent().equals(exponent)) {
+            return saved.interval();
+        }
+        // Concurrent misses can duplicate work. Publish the entire immutable entry together.
+        var interval = computePowerOfTen(exponent, precision);
+        POWERS.set(slot, new Power(exponent, precision, interval));
+        return interval;
+    }
+
+    private static Interval computePowerOfTen(BigInteger exponent, int precision) {
         var result = Interval.exact(ONE);
         var factor = Interval.exact(TEN);
         for (int bit = 0; bit < exponent.bitLength(); bit++) {

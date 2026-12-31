@@ -3004,3 +3004,9 @@ The six shipped default preset selections now embed logical dimensions and use t
   A clipboard pass there cannot certify default enrollment. Trace fresh
   creation and native controller ownership before changing the guard
   that protects existing saves.
+
+- **2026-12-31 · P5.6 · Lower Nether light halo.** At 9771ac2 the
+  complete dimension rerun failed on pair 12 after the selected Nether
+  placement checks had passed. See [the exact difference](docs/phase5-worldgen.md#nether-pair-12)
+  and `run-4pyfty91/`. Do not omit Y −129, round off a level of light,
+  or substitute a fresh standalone pair for the original batch history.

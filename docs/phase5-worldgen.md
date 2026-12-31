@@ -2528,3 +2528,25 @@ Evidence in `build/gates/phase5/restart/requirements/connections/ground-1276d3b/
   against the ledger and their counterparts in the second frame.
   This selected replay does not complete P5.6 or P5.12. CPU, RSS and
   disk comparisons after this change are pending.
+
+### Nether pair 12
+
+At 9771ac2, `python3 scripts/gate.py 5 --only P5.6` failed in
+`build/gates/phase5/run-4pyfty91/`. The remap check and required JUnit
+suites passed. Excluding the 125 and 103 skipped selectors from the two
+129-entry reports, the writer passed 4/4 and the reader passed 25/26
+(including boot). The sole failure was `allDimensionsBaseline` in the
+Nether. Pair 12 is a selection ordinal, not the execution count. The
+last progress message was 150/1000. This run cannot certify the End
+sequence or occupied checksums.
+
+In the launch's `runtime/generation-diffs/3908429419/{a,b}.snbt` the
+first and only differing character is byte 10881 (one-based). Section
+−9, BlockLight byte 1927 (zero-based), low nibble differs 0 vs 1. This
+is local X 14, Z 0 at Y −129 in the external light layer below the
+−128 floor. The nine retained FULL chunks on each side were light-on.
+Re-reading the captured BlockLight arrays across those neighborhoods
+found the same single difference in the center. This isolates the
+observed data, not its cause. Keep both full serialized light arrays
+in the comparison and track the north donor and lower halo across
+retirement and restore.

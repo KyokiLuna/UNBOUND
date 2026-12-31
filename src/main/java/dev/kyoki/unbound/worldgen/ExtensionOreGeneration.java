@@ -77,15 +77,16 @@ final class ExtensionOreGeneration {
         recipes = discover(generator, generator.extensionBiomes(biomes), reason ->
                 dev.kyoki.unbound.Unbound.LOGGER.warn("Unsupported extension placement in {}: {}",
                         world.getRegistryKey().getValue(), reason));
-        writesAir = recipes.stream().anyMatch(recipe -> {
-            var feature = recipe.placed().feature().value().feature();
-            return feature == Feature.GLOWSTONE_BLOB || feature == Feature.SPRING_FEATURE
-                    || recipe.plant() != Plant.NONE || NetherSimplePatch.ground(recipe.placed()) != null;
-        });
+        writesAir = recipes.stream().anyMatch(Recipe::writesAir);
     }
 
     enum Plant { NONE, MUSHROOM, ROOTS, LAYER }
     record Recipe(PlacedFeature placed, long salt, boolean biomeFilter, int step, Identifier id, Plant plant) {
+        boolean writesAir() {
+            var feature = placed.feature().value().feature();
+            return feature == Feature.GLOWSTONE_BLOB || feature == Feature.SPRING_FEATURE
+                    || feature == Feature.BASALT_PILLAR || plant != Plant.NONE || NetherSimplePatch.ground(placed) != null;
+        }
         boolean mushroom() { return plant == Plant.MUSHROOM; }
         boolean scansSurface() { return mushroom() || plant == Plant.LAYER; }
     }
@@ -134,18 +135,20 @@ final class ExtensionOreGeneration {
                 seed = id == null ? SALT ^ oreOrdinal : featureSalt(id);
                 oreOrdinal++;
             } else {
+                boolean pillar = generator.extensionPillars() && configured.feature() == Feature.BASALT_PILLAR;
                 boolean blob = generator.extensionGlowstone() && configured.feature() == Feature.GLOWSTONE_BLOB;
                 boolean spring = generator.extensionSprings() && configured.feature() == Feature.SPRING_FEATURE;
                 boolean fire = generator.extensionFire() && NetherSimplePatch.ground(placed) != null;
                 if (generator.extensionMushrooms() && NetherSimplePatch.mushroom(placed)) plant = Plant.MUSHROOM;
                 else if (generator.extensionFlora() && NetherFlora.roots(placed)) plant = Plant.ROOTS;
                 else if (generator.extensionFlora() && configured.feature() == Feature.NETHER_FOREST_VEGETATION) plant = Plant.LAYER;
-                if (!blob && !spring && !fire && plant == Plant.NONE && !generator.authoredExtensionBiomes()) continue;
+                if (!pillar && !blob && !spring && !fire && plant == Plant.NONE && !generator.authoredExtensionBiomes()) continue;
                 String rejection = id == null ? "missing stable placement key" : switch (plant) {
                     case MUSHROOM -> BoundedNetherPlacement.unsupportedMushroom(placed, shape.minimumY(), shape.height(), generator.hasSkyLight());
                     case ROOTS -> NetherFlora.unsupportedRoots(placed, shape.minimumY(), shape.height());
                     case LAYER -> NetherFlora.unsupportedLayer(placed, shape.height());
-                    case NONE -> blob || spring || fire ? BoundedNetherPlacement.unsupported(placed, shape.minimumY(), shape.height())
+                    case NONE -> pillar ? BoundedNetherPlacement.unsupportedPillar(placed, shape.minimumY(), shape.height())
+                            : blob || spring || fire ? BoundedNetherPlacement.unsupported(placed, shape.minimumY(), shape.height())
                             : BoundedPatch.unsupported(placed);
                 };
                 if (rejection != null) {

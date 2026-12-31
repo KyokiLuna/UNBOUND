@@ -370,6 +370,15 @@ proof artifacts, generated storage keys, before/after state and failed trials.
   including edge positions, ordered restart evidence and the original
   primary spawn workload. Compare all previous-owner output on reopen.
   Keep all unverified placements visible in the live inventory.
+  Verify [basalt pillars](docs/phase5-worldgen.md#nether-basalt-pillars)
+  across all five native Nether biome plans. Require unchanged earlier
+  recipe order and salts, old-owner reopen, invalid envelope rejection,
+  native footing and open-shaft comparisons including adjacent owners
+  and the lower halo. Check 51 of 53 checkerboard assignments with both
+  remaining gaps identified. Require real multi-block shafts in natural
+  air, translated FULL comparisons and an identical saved checkerboard
+  shaft list after restart without target regeneration. Keep the
+  remaining unsupported assignments open until verified.
 - Exercise an unfamiliar assigned biome, ore and cross-edge non-ore patch,
   unassigned and excluded controls, a looted mineshaft across frames, a
   working village and fortress spawns. Prove unique starts, pieces, writes

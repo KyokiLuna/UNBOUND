@@ -2868,3 +2868,14 @@ The six shipped default preset selections now embed logical dimensions and use t
   The expanded Fabric suite exhausted a 144 MiB heap in `focused.log`.
   The thread dump showed full young and tenured generations during
   block entity bootstrap. Keep sufficient heap for the vanilla registry.
+
+- **P5.12 D64 · Nether pillar ownership and evidence.** In
+  `connections/nether-9cb347c/red.log` the old generator assigned
+  the vegetation-only marker to a fresh owner. Keep it on existing
+  worlds. A new marker selects pillars. Counting basalt alone would
+  include natural host rock. Require shafts in former air and identical
+  saved locations in the live replay. D55 headroom remained below the
+  standard writer requirement of 3,704 MiB after slab. Do not replace
+  it with the reduced spawn workload. The first remap of the ordered
+  inventory test pointed to an existing scratch archive and exclusive
+  creation refused it. The separate `mapped-final/` run passed.

@@ -24,6 +24,47 @@ import org.junit.jupiter.api.Test;
 /** Compare built-in bootstrap and the legacy extension selector to the shipped 1.20.1 data.
  * This is a registration control. Fabric modifications and generated blocks need live worlds. */
 class VanillaFeatureInventoryTest {
+    @Test void netherCheckerboardRetainsEveryPreviousRecipeAndAccountsForUnselectedSlots() {
+        var lookup = WorldgenSampling.registries();
+        var json = JsonParser.parseString("""
+                {"settings":"minecraft:nether","checkerboard_generation":"quart_v1",
+                 "biome_source":{"type":"minecraft:checkerboard","scale":0,
+                 "biomes":["minecraft:nether_wastes","minecraft:crimson_forest","minecraft:soul_sand_valley"]}}
+                """);
+        var raw = LogicalChunkGenerator.CODEC.parse(net.minecraft.registry.RegistryOps.of(
+                com.mojang.serialization.JsonOps.INSTANCE, lookup), json).result().orElseThrow();
+        var registry = lookup.getWrapperOrThrow(RegistryKeys.PLACED_FEATURE).streamEntries().toList();
+        var sources = raw.checkerboard().distinctBiomes();
+        assertEquals(3, sources.size());
+        List<ExtensionOreGeneration.Recipe> previous = List.of();
+        var missing = new HashSet<>(List.of("minecraft:crimson_fungi", "minecraft:weeping_vines",
+                "minecraft:patch_crimson_roots", "minecraft:crimson_forest_vegetation", "minecraft:basalt_pillar"));
+        for (var revision : List.of(NetherExtensions.MUSHROOMS, NetherExtensions.FLORA, NetherExtensions.PILLARS)) {
+            if (revision == NetherExtensions.FLORA)
+                missing.removeAll(List.of("minecraft:patch_crimson_roots", "minecraft:crimson_forest_vegetation"));
+            if (revision == NetherExtensions.PILLARS) missing.remove("minecraft:basalt_pillar");
+            var generator = raw.forStorage(false, revision);
+            var plan = ExtensionOreGeneration.discover(generator, sources, ignored -> {});
+            assertEquals(previous, plan.stream().filter(previous::contains).toList());
+            previous = plan;
+            var report = ExtensionInventory.capture("unbound_test:valley/board", generator, sources, registry, plan);
+            assertEquals(53, report.assignments().size());
+            var gaps = new ArrayList<String>();
+            for (var slot : report.assignments()) {
+                var key = report.nodes().get(slot.node()).key();
+                if (slot.recipe() == null) {
+                    assertNotNull(slot.reason());
+                    gaps.add(key);
+                } else {
+                    assertEquals(key, slot.seedKey());
+                    assertEquals(slot.step(), plan.get(slot.recipe()).step());
+                }
+            }
+            assertEquals(missing, new HashSet<>(gaps));
+            assertEquals(missing.size(), gaps.size());
+        }
+    }
+
     @Test void inventoryReconcilesEverySlotWithTheBoundPlanAndSeparatesNestedReferences() {
         var lookup = WorldgenSampling.registries();
         var generator = DimensionGenerationProfileTest.generator("overworld");

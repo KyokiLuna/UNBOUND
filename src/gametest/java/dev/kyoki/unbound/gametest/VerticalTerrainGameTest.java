@@ -710,6 +710,40 @@ public class VerticalTerrainGameTest implements FabricGameTest {
         return ticks;
     }
 
+    /** Basalt is also terrain. Count only shafts replacing at least three consecutive air cells. */
+    static List<String> pillars(TestContext c, ServerWorld world, int cx, int cz, boolean checkerboard) {
+        var manager = world.getChunkManager();
+        var generator = manager.getChunkGenerator();
+        var shafts = new ArrayList<String>();
+        for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) {
+            var chunk = world.getChunk(cx + dx, cz + dz);
+            for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
+                net.minecraft.world.gen.chunk.VerticalBlockSample base = null;
+                int bx = (cx + dx) * 16 + x, bz = (cz + dz) * 16 + z;
+                int start = chunk.getBottomY();
+                for (int y = start; y <= chunk.getTopY(); y++) {
+                    if (y < chunk.getTopY() && chunk.getSection((y - chunk.getBottomY()) >> 4)
+                            .getBlockState(x, y & 15, z).isOf(Blocks.BASALT)) continue;
+                    if (y - start >= 3) {
+                        if (base == null) base = generator.getColumnSample(bx, bz, world, manager.getNoiseConfig());
+                        int air = 0;
+                        for (int i = start; i <= y; i++) {
+                            if (i < y && base.getState(i).isAir()) air++;
+                            else {
+                                if (air >= 3) shafts.add((dx * 16 + x) + " " + (i - air) + " " + (dz * 16 + z) + " " + air);
+                                air = 0;
+                            }
+                        }
+                    }
+                    start = y + 1;
+                }
+            }
+        }
+        System.out.println("UNBOUND_PILLARS " + world.getRegistryKey().getValue() + " shafts=" + shafts.size());
+        if (checkerboard) c.assertTrue(!shafts.isEmpty(), "need generated basalt shafts in natural air");
+        return shafts;
+    }
+
     /** The center and all eight FULL neighbors include the three checkerboard biomes. */
     static List<String> flora(TestContext c, ServerWorld world, int cx, int cz, boolean checkerboard) {
         var positions = new ArrayList<String>();
@@ -869,6 +903,8 @@ public class VerticalTerrainGameTest implements FabricGameTest {
                     snapshots[1] = GenerationGameTest.generated(b, bx, bz);
                     GenerationGameTest.compare(c, snapshots[0], snapshots[1], profile + " extension FULL frame pair");
                     if (profile.equals("nether")) {
+                        c.assertTrue(pillars(c, a, ax, az, false).equals(pillars(c, b, bx, bz, false)),
+                                "translated basalt shafts in natural air");
                         c.assertTrue(flora(c, a, ax, az, false).equals(flora(c, b, bx, bz, false)),
                                 "translated plant and floor locations");
                         c.assertTrue(mushrooms(c, a, ax, az).equals(mushrooms(c, b, bx, bz)),

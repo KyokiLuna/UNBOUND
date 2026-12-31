@@ -296,6 +296,11 @@ release work is authorized by this addition.
    real supporting terrain. Compare aligned surface samples in column,
    chunk and feature-owner paths. Discover root patches and multilayer
    vegetation by their behavior, including every weighted outcome.
+   Bind [basalt pillars](docs/phase5-worldgen.md#nether-basalt-pillars)
+   by the registered implementation and bounded placement chain. Use
+   native shaft and footing placement. Count generated shafts only where
+   independent source columns contained air. Compare their locations
+   across translations and restart, preserving prior generation owners.
    Verify [density node identity](docs/phase5-worldgen.md#density-dispatch-in-packaged-worlds)
    in named and intermediary builds. Compare equivalent logical samples
    and FULL chunks before relying on development results for the client.

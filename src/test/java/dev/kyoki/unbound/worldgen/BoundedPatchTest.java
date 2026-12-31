@@ -142,6 +142,49 @@ class BoundedPatchTest {
         }
     }
 
+    @Test void nativePillarsRetainPriorPlacementOrderAndOnlyBindInAssignedBiomes() {
+        var registry = WorldgenSampling.registries().getWrapperOrThrow(net.minecraft.registry.RegistryKeys.BIOME);
+        var raw = DimensionGenerationProfileTest.generator("nether");
+        var before = raw.forStorage(false, NetherExtensions.FLORA);
+        var current = raw.forStorage(false, NetherExtensions.PILLARS);
+        for (var key : List.of(BiomeKeys.NETHER_WASTES, BiomeKeys.BASALT_DELTAS, BiomeKeys.CRIMSON_FOREST,
+                BiomeKeys.WARPED_FOREST, BiomeKeys.SOUL_SAND_VALLEY)) {
+            var source = List.of(registry.getOrThrow(key));
+            var previous = ExtensionOreGeneration.discover(before, source);
+            var actual = ExtensionOreGeneration.discover(current, source);
+            var pillars = actual.stream().filter(r -> r.placed().feature().value().feature() == Feature.BASALT_PILLAR).toList();
+            assertEquals(previous, actual.stream().filter(r -> !pillars.contains(r)).toList());
+            assertEquals(key.equals(BiomeKeys.SOUL_SAND_VALLEY) ? 1 : 0, pillars.size(), key.toString());
+            for (var recipe : pillars) {
+                assertEquals("minecraft:basalt_pillar", recipe.id().toString());
+                assertEquals(2, recipe.step());
+                assertTrue(recipe.biomeFilter());
+                assertTrue(recipe.writesAir());
+            }
+        }
+    }
+
+    @Test void pillarProofRequiresTheNativeGraphAndBoundsShaftAndFootingWork() {
+        WorldgenSampling.registries();
+        RegistryEntry<ConfiguredFeature<?, ?>> pillar = RegistryEntry.of(new ConfiguredFeature<>(
+                Feature.BASALT_PILLAR, DefaultFeatureConfig.INSTANCE));
+        var count = CountPlacementModifier.of(10);
+        var square = SquarePlacementModifier.of();
+        var range = HeightRangePlacementModifier.uniform(YOffset.aboveBottom(0), YOffset.belowTop(0));
+        var biome = BiomePlacementModifier.of();
+        var good = new PlacedFeature(pillar, List.of(count, square, range, biome));
+        assertNull(BoundedNetherPlacement.unsupportedPillar(good, -64, 128));
+        assertNotNull(BoundedNetherPlacement.unsupportedPillar(new PlacedFeature(RegistryEntry.of(
+                new ConfiguredFeature<>(Feature.GLOWSTONE_BLOB, DefaultFeatureConfig.INSTANCE)),
+                good.placementModifiers()), -64, 128));
+        for (var bad : List.of(new PlacedFeature(pillar, List.of(count, square, range)),
+                new PlacedFeature(pillar, List.of(square, count, range, biome)),
+                new PlacedFeature(pillar, List.of(CountPlacementModifier.of(256), square, range, biome)),
+                new PlacedFeature(pillar, List.of(count, square,
+                        HeightRangePlacementModifier.uniform(YOffset.fixed(-65), YOffset.fixed(63)), biome))))
+            assertNotNull(BoundedNetherPlacement.unsupportedPillar(bad, -64, 128));
+    }
+
     @Test void verifyEveryWeightedOutcomeAndRejectUnsafePlantFootprints() {
         WorldgenSampling.registries();
         var pool = net.minecraft.util.collection.DataPool.<net.minecraft.block.BlockState>builder()

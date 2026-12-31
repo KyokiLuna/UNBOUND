@@ -125,6 +125,8 @@ public final class RegisteredPatchGameTest implements ModInitializer, FabricGame
             var fires = VerticalTerrainGameTest.fires(c, board, 13, 17);
             var mushrooms = VerticalTerrainGameTest.mushrooms(c, board, 13, 17);
             var flora = VerticalTerrainGameTest.flora(c, board, 13, 17, true);
+            var pillars = VerticalTerrainGameTest.pillars(c, board, 13, 17, true);
+            var savedPillars = marker.resolveSibling("extension-board-pillars.txt");
             var savedFlora = marker.resolveSibling("extension-board-flora.txt");
             var savedCaps = marker.resolveSibling("extension-board-mushrooms.txt");
             var savedFires = marker.resolveSibling("extension-fire.txt");
@@ -134,11 +136,13 @@ public final class RegisteredPatchGameTest implements ModInitializer, FabricGame
                 if (verify) {
                     c.assertTrue(Files.readAllLines(saved).equals(positions), "saved checkerboard glowstone positions");
                     c.assertTrue(Files.readAllLines(savedCaps).equals(mushrooms), "saved checkerboard mushrooms");
+                    c.assertTrue(Files.readAllLines(savedPillars).equals(pillars), "saved basalt shafts in natural air");
                     c.assertTrue(Files.readAllLines(savedFlora).equals(flora), "saved checkerboard plants and ground");
                     c.assertTrue(Files.readAllLines(savedFires).equals(fires), "saved checkerboard fire states and positions");
                     c.assertTrue(Files.readAllLines(savedTicks).equals(ticks), "saved checkerboard spring tick order");
                 } else {
                     Files.write(savedCaps, mushrooms, java.nio.file.StandardOpenOption.CREATE_NEW);
+                    Files.write(savedPillars, pillars, java.nio.file.StandardOpenOption.CREATE_NEW);
                     Files.write(savedFlora, flora, java.nio.file.StandardOpenOption.CREATE_NEW);
                     Files.write(savedFires, fires, java.nio.file.StandardOpenOption.CREATE_NEW);
                     Files.write(savedTicks, ticks, java.nio.file.StandardOpenOption.CREATE_NEW);
@@ -397,7 +401,7 @@ public final class RegisteredPatchGameTest implements ModInitializer, FabricGame
         var board = reports.get(reports.size() - 1);
         var selected = java.util.Set.of("minecraft:spring_open", "minecraft:spring_closed", "minecraft:spring_lava",
                 "minecraft:glowstone", "minecraft:glowstone_extra", "minecraft:patch_fire", "minecraft:patch_soul_fire",
-                "minecraft:patch_crimson_roots", "minecraft:crimson_forest_vegetation",
+                "minecraft:patch_crimson_roots", "minecraft:crimson_forest_vegetation", "minecraft:basalt_pillar",
                 "minecraft:brown_mushroom_nether", "minecraft:red_mushroom_nether",
                 "minecraft:brown_mushroom_normal", "minecraft:red_mushroom_normal",
                 "minecraft:ore_ancient_debris_large", "minecraft:ore_debris_small",
@@ -418,7 +422,7 @@ public final class RegisteredPatchGameTest implements ModInitializer, FabricGame
                 "each fire stream is only selected for its assigned biomes");
         c.assertTrue(board.assignments().stream().filter(a -> a.seedKey() != null
                 && a.seedKey().contains("_mushroom_")).count() == 6, "six assigned native mushroom streams");
-        c.assertTrue(board.assignments().stream().filter(a -> a.recipe() != null).count() == 50, "50 native assignments");
+        c.assertTrue(board.assignments().stream().filter(a -> a.recipe() != null).count() == 51, "51 native assignments");
         c.assertTrue(board.assignments().stream().anyMatch(a -> "minecraft:crimson_fungi".equals(board.nodes().get(a.node()).key())
                 && a.recipe() == null && "unverified feature implementation".equals(a.reason())), "unsupported huge fungus must remain visible");
         var path = c.getWorld().getServer().getSavePath(WorldSavePath.ROOT).resolve("extension-inventory.json");

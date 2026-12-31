@@ -2065,3 +2065,59 @@ from the project and candidate JAR. Keep both the regular replay and
 performance gates open. Weeping vines, huge crimson fungi and basalt
 pillars remain unsupported. Stock forest biome selection, broader
 surface parity and custom rules still require work.
+
+### Nether basalt pillars
+
+D64 adds the registered native basalt pillar to fresh Nether extension
+owners. The selection requires the native implementation and default
+configuration, an assigned key, a verified count provider, in-square
+origins, a uniform in-band height range and the biome filter in order.
+The actual placement key and stage still determine the random stream.
+Previous owners keep their recipe sets, ordering and seeds. No existing
+owner is rewritten.
+
+The generator uses the native feature against private terrain. The shaft
+can descend into the lower 16-block halo. Its height check terminates
+an open descent. The four arms and the 7 by 7 footing reach at most
+three blocks horizontally. The pinned 1.20.1 bytecode for
+`BasaltPillarFeature.generate` at offsets 409–451 stops the footing
+search after three downward steps, with one further support read.
+The decompiled loop alone obscures that exit. Out-of-range reads see
+air and writes stay in the private view. A recipe exceeding 65,536
+potential writes per source column and band is reported as unsupported.
+The bound counts five positions per possible shaft row plus four arms
+and 49 footing cells per origin. Air recipients cannot use the empty
+ore-section shortcut.
+
+Evidence is under `build/gates/phase5/restart/requirements/connections/nether-9cb347c/`.
+
+- The owner test initially found the D63 marker in `red.log`.
+  `combined.log` passed 55 focused Fabric tests. The registered
+  checkerboard used the generator's ordered distinct biome list. Of
+  53 assignments the D62 plan selects 48, D63 selects 50 and D64
+  selects 51. Both remaining gaps, weeping vines and huge crimson
+  fungi, have recorded rejection reasons. The five individual Nether
+  plans add a pillar only in soul sand valley.
+- Across 16 controlled shafts, the native feature with an independent
+  map and the private overlay agreed on the next random draw, final
+  positions, original hosts and basalt states after freezing. The test
+  observed 512 writes outside the source chunk and 450 below the source
+  band. The counts can overlap. `mapped-final/vanilla.log` passed 68
+  tests with the same counts in the intermediary namespace.
+- The diagnostic mod uses the D63 candidate with the changed main
+  classes remapped by Tiny Remapper. Test classes are in a separate
+  archive. The storage reader in `intermediary/probe.jar` and the final
+  diagnostic contain identical data for all 1,010 entries. In
+  `build/gates/phase5/packaged-storage-j7bdyxgf/` the published 5.7.8
+  fixture matched 36 records at both restarts. The 91 original and 93
+  copied files retained their hashes. Removing the control's End region
+  triggered the expected failure. This covers storage only.
+
+The changed GameTests compiled. They compare translated shaft positions
+against columns before decoration, recording vertical runs of three or
+more basalt blocks that replaced air. The negative checkerboard requires
+a nonempty list and the same list after restart without new target noise.
+The last verified live inventory is still D62 at 48/53. D63 and D64
+need standard server evidence. The host lacked the D55 headroom for
+the normal spawn workload. Full release packaging, cross-owner
+collisions, gameplay and matched performance remain open.

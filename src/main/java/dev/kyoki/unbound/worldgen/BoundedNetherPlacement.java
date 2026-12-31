@@ -40,10 +40,21 @@ public final class BoundedNetherPlacement {
     // −11..0 Y. Including the six neighbors and the ceiling, reads stay inside
     // [−8,23] horizontally and the source height plus a 12-block halo vertically.
     static String unsupported(PlacedFeature placed, int bottom, int height) {
+        return counted(placed, bottom, height, false);
+    }
+
+    static String unsupportedPillar(PlacedFeature placed, int bottom, int height) {
+        return counted(placed, bottom, height, true);
+    }
+
+    private static String counted(PlacedFeature placed, int bottom, int height, boolean pillar) {
         var root = placed.feature().value();
         boolean spring = root.feature() == Feature.SPRING_FEATURE;
         var fireGround = NetherSimplePatch.ground(placed);
-        if (spring) {
+        if (pillar) {
+            if (root.feature() != Feature.BASALT_PILLAR || root.config().getClass() != DefaultFeatureConfig.class)
+                return "unverified pillar implementation";
+        } else if (spring) {
             // The native spring inspects six neighbors and writes only its origin.
             // Only a still lava source with the normal zero-delay update is published.
             if (root.config().getClass() != SpringFeatureConfig.class
@@ -68,6 +79,13 @@ public final class BoundedNetherPlacement {
         long min = sourceY(range.unbound$minOffset(), bottom, height);
         long max = sourceY(range.unbound$maxOffset(), bottom, height);
         if (min < 0 || min > max || max >= height) return "range outside Nether source";
+        if (pillar) {
+            // The native shaft stops at the private height limit. Each row writes at most
+            // five blocks, then four arms and a 7x7 footing with at most three downward
+            // steps per cell. Its horizontal reach is [-3,18] from an in-square start.
+            long rows = max + 1 + ExtensionOreGeneration.SECTION_HALO;
+            if (count.getMax() * (5 * rows + 4 + 49) > 65536) return "pillar write budget";
+        }
         if (fireGround != null) return NetherSimplePatch.unsupported(
                 (net.minecraft.world.gen.feature.RandomPatchFeatureConfig)root.config(), fireGround, count.getMax(), min, max, height);
         if (biased) {

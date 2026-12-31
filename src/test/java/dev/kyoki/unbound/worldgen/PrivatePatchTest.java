@@ -24,6 +24,64 @@ class PrivatePatchTest {
                 isolated ? new Class<?>[]{type, PrivatePatchRegion.class} : new Class<?>[]{type}, access);
     }
 
+    @Test void nativePillarsMatchPrivateWritesAcrossAllFourEdgesAndTheLowerHalo() {
+        var generator = DimensionGenerationProfileTest.generator("nether").forStorage(false, NetherExtensions.PILLARS);
+        int bottom = -64, halo = ExtensionOreGeneration.SECTION_HALO;
+        var limits = net.minecraft.world.HeightLimitView.create(bottom - halo, 128 + 2 * halo);
+        var basalt = Blocks.BASALT.getDefaultState();
+        int outside = 0, below = 0;
+        for (int seed = 0; seed < 16; seed++) {
+            var start = new BlockPos((seed & 1) * 15, 63, (seed & 2) == 0 ? 0 : 15);
+            // Alternate an open shaft with a ledge where the footprint can descend three blocks.
+            boolean ledge = (seed & 4) != 0;
+            OreContribution.Host host = (x, y, z) -> y == 64 || ledge &&
+                    (y == bottom - 8 || y == bottom - 4 && x == start.getX() && z == start.getZ())
+                    ? Blocks.NETHERRACK.getDefaultState() : Blocks.AIR.getDefaultState();
+            var expected = new java.util.LinkedHashMap<BlockPos, BlockState>();
+            var writes = new OreWrites(host);
+            var draws = new ArrayList<Long>();
+            for (boolean isolated : List.of(false, true)) {
+                var world = region(isolated, (self, method, args) -> {
+                    if (method.getDeclaringClass().isInstance(limits)) return method.invoke(limits, args);
+                    if (method.isDefault()) return InvocationHandler.invokeDefault(self, method, args);
+                    var pos = (BlockPos)args[0];
+                    int x = pos.getX(), y = pos.getY(), z = pos.getZ();
+                    assertTrue(Math.abs(x - start.getX()) <= 3 && Math.abs(z - start.getZ()) <= 3);
+                    if (method.getReturnType() == BlockState.class)
+                        return isolated ? writes.read(x, y, z) : expected.getOrDefault(pos, host.at(x, y, z));
+                    if (args.length == 4 && args[1] instanceof BlockState state) {
+                        assertSame(basalt, state);
+                        assertFalse(limits.isOutOfHeightLimit(pos));
+                        if (isolated) writes.set(x, y, z, state);
+                        else expected.put(pos.toImmutable(), state);
+                        return true;
+                    }
+                    throw new AssertionError(method);
+                });
+                var random = new Xoroshiro128PlusPlusRandom(seed);
+                assertTrue(Feature.BASALT_PILLAR.generateIfValid(
+                        net.minecraft.world.gen.feature.DefaultFeatureConfig.INSTANCE, world, generator, random, start));
+                draws.add(random.nextLong());
+            }
+            assertEquals(draws.get(0), draws.get(1));
+            var frozen = writes.freeze(bottom);
+            for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) {
+                int column = OreContribution.column(dx, dz);
+                for (int i = frozen.start(column); i < frozen.end(column); i++) {
+                    var pos = new BlockPos(dx * 16 + frozen.x(i), bottom + frozen.y(i), dz * 16 + frozen.z(i));
+                    assertSame(expected.remove(pos), frozen.state(i));
+                    assertSame(host.at(pos.getX(), pos.getY(), pos.getZ()), frozen.host(i));
+                    assertFalse(frozen.spring(i));
+                    if (dx != 0 || dz != 0) outside++;
+                    if (pos.getY() < bottom) below++;
+                }
+            }
+            assertTrue(expected.isEmpty());
+        }
+        assertTrue(outside > 0 && below > 0);
+        System.out.println("UNBOUND_PILLAR_WRITES outside=" + outside + " below=" + below);
+    }
+
     @Test void heightmapHonorsCurrentWritesAndExcludesBothHalos() {
         var generator = DimensionGenerationProfileTest.generator("nether");
         var feature = ConfiguredFeatures.createRandomPatchFeatureConfig(Feature.SIMPLE_BLOCK,

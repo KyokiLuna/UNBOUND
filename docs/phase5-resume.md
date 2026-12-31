@@ -2286,3 +2286,67 @@ return and an unchanged furnace until activation. This tests pager
 unload and reload within the verifier. The farm itself does not
 cross a process restart. Minimum after slab was 3,948 MiB.
 The largest server lag warning was 3,013 ms.
+
+### Player tickets during remote login
+
+The native join callback precedes world registration. Keeping the actual
+teleport at the end of the tick avoids duplicate registration. However,
+the previous implementation admitted generation tickets for the player
+at the physical pose saved in another logical frame. In the pinned Yarn
+sources, `ThreadedAnvilChunkStorage.handlePlayerAddedOrRemoved` uses
+`doesNotGenerateChunks` to record a disabled watch. The enabled path
+calls `ChunkTicketManager.handleChunkEnter`, which can start a generation
+request before placement. Removing a player with a disabled watch skips
+the corresponding leave. The native `updatePosition` path also reconciles
+a changed watch flag without a section crossing.
+
+The login hook checks the saved projection before registration. Hold an
+inactive native watch only for the joining player object in the stale
+world. Ordinary logins, native spectators and other players retain the
+vanilla rules. An early disconnect must save the logical address from
+the file. An explicit travel publication still owns its new position.
+At tick end discard a replaced object, restore the current player in
+the existing recovery order and reconcile a remaining same-world watch.
+Parking and arrival use normal native removal and registration.
+
+- In `connections/login-cb9982c/red-xml/`, the verifier failed on a
+  stale entry in the ticket manager's player set. In `run-yuggd01_/`,
+  P5.3 passed all six selected cases across both server lifetimes.
+  It checks an in-memory save, disconnect and replacement before
+  the restoration tick, the native ticket after arrival and a later
+  matching-frame login. The recovery compass ran first, as in
+  `run-ksfdhkpj/`. At tick 100 the old frame had zero holders and
+  zero tickets, previously 841 holders and 25 LIGHT tickets.
+- The observed login rebase ran from 08:54:52 to 08:55:01. The earlier
+  one lasted 51 seconds. The new run used 896 MiB and the older run
+  used 512 MiB with separate native limits. These are diagnostic
+  observations only. The verifier still logged a 5,683 ms tick delay.
+  Minimum after slab was 5,308 MiB.
+- All 190 focused cases in `connections/login-cb9982c/focused-xml/`
+  passed, including four portal scaling tests. P5.2 passed in
+  `run-tzeomvug/`. The remapped JAR
+  `b954008e1e58387305916a90795e32ceaaa24cb384873e260d2a5bf9539c1595`
+  maps the new hook to `class_3898.method_18722`. The storage-only
+  replay in `packaged-storage-4ln79edm/` verified 36 records per restart
+  and unchanged hashes for 91 original and 93 copied files.
+
+### Portal retry with the login repair
+
+After the 512 MiB failure in `run-jzdy_ex5/`, the host had room for
+the standard isolated 1,280 MiB heap plus 1,280 MiB outside the heap
+and the D55 reserve. P5.4 passed in `run-s5p2_m1t/`. The filtered XML
+retains one passenger writer, seven verifier methods and the two
+server boot cases. Both expected passenger failures occurred. The
+verifier completed cold recovery, gateways, signed symbolic Nether
+scaling, dragon lifecycle, native credits returns, scheduled fire and
+portal ignition. The four JUnit cases in PortalScalingTest include
+100,000 random signed three-axis positions in both directions.
+
+The minimum after slab was 4,714 MiB. From writer startup through
+shutdown, 527 half-second samples of combined process RSS peaked at
+1,382.32 MiB in `connections/login-cb9982c/p54-rss.tsv`. The maximum
+reported heap occupancy immediately after a collection was 911 MiB
+in `p54-gc-6116.log`. This includes short-lived survivors. The
+verifier logged a 2,319 ms delay. This replay covers gameplay only.
+It does not establish an improvement in memory consumption or resolve
+D34, D53 or D57.

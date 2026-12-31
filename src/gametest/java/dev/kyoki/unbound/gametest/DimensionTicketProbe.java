@@ -19,6 +19,22 @@ import net.minecraft.util.math.ChunkPos;
 final class DimensionTicketProbe {
     private DimensionTicketProbe() { }
 
+    /** Native ticket ownership, including an entry before it has fanned out into holders. */
+    static boolean drivesGeneration(ServerWorld world, net.minecraft.server.network.ServerPlayerEntity player) {
+        try {
+            var field = ChunkTicketManager.class.getDeclaredField("playersByChunkPos");
+            field.setAccessible(true);
+            var manager = world.getChunkManager().threadedAnvilChunkStorage.getTicketManager();
+            var owners = (Map<?, ?>)field.get(manager);
+            for (Object group : owners.values()) {
+                for (Object member : (Iterable<?>)group) if (member == player) return true;
+            }
+            return false;
+        } catch (ReflectiveOperationException failure) {
+            throw new IllegalStateException("Cannot verify native player ticket ownership", failure);
+        }
+    }
+
     /** Await completed native work, rather than the ticket-level classification of an unfinished chunk. */
     static boolean playerClusterReady(ServerWorld world, int centerX, int centerZ) throws Exception {
         world.getChunkManager().executeQueuedTasks();

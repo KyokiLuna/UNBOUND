@@ -54,7 +54,7 @@ public final class PlayerPositionAuthority {
                 : origin.offset(nativePosition);
     }
 
-    private static PhysicalPosition nativePosition(ServerPlayerEntity player) {
+    static PhysicalPosition nativePosition(ServerPlayerEntity player) {
         return new PhysicalPosition(player.getX(), player.getY(), player.getZ());
     }
 }

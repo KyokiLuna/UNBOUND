@@ -1,6 +1,7 @@
 package dev.kyoki.unbound.gameplay;
 
 import dev.kyoki.unbound.Unbound;
+import dev.kyoki.unbound.frame.FrameEvents;
 import dev.kyoki.unbound.frame.RebaseEngine;
 import dev.kyoki.unbound.spatial.GameplayPosition;
 import java.util.HashMap;
@@ -122,12 +123,16 @@ public final class GameplayAnchors {
         Data data = PLAYERS.computeIfAbsent(player.getUuid(), ignored -> new Data());
         NbtCompound stored = new NbtCompound();
         stored.putInt("format", 1);
-        if (RebaseEngine.isUnbound(player.getWorld())) data.lastSavedPosition = TeleportService.position(player);
+        SaveReceipt receipt = SAVING.get();
+        boolean publishingArrival = receipt != null && receipt.player() == player;
+        // Disconnect can save the player before the first tick has restored the exact frame.
+        if (!publishingArrival && data.login != null && FrameEvents.awaitingPlacement(player, player.getServerWorld()))
+            data.lastSavedPosition = data.login;
+        else if (RebaseEngine.isUnbound(player.getWorld())) data.lastSavedPosition = TeleportService.position(player);
         else if (!player.getWorld().getRegistryKey().equals(RebaseEngine.LIMBO)) data.lastSavedPosition = null;
         if (data.lastSavedPosition != null)
             stored.putByteArray("position", encode(player.getServer(), data.lastSavedPosition));
-        SaveReceipt receipt = SAVING.get();
-        if (receipt != null && receipt.player() == player) stored.putUuid("save_receipt", receipt.id());
+        if (publishingArrival) stored.putUuid("save_receipt", receipt.id());
         if (data.lastDeath != null) stored.putByteArray("last_death", encode(player.getServer(),data.lastDeath));
         if (data.home != null) {
             stored.putByteArray("home", encode(player.getServer(),data.home.position()));
@@ -164,6 +169,20 @@ public final class GameplayAnchors {
             return id;
         } finally {
             SAVING.remove();
+        }
+    }
+
+    /** Observe only. The rebase mailbox and travel journal retain priority at tick end. */
+    public static boolean needsLoginPlacement(ServerPlayerEntity player) {
+        var data = PLAYERS.get(player.getUuid());
+        var world = player.getServerWorld();
+        if (data == null || data.login == null || !RebaseEngine.isUnbound(world)) return false;
+        var frame = RebaseEngine.of(world.getServer()).frameOf(world);
+        if (frame == null || world.isOutOfHeightLimit(player.getBlockPos())) return true;
+        try {
+            return !frame.state().project(data.login).equals(PlayerPositionAuthority.nativePosition(player));
+        } catch (IllegalArgumentException outsideWindow) {
+            return true;
         }
     }
 

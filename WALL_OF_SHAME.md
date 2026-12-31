@@ -2547,3 +2547,13 @@ The six shipped default preset selections now embed logical dimensions and use t
   `gametest-aon6b0c4-launch/runtime/crash-reports/` and
   `compact/p54-limited-gc-29553.log`. Minimum after slab 3,822 MiB.
   Preserve every selector and the memory reserve.
+- **2026-12-31 · P5.3 · stale login tickets before frame selection.**
+  In `run-ksfdhkpj/` the saved login at chunk (−3838, 3838) had
+  25 LIGHT tickets centered on that chunk and 841 holders at tick 100
+  in a different logical frame. The fresh two-server reproduction
+  `connections/login-cb9982c/red-xml/GAMETEST_JUNIT.xml` failed on
+  actual player ticket ownership before deferred restoration. Keep
+  the old frame active until a real rebase completes. Withhold only
+  the mismatched login watch, preserve the saved address on early
+  disconnect and check native tickets again on arrival. The earlier
+  interrupted `resume-54450aa/compact/login-red.log` has no XML.

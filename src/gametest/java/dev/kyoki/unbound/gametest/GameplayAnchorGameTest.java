@@ -180,6 +180,19 @@ public class GameplayAnchorGameTest implements FabricGameTest {
             p[0] = connect(world.getServer(), world, NAME);
             p[0].setNoGravity(true);
             assertNativeMembership(c, p[0], "after native onPlayerConnect returns");
+            c.assertTrue(!DimensionTicketProbe.drivesGeneration(world, p[0]),
+                    "remote login must not generate terrain at the saved pose in the previous frame");
+            NbtCompound pending = p[0].writeNbt(new NbtCompound()).getCompound(GameplayAnchors.KEY);
+            c.assertTrue(GameplayAnchors.decode(world.getServer(), pending.getByteArray("position")).equals(far(world)),
+                    "a save before login restoration must retain the exact remote address");
+            // PlayerManager.remove writes the player file. Reconnect before either queued JOIN drains.
+            var leaving = p[0];
+            disconnect(world.getServer(), leaving);
+            p[0] = connect(world.getServer(), world, NAME);
+            p[0].setNoGravity(true);
+            assertNativeMembership(c, p[0], "replacement before the first server tick");
+            c.assertTrue(p[0] != leaving && !DimensionTicketProbe.drivesGeneration(world, leaving)
+                    && !DimensionTicketProbe.drivesGeneration(world, p[0]), "stale registrations hold no player tickets");
         }));
         boolean[] parked = {false};
         steps.add(nativeWait(world, "anchor-login-restore", () -> {
@@ -189,6 +202,8 @@ public class GameplayAnchorGameTest implements FabricGameTest {
         }));
         steps.add(once(() -> {
             c.assertTrue(parked[0], "remote login really parks after native connection registration completes");
+            c.assertTrue(DimensionTicketProbe.drivesGeneration(world, p[0]),
+                    "login starts native generation after arrival in the saved frame");
             c.assertTrue(TeleportService.position(p[0]).equals(far(world)), "exact player login survives fresh JVM");
             c.assertTrue(GameplayAnchors.home(p[0]).position().equals(expectedBed(world)), "bed home survives fresh JVM");
             c.assertTrue(GameplayAnchors.worldSpawn(world).position().equals(expectedSpawn(world)), "global spawn survives fresh JVM");
@@ -243,6 +258,10 @@ public class GameplayAnchorGameTest implements FabricGameTest {
                     && actual.z().absoluteBlock().subtract(expectedBed(world).z().absoluteBlock()).abs().compareTo(BigInteger.valueOf(3)) <= 0, "real native bed wake-up offset stays within three logical blocks at 10^12");
             c.assertTrue(world.getBlockState(project(world, expectedLodestone(world))).isOf(Blocks.LODESTONE), "lodestone block reloads at exact logical address");
             c.assertTrue(world.getBlockState(project(world, expectedBed(world))).isOf(Blocks.RED_BED), "bed block reloads at exact logical address");
+            disconnect(world.getServer(), p[0]);
+            p[0] = connect(world.getServer(), world, NAME);
+            c.assertTrue(DimensionTicketProbe.drivesGeneration(world, p[0]) && TeleportService.position(p[0]).equals(actual),
+                    "a matching saved frame keeps native tickets and its exact bed wake-up position");
             disconnect(world.getServer(), p[0]);
         }));
         run(c, steps);

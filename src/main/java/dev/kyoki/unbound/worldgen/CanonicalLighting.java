@@ -390,8 +390,9 @@ public final class CanonicalLighting {
             // heightmap alone cannot represent a roof above this native window.
             int[] floors = externalFloors(context, target);
             if (hasSkyLight) bindBoundaryGeometry(context, target);
-            GenerationLightRestore.reconcileProjectedBlockLight(lighting, target,
-                    () -> { if (hasSkyLight) dev.kyoki.unbound.pager.mc.NativeSkyCutoff.replace(target, floors); });
+            Runnable setup = () -> { if (hasSkyLight) dev.kyoki.unbound.pager.mc.NativeSkyCutoff.replace(target, floors); };
+            GenerationLightRestore.enqueuePreUpdate(lighting, target.getPos(), target.getBottomY(),
+                    GenerationLightRestore.projectedTask(lighting, target, setup, context));
         }
     }
 

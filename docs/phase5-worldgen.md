@@ -2596,3 +2596,38 @@ F3+C after restart, rejected stale confirmation and accepted a new paste.
 Both integrated server lifetimes saved and stopped. The private client
 sampled 1,706,472 KiB peak RSS. This was a correctness check, outside the
 matched performance matrix and the human review.
+
+### Extension boundary light
+
+The retained north neighbor in pair 12 supplied level 2 at Y −129.
+Four native-provider regressions put a glowstone block in a solid floor
+or ceiling, 13 blocks north of the witness. The only path to the witness
+crosses the light-only layer outside the build range. Vanilla gives 1 at
+the witness. Replacing the target's array with a fresh extension or saved
+dark array left 0 after UNBOUND reconciliation, despite the surviving 2
+across the edge. See `connections/halo-bb6349a/red.xml` under
+`build/gates/phase5/restart/requirements/`. This reproduces the mechanism
+and values without assuming the original emitter was glowstone.
+
+The previous scan excluded both vertical light layers unconditionally.
+Capture the generator and frame's boundary decision before the native
+lighting task is queued. For each initialized vanilla column, include
+positive light in outer extension padding in the same native update
+queues as the rest of the column. This also applies when a saved-light
+certificate stops being reusable. No layer is assigned a constant result.
+Keep hidden source geometry, the projected native light layers and paged
+boundary geometry authoritative. The Nether feature band extends to
+256 even though its density generator stops at 128.
+
+The test checks the full 2,048-byte target layer against the native
+solve, then removes the emitter and requires darkness. The fresh case
+flushes a batch after leaving the submitting context. The saved case
+dispatches a captured task. A separate regression checks hidden sources
+under a different consuming context. P5.6 now also requires the canonical
+lighting, window and saved-light suites. Performance needs a new
+comparison on both fresh generation and reload.
+
+The 16 required suites passed 119 cases with no skips after the repair
+(`halo-bb6349a/gate-xml/`). All 124 Python tests passed. The rebuilt
+production artifact has SHA-256
+`ab2ece738316ecb0bda7c443b2b994c8af0fdd844b16581619209fa5fa051a6d`.

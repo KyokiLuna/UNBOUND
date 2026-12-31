@@ -123,6 +123,7 @@ public final class CanonicalSavedLight {
                 GenerationLightRestore.reconcileEdges(lighting, chunk);
                 return nativeLight.get().whenComplete((ready, failure) -> release(lighting, owner, lease));
             }
+            Runnable repair = GenerationLightRestore.restoreTask(lighting, chunk);
             GenerationLightRestore.enqueuePreUpdate(lighting, chunk.getPos(), chunk.getBottomY(), () -> {
                 dev.kyoki.unbound.worldgen.GenerationLightBatch.flush(lighting);
                 // Native queued arrays become the effective field before deciding whether any repair is redundant.
@@ -130,7 +131,7 @@ public final class CanonicalSavedLight {
                 boolean reusable = world != null && lease.usable(RebaseEngine.of(world.getServer()).frameOf(world).state(), chunk.getPos())
                         && fence != null && fence.unchanged(source) && fence.ownsProviders(lighting) && tracked.unbound$savedLight() == lease
                         && lease.usable(frame, chunk.getPos());
-                if (!reusable) GenerationLightRestore.reconcileEdgesOnLightThread(lighting, chunk);
+                if (!reusable) repair.run();
             });
             return nativeLight.get().whenComplete((ready, failure) -> release(lighting, owner, lease));
         } catch (RuntimeException | Error failure) {

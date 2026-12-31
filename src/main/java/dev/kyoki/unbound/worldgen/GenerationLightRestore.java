@@ -57,9 +57,13 @@ public final class GenerationLightRestore {
     }
 
     public static void reconcileEdges(LightingProvider lighting, Chunk target) {
-        var bounds = new Bounds(target.getPos(), target.getBottomSectionCoord(), target.getTopSectionCoord());
-        Runnable work = () -> reconcileEdgesOnLightThread(lighting, bounds);
-        enqueuePreUpdate(lighting, bounds.chunk(), bounds.bottom() * 16, work);
+        enqueuePreUpdate(lighting, target.getPos(), target.getBottomY(), restoreTask(lighting, target));
+    }
+
+    /** Capture the frame's boundary policy now, before the native executor loses the generation context. */
+    public static Runnable restoreTask(LightingProvider lighting, Chunk target) {
+        var bounds = Bounds.capture(target, GenerationContext.current());
+        return () -> reconcileEdgesOnLightThread(lighting, bounds);
     }
 
     /** Fresh imports also revalidate adjoining light against real initialized geometry. */
@@ -73,7 +77,11 @@ public final class GenerationLightRestore {
 
     /** Captures the original bounds before the existing native PRE_UPDATE admission. */
     public static Runnable projectedTask(LightingProvider lighting, Chunk target, Runnable sourceSetup) {
-        var bounds = new Bounds(target.getPos(), target.getBottomSectionCoord(), target.getTopSectionCoord());
+        return projectedTask(lighting, target, sourceSetup, GenerationContext.current());
+    }
+
+    static Runnable projectedTask(LightingProvider lighting, Chunk target, Runnable sourceSetup, GenerationContext context) {
+        var bounds = Bounds.capture(target, context);
         return () -> GenerationLightBatch.projected(lighting, target, bounds, sourceSetup,
                 () -> reconcileEdgesOnLightThread(lighting, bounds, true));
     }
@@ -88,8 +96,7 @@ public final class GenerationLightRestore {
 
     /** A standalone native provider has no executor; callers must otherwise use reconcileEdges. Returns queued SKY edges. */
     public static int reconcileEdgesOnLightThread(LightingProvider lighting, Chunk target) {
-        return reconcileEdgesOnLightThread(lighting,
-                new Bounds(target.getPos(), target.getBottomSectionCoord(), target.getTopSectionCoord()));
+        return reconcileEdgesOnLightThread(lighting, Bounds.capture(target, GenerationContext.current()));
     }
 
     private static int reconcileEdgesOnLightThread(LightingProvider lighting, Bounds bounds) {
@@ -129,7 +136,8 @@ public final class GenerationLightRestore {
             // Checking only an imported boundary can reseed obsolete neighboring
             // gradients. Validate all positive real data before native decreases and
             // increases run together. A 16-block halo covers BLOCK's 14-block reach.
-            // Excluded-Y light halos remain authoritative; never check them as AIR.
+            // Only extension padding belongs to this solve. Projected or saved outside
+            // geometry can contain hidden emitters and must never be checked as AIR.
             var at = new BlockPos.Mutable();
             long[] emitterRows = new long[256];
             for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) {
@@ -145,7 +153,7 @@ public final class GenerationLightRestore {
                 for (int section = bounds.bottom(); !ready && section < bounds.top(); section++)
                     ready = blockEngine.getStatus(ChunkSectionPos.asLong(column.x, section, column.z)) == LightStorage.Status.LIGHT_AND_DATA;
                 if (!ready) continue;
-                if (scan != null && !scan.columns.add(new Bounds(column, bounds.bottom(), bounds.top()))) continue;
+                if (scan != null && !scan.columns.add(bounds.at(column))) continue;
                 blockEngine.setColumnEnabled(column, true);
                 Chunk owner = geometry instanceof Chunk c ? c : null;
                 boolean nativeBlock = owner != null && blockEngine.getClass() == ChunkBlockLightProvider.class
@@ -153,7 +161,12 @@ public final class GenerationLightRestore {
                 // Only vanilla's own chunks enumerate exactly the section palettes. Custom views
                 // and chunk subclasses can override forEachBlockMatchingPredicate.
                 boolean scanSources = nativeBlock && (owner.getClass() == ProtoChunk.class || owner.getClass() == WorldChunk.class);
-                for (int section = bounds.bottom(); section < bounds.top(); section++) {
+                // A dark import can overwrite an earlier increase from a neighbor's
+                // LIGHT_ONLY layer. Recheck positives there with vanilla's decrease
+                // and increase queues, just as for an empty in-window section.
+                int first = scanSources && bounds.lowerPadding() ? bounds.bottom() - 1 : bounds.bottom();
+                int limit = scanSources && bounds.upperPadding() ? bounds.top() + 1 : bounds.top();
+                for (int section = first; section < limit; section++) {
                     var sectionPos = ChunkSectionPos.from(column, section);
                     var status = blockEngine.getStatus(sectionPos.asLong());
                     if (status == LightStorage.Status.EMPTY) continue;
@@ -385,5 +398,28 @@ public final class GenerationLightRestore {
         return null;
     }
 
-    record Bounds(net.minecraft.util.math.ChunkPos chunk, int bottom, int top) { }
+    record Bounds(net.minecraft.util.math.ChunkPos chunk, int bottom, int top,
+                  boolean lowerPadding, boolean upperPadding) {
+        static Bounds capture(Chunk target, GenerationContext context) {
+            int bottom = target.getBottomSectionCoord(), top = target.getTopSectionCoord();
+            // Paged storage reconstructs BLOCK from saved boundary geometry. Without
+            // a frame we likewise have no proof that the outer layers are padding.
+            if (context == null || context.generator().pagedSections())
+                return new Bounds(target.getPos(), bottom, top, false, false);
+            var generator = context.generator();
+            int lo = target.getBottomY(), hi = target.getTopY();
+            var terrain = generator.terrainWindow(context.frame(), lo, hi);
+            // The native feature source can be taller than the density band (Nether).
+            // Exclude both that source and the extra light section projected on each side.
+            var source = generator.nativeStratum().physicalBand(context.frame().verticalOrigin(), lo - 16, hi + 16)
+                    .orElse(null);
+            return new Bounds(target.getPos(), bottom, top,
+                    terrain.terrain(lo) && (source == null || source.minY() >= lo + 16),
+                    terrain.terrain(hi - 1) && (source == null || source.maxYExclusive() <= hi - 16));
+        }
+
+        Bounds at(net.minecraft.util.math.ChunkPos column) {
+            return new Bounds(column, bottom, top, lowerPadding, upperPadding);
+        }
+    }
 }

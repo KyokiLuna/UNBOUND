@@ -3010,3 +3010,10 @@ The six shipped default preset selections now embed logical dimensions and use t
   placement checks had passed. See [the exact difference](docs/phase5-worldgen.md#nether-pair-12)
   and `run-4pyfty91/`. Do not omit Y −129, round off a level of light,
   or substitute a fresh standalone pair for the original batch history.
+
+- **2026-12-31 · P5.6 · Extension light outside the build range.**
+  Four tests in `connections/halo-bb6349a/red.xml` failed at 0 instead
+  of 1 after a dark import. Scanning only real sections misses a path
+  through light-only storage. Rechecking every outside section as air
+  would erase hidden sources on clipped or paged windows. See
+  [extension boundary light](docs/phase5-worldgen.md#extension-boundary-light).

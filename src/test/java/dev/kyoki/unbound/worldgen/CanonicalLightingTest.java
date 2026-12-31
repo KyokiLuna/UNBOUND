@@ -151,6 +151,100 @@ class CanonicalLightingTest {
         return lighting;
     }
 
+    @Test void freshDarkExtensionRecoversNativeLightBelowTheFloor() {
+        extensionHalo(false, false);
+    }
+
+    @Test void savedDarkExtensionRecoversNativeLightBelowTheFloor() {
+        extensionHalo(false, true);
+    }
+
+    @Test void freshDarkExtensionRecoversNativeLightAboveTheCeiling() {
+        extensionHalo(true, false);
+    }
+
+    @Test void savedDarkExtensionRecoversNativeLightAboveTheCeiling() {
+        extensionHalo(true, true);
+    }
+
+    // Pair 12: the north column retained level 2 one block below the floor, but the
+    // newly installed center column was dark at (14,-129,0). No path through solid rock.
+    private static void extensionHalo(boolean upper, boolean saved) {
+        var generator = DimensionGenerationProfileTest.generator("nether");
+        var context = generator.context(FrameState.zero(new dev.kyoki.unbound.spatial.SpaceId("unbound:the_nether")));
+        var biomes = new SimpleRegistry<Biome>(RegistryKeys.BIOME, Lifecycle.stable());
+        Registry.register(biomes, BiomeKeys.PLAINS, WorldgenSampling.registries().getWrapperOrThrow(RegistryKeys.BIOME).getOrThrow(BiomeKeys.PLAINS).value());
+        var target = chunk(biomes, 0, 0, -128, 512);
+        var donor = chunk(biomes, 0, -1, -128, 512);
+        int edge = upper ? 383 : -128;
+        var emitter = new BlockPos(14, edge, -13);
+        var witness = new BlockPos(14, upper ? 384 : -129, 0);
+        var geometry = Map.of(target.getPos().toLong(), target, donor.getPos().toLong(), donor);
+        for (var column : geometry.values()) {
+            for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++)
+                column.setBlockState(new BlockPos(x, edge, column.getPos().getStartZ() + z), Blocks.NETHERRACK.getDefaultState(), false);
+        }
+        donor.setBlockState(emitter, Blocks.GLOWSTONE.getDefaultState(), false);
+        var lighting = new LightingProvider(new View(geometry), true, false);
+        for (var column : geometry.values())
+            lighting.setSectionStatus(ChunkSectionPos.from(column.getPos(), edge >> 4), false);
+        drain(lighting);
+        for (var column : geometry.values()) lighting.propagateLight(column.getPos());
+        drain(lighting);
+        var block = lighting.get(LightType.BLOCK);
+        var section = ChunkSectionPos.from(witness);
+        var expected = block.getLightSection(section).copy();
+        assertEquals(2, block.getLightLevel(witness.north()));
+        assertEquals(1, block.getLightLevel(witness));
+        if (saved) lighting.enqueueSectionData(LightType.BLOCK, section, new ChunkNibbleArray());
+        else CanonicalLighting.prepareExtensions(lighting, context, target);
+        drain(lighting);
+        assertEquals(0, block.getLightLevel(witness), "the replacement dark array must be installed");
+        assertEquals(2, block.getLightLevel(witness.north()));
+        if (saved) GenerationLightRestore.load(context, () -> GenerationLightRestore.restoreTask(lighting, target)).run();
+        else GenerationLightBatch.scoped(lighting, () -> {
+            context.run(() -> GenerationLightRestore.reconcileProjectedBlockLight(lighting, target));
+            GenerationLightBatch.flush(lighting); // the submitting context has already exited
+        });
+        drain(lighting);
+        assertEquals(1, block.getLightLevel(witness), "the native donor must reach the new halo");
+        assertArrayEquals(expected.asByteArray(), block.getLightSection(section).asByteArray());
+        donor.setBlockState(emitter, Blocks.NETHERRACK.getDefaultState(), false);
+        lighting.checkBlock(emitter);
+        drain(lighting);
+        assertEquals(0, block.getLightLevel(witness), "the repaired boundary cannot become a permanent emitter");
+    }
+
+    @Test void excludedSourceAndPagedBoundaryLightSurviveDeferredRestore() {
+        var generator = DimensionGenerationProfileTest.generator("nether");
+        var paged = new LogicalChunkGenerator(generator.getBiomeSource(), generator.settings(), generator.logicalDimension(), "", true);
+        paged.initializeSampling(WorldgenSampling.registries().getWrapperOrThrow(RegistryKeys.NOISE_PARAMETERS), 0x71ca1L);
+        var frame = FrameState.zero(new dev.kyoki.unbound.spatial.SpaceId("unbound:the_nether"));
+        var biomes = new SimpleRegistry<Biome>(RegistryKeys.BIOME, Lifecycle.stable());
+        Registry.register(biomes, BiomeKeys.PLAINS, WorldgenSampling.registries().getWrapperOrThrow(RegistryKeys.BIOME).getOrThrow(BiomeKeys.PLAINS).value());
+        // The Nether density band ends at 128, but the feature source continues to 256.
+        // A light source at 192 must not disappear just because the physical clip hides it.
+        for (int top : new int[]{192, 384}) {
+            var context = (top == 192 ? generator : paged).context(frame);
+            var target = chunk(biomes, 0, 0, -128, top + 128);
+            var lighting = new LightingProvider(new View(target), true, false);
+            var at = new BlockPos(8, top, 8);
+            var section = ChunkSectionPos.from(at);
+            lighting.setSectionStatus(ChunkSectionPos.from(at.down()), false);
+            lighting.setColumnEnabled(target.getPos(), true);
+            drain(lighting);
+            var guard = new ChunkNibbleArray();
+            guard.set(8, 0, 8, 15);
+            lighting.enqueueSectionData(LightType.BLOCK, section, guard);
+            drain(lighting);
+            assertEquals(15, lighting.get(LightType.BLOCK).getLightLevel(at));
+            var task = GenerationLightRestore.load(context, () -> GenerationLightRestore.restoreTask(lighting, target));
+            generator.context(frame).run(task); // unrelated context on the consuming thread
+            drain(lighting);
+            assertEquals(15, lighting.get(LightType.BLOCK).getLightLevel(at), "hidden geometry at " + top);
+        }
+    }
+
     @Test void restoredBlockEdgesRetainQueuedNeighborLight() {
         assertRestoredBlockEdges(false);
     }

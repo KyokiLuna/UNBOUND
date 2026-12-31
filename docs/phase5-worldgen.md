@@ -2450,3 +2450,28 @@ Evidence in `build/gates/phase5/restart/requirements/connections/verification-89
   All 53 registered positions matched the independent ledger. Strict
   selection correctly rejected the five then-unbound assignments.
   Neither that archive nor a synthetic pair can satisfy the live gate.
+
+## Integrated Nether checks at 91abd9d
+
+Evidence under `build/gates/phase5/restart/requirements/connections/resume-91abd9d/`.
+D55 admitted the sequential reruns after the earlier low-memory stop.
+
+- `registry.log` matched 91 positions and 37 distinct placements in each
+  vanilla JAR against the reference. The control moved the same warped
+  forest slot in both frames and failed as expected. This checks the
+  reference independently of agreement between the two frames.
+- `python.log` passed all 123 runner tests. `build.log` and `count.log`
+  record 1,147 Java tests across 227 suites with no skips or failures.
+  The build compiled GameTests and required GPU execution on RADV
+  VANGOGH. It checked 1,008 climate translations, the five-biome
+  interpolation fixture with 3,004 exposed floors, and twisting vines
+  with 9,501 changes including 6,853 edge changes.
+- `storage.log` points to `build/gates/phase5/packaged-storage-bog3jpya/`.
+  The new JAR (SHA-256
+  `1481d93b97d93939a9c1e067f4d36148f29e30c82bb52ea21cf30fadd2c879ea`)
+  read 36 prerelease records per restart twice and detected the missing
+  region control. All 91 original and 93 copied files retained their
+  hashes. This covers storage readers only.
+- `meta.log` passed M2, M4, M5, M6 and M8 individually. `p512.log`
+  still reports TODO. The above checks cannot establish live placement
+  selection, cross-mod compatibility, save migration or vanilla parity.

@@ -24,6 +24,48 @@ import org.junit.jupiter.api.Test;
 /** Compare built-in bootstrap and the legacy extension selector to the shipped 1.20.1 data.
  * This is a registration control. Fabric modifications and generated blocks need live worlds. */
 class VanillaFeatureInventoryTest {
+    @Test void inventoryReconcilesEverySlotWithTheBoundPlanAndSeparatesNestedReferences() {
+        var lookup = WorldgenSampling.registries();
+        var generator = DimensionGenerationProfileTest.generator("overworld");
+        assertTrue(generator.extensionInventory().isEmpty());
+        var registry = lookup.getWrapperOrThrow(RegistryKeys.PLACED_FEATURE).streamEntries().toList();
+        var biomes = lookup.getWrapperOrThrow(RegistryKeys.BIOME).streamEntries().toList();
+        var plan = ExtensionOreGeneration.discover(generator, biomes);
+        var report = ExtensionInventory.capture("example:deep", generator, biomes, registry, plan);
+        assertEquals("example:deep", report.dimension());
+        assertEquals(64, report.biomes().size());
+        assertEquals(231, report.nodes().stream().filter(n -> n.key() != null).count());
+        assertEquals(2491, report.assignments().size());
+        int selected = 0;
+        for (var slot : report.assignments()) {
+            var biome = biomes.get(slot.biome());
+            var entry = generator.getGenerationSettings(biome).getFeatures().get(slot.step()).get(slot.index());
+            assertEquals(id(biome), report.biomes().get(slot.biome()));
+            assertEquals(id(entry), report.nodes().get(slot.node()).key());
+            if (slot.recipe() == null) {
+                assertEquals("legacy ore-only policy", slot.reason());
+            } else {
+                var recipe = plan.get(slot.recipe());
+                assertEquals(recipe.step(), slot.step());
+                assertSame(entry.value(), recipe.placed());
+                assertEquals(id(entry), slot.seedKey());
+                assertNull(slot.reason());
+                selected++;
+            }
+        }
+        assertEquals(1330, selected);
+        var selector = report.nodes().stream().filter(n -> n.implementation().equals("minecraft:random_selector"))
+                .filter(n -> n.children().stream().anyMatch(e -> report.nodes().get(e.node()).key() == null))
+                .findFirst().orElseThrow();
+        assertTrue(selector.children().stream().anyMatch(e -> e.branch().equals("default")));
+        assertThrows(UnsupportedOperationException.class, selector.children()::clear);
+        assertThrows(UnsupportedOperationException.class, report.assignments()::clear);
+        assertThrows(IllegalStateException.class, () -> ExtensionInventory.capture("example:deep",
+                generator, biomes, registry, plan.subList(1, plan.size())));
+        assertThrows(IllegalStateException.class, () -> ExtensionInventory.capture("example:deep",
+                generator, biomes, List.of(), plan));
+    }
+
     private static JsonObject data(String registry, String id) throws IOException {
         assertTrue(id.startsWith("minecraft:"), id);
         String path = "/data/minecraft/worldgen/" + registry + "/" + id.substring("minecraft:".length()) + ".json";

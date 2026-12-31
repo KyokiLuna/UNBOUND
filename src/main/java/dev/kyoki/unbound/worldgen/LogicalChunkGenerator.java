@@ -320,6 +320,11 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
         return Optional.ofNullable(extensionOres).map(ExtensionOreGeneration::placements);
     }
 
+    /** Explicit server-thread diagnostic. Never starts generation or builds a missing plan. */
+    public synchronized Optional<ExtensionInventory> extensionInventory() {
+        return Optional.ofNullable(extensionOres).map(ExtensionOreGeneration::inventory);
+    }
+
     RegistryEntry<Biome> authoredBiome(GenerationContext context, int quartX, int quartZ) {
         return fixedExtensionBiome != null ? fixedExtensionBiome : checkerboard().sample(context, quartX, quartZ);
     }

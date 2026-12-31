@@ -77,6 +77,20 @@ final class ExtensionOreGeneration {
 
     record Recipe(PlacedFeature placed, long salt, boolean biomeFilter, int step, Identifier id) { }
 
+    record Rejection(int step, PlacedFeature placed, Identifier id, String reason) {
+        @Override public String toString() {
+            return "step " + step + " " + id + " ("
+                    + net.minecraft.registry.Registries.FEATURE.getId(placed.feature().value().feature()) + "): " + reason;
+        }
+    }
+
+    ExtensionInventory inventory() {
+        if (!world.getServer().isOnThread()) throw new IllegalStateException("Inspect extension assignments on the server thread");
+        return ExtensionInventory.capture(world.getRegistryKey().getValue().toString(), generator,
+                generator.extensionBiomes(biomes), world.getRegistryManager().get(RegistryKeys.PLACED_FEATURE)
+                        .streamEntries().toList(), recipes);
+    }
+
     List<LogicalChunkGenerator.ExtensionPlacement> placements() {
         return recipes.stream().map(recipe -> new LogicalChunkGenerator.ExtensionPlacement(
                 recipe.step(), java.util.Optional.ofNullable(recipe.id()), recipe.biomeFilter())).toList();
@@ -86,8 +100,8 @@ final class ExtensionOreGeneration {
         return discover(generator, biomeEntries, reason -> dev.kyoki.unbound.Unbound.LOGGER.warn("{}", reason));
     }
 
-    private static List<Recipe> discover(LogicalChunkGenerator generator, Collection<? extends RegistryEntry<Biome>> biomeEntries,
-                                         java.util.function.Consumer<String> unsupported) {
+    static List<Recipe> discover(LogicalChunkGenerator generator, Collection<? extends RegistryEntry<Biome>> biomeEntries,
+                                 java.util.function.Consumer<Rejection> unsupported) {
         List<RegistryEntry<Biome>> entries = List.copyOf(biomeEntries);
         var index = PlacedFeatureIndexer.collectIndexedFeatures(entries, biome -> generator.getGenerationSettings(biome).getFeatures(), true);
         var identifiers = new java.util.HashMap<PlacedFeature, Identifier>();
@@ -108,8 +122,7 @@ final class ExtensionOreGeneration {
                 if (!generator.authoredExtensionBiomes()) continue; // existing saves retain ore-only generation
                 String rejection = id == null ? "missing stable placement key" : BoundedPatch.unsupported(placed);
                 if (rejection != null) {
-                    unsupported.accept("step " + step + " " + id + " ("
-                            + net.minecraft.registry.Registries.FEATURE.getId(configured.feature()) + "): " + rejection);
+                    unsupported.accept(new Rejection(step, placed, id, rejection));
                     continue;
                 }
                 seed = featureSalt(id);

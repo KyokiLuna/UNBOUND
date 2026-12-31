@@ -7,6 +7,7 @@ import dev.kyoki.unbound.perf.NativeGenerationProbe;
 import dev.kyoki.unbound.spatial.ExactInteger;
 import dev.kyoki.unbound.spatial.FrameConstants;
 import dev.kyoki.unbound.worldgen.LogicalChunkGenerator;
+import dev.kyoki.unbound.worldgen.ExtensionInventory;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
@@ -130,18 +131,37 @@ public final class RegisteredPatchGameTest implements ModInitializer, FabricGame
                 actual.add(new LogicalChunkGenerator.ExtensionPlacement(step, Optional.of(id.getValue()), filtered));
             }
         }
-        var expected = key.equals(EXCLUDED) ? List.of() : List.of("extension_test_ore", "extension_test_patch").stream()
+        List<LogicalChunkGenerator.ExtensionPlacement> expected = key.equals(EXCLUDED) ? List.of()
+                : List.of("extension_test_ore", "extension_test_patch").stream()
                 .map(name -> new LogicalChunkGenerator.ExtensionPlacement(GenerationStep.Feature.UNDERGROUND_ORES.ordinal(),
                         Optional.of(new Identifier("unbound_test", name)), true)).toList();
         c.assertTrue(actual.equals(expected), "unexpected live biome assignments for " + key + ": " + actual);
         var plan = generator.extensionPlacements().orElseThrow();
         c.assertTrue(plan.equals(actual), "bound placements disagree with biome slots in " + world.getRegistryKey() + ": " + plan);
+        var report = generator.extensionInventory().orElseThrow();
+        c.assertTrue(report.dimension().equals(world.getRegistryKey().getValue().toString())
+                && report.biomes().equals(List.of(key.getValue().toString()))
+                && report.assignments().size() == expected.size(), "dimension, biome and live assignment count");
+        c.assertTrue(report.nodes().stream().anyMatch(n -> "unbound_test:unassigned_test_ore".equals(n.key())),
+                "unassigned ore remains visible to the inventory");
+        for (int i = 0; i < expected.size(); i++) {
+            var slot = report.assignments().get(i);
+            var node = report.nodes().get(slot.node());
+            c.assertTrue(slot.biome() == 0 && slot.index() == i && slot.step() == expected.get(i).step()
+                    && slot.recipe() != null && slot.recipe() == i && slot.reason() == null
+                    && expected.get(i).key().orElseThrow().toString().equals(node.key())
+                    && node.key().equals(slot.seedKey()), "selected placement provenance " + i);
+            if (i == 1) c.assertTrue(node.children().size() == 1
+                    && report.nodes().get(node.children().get(0).node()).implementation().equals("minecraft:replace_single_block"),
+                    "patch child resolves to native replacement");
+        }
         String row = "I " + world.getRegistryKey().getValue() + " " + key.getValue() + " " + plan;
         System.out.println("UNBOUND_EXTENSION_INVENTORY " + phase() + " " + row);
         return row;
     }
 
     private static List<String> inspect(TestContext c, List<ServerWorld> worlds, boolean fresh) {
+        checkInventories(c, worlds, fresh);
         WorldChunk[][] chunks = new WorldChunk[worlds.size()][2];
         var writes = new ArrayList<String>();
         for (int i = 0; i < worlds.size(); i++) {
@@ -212,5 +232,37 @@ public final class RegisteredPatchGameTest implements ModInitializer, FabricGame
         System.out.println("UNBOUND_FOREIGN_DIMENSION: phase=" + phase() + " fresh=" + fresh + " owner=" + state(world).space().value());
         System.out.println("UNBOUND_REGISTERED_PATCH: phase=" + phase() + " fresh=" + fresh + " patches=" + patches + " ore=" + ore);
         return writes;
+    }
+
+    private static void checkInventories(TestContext c, List<ServerWorld> worlds, boolean fresh) {
+        var reports = new ArrayList<ExtensionInventory>();
+        var sources = new ArrayList<>(worlds);
+        sources.add(GenerationGameTest.world(c, RegistryKey.of(RegistryKeys.WORLD, new Identifier("unbound_test", "valley/board"))));
+        for (var world : sources) {
+            var generator = (LogicalChunkGenerator)world.getChunkManager().getChunkGenerator();
+            reports.add(generator.extensionInventory().orElseThrow());
+        }
+        var board = reports.get(reports.size() - 1);
+        var ores = java.util.Set.of("minecraft:ore_ancient_debris_large", "minecraft:ore_debris_small",
+                "minecraft:ore_blackstone", "minecraft:ore_gravel_nether", "minecraft:ore_gold_nether",
+                "minecraft:ore_magma", "minecraft:ore_quartz_nether", "minecraft:ore_soul_sand");
+        c.assertTrue(java.util.Set.copyOf(board.biomes()).equals(java.util.Set.of(
+                "minecraft:nether_wastes", "minecraft:crimson_forest", "minecraft:soul_sand_valley"))
+                && board.assignments().size() == 53 && board.assignments().stream()
+                .filter(a -> a.recipe() != null).map(ExtensionInventory.Assignment::seedKey)
+                .collect(java.util.stream.Collectors.toSet()).equals(ores), "checkerboard assignments and selected keys");
+        for (var slot : board.assignments()) {
+            var key = board.nodes().get(slot.node()).key();
+            c.assertTrue(ores.contains(key) ? slot.recipe() != null && key.equals(slot.seedKey())
+                    : slot.recipe() == null && slot.reason() != null, "checkerboard assignment decision " + key);
+        }
+        c.assertTrue(board.assignments().stream().anyMatch(a -> "minecraft:patch_fire".equals(board.nodes().get(a.node()).key())
+                && a.recipe() == null && "unverified outer placement".equals(a.reason())), "unsupported fire patch must remain visible");
+        var path = c.getWorld().getServer().getSavePath(WorldSavePath.ROOT).resolve("extension-inventory.json");
+        var json = new com.google.gson.GsonBuilder().serializeNulls().setPrettyPrinting().create().toJson(reports);
+        try {
+            if (fresh) Files.writeString(path, json, java.nio.file.StandardOpenOption.CREATE_NEW);
+            else c.assertTrue(Files.readString(path).equals(json), "all five extension inventories after eviction or restart");
+        } catch (IOException ex) { throw new UncheckedIOException(ex); }
     }
 }

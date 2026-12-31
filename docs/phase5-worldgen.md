@@ -1413,3 +1413,77 @@ The packaged-v11 compatibility mode matched the original raw-bit digests
 for all 900 samples across four profiles and three frames, while the
 fresh generator kept its own output. These reference bits are from
 `b2e0c53`. The storage writer in the preceding replay was 5.7.8.
+
+### Live extension inventory
+
+`LogicalChunkGenerator.extensionInventory()` is an on-demand server-thread
+snapshot. It returns empty until an extension plan exists. Sampling reset
+clears the plan. Capture repeats the native placement indexing for the
+current extension biomes and checks every selected recipe against the
+bound list, including its object identity, order, step, seed and filter.
+A mismatch, a missing named placement or a different value for its key
+fails capture. No diagnostic graph is kept by the generator. The normal
+generation path keeps its existing policy and streams.
+
+The snapshot distinguishes the live dimension key from the generator's
+sampling salt. It lists source biomes, named placements sorted by key,
+inline placements by reference, configured keys, implementation IDs,
+ordered modifiers and child edges. Each assignment identifies an exact
+biome, step and slot, with either a recipe index and seed key (null for
+an ordinal seed) or a reason. Two equal placements can share an index
+without erasing the source slot. A registered node without a direct
+assignment may still be a dependency. Edges cover random patches,
+weighted, simple and boolean selectors, vegetation patches and roots.
+An empty edge list cannot certify the absence of other dependencies in
+an unfamiliar implementation. This inventory covers placement selection
+only. It cannot certify generation, side effects or persistence.
+
+The P5.6 patch fixture emits `world/extension-inventory.json` in its
+disposable GameTest world. Its five entries cover two translated fixed
+worlds, an excluded control, a foreign dimension sharing the sampling
+salt and a three-biome Nether checkerboard. The last uses Crimson Forest
+in place of the legacy group's Basalt Deltas. Both groups contain 53
+slots, but the checkerboard has 24 distinct placements and eight ores.
+Keep their controls separate.
+
+To see the placement matrix for this replay, run from the project root.
+
+```sh
+d=build/gates/phase5/restart/requirements/connections/features-2dc51d1/live
+python3 scripts/memory_reserve.py --peak-mib 160 -- sh -c \
+  'python3 scripts/extension_inventory.py "$1/runtime/world/extension-inventory.json" > "$1/matrix.md"' sh "$d"
+```
+
+The reader follows child nodes iteratively, checks for dependency cycles
+and invalid references even in unassigned graphs, and checks slot order
+and recipe decisions. Its reachability counts refer to the known graph
+in that dimension. Unreachable entries may have native consumers. A
+malformed report fails validation. Exit 2 indicates missing recipes,
+including legacy policy exclusions. Exit 0 describes selection only.
+
+The isolated writer and verifier in `features-2dc51d1/live/` each ran
+the boot test and `genRegisteredExtensionPatchFull` on the rebuilt
+development classes. The diagnostic used a 448 MiB heap, 192 MiB
+metaspace, 64 MiB code cache and 64 MiB direct buffer caps with a
+1,312 MiB supervised budget. Minimum memory after slab was 3,691 MiB.
+The JSON matched after eviction and across both processes, SHA-256
+`088f770d1e2628deae9665b03a541c03476de85c67efeec0ef3094506aa5792d`.
+The three populated fixed worlds retained both assignments, the
+excluded biome had none, and the generated 346 patch and 331 ore
+blocks matched at all three inspections, including the separate
+foreign edit check. The board selected 22 slots and rejected 31,
+covering 12 outer placement failures and 19 unverified implementations.
+The board check inspects the loaded plan without generating board
+terrain. It does not replace the checkerboard gameplay tests.
+
+The standalone JUnit launcher passed 44 focused tests, including all
+six P5.6 suites. The separate intermediary loader passed 27 against
+the production JAR, SHA-256
+`436d4694de6474285d2b8d0c84b93b201d6e349fd9214d3baf20243acd766096`.
+The 119 Python tests passed, including invalid slots, rejected decisions,
+cycles and nested reachability. Five individual checks (M2, M4, M5, M6
+and M8) and both mapping checks passed. The 5.7.8 storage replay
+`packaged-storage-nz3ehcaa/` recovered all 36 records in each restart,
+detected the missing region and preserved all 91 original and 93 copied
+files. This is focused evidence. Full P5.6, P5.8, P5.12 and the combined
+gate remain open on this build.

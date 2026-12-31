@@ -326,6 +326,11 @@ proof artifacts, generated storage keys, before/after state and failed trials.
   including the empty control. Require matching plans after eviction
   and restart. Check the two legacy worlds independently for leaked
   placements from unrelated biomes and unattached registry entries.
+  In `genRegisteredExtensionPatchFull`, retain the [live inventory](docs/phase5-worldgen.md#live-extension-inventory)
+  across eviction and independent restart. Compare the real dimension
+  key, source biome slots, selected seed keys, rejected assignments and
+  nested patch dependency. A reproducible exclusion is still an open
+  compatibility case. Keep the inventory separate from generated blocks.
 - Exercise an unfamiliar assigned biome, ore and cross-edge non-ore patch,
   unassigned and excluded controls, a looted mineshaft across frames, a
   working village and fortress spawns. Prove unique starts, pieces, writes

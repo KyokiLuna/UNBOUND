@@ -2691,3 +2691,12 @@ The six shipped default preset selections now embed logical dimensions and use t
   class_3006. The proxy also matched named world methods by string.
   Resolve intermediary method_51181 using the pinned descriptor and
   check the exact arguments of both world accesses in either runtime.
+- **P5.12 placement inventory at 2dc51d1.** Under
+  `build/gates/phase5/restart/requirements/connections/features-2dc51d1/`,
+  `red.log` shows the missing snapshot API. The first standalone GameTest
+  compile inferred Object from the empty control list (`verify-build.log`).
+  A typed list fixed it. The checkerboard uses Crimson Forest, not Basalt
+  Deltas. The static reference has 53 slots in each trio but different
+  assignments. Compare the actual eight checkerboard ore keys. The real
+  writer found 31 unsupported checkerboard slots (12 outer placements
+  and 19 implementations). Do not count reporting a rejection as support.

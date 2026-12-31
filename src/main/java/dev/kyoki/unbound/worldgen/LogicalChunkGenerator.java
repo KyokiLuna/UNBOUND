@@ -260,7 +260,8 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
     public boolean extensionGlowstone() { return extensions != NetherExtensions.LEGACY; }
     public boolean extensionSprings() { return extensions == NetherExtensions.SPRINGS || extensionFire(); }
     public boolean extensionFire() { return extensions == NetherExtensions.FIRE || extensionMushrooms(); }
-    public boolean extensionMushrooms() { return extensions == NetherExtensions.MUSHROOMS; }
+    public boolean extensionMushrooms() { return extensions == NetherExtensions.MUSHROOMS || extensionFlora(); }
+    public boolean extensionFlora() { return extensions == NetherExtensions.FLORA; }
 
     public LogicalChunkGenerator forStorage(boolean requested, NetherExtensions revision) {
         if (revision != NetherExtensions.LEGACY && (requested || verticalProfile != VerticalTerrain.Profile.NETHER))

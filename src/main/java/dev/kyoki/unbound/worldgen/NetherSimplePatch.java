@@ -28,7 +28,7 @@ public final class NetherSimplePatch {
     private static final Class<?> ALL = BlockPredicate.allOf(List.of()).getClass();
     private static final Class<?> MATCH = BlockPredicate.IS_AIR.getClass();
 
-    private static BlockState output(PlacedFeature placed) {
+    static BlockState output(PlacedFeature placed) {
         var root = placed.feature().value();
         if (root.feature() != Feature.RANDOM_PATCH || !(root.config() instanceof RandomPatchFeatureConfig patch)) return null;
         var child = patch.feature().value().feature().value();

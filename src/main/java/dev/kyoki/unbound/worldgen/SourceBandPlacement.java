@@ -9,10 +9,10 @@ import net.minecraft.world.gen.feature.FeaturePlacementContext;
 import net.minecraft.world.gen.feature.PlacedFeature;
 
 /** Read the source band including this owner's earlier writes, excluding the write halo. */
-final class MushroomPlacement extends FeaturePlacementContext {
+final class SourceBandPlacement extends FeaturePlacementContext {
     private final int bottom, end;
 
-    MushroomPlacement(StructureWorldAccess region, ChunkGenerator generator, PlacedFeature placed, int bottom, int height) {
+    SourceBandPlacement(StructureWorldAccess region, ChunkGenerator generator, PlacedFeature placed, int bottom, int height) {
         super(region, generator, Optional.of(placed));
         this.bottom = bottom;
         end = bottom + height;
@@ -21,7 +21,7 @@ final class MushroomPlacement extends FeaturePlacementContext {
     @Override public int getBottomY() { return bottom; }
 
     @Override public int getTopY(Heightmap.Type type, int x, int z) {
-        if (type != Heightmap.Type.MOTION_BLOCKING) throw new IllegalArgumentException("Unverified mushroom heightmap");
+        if (type != Heightmap.Type.MOTION_BLOCKING) throw new IllegalArgumentException("Unverified source heightmap");
         var predicate = type.getBlockPredicate();
         var cursor = new BlockPos.Mutable();
         for (int y = end - 1; y >= bottom; y--)

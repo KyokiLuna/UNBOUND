@@ -80,11 +80,15 @@ final class ExtensionOreGeneration {
         writesAir = recipes.stream().anyMatch(recipe -> {
             var feature = recipe.placed().feature().value().feature();
             return feature == Feature.GLOWSTONE_BLOB || feature == Feature.SPRING_FEATURE
-                    || recipe.mushroom() || NetherSimplePatch.ground(recipe.placed()) != null;
+                    || recipe.plant() != Plant.NONE || NetherSimplePatch.ground(recipe.placed()) != null;
         });
     }
 
-    record Recipe(PlacedFeature placed, long salt, boolean biomeFilter, int step, Identifier id, boolean mushroom) { }
+    enum Plant { NONE, MUSHROOM, ROOTS, LAYER }
+    record Recipe(PlacedFeature placed, long salt, boolean biomeFilter, int step, Identifier id, Plant plant) {
+        boolean mushroom() { return plant == Plant.MUSHROOM; }
+        boolean scansSurface() { return mushroom() || plant == Plant.LAYER; }
+    }
 
     record Rejection(int step, PlacedFeature placed, Identifier id, String reason) {
         @Override public String toString() {
@@ -123,7 +127,7 @@ final class ExtensionOreGeneration {
             var configured = placed.feature().value();
             Identifier id = identifiers.get(placed);
             long seed;
-            boolean mushroom = false;
+            var plant = Plant.NONE;
             if (configured.config() instanceof OreFeatureConfig
                     && (configured.feature() == Feature.ORE || configured.feature() == Feature.SCATTERED_ORE)) {
                 // Preserve legacy inline ore streams even if patches precede them in the step.
@@ -133,12 +137,17 @@ final class ExtensionOreGeneration {
                 boolean blob = generator.extensionGlowstone() && configured.feature() == Feature.GLOWSTONE_BLOB;
                 boolean spring = generator.extensionSprings() && configured.feature() == Feature.SPRING_FEATURE;
                 boolean fire = generator.extensionFire() && NetherSimplePatch.ground(placed) != null;
-                mushroom = generator.extensionMushrooms() && NetherSimplePatch.mushroom(placed);
-                if (!blob && !spring && !fire && !mushroom && !generator.authoredExtensionBiomes()) continue;
-                String rejection = id == null ? "missing stable placement key"
-                        : mushroom ? BoundedNetherPlacement.unsupportedMushroom(placed, shape.minimumY(), shape.height(), generator.hasSkyLight())
-                        : blob || spring || fire ? BoundedNetherPlacement.unsupported(placed, shape.minimumY(), shape.height())
-                        : BoundedPatch.unsupported(placed);
+                if (generator.extensionMushrooms() && NetherSimplePatch.mushroom(placed)) plant = Plant.MUSHROOM;
+                else if (generator.extensionFlora() && NetherFlora.roots(placed)) plant = Plant.ROOTS;
+                else if (generator.extensionFlora() && configured.feature() == Feature.NETHER_FOREST_VEGETATION) plant = Plant.LAYER;
+                if (!blob && !spring && !fire && plant == Plant.NONE && !generator.authoredExtensionBiomes()) continue;
+                String rejection = id == null ? "missing stable placement key" : switch (plant) {
+                    case MUSHROOM -> BoundedNetherPlacement.unsupportedMushroom(placed, shape.minimumY(), shape.height(), generator.hasSkyLight());
+                    case ROOTS -> NetherFlora.unsupportedRoots(placed, shape.minimumY(), shape.height());
+                    case LAYER -> NetherFlora.unsupportedLayer(placed, shape.height());
+                    case NONE -> blob || spring || fire ? BoundedNetherPlacement.unsupported(placed, shape.minimumY(), shape.height())
+                            : BoundedPatch.unsupported(placed);
+                };
                 if (rejection != null) {
                     unsupported.accept(new Rejection(step, placed, id, rejection));
                     continue;
@@ -147,7 +156,7 @@ final class ExtensionOreGeneration {
             }
             long salt = seed ^ (step * 0x9e3779b97f4a7c15L);
             boolean filter = placed.placementModifiers().stream().anyMatch(m -> m.getType() == PlacementModifierType.BIOME);
-            result.add(new Recipe(placed, salt, filter, step, id, mushroom));
+            result.add(new Recipe(placed, salt, filter, step, id, plant));
         }
         return List.copyOf(result);
     }
@@ -304,15 +313,15 @@ final class ExtensionOreGeneration {
             for (var recipe : recipes) {
                 if (!recipe.biomeFilter() && !region.containsRegistration(recipe.placed())) continue;
                 var random = new Xoroshiro128PlusPlusRandom(populationSeed ^ recipe.salt());
-                var placement = recipe.mushroom()
-                        ? new MushroomPlacement(region, generator, recipe.placed(), sourceBottom, sourceHeight)
+                var placement = recipe.scansSurface()
+                        ? new SourceBandPlacement(region, generator, recipe.placed(), sourceBottom, sourceHeight)
                         : new FeaturePlacementContext(region, generator, java.util.Optional.of(recipe.placed()));
                 var candidates = java.util.stream.Stream.of(origin);
                 for (var modifier : recipe.placed().placementModifiers())
                     candidates = candidates.flatMap(pos -> positions(modifier, placement, random, pos, region.chartX, region.chartZ));
                 candidates.forEachOrdered(pos -> {
                     int end = sourceBottom + sourceHeight;
-                    if (pos.getY() < sourceBottom || pos.getY() > end || pos.getY() == end && !recipe.mushroom()
+                    if (pos.getY() < sourceBottom || pos.getY() > end || pos.getY() == end && !recipe.scansSurface()
                             || !region.isValidForSetBlock(pos)) return;
                     region.preLightMushroom = recipe.mushroom();
                     try {

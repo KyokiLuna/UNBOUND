@@ -286,6 +286,10 @@ release work is authorized by this addition.
    through native filters. Verify independent height, lighting and floor
    reads from the source band, including writes from preceding stages.
    Preserve the recipe revision on reopen.
+   Give [Nether vegetation](docs/phase5-worldgen.md#nether-ground-and-vegetation)
+   real supporting terrain. Compare aligned surface samples in column,
+   chunk and feature-owner paths. Discover root patches and multilayer
+   vegetation by their behavior, including every weighted outcome.
    Verify [density node identity](docs/phase5-worldgen.md#density-dispatch-in-packaged-worlds)
    in named and intermediary builds. Compare equivalent logical samples
    and FULL chunks before relying on development results for the client.

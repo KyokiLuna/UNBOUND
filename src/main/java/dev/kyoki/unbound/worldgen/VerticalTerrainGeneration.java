@@ -38,6 +38,7 @@ import net.minecraft.world.gen.chunk.VerticalBlockSample;
 public final class VerticalTerrainGeneration {
     private static final int STEP = VerticalTerrain.GRID_STEP;
     private static final int POINTS_PER_ROW = VerticalTerrain.GRID_WIDTH * VerticalTerrain.GRID_WIDTH;
+    private static final double NETHER_VALLEY = -0.22;
     private static final double NETHER_HOST_CUTOFF = 0.28;
     private VerticalTerrainGeneration() { }
 
@@ -91,8 +92,7 @@ public final class VerticalTerrainGeneration {
         if (!rebuildsHeightmaps(context, chunk, window)) return;
         int x0 = chunk.getPos().getStartX(), z0 = chunk.getPos().getStartZ(), bottom = chunk.getBottomY();
         Field field = window.terrain(bottom) || window.terrain(chunk.getTopY() - 1)
-                ? new Field(context.extensionTerrain(x0, bottom, z0),
-                        chunk.getHeight(), prepared) : null;
+                ? new Field(context, window, x0, bottom, z0, chunk.getHeight(), prepared) : null;
         UpperColumns upper = upper(context, window, x0, bottom, z0, chunk.getTopY());
         var band = generator.nativeStratum().physicalBand(context.frame().verticalOrigin(), bottom, chunk.getTopY());
         int nativeBottom = band.map(b -> b.minY()).orElse(bottom), nativeTop = band.map(b -> b.maxYExclusive()).orElse(bottom);
@@ -286,8 +286,12 @@ public final class VerticalTerrainGeneration {
         var generator = context.generator();
         var profile = generator.verticalProfile();
         var window = generator.terrainWindow(context.frame(), view.getBottomY(), view.getTopY());
+        // New Nether columns sample the same aligned lattice as chunk and private feature owners.
+        // Earlier owners retain their original column coordinates.
+        int dx = generator.extensionFlora() ? x & 15 : 0, dz = generator.extensionFlora() ? z & 15 : 0;
+        int start = generator.extensionFlora() ? view.getBottomY() & -STEP : view.getBottomY();
         var field = window.terrain(view.getBottomY()) || window.terrain(view.getTopY() - 1)
-                ? new Field(context.extensionTerrain(x, view.getBottomY(), z), view.getHeight()) : null;
+                ? new Field(context, window, x - dx, start, z - dz, view.getTopY() - start, null) : null;
         var upper = upper(context, window, x, view.getBottomY(), z, view.getTopY());
         BlockState[] states = new BlockState[view.getHeight()];
         for (int y = view.getBottomY(); y < view.getTopY(); y++) {
@@ -295,7 +299,7 @@ public final class VerticalTerrainGeneration {
             if (state.isOf(Blocks.BEDROCK)) state = bedrockReplacement(profile);
             else if (window.terrain(y) && state.isAir()) state = upper != null && !window.below(y)
                     ? upper.block(field, 0, y - view.getBottomY(), 0)
-                    : block(profile, field, 0, y - view.getBottomY(), 0, window.below(y), window.join(y));
+                    : block(profile, field, dx, y - start, dz, window.below(y), window.join(y));
             if (generator.preset().equals("debug_all_block_states")) {
                 var floor = dev.kyoki.unbound.spatial.DebugGalleryAddress.row(context.frame().verticalOrigin(), 60, view.getBottomY(), view.getTopY());
                 var gallery = dev.kyoki.unbound.spatial.DebugGalleryAddress.row(context.frame().verticalOrigin(), 70, view.getBottomY(), view.getTopY());
@@ -466,7 +470,7 @@ public final class VerticalTerrainGeneration {
 
     private static RegistryEntry<Biome> biome(VerticalTerrain.Profile profile, double material, Registry<Biome> biomes) {
         if (profile == VerticalTerrain.Profile.NETHER)
-            return biomes.entryOf(material > 0.22 ? BiomeKeys.BASALT_DELTAS : material < -0.22 ? BiomeKeys.SOUL_SAND_VALLEY : BiomeKeys.NETHER_WASTES);
+            return biomes.entryOf(material > 0.22 ? BiomeKeys.BASALT_DELTAS : material < NETHER_VALLEY ? BiomeKeys.SOUL_SAND_VALLEY : BiomeKeys.NETHER_WASTES);
         return biomes.entryOf(material > 0.24 ? BiomeKeys.LUSH_CAVES : material < -0.24 ? BiomeKeys.DRIPSTONE_CAVES : BiomeKeys.DEEP_DARK);
     }
 
@@ -483,7 +487,10 @@ public final class VerticalTerrainGeneration {
             if (field.landmass(x, y + 3, z) <= 0) return Blocks.DIRT.getDefaultState();
         }
         // Restore the original cell after probing the surface.
-        return hostBlock(profile, below, field.material(x, y, z));
+        var host = hostBlock(profile, below, field.material(x, y, z));
+        if (field.floors != null && host.isOf(Blocks.NETHERRACK))
+            return field.floors.surface(field, x, y, z, host);
+        return host;
     }
 
     private static BlockState hostBlock(VerticalTerrain.Profile profile, boolean below, double material) {
@@ -522,7 +529,7 @@ public final class VerticalTerrainGeneration {
             var generator = context.generator();
             profile = generator.verticalProfile();
             window = context.generator().terrainWindow(context.frame(), y0, end);
-            field = new Field(context.extensionTerrain(x0, y0, z0), end - y0);
+            field = new Field(context, window, x0, y0, z0, end - y0, null);
             upper = upper(context, window, x0, y0, z0, end);
         }
 
@@ -582,6 +589,27 @@ public final class VerticalTerrainGeneration {
         boolean avoids(double threshold) { return min > threshold || max < threshold; }
     }
 
+    /** One exposed layer in extension terrain. Native bands keep their complete native surface rules. */
+    private record NetherFloors(GenerationContext context, VerticalTerrain.Window window, int x0, int y0, int z0) {
+        BlockState surface(Field field, int x, int y, int z, BlockState host) {
+            int above = y0 + y + 1;
+            if (!window.terrain(above)) return host;
+            field.evaluate(x, y + 1, z, Field.UNDERGROUND);
+            double join = window.join(above);
+            if (0.8 * (1 - join) + field.underground * join > 0) return host;
+            var generator = context.generator();
+            if (!generator.authoredExtensionBiomes()) {
+                // This profile chooses the valley by the material at the start of the biome quart.
+                return field.material(x & ~3, y & ~3, z & ~3) < NETHER_VALLEY ? Blocks.SOUL_SOIL.getDefaultState() : host;
+            }
+            var biome = generator.authoredBiome(context, (x0 + x) >> 2, (z0 + z) >> 2);
+            if (biome.matchesKey(BiomeKeys.SOUL_SAND_VALLEY)) return Blocks.SOUL_SOIL.getDefaultState();
+            if (biome.matchesKey(BiomeKeys.CRIMSON_FOREST)) return Blocks.CRIMSON_NYLIUM.getDefaultState();
+            if (biome.matchesKey(BiomeKeys.WARPED_FOREST)) return Blocks.WARPED_NYLIUM.getDefaultState();
+            return host;
+        }
+    }
+
     private interface MaterialSampler {
         double material(int x, int y, int z);
     }
@@ -620,15 +648,22 @@ public final class VerticalTerrainGeneration {
         private static final double[] WEIGHTS = weights();
         private final VerticalTerrain.Context context;
         private final VerticalTerrain.Sample[] points;
+        private final NetherFloors floors;
         private int cellX = -1, cellY = -1, cellZ = -1;
         private VerticalTerrain.Sample p0, p1, p2, p3, p4, p5, p6, p7;
         private double underground, landmass, material;
         Field(VerticalTerrain.Context context, int height) {
-            this(context, height, null);
+            this(context, height, null, null);
         }
 
-        Field(VerticalTerrain.Context context, int height, VerticalTerrain.Sample[] prepared) {
+        Field(GenerationContext context, VerticalTerrain.Window window, int x, int y, int z, int height, VerticalTerrain.Sample[] prepared) {
+            this(context.extensionTerrain(x, y, z), height, prepared,
+                    context.generator().extensionFlora() ? new NetherFloors(context, window, x, y, z) : null);
+        }
+
+        private Field(VerticalTerrain.Context context, int height, VerticalTerrain.Sample[] prepared, NetherFloors floors) {
             this.context = context;
+            this.floors = floors;
             int count = (height / STEP + 2) * POINTS_PER_ROW;
             if (prepared != null && prepared.length != count) throw new IllegalArgumentException("Terrain grid has another column height");
             points = prepared == null ? new VerticalTerrain.Sample[count] : prepared;
@@ -676,7 +711,13 @@ public final class VerticalTerrainGeneration {
             var material = bounds(VerticalTerrain.Sample::material);
             double cutoff = nether ? NETHER_HOST_CUTOFF : 0.30;
             if (!material.avoids(cutoff) || !material.avoids(-cutoff)) return null;
-            return hostBlock(profile, below, material.min());
+            var host = hostBlock(profile, below, material.min());
+            if (floors != null && host.isOf(Blocks.NETHERRACK)) {
+                // A solid cell can still expose its last row to air in the next cell.
+                selectCell(x, y + STEP, z);
+                if (!(bounds(VerticalTerrain.Sample::undergroundDensity).min() > 0)) return null;
+            }
+            return host;
         }
 
         private void evaluate(int x, int y, int z, int components) {

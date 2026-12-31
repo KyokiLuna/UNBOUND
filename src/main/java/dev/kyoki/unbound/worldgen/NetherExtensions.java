@@ -4,7 +4,8 @@ package dev.kyoki.unbound.worldgen;
 public enum NetherExtensions {
     LEGACY(""), GLOWSTONE("extension_v1 glowstone\n"), SPRINGS("extension_v2 glowstone springs\n"),
     FIRE("extension_v3 glowstone springs fire\n"),
-    MUSHROOMS("extension_v4 glowstone springs fire mushrooms\n");
+    MUSHROOMS("extension_v4 glowstone springs fire mushrooms\n"),
+    FLORA("extension_v5 glowstone springs fire mushrooms flora\n");
 
     private final String record;
     NetherExtensions(String record) { this.record = record; }

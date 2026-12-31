@@ -710,6 +710,40 @@ public class VerticalTerrainGameTest implements FabricGameTest {
         return ticks;
     }
 
+    /** The center and all eight FULL neighbors include the three checkerboard biomes. */
+    static List<String> flora(TestContext c, ServerWorld world, int cx, int cz, boolean checkerboard) {
+        var positions = new ArrayList<String>();
+        var pos = new BlockPos.Mutable();
+        int soil = 0, nylium = 0, roots = 0, fungi = 0, edge = 0;
+        for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) {
+            var chunk = world.getChunk(cx + dx, cz + dz);
+            for (int i = 0; i < chunk.getSectionArray().length; i++) {
+                var section = chunk.getSection(i);
+                if (!section.hasAny(state -> state.isOf(Blocks.CRIMSON_ROOTS)
+                        || state.isOf(Blocks.CRIMSON_FUNGUS) || state.isOf(Blocks.WARPED_FUNGUS))) continue;
+                for (int y = 0; y < 16; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
+                    var state = section.getBlockState(x, y, z);
+                    boolean root = state.isOf(Blocks.CRIMSON_ROOTS);
+                    if (!root && !state.isOf(Blocks.CRIMSON_FUNGUS) && !state.isOf(Blocks.WARPED_FUNGUS)) continue;
+                    pos.set((cx + dx) * 16 + x, chunk.getBottomY() + 16 * i + y, (cz + dz) * 16 + z);
+                    var floor = chunk.getBlockState(pos.down());
+                    c.assertTrue(state.canPlaceAt(world, pos), "unsupported plant at " + pos + " on " + floor);
+                    if (floor.isOf(Blocks.SOUL_SOIL)) soil++;
+                    else if (floor.isOf(Blocks.CRIMSON_NYLIUM)) nylium++;
+                    else c.assertTrue(false, "unexpected test floor " + floor);
+                    if (root) roots++; else fungi++;
+                    if (x == 0 || z == 0 || x == 15 || z == 15) edge++;
+                    positions.add((dx * 16 + x) + " " + pos.getY() + " " + (dz * 16 + z) + " " + state + " " + floor);
+                }
+            }
+        }
+        System.out.println("UNBOUND_FLORA " + world.getRegistryKey().getValue() + " soil=" + soil + " nylium=" + nylium
+                + " roots=" + roots + " fungi=" + fungi + " edge=" + edge);
+        if (checkerboard) c.assertTrue(soil > 0 && nylium > 0 && roots > 0 && fungi > 0 && edge > 0,
+                "need real supported roots, weighted fungi and edge placements across checkerboard");
+        return positions;
+    }
+
     static List<String> mushrooms(TestContext c, ServerWorld world, int cx, int cz) {
         var chunk = world.getChunk(cx, cz);
         var positions = new ArrayList<String>();
@@ -835,6 +869,8 @@ public class VerticalTerrainGameTest implements FabricGameTest {
                     snapshots[1] = GenerationGameTest.generated(b, bx, bz);
                     GenerationGameTest.compare(c, snapshots[0], snapshots[1], profile + " extension FULL frame pair");
                     if (profile.equals("nether")) {
+                        c.assertTrue(flora(c, a, ax, az, false).equals(flora(c, b, bx, bz, false)),
+                                "translated plant and floor locations");
                         c.assertTrue(mushrooms(c, a, ax, az).equals(mushrooms(c, b, bx, bz)),
                                 "translated mushroom locations, types and light");
                         c.assertTrue(fires(c, a, ax, az).equals(fires(c, b, bx, bz)), "translated fire locations and types");

@@ -2820,3 +2820,31 @@ The six shipped default preset selections now embed logical dimensions and use t
   before launch. The translated D62 output is still comparable to archived
   D61 sections, but the runs used different observers and primary spawn
   inputs. Do not use that archive as the timing control.
+
+- P5.12 D63 diagnostics live under
+  `build/gates/phase5/restart/requirements/connections/roots-993da57/`.
+  D55 refused the two-process Gradle launch (`compile.log`).
+  Running the same Gradle 8.8 launcher and instrumentation in one
+  JVM completed compilation, test compilation and remapping without
+  retaining a separate wrapper JVM. The owner test initially saw D62
+  (`red.log`).
+- D55 declined the standard spawn replay (`full-write.log`). A local
+  diagnostic mixin under build output alone used nine primary
+  spawn chunks instead of the usual 441. It must never count
+  as gate, compatibility or performance evidence. The 264 MiB writer
+  (`probe/`) exhausted heap after server startup. D55 declined the
+  narrower launches in `selectedBoard-write.log` and
+  `currentIsolated-single.log`. The 256 MiB run in `leanBoard/`
+  limited test registration to the harness and the selected test class
+  and still exhausted heap before the Nether checks. D55 stopped the
+  separate heap capture in `heapCapture-write.log` during startup.
+  A simultaneous directory walk of old build outputs increased the
+  reclaimable slab and was stopped. Avoid broad archive walks with
+  limited RAM. Keep all incomplete worlds isolated. Preserve the
+  standard spawn workload for acceptance.
+- The separate controlled-floor replay first forwarded the default
+  WorldView height query to a missing dimension on its proxy
+  (`trace.log`). The named-only diagnostic in `trace2.log` exposes
+  the source bounds directly. It verifies placement only. Do not infer
+  real world publication, survival across owner collisions, restart,
+  performance or release readiness from its results.

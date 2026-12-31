@@ -60,6 +60,57 @@ class VerticalTerrainInterpolationTest {
         assertEquals(7680, columns);
     }
 
+    @Test void exposedNetherFloorsAgreeInChunksColumnsAndPrivateOwnersAcrossBothSigns() {
+        var lookup = WorldgenSampling.registries();
+        var biomes = biomes();
+        int floors = 0;
+        for (var key : List.of(BiomeKeys.SOUL_SAND_VALLEY, BiomeKeys.CRIMSON_FOREST,
+                BiomeKeys.WARPED_FOREST, BiomeKeys.NETHER_WASTES)) {
+            var json = com.google.gson.JsonParser.parseString("""
+                    {"biome_source":{"type":"minecraft:fixed","biome":"%s"},"settings":"minecraft:nether",
+                     "extension_generation":"fixed_v1"}
+                    """.formatted(key.getValue()));
+            var raw = LogicalChunkGenerator.CODEC.parse(net.minecraft.registry.RegistryOps.of(
+                    com.mojang.serialization.JsonOps.INSTANCE, lookup), json).result().orElseThrow();
+            var current = raw.forStorage(false, NetherExtensions.FLORA);
+            var before = raw.forStorage(false, NetherExtensions.MUSHROOMS);
+            for (var g : List.of(before, current)) g.initializeSampling(lookup.getWrapperOrThrow(RegistryKeys.NOISE_PARAMETERS), 31);
+            var origin = FrameState.zero(new SpaceId(current.logicalDimension().toString())).origin();
+            var sampler = current.noise(current.context(new FrameState(origin, BigInteger.ZERO))).getMultiNoiseSampler();
+            var expected = key == BiomeKeys.SOUL_SAND_VALLEY ? Blocks.SOUL_SOIL
+                    : key == BiomeKeys.CRIMSON_FOREST ? Blocks.CRIMSON_NYLIUM
+                    : key == BiomeKeys.WARPED_FOREST ? Blocks.WARPED_NYLIUM : Blocks.NETHERRACK;
+            for (int sign : new int[]{-1, 1}) {
+                var frame = new FrameState(origin, BigInteger.TEN.pow(100).multiply(BigInteger.valueOf(sign)));
+                var context = current.context(frame);
+                var target = source(biomes, false);
+                var legacy = source(biomes, false);
+                VerticalTerrainGeneration.apply(before.context(frame), legacy, biomes, sampler);
+                VerticalTerrainGeneration.apply(context, target, biomes, sampler);
+                var owner = new VerticalTerrainGeneration.OreGeometry(context, biomes, -48, -152, 32, 408);
+                var pos = new net.minecraft.util.math.BlockPos.Mutable();
+                int exposed = 0;
+                for (int x = -48; x < -32; x++) for (int z = 32; z < 48; z++) {
+                    var column = VerticalTerrainGeneration.column(context, x, z, target, null);
+                    for (int y = -128; y < 384; y++) {
+                        var old = legacy.getBlockState(pos.set(x, y, z));
+                        var actual = target.getBlockState(pos);
+                        if (y < 383) {
+                            boolean surface = old.isOf(Blocks.NETHERRACK) && legacy.getBlockState(pos.set(x, y + 1, z)).isAir();
+                            if (surface) exposed++;
+                            assertSame(surface ? expected.getDefaultState() : old, actual);
+                        }
+                        assertSame(actual, owner.block(x, y, z));
+                        assertSame(actual, column.getState(y));
+                    }
+                }
+                assertTrue(exposed > 0, key + " " + sign);
+                floors += exposed;
+            }
+        }
+        System.out.println("UNBOUND_EXPOSED_FLOORS " + floors);
+    }
+
     @Test void compactGridRetainsBothInterpolationCornersForEveryExtensionCell() {
         var near = VerticalTerrain.window(VerticalTerrain.Profile.NORMAL, BigInteger.ZERO, -768, 768);
         assertEquals(new VerticalTerrain.GridRows(0, 147, 89, 47), VerticalTerrainGeneration.gridRows(near, -768, 768));

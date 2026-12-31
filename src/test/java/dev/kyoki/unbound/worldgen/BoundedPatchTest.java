@@ -121,6 +121,60 @@ class BoundedPatchTest {
             assertNotNull(BoundedNetherPlacement.unsupportedMushroom(bad, -64, 128, false));
     }
 
+    @Test void nativeFloraAddsOnlyTheAssignedRootAndLayerStreams() {
+        var registry = WorldgenSampling.registries().getWrapperOrThrow(net.minecraft.registry.RegistryKeys.BIOME);
+        var generator = DimensionGenerationProfileTest.generator("nether");
+        var before = generator.forStorage(false, NetherExtensions.MUSHROOMS);
+        var current = generator.forStorage(false, NetherExtensions.FLORA);
+        for (var key : List.of(BiomeKeys.NETHER_WASTES, BiomeKeys.BASALT_DELTAS, BiomeKeys.CRIMSON_FOREST,
+                BiomeKeys.WARPED_FOREST, BiomeKeys.SOUL_SAND_VALLEY)) {
+            var source = List.of(registry.getOrThrow(key));
+            var previous = ExtensionOreGeneration.discover(before, source);
+            var actual = ExtensionOreGeneration.discover(current, source);
+            var additions = actual.stream().filter(r -> !previous.contains(r)).toList();
+            assertEquals(previous, actual.stream().filter(r -> !additions.contains(r)).toList());
+            var expected = key == BiomeKeys.CRIMSON_FOREST ? java.util.Set.of("crimson_forest_vegetation")
+                    : key == BiomeKeys.WARPED_FOREST ? java.util.Set.of("warped_forest_vegetation", "nether_sprouts")
+                    : key == BiomeKeys.SOUL_SAND_VALLEY ? java.util.Set.of("patch_crimson_roots") : java.util.Set.of();
+            assertEquals(expected, additions.stream().map(r -> r.id().getPath()).collect(java.util.stream.Collectors.toSet()));
+            assertEquals(expected.size(), additions.stream().map(ExtensionOreGeneration.Recipe::salt).distinct().count());
+            assertTrue(additions.stream().allMatch(ExtensionOreGeneration.Recipe::biomeFilter));
+        }
+    }
+
+    @Test void verifyEveryWeightedOutcomeAndRejectUnsafePlantFootprints() {
+        WorldgenSampling.registries();
+        var pool = net.minecraft.util.collection.DataPool.<net.minecraft.block.BlockState>builder()
+                .add(Blocks.WARPED_FUNGUS.getDefaultState(), 99);
+        var accepted = new net.minecraft.world.gen.stateprovider.WeightedBlockStateProvider(pool);
+        var unsafe = new net.minecraft.world.gen.stateprovider.WeightedBlockStateProvider(
+                pool.add(Blocks.CHEST.getDefaultState(), 1));
+        var simple = BlockStateProvider.of(Blocks.NETHER_SPROUTS);
+        assertNull(NetherFlora.unsupportedLayer(layered(accepted, 8, 4, 6), 128));
+        assertNull(NetherFlora.unsupportedLayer(layered(simple, 8, 4, 6), 128));
+        for (var bad : List.of(layered(unsafe, 8, 4, 6), layered(simple, 18, 4, 1),
+                layered(simple, 8, 17, 1), layered(simple, 0, 4, 1), layered(simple, 8, 4, 256),
+                layered(BlockStateProvider.of(Blocks.BROWN_MUSHROOM), 8, 4, 1)))
+            assertNotNull(NetherFlora.unsupportedLayer(bad, 128));
+        var range = HeightRangePlacementModifier.uniform(YOffset.aboveBottom(0), YOffset.belowTop(0));
+        var cfg = fire(Blocks.CRIMSON_ROOTS, BlockPredicate.IS_AIR, 7, 3, 96).feature();
+        var good = new PlacedFeature(cfg, List.of(range, BiomePlacementModifier.of()));
+        assertNull(NetherFlora.unsupportedRoots(good, 0, 128));
+        for (var bad : List.of(new PlacedFeature(cfg, List.of(range)),
+                new PlacedFeature(cfg, List.of(range, range, BiomePlacementModifier.of())),
+                new PlacedFeature(cfg, List.of(HeightRangePlacementModifier.uniform(YOffset.fixed(-1), YOffset.fixed(1)),
+                        BiomePlacementModifier.of())),
+                new PlacedFeature(fire(Blocks.CRIMSON_ROOTS, BlockPredicate.IS_AIR_OR_WATER, 7, 3, 96).feature(), good.placementModifiers()),
+                new PlacedFeature(fire(Blocks.CRIMSON_ROOTS, BlockPredicate.IS_AIR, 7, 16, 96).feature(), good.placementModifiers())))
+            assertNotNull(NetherFlora.unsupportedRoots(bad, 0, 128));
+    }
+
+    private static PlacedFeature layered(BlockStateProvider states, int width, int height, int count) {
+        var cfg = new NetherForestVegetationFeatureConfig(states, width, height);
+        return new PlacedFeature(RegistryEntry.of(new ConfiguredFeature<>(Feature.NETHER_FOREST_VEGETATION, cfg)),
+                List.of(CountMultilayerPlacementModifier.of(count), BiomePlacementModifier.of()));
+    }
+
     private static PlacedFeature mushroom(net.minecraft.block.Block block, BlockPredicate predicate, int spread, int y,
                                            int tries, PlacementModifier height) {
         return new PlacedFeature(fire(block, predicate, spread, y, tries).feature(),

@@ -362,6 +362,13 @@ proof artifacts, generated storage keys, before/after state and failed trials.
   propagated light. Require actual red and brown placements and identical
   saved locations, types and light on restart without target regeneration.
   Preserve every older owner and seed stream.
+  Require [Nether floors and plants](docs/phase5-worldgen.md#nether-ground-and-vegetation).
+  Compare exposed floors across both signs, source columns, assembled
+  terrain and private owners. Verify unchanged legacy surfaces, assignment
+  order and salts. Reject unsafe plant states, heights, spreads and work
+  budgets. Require actual roots and fungi with native survival checks,
+  including edge positions, ordered restart evidence and the original
+  primary spawn workload. Compare all previous-owner output on reopen.
   Keep all unverified placements visible in the live inventory.
 - Exercise an unfamiliar assigned biome, ore and cross-edge non-ore patch,
   unassigned and excluded controls, a looted mineshaft across frames, a

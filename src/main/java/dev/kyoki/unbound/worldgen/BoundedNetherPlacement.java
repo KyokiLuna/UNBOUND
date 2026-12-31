@@ -97,9 +97,13 @@ public final class BoundedNetherPlacement {
         if (vertical.getClass() == HeightmapPlacementModifier.class)
             return ((Surface)vertical).unbound$heightmap() == Heightmap.Type.MOTION_BLOCKING
                     ? null : "unverified mushroom heightmap";
+        return uniformSourceRange(vertical, bottom, height);
+    }
+
+    static String uniformSourceRange(net.minecraft.world.gen.placementmodifier.PlacementModifier vertical, int bottom, int height) {
         if (vertical.getClass() != HeightRangePlacementModifier.class
                 || ((Height)vertical).unbound$heightProvider().getClass() != UniformHeightProvider.class)
-            return "unverified mushroom height provider";
+            return "unverified uniform source height provider";
         var range = (Range)((Height)vertical).unbound$heightProvider();
         long min = sourceY(range.unbound$minOffset(), bottom, height);
         long max = sourceY(range.unbound$maxOffset(), bottom, height);

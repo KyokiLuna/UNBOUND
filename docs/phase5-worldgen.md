@@ -1990,3 +1990,78 @@ heightmaps, structures, block entities, block ticks and 3,714 fluid
 ticks in order, using absolute deadlines for already overdue updates.
 `sameBuild.log` and `sameBuild-springs.log` independently confirmed
 the same 39 mushroom changes per frame and matching spring checks.
+
+### Nether ground and vegetation
+
+D63 changes only fresh Nether extension owners. The new record is
+`extension_v5 glowstone springs fire mushrooms flora`. D62 and earlier
+owners keep their earlier column queries, ground and discovery.
+The bootstrap regression checks valid and malformed owner records.
+Every old recipe, salt and relative order is compared in all five
+native biomes.
+
+In the new extension, exposed Netherrack gets a single soil layer
+in Soul Sand Valley and the corresponding nylium in Crimson Forest
+or Warped Forest. This applies only where the existing extension biome
+sampler actually supplies those biomes. The ordinary material sampler
+still supplies three biomes. Fixed and checkerboard biome sources
+can supply both forests. Other authored biomes keep their rock.
+The rule preserves native bands and avoids unsupported claims about
+the complete vanilla surface sequence, depth, gravel, soul sand,
+wart variations or a custom surface implementation.
+
+The same lattice and join formula determine exposure in the owned
+chunk, private feature region and D63 column query. The latter aligns
+to the chunk origin first. A uniform Netherrack cell needs proof of
+solid coverage in the next cell before it can bypass the surface test.
+In the fixed-biome test, four sources at both signs of sector 10¹⁰⁰
+covered 1,048,576 positions and 3,004 exposed Netherrack floors below
+the final row. Public blocks matched private geometry and column queries
+throughout, including the last row. The independent expected floor
+test uses the preceding revision's rock and the air block directly above.
+
+The native patch uses a uniform height and a biome check at the
+column origin. Adding an in-square shift would move it. The separate
+forest implementation uses CountMultilayerPlacementModifier to scan
+motion-blocking floors in the source band. Verified constant counts,
+bounded spreads and a per-owner work limit precede native placement.
+The native weighted provider still makes its draws. Every possible
+output is checked before the provider runs, including rare outcomes.
+Unknown providers, foreign outputs, invalid work budgets and footprints
+beyond the horizontal and vertical write halo stay unsupported.
+
+#### D63 checks and limitations
+
+Evidence under `build/gates/phase5/restart/requirements/connections/roots-993da57/`.
+The fresh marker failed on 993da57 (`red.log`). The candidate passed
+41 development tests (`green.log`), 55 intermediary tests
+(`production/launch.log`) and 119 Python tests (`python.log`).
+`package/candidate.jar` has SHA-256
+`aa19fbce7382f4056a491409c756f342649a0466072d6133412b592b1122c82b`.
+The 5.7.8 storage-only replay in `packaged-storage-7sew_oke/` matched
+36 records on both restarts, preserved 91 original and 93 copy hashes,
+and detected a deliberately missing region.
+
+The isolated `FloraReplay.java` diagnostic loaded vanilla block tags
+and registered recipes. For each of 24 seeds it compared native
+`PlacedFeature.generate` to the source-band placement loop over the
+same synthetic stacked floors. It compared ordered positions, states,
+write flags, depths and the next random draw. Every resulting plant
+passed its native support check. See `trace2.log`.
+
+| Native recipe | Writes | Outside the origin column |
+|---|---:|---:|
+| Crimson root patch | 217 | 152 |
+| Crimson forest vegetation | 32,013 | 10,227 |
+| Warped forest vegetation | 27,046 | 8,610 |
+| Nether sprouts | 21,910 | 6,771 |
+
+The live inventory remains at its last verified 48/53 under D62.
+The new board test expects 50/53. That expectation, natural support
+and persistence are unverified. D55 refused the full writer. Two
+additional diagnostics with reduced primary spawn coverage ran out of
+heap before exercising the Nether fixture. The diagnostic hook is absent
+from the project and candidate JAR. Keep both the regular replay and
+performance gates open. Weeping vines, huge crimson fungi and basalt
+pillars remain unsupported. Stock forest biome selection, broader
+surface parity and custom rules still require work.

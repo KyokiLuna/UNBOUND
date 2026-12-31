@@ -46,6 +46,8 @@
     "PredicateOffsetAccess",
     "MatchingBlocksAccess",
     "CountPlacementAccess",
+    "MultilayerAccess",
+    "WeightedStatesAccess",
     "HeightPlacementAccess",
     "UniformHeightAccess",
     "BiasedSpringHeightAccess",

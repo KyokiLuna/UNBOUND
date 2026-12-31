@@ -124,6 +124,8 @@ public final class RegisteredPatchGameTest implements ModInitializer, FabricGame
             var ticks = VerticalTerrainGameTest.springs(c, board, 13, 17, generated);
             var fires = VerticalTerrainGameTest.fires(c, board, 13, 17);
             var mushrooms = VerticalTerrainGameTest.mushrooms(c, board, 13, 17);
+            var flora = VerticalTerrainGameTest.flora(c, board, 13, 17, true);
+            var savedFlora = marker.resolveSibling("extension-board-flora.txt");
             var savedCaps = marker.resolveSibling("extension-board-mushrooms.txt");
             var savedFires = marker.resolveSibling("extension-fire.txt");
             var savedTicks = marker.resolveSibling("extension-springs.txt");
@@ -132,10 +134,12 @@ public final class RegisteredPatchGameTest implements ModInitializer, FabricGame
                 if (verify) {
                     c.assertTrue(Files.readAllLines(saved).equals(positions), "saved checkerboard glowstone positions");
                     c.assertTrue(Files.readAllLines(savedCaps).equals(mushrooms), "saved checkerboard mushrooms");
+                    c.assertTrue(Files.readAllLines(savedFlora).equals(flora), "saved checkerboard plants and ground");
                     c.assertTrue(Files.readAllLines(savedFires).equals(fires), "saved checkerboard fire states and positions");
                     c.assertTrue(Files.readAllLines(savedTicks).equals(ticks), "saved checkerboard spring tick order");
                 } else {
                     Files.write(savedCaps, mushrooms, java.nio.file.StandardOpenOption.CREATE_NEW);
+                    Files.write(savedFlora, flora, java.nio.file.StandardOpenOption.CREATE_NEW);
                     Files.write(savedFires, fires, java.nio.file.StandardOpenOption.CREATE_NEW);
                     Files.write(savedTicks, ticks, java.nio.file.StandardOpenOption.CREATE_NEW);
                     board.save(null, true, false);
@@ -144,7 +148,7 @@ public final class RegisteredPatchGameTest implements ModInitializer, FabricGame
             } catch (IOException ex) { throw new UncheckedIOException(ex); }
         }));
         if (verify) steps.add(new SpringFlow(c, board, new ChunkPos(13, 17)));
-        // The checkerboard has little suitable soul soil. This independent datapack
+        // In addition to the checkerboard's biome surfaces, an independent datapack
         // assigns a host vein before an unfamiliar placement of the native soul patch.
         var embers = GenerationGameTest.world(c, RegistryKey.of(RegistryKeys.WORLD, EMBERS));
         var above = FrameState.zero(state(embers).space()).moved(ExactInteger.ZERO, ExactInteger.ZERO, ExactInteger.parse("10^30"));
@@ -393,6 +397,7 @@ public final class RegisteredPatchGameTest implements ModInitializer, FabricGame
         var board = reports.get(reports.size() - 1);
         var selected = java.util.Set.of("minecraft:spring_open", "minecraft:spring_closed", "minecraft:spring_lava",
                 "minecraft:glowstone", "minecraft:glowstone_extra", "minecraft:patch_fire", "minecraft:patch_soul_fire",
+                "minecraft:patch_crimson_roots", "minecraft:crimson_forest_vegetation",
                 "minecraft:brown_mushroom_nether", "minecraft:red_mushroom_nether",
                 "minecraft:brown_mushroom_normal", "minecraft:red_mushroom_normal",
                 "minecraft:ore_ancient_debris_large", "minecraft:ore_debris_small",
@@ -413,8 +418,9 @@ public final class RegisteredPatchGameTest implements ModInitializer, FabricGame
                 "each fire stream is only selected for its assigned biomes");
         c.assertTrue(board.assignments().stream().filter(a -> a.seedKey() != null
                 && a.seedKey().contains("_mushroom_")).count() == 6, "six assigned native mushroom streams");
-        c.assertTrue(board.assignments().stream().anyMatch(a -> "minecraft:patch_crimson_roots".equals(board.nodes().get(a.node()).key())
-                && a.recipe() == null && "unverified outer placement".equals(a.reason())), "unsupported root patch must remain visible");
+        c.assertTrue(board.assignments().stream().filter(a -> a.recipe() != null).count() == 50, "50 native assignments");
+        c.assertTrue(board.assignments().stream().anyMatch(a -> "minecraft:crimson_fungi".equals(board.nodes().get(a.node()).key())
+                && a.recipe() == null && "unverified feature implementation".equals(a.reason())), "unsupported huge fungus must remain visible");
         var path = c.getWorld().getServer().getSavePath(WorldSavePath.ROOT).resolve("extension-inventory.json");
         var json = new com.google.gson.GsonBuilder().serializeNulls().setPrettyPrinting().create().toJson(reports);
         try {

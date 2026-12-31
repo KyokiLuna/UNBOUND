@@ -38,7 +38,7 @@ class PrivatePatchTest {
             assertTrue(p.getY() >= -64 && p.getY() < 64);
             return overlay.getOrDefault(p.getY(), Blocks.AIR.getDefaultState());
         });
-        var placement = new MushroomPlacement(region, generator, feature, -64, 128);
+        var placement = new SourceBandPlacement(region, generator, feature, -64, 128);
         var modifier = net.minecraft.world.gen.placementmodifier.HeightmapPlacementModifier.of(
                 net.minecraft.world.Heightmap.Type.MOTION_BLOCKING);
         var random = new Xoroshiro128PlusPlusRandom(93275L);

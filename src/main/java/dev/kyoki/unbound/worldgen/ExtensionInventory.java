@@ -70,7 +70,8 @@ public record ExtensionInventory(String dimension, List<String> biomes, List<Nod
                     } else {
                         reason = rejected.get(stage);
                         if (reason == null && !generator.authoredExtensionBiomes())
-                            reason = generator.extensionMushrooms() ? "outside ore, glowstone, spring, fire and mushroom policy"
+                            reason = generator.extensionFlora() ? "outside ore, glowstone, spring, fire, mushroom and flora policy"
+                                    : generator.extensionMushrooms() ? "outside ore, glowstone, spring, fire and mushroom policy"
                                     : generator.extensionFire() ? "outside ore, glowstone, spring and fire policy"
                                     : generator.extensionSprings() ? "outside ore, glowstone and spring policy"
                                     : generator.extensionGlowstone() ? "outside ore and glowstone policy" : "legacy ore-only policy";

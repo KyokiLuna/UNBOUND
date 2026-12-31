@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.lwjgl.glfw.GLFW.*;
 
 import com.mojang.brigadier.StringReader;
+import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import dev.kyoki.unbound.gameplay.PagedValueStore;
 import dev.kyoki.unbound.network.HudPageReceiverWorker;
 import dev.kyoki.unbound.network.HudPageTransport;
@@ -80,11 +82,51 @@ class IsolatedClipboardTest {
                     System.out.println("Independent X11 clipboard axis " + axis + " characters " + length);
                 }
             }
+            exportBoundary(window, clipboard, base);
             placementDuringCopy(window, clipboard, pages, shortPoint, huge);
             inspectFilteredData(window, clipboard, base, shortPoint, huge);
         } finally {
             glfwTerminate();
         }
+    }
+
+    private static void exportBoundary(long window, Clipboard clipboard, GameplayPosition base) throws Exception {
+        // Vary only the dimension suffix to set the complete command length to the exact byte.
+        var point = CoordinateText.parse(base.space(), "-13/3", "-10^(10^100)+1", "4." + "12".repeat(2040));
+        int fixed = CoordinateText.command(point).length();
+        assertTrue(fixed < 65535 && fixed > 64000, "Keep the coordinate itself near the export boundary");
+        for (int length : new int[]{65535, 65536, 65537}) {
+            var space = new SpaceId(base.space().value() + "x".repeat(length - fixed));
+            var expected = new GameplayPosition(space, point.x(), point.y(), point.z());
+            int written = CoordinateClipboard.SHARED.copy(expected, CoordinateClipboard.XYZ,
+                    Runnable::run, Runnable::run, () -> true, text -> clipboard.setClipboard(window, text),
+                    () -> clipboard.getClipboard(window, null)).join();
+            assertEquals(length, written);
+            String actual = readSelection();
+            assertEquals(CoordinateText.command(expected), actual);
+            assertEquals(length, actual.getBytes(StandardCharsets.UTF_8).length);
+            assertEquals(expected, CoordinateText.paste(actual, base, 0));
+            String prefix = "/execute in " + space.value() + " run unbound tp ";
+            assertTrue(actual.startsWith(prefix));
+            String arguments = actual.substring(prefix.length());
+            assertEquals(expected, commandPoint(space, arguments));
+            String clipped = actual.substring(0, length - 1);
+            assertThrows(IllegalArgumentException.class, () -> CoordinateText.paste(clipped, base, 0));
+            assertThrows(CommandSyntaxException.class, () -> commandPoint(space, clipped.substring(prefix.length())));
+            System.out.println("Independent X11 command and parser round trip at " + length + " bytes");
+        }
+    }
+
+    private static GameplayPosition commandPoint(SpaceId space, String arguments) throws CommandSyntaxException {
+        var reader = new StringReader(arguments);
+        var argument = StringArgumentType.string();
+        String x = argument.parse(reader);
+        reader.expect(' ');
+        String y = argument.parse(reader);
+        reader.expect(' ');
+        String z = argument.parse(reader);
+        assertFalse(reader.canRead());
+        return CoordinateText.parse(space, x, y, z);
     }
 
     private static void placementDuringCopy(long window, Clipboard clipboard, Path pages,

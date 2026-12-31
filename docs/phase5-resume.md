@@ -2369,3 +2369,21 @@ to the reader marker. All nine workers sampled across three more dumps
 were in sky roof index or section reads. See both console logs under
 `gametest-aratm3f8-launch/`. These samples only identify candidate
 costs and may themselves affect timings.
+
+### P5.13 native clipboard at the export boundary
+
+The isolated X11 replay now exercises complete UTF-8 commands of
+65,535, 65,536 and 65,537 bytes. Only the legal dimension suffix varies
+to reach the exact sizes. The coordinates include a negative rational,
+an offset from negative googolplex and a long decimal fraction.
+An independent xclip read matched the writer byte for byte. The
+inspector and the Brigadier string arguments used by TeleportCommand
+followed by CoordinateText.parse recovered each exact position.
+Removing the last quote failed on both paths.
+
+The single isolated JUnit case passed in
+`connections/login-cb9982c/threshold-xml/`. The private Xvfb run
+also read inspection text of 70,365 characters. See `threshold.log`.
+This verifies native clipboard and argument parsing in a hidden GLFW
+window. Full command execution, rendered interactions and the other
+P5.13 requirements still need end-to-end evidence.

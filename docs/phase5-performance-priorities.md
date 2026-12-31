@@ -1107,3 +1107,22 @@ M6, M8, P5.2 and both remap checks passed. In
 `4c0d225be7fcc85080bf047c2aee5f76a858b082e7876bc6e5bd2becde073d4b`
 read 36 records on each restart with 91 original and 93 copied files
 unchanged. The replay detected a deliberately missing region.
+
+### Two-server replay with both changes
+
+P5.1 passed at `6f5421c` in `run-_qzm897z/` with the stricter runner,
+1,280 MiB heaps and a minimum of 4,146 MiB after slab. Both JVMs exited
+cleanly. The filtered reports have eight writers, 17 verifier cases
+and one boot per process. All eight dimensions restored the exact frame,
+native login and edit. Login to writer markers took 8 and 7 seconds for
+the checkerboards. The compact numeric reader took 41 seconds. Three
+reader samples caught two disk forces for retired records and a section
+read while holding the sky index lock. Native worker samples included
+noise evaluation and protochunk writes. The observed timings depend on
+which batch runs last and on diagnostic sampling.
+
+The writer still reached 1,278 MiB before full collection to 686 MiB at
+99.576 seconds in `p51-flush-gc-12172.log`. The original writer reached
+1,278 MiB too. The near-exhaustion and earlier intermittent failure
+remain open. This run establishes neither safe shutdown under every
+load nor vanilla timing or RSS parity.

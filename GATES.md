@@ -496,7 +496,9 @@ proof artifacts, generated storage keys, before/after state and failed trials.
   confirmation retained across disconnect and a fresh successful paste.
   In the second lifetime, require three distinct acknowledged views across
   two identical-pose corrections on one connection. Reject the earlier
-  confirmation, paste into the End, restart there, read F3+C through
+  confirmation. Independently [hold START, credit and final delivery](docs/phase5-resume.md#p513-delayed-play-messages)
+  across corrections and verify exactly one terminal reply per attempt.
+  Paste into the End, restart there, read F3+C through
   the parser, return and verify the original Overworld position. See
   [the extended replay](docs/phase5-resume.md#p513-corrections-and-end-restart).
 

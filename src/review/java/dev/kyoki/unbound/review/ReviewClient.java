@@ -91,6 +91,7 @@ public final class ReviewClient implements ClientModInitializer {
                 fail("Review directory already contains the review world. Launch with a fresh -PunboundReviewDir; no existing world was changed.");
                 return;
             }
+            if (Boolean.getBoolean("unbound.test.clipboard")) PasteDelays.install();
             originalPauseOnLostFocus = client.options.pauseOnLostFocus;
             pauseOptionSaved = true;
             // GameRenderer:877-882 otherwise pauses a background launch after 500 ms,

@@ -253,6 +253,7 @@ release work is authorized by this addition.
    Check the restored fraction, stale button and a new confirmed paste.
    Repeat on a single connection across two same-pose corrections. Verify
    the old confirmation cannot move the player, then use a fresh paste
+   after delaying [START, a credit and the final decoded destination](docs/phase5-resume.md#p513-delayed-play-messages)
    to [cross dimensions and restart](docs/phase5-resume.md#p513-corrections-and-end-restart).
 5. **Automatic enrollment.** Trace fresh creation, registry freeze, server
    startup, late registration, dimension entry and reopen. Use generator

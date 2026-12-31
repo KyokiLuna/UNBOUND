@@ -3025,3 +3025,9 @@ The six shipped default preset selections now embed logical dimensions and use t
   M1 estimate also failed D55 admission before launch (`M1.log` in
   that directory). Use the [lower-memory build configuration](docs/phase5-resume.md#p513-corrections-and-end-restart)
   and keep the full system reserve.
+
+- **2026-12-31 · P5.13 · Delayed messages.** The original three-lifetime
+  verifier accepted the old receipt without delaying an actual paste.
+  Two assertions failed in `connections/delay-e4feee7/red.log`. Require
+  [all three delay observations](docs/phase5-resume.md#p513-delayed-play-messages)
+  in order before the End retry, even when the final position matches.

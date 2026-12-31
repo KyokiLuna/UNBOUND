@@ -1,0 +1,12 @@
+// Only the private clipboard diagnostic needs this classpath. No changes to the Prism instance.
+gradle.projectsEvaluated {
+    def p = rootProject
+    p.tasks.register('clipboardClasspath') {
+        dependsOn p.tasks.named('reviewClasses'), p.tasks.named('remapJar')
+        doLast {
+            def dest = p.file('build/gates/phase5/clipboard-classpath.txt')
+            dest.parentFile.mkdirs()
+            dest.text = p.sourceSets.review.compileClasspath.asPath
+        }
+    }
+}

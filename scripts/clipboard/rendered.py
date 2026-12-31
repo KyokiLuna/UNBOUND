@@ -39,7 +39,7 @@ def valid_result(report, console):
         r'inspector cancellation, axis, XYZ, confirmed travel, server and HUD, '
         r'([0-9]+) characters copied back, X replacement preserved ([0-9]+)-character Z, '
         r'restart F3\+C ([0-9]+) characters, stale confirmation refused, fresh paste verified, '
-        r'two corrections verified, End restart F3\+C ([0-9]+) characters, Overworld return verified', line)
+        r'two corrections verified, delayed START, credit and decode rejected, End restart F3\+C ([0-9]+) characters, Overworld return verified', line)
     if not match or any(int(n) <= 65536 for n in match.groups()):
         return False
     # Both restarts must follow actual completed saves, with distinct correction and travel receipts.
@@ -49,14 +49,15 @@ def valid_result(report, console):
     saved = 'ThreadedAnvilChunkStorage: All dimensions are saved'
     result = 'UNBOUND_CLIPBOARD ' + line
     corrections = [f'UNBOUND_CLIPBOARD same-pose correction {n} acknowledged' for n in (1, 2)]
+    delays = [f'UNBOUND_CLIPBOARD delayed {stage} rejected on new view' for stage in ('START', 'CREDIT', 'DECODE')]
     end = 'UNBOUND_CLIPBOARD exact End paste verified'
     reopened = 'UNBOUND_CLIPBOARD exact End restart verified'
     returned = 'UNBOUND_CLIPBOARD Overworld return verified'
-    lifecycle = [start, join, stop, saved, start, join, *corrections, end, stop, saved,
+    lifecycle = [start, join, stop, saved, start, join, *corrections, *delays, end, stop, saved,
                  start, join, reopened, returned, result, stop, saved]
     entries = iter(console.splitlines())
     return (all(console.count(marker) == 3 for marker in (start, join, stop))
-            and all(console.count(marker) == 1 for marker in (*corrections, end, reopened, returned, result))
+            and all(console.count(marker) == 1 for marker in (*corrections, *delays, end, reopened, returned, result))
             and all(any(entry.endswith(marker) for entry in entries) for marker in lifecycle)
             and not any(error in console for error in ('Exception in thread "', 'Caught exception in thread ',
                                                        'java.lang.OutOfMemoryError', 'UNBOUND_CLIPBOARD FAIL')))

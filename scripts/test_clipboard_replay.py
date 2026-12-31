@@ -9,18 +9,20 @@ class ClipboardReplayTest(unittest.TestCase):
                'inspector cancellation, axis, XYZ, confirmed travel, server and HUD, '
                '70162 characters copied back, X replacement preserved 70088-character Z, '
                'restart F3+C 70164 characters, stale confirmation refused, fresh paste verified, '
-               'two corrections verified, End restart F3+C 70162 characters, Overworld return verified')
+               'two corrections verified, delayed START, credit and decode rejected, End restart F3+C 70162 characters, Overworld return verified')
     boot = 'Starting integrated minecraft server version 1.20.1\nUnboundReview joined the game\n'
     saved = 'Stopping server\nThreadedAnvilChunkStorage: All dimensions are saved\n'
 
     corrections = ('UNBOUND_CLIPBOARD same-pose correction 1 acknowledged\n'
                    'UNBOUND_CLIPBOARD same-pose correction 2 acknowledged\n')
+    delays = tuple(f'UNBOUND_CLIPBOARD delayed {stage} rejected on new view\n'
+                   for stage in ('START', 'CREDIT', 'DECODE'))
     end = 'UNBOUND_CLIPBOARD exact End paste verified\n'
     reopened = 'UNBOUND_CLIPBOARD exact End restart verified\n'
     returned = 'UNBOUND_CLIPBOARD Overworld return verified\n'
 
     def console(self, receipt):
-        return (self.boot + self.saved + self.boot + self.corrections + self.end + self.saved
+        return (self.boot + self.saved + self.boot + self.corrections + ''.join(self.delays) + self.end + self.saved
                 + self.boot + self.reopened + self.returned + '[Render thread/INFO] UNBOUND_CLIPBOARD '
                 + receipt + '\n' + self.saved)
 
@@ -34,6 +36,15 @@ class ClipboardReplayTest(unittest.TestCase):
         old = self.receipt.split(', two corrections')[0]
         old_log = self.boot + self.saved + self.boot + 'UNBOUND_CLIPBOARD ' + old + '\n' + self.saved
         self.assertFalse(valid_result(old, old_log))
+
+    def test_all_delayed_messages_must_be_retired_before_retry(self):
+        log = self.console(self.receipt)
+        for marker in self.delays:
+            self.assertFalse(valid_result(self.receipt, log.replace(marker, '')))
+            self.assertFalse(valid_result(self.receipt, log.replace(marker, marker * 2)))
+            self.assertFalse(valid_result(self.receipt, log.replace(marker, '').replace(self.end, self.end + marker)))
+        old = self.receipt.replace('delayed START, credit and decode rejected, ', '')
+        self.assertFalse(valid_result(old, self.console(old).replace(''.join(self.delays), '')))
 
     def test_requires_both_entity_sources_and_matching_console(self):
         log = self.console(self.receipt)

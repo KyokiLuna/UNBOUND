@@ -2593,3 +2593,50 @@ The admitted build used one Gradle worker, a 1 GiB build heap, three
 active processors, serial GC and a 128 MiB code cache per JVM under a
 5,700 MiB estimate. D55 sampled at least 7,189 MiB after slab deduction.
 This excludes the separate slow suite and the full Phase 5 gate.
+
+### P5.13 delayed play messages
+
+The opt-in clipboard diagnostic in `scripts/clipboard/` now stages a
+fresh Linux package using the local Prism 1.20.1 Fabric instance. The
+production JAR is copied byte for byte. Only the diagnostic helper
+registers the delivery mixin. The ordinary review and production mods
+never register it. From the repository root, with Xvfb and xdotool on
+PATH, run these steps sequentially. Use the fresh directory printed by
+the staging step as the last argument of the replay.
+
+```sh
+python3 scripts/memory_reserve.py --peak-mib 4096 -- ./gradlew --offline --no-daemon --max-workers=2 '-Dorg.gradle.jvmargs=-Xmx1100m -XX:ActiveProcessorCount=3' -I scripts/clipboard/stage.gradle clipboardClasspath
+python3 scripts/memory_reserve.py --peak-mib 1792 -- python3 scripts/clipboard/stage.py
+python3 scripts/memory_reserve.py --peak-mib 4610 -- python3 scripts/clipboard/rendered.py --private-display "$fresh_package"
+```
+
+Each of three new attempts starts at the same exact fractional position
+and clicks Teleport on a fresh confirmation for a different destination.
+The private client wraps the production Fabric handlers before joining.
+The helper delays one control message or one final decoded callback.
+It never grants credit or decides travel. Each attempt uses the same
+connection, requires a new acknowledged view after a same-pose correction
+and verifies that both server and HUD retain the original position.
+
+- A START held until just after server placement received a terminal
+  response and zero page credits.
+- A credit retained across the view change and released on the client
+  admitted zero pages.
+- A transfer of more than two pages decoded to the requested exact
+  destination. Its original callback ran on the server immediately after
+  correction, before the ordinary end-of-tick cancellation. No travel
+  started. All three attempts got exactly one terminal reply apiece.
+- A new confirmed paste reached the End. All three server lifetimes,
+  both restarts, exact clipboard readbacks and the return passed.
+
+Evidence in `build/gates/phase5/package-19fyi2i6/` includes
+`rendered.log`, `clipboard-result.txt` and hashes in `launch.json`.
+Helper SHA-256 was `3720d4f0ab598085415efbf0c68c78326f25b883e19471a46f133b586f785cfe`.
+Production retained `ab2ece738316ecb0bda7c443b2b994c8af0fdd844b16581619209fa5fa051a6d`.
+The old verifier failed two receipt cases. After the change all 126
+Python tests passed under `restart/requirements/connections/delay-e4feee7/`.
+The diagnostic sampled 1,693,064 KiB peak RSS and logged a 14,384 ms
+setup backlog. It used private X11, llvmpipe and the local Sodium/Iris
+assets with the same missing icon, pack, offline authentication and
+narrator errors. It is a single-player correctness test. P5.13 and
+performance revalidation remain open.

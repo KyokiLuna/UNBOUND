@@ -43,7 +43,8 @@ final class ClipboardReplay {
     private final GameplayPosition initial, target, adjusted, end;
     private final java.util.Set<UUID> views = new java.util.HashSet<>();
     private ClientPlayNetworkHandler correctionConnection;
-    private int endLength;
+    private int endLength, delayed;
+    private PasteDelays delay;
     private final BlockPos floor;
     private final String folder;
     private ConfirmScreen stale;
@@ -350,12 +351,12 @@ final class ClipboardReplay {
                     stale = confirm;
                     disconnect(game);
                 }
-                case 25, 46 -> {
+                case 25, 51 -> {
                     if (!(screen instanceof TitleScreen) || game.getOverlay() != null) return;
                     require(game.getLevelStorage().levelExists(folder), "Missing disposable save after disconnect");
                     game.createIntegratedServerLoader().start(screen, folder);
                 }
-                case 26, 47 -> {
+                case 26, 52 -> {
                     if (screen instanceof BackupPromptScreen) {
                         require(!backedUp && screen.getTitle().equals(Text.translatable("selectWorld.backupQuestion.experimental")),
                                 "Unexpected save warning during disposable restart");
@@ -455,6 +456,56 @@ final class ClipboardReplay {
                     if (!authority.isDone()) return;
                     authority.join();
                     require(arrived(game, target), "Stale confirmation survived a correction");
+                    press(game, "i");
+                }
+                case 41 -> {
+                    if (!(screen instanceof CoordinateInspectorScreen)) return;
+                    paste(game, CoordinateText.command(adjusted));
+                }
+                case 42 -> {
+                    if (!(screen instanceof ConfirmScreen)) return;
+                    var view = ClipboardViewProbe.current(game);
+                    require(views.contains(view), "Unexpected view before delayed paste");
+                    delay = new PasteDelays(PasteDelays.Step.values()[delayed], view, adjusted);
+                    click(screen, "Teleport");
+                }
+                case 43 -> {
+                    if (!delay.ready()) return;
+                    require(game.getNetworkHandler() == correctionConnection && arrived(game, target),
+                            "Original connection or pose changed before delay");
+                    var server = game.getServer();
+                    var id = game.player.getUuid();
+                    var held = delay;
+                    authority = server.submit(() -> {
+                        ClipboardCorrectionProbe.check(server.getPlayerManager().getPlayer(id), target, held.view, true);
+                        // Release before END_SERVER_TICK can independently cancel the paste.
+                        if (held.step != PasteDelays.Step.CREDIT) held.release();
+                    });
+                }
+                case 44 -> {
+                    if (!authority.isDone()) return;
+                    authority.join();
+                    require(game.getNetworkHandler() == correctionConnection, "Correction lost play connection");
+                    var view = ClipboardViewProbe.current(game);
+                    if (view == null || views.contains(view)) return;
+                    require(arrived(game, target), "A delayed paste moved the client");
+                    views.add(view);
+                    if (delay.step == PasteDelays.Step.CREDIT) delay.release();
+                    var server = game.getServer();
+                    var id = game.player.getUuid();
+                    authority = server.submit(() -> ClipboardCorrectionProbe.check(
+                            server.getPlayerManager().getPlayer(id), target, view, false));
+                }
+                case 45 -> {
+                    if (!authority.isDone() || !delay.finished()) return;
+                    authority.join();
+                    require(arrived(game, target), "Old paste moved the player after correction");
+                    Unbound.LOGGER.info("UNBOUND_CLIPBOARD delayed {} rejected on new view", delay.step);
+                    delay = null;
+                    if (++delayed < PasteDelays.Step.values().length) {
+                        stage = 40;
+                        return;
+                    }
                     // Keep the diagnostic stationary even if remote End terrain is empty or solid.
                     var server = game.getServer();
                     var id = game.player.getUuid();
@@ -463,46 +514,46 @@ final class ClipboardReplay {
                         require(player != null && player.changeGameMode(GameMode.SPECTATOR), "Cannot hold End position");
                     });
                 }
-                case 41 -> {
+                case 46 -> {
                     if (!authority.isDone()) return;
                     authority.join();
                     if (game.interactionManager.getCurrentGameMode() != GameMode.SPECTATOR) return;
                     require(arrived(game, target), "Position changed before dimension paste");
                     press(game, "i");
                 }
-                case 42 -> {
+                case 47 -> {
                     if (!(screen instanceof CoordinateInspectorScreen)) return;
                     paste(game, CoordinateText.command(end));
                 }
-                case 43, 52 -> {
+                case 48, 57 -> {
                     if (!(screen instanceof ConfirmScreen)) return;
-                    var source = stage == 43 ? target : end;
+                    var source = stage == 48 ? target : end;
                     require(UnboundClient.logicalPosition().position().equals(source), "Travel preceded confirmation");
                     click(screen, "Teleport");
                 }
-                case 44, 53 -> {
-                    var expected = stage == 44 ? end : target;
+                case 49, 58 -> {
+                    var expected = stage == 49 ? end : target;
                     if (!arrived(game, expected)) return;
-                    if (stage == 44) {
+                    if (stage == 49) {
                         require(game.getNetworkHandler() == correctionConnection, "Dimension change replaced connection");
                         correctionConnection = null;
                     }
                     authority = verifyServer(game, expected);
                 }
-                case 45 -> {
+                case 50 -> {
                     if (!authority.isDone()) return;
                     authority.join();
                     Unbound.LOGGER.info("UNBOUND_CLIPBOARD exact End paste verified");
                     disconnect(game);
                 }
-                case 48 -> {
+                case 53 -> {
                     if (!authority.isDone()) return;
                     authority.join();
                     oldConnection = null;
                     game.keyboard.setClipboard("waiting for End restart copy");
                     press(game, "F3+c");
                 }
-                case 49 -> {
+                case 54 -> {
                     String value = game.keyboard.getClipboard();
                     if ("waiting for End restart copy".equals(value)) return;
                     require(value.length() > 65536 && value.equals(CoordinateText.command(end))
@@ -510,18 +561,18 @@ final class ClipboardReplay {
                     endLength = value.length();
                     Unbound.LOGGER.info("UNBOUND_CLIPBOARD exact End restart verified");
                 }
-                case 50 -> press(game, "i");
-                case 51 -> {
+                case 55 -> press(game, "i");
+                case 56 -> {
                     if (!(screen instanceof CoordinateInspectorScreen)) return;
                     paste(game, copy);
                 }
-                case 54 -> {
+                case 59 -> {
                     if (!authority.isDone()) return;
                     authority.join();
                     game.keyboard.setClipboard("waiting for return copy");
                     press(game, "F3+c");
                 }
-                case 55 -> {
+                case 60 -> {
                     String value = game.keyboard.getClipboard();
                     if ("waiting for return copy".equals(value)) return;
                     require(copy.equals(value) && target.equals(CoordinateText.paste(value, end, 0)),
@@ -531,7 +582,7 @@ final class ClipboardReplay {
                             + "inspector cancellation, axis, XYZ, confirmed travel, server and HUD, "
                             + copy.length() + " characters copied back, X replacement preserved " + axisLength + "-character Z, "
                             + "restart F3+C " + restartedLength + " characters, stale confirmation refused, fresh paste verified, "
-                            + "two corrections verified, End restart F3+C " + endLength + " characters, Overworld return verified");
+                            + "two corrections verified, delayed START, credit and decode rejected, End restart F3+C " + endLength + " characters, Overworld return verified");
                 }
                 default -> throw new IllegalStateException("Unexpected clipboard stage");
             }
@@ -544,6 +595,7 @@ final class ClipboardReplay {
 
     private void finish(MinecraftClient game, String result) {
         stopped = true;
+        PasteDelays.clear();
         Unbound.LOGGER.info("UNBOUND_CLIPBOARD {}", result);
         try { AtomicFiles.write(game.runDirectory.toPath().resolve("clipboard-result.txt"), result + "\n"); }
         catch (IOException error) { Unbound.LOGGER.error("Cannot write clipboard result", error); }

@@ -216,6 +216,26 @@ class BoundedPatchTest {
         }
     }
 
+    @Test void twistingVinesCheckFloorSearchWritesAndDoubledHaloHeight() {
+        var placements = WorldgenSampling.registries().getWrapperOrThrow(RegistryKeys.PLACED_FEATURE);
+        var nativeVines = placements.getOrThrow(NetherPlacedFeatures.TWISTING_VINES).value();
+        assertNull(BoundedNetherPlacement.unsupportedTwisting(nativeVines, -64, 128));
+        assertNotNull(BoundedNetherPlacement.unsupportedVines(nativeVines, -64, 128));
+        assertNotNull(BoundedNetherPlacement.unsupportedTwisting(placements.getOrThrow(NetherPlacedFeatures.WEEPING_VINES).value(), 0, 128));
+        var mods = nativeVines.placementModifiers();
+        assertNotNull(BoundedNetherPlacement.unsupportedTwisting(
+                new PlacedFeature(nativeVines.feature(), mods.subList(0, 3)), 0, 128));
+        for (var config : List.of(new TwistingVinesFeatureConfig(17, 4, 8), new TwistingVinesFeatureConfig(8, 129, 8),
+                new TwistingVinesFeatureConfig(8, 4, 9), new TwistingVinesFeatureConfig(0, 1, 1))) {
+            var feature = new ConfiguredFeature<>(Feature.TWISTING_VINES, config);
+            assertNotNull(BoundedNetherPlacement.unsupportedTwisting(new PlacedFeature(RegistryEntry.of(feature), mods), 0, 128));
+        }
+        var excessive = new PlacedFeature(nativeVines.feature(),
+                List.of(CountPlacementModifier.of(65), mods.get(1), mods.get(2), mods.get(3)));
+        assertNotNull(BoundedNetherPlacement.unsupportedTwisting(excessive, 0, 128));
+        assertNotNull(BoundedNetherPlacement.unsupportedTwisting(nativeVines, 0, 1024));
+    }
+
     @Test void vinesRequireTheNativeGraphFullSourceBoundsAndFiniteWork() {
         var registry = WorldgenSampling.registries().getWrapperOrThrow(net.minecraft.registry.RegistryKeys.BIOME);
         var raw = DimensionGenerationProfileTest.generator("nether");

@@ -72,7 +72,7 @@ public final class UnboundDimensions {
         // a fresh enrollment, including after interruption between ownership and layout.
         var extensions = NetherExtensions.LEGACY;
         if (samplesDensity && nether) {
-            if (!recorded) extensions = NetherExtensions.DELTAS;
+            if (!recorded) extensions = NetherExtensions.TWISTING;
             else for (var revision : NetherExtensions.values()) {
                 if (stored.equals(id + "\n" + policy + revision.ownerRecord() + Density.LOGICAL.record)) {
                     extensions = revision;

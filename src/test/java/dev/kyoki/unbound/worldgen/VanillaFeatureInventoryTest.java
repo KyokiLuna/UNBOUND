@@ -58,6 +58,27 @@ class VanillaFeatureInventoryTest {
             }
         }
         assertEquals(List.of("minecraft:twisting_vines"), gaps);
+
+        var fresh = raw.forStorage(false, NetherExtensions.TWISTING);
+        var bound = ExtensionOreGeneration.discover(fresh, sources);
+        assertEquals(plan, bound.stream().filter(plan::contains).toList());
+        assertEquals(List.of("minecraft:twisting_vines"), bound.stream().filter(r -> !plan.contains(r))
+                .map(r -> r.id().toString()).toList());
+        var updated = ExtensionInventory.capture("unbound_test:all_nether", fresh, sources, registry, bound);
+        assertEquals(91, updated.assignments().size());
+        int twisting = 0;
+        for (var slot : updated.assignments()) {
+            assertNotNull(slot.recipe(), slot.reason());
+            assertEquals(updated.nodes().get(slot.node()).key(), slot.seedKey());
+            if (slot.seedKey().equals("minecraft:twisting_vines")) {
+                assertEquals(4, slot.biome());
+                assertEquals(9, slot.step());
+                var recipe = bound.get(slot.recipe());
+                assertTrue(recipe.vines() && recipe.writesAir() && recipe.biomeFilter());
+                twisting++;
+            }
+        }
+        assertEquals(1, twisting);
     }
 
     @Test void netherCheckerboardRetainsEveryPreviousRecipeAndAccountsForUnselectedSlots() {
@@ -75,7 +96,7 @@ class VanillaFeatureInventoryTest {
         List<ExtensionOreGeneration.Recipe> previous = List.of();
         var missing = new HashSet<>(List.of("minecraft:crimson_fungi", "minecraft:weeping_vines",
                 "minecraft:patch_crimson_roots", "minecraft:crimson_forest_vegetation", "minecraft:basalt_pillar"));
-        for (var revision : List.of(NetherExtensions.MUSHROOMS, NetherExtensions.FLORA, NetherExtensions.PILLARS, NetherExtensions.VINES, NetherExtensions.FUNGI, NetherExtensions.DELTAS)) {
+        for (var revision : List.of(NetherExtensions.MUSHROOMS, NetherExtensions.FLORA, NetherExtensions.PILLARS, NetherExtensions.VINES, NetherExtensions.FUNGI, NetherExtensions.DELTAS, NetherExtensions.TWISTING)) {
             if (revision == NetherExtensions.FLORA)
                 missing.removeAll(List.of("minecraft:patch_crimson_roots", "minecraft:crimson_forest_vegetation"));
             if (revision == NetherExtensions.PILLARS) missing.remove("minecraft:basalt_pillar");

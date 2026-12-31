@@ -2318,3 +2318,49 @@ translated FULL terrain, restart, release packaging and performance
 open. This also leaves ordinary stock extension selection at three
 biomes. An inventory of five biomes does not make the two forests
 appear in those worlds. Verify actual biome selection independently.
+
+## Nether twisting vines
+
+D68 adds a candidate for the one unselected warped forest assignment
+in the D67 five-biome inventory. The fresh v10 marker keeps v9 and
+earlier saves on their own recipe sets. The placement policy checks
+the feature and configuration type, count, square, source range and
+biome filter. It bounds the horizontal spread to one neighbor, the
+floor searches to 524,288 source rows and writes to 65,536 cells per
+placement stream. Unverified graphs require a reported rejection.
+
+In 1.20.1 the registered configuration uses width 8, spread height 4
+and maximum height 8. The native implementation steps down before the
+first height check. A floor at the highest source row can start a
+strand at the first row above the source. Doubling height can reach
+the sixteenth row above the source. The private region exposes source
+limits for that search while retaining the full write halo. The same
+recipient handles all rows. The state identifies growth direction.
+Before publishing, check the terminal state, order, competing claims
+including hidden rows, terrain endpoints, visible support and hosts.
+A later cut retires the strand without inventing a tip.
+
+Evidence in `build/gates/phase5/restart/requirements/connections/twisting-0629731/`
+
+- The changed production classes, tests and GameTest compiled against
+  the named development classpath. The production changes and focused
+  test remapped to intermediary. These are incremental diagnostics.
+- `intent.log` passed four ownership tests spanning interrupted intent,
+  old markers and changed late opens. `python.log` passed 119 checks,
+  including the P5.6 selector that failed in `gate-red.log`.
+- `geometry/Probe.java` ran the ordered writes, immutable contributions
+  and publisher with stand-in block identities. D67 failed to tag rising
+  strands in `baseline.log`. Both directions passed 4,148 slice and claim
+  checks and 289 cuts in `probe.log`. This isolates strand handling.
+- D55 declined the first native jobs. The 60 MiB JVM exhausted heap
+  during Minecraft bootstrap in `fabric/rising.log`. The new native
+  comparison, real registry inventory, live FULL chunks, save replay
+  and performance remain unverified. P5.12 still reports TODO.
+
+Standard Nether extensions still choose among three biomes.
+`VerticalTerrainGeneration.biome` and `oreBiomes` both omit the forests.
+`NetherFloors.surface` selects valley soil or the original host for this
+path. Nylium is currently selected only for authored forest biomes.
+Update biome storage, lookup, private placement geometry and exposed
+surfaces together under a new saved policy. Check both signs of remote
+Y and compare translated quarts and restart before claiming coverage.

@@ -313,6 +313,10 @@ release work is authorized by this addition.
    by their native placement rules. Compare the full five-biome plan,
    both sizes of basalt column, both rock replacements, lava pools and
    magma rims. Keep still pool lava distinct from scheduled springs.
+   Bind [twisting vines](docs/phase5-worldgen.md#nether-twisting-vines)
+   to the registered warped forest placement. Keep each earlier owner
+   on its recorded rules. Verify upward growth and conflicts independently
+   of forest biome selection in standard terrain.
    Verify [density node identity](docs/phase5-worldgen.md#density-dispatch-in-packaged-worlds)
    in named and intermediary builds. Compare equivalent logical samples
    and FULL chunks before relying on development results for the client.

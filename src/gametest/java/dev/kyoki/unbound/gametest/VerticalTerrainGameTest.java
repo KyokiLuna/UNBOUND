@@ -781,19 +781,24 @@ public class VerticalTerrainGameTest implements FabricGameTest {
             for (int i = 0; i < chunk.getSectionArray().length; i++) {
                 var section = chunk.getSection(i);
                 if (!section.hasAny(state -> state.isOf(Blocks.NETHER_WART_BLOCK)
-                        || state.isOf(Blocks.WEEPING_VINES_PLANT) || state.isOf(Blocks.WEEPING_VINES))) continue;
+                        || state.isOf(Blocks.WEEPING_VINES_PLANT) || state.isOf(Blocks.WEEPING_VINES)
+                        || state.isOf(Blocks.TWISTING_VINES_PLANT) || state.isOf(Blocks.TWISTING_VINES))) continue;
                 for (int y = 0; y < 16; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
                     var state = section.getBlockState(x, y, z);
-                    boolean tip = state.isOf(Blocks.WEEPING_VINES), body = state.isOf(Blocks.WEEPING_VINES_PLANT);
+                    boolean up = state.isOf(Blocks.TWISTING_VINES_PLANT) || state.isOf(Blocks.TWISTING_VINES);
+                    if (up) c.assertTrue(!checkerboard, "unexpected warped vine on the three-biome board");
+                    var head = up ? Blocks.TWISTING_VINES : Blocks.WEEPING_VINES;
+                    var plant = up ? Blocks.TWISTING_VINES_PLANT : Blocks.WEEPING_VINES_PLANT;
+                    boolean tip = state.isOf(head), body = state.isOf(plant);
                     if (!body && !tip && !state.isOf(Blocks.NETHER_WART_BLOCK)) continue;
                     pos.set((cx + dx) * 16 + x, chunk.getBottomY() + 16 * i + y, (cz + dz) * 16 + z);
-                    if ((tip || body) && pos.getY() + 1 < chunk.getTopY())
+                    if ((tip || body) && (up ? pos.getY() > chunk.getBottomY() : pos.getY() + 1 < chunk.getTopY()))
                         c.assertTrue(state.canPlaceAt(world, pos), "detached vine at " + pos);
                     if (body) {
                         bodies++;
-                        if (pos.getY() > chunk.getBottomY()) {
-                            var below = chunk.getBlockState(pos.down());
-                            c.assertTrue(below.isOf(Blocks.WEEPING_VINES_PLANT) || below.isOf(Blocks.WEEPING_VINES),
+                        if (up ? pos.getY() + 1 < chunk.getTopY() : pos.getY() > chunk.getBottomY()) {
+                            var next = chunk.getBlockState(up ? pos.up() : pos.down());
+                            c.assertTrue(next.isOf(plant) || next.isOf(head),
                                     "missing vine tip at " + pos);
                         }
                     } else if (tip) {

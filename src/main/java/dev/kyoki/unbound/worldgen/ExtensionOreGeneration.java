@@ -85,7 +85,8 @@ final class ExtensionOreGeneration {
     record Recipe(PlacedFeature placed, long salt, boolean biomeFilter, int step, Identifier id, Plant plant) {
         boolean vines() {
             var configured = placed.feature().value();
-            return configured.feature() == Feature.WEEPING_VINES || plant == Plant.FUNGUS
+            return configured.feature() == Feature.WEEPING_VINES || configured.feature() == Feature.TWISTING_VINES
+                    || plant == Plant.FUNGUS
                     && ((net.minecraft.world.gen.feature.HugeFungusFeatureConfig)configured.config()).hatState.isOf(Blocks.NETHER_WART_BLOCK);
         }
         boolean pool() { return placed.feature().value().feature() == Feature.DELTA_FEATURE; }
@@ -144,6 +145,7 @@ final class ExtensionOreGeneration {
                 oreOrdinal++;
             } else {
                 boolean delta = generator.extensionDeltas() && NetherDeltas.handles(configured.feature());
+                boolean twisting = generator.extensionTwisting() && configured.feature() == Feature.TWISTING_VINES;
                 boolean vine = generator.extensionVines() && configured.feature() == Feature.WEEPING_VINES;
                 boolean pillar = generator.extensionPillars() && configured.feature() == Feature.BASALT_PILLAR;
                 boolean blob = generator.extensionGlowstone() && configured.feature() == Feature.GLOWSTONE_BLOB;
@@ -153,13 +155,14 @@ final class ExtensionOreGeneration {
                 else if (generator.extensionFlora() && NetherFlora.roots(placed)) plant = Plant.ROOTS;
                 else if (generator.extensionFlora() && configured.feature() == Feature.NETHER_FOREST_VEGETATION) plant = Plant.LAYER;
                 else if (generator.extensionFungi() && configured.feature() == Feature.HUGE_FUNGUS) plant = Plant.FUNGUS;
-                if (!delta && !vine && !pillar && !blob && !spring && !fire && plant == Plant.NONE && !generator.authoredExtensionBiomes()) continue;
+                if (!delta && !twisting && !vine && !pillar && !blob && !spring && !fire && plant == Plant.NONE && !generator.authoredExtensionBiomes()) continue;
                 String rejection = id == null ? "missing stable placement key" : switch (plant) {
                     case MUSHROOM -> BoundedNetherPlacement.unsupportedMushroom(placed, shape.minimumY(), shape.height(), generator.hasSkyLight());
                     case ROOTS -> NetherFlora.unsupportedRoots(placed, shape.minimumY(), shape.height());
                     case FUNGUS -> NetherFlora.unsupportedFungus(placed, shape.minimumY(), shape.height());
                     case LAYER -> NetherFlora.unsupportedLayer(placed, shape.height());
                     case NONE -> delta ? NetherDeltas.unsupported(placed, shape.minimumY(), shape.height())
+                            : twisting ? BoundedNetherPlacement.unsupportedTwisting(placed, shape.minimumY(), shape.height())
                             : vine ? BoundedNetherPlacement.unsupportedVines(placed, shape.minimumY(), shape.height())
                             : pillar ? BoundedNetherPlacement.unsupportedPillar(placed, shape.minimumY(), shape.height())
                             : blob || spring || fire ? BoundedNetherPlacement.unsupported(placed, shape.minimumY(), shape.height())
@@ -371,7 +374,8 @@ final class ExtensionOreGeneration {
                     region.preLightMushroom = recipe.mushroom();
                     region.vine = recipe.vines();
                     region.deltaPool = recipe.pool();
-                    region.sourceLimits = NetherDeltas.handles(recipe.placed().feature().value().feature());
+                    var nativeFeature = recipe.placed().feature().value().feature();
+                    region.sourceLimits = NetherDeltas.handles(nativeFeature) || nativeFeature == Feature.TWISTING_VINES;
                     try {
                         recipe.placed().feature().value().generate(region, generator, random, pos);
                     } finally {

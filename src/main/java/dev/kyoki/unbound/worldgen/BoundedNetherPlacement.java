@@ -11,6 +11,7 @@ import net.minecraft.world.gen.feature.RandomPatchFeatureConfig;
 import net.minecraft.world.gen.placementmodifier.HeightmapPlacementModifier;
 import net.minecraft.world.gen.placementmodifier.RarityFilterPlacementModifier;
 import net.minecraft.world.gen.feature.SpringFeatureConfig;
+import net.minecraft.world.gen.feature.TwistingVinesFeatureConfig;
 import net.minecraft.world.gen.heightprovider.VeryBiasedToBottomHeightProvider;
 import net.minecraft.world.gen.feature.DefaultFeatureConfig;
 import net.minecraft.world.gen.feature.Feature;
@@ -51,12 +52,17 @@ public final class BoundedNetherPlacement {
         return counted(placed, bottom, height, Feature.WEEPING_VINES);
     }
 
+    static String unsupportedTwisting(PlacedFeature placed, int bottom, int height) {
+        return counted(placed, bottom, height, Feature.TWISTING_VINES);
+    }
+
     private static String counted(PlacedFeature placed, int bottom, int height, Feature<?> expected) {
         var root = placed.feature().value();
         boolean spring = root.feature() == Feature.SPRING_FEATURE;
         var fireGround = NetherSimplePatch.ground(placed);
         if (expected != null) {
-            if (root.feature() != expected || root.config().getClass() != DefaultFeatureConfig.class)
+            var type = expected == Feature.TWISTING_VINES ? TwistingVinesFeatureConfig.class : DefaultFeatureConfig.class;
+            if (root.feature() != expected || root.config().getClass() != type)
                 return "unverified Nether feature implementation";
         } else if (spring) {
             // The native spring inspects six neighbors and writes only its origin.
@@ -83,6 +89,18 @@ public final class BoundedNetherPlacement {
         long min = sourceY(range.unbound$minOffset(), bottom, height);
         long max = sourceY(range.unbound$maxOffset(), bottom, height);
         if (min < 0 || min > max || max >= height) return "range outside Nether source";
+        if (expected == Feature.TWISTING_VINES) {
+            var config = (TwistingVinesFeatureConfig)root.config();
+            // The first floor probe must be inside the source. A floor at its top
+            // can start a doubled strand one block above the last source cell.
+            int width = config.spreadWidth();
+            if (width < 1 || width > 16 || config.spreadHeight() < 1 || config.spreadHeight() > height
+                    || config.maxHeight() < 1 || config.maxHeight() > NetherVines.RISING / 2)
+                return "twisting vine outside private bounds";
+            long attempts = (long)count.getMax() * width * width;
+            if (attempts * height > 524288 || attempts * 2 * config.maxHeight() > 65536)
+                return "twisting vine search or write budget";
+        }
         if (expected == Feature.WEEPING_VINES) {
             // One wart origin, 200 wart attempts and 100 downward strands of up to 17 cells.
             if (count.getMax() * (201 + 100 * NetherVines.LENGTH) > 65536) return "vine write budget";

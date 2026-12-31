@@ -117,13 +117,17 @@ final class OreWrites {
     boolean delta(int i) { return deltas != null && deltas.get(i); }
 
     void setFeature(int x, int y, int z, BlockState state, boolean canGrowVines) {
-        if (canGrowVines && (state.isOf(Blocks.WEEPING_VINES_PLANT) || state.isOf(Blocks.WEEPING_VINES)))
+        if (canGrowVines && (vineBody(state) || state.isOf(Blocks.WEEPING_VINES) || state.isOf(Blocks.TWISTING_VINES)))
             setVine(x, y, z, state);
         else set(x, y, z, state);
     }
 
+    private static boolean vineBody(BlockState state) {
+        return state.isOf(Blocks.WEEPING_VINES_PLANT) || state.isOf(Blocks.TWISTING_VINES_PLANT);
+    }
+
     void setVine(int x, int y, int z, BlockState state) {
-        // Native strands only replace untouched air, in descending order through the terminal stem.
+        // Native strands only replace untouched air, in growth order through the terminal stem.
         int next = size;
         set(x, y, z, state);
         if (next == size || !original(next).isAir()) throw new IllegalStateException("Unexpected vine host");
@@ -138,9 +142,9 @@ final class OreWrites {
     // native generation until freeze, but never publish an orphan or invent a new tip.
     private void retireStrand(int cut) {
         int first = cut, last = cut;
-        while (first > 0 && vine(first - 1) && replacement(first - 1).isOf(Blocks.WEEPING_VINES_PLANT))
+        while (first > 0 && vine(first - 1) && vineBody(replacement(first - 1)))
             first--;
-        while (last + 1 < size && vine(last + 1) && replacement(last).isOf(Blocks.WEEPING_VINES_PLANT))
+        while (last + 1 < size && vine(last + 1) && vineBody(replacement(last)))
             last++;
         if (retired == null) retired = new java.util.BitSet();
         retired.set(first, last + 1);

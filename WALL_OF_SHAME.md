@@ -2916,3 +2916,14 @@ The six shipped default preset selections now embed logical dimensions and use t
   a recorded delta write on replay. Live server checks remain open.
   D55 admitted M2, M5, M6 and M8, then declined the separate
   P5.12 invocation in `p512.log`. No fresh gate result was generated.
+
+- P5.12 D68, `connections/twisting-0629731/`. D67 missed the upward
+  strand tag in the isolated block model (`geometry/baseline.log`).
+  The first model compile omitted OreContribution and the first prior
+  classpath omitted NetherVines. Include the matching contribution
+  and publisher. The P5.6 selector check failed before registration
+  (`gate-red.log`). D55 declined `pre.log` and `fabric/{vine,direct,lean}.log`.
+  The admitted 60 MiB JVM exhausted heap during Minecraft bootstrap
+  (`fabric/rising.log`). Do not shrink that bootstrap heap again or
+  count the model as native generation. Replay the full registry,
+  translated server and performance checks with sufficient headroom.

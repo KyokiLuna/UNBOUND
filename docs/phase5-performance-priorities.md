@@ -1198,3 +1198,23 @@ compaction in the server GC logs. One observation per variant.
 Peak heap remains near the limit. This is bounded evidence about
 allocation and retention. Matched gameplay CPU, disk I/O, p95 RSS,
 generation, visible timing and D57 remain open.
+
+### Restart replay at 9894e74
+
+All 91 tests from the 13 P5.1 unit suites passed in
+`shutdown-7598af5/p51-classes-xml/`. The complete 896 MiB server replay
+was refused before launch at 5,367,212 KiB after slab, with 5,373,952
+required (`combined.log`). No P5.1 pass on this build.
+
+The three affected worlds ran through separate 768 MiB writer and reader
+JVMs. Both XML reports in `restart-xml/` contain the boot case and
+`logicalCheckerboardFull`, `logicalTaggedCheckerboardFull` and
+`logicalCompactTallPresetFull`. The console logs in `restart-xml-launch/`
+confirm fresh FULL generation and native carry followed by exact frame,
+native relog and saved edit recovery for all three. The writer logged
+missing server.properties on the fresh directory and created the file.
+Both JVMs finished saving every dimension and exited cleanly. The writer
+again compacted from 766 to 535 MiB. D55 minimum was 4,119 MiB after slab.
+The remaining JFR samples in `light/alloc.log` include block and biome
+codec results, state properties and uniform arrays detaching on actual
+NBT output. Sample weights alone cannot rank retained memory.

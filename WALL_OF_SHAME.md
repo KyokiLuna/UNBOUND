@@ -2595,3 +2595,7 @@ The six shipped default preset selections now embed logical dimensions and use t
   bytes for 512 dark tags. Sharing constant content reduced duplication,
   but `light-gc-16805.log` still recorded evacuation failures and a full
   collection at 766 MiB. Do not equate post-GC retention with peak RSS.
+- **P5.1 after 9894e74.** D55 declined the 896 MiB whole server
+  matrix with 5,367,212 of 5,373,952 KiB available after slab.
+  `shutdown-7598af5/combined.log` is an admission refusal. The separate
+  three-world restart pass covers only those selected cases.

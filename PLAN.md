@@ -321,6 +321,9 @@ release work is authorized by this addition.
    from the registered preset in source order. Compare climate values
    across signed frames. Verify the resulting quart palettes, runtime
    lookups, exposed terrain, placement and persistence together.
+   Compare the [two translated plans](docs/phase5-worldgen.md#translated-nether-inventory)
+   with the checked vanilla registration ledger, independently of
+   the in-process inventory count and the generated terrain.
    Verify [density node identity](docs/phase5-worldgen.md#density-dispatch-in-packaged-worlds)
    in named and intermediary builds. Compare equivalent logical samples
    and FULL chunks before relying on development results for the client.

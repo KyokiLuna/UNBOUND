@@ -40,3 +40,66 @@ class ExtensionInventoryTest(unittest.TestCase):
             data[0]['assignments'][0].update(change)
             with self.assertRaises(ValueError):
                 extension_inventory.render(data)
+
+    def test_vanilla_slots_detect_missing_duplicate_swapped_and_reseeded_assignments(self):
+        biome = 'minecraft:warped_forest'
+        reference = extension_inventory.vanilla_slots([biome])
+        self.assertEqual('minecraft:twisting_vines', reference[biome, 9, 6][0])
+        nodes, slots, recipes = [], [], {}
+        for (_, step, ordinal), (key, configured, implementation, modifiers) in sorted(reference.items()):
+            nodes.append(dict(key=key, configured=configured, implementation=implementation,
+                              modifiers=modifiers, children=[]))
+            recipe = recipes.setdefault((step, key), len(recipes))
+            slots.append(dict(biome=0, step=step, index=ordinal, node=len(nodes)-1,
+                              recipe=recipe, reason=None, seedKey=key))
+        report = dict(dimension='test:forest', biomes=[biome], nodes=nodes, assignments=slots)
+        verify = extension_inventory.verify_vanilla_slots
+        self.assertEqual([], verify(report, [biome]))
+        with self.assertRaisesRegex(ValueError, 'biomes'):
+            verify(report, ['minecraft:crimson_forest'])
+        with self.assertRaisesRegex(ValueError, 'missing slot'):
+            verify(dict(report, assignments=slots[:-1]), [biome])
+        with self.assertRaisesRegex(ValueError, 'duplicate slot'):
+            verify(dict(report, assignments=slots + slots[:1]), [biome])
+        for change in (dict(node=1, seedKey=nodes[1]['key']), dict(seedKey='mod:wrong'),
+                       dict(step=300), dict(recipe=None, reason='unsupported', seedKey=None)):
+            changed = [dict(slots[0], **change), *slots[1:]]
+            with self.assertRaises(ValueError):
+                verify(dict(report, assignments=changed), [biome])
+        for change in (dict(configured='mod:other'), dict(implementation='mod:other'), dict(modifiers=['mod:unexpected'])):
+            with self.assertRaises(ValueError):
+                verify(dict(report, nodes=[dict(nodes[0], **change), *nodes[1:]]), [biome])
+
+    def test_reference_distinguishes_three_biome_control_from_five_biome_plan(self):
+        keys = extension_inventory.NETHER_BIOMES
+        self.assertEqual(91, len(extension_inventory.vanilla_slots(keys)))
+        self.assertEqual(53, len(extension_inventory.vanilla_slots(
+            ['minecraft:nether_wastes', 'minecraft:crimson_forest', 'minecraft:soul_sand_valley'])))
+        with self.assertRaisesRegex(ValueError, 'unknown biome'):
+            extension_inventory.vanilla_slots(['mod:other'])
+
+    def test_translated_pair_requires_complete_equal_plans(self):
+        import copy
+        keys = list(extension_inventory.NETHER_BIOMES)
+        reference = extension_inventory.vanilla_slots(keys)
+        nodes, slots, ids = [], [], {}
+        for (biome, step, ordinal), (name, configured, implementation, modifiers) in sorted(reference.items()):
+            if name not in ids:
+                ids[name] = len(nodes)
+                nodes.append(dict(key=name, configured=configured, implementation=implementation,
+                                  modifiers=modifiers, children=[]))
+            slots.append(dict(biome=keys.index(biome), step=step, index=ordinal, node=ids[name],
+                              recipe=ids[name], reason=None, seedKey=name))
+        pair = [copy.deepcopy(dict(dimension=name, biomes=keys, nodes=nodes, assignments=slots))
+                for name in extension_inventory.NETHER_PAIR]
+        verify = extension_inventory.verify_nether_pair
+        verify(pair)
+        with self.assertRaisesRegex(ValueError, 'dimensions'):
+            verify(pair[:1])
+        with self.assertRaisesRegex(ValueError, 'dimensions'):
+            verify(pair[:1] * 2)
+        for slot in pair[1]['assignments']:
+            if slot['recipe'] in (0, 1):
+                slot['recipe'] = 1 - slot['recipe']
+        with self.assertRaisesRegex(ValueError, 'disagree'):
+            verify(pair)

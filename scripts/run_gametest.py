@@ -15,6 +15,7 @@ import sys
 import tempfile
 import xml.etree.ElementTree as ET
 
+from extension_inventory import NETHER_FILE
 from gen_perf import atomic_json, freeze_java_launch
 from memory_reserve import ReserveError, require_memory_reserve
 from minecraft_console import runtime_failure
@@ -219,7 +220,7 @@ def main(argv=None):
         reports = tempfile.mkdtemp(prefix='gametest-', dir=parent)
     reports = Path(reports)
     reports.mkdir(parents=True, exist_ok=True)
-    if list(reports.glob('*.xml')):
+    if list(reports.glob('*.xml')) or (reports / NETHER_FILE).exists():
         print(f"FAIL: refusing to reuse a GameTest archive: {reports}")
         return 1
     print(f"GameTest archive: {reports}", flush=True)
@@ -258,6 +259,12 @@ def main(argv=None):
         if rc != 0 or not valid:
             print(f"FAIL: {phase}-phase run failed")
             return 1
+        if phase == 'write' and (world / NETHER_FILE).exists():
+            print('FAIL: translated Nether inventory present before verification')
+            return 1
+    # The world is scratch space. Keep the raw plans with the same invocation as the XML.
+    if (world / NETHER_FILE).is_file():
+        shutil.copyfile(world / NETHER_FILE, reports / NETHER_FILE)
     print("PASS: both server lifetimes green; archived executed tests only")
     return 0
 

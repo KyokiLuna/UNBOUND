@@ -309,6 +309,24 @@ def gametest_passed(args):
     return out(code, f"{', '.join(args)}" + (f" (absent: {missing})" if missing else ""))
 
 
+def nether_inventory(_):
+    import extension_inventory
+    reports = os.environ.get("UNBOUND_GAMETEST_REPORTS")
+    if not reports or gametest_run_failed():
+        return out(FAIL, "no successful GameTest archive for the translated Nether pair")
+    try:
+        verify = ET.parse(os.path.join(reports, 'GAMETEST_JUNIT.xml'))
+        cases = [case for case in verify.iter('testcase')
+                 if case.get('name', '').lower().split('.')[-1] == 'genuppernetherfull']
+        if len(cases) != 1 or any(cases[0].find(tag) is not None for tag in ('failure', 'error', 'skipped')):
+            return out(FAIL, 'missing or unsuccessful genUpperNetherFull in verification lifetime')
+        with open(os.path.join(reports, extension_inventory.NETHER_FILE), encoding='utf-8') as source:
+            extension_inventory.verify_nether_pair(json.load(source))
+    except (OSError, ValueError, KeyError, TypeError, ET.ParseError) as error:
+        return out(FAIL, f"invalid translated Nether inventory: {error}")
+    return out(PASS, "both translated Nether plans match all 91 vanilla assignments and each other")
+
+
 # ---------------------------------------------------------------- later phases
 BANNED = ["DragonFightAddresses", "EndCrystalAddresses", "MeleeTargetPosition", "NativeArrowBaseReadProjection",
           "NativeExactWorldWorkLayout", "NativeLightAddresses", "NativeChunkSkyLightLayout", "ClientCloudCoordinates",
@@ -377,7 +395,7 @@ COMMANDS = {
     "bigint-narrowing": bigint_narrowing, "docs-sync": docs_sync, "prior-gates": prior_gates,
     "no-disabled": no_disabled, "toolchain": toolchain, "junit-count": junit_count,
     "junit-passed": junit_passed, "junit-classes": junit_classes, "gametest-count": gametest_count,
-    "gametest-passed": gametest_passed, "banned-files": banned_files, "spatial-pure": spatial_pure,
+    "gametest-passed": gametest_passed, "nether-inventory": nether_inventory, "banned-files": banned_files, "spatial-pure": spatial_pure,
     "pager-isolation": pager_isolation, "decision-recorded": decision_recorded, "human-gate": human_gate,
     "docs-present": docs_present, "reproducible": reproducible,
 }

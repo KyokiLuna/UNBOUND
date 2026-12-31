@@ -2417,3 +2417,36 @@ Evidence in `build/gates/phase5/restart/requirements/connections/forests-28df462
   terrain and storage subsets compiled. The class-only development
   dependencies under `named/` are disposable and remain available for
   the next incremental compile. No new gate result or JAR was published.
+
+## Translated Nether inventory
+
+P5.6 now requires a separate comparison of live placement assignments.
+The `genUpperNetherFull` GameTest exports both standard Nether plans
+to `nether-extension-inventory.json` in the disposable world. The runner
+rejects this file if it already exists after the write lifetime. On
+successful verification it copies the raw reports beside the archived
+XML. The `nether-inventory` check requires the successful test in the
+verification XML from that invocation.
+
+The reference is `src/test/resources/golden/vanilla-features-1.20.1.tsv`.
+Invert the incoming biome references to recover every expected slot.
+Check the five source biomes in preset order, exact generation step
+and zero-based position, placement key, configured feature, native
+type, ordered modifiers and seed. Each placement at one stage must
+use one recipe throughout the plan, with no aliasing to another
+placement. Require both named dimensions, 91 selected slots each,
+and identical node lists and assignment records. This reference is
+specific to the vanilla test dimensions. A modded biome needs its
+own reference. These checks do not attest to generated block counts,
+lighting, persistence, climate distribution or resource cost.
+
+Evidence in `build/gates/phase5/restart/requirements/connections/verification-8976515/`
+
+- `pair-tests.log` passed six Python tests. Synthetic mutations covered
+  missing, duplicated, swapped and reseeded slots, different native
+  metadata, a missing frame and a permutation of recipe numbers.
+- `d62.log` compared the earlier three-biome live control in
+  `mushrooms-4d35497/direct/runtime/world/extension-inventory.json`.
+  All 53 registered positions matched the independent ledger. Strict
+  selection correctly rejected the five then-unbound assignments.
+  Neither that archive nor a synthetic pair can satisfy the live gate.

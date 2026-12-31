@@ -414,6 +414,37 @@ Path(props['unboundPerfLaunchFile']).write_text(json.dumps(dict(
                       'CoordinateUploadTest'):
             self.assertIn(suite, command.split())
 
+    def test_nether_plan_is_required_from_the_current_verify_world(self):
+        import extension_inventory
+        command = next(cmd for cid, _, cmd in gate.gate_defs.PHASES[5] if cid == 'P5.6')
+        self.assertIn('nether-inventory', command.split())
+        runtime = self.root / 'runtime'
+        runtime.mkdir()
+        evidence = self.reports / extension_inventory.NETHER_FILE
+        def launch(phase, only):
+            world = runtime / 'world'
+            world.mkdir(exist_ok=True)
+            (runtime / 'junit.xml').write_text(xml('other' if phase == 'write' else 'genUpperNetherFull'))
+            if phase == 'verify':
+                (world / extension_inventory.NETHER_FILE).write_text('[]')
+            return 0, set()
+        with patch.object(run_gametest, 'RUN', str(runtime)), patch.object(run_gametest, 'gradle', side_effect=launch), \
+                patch.dict(os.environ, {'UNBOUND_GAMETEST_REPORTS': str(self.reports)}, clear=True), \
+                contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(0, run_gametest.main(['--only', 'genUpperNetherFull']))
+            self.assertEqual('[]', evidence.read_text())
+            with patch.object(extension_inventory, 'verify_nether_pair') as verify:
+                self.assertEqual(checks.PASS, checks.nether_inventory([]))
+                verify.assert_called_once_with([])
+                report = self.reports / 'GAMETEST_JUNIT.xml'
+                before = report.read_bytes()
+                report.write_text(xml('other'))
+                self.assertEqual(checks.FAIL, checks.nether_inventory([]))
+                report.write_bytes(before)
+            self.assertEqual(checks.FAIL, checks.nether_inventory([]))
+            evidence.unlink()
+            self.assertEqual(checks.FAIL, checks.nether_inventory([]))
+
     def test_production_density_guard_requires_remapped_classes_and_access(self):
         command = next(cmd for cid, _, cmd in gate.gate_defs.PHASES[5] if cid == 'P5.6')
         for name in ('density-remap', 'NativeChartSamplingTest', 'PackagedDensityTest', 'GenerationQuartCacheTest', 'DimensionGenerationProfileTest', 'VanillaFeatureInventoryTest', 'BoundedPatchTest',

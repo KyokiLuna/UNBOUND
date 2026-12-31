@@ -21,6 +21,7 @@ import dev.kyoki.unbound.spatial.GameplayPosition;
 import dev.kyoki.unbound.spatial.PhysicalPosition;
 import dev.kyoki.unbound.spatial.SimulationOrigin;
 import dev.kyoki.unbound.spatial.SkyIslands;
+import dev.kyoki.unbound.worldgen.ExtensionInventory;
 import java.io.IOException;
 import java.math.BigInteger;
 import java.nio.file.Path;
@@ -971,7 +972,7 @@ public class VerticalTerrainGameTest implements FabricGameTest {
         return positions;
     }
 
-    private static void checkNetherClimate(TestContext c, ServerWorld world, int cx, int cz) {
+    private static ExtensionInventory checkNetherClimate(TestContext c, ServerWorld world, int cx, int cz) {
         var generator = (dev.kyoki.unbound.worldgen.LogicalChunkGenerator)world.getChunkManager().getChunkGenerator();
         var report = generator.extensionInventory().orElseThrow();
         c.assertTrue(java.util.Set.copyOf(report.biomes()).equals(java.util.Set.of("minecraft:nether_wastes",
@@ -993,6 +994,7 @@ public class VerticalTerrainGameTest implements FabricGameTest {
         }
         c.assertTrue(report.biomes().containsAll(seen), "Nether palette outside registered source");
         System.out.println("UNBOUND_NETHER_CLIMATE " + world.getRegistryKey().getValue() + " stored=" + seen);
+        return report;
     }
 
     private static void full(TestContext c, String profile, BigInteger ySector, boolean terrain) {
@@ -1035,8 +1037,14 @@ public class VerticalTerrainGameTest implements FabricGameTest {
                     snapshots[1] = GenerationGameTest.generated(b, bx, bz);
                     GenerationGameTest.compare(c, snapshots[0], snapshots[1], profile + " extension FULL frame pair");
                     if (profile.equals("nether")) {
-                        checkNetherClimate(c, a, ax, az);
-                        checkNetherClimate(c, b, bx, bz);
+                        var plans = List.of(checkNetherClimate(c, a, ax, az), checkNetherClimate(c, b, bx, bz));
+                        var root = a.getServer().getSavePath(net.minecraft.util.WorldSavePath.ROOT);
+                        try {
+                            AtomicFiles.write(root.resolve("nether-extension-inventory.json"),
+                                    new com.google.gson.GsonBuilder().serializeNulls().create().toJson(plans));
+                        } catch (IOException ex) {
+                            throw new java.io.UncheckedIOException(ex);
+                        }
                         c.assertTrue(hugeFungi(c, a, ax, az, false).equals(hugeFungi(c, b, bx, bz, false)),
                                 "translated huge fungus stems, caps and shroomlights");
                         c.assertTrue(vines(c, a, ax, az, false).equals(vines(c, b, bx, bz, false)),

@@ -11,6 +11,90 @@ def index(value, size, label):
     return value
 
 
+NETHER_BIOMES = ('minecraft:nether_wastes', 'minecraft:soul_sand_valley', 'minecraft:crimson_forest',
+                 'minecraft:warped_forest', 'minecraft:basalt_deltas')
+NETHER_PAIR = ('unbound:testverticalnethera', 'unbound:testverticalnetherb')
+NETHER_FILE = 'nether-extension-inventory.json'
+
+
+def vanilla_slots(biomes):
+    """Invert the independently checked 1.20.1 registration ledger for vanilla-only fixtures."""
+    reference = Path(__file__).resolve().parents[1] / 'src/test/resources/golden/vanilla-features-1.20.1.tsv'
+    wanted = set(biomes)
+    slots = {}
+    with reference.open(encoding='utf-8') as source:
+        next(source)
+        for row in source:
+            placed, configured, implementation, modifiers, incoming, _ = row.rstrip('\n').split('\t')
+            if incoming == '-':
+                continue
+            for edge in incoming.split(','):
+                key, position = edge.rsplit('@', 1)
+                if key not in wanted:
+                    continue
+                step, ordinal = map(int, position.split('.'))
+                where = key, step, ordinal
+                if where in slots:
+                    raise ValueError(f'duplicate vanilla reference slot {where}')
+                slots[where] = placed, configured, implementation, [] if modifiers == '-' else modifiers.split(',')
+    unknown = wanted - {key for key, _, _ in slots}
+    if unknown:
+        raise ValueError(f'unknown biome or no vanilla placements: {sorted(unknown)}')
+    return slots
+
+
+def verify_vanilla_slots(report, biomes, *, require_complete=True):
+    """Compare raw positions, including rejected slots. Never infer completeness from the count."""
+    if list(biomes) != report['biomes'] or len(set(biomes)) != len(biomes):
+        raise ValueError(f"unexpected fixture biomes in {report['dimension']}")
+    remaining = vanilla_slots(biomes)
+    seen, rejected, plans, bindings = set(), [], {}, {}
+    nodes = report['nodes']
+    for slot in report['assignments']:
+        biome = biomes[index(slot['biome'], len(biomes), 'biome')]
+        step, ordinal = slot['step'], slot['index']
+        if type(step) is not int or type(ordinal) is not int:
+            raise ValueError('non-integer vanilla slot')
+        where = biome, step, ordinal
+        if where in seen:
+            raise ValueError(f'duplicate slot {where}')
+        seen.add(where)
+        node = nodes[index(slot['node'], len(nodes), 'node')]
+        actual = node['key'], node['configured'], node['implementation'], node['modifiers']
+        if remaining.pop(where, None) != actual:
+            raise ValueError(f'wrong vanilla placement or modifier chain at {where}: {actual}')
+        recipe, seed, reason = slot['recipe'], slot['seedKey'], slot['reason']
+        if recipe is None:
+            if seed is not None or not isinstance(reason, str) or not reason.strip():
+                raise ValueError(f'invalid rejection at {where}')
+            rejected.append((where, node['key'], reason))
+            continue
+        if type(recipe) is not int or recipe < 0 or seed != node['key'] or reason is not None:
+            raise ValueError(f'invalid recipe or seed at {where}')
+        placement = step, seed
+        if plans.setdefault(recipe, placement) != placement or bindings.setdefault(placement, recipe) != recipe:
+            raise ValueError(f'inconsistent vanilla recipe identity at {where}')
+    if remaining:
+        raise ValueError(f'missing slot {next(iter(remaining))}')
+    if rejected and require_complete:
+        raise ValueError(f'{len(rejected)} unselected assignments, first {rejected[0]}')
+    if set(plans) != set(range(len(plans))):
+        raise ValueError('missing recipe index')
+    return rejected
+
+
+def verify_nether_pair(reports):
+    if [r['dimension'] for r in reports] != list(NETHER_PAIR):
+        raise ValueError('missing or unexpected translated Nether dimensions')
+    for report in reports:
+        verify_vanilla_slots(report, NETHER_BIOMES)
+        if len(report['assignments']) != 91:
+            raise ValueError('expected 91 Nether assignments')
+    for key in ('nodes', 'assignments'):
+        if reports[0][key] != reports[1][key]:
+            raise ValueError(f'translated Nether {key} disagree')
+
+
 def walk(nodes, roots):
     """Iterative traversal keeps shared inline entries and checks even unattached graphs."""
     seen, active = set(), {}

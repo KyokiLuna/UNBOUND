@@ -2938,3 +2938,13 @@ The six shipped default preset selections now embed logical dimensions and use t
   binding evidence. The new gate selectors failed first in `gate-red.log`.
   D55 also declined the combined metadata run and the isolated
   P5.12 invocation (`meta.log`, `p512.log`). No verdict was produced.
+
+- P5.12 / P5.6 at 8976515. A count and locally consistent seed
+  could miss a placement moved to another biome or step. Check the
+  independent ledger. In `connections/verification-8976515/` the
+  initial slot and gate tests failed before implementation in
+  `slots-red.log` and `gate-red.log`. The earlier D62 control fails
+  strict selection as expected. D55 declined the combined Python
+  run (`inventory-tests.log`) and the grouped compiler in
+  `connections/forests-28df462/integrated-build.log`. Do not treat
+  archived D62 data as proof of the current five-biome plan.

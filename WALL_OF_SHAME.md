@@ -2948,3 +2948,15 @@ The six shipped default preset selections now embed logical dimensions and use t
   run (`inventory-tests.log`) and the grouped compiler in
   `connections/forests-28df462/integrated-build.log`. Do not treat
   archived D62 data as proof of the current five-biome plan.
+
+- P5.12 / P5.6 at 6dcf9ed. D55 exhausted admission headroom after
+  repeated compiler and server stops. In `connections/replay-6dcf9ed/`
+  the combined extraction and control was declined in `reference.log`.
+  Streaming extraction matched all 489 resource hashes in `resources.log`.
+  The independent 12 MiB slot job was declined in `positions.log`.
+  With 4,047,424 KiB available and 939,432 KiB reclaimable slab,
+  effective memory was about 3,035 MiB, below the 3,072 MiB runtime
+  threshold even before starting a job. No game JVM was running.
+  Resume with the extracted registry control, inventory and gate-report
+  tests, then compile and replay the cumulative D68 and D69 candidate.
+  Do not count matching vanilla resources as UNBOUND placement evidence.

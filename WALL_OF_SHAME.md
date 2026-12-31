@@ -2590,3 +2590,8 @@ The six shipped default preset selections now embed logical dimensions and use t
   Reusing scratch cut isolated allocation but the three-world server
   still needed full GC at 766 MiB. These format-4 worlds use the slab
   queue. Optimizing the separate canonical section queue would miss them.
+- **P5.8 queued light.** The copy fixture in
+  `connections/shutdown-7598af5/light-red.log` allocated 1,069,056
+  bytes for 512 dark tags. Sharing constant content reduced duplication,
+  but `light-gc-16805.log` still recorded evacuation failures and a full
+  collection at 766 MiB. Do not equate post-GC retention with peak RSS.

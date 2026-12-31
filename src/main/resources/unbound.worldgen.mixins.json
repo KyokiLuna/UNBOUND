@@ -82,6 +82,7 @@
     "ChunkStatusFeatureBarrierMixin",
     "FeatureWriteMixin",
     "GenerationPaletteMixin",
+    "LightByteArrayAccess",
     "PaletteMetadataMixin",
     "LocalPaletteCountsMixin",
     "EndFeatureMixin",

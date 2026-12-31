@@ -7,6 +7,8 @@ import dev.kyoki.unbound.pager.mc.CanonicalSkyDomain;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
 import net.minecraft.block.entity.BlockEntity;
+import net.minecraft.nbt.NbtByte;
+import net.minecraft.nbt.NbtByteArray;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtElement;
 import net.minecraft.registry.Registry;
@@ -154,6 +156,78 @@ class GenerationLightSerializationTest {
         saved[0] ^= 0x7f;
         assertArrayEquals(expected, GenerationLightSerialization.effectiveSection(view, LightType.BLOCK, pos.toChunkPos(), 0));
         assertArrayEquals(new byte[2048], GenerationLightSerialization.effectiveSection(view, LightType.BLOCK, new ChunkPos(40, -20), 0));
+    }
+
+    @Test void queuedUniformLightCopiesStaySmallAndDetachOnEveryByteEscape() throws Exception {
+        var lookup = WorldgenSampling.registries();
+        var biomes = new SimpleRegistry<Biome>(RegistryKeys.BIOME, Lifecycle.stable());
+        Registry.register(biomes, BiomeKeys.PLAINS, lookup.getWrapperOrThrow(RegistryKeys.BIOME).getOrThrow(BiomeKeys.PLAINS).value());
+        var chunk = new ProtoChunk(new ChunkPos(0, 0), UpgradeData.NO_UPGRADE_DATA, HeightLimitView.create(0, 256), biomes, null);
+        chunk.setLightOn(true);
+        ChunkProvider source = new ChunkProvider() {
+            @Override public LightSourceView getChunk(int x, int z) { return null; }
+            @Override public BlockView getWorld() { return chunk; }
+        };
+        var lighting = new LightingProvider(source, true, true);
+        var nbt = new NbtCompound();
+        nbt.putBoolean("isLightOn", true);
+        GenerationLightSerialization.canonicalize(true, true, lighting, chunk, nbt);
+        var sections = nbt.getList("sections", NbtElement.COMPOUND_TYPE);
+        assertEquals(18, sections.size());
+        for (String key : new String[]{"BlockLight", "SkyLight"}) {
+            var tag = (NbtByteArray)sections.getCompound(0).get(key);
+            var expected = new byte[2048];
+            if (key.equals("SkyLight")) java.util.Arrays.fill(expected, (byte)0xff);
+            var vanilla = new NbtByteArray(expected);
+            assertEquals(vanilla, tag);
+            assertEquals(tag, vanilla);
+            assertEquals(vanilla.hashCode(), tag.hashCode());
+            var copies = new NbtByteArray[512];
+            var bean = java.lang.management.ManagementFactory.getThreadMXBean();
+            if (bean instanceof com.sun.management.ThreadMXBean alloc && alloc.isThreadAllocatedMemoryEnabled()) {
+                long id = Thread.currentThread().getId();
+                for (int i = 0; i < 32; i++) copies[i] = (NbtByteArray)tag.copy();
+                long before = alloc.getThreadAllocatedBytes(id);
+                for (int i = 0; i < copies.length; i++) copies[i] = (NbtByteArray)tag.copy();
+                long bytes = alloc.getThreadAllocatedBytes(id) - before;
+                System.out.println(key + " queued copy allocation " + bytes);
+                assertTrue(bytes < copies.length * 256L, key + " allocated " + bytes);
+            }
+            var writable = (NbtByteArray)tag.copy();
+            writable.getByteArray()[0] = 8;
+            assertEquals(8, writable.get(0).byteValue());
+            var edited = (NbtByteArray)tag.copy();
+            edited.set(1, NbtByte.of((byte)7));
+            assertTrue(edited.setElement(2, NbtByte.of((byte)6)));
+            assertEquals(7, edited.getByteArray()[1]);
+            assertEquals(6, edited.getByteArray()[2]);
+            assertEquals(edited, edited.copy());
+            var resized = (NbtByteArray)tag.copy();
+            assertTrue(resized.addElement(1, NbtByte.of((byte)3)));
+            assertEquals(2049, resized.getByteArray().length);
+            assertEquals(3, resized.remove(1).byteValue());
+            resized.clear();
+            assertEquals(0, resized.getByteArray().length);
+            var scanned = (NbtByteArray)tag.copy();
+            scanned.doAccept(new net.minecraft.nbt.scanner.NbtCollector() {
+                @Override public Result visitByteArray(byte[] value) { value[3] = 5; return Result.CONTINUE; }
+            });
+            assertEquals(5, scanned.get(3).byteValue());
+            var buffer = new java.io.ByteArrayOutputStream();
+            var written = (NbtByteArray)tag.copy();
+            written.write(new java.io.DataOutputStream(buffer) {
+                @Override public void write(byte[] value, int off, int len) throws java.io.IOException {
+                    super.write(value, off, len);
+                    value[off] = 4;
+                }
+            });
+            var input = new java.io.DataInputStream(new java.io.ByteArrayInputStream(buffer.toByteArray()));
+            assertEquals(expected.length, input.readInt());
+            assertArrayEquals(expected, input.readAllBytes());
+            assertEquals(vanilla, tag);
+            assertEquals(vanilla, sections.getCompound(1).get(key));
+            assertNotSame(tag.getByteArray(), sections.getCompound(1).getByteArray(key));
+        }
     }
 
     @Test void publishedSkyCopiesEffectiveSectionsWithoutVoxelQueries() throws ReflectiveOperationException {

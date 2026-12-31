@@ -1159,3 +1159,42 @@ Both writer-only runs validated all three selected tests. The candidate
 also exercised the new path in `after/alloc.log`. The full GC remained
 (765 to 572 MiB before, 766 to 573 MiB after). Allocation sampling is
 statistical. No claim of a server RSS, shutdown time or D34 pass.
+
+### Uniform queued light
+
+The three P5.1 fixtures use format 4, with 254 body sections plus two
+light halo sections. A missing block-light layer used to allocate 2,048
+bytes at canonicalization. Uninitialized native zero or full effective
+sky also allocated on every copy. Constant layers now have individual
+NBT tags sharing private constant bytes until a caller requests a mutable
+array, sets a value, scans the tag or writes to an arbitrary output.
+Native replacement operations resize into a fresh array. Existing block
+light, nonconstant sky and custom sampled light keep their previous paths.
+The saved byte-array type, payload, section positions and native light
+storage are unchanged.
+
+Under `restart/requirements/connections/shutdown-7598af5/`, the 512-copy
+fixture allocated 1,069,056 bytes for dark layers in `light-red.log`.
+`light-green.log` recorded 12,288 bytes each for dark and full-sky batches.
+53 focused tests and 75 wider lighting and storage tests passed. The
+production JAR with SHA-256
+`cadf394c085ca03d2362926e5850787223bcf6b29b2928e592a8761f0e722117`
+passed 19 intermediary tests including copy, edit, scanner and byte
+output checks. The same JAR read 36 published 5.7.8 storage records
+twice with all 91 original and 93 copied file hashes unchanged
+(`packaged-storage-tbxky9j_/`). Missing region detected.
+
+The same three fresh 768 MiB writer diagnostics completed. JFR
+`pressure.log` sums GC pauses starting in the logged second of
+“Saving worlds” through JVM exit. Heap figures come from the full
+compaction in the server GC logs. One observation per variant.
+
+| Variant | Full GC before → after (MiB) | Longest pause (ms) | Pause total (ms) |
+|---|---:|---:|---:|
+| 7598af5 | 765 → 572 | 305.72 | 1,263.74 |
+| Palette only | 766 → 573 | 318.87 | 1,074.92 |
+| Palette and light | 766 → 535 | 293.34 | 1,047.62 |
+
+Peak heap remains near the limit. This is bounded evidence about
+allocation and retention. Matched gameplay CPU, disk I/O, p95 RSS,
+generation, visible timing and D57 remain open.

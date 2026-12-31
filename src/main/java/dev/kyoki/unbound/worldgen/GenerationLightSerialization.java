@@ -1,10 +1,16 @@
 package dev.kyoki.unbound.worldgen;
 
+import dev.kyoki.unbound.worldgen.mixin.LightByteArrayAccess;
+import java.io.DataOutput;
+import java.io.IOException;
 import java.util.Arrays;
 import java.util.TreeMap;
+import net.minecraft.nbt.NbtByte;
+import net.minecraft.nbt.NbtByteArray;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtElement;
 import net.minecraft.nbt.NbtList;
+import net.minecraft.nbt.scanner.NbtScanner;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.ChunkSectionPos;
 import net.minecraft.util.math.ChunkPos;
@@ -52,10 +58,47 @@ public final class GenerationLightSerialization {
             }
             // ChunkSerializer:247-251 omits null or uniform-default-zero layers. BlockLightStorage:23-28
             // returns zero for null; ChunkNibbleArray:67-74,167-168 supplies zero for the other omission case.
-            if (!section.contains("BlockLight")) section.putByteArray("BlockLight", new byte[2048]);
-            if (hasSkyLight) section.putByteArray("SkyLight", effectiveSection(sky, LightType.SKY, chunk.getPos(), y));
+            if (!section.contains("BlockLight")) section.put("BlockLight", new UniformTag(DARK_BYTES));
+            if (hasSkyLight) section.put("SkyLight", skyTag(sky, chunk.getPos(), y));
         }
         NbtList ordered = new NbtList(); sections.values().forEach(ordered::add); nbt.put("sections", ordered);
+    }
+
+    private static NbtByteArray skyTag(ChunkLightingView sky, ChunkPos chunk, int section) {
+        if (!(sky instanceof ChunkSkyLightProvider nativeSky))
+            return new NbtByteArray(sampled(sky, chunk, section));
+        var published = publishedSky(nativeSky, chunk, section);
+        if (published.uniform(15)) return new UniformTag(FULL_BYTES);
+        if (published.uniform(0)) return new UniformTag(DARK_BYTES);
+        return new NbtByteArray(published.copyBytes());
+    }
+
+    /**
+     * Each section owns its tag. While queued, constant layers share the read-only bytes.
+     * In 1.20.1 add/remove/clear replace the array. The two in-place setters, the raw
+     * accessor, the scanner and arbitrary DataOutput sinks must detach before use.
+     */
+    private static final class UniformTag extends NbtByteArray {
+        UniformTag(byte[] constant) { super(constant); }
+
+        private static boolean shared(byte[] bytes) {
+            return bytes == DARK_BYTES || bytes == FULL_BYTES;
+        }
+
+        private synchronized void detach() {
+            byte[] bytes = super.getByteArray();
+            if (shared(bytes)) ((LightByteArrayAccess)(Object)this).unbound$ownLightBytes(bytes.clone());
+        }
+
+        @Override public NbtElement copy() {
+            byte[] bytes = super.getByteArray();
+            return shared(bytes) ? new UniformTag(bytes) : super.copy();
+        }
+        @Override public byte[] getByteArray() { detach(); return super.getByteArray(); }
+        @Override public NbtByte set(int i, NbtByte value) { detach(); return super.set(i, value); }
+        @Override public boolean setElement(int i, NbtElement value) { detach(); return super.setElement(i, value); }
+        @Override public NbtScanner.Result doAccept(NbtScanner scanner) { detach(); return super.doAccept(scanner); }
+        @Override public void write(DataOutput output) throws IOException { detach(); super.write(output); }
     }
 
     /** Independently owned effective published values; queued arrays never substitute for the current field. */

@@ -2350,3 +2350,22 @@ in `p54-gc-6116.log`. This includes short-lived survivors. The
 verifier logged a 2,319 ms delay. This replay covers gameplay only.
 It does not establish an improvement in memory consumption or resolve
 D34, D53 or D57.
+
+### Travel replay after the login repair
+
+At `5ac6866`, isolated P5.1 passed in `run-p5fas_9j/` with a 1,280 MiB
+heap and a 4,307 MiB minimum after slab. The filtered reports contain
+eight writers and 17 verifier cases plus one boot in each lifetime.
+All eight exact frame, native relog and saved edit markers were present.
+The harness also registered unselected cases, so its broader count
+does not describe coverage. The matching JUnit selectors are in
+`P5_1.log`. This is a branch checkpoint. P5.8 and P5.10–13 remain open.
+
+The two checkerboard worlds took 60 and 61 seconds from login to the
+writer marker. Thirteen worker stacks across six thread dumps reached
+`DecimalPowerBinary.leadingMagnitude` through terrain seeds, clipping
+or hashing. The compact numeric verifier took 90 seconds from login
+to the reader marker. All nine workers sampled across three more dumps
+were in sky roof index or section reads. See both console logs under
+`gametest-aratm3f8-launch/`. These samples only identify candidate
+costs and may themselves affect timings.

@@ -2557,3 +2557,9 @@ The six shipped default preset selections now embed logical dimensions and use t
   the mismatched login watch, preserve the saved address on early
   disconnect and check native tickets again on arrival. The earlier
   interrupted `resume-54450aa/compact/login-red.log` has no XML.
+- **2026-12-31 · P5.1 and P5.8 · long delays survived the login repair.**
+  The writer in `run-p5fas_9j/` warned of 87,388 ms of lag. Both
+  checkerboard saves repeatedly computed decimal powers in worker
+  samples. The compact numeric restart sampled section and sky index
+  reads instead. Do not attribute the entire delay to login tickets
+  or evaluate both paths with a single arithmetic microbenchmark.

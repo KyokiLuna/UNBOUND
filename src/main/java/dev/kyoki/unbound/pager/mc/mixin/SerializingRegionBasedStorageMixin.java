@@ -1,4 +1,4 @@
-package dev.kyoki.unbound.frame.mixin;
+package dev.kyoki.unbound.pager.mc.mixin;
 
 import dev.kyoki.unbound.frame.PhysicalCache;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;

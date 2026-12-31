@@ -2387,3 +2387,35 @@ also read inspection text of 70,365 characters. See `threshold.log`.
 This verifies native clipboard and argument parsing in a hidden GLFW
 window. Full command execution, rendered interactions and the other
 P5.13 requirements still need end-to-end evidence.
+
+### Pager regression checks after the decimal terrain and flush changes
+
+At `c4081cb` the standalone JUnit run with `UNBOUND_REQUIRE_GPU=1`
+and a 448 MiB heap passed all 1,087 regular tests in 222 containers.
+No tests were skipped or aborted. This excludes the separate slow tag,
+Minecraft clients and native server replays. The AMD Custom GPU 0405
+matched native base noise in the End, Amplified, Normal and Nether.
+All 10,000 boundaries including 628 corners agreed on the production
+fields and reconstructed surface. The structure density and village
+comparisons passed. D55 minimum after slab was 4,372 MiB. See
+`connections/login-cb9982c/flush-regular.log` and `flush-regular-xml/`.
+
+P2.1, P2.2, P2.4 and P5.2 passed individually with those reports.
+P2.7 exposed the earlier POI region worker hook in the frame package.
+Only the package and mixin registration changed. The hook still
+implements the frame cache contract and waits for pending POI writes
+before eviction. P2.7 then passed. The new packaged JAR has one
+registration for the hook in the pager and SHA-256
+`9ebfc77ed3da9eaf467aabcea0f52b67c52404d7644eb1f5d232651a64f2fce5`.
+Both refmap checks passed. The packaged storage replay
+`packaged-storage-h82u27t3/` verified 36 records on each restart
+and unchanged hashes of 91 original files and 93 copied files.
+The 1,087-test run preceded the hook relocation.
+
+The isolated P5.3 replay after relocation passed in `run-itlkq4v8/`.
+The writer and verifier used 896 MiB heaps. Both booted and closed
+cleanly and all six selected methods ran, including the remote POI
+purge, map and compass persistence, bed and death recovery and vehicle
+restoration. The bed, death, home and return probes each saw zero
+holders and no tickets at tick 100. The verifier still reported a
+2,765 ms lag warning. The minimum after slab was 4,776 MiB.

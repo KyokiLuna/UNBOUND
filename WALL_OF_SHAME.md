@@ -2579,3 +2579,9 @@ The six shipped default preset selections now embed logical dimensions and use t
   supplies no completed timing. Reinserting cleaned entries evicted
   the newer of two keys in `flush/red-only-xml/`. Keep cache order
   stable during flush and never skip sync on a clean cache.
+- **2026-12-31 · P2.7 and P5.3 · POI storage hook outside the pager.**
+  `build/gates/phase2/run-kuq58id_/P2_7.log` flags five references
+  in the frame package. The hook accesses the region worker to make
+  POI sections durable before the cache purge. Keep the frame interface
+  and move the hook and its registration together into the pager.
+  Do not bypass the source check.

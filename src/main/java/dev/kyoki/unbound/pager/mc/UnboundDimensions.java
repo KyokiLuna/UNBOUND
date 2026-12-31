@@ -39,7 +39,12 @@ public final class UnboundDimensions {
     interface Setup { void run() throws IOException; }
 
     static boolean fresh(Path directory, Identifier id) throws IOException {
+        return fresh(directory, id, null);
+    }
+
+    static boolean fresh(Path directory, Identifier id, PrimaryCreation creation) throws IOException {
         DimensionDirectory.storageParents(directory.toAbsolutePath().normalize(), id.toString());
+        if (creation != null) return creation.fresh(directory, id.toString());
         return DimensionDirectory.available(directory, id.toString(), false);
     }
 
@@ -57,6 +62,12 @@ public final class UnboundDimensions {
     static synchronized <T> T bind(Path directory, Identifier id, boolean logical, String policy,
             boolean samplesDensity, boolean nether, java.util.function.Function<Generation, T> resolve,
             Setup setup) throws IOException {
+        return bind(directory, id, logical, policy, samplesDensity, nether, null, resolve, setup);
+    }
+
+    static synchronized <T> T bind(Path directory, Identifier id, boolean logical, String policy,
+            boolean samplesDensity, boolean nether, PrimaryCreation creation,
+            java.util.function.Function<Generation, T> resolve, Setup setup) throws IOException {
         Path dir = directory.toAbsolutePath().normalize();
         for (String part : (id.getNamespace() + "/" + id.getPath()).split("/", -1)) {
             if (part.isEmpty() || part.equals(".") || part.equals(".."))
@@ -126,7 +137,7 @@ public final class UnboundDimensions {
         // Publish the versioned intent first. A crash before the layout is ready
         // can only resume under the same generator, dimension type and biome policy.
         if (!route.policy().isEmpty() && !recorded) {
-            if (!fresh(dir, id)) throw new IOException("Cannot enroll a nonempty native dimension at " + dir);
+            if (!fresh(dir, id, creation)) throw new IOException("Cannot enroll a nonempty native dimension at " + dir);
             AtomicFiles.write(marker, owner);
         }
         setup.run();

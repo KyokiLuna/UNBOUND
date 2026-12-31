@@ -272,6 +272,9 @@ release work is authorized by this addition.
    Reject substituted links even when two saves have identical policies.
 6. **World generation with enrollment (D48, D56, P5.12).** Follow the
    [world-generation plan and coverage matrix](docs/phase5-worldgen.md).
+   Check [primary save creation](docs/phase5-worldgen.md#primary-save-creation)
+   across the startup metadata write. Keep the creation check independent
+   of generator eligibility, spawn, portal and dragon controller ownership.
    Build per-world plans from the actual modified registries and generator.
    Compare against the [vanilla registration baseline](docs/phase5-worldgen.md#vanilla-registration-baseline).
    Trace selector branches separately from direct biome assignments and

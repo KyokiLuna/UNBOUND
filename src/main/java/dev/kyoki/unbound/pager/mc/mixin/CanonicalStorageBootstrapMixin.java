@@ -18,7 +18,7 @@ public abstract class CanonicalStorageBootstrapMixin {
     @ModifyVariable(method = "<init>", at = @At("HEAD"), argsOnly = true, require = 1, expect = 1, allow = 1)
     private static DimensionOptions unbound$beforeWorld(DimensionOptions decoded, @Local(argsOnly = true) MinecraftServer server,
             @Local(argsOnly = true) LevelStorage.Session session, @Local(argsOnly = true) RegistryKey<World> dimension) {
-        return CanonicalStorageBootstrap.openWorld(session.getWorldDirectory(dimension), dimension, decoded,
+        return CanonicalStorageBootstrap.openWorld(session, server.getSaveProperties(), dimension, decoded,
                 server.getRegistryManager());
     }
 }

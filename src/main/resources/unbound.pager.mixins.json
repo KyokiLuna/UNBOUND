@@ -12,6 +12,7 @@
     "CanonicalTickSerializerMixin",
     "PageSimulationChunkMixin",
     "CanonicalStorageBootstrapMixin",
+    "PrimaryCreationMixin",
     "RuntimeWindowsMixin",
     "WindowOriginMixin",
     "CanonicalChunkAdmissionMixin",

@@ -71,6 +71,9 @@ final class DimensionDirectory {
                 if (identitySetup && Files.isRegularFile(entry, NOFOLLOW_LINKS)
                         && (name.equals(CoordinateIdentityStorage.MARKER + ".tmp")
                             || id != null && name.equals(UnboundDimensions.OWNER))) continue;
+                // Only an exact validated owner may finish interrupted primary identity setup.
+                if (identitySetup && "minecraft:overworld".equals(id)
+                        && PrimaryCreation.setupEntry(entry, true, true)) continue;
                 if (id == null || storage(name) || !root.endsWith("dimensions/" + id.replace(':', '/'))
                         || !containsOnlyChildren(root, entry, id)) return false;
             }

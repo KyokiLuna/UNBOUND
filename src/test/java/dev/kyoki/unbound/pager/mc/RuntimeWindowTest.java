@@ -3,6 +3,7 @@ package dev.kyoki.unbound.pager.mc;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.mojang.serialization.JsonOps;
+import com.mojang.serialization.Lifecycle;
 import dev.kyoki.unbound.frame.FrameRegistry;
 import dev.kyoki.unbound.spatial.FrameConstants;
 import dev.kyoki.unbound.worldgen.LogicalChunkGenerator;
@@ -15,6 +16,7 @@ import java.util.Optional;
 import java.util.Set;
 import net.minecraft.Bootstrap;
 import net.minecraft.SharedConstants;
+import net.minecraft.nbt.NbtCompound;
 import net.minecraft.network.PacketByteBuf;
 import net.minecraft.network.packet.s2c.play.GameJoinS2CPacket;
 import net.minecraft.registry.BuiltinRegistries;
@@ -25,12 +27,15 @@ import net.minecraft.registry.RegistryKey;
 import net.minecraft.registry.RegistryKeys;
 import net.minecraft.registry.RegistryLoader;
 import net.minecraft.registry.RegistryWrapper;
+import net.minecraft.resource.DataConfiguration;
 import net.minecraft.resource.DefaultResourcePackBuilder;
 import net.minecraft.resource.DirectoryResourcePack;
 import net.minecraft.resource.LifecycledResourceManagerImpl;
 import net.minecraft.resource.ResourceType;
 import net.minecraft.util.Identifier;
+import net.minecraft.world.Difficulty;
 import net.minecraft.world.GameMode;
+import net.minecraft.world.GameRules;
 import net.minecraft.world.World;
 import net.minecraft.world.biome.BiomeKeys;
 import net.minecraft.world.biome.source.FixedBiomeSource;
@@ -38,8 +43,12 @@ import net.minecraft.world.biome.source.TheEndBiomeSource;
 import net.minecraft.world.dimension.DimensionOptions;
 import net.minecraft.world.dimension.DimensionType;
 import net.minecraft.world.dimension.DimensionTypes;
+import net.minecraft.world.gen.GeneratorOptions;
 import net.minecraft.world.gen.chunk.ChunkGeneratorSettings;
 import net.minecraft.world.gen.chunk.NoiseChunkGenerator;
+import net.minecraft.world.level.LevelInfo;
+import net.minecraft.world.level.LevelProperties;
+import net.minecraft.world.level.storage.LevelStorage;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -90,6 +99,87 @@ class RuntimeWindowTest {
         var biomeSource = end ? TheEndBiomeSource.createVanilla(biomes)
                 : new FixedBiomeSource(biomes.getOrThrow(nether ? BiomeKeys.NETHER_WASTES : BiomeKeys.PLAINS));
         return new DimensionOptions(types.entryOf(source), new NoiseChunkGenerator(biomeSource, settings));
+    }
+
+    // Use vanilla's session lock, atomic metadata write and player directory creation.
+    // This fixture only loads dimension types, so supply a minimal metadata payload.
+    private LevelProperties properties() {
+        return new LevelProperties(new LevelInfo("primary", GameMode.SURVIVAL, false, Difficulty.NORMAL, true,
+                new GameRules(), DataConfiguration.SAFE_MODE), new GeneratorOptions(31, true, false),
+                LevelProperties.SpecialProperty.NONE, Lifecycle.stable()) {
+            @Override public NbtCompound cloneWorldNbt(DynamicRegistryManager manager, NbtCompound player) {
+                var nbt = new NbtCompound();
+                nbt.putBoolean("initialized", isInitialized());
+                return nbt;
+            }
+        };
+    }
+
+    private DimensionOptions primary(LevelStorage.Session session, LevelProperties properties,
+            DimensionOptions authored, DynamicRegistryManager manager) {
+        return CanonicalStorageBootstrap.openWorld(session, properties,
+                World.OVERWORLD, authored, manager);
+    }
+
+    @Test void firstPrimaryWriteCanEnrollAndRestartUnderTheSameOwner() throws Exception {
+        var manager = load(3.25);
+        var types = manager.get(RegistryKeys.DIMENSION_TYPE);
+        var tall = RuntimeWindows.resolve(world, noise(types, DimensionTypes.OVERWORLD), types);
+        var storage = LevelStorage.create(root.resolve("saves"));
+        String owner;
+        try (var session = storage.createSession("fresh")) {
+            var dir = session.getWorldDirectory(World.OVERWORLD);
+            Files.createDirectories(dir.resolve("datapacks"));
+            var fresh = properties();
+            session.backupLevelDataFile(manager, fresh);
+            session.createSaveHandler();
+            assertTrue(Files.isRegularFile(dir.resolve("level.dat")));
+            assertFalse(UnboundDimensions.fresh(dir, World.OVERWORLD.getValue()));
+            assertInstanceOf(LogicalChunkGenerator.class, primary(session, fresh, tall, manager).chunkGenerator());
+            owner = Files.readString(dir.resolve(UnboundDimensions.OWNER));
+            assertTrue(owner.startsWith("minecraft:overworld\nnoise_v1 "));
+            assertTrue(Files.isRegularFile(dir.resolve(CoordinateIdentityStorage.MARKER)));
+            assertTrue(Files.isRegularFile(dir.resolve(SectionStorageFormat.MARKER)));
+        }
+        close();
+        try (var session = storage.createSession("fresh")) {
+            var existing = properties();
+            existing.setInitialized(true);
+            session.backupLevelDataFile(manager, existing);
+            assertInstanceOf(LogicalChunkGenerator.class, primary(session, existing, tall, manager).chunkGenerator());
+            assertEquals(owner, Files.readString(session.getWorldDirectory(World.OVERWORLD).resolve(UnboundDimensions.OWNER)));
+        }
+    }
+
+    @Test void primaryMetadataAloneNeverProvesFreshness() throws Exception {
+        var manager = load(3.25);
+        var types = manager.get(RegistryKeys.DIMENSION_TYPE);
+        var tall = RuntimeWindows.resolve(world, noise(types, DimensionTypes.OVERWORLD), types);
+        var storage = LevelStorage.create(root.resolve("saves"));
+        for (String scenario : List.of("existing", "earlier", "initialized", "swapped", "region", "player",
+                "other", "link", "changed", "save")) {
+            try (var session = storage.createSession(scenario)) {
+                var dir = session.getWorldDirectory(World.OVERWORLD);
+                var initial = properties();
+                if (scenario.equals("existing")) Files.writeString(dir.resolve("level.dat"), "previous");
+                if (scenario.equals("earlier")) Files.writeString(dir.resolve("level.dat_old"), "previous");
+                if (scenario.equals("initialized")) initial.setInitialized(true);
+                if (scenario.equals("save")) session.backupLevelDataFile(manager, initial, null);
+                else session.backupLevelDataFile(manager, initial);
+                session.createSaveHandler();
+                switch (scenario) {
+                    case "region" -> Files.createDirectories(dir.resolve("region"));
+                    case "player" -> Files.writeString(dir.resolve("playerdata/uuid.dat"), "original");
+                    case "other" -> Files.createDirectory(dir.resolve("other"));
+                    case "link" -> Files.createSymbolicLink(dir.resolve("datapacks"), root);
+                    case "changed" -> Files.writeString(dir.resolve("level.dat"), "replaced");
+                    case "swapped" -> initial = properties();
+                }
+                assertSame(tall, primary(session, initial, tall, manager), scenario);
+                assertTrue(Files.notExists(dir.resolve(UnboundDimensions.OWNER)), scenario);
+                assertTrue(Files.notExists(dir.resolve(CoordinateIdentityStorage.MARKER)), scenario);
+            }
+        }
     }
 
     @Test void packetKeepsTheRealWorldKeyAndBothTypeDefinitions() throws Exception {

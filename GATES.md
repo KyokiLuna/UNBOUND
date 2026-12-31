@@ -237,6 +237,10 @@ proof artifacts, generated storage keys, before/after state and failed trials.
   Exercise unknown identifiers. Verify automatic logical ownership before
   first use, original terrain and gameplay semantics wherever compatible,
   dimension identity, lifecycle cleanup and no silent bounded fallback.
+  Verify [primary creation](docs/phase5-worldgen.md#primary-save-creation)
+  before and after the first metadata write, failed or interrupted setup,
+  same-session ownership, metadata replacement and restart. Never claim
+  an existing uninitialized world solely because its region data is absent.
   Require [Single Biome editing](docs/phase5-worldgen.md#single-biome-creation-screen)
   to display the played biome, keep datapack choices and preserve the
   selected biome through registry merge, save and restart. Re-create a

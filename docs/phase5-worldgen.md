@@ -2547,6 +2547,52 @@ is local X 14, Z 0 at Y −129 in the external light layer below the
 −128 floor. The nine retained FULL chunks on each side were light-on.
 Re-reading the captured BlockLight arrays across those neighborhoods
 found the same single difference in the center. This isolates the
-observed data, not its cause. Keep both full serialized light arrays
+observed data. Both north neighbors carry level 2 at local X 14, Z 15
+at the same Y. The cause is still open. Keep both full serialized light arrays
 in the comparison and track the north donor and lower halo across
 retirement and restore.
+
+### Primary save creation
+
+D71 follows both startup calls to the two-argument
+`LevelStorage.Session.backupLevelDataFile`. The integrated client and
+dedicated server write metadata before constructing the world. The
+Overworld shares that root with the lock, datapacks and player data.
+An empty-directory check after publication therefore missed compatible
+new primary generators. The three-argument normal save is independent.
+
+The session checks the uninitialized properties and root before writing.
+Only a regular lock and optional local datapacks directory are expected.
+The same session records the published file and hands its evidence to
+the primary world once. Check lock and metadata file keys, sizes and
+modification times, reject links and unexpected entries, and allow an
+empty player directory from the save handler. Verify again before writing
+ownership. A previously recorded owner must still match the complete
+policy before interrupted identity setup can resume. Paths without
+session evidence retain the original freshness check.
+
+In `build/gates/phase5/restart/requirements/connections/primary-9771ac2/`,
+`red.xml` retained native noise in the fresh compatible case. The six
+suites in `green-xml/` passed 57 tests. The regression uses real session
+locking, metadata replacement, save-handler creation and reopening with a
+minimal metadata payload and an already tall, registered noise dimension.
+It verifies the owner, coordinate identity and section layout. Existing
+metadata, initialized properties, unrelated saves, swapped properties,
+unexpected files, player content, native region directories, symlinks and
+altered metadata did not authorize enrollment.
+
+This does not supply spawn, portal or dragon hand-off for the bundled
+presets. Full live primary gameplay, dedicated startup, crash injection,
+storage migration and performance validation remain open.
+
+The private Sodium/Iris replay in `package-6sufcgw2/rendered.log` used
+production JAR SHA-256
+`5eb28d3306f17ae09512bf1806e2f3cfdd9f37ec4943bda866487cf722a28bde`.
+The first primary open reported the bundled startup generator. The
+second open correctly required migration of the now existing native
+root. Nether and End still lacked a matching logical window. Gameplay
+in the separate UNBOUND dimensions preserved all 70,164 characters on
+F3+C after restart, rejected stale confirmation and accepted a new paste.
+Both integrated server lifetimes saved and stopped. The private client
+sampled 1,706,472 KiB peak RSS. This was a correctness check, outside the
+matched performance matrix and the human review.

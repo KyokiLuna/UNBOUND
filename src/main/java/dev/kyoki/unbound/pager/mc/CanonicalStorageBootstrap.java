@@ -14,7 +14,9 @@ import net.minecraft.registry.DynamicRegistryManager;
 import net.minecraft.registry.Registry;
 import net.minecraft.registry.RegistryKeys;
 import net.minecraft.registry.RegistryKey;
+import net.minecraft.world.SaveProperties;
 import net.minecraft.world.World;
+import net.minecraft.world.level.storage.LevelStorage;
 import net.minecraft.world.dimension.DimensionOptions;
 import net.minecraft.world.dimension.DimensionType;
 import net.minecraft.world.gen.chunk.ChunkGenerator;
@@ -31,32 +33,41 @@ public final class CanonicalStorageBootstrap {
         return beforeWorld(directory, dimension, options, null).chunkGenerator();
     }
 
+    public static DimensionOptions openWorld(LevelStorage.Session session, SaveProperties properties,
+            RegistryKey<World> dimension, DimensionOptions options, DynamicRegistryManager manager) {
+        var creation = dimension == World.OVERWORLD ? ((PrimaryCreation.Session)session).unbound$takeCreation() : null;
+        return beforeWorld(session.getWorldDirectory(dimension), dimension, options,
+                manager.get(RegistryKeys.DIMENSION_TYPE), manager,
+                creation != null && creation.matches(properties) ? creation : null);
+    }
+
     public static DimensionOptions openWorld(Path directory, RegistryKey<World> dimension,
             DimensionOptions options, DynamicRegistryManager manager) {
-        return beforeWorld(directory, dimension, options, manager.get(RegistryKeys.DIMENSION_TYPE), manager);
+        return beforeWorld(directory, dimension, options, manager.get(RegistryKeys.DIMENSION_TYPE), manager, null);
     }
 
     public static DimensionOptions beforeWorld(Path directory, RegistryKey<World> dimension,
             DimensionOptions options, Registry<DimensionType> types) {
-        return beforeWorld(directory, dimension, options, types, null);
+        return beforeWorld(directory, dimension, options, types, null, null);
     }
 
     private static synchronized DimensionOptions beforeWorld(Path directory, RegistryKey<World> dimension,
-            DimensionOptions options, Registry<DimensionType> types, DynamicRegistryManager manager) {
+            DimensionOptions options, Registry<DimensionType> types, DynamicRegistryManager manager,
+            PrimaryCreation creation) {
         try {
             var authored = options.chunkGenerator();
             if (RebaseEngine.isUnbound(dimension, authored)) {
                 if (RebaseEngine.LIMBO.equals(dimension))
                     throw new IllegalStateException("Cannot enroll the rebase parking dimension");
-                var resolved = bind(directory, dimension, options, authored, "");
+                var resolved = bind(directory, dimension, options, authored, "", creation);
                 return resolved == authored ? options : new DimensionOptions(options.dimensionTypeEntry(), resolved);
             }
             if (RebaseEngine.LIMBO.equals(dimension)) {
-                bind(directory, dimension, options, authored, "");
+                bind(directory, dimension, options, authored, "", creation);
                 return options;
             }
             String reason = "existing data requires explicit migration";
-            if (!Files.notExists(directory.resolve(UnboundDimensions.OWNER)) || UnboundDimensions.fresh(directory, dimension.getValue())) {
+            if (!Files.notExists(directory.resolve(UnboundDimensions.OWNER)) || UnboundDimensions.fresh(directory, dimension.getValue(), creation)) {
                 var window = RuntimeWindows.resolve(dimension, options, types);
                 var candidate = DimensionAdapter.select(dimension, options, window, manager);
                 if (candidate.generator() != null) {
@@ -67,13 +78,14 @@ public final class CanonicalStorageBootstrap {
                                 + DimensionType.CODEC.encodeStart(JsonOps.INSTANCE, type.value())
                                         .result().orElseThrow() + "\n";
                     }
-                    var resolved = bind(directory, dimension, window, candidate.generator(), policy);
+                    var resolved = bind(directory, dimension, window, candidate.generator(), policy, creation);
                     Unbound.LOGGER.info("UNBOUND enrolled {} with {}", dimension.getValue(), candidate.policy().lines().findFirst().orElseThrow());
                     return new DimensionOptions(window.dimensionTypeEntry(), resolved);
                 }
-                reason = candidate.reason();
+                reason = dimension == World.OVERWORLD && dev.kyoki.unbound.gameplay.UnboundPresets.isBootstrap(authored)
+                        ? "bundled startup generator requires primary hand-off" : candidate.reason();
             }
-            bind(directory, dimension, options, authored, "");
+            bind(directory, dimension, options, authored, "", creation);
             Unbound.LOGGER.warn("UNBOUND dimension {} remains bounded ({}): {}", dimension.getValue(),
                     authored.getClass().getName(), reason);
             return options;
@@ -83,11 +95,11 @@ public final class CanonicalStorageBootstrap {
     }
 
     private static ChunkGenerator bind(Path directory, RegistryKey<World> dimension, DimensionOptions options,
-            ChunkGenerator actual, String policy) throws IOException {
+            ChunkGenerator actual, String policy, PrimaryCreation creation) throws IOException {
         boolean logical = RebaseEngine.isUnbound(dimension, actual);
         var generator = actual instanceof LogicalChunkGenerator selected ? selected : null;
         boolean nether = generator != null && generator.verticalProfile() == dev.kyoki.unbound.spatial.VerticalTerrain.Profile.NETHER;
-        return UnboundDimensions.bind(directory, dimension.getValue(), logical, policy, generator != null, nether, generation -> {
+        return UnboundDimensions.bind(directory, dimension.getValue(), logical, policy, generator != null, nether, creation, generation -> {
             if (generator == null) return actual;
             boolean packaged = generation.density() == UnboundDimensions.Density.PACKAGED_V11;
             if (packaged)

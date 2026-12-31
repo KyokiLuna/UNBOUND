@@ -1769,3 +1769,55 @@ counts from 443,512 / 85,800 to 477,352 / 85,808. Whole-process time
 was 113.94 vs 101.31 s including startup, save and shutdown.
 D55 refused the reverse pair before launch. With only one observation
 and mixed resource effects, keep the extra grid out of the build.
+
+### Private random patch placement
+
+Evidence under `build/gates/phase5/restart/requirements/connections/patch-2165271/`.
+In 2165271, each native random patch attempt created a placement context
+and a stream, including attempts rejected immediately by the air test.
+The private extension region can apply a single exact vanilla block filter
+directly to a constant simple block child. That filter emits the original
+position once or never. The native patch still draws all offsets and
+runs the configured child for each accepted position. Ordinary worlds
+and other placement shapes still call the original operation. The cost
+of the added dispatch in ordinary worlds needs paired measurement.
+
+`PrivatePatchTest` compares ordered reads, validity checks, writes,
+flags, results and the next random draw after 24 patches. The separate
+all-rejected proxy test measured 545 then 81 allocated bytes per
+attempt (`red.log`, `green.log`). All ten patch tests passed. This
+is a thread allocation measurement including the proxy, separate from
+process RSS and frame latency.
+
+One fresh upper Nether comparison with identical observers, 408 MiB
+Serial GC heaps and the primary spawn workload gave these results.
+The selected case was `genUpperNetherFull`, using the two test dimensions
+and the AMD device. Logs are `currentFire-single.log` and
+`currentOptimized-single.log`.
+
+| Metric | 2165271 | Private filter |
+|---|---:|---:|
+| Selected case (s) | 19.450 | 18.551 |
+| Server lifetime (s) | 88.98 | 85.07 |
+| Lifetime CPU (s) | 71.41 | 68.93 |
+| Peak RSS (KiB) | 646,824 | 646,196 |
+| Process input / output counts | 453,072 / 81,656 | 373,312 / 81,752 |
+
+The selected interval was 4.62% shorter in this pair. Output counts
+increased slightly. A single ordered comparison cannot establish a
+repeatable effect, vanilla parity or the interactive target. The
+independent reader in `currentOptimized-policy.log` matched all 18 FULL
+column keys, section NBT covering 18,726,912 block positions, heightmaps,
+coordinates, structures, block entities, block ticks and 3,714 ordered
+fluid ticks. Overdue ticks use absolute deadlines. Both runs retained the
+same D61 owners, with 20 fires, 52 glowstone sources and 207 queued
+springs per center.
+
+The candidate JAR (SHA-256
+`32fa7d0e7b29916358289f0b441d0d6b8b1076bbfb3a9088f011e8ddf2c986e9`)
+passed 49 intermediary tests in `production/launch.log`, including the
+81-byte result. All 119 Python tests passed, as did M2, M4, M5, M6,
+M8 and palette and density mapping checks. The 5.7.8 storage replay
+in `build/gates/phase5/packaged-storage-h4llw7gu/` matched 36 records on
+each of two restarts, preserved 91 original and 93 copy file hashes and
+detected a deliberately omitted region. This covers storage only.

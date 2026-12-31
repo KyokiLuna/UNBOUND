@@ -314,7 +314,7 @@ final class ExtensionOreGeneration {
         });
     }
 
-    final class OreRegion extends ChunkRegion {
+    final class OreRegion extends ChunkRegion implements PrivatePatchRegion {
         private final GenerationContext context;
         private final int realX, realY, realZ;
         private final int chartX, chartZ;

@@ -2787,3 +2787,13 @@ The six shipped default preset selections now embed logical dimensions and use t
   job at the nested check (`soul416-write.log`). Keep the bootstrap
   fixture, preserve the primary spawn workload and never reuse those
   partial worlds. The fresh Serial GC run in `serial/` completed.
+
+- P5.8 private placement comparison at 2165271, under
+  `build/gates/phase5/restart/requirements/connections/patch-2165271/`.
+  The 388 MiB control in `currentBaseline` exhausted Java heap preparing
+  the vanilla primary spawn. Exclude it from all timing and storage
+  comparisons. The fresh 408 MiB control in `currentFire` completed with
+  the original spawn workload. The unmodified child placement allocated
+  545 bytes per rejected attempt in the proxy regression (`red.log`).
+  Avoid constructing a stream per attempt for the certified private
+  single-filter case. Keep unknown modifiers on the native path.

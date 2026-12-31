@@ -1,0 +1,90 @@
+package dev.kyoki.unbound.worldgen;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.lang.reflect.InvocationHandler;
+import java.lang.reflect.Proxy;
+import java.util.ArrayList;
+import java.util.List;
+import net.minecraft.block.BlockState;
+import net.minecraft.block.Blocks;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.random.Xoroshiro128PlusPlusRandom;
+import net.minecraft.world.StructureWorldAccess;
+import net.minecraft.world.gen.feature.ConfiguredFeatures;
+import net.minecraft.world.gen.feature.Feature;
+import net.minecraft.world.gen.feature.SimpleBlockFeatureConfig;
+import net.minecraft.world.gen.stateprovider.BlockStateProvider;
+import org.junit.jupiter.api.Test;
+
+class PrivatePatchTest {
+    private static StructureWorldAccess region(boolean isolated, InvocationHandler access) {
+        var type = StructureWorldAccess.class;
+        return (StructureWorldAccess) Proxy.newProxyInstance(type.getClassLoader(),
+                isolated ? new Class<?>[]{type, PrivatePatchRegion.class} : new Class<?>[]{type}, access);
+    }
+
+    @Test void rejectedFireAttemptsDoNotBuildAnEntirePlacementStreamPerBlock() {
+        var generator = DimensionGenerationProfileTest.generator("nether");
+        var config = ConfiguredFeatures.createRandomPatchFeatureConfig(Feature.SIMPLE_BLOCK,
+                new SimpleBlockFeatureConfig(BlockStateProvider.of(Blocks.FIRE)), List.of(Blocks.NETHERRACK));
+        var random = new Xoroshiro128PlusPlusRandom(93812L);
+        var region = region(true, (self, method, args) -> {
+            if (method.getReturnType() == BlockState.class) return Blocks.NETHERRACK.getDefaultState();
+            if (method.getReturnType() == int.class) return 128;
+            if (method.getReturnType() == boolean.class) return true;
+            throw new AssertionError(method);
+        });
+        var bean = assertInstanceOf(com.sun.management.ThreadMXBean.class,
+                java.lang.management.ManagementFactory.getThreadMXBean());
+        assertTrue(bean.isThreadAllocatedMemoryEnabled());
+        long thread = Thread.currentThread().getId();
+        for (int i = 0; i < 64; i++) Feature.RANDOM_PATCH.generateIfValid(config, region, generator, random, BlockPos.ORIGIN);
+        long start = bean.getThreadAllocatedBytes(thread);
+        boolean placed = false;
+        for (int i = 0; i < 128; i++)
+            placed |= Feature.RANDOM_PATCH.generateIfValid(config, region, generator, random, BlockPos.ORIGIN);
+        long bytes = bean.getThreadAllocatedBytes(thread) - start;
+        assertFalse(placed);
+        System.out.println("Bytes per rejected placement = " + bytes / (128 * config.tries()));
+        assertTrue(bytes >= 0 && bytes < 128L * config.tries() * 160,
+                "bytes per rejected placement: " + bytes / (128 * config.tries()));
+    }
+
+    @Test void nativeAndPrivatePatchesKeepReadWriteOrderAndRandomState() {
+        var generator = DimensionGenerationProfileTest.generator("nether");
+        var config = ConfiguredFeatures.createRandomPatchFeatureConfig(Feature.SIMPLE_BLOCK,
+                new SimpleBlockFeatureConfig(BlockStateProvider.of(Blocks.FIRE)), List.of(Blocks.NETHERRACK));
+        var baseline = new ArrayList<String>();
+        for (boolean isolated : List.of(false, true)) {
+            var trace = new ArrayList<String>();
+            var placed = new java.util.HashSet<BlockPos>();
+            var region = region(isolated, (self, method, args) -> {
+                if (method.getReturnType() == int.class) return 128;
+                var pos = (BlockPos)args[0];
+                if (method.getReturnType() == BlockState.class) {
+                    trace.add("read " + pos);
+                    if (placed.contains(pos)) return Blocks.FIRE.getDefaultState();
+                    return pos.getY() < 0 ? Blocks.NETHERRACK.getDefaultState() : Blocks.AIR.getDefaultState();
+                }
+                if (method.getReturnType() == boolean.class && args.length == 1) {
+                    trace.add("valid " + pos);
+                    return pos.getX() >= 0;
+                }
+                if (args.length == 3 && args[1] instanceof BlockState state) {
+                    assertSame(Blocks.FIRE.getDefaultState(), state);
+                    trace.add("write " + pos + " flags " + args[2]);
+                    return placed.add(pos.toImmutable());
+                }
+                throw new AssertionError(method);
+            });
+            var random = new Xoroshiro128PlusPlusRandom(-3481L);
+            for (int i = 0; i < 24; i++)
+                trace.add("result " + Feature.RANDOM_PATCH.generateIfValid(config, region, generator, random, BlockPos.ORIGIN));
+            trace.add("next " + random.nextLong());
+            assertTrue(placed.size() > 10);
+            if (isolated) assertEquals(baseline, trace);
+            else baseline.addAll(trace);
+        }
+    }
+}

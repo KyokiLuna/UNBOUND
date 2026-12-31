@@ -39,6 +39,7 @@
     "BiomeAccessMixin",
     "CheckerboardSourceAccess",
     "FireFilterAccess",
+    "PrivatePatchMixin",
     "CombinedPredicateAccess",
     "PredicateOffsetAccess",
     "MatchingBlocksAccess",

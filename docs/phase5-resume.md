@@ -2580,3 +2580,16 @@ Evidence under `build/gates/phase5/`
   UNBOUND's own Overworld and End. Real delayed page delivery, unrelated
   active clients, platform limits, broader coordinate inputs and the
   rest of the P5.13 matrix still require independent evidence.
+
+At 16122fa, M1 passed all 1,156 regular Java cases across 227 suites
+with zero skips, errors or failures. The five physical GPU tests ran.
+See `run-eptp66ve/M1.log` and `clipboard-2287b29/regular-xml/`. All
+10,000 terrain boundaries including 628 corners had zero field and
+reconstructed surface disagreement. Both structure populations passed
+for villages, desert pyramids, jungle temples and mineshafts. The JAR
+hash was unchanged. M2 and M4 through M8 also passed individually.
+The first admission attempt at 6,500 MiB was denied before starting.
+The admitted build used one Gradle worker, a 1 GiB build heap, three
+active processors, serial GC and a 128 MiB code cache per JVM under a
+5,700 MiB estimate. D55 sampled at least 7,189 MiB after slab deduction.
+This excludes the separate slow suite and the full Phase 5 gate.

@@ -3017,3 +3017,11 @@ The six shipped default preset selections now embed logical dimensions and use t
   through light-only storage. Rechecking every outside section as air
   would erase hidden sources on clipped or paged windows. See
   [extension boundary light](docs/phase5-worldgen.md#extension-boundary-light).
+
+- **2026-12-31 · P5.13 · Insufficient old receipt and M1 admission.**
+  The old clipboard verifier failed two new tests for three lifetimes
+  (`connections/clipboard-2287b29/red.log`). Require ordered shutdowns,
+  joins and explicit correction and dimension receipts. A 6,500 MiB
+  M1 estimate also failed D55 admission before launch (`M1.log` in
+  that directory). Use the [lower-memory build configuration](docs/phase5-resume.md#p513-corrections-and-end-restart)
+  and keep the full system reserve.

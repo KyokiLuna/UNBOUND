@@ -1288,3 +1288,82 @@ still needed three full collections at shutdown, reaching 637 MiB
 in `stress-gc-22930.log`. The different heap sizes preclude a matched
 comparison to the 768 MiB histogram. The full P5.1 replay, strict P5.8
 matrix, stable 60 FPS and human review remain outstanding on this code.
+
+### Private ore write index
+
+The archived Amplified recording `motion-unbound-79z3dwva/write/flight.jfr`
+assigned 761,046 KiB of sampled allocation weight to stacks whose first
+UNBOUND frame was `OreWrites.set`. This includes 320,747 KiB of integer
+arrays during map growth. The separate height hook also allocated, but
+bypassing the original operation on private worlds could skip another
+mod's wrapper. Leave those calls and the native random stream intact.
+
+On top of `299c2f3`, keep the original ordered keys once. Probe an array
+of one-based indices with at most 50% occupancy. Insertion invalidates
+the last read hint, including its bucket. A growth reindexes the
+ordered keys and widens the index before the one-based slot can
+overflow. The index is local to one source region. No scratch pool,
+shared mutable state, contribution format or cache limit changed.
+`OreContribution` still freezes original and final block identities in
+first-write order within each column. Failures discard the region.
+
+Evidence is under
+`build/gates/phase5/restart/requirements/connections/section-299c2f3/`.
+The baseline failed the allocation check in `red.log`. The initial
+32-bit index passed the first budget in `green.log` but exceeded the
+smaller budget in `width-red.log`. The compact version passed all eight
+overlay and contribution checks in `width-green.log`, including a
+65,538-entry case, the minimum signed local Y, packed key zero, growth with a
+pending miss, mixed writes and frozen ownership.
+
+For the isolated comparison, `record/src/` and `trace-xml-launch/`
+contain the diagnostic and the native registered ore run. An external
+observer recorded the first 256 source owners using the original table
+implementation. `genRegisteredExtensionOreFull` found 89 ore blocks in
+matching positions across the translated frames and 254 eligible hosts
+in the excluded column. The trace has 3,275,318 reads and 1,917,150
+writes. Owners contained 1,651 to 14,209 distinct positions. The two
+tables returned the same observed state on every operation and agreed
+on all 1,844,729 ordered entries including coordinates and both states.
+The replay uses owner-local identity labels and supplies recorded
+values for misses. It excludes terrain sampling, feature callbacks,
+freezing, chunk publication, lighting and saving.
+
+After 16 warmup pairs, 12 trials per implementation alternated in
+ABBA order on a single thread with a 512 MiB heap. These are medians
+per full trace from `record/width.log` and `record/width-report.log`.
+
+| Measurement | Original | Compact index | Reduction |
+|---|---:|---:|---:|
+| Allocated bytes | 120,697,728 | 88,676,352 | 26.53% |
+| Thread CPU ms | 135.62 | 91.01 | 32.90% |
+| Elapsed ms | 137.29 | 92.39 | 32.71% |
+
+The separate 4,096-entry fill allocated 229,752 versus 131,296 bytes.
+The initial full-width index had saved only 8.19% of allocation across
+the trace (`record/report.log`). The comparison measures allocation
+traffic, not retained heap or RSS. P5.8 still requires the matched
+vanilla matrix and D57 frame and generation measurements.
+
+On the compact implementation, all 62 cases in `width-focus-xml/`
+passed, including the physical AMD GPU component comparison. The
+unmodified server launcher ran the two registration fixtures without
+the observer under a 512 MiB heap. In `width-real-xml-launch/` the
+writer generated 346 patch blocks and 331 ore blocks, confirmed them
+after eviction and return, then saved all dimensions. The verifier
+reopened the write set in a separate JVM. It also generated all 89
+registered ore blocks at matching positions across the independent
+frames while excluding them from a control column with 254 hosts.
+Both servers exited cleanly, with a minimum D55 sample of 4,150 MiB
+after slab. The filtered reports in `width-real-xml/` passed both
+named GameTest checks. This covers two fixtures from P5.6.
+
+The remapped JAR
+`d5f8f1967f0ebfc37238dc4f1fafc89ded845e7cc5ecc62d354eee634d10d8d4`
+passed all 27 tests in `production/launch-xml/` under the intermediary
+loader. M2, M4, M5, M6 and M8 passed individually along with the
+palette and density mapping checks. The same JAR read 36 published
+5.7.8 records in each of two fresh reader processes. All 91 original
+and 93 copy hashes remained unchanged, and the withheld region was
+detected in `packaged-storage-6u68ikoa/`. This checks archived storage.
+The full gameplay and performance gates and D43 review remain open.

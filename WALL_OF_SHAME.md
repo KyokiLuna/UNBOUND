@@ -2617,3 +2617,12 @@ The six shipped default preset selections now embed logical dimensions and use t
   `tag-production/launch.log` counted generated bridge methods too.
   Check both actual handler names and the NBT parameter in
   `tag-production/handlers.log`. No three-world paired RSS result.
+- **P5.8 private ore writes, December 31.** On `299c2f3`, a single
+  4,096-write table allocated 229,768 bytes in the regression test.
+  Keeping a single ordered key array and full-width indices still
+  allocated 164,016 bytes against the compact index target. See
+  `restart/requirements/connections/section-299c2f3/{red,width-red}.log`.
+  An index can exceed 65,535 on a valid modded chart. Widen the lookup
+  before the zero sentinel can alias a real slot. Keep the original
+  coordinates and state identities through growth. Do not infer a
+  whole-game memory or latency improvement from the table replay.

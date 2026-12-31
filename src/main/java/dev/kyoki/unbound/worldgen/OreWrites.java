@@ -1,6 +1,6 @@
 package dev.kyoki.unbound.worldgen;
 
-import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap;
+import it.unimi.dsi.fastutil.HashCommon;
 import java.util.Arrays;
 import net.minecraft.block.BlockState;
 
@@ -8,10 +8,13 @@ import net.minecraft.block.BlockState;
  * the original immutable host, even when several recipes change the same block. */
 final class OreWrites {
     private final OreContribution.Host host;
-    private final Int2IntOpenHashMap slots = new Int2IntOpenHashMap();
+    // One-based indices into the ordered keys. No deletions, at most half full.
+    private char[] slots = new char[32];
+    private int[] wideSlots;
+    private int size;
     private int[] keys = new int[16];
     private BlockState[] states = new BlockState[32];
-    private int lastKey;
+    private int lastKey, lastBucket;
     private BlockState lastRead;
 
     OreWrites(OreContribution.Host host) { this.host = host; }
@@ -23,15 +26,46 @@ final class OreWrites {
     }
     private static int key(int x, int y, int z) { return (y << 12) | ((z + 16) << 6) | (x + 16); }
 
+    private int slotAt(int b) { return wideSlots == null ? slots[b] : wideSlots[b]; }
+
+    private void index(int b, int slot) {
+        if (wideSlots == null) slots[b] = (char)slot;
+        else wideSlots[b] = slot;
+    }
+
+    private int bucket(int key) {
+        int mask = 2 * keys.length - 1;
+        int b = HashCommon.mix(key) & mask;
+        int slot;
+        while ((slot = slotAt(b)) != 0 && keys[slot - 1] != key) b = (b + 1) & mask;
+        return b;
+    }
+
+    private void grow() {
+        int capacity = 2 * size;
+        keys = Arrays.copyOf(keys, capacity);
+        states = Arrays.copyOf(states, 2 * capacity);
+        // Only the insertion index is compact. Widen before a one-based index
+        // could wrap to the empty sentinel, even for unusually dense modded ores.
+        if (capacity <= Character.MAX_VALUE) slots = new char[2 * capacity];
+        else {
+            slots = null;
+            wideSlots = new int[2 * capacity];
+        }
+        for (int j = 0; j < size; j++) index(bucket(keys[j]), j + 1);
+    }
+
     BlockState read(int x, int y, int z) {
         if (!local(x,y,z)) return host.at(x,y,z);
         int key = key(x,y,z);
-        int slot = slots.get(key);
+        int bucket = bucket(key);
+        int slot = slotAt(bucket);
         if (slot != 0) return states[2 * slot - 1];
         // Native veins read a candidate immediately before the section write. An
         // intervening exposure check can replace this hint, never the actual result.
         BlockState state = host.at(x,y,z);
         lastKey = key;
+        lastBucket = bucket;
         lastRead = state;
         return state;
     }
@@ -39,26 +73,31 @@ final class OreWrites {
     BlockState set(int x, int y, int z, BlockState state) {
         if (!local(x,y,z)) throw new IllegalArgumentException("Write outside private ore chart");
         int key = key(x,y,z);
-        int slot = slots.get(key);
+        boolean observed = lastRead != null && lastKey == key;
+        int bucket = observed ? lastBucket : bucket(key);
+        int slot = slotAt(bucket);
         if (slot != 0) {
             var previous = states[2 * slot - 1];
             states[2 * slot - 1] = state;
             return previous;
         }
-        var before = lastRead != null && lastKey == key ? lastRead : host.at(x,y,z);
-        int i = slots.size();
+        var before = observed ? lastRead : host.at(x,y,z);
+        // Any insertion can consume a pending miss's bucket or replace the table.
+        lastRead = null;
+        int i = size;
         if (i == keys.length) {
-            keys = Arrays.copyOf(keys, 2 * i);
-            states = Arrays.copyOf(states, 4 * i);
+            grow();
+            bucket = bucket(key);
         }
-        slots.put(key, i + 1);
+        index(bucket, i + 1);
         keys[i] = key;
         states[2 * i] = before;
         states[2 * i + 1] = state;
+        size++;
         return before;
     }
 
-    int size() { return slots.size(); }
+    int size() { return size; }
     int x(int i) { return (keys[i] & 63) - 16; }
     int y(int i) { return keys[i] >> 12; }
     int z(int i) { return ((keys[i] >> 6) & 63) - 16; }

@@ -15,6 +15,52 @@ class OreWritesTest {
         net.minecraft.Bootstrap.initialize();
     }
 
+    @Test void denseOwnerDoesNotAllocateAnotherCopyOfTheKeysAtEachGrowth() {
+        if (!(java.lang.management.ManagementFactory.getThreadMXBean() instanceof com.sun.management.ThreadMXBean bean)
+                || !bean.isThreadAllocatedMemoryEnabled()) return;
+        long thread = Thread.currentThread().getId();
+        for (int i = 0; i < 16; i++) fillSection();
+        // Allow for compressed or full JVM references. Doubling up to 4,096 entries
+        // takes fewer than 16,384 reference slots for original and replacement states.
+        long before = bean.getThreadAllocatedBytes(thread);
+        var references = new BlockState[16384];
+        long referenceBytes = bean.getThreadAllocatedBytes(thread) - before;
+        java.lang.ref.Reference.reachabilityFence(references);
+        long start = bean.getThreadAllocatedBytes(thread);
+        int total = 0;
+        for (int i = 0; i < 32; i++) total += fillSection().size();
+        long bytes = (bean.getThreadAllocatedBytes(thread) - start) / 32;
+        assertEquals(32 * 4096, total);
+        // 32 KiB ordered keys, 32 KiB lookup slots and 8 KiB for headers and bookkeeping.
+        assertTrue(bytes < referenceBytes + 72 * 1024, "bytes allocated per owner: " + bytes);
+    }
+
+    private static OreWrites fillSection() {
+        var host = Blocks.STONE.getDefaultState();
+        var ore = Blocks.IRON_ORE.getDefaultState();
+        var writes = new OreWrites((x,y,z) -> host);
+        for (int i = 0; i < 4096; i++) writes.set(i & 15, i >> 8, i >> 4 & 15, ore);
+        return writes;
+    }
+
+    @Test void pendingReadCannotShadowAWriteAcrossGrowthOrAliasZero() {
+        var host = Blocks.STONE.getDefaultState();
+        var ore = Blocks.IRON_ORE.getDefaultState();
+        var other = Blocks.GOLD_ORE.getDefaultState();
+        var writes = new OreWrites((x,y,z) -> host);
+        assertSame(host, writes.read(-16, 0, -16)); // packed key zero
+        for (int y = 1; y <= 65536; y++) writes.set(-16, y, -16, ore);
+        assertSame(host, writes.set(-16, 0, -16, other));
+        assertSame(other, writes.set(-16, 0, -16, ore));
+        assertSame(ore, writes.read(-16, 0, -16));
+        assertSame(host, writes.read(-16, 1 << 20, -16));
+        assertSame(host, writes.read(-16, -(1 << 19), -16));
+        assertSame(host, writes.set(-16, -(1 << 19), -16, other));
+        for (int y = 65536; y >= 0; y--) assertSame(ore, writes.read(-16, y, -16));
+        assertSame(other, writes.read(-16, -(1 << 19), -16));
+        assertEquals(65538, writes.size());
+    }
+
     @Test void nativeReadThenSetAndFreezeUseOneGeometrySamplePerPosition() {
         int[] samples = {0};
         var host = Blocks.NETHERRACK.getDefaultState();

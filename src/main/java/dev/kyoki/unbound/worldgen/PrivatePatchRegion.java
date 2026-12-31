@@ -24,7 +24,7 @@ public interface PrivatePatchRegion {
                          Random random, BlockPos pos) {
         // This exact modifier emits the input once or never, without drawing any random numbers.
         // Keep native validity, survival and write checks on every accepted position.
-        var filter = (NetherFirePatch.Filter)child.placementModifiers().get(0);
+        var filter = (NetherSimplePatch.Filter)child.placementModifiers().get(0);
         return filter.unbound$predicate().test(world, pos)
                 && child.feature().value().generate(world, generator, random, pos);
     }

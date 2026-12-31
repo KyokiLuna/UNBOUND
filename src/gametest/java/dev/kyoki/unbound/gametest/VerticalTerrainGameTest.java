@@ -710,6 +710,34 @@ public class VerticalTerrainGameTest implements FabricGameTest {
         return ticks;
     }
 
+    static List<String> mushrooms(TestContext c, ServerWorld world, int cx, int cz) {
+        var chunk = world.getChunk(cx, cz);
+        var positions = new ArrayList<String>();
+        var pos = new BlockPos.Mutable();
+        int red = 0, brown = 0, bright = 0;
+        for (int y = chunk.getBottomY(); y < chunk.getTopY(); y++)
+            for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
+                pos.set(cx * 16 + x, y, cz * 16 + z);
+                var state = chunk.getBlockState(pos);
+                if (!state.isOf(Blocks.BROWN_MUSHROOM) && !state.isOf(Blocks.RED_MUSHROOM)) continue;
+                boolean emits = state.isOf(Blocks.BROWN_MUSHROOM);
+                int level = world.getLightLevel(LightType.BLOCK, pos);
+                var floor = pos.down();
+                var host = chunk.getBlockState(floor);
+                c.assertTrue(host.isIn(net.minecraft.registry.tag.BlockTags.MUSHROOM_GROW_BLOCK)
+                                || host.isOpaqueFullCube(world, floor), "mushroom floor at " + pos);
+                c.assertTrue(state.getLuminance() == (emits ? 1 : 0) && level >= state.getLuminance(),
+                        "mushroom light at " + pos);
+                if (level >= 13) bright++;
+                else c.assertTrue(state.canPlaceAt(world, pos), "mushroom survival at " + pos);
+                positions.add(x + " " + y + " " + z + " " + level + (emits ? " brown" : " red"));
+                if (emits) brown++; else red++;
+            }
+        System.out.println("UNBOUND_MUSHROOMS " + world.getRegistryKey().getValue() + " red=" + red
+                + " brown=" + brown + " bright=" + bright);
+        return positions;
+    }
+
     static List<String> fires(TestContext c, ServerWorld world, int cx, int cz) {
         var chunk = world.getChunk(cx, cz);
         var positions = new ArrayList<String>();
@@ -807,6 +835,8 @@ public class VerticalTerrainGameTest implements FabricGameTest {
                     snapshots[1] = GenerationGameTest.generated(b, bx, bz);
                     GenerationGameTest.compare(c, snapshots[0], snapshots[1], profile + " extension FULL frame pair");
                     if (profile.equals("nether")) {
+                        c.assertTrue(mushrooms(c, a, ax, az).equals(mushrooms(c, b, bx, bz)),
+                                "translated mushroom locations, types and light");
                         c.assertTrue(fires(c, a, ax, az).equals(fires(c, b, bx, bz)), "translated fire locations and types");
                         c.assertTrue(glowstone(c, a, ax, az).equals(glowstone(c, b, bx, bz)), "translated glowstone locations");
                         c.assertTrue(springs(c, a, ax, az, snapshots[0]).equals(springs(c, b, bx, bz, snapshots[1])),

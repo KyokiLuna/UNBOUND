@@ -354,6 +354,14 @@ proof artifacts, generated storage keys, before/after state and failed trials.
   soil vein before a foreign placement of the native soul fire patch.
   Require actual soul fire on generated soul soil, exposed faces,
   identical locations on restart and no fresh target noise on load.
+  Verify [mushroom patches](docs/phase5-worldgen.md#nether-mushroom-patches)
+  in every assigned native biome and with unfamiliar placed feature keys.
+  Require uniform and motion-blocking origins, an empty source, both
+  vertical edges, earlier writes, no live light reads, and rejection of
+  skylit and unsupported recipes. Compare translated FULL positions and
+  propagated light. Require actual red and brown placements and identical
+  saved locations, types and light on restart without target regeneration.
+  Preserve every older owner and seed stream.
   Keep all unverified placements visible in the live inventory.
 - Exercise an unfamiliar assigned biome, ore and cross-edge non-ore patch,
   unassigned and excluded controls, a looted mineshaft across frames, a

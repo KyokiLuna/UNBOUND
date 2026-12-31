@@ -1859,3 +1859,134 @@ from its start, exceeding the 16-block writable halo. The pillar can
 descend to a floor, with additional downward reads for its base.
 Both require explicit cross-band handling before publishing writes.
 The current adapter makes no general claim for other random patches.
+
+### Nether mushroom patches
+
+D62 gives fresh logical Nether owners the exact line
+`extension_v4 glowstone springs fire mushrooms`. An existing owner keeps
+its recipe version. The bootstrap test reopens the current marker,
+D61, D60, D59, the original logical owner and the packaged legacy
+density owner. Invalid mixtures must fail before rewriting the marker.
+A separate discovery test compares the order and salts of every older
+recipe in all five native Nether biomes.
+
+The adapter recognizes structure, independently of the placed key.
+Yarn 1.20.1 `VegetationConfiguredFeatures` and `ConfiguredFeatures`
+create a random patch with a constant simple block child filtered by
+air at zero offset. Only the default red and brown mushroom states
+qualify. `VegetationPlacedFeatures` uses rarity, in-square, a uniform
+range or motion-blocking heightmap, and biome filtering in that order.
+The native modifiers, random patch and configured child execute in
+the private owner. A single attempt can reach one neighboring column
+in either horizontal direction. The vertical proof includes the floor
+read below the lowest possible attempt and an origin one block above
+the source's last row. Unsupported spreads, filters, work budgets,
+outputs and height providers are rejected with reasons.
+
+The native heightmap modifier skips an empty column. Its bottom is
+the start of the source band. Its upper sample may be the first row
+of the next band. The bounded scan sees earlier writes including
+fluids and ignores the halo at both ends. A test replaces a high lava
+source with a mushroom and checks the lower floor is selected again.
+The ore height cache retains its original meaning.
+
+`MushroomPlantBlock.canPlaceAt` checks tagged ground or light below
+13 and an opaque full cube. `ChunkStatus.FEATURES` runs before
+`INITIALIZE_LIGHT` and `LIGHT`. Missing block-light storage returns
+zero. In a private no-sky owner only the approved child may read that
+pre-light value. No physical light lookup can reach an unrelated live
+column. Skylit placements remain unsupported. FULL lighting may later
+reach 13 or higher near fire or lava. Record those cases separately
+from survival in low light. A placement check alone cannot establish
+subsequent random-tick or neighbor-update behavior.
+
+#### Placement and independent restart
+
+Evidence is under `build/gates/phase5/restart/requirements/connections/mushrooms-4d35497/`.
+The owner regression failed against 4d35497 in `red.log`. All 29 targeted
+cases passed after the changes in `green.log`.
+
+The six-world registered patch replay used separate servers for
+`direct/selected-write.xml` and `direct/selected-verify.xml`, one
+active CPU, 408 MiB Serial GC heaps and the unchanged primary spawn
+workload. The resource selection included the required Overworld
+bootstrap and all registered features and biomes. No live fixture
+or user save was opened. Both inventory hashes were
+`0612a34f1094adecbcbdef6fd9463f62bc6ea6c2296a87526f5e7d0ce6fe0fcd`.
+
+| Center in a remote frame | Red | Brown | Light ≥ 13 | Fire | Soul fire |
+|---|---:|---:|---:|---:|---:|
+| Checkerboard −10³⁰ | 7 | 1 | 0 | 13 | 0 |
+| Embers +10³⁰ | 30 | 7 | 0 | 6 | 5 |
+
+The foreign biome assigned `unbound_test:canopy_caps` (red,
+motion-blocking) and `unbound_test:cavern_caps` (brown, uniform)
+after the three existing assignments. Both used a rarity of one for
+the fixture only. The checkerboard used the original vanilla recipes.
+All 45 center locations, types and light levels matched on reopen,
+with zero new target noise calls. The checkerboard still had 31
+glowstone sources, four exposed cross-edge faces, and 194 queued
+springs before activation. Two natural outlets flowed on activation.
+
+The live inventory in `inventory.md` selects 48 of the 53 checkerboard
+assignments. It exits 2 for five remaining gaps. Weeping vines, crimson
+fungi, crimson forest vegetation, basalt pillars and crimson roots stay
+visible. This fixture covers three source biomes. It cannot establish
+general mod or dimension compatibility.
+
+#### Translated upper Nether
+
+`currentTerrain/selected-single.xml` exercised `genUpperNetherFull`
+with both target stores initially absent. The 376 MiB Serial GC
+diagnostic loaded the primary Overworld spawn from copied test-only
+region, entity and POI files of the last D61 run. The target dimensions
+were generated in this process using the AMD device. The same height
+and light checks ran on both translated centers. Each gained two brown
+mushrooms and retained 20 fires, 52 glowstone sources and 207 scheduled
+springs. The selected test took 19.711 s. Different startup conditions
+and new checks preclude attributing that timing to mushrooms alone.
+
+The independent region reader compared both 3×3 neighborhoods to the
+D61 output in `connections/patch-2165271/currentOptimized/`. See
+`previousBuild.log` and `previousBuild-springs.log`. It found identical
+storage keys, biomes, structure records, block entities and block
+tick lists. Across 9,363,456 block positions in each frame the only
+changes were 26 brown and 13 red mushrooms replacing air, including
+16 edge positions. The translated coordinates, states and light levels
+of all changes matched. All 1,857 still lava sources per frame retained
+level 15 light and matching immediate updates.
+
+The candidate in `package/candidate.jar` has SHA-256
+`90e7fd300ad81714085902cdad7b6b5722d492c9506cf77393c2784dd8d960c0`.
+All 52 packaged tests and 119 Python cases passed. Both mapping checks
+and M2, M4, M5, M6 and M8 passed separately. The storage-only replay
+of 5.7.8 in `build/gates/phase5/packaged-storage-fsh254oe/` matched 36
+records on each of two launches, preserved 91 original and 93 copied
+file hashes and detected a deliberately missing region.
+
+The combined development suite in `wide.log` passed 128 cases with
+a 216 MiB heap. It required the physical AMD Custom GPU 0405 for
+terrain and base noise on all four profiles. Keep the incomplete
+164 MiB run separate. P5.6, D34, D53, D57, P5.12 and the complete
+Phase 5 gate still need validation on the integrated build.
+
+#### Recipe revision replay on identical code
+
+The one matched pair in `priorSmall-single.log` and
+`currentSmall-single.log` used the same classes, observer, copied
+primary spawn data and 344 MiB Serial GC heap. Only the first run
+started with D61 markers in the two otherwise empty target dimensions.
+Both D61 markers remained unchanged and the fresh targets selected D62.
+The selected test took 18.978 s with D61 and 19.014 s with D62
+(+36 ms, +0.19%). Total supervised elapsed time was 59.925 and
+60.410 s, with combined user and system CPU of 63.274 and 63.099 s.
+This single pair compares UNBOUND recipe revisions. It cannot establish
+vanilla timing or resource parity.
+
+`priorSmall-policy.log` matched the original D61 sections and ticks,
+and `currentSmall-policy.log` matched the earlier 376 MiB D62 run.
+Each comparison covered 18 FULL columns, 18,726,912 block positions,
+heightmaps, structures, block entities, block ticks and 3,714 fluid
+ticks in order, using absolute deadlines for already overdue updates.
+`sameBuild.log` and `sameBuild-springs.log` independently confirmed
+the same 39 mushroom changes per frame and matching spring checks.

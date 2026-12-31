@@ -123,15 +123,19 @@ public final class RegisteredPatchGameTest implements ModInitializer, FabricGame
             var positions = VerticalTerrainGameTest.glowstone(c, board, 13, 17);
             var ticks = VerticalTerrainGameTest.springs(c, board, 13, 17, generated);
             var fires = VerticalTerrainGameTest.fires(c, board, 13, 17);
+            var mushrooms = VerticalTerrainGameTest.mushrooms(c, board, 13, 17);
+            var savedCaps = marker.resolveSibling("extension-board-mushrooms.txt");
             var savedFires = marker.resolveSibling("extension-fire.txt");
             var savedTicks = marker.resolveSibling("extension-springs.txt");
             var saved = marker.resolveSibling("extension-glowstone.txt");
             try {
                 if (verify) {
                     c.assertTrue(Files.readAllLines(saved).equals(positions), "saved checkerboard glowstone positions");
+                    c.assertTrue(Files.readAllLines(savedCaps).equals(mushrooms), "saved checkerboard mushrooms");
                     c.assertTrue(Files.readAllLines(savedFires).equals(fires), "saved checkerboard fire states and positions");
                     c.assertTrue(Files.readAllLines(savedTicks).equals(ticks), "saved checkerboard spring tick order");
                 } else {
+                    Files.write(savedCaps, mushrooms, java.nio.file.StandardOpenOption.CREATE_NEW);
                     Files.write(savedFires, fires, java.nio.file.StandardOpenOption.CREATE_NEW);
                     Files.write(savedTicks, ticks, java.nio.file.StandardOpenOption.CREATE_NEW);
                     board.save(null, true, false);
@@ -154,10 +158,17 @@ public final class RegisteredPatchGameTest implements ModInitializer, FabricGame
                     "ember fixture must load its saved terrain after restart");
             var fires = VerticalTerrainGameTest.fires(c, embers, 13, 17);
             c.assertTrue(fires.stream().anyMatch(line -> line.endsWith(" soul")), "no natural soul fire on generated soil");
+            var mushrooms = VerticalTerrainGameTest.mushrooms(c, embers, 13, 17);
+            c.assertTrue(mushrooms.stream().anyMatch(line -> line.endsWith(" red"))
+                    && mushrooms.stream().anyMatch(line -> line.endsWith(" brown")), "both mushroom routes must produce blocks");
+            var savedCaps = marker.resolveSibling("extension-ember-mushrooms.txt");
             var saved = marker.resolveSibling("extension-embers.txt");
             try {
-                if (verify) c.assertTrue(Files.readAllLines(saved).equals(fires), "saved soul and ordinary fire");
-                else {
+                if (verify) {
+                    c.assertTrue(Files.readAllLines(savedCaps).equals(mushrooms), "saved mushroom locations, types and light");
+                    c.assertTrue(Files.readAllLines(saved).equals(fires), "saved soul and ordinary fire");
+                } else {
+                    Files.write(savedCaps, mushrooms, java.nio.file.StandardOpenOption.CREATE_NEW);
                     embers.save(null, true, false);
                     Files.write(saved, fires, java.nio.file.StandardOpenOption.CREATE_NEW);
                 }
@@ -377,10 +388,13 @@ public final class RegisteredPatchGameTest implements ModInitializer, FabricGame
         var embers = reports.get(reports.size() - 2);
         c.assertTrue(embers.biomes().equals(List.of("unbound_test:embers")) && embers.assignments().stream()
                 .map(ExtensionInventory.Assignment::seedKey).toList().equals(List.of("unbound_test:soul_soil_host",
-                        "minecraft:patch_fire", "unbound_test:blue_embers")), "assigned soil, fire and foreign soul fire");
+                        "minecraft:patch_fire", "unbound_test:blue_embers", "unbound_test:canopy_caps",
+                        "unbound_test:cavern_caps")), "assigned soil, fire and foreign patches");
         var board = reports.get(reports.size() - 1);
         var selected = java.util.Set.of("minecraft:spring_open", "minecraft:spring_closed", "minecraft:spring_lava",
                 "minecraft:glowstone", "minecraft:glowstone_extra", "minecraft:patch_fire", "minecraft:patch_soul_fire",
+                "minecraft:brown_mushroom_nether", "minecraft:red_mushroom_nether",
+                "minecraft:brown_mushroom_normal", "minecraft:red_mushroom_normal",
                 "minecraft:ore_ancient_debris_large", "minecraft:ore_debris_small",
                 "minecraft:ore_blackstone", "minecraft:ore_gravel_nether", "minecraft:ore_gold_nether",
                 "minecraft:ore_magma", "minecraft:ore_quartz_nether", "minecraft:ore_soul_sand");
@@ -397,8 +411,10 @@ public final class RegisteredPatchGameTest implements ModInitializer, FabricGame
         c.assertTrue(board.assignments().stream().filter(a -> "minecraft:patch_fire".equals(a.seedKey())).count() == 3
                 && board.assignments().stream().filter(a -> "minecraft:patch_soul_fire".equals(a.seedKey())).count() == 2,
                 "each fire stream is only selected for its assigned biomes");
-        c.assertTrue(board.assignments().stream().anyMatch(a -> "minecraft:brown_mushroom_normal".equals(board.nodes().get(a.node()).key())
-                && a.recipe() == null && "unverified outer placement".equals(a.reason())), "unsupported mushroom patch must remain visible");
+        c.assertTrue(board.assignments().stream().filter(a -> a.seedKey() != null
+                && a.seedKey().contains("_mushroom_")).count() == 6, "six assigned native mushroom streams");
+        c.assertTrue(board.assignments().stream().anyMatch(a -> "minecraft:patch_crimson_roots".equals(board.nodes().get(a.node()).key())
+                && a.recipe() == null && "unverified outer placement".equals(a.reason())), "unsupported root patch must remain visible");
         var path = c.getWorld().getServer().getSavePath(WorldSavePath.ROOT).resolve("extension-inventory.json");
         var json = new com.google.gson.GsonBuilder().serializeNulls().setPrettyPrinting().create().toJson(reports);
         try {

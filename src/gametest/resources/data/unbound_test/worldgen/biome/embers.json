@@ -11,5 +11,5 @@
   "spawners": {},
   "spawn_costs": {},
   "carvers": {},
-  "features": [[], [], [], [], [], [], [], ["unbound_test:soul_soil_host", "minecraft:patch_fire", "unbound_test:blue_embers"]]
+  "features": [[], [], [], [], [], [], [], ["unbound_test:soul_soil_host", "minecraft:patch_fire", "unbound_test:blue_embers"], [], ["unbound_test:canopy_caps", "unbound_test:cavern_caps"]]
 }

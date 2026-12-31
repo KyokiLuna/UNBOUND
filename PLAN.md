@@ -282,6 +282,10 @@ release work is authorized by this addition.
    through the full native patch chain. Preserve prior owners and
    verify real generated substrates, activation, lighting and restart
    for ordinary fire and soul fire separately.
+   Route [Nether mushroom patches](docs/phase5-worldgen.md#nether-mushroom-patches)
+   through native filters. Verify independent height, lighting and floor
+   reads from the source band, including writes from preceding stages.
+   Preserve the recipe revision on reopen.
    Verify [density node identity](docs/phase5-worldgen.md#density-dispatch-in-packaged-worlds)
    in named and intermediary builds. Compare equivalent logical samples
    and FULL chunks before relying on development results for the client.

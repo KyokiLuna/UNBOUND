@@ -5,7 +5,11 @@ import net.minecraft.util.math.intprovider.ConstantIntProvider;
 import net.minecraft.util.math.intprovider.IntProvider;
 import net.minecraft.util.math.intprovider.UniformIntProvider;
 import net.minecraft.fluid.Fluids;
+import net.minecraft.world.Heightmap;
 import net.minecraft.world.gen.YOffset;
+import net.minecraft.world.gen.feature.RandomPatchFeatureConfig;
+import net.minecraft.world.gen.placementmodifier.HeightmapPlacementModifier;
+import net.minecraft.world.gen.placementmodifier.RarityFilterPlacementModifier;
 import net.minecraft.world.gen.feature.SpringFeatureConfig;
 import net.minecraft.world.gen.heightprovider.VeryBiasedToBottomHeightProvider;
 import net.minecraft.world.gen.feature.DefaultFeatureConfig;
@@ -22,6 +26,8 @@ import net.minecraft.world.gen.placementmodifier.SquarePlacementModifier;
 public final class BoundedNetherPlacement {
     private BoundedNetherPlacement() { }
 
+    public interface Rarity { int unbound$chance(); }
+    public interface Surface { Heightmap.Type unbound$heightmap(); }
     public interface Count { IntProvider unbound$countProvider(); }
     public interface Height { HeightProvider unbound$heightProvider(); }
     public interface Biased extends Range { int unbound$inner(); }
@@ -36,7 +42,7 @@ public final class BoundedNetherPlacement {
     static String unsupported(PlacedFeature placed, int bottom, int height) {
         var root = placed.feature().value();
         boolean spring = root.feature() == Feature.SPRING_FEATURE;
-        var fireGround = NetherFirePatch.ground(placed);
+        var fireGround = NetherSimplePatch.ground(placed);
         if (spring) {
             // The native spring inspects six neighbors and writes only its origin.
             // Only a still lava source with the normal zero-delay update is published.
@@ -62,7 +68,7 @@ public final class BoundedNetherPlacement {
         long min = sourceY(range.unbound$minOffset(), bottom, height);
         long max = sourceY(range.unbound$maxOffset(), bottom, height);
         if (min < 0 || min > max || max >= height) return "range outside Nether source";
-        if (fireGround != null) return NetherFirePatch.unsupported(
+        if (fireGround != null) return NetherSimplePatch.unsupported(
                 (net.minecraft.world.gen.feature.RandomPatchFeatureConfig)root.config(), fireGround, count.getMax(), min, max, height);
         if (biased) {
             // k <= max, l <= k-1, final draw <= l-1+inner. max alone is insufficient.
@@ -71,6 +77,33 @@ public final class BoundedNetherPlacement {
                 return "biased draw outside Nether source";
         }
         return null;
+    }
+
+    static String unsupportedMushroom(PlacedFeature placed, int bottom, int height, boolean skyLight) {
+        if (!NetherSimplePatch.mushroom(placed)) return "unverified mushroom output";
+        if (skyLight) return "unverified mushroom placement in a skylit dimension";
+        var config = (RandomPatchFeatureConfig)placed.feature().value().config();
+        if (!NetherSimplePatch.airOnly(config)) return "unverified mushroom filter";
+        if (config.tries() < 1 || config.tries() > 4096) return "mushroom patch work budget";
+        // At the lower limit the floor read takes one more block. At the upper limit
+        // motion blocking can return the first position ABOVE the source band.
+        if (config.xzSpread() < 0 || config.xzSpread() > 16 || config.ySpread() < 0
+                || config.ySpread() >= ExtensionOreGeneration.SECTION_HALO) return "mushroom patch reach";
+        var modifiers = placed.placementModifiers();
+        if (modifiers.size() != 4 || modifiers.get(0).getClass() != RarityFilterPlacementModifier.class
+                || ((Rarity)modifiers.get(0)).unbound$chance() <= 0 || modifiers.get(1) != SquarePlacementModifier.of()
+                || modifiers.get(3) != BiomePlacementModifier.of()) return "unverified mushroom placement";
+        var vertical = modifiers.get(2);
+        if (vertical.getClass() == HeightmapPlacementModifier.class)
+            return ((Surface)vertical).unbound$heightmap() == Heightmap.Type.MOTION_BLOCKING
+                    ? null : "unverified mushroom heightmap";
+        if (vertical.getClass() != HeightRangePlacementModifier.class
+                || ((Height)vertical).unbound$heightProvider().getClass() != UniformHeightProvider.class)
+            return "unverified mushroom height provider";
+        var range = (Range)((Height)vertical).unbound$heightProvider();
+        long min = sourceY(range.unbound$minOffset(), bottom, height);
+        long max = sourceY(range.unbound$maxOffset(), bottom, height);
+        return min < 0 || min > max || max >= height ? "range outside Nether source" : null;
     }
 
     private static long sourceY(YOffset offset, int bottom, int height) {

@@ -52,7 +52,7 @@ final class ExtensionOreGeneration {
     // ChunkStatus.FEATURES permits writes into the eight adjacent chunks. Geometry is
     // private, so we can accept and replay those writes without asking live holders.
     private static final int WRITE_NEIGHBORS = 1;
-    private static final int SECTION_HALO = 16;
+    static final int SECTION_HALO = 16;
     private static final long CACHE_BYTES = 12L << 20;
     private static final int CACHE_ENTRIES = 2048;
     private static final BlockState AIR = Blocks.AIR.getDefaultState();
@@ -80,11 +80,11 @@ final class ExtensionOreGeneration {
         writesAir = recipes.stream().anyMatch(recipe -> {
             var feature = recipe.placed().feature().value().feature();
             return feature == Feature.GLOWSTONE_BLOB || feature == Feature.SPRING_FEATURE
-                    || NetherFirePatch.ground(recipe.placed()) != null;
+                    || recipe.mushroom() || NetherSimplePatch.ground(recipe.placed()) != null;
         });
     }
 
-    record Recipe(PlacedFeature placed, long salt, boolean biomeFilter, int step, Identifier id) { }
+    record Recipe(PlacedFeature placed, long salt, boolean biomeFilter, int step, Identifier id, boolean mushroom) { }
 
     record Rejection(int step, PlacedFeature placed, Identifier id, String reason) {
         @Override public String toString() {
@@ -123,6 +123,7 @@ final class ExtensionOreGeneration {
             var configured = placed.feature().value();
             Identifier id = identifiers.get(placed);
             long seed;
+            boolean mushroom = false;
             if (configured.config() instanceof OreFeatureConfig
                     && (configured.feature() == Feature.ORE || configured.feature() == Feature.SCATTERED_ORE)) {
                 // Preserve legacy inline ore streams even if patches precede them in the step.
@@ -131,9 +132,11 @@ final class ExtensionOreGeneration {
             } else {
                 boolean blob = generator.extensionGlowstone() && configured.feature() == Feature.GLOWSTONE_BLOB;
                 boolean spring = generator.extensionSprings() && configured.feature() == Feature.SPRING_FEATURE;
-                boolean fire = generator.extensionFire() && NetherFirePatch.ground(placed) != null;
-                if (!blob && !spring && !fire && !generator.authoredExtensionBiomes()) continue;
+                boolean fire = generator.extensionFire() && NetherSimplePatch.ground(placed) != null;
+                mushroom = generator.extensionMushrooms() && NetherSimplePatch.mushroom(placed);
+                if (!blob && !spring && !fire && !mushroom && !generator.authoredExtensionBiomes()) continue;
                 String rejection = id == null ? "missing stable placement key"
+                        : mushroom ? BoundedNetherPlacement.unsupportedMushroom(placed, shape.minimumY(), shape.height(), generator.hasSkyLight())
                         : blob || spring || fire ? BoundedNetherPlacement.unsupported(placed, shape.minimumY(), shape.height())
                         : BoundedPatch.unsupported(placed);
                 if (rejection != null) {
@@ -144,7 +147,7 @@ final class ExtensionOreGeneration {
             }
             long salt = seed ^ (step * 0x9e3779b97f4a7c15L);
             boolean filter = placed.placementModifiers().stream().anyMatch(m -> m.getType() == PlacementModifierType.BIOME);
-            result.add(new Recipe(placed, salt, filter, step, id));
+            result.add(new Recipe(placed, salt, filter, step, id, mushroom));
         }
         return List.copyOf(result);
     }
@@ -301,13 +304,22 @@ final class ExtensionOreGeneration {
             for (var recipe : recipes) {
                 if (!recipe.biomeFilter() && !region.containsRegistration(recipe.placed())) continue;
                 var random = new Xoroshiro128PlusPlusRandom(populationSeed ^ recipe.salt());
-                var placement = new FeaturePlacementContext(region, generator, java.util.Optional.of(recipe.placed()));
+                var placement = recipe.mushroom()
+                        ? new MushroomPlacement(region, generator, recipe.placed(), sourceBottom, sourceHeight)
+                        : new FeaturePlacementContext(region, generator, java.util.Optional.of(recipe.placed()));
                 var candidates = java.util.stream.Stream.of(origin);
                 for (var modifier : recipe.placed().placementModifiers())
                     candidates = candidates.flatMap(pos -> positions(modifier, placement, random, pos, region.chartX, region.chartZ));
                 candidates.forEachOrdered(pos -> {
-                    if (pos.getY() < sourceBottom || pos.getY() >= sourceBottom + sourceHeight || !region.isValidForSetBlock(pos)) return;
-                    recipe.placed().feature().value().generate(region, generator, random, pos);
+                    int end = sourceBottom + sourceHeight;
+                    if (pos.getY() < sourceBottom || pos.getY() > end || pos.getY() == end && !recipe.mushroom()
+                            || !region.isValidForSetBlock(pos)) return;
+                    region.preLightMushroom = recipe.mushroom();
+                    try {
+                        recipe.placed().feature().value().generate(region, generator, random, pos);
+                    } finally {
+                        region.preLightMushroom = false;
+                    }
                 });
             }
             return region.finish();
@@ -330,6 +342,14 @@ final class ExtensionOreGeneration {
         private final BiomeAccess actualBiomes;
         private final BlockPos.Mutable cursor = new BlockPos.Mutable();
         private final Random random;
+        private boolean preLightMushroom;
+
+        @Override public int getBaseLightLevel(BlockPos pos, int ambientDarkness) {
+            // The no-sky private FEATURES pass precedes INITIALIZE_LIGHT and LIGHT.
+            // Never query live light at a position relative to this source column.
+            if (preLightMushroom && ambientDarkness == 0) return 0;
+            throw new IllegalStateException("Unverified light query in a private extension");
+        }
 
         OreRegion(GenerationContext context, Chunk anchor, int realX, int realY, int realZ, long seed) {
             super(world, List.of(anchor), ChunkStatus.FEATURES, WRITE_NEIGHBORS);

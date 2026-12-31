@@ -2797,3 +2797,26 @@ The six shipped default preset selections now embed logical dimensions and use t
   545 bytes per rejected attempt in the proxy regression (`red.log`).
   Avoid constructing a stream per attempt for the certified private
   single-filter case. Keep unknown modifiers on the native path.
+
+- P5.12 D62 evidence in `connections/mushrooms-4d35497/`. The marker
+  regression in `red.log` found only D61. D55 declined the initial
+  registered-patch writer in `serial-write.log` and the fresh-primary
+  translated probe in `currentCaps-single.log`. Neither entered Java.
+  The registered-patch replay in `direct/` used an exec launcher with
+  smaller native limits and separate post-exit validation. The translated
+  diagnostic in `currentTerrain/` reduced the heap to 376 MiB and used
+  a copy of just the earlier disposable primary spawn regions, POI and
+  entities. All tested Nether columns started absent. Do not count the
+  diagnostic as a cold Overworld or a release benchmark.
+  `inventory.md` still exits 2. Do not route vines, pillars, crimson
+  fungi, crimson forest vegetation or roots through the mushroom proof.
+- The wider D62 run in `connections/mushrooms-4d35497/final.log`
+  exhausted a 164 MiB Java heap after extended collection pressure.
+  Its thread dump shows 111,999 of 112,000 KiB tenured occupied
+  during interpolation. Do not count partial results or reuse the
+  isolated package suite's heap for the combined discovery/GPU run.
+  Keep the 2 GiB system reserve and size the Java heap separately.
+- D55 declined the separate 376 MiB D61 control in `priorTerrain-single.log`
+  before launch. The translated D62 output is still comparable to archived
+  D61 sections, but the runs used different observers and primary spawn
+  inputs. Do not use that archive as the timing control.

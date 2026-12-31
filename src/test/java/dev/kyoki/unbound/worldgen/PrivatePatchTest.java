@@ -24,6 +24,34 @@ class PrivatePatchTest {
                 isolated ? new Class<?>[]{type, PrivatePatchRegion.class} : new Class<?>[]{type}, access);
     }
 
+    @Test void heightmapHonorsCurrentWritesAndExcludesBothHalos() {
+        var generator = DimensionGenerationProfileTest.generator("nether");
+        var feature = ConfiguredFeatures.createRandomPatchFeatureConfig(Feature.SIMPLE_BLOCK,
+                new SimpleBlockFeatureConfig(BlockStateProvider.of(Blocks.RED_MUSHROOM))).feature().value();
+        var overlay = new java.util.HashMap<Integer, BlockState>();
+        var region = region(true, (self, method, args) -> {
+            if (method.getReturnType() == int.class && method.getParameterCount() == 0) return 160;
+            if (method.getReturnType() != BlockState.class) throw new AssertionError(method);
+            var p = (BlockPos)args[0];
+            assertEquals(5, p.getX());
+            assertEquals(14, p.getZ());
+            assertTrue(p.getY() >= -64 && p.getY() < 64);
+            return overlay.getOrDefault(p.getY(), Blocks.AIR.getDefaultState());
+        });
+        var placement = new MushroomPlacement(region, generator, feature, -64, 128);
+        var modifier = net.minecraft.world.gen.placementmodifier.HeightmapPlacementModifier.of(
+                net.minecraft.world.Heightmap.Type.MOTION_BLOCKING);
+        var random = new Xoroshiro128PlusPlusRandom(93275L);
+        var origin = new BlockPos(5, -64, 14);
+        assertTrue(modifier.getPositions(placement, random, origin).findFirst().isEmpty());
+        overlay.put(-64, Blocks.NETHERRACK.getDefaultState());
+        assertEquals(-63, modifier.getPositions(placement, random, origin).findFirst().orElseThrow().getY());
+        overlay.put(63, Blocks.LAVA.getDefaultState());
+        assertEquals(64, modifier.getPositions(placement, random, origin).findFirst().orElseThrow().getY());
+        overlay.put(63, Blocks.BROWN_MUSHROOM.getDefaultState());
+        assertEquals(-63, modifier.getPositions(placement, random, origin).findFirst().orElseThrow().getY());
+    }
+
     @Test void rejectedFireAttemptsDoNotBuildAnEntirePlacementStreamPerBlock() {
         var generator = DimensionGenerationProfileTest.generator("nether");
         var config = ConfiguredFeatures.createRandomPatchFeatureConfig(Feature.SIMPLE_BLOCK,

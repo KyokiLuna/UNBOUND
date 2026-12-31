@@ -78,6 +78,55 @@ class BoundedPatchTest {
         }
     }
 
+    @Test void mushroomRevisionAddsOnlyAssignedStreamsAndRetainsEveryOldSalt() {
+        var registry = WorldgenSampling.registries().getWrapperOrThrow(net.minecraft.registry.RegistryKeys.BIOME);
+        var generator = DimensionGenerationProfileTest.generator("nether");
+        var before = generator.forStorage(false, NetherExtensions.FIRE);
+        var current = generator.forStorage(false, NetherExtensions.MUSHROOMS);
+        for (var key : List.of(BiomeKeys.NETHER_WASTES, BiomeKeys.BASALT_DELTAS, BiomeKeys.CRIMSON_FOREST,
+                BiomeKeys.WARPED_FOREST, BiomeKeys.SOUL_SAND_VALLEY)) {
+            var source = List.of(registry.getOrThrow(key));
+            var previous = ExtensionOreGeneration.discover(before, source);
+            var actual = ExtensionOreGeneration.discover(current, source);
+            assertEquals(previous, actual.stream().filter(r -> !r.mushroom()).toList());
+            var added = actual.stream().filter(ExtensionOreGeneration.Recipe::mushroom).toList();
+            var expected = new java.util.HashSet<String>();
+            for (var step : current.getGenerationSettings(source.get(0)).getFeatures()) for (var entry : step)
+                entry.getKey().map(k -> k.getValue().getPath()).filter(id -> id.contains("_mushroom_")).ifPresent(expected::add);
+            if (key == BiomeKeys.NETHER_WASTES) assertEquals(4, expected.size());
+            assertEquals(expected, added.stream().map(r -> r.id().getPath()).collect(java.util.stream.Collectors.toSet()));
+            assertEquals(expected.size(), added.stream().map(ExtensionOreGeneration.Recipe::salt).distinct().count());
+            assertTrue(added.stream().allMatch(ExtensionOreGeneration.Recipe::biomeFilter));
+        }
+    }
+
+    @Test void mushroomProofChecksExactFilterReachHeightAndLighting() {
+        WorldgenSampling.registries();
+        var range = HeightRangePlacementModifier.uniform(YOffset.aboveBottom(0), YOffset.belowTop(0));
+        var motion = HeightmapPlacementModifier.of(net.minecraft.world.Heightmap.Type.MOTION_BLOCKING);
+        var air = BlockPredicate.IS_AIR;
+        for (var y : List.of(range, motion)) {
+            var patch = mushroom(Blocks.BROWN_MUSHROOM, air, 16, 15, 4096, y);
+            assertNull(BoundedNetherPlacement.unsupportedMushroom(patch, -64, 128, false));
+            assertNotNull(BoundedNetherPlacement.unsupportedMushroom(patch, -64, 128, true));
+        }
+        for (var bad : List.of(mushroom(Blocks.RED_MUSHROOM, BlockPredicate.IS_AIR_OR_WATER, 7, 3, 96, range),
+                mushroom(Blocks.RED_MUSHROOM, BlockPredicate.matchingBlocks(Direction.DOWN.getVector(), Blocks.AIR), 7, 3, 96, motion),
+                mushroom(Blocks.RED_MUSHROOM, air, 17, 3, 96, range),
+                mushroom(Blocks.RED_MUSHROOM, air, 7, 16, 96, motion),
+                mushroom(Blocks.RED_MUSHROOM, air, 7, 3, 4097, motion),
+                mushroom(Blocks.RED_MUSHROOM, air, 7, 3, 96, HeightmapPlacementModifier.of(net.minecraft.world.Heightmap.Type.WORLD_SURFACE)),
+                mushroom(Blocks.RED_MUSHROOM, air, 7, 3, 96, HeightRangePlacementModifier.uniform(YOffset.fixed(-65), YOffset.fixed(63))),
+                mushroom(Blocks.CRIMSON_FUNGUS, air, 7, 3, 96, motion)))
+            assertNotNull(BoundedNetherPlacement.unsupportedMushroom(bad, -64, 128, false));
+    }
+
+    private static PlacedFeature mushroom(net.minecraft.block.Block block, BlockPredicate predicate, int spread, int y,
+                                           int tries, PlacementModifier height) {
+        return new PlacedFeature(fire(block, predicate, spread, y, tries).feature(),
+                List.of(RarityFilterPlacementModifier.of(1), SquarePlacementModifier.of(), height, BiomePlacementModifier.of()));
+    }
+
     private static PlacedFeature fire(net.minecraft.block.Block block, BlockPredicate predicate, int spread, int y, int tries) {
         var child = PlacedFeatures.createEntry(Feature.SIMPLE_BLOCK,
                 new SimpleBlockFeatureConfig(BlockStateProvider.of(block)), predicate);

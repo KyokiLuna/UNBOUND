@@ -112,6 +112,7 @@
 | D105 | Include the [separate player residual](docs/phase5-coordinate-alignment.md#d105-player-fractions-at-scaled-anchors) in explicit numerical phase queries. | Provisional implementation (2027-01-01) | Compose the fractions exactly before deciding the local block. Require standalone and linked proofs and signed arithmetic controls. Preserve legacy owners and chart splits. |
 | D106 | Preserve [signed writer selections](docs/phase5-coordinate-alignment.md#d106-frozen-server-selections) before the reader starts. | Provisional implementation (2027-01-01) | Archive both dimensions of all eight signed routes, compare them after restart and use the original files for private X11 readback. Require both server lifetimes independently. |
 | D107 | Check the [binary height bound](docs/phase5-coordinate-alignment.md#d107-binary-tower-threshold) independently of the grid shortcut. | Verified arithmetic (2027-01-01) | A sufficient height cannot identify an absolute value or select a storage owner. |
+| D108 | Retain the [charged divisor shortcut](docs/phase5-coordinate-alignment.md#d108-java-17-divisor-trial) in GridResidues.tree. | Provisional implementation (2027-01-01) | Require the lifted width to divide 3 × 2^20. Reuse and charge the same period chain. No ownership, migration or general tower change. |
 
 ## Open questions
 

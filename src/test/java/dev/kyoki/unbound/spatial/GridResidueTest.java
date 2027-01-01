@@ -7,6 +7,31 @@ import static org.junit.jupiter.api.Assertions.*;
 class GridResidueTest {
     private static final SpaceId WORLD = new SpaceId("unbound:overworld");
 
+    @Test void certifiedWidthsUseTheWholeLiftAndPreserveCompoundWorkCharges() {
+        var finite = BigInteger.ONE.shiftLeft(65538).subtract(BigInteger.ONE);
+        for (int k = 0; k <= 20; k++) for (int p : new int[]{1, 3}) {
+            var width = BigInteger.valueOf(p).shiftLeft(k);
+            assertEquals(finite.mod(width), new GridResidues().tree(width));
+        }
+        for (int k = 21; k <= 29; k++) {
+            var width = BigInteger.ONE.shiftLeft(k);
+            assertEquals(finite.mod(width), new GridResidues().tree(width));
+        }
+        // 8*2^20 does not divide 3*2^20. Using the unlifted width would give 131071.
+        assertEquals(new GridMath.Phase(1048575, ExactDecimal.parse("0.875")),
+                GridMath.numericalPhase(ExactInteger.parse("TREE(3)/8"), 1048576));
+        assertEquals(ExactInteger.ZERO, ExactInteger.parse("((TREE(3)+1)/8)%16"));
+        assertThrows(ArithmeticException.class, () -> ExactInteger.parse("(TREE(3)+1)/8"));
+        assertEquals(ExactInteger.parse("94460301413731794943"), ExactInteger.parse("TREE(3)%(10^20)"));
+
+        // 21 for the outer width, 230 for its period chain, then n+1 for the inner width.
+        // Different TREE indices and repeated terms reuse that chain within this query.
+        String expression = "(TREE(3)+TREE(4)-TREE(3)+(0%%(2^%d)))%%1048576";
+        assertEquals(ExactInteger.of(1048575), ExactInteger.parse(String.format(java.util.Locale.ROOT, expression, 261892)));
+        var error = assertThrows(ArithmeticException.class, () -> ExactInteger.parse(String.format(java.util.Locale.ROOT, expression, 261893)));
+        assertTrue(error.getMessage().contains("budget"));
+    }
+
     @Test void signedDyadicQuotientsAndOffsetsMatchIndependentIntegerFloors() {
         for (int bits : new int[]{0, 1, 7, 15, 31, 32, 63, 64, 255, 256, 4095, 4096, 4097}) {
             for (int sign : new int[]{-1, 1}) for (int delta : new int[]{-33, -1, 0, 1, 33}) {

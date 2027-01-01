@@ -1492,3 +1492,106 @@ with reduction by a divisor. It does not depend on stableHeight.
 No new equality, absolute owner, continuous numerical entry or migration
 follows from these results. In particular the linked proof still orders
 TREE(3) and TREE(4) strictly despite their common local phases.
+
+## D108 Java 17 divisor trial
+
+Question B2 of the January steering brief. Does the D107 divisor
+result reduce calling-thread allocation and median elapsed time in
+both eligible-heavy queries and the teleport argument parser without
+changing the accepted language? Reject if a single signed answer,
+residual, refusal or budget changes. The numerical implementation
+control is 0b6a863. The candidate is the GridResidues change against
+d368ab0. See `build/gates/phase5/research/0b6a863/tree/` for intent,
+the precise source of each variant, raw runs and integration patch.
+[Replay procedure](../scripts/phase_probe/README.md).
+
+The first proposed fast path tested divisibility and returned directly.
+It admitted a new compound expression at modulus 1,048,576. After the
+21-unit width, the existing period chain spends 2 + ... + 21 = 230
+units. Its last nested width can then have at most 261,893 bits.
+The original implementation accepted an inner 2^261892 and refused
+2^261893. The direct return accepted both. The regression also combines
+two distinct TREE indices and a repeated subexpression. The first
+version of this control tried to spend work using a factorial and
+failed to distinguish the variants because the factorial reached zero
+early. See `control.log`, `control2.log`, `naive.log` and the three
+`JUnit-*.log` files. The original and charged implementations passed
+20/20, the uncharged variant passed 19/20.
+
+The selected implementation reuses the existing per-query period map
+and walks exactly the original chain on the first TREE request at each
+eligible width. This preserves both spending and cache hits for other
+terms. The shortcut avoids the backward tower evaluation. The full
+modulus after all denominator lifts must divide 3,145,728. Wider and
+nondividing widths take the earlier path. 1,536 × 8 is eligible while
+1,048,576 × 8 is not. No Graham, generic tower, small TREE or direct
+chart operator changes. In particular `((TREE(3)+1)/8)%16` yields zero
+through explicit modular evaluation. Direct chart division of
+`(TREE(3)+1)/8` still refuses a nonzero local remainder. Negative
+floors and extra player residuals retain D105 behavior.
+
+Java 17.0.21.1, 192 MiB heap, two active processors, eight fresh JVMs
+in ABBA BAAB order. Each JVM compared block and fractional results
+against separately expanded signed 2^65538 − 1 analogues, 42 divisor
+widths and nine nondividing powers. Also checked the decimal suffix,
+the repeated-residue trap, integer division, refusal and chart offsets.
+The favorable mix uses the supplied 2,000 positions with 1,850 hits.
+The second trace replaces nine of every ten widths with higher powers
+of two. `abba/summary.log` takes the median of four JVM medians per
+variant. Each JVM discards 20 batches then measures 15 batches of
+2,000 calls per workload.
+
+| Workload | Control µs | Charged µs | Control B/call | Charged B/call |
+|---|---:|---:|---:|---:|
+| 92.5% eligible | 16.877 | 8.070 | 43,503 | 12,799 |
+| 10% eligible | 35.303 | 34.451 | 96,721 | 95,590 |
+| Teleport arguments | 16.928 | 11.414 | 46,196 | 19,560 |
+
+First parser call including class loading rose from 36.74 to 37.32 ms
+with overlapping ranges. Treat cold and fallback performance as
+inconclusive. Production has no caller of the public numericalPhase
+API outside GridMath itself. The implementation is also reached through
+ExactInteger.mod on a named value and through ResidueExpression from
+ExactInteger.parse. The measured strings come from teleportCommandDispatch.
+That test exercises Brigadier, movement and refusal independently.
+There is no evidence here for a gain in ordinary walking, chunk creation,
+client RSS or presentation speed.
+
+### Charged candidate replays
+
+The Gradle build passed 1,256 regular tests in 236 XML reports with
+zero skipped, failed or errored cases. Slow-tag tests are separate.
+All four base-noise profiles and terrain ran on AMD RADV VANGOGH.
+10,000 boundaries included 628 corners with no disagreement. The
+remapped JAR SHA-256 is
+`b7ebaefc8e6dde13b5faaa338c33d07ebbd01249ebfe4f24cf8ef636d378412f`.
+It passed both 2,000-case controls with the JAR alone on the probe
+classpath. The prior published 5.7.8 binary remained separate. In
+`packaged-storage-gzl1ahei/` all 48 signed owner records matched per
+direction, 36 records survived both restarts, the withheld End control
+failed as required and all 91 original and 93 copied files remained
+unchanged. 154 Python tests passed.
+
+P5.1 in `run-89xrvgiw/gametest-6vs4wzsr/` passed both server lifetimes
+with 10 and 20 executed XML entries including boot. The dispatch test
+rejects invalid widths, a fractional quotient at modulus one, an
+unsupported argument and exhausted work while checking position and
+pending travel. P5.2 passed independently. Private X11 matched 52
+reopened server selections and 48 edits across 24 signed owners.
+The writer logged 22,742 ms behind and the verifier 2,982 ms behind.
+This is a gameplay correctness result only. A backlog remains open.
+
+P5.4 passed in `run-_xn6163q/` and P5.5 in `run-idr1idoc/`. P5.9
+passed all nine D35 lifetimes in `d35-g3owgfg4/`, covering both
+sky-island restarts, preservation of the portal residual, signed
+portal walking and both googolplex walking cases. The largest D35
+backlog warning was 22,244 ms. M1, M2, M4–8 and P5.1, P5.2, P5.4,
+P5.5 and P5.9 each reported the following when run individually.
+
+`GATE 5: PASS (1 pass, 0 fail, 0 todo) | human gate: PENDING`
+
+This covers the charged arithmetic checkpoint only. Keep P5.8 and
+P5.10–13 open. Recheck the remaining gameplay gates, matched
+performance, complete Phase 5 and the fresh D43 review. To revert
+the optimization independently, restore GridResidues.java from
+d368ab0. The proof, tests and command grammar need no rollback.

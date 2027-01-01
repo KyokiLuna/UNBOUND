@@ -172,6 +172,17 @@ For D57 compare to the December 22 8/8 playtest build. Target stable
 Profile frame delivery and generation together. Test Zig batches on
 bounded terrain data with the exact Java reference before integration.
 
+Under the January 1 brief, start with the [ordinary and tail costs](docs/phase5-performance-priorities.md#january-1-amplified-control).
+Test one change at a time. After D107–108, attribute retained arrays before
+comparing sparse snapshots, ore scheduling, lighting predictions and immutable
+sharing. Keep separate counterexamples for arithmetic, alignment, identity and
+entry. Require equal byte budgets, failed-write recovery and real restart tests
+before changing residency. The proposed papers guide experiments. They do not
+replace any gate. The live moving window remains behind D43.
+
+For D108 use the [charged divisor shortcut](docs/phase5-coordinate-alignment.md#d108-java-17-divisor-trial)
+only for explicit TREE reductions. Preserve the entire lifted width and refusal boundary.
+
 For D107 use the [independent height threshold](docs/phase5-coordinate-alignment.md#d107-binary-tower-threshold)
 only for the stated binary tower family. Keep grid shortcuts independent
 of the stabilization argument. Keep residue equality out of ownership.

@@ -179,7 +179,18 @@ the entire gate and D43 review. Keep raw results, versions, seeds, coordinates,
 proof artifacts, generated storage keys, before/after state and failed trials.
 
 **P5.10 — arithmetic and proof evidence**
-n- [D107](docs/phase5-coordinate-alignment.md#d107-binary-tower-threshold) requires both indexTranslation and stableHeight in the standalone check and treeDivisor in the linked replay. Retain the modulo-31 counterexample, the zero-phase and changed-boundary controls and gridCannotIdentify.
+
+- [D107](docs/phase5-coordinate-alignment.md#d107-binary-tower-threshold)
+  requires both indexTranslation and stableHeight in the standalone
+  check and treeDivisor in the linked replay. Retain the modulo-31
+  counterexample, the zero-phase and changed-boundary controls and
+  gridCannotIdentify.
+- [D108](docs/phase5-coordinate-alignment.md#d108-java-17-divisor-trial)
+  requires all 42 divisors, nine larger dyadic controls, lifted width
+  fallback, both signed traversals, integer-only rejections, and identical
+  behavior at the 262,144-unit work boundary. Use GridResidueTest, the
+  Java 17 probe and teleportCommandDispatch. Keep command latency separate
+  from P5.8 terrain measurements.
 
 - Test ordinary, arbitrary-precision, paged, compact exponential and named
   inputs, including googolplex, TREE(3) and each new supported magnitude.

@@ -318,6 +318,12 @@ public class GameplayTeleportGameTest implements FabricGameTest {
                 c.assertTrue(commands.executeWithPrefix(operator, "/unbound tp \"TREE(3)/2%16\" 80 0") == 0
                         && reduced.equals(TeleportService.position(player)) && !TeleportService.hasPending(player),
                         "a chart half cannot be reduced as a whole block");
+                for (String invalid : new String[]{"TREE(3)%0", "TREE(3)%-1", "TREE(3)/2%1",
+                        "factorial(TREE(3))%16", "(TREE(3)+TREE(4)-TREE(3)+(0%(2^261893)))%1048576"}) {
+                    c.assertTrue(commands.executeWithPrefix(operator, "/unbound tp \"" + invalid + "\" 80 0") == 0
+                            && reduced.equals(TeleportService.position(player)) && !TeleportService.hasPending(player),
+                            "invalid, unsupported or over-budget reduction must leave travel untouched " + invalid);
+                }
                 for (int y : new int[]{81, 80}) {
                     var target = state(world).capture(4, y, 4);
                     c.assertTrue(commands.executeWithPrefix(operator, "/unbound tp " + target.displayX() + " "

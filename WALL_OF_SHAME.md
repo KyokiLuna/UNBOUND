@@ -3661,3 +3661,10 @@ The six shipped default preset selections now embed logical dimensions and use t
   The printed axiom list then included sorryAx. The explicit
   Nat.mod_one rewrites passed both standalone checks. Always require
   the compiler exit code and exact axiom list.
+- **P5.8 P5.10 D108.** The initial factorial-based budget test stopped
+  spending at zero. The replacement nested width detected an actual
+  difference at 261,894 bits. Skipping the TREE period chain admitted
+  a command that 0b6a863 refused. See `research/0b6a863/tree/naive.log`
+  and `JUnit-uncharged.log`. Reject the direct return. Preserve exact
+  charges and the period cache across different terms. The charged
+  variant passed the test. Cold parser latency remains inconclusive.

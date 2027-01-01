@@ -16,6 +16,8 @@ import static java.math.BigInteger.ZERO;
  */
 final class GridResidues {
     private static final BigInteger THREE = BigInteger.valueOf(3);
+    private static final BigInteger TREE_GRID = BigInteger.valueOf(3L << 20);
+    private static final BigInteger TREE_PHASE = BigInteger.valueOf((1L << 20) - 1);
     private static final BigInteger COMMON_HEIGHT_FLOOR = THREE.pow(27);
     private static final int WORK = 262144;
     private final Map<BigInteger, BigInteger> periods = new HashMap<>();
@@ -41,8 +43,18 @@ final class GridResidues {
     /** The unscaled named anchor is 4*b(i)-1. The replayed lower bound exceeds
      * every reduction depth admitted by this job. No digit of i is assumed. */
     BigInteger tree(BigInteger m) {
-        return treePhases.computeIfAbsent(m, width ->
-                stableTower(TWO, width).shiftLeft(2).subtract(ONE).mod(width));
+        return treePhases.computeIfAbsent(m, width -> {
+            // Only the actual (possibly lifted) modulus can use this certified phase.
+            if (width.signum() > 0 && width.bitLength() <= TREE_GRID.bitLength()
+                    && TREE_GRID.mod(width).signum() == 0) {
+                // Memoize and charge the original period chain. Other terms in this
+                // same query can reuse it, and the refusal boundary stays fixed.
+                var next = width;
+                while (!next.equals(ONE)) next = period(next);
+                return TREE_PHASE.mod(width);
+            }
+            return stableTower(TWO, width).shiftLeft(2).subtract(ONE).mod(width);
+        });
     }
 
     // G1 = 3 ↑↑↑↑ 3. Every Gk, k >= 1, is a tower of threes of height

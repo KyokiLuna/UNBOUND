@@ -3818,3 +3818,19 @@ The six shipped default preset selections now embed logical dimensions and use t
   declined before launch (`research/42c064f/admission/`). Retry
   with headroom at the same budgets. The focused JUnit runs cannot
   establish official server, package or paired results.
+- **P5.2 / P5.13, D114.** Materializing two full text ranges failed
+  the new 15 MiB paste limit at 16,988,656 bytes. A direct cast
+  without the ASCII check accepted U+0100 above an original symbol
+  and passed CRC. See `research/c86192c/ranges/{red,alias}.log`.
+  Reject before conversion. Check actual retained text after failure.
+- **D114 private display staging.** An in-place classpath edit
+  redirected into an empty new file. The run stopped before Xvfb.
+  Restored the earlier path, staged separate old and new classpaths,
+  and checked the substitution before retry. See
+  `research/c86192c/ranges/package/x11-prior{,-repaired}.log`.
+- **D114 D55 admission.** The three-case writer saved correctly.
+  Two verifier admissions failed before JVM launch. See
+  `research/c86192c/ranges/verify{,2}.log`. Preserve restart/runtime
+  and the frozen receipts. Retry the same verifier at 2,816 MiB
+  when 5,888 MiB after slab is available. Do not borrow the prior
+  52 selections to certify this run.

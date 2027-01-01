@@ -84,9 +84,10 @@ public final class CoordinateText {
             var space = new SpaceId(copy.group(1));
             if (copy.group(2).equals("inspect")) checkInspection(copy.group(6));
             else if (!copy.group(6).isEmpty()) throw new IllegalArgumentException("Trailing coordinate data");
-            return position(space, copiedAxis(copy.group(3)), copiedAxis(copy.group(4)), copiedAxis(copy.group(5)));
+            return position(space, copiedAxis(text, copy.start(3), copy.end(3)),
+                    copiedAxis(text, copy.start(4), copy.end(4)), copiedAxis(text, copy.start(5), copy.end(5)));
         }
-        var value = copiedAxis(unquote(text));
+        var value = selectionAxis(text);
         return switch (selection) {
             case 0 -> new GameplayPosition(base.space(), LogicalAxis.ofBlock(value.block, value.fraction), base.y(), base.z());
             case 1 -> new GameplayPosition(base.space(), base.x(), LogicalVerticalAxis.ofBlock(value.block, value.fraction), base.z());
@@ -96,22 +97,26 @@ public final class CoordinateText {
     }
 
     // Accept legacy bare tokens too. Writer tokens never contain quotes or escapes.
-    private static String unquote(String text) {
-        if (!text.startsWith("\"")) return text;
+    private static Axis selectionAxis(String text) {
+        if (!text.startsWith("\"")) return copiedAxis(text, 0, text.length());
         if (text.length() < 3 || !text.endsWith("\""))
             throw new IllegalArgumentException("Incomplete copied coordinate");
-        return text.substring(1, text.length() - 1);
+        return copiedAxis(text, 1, text.length() - 1);
     }
 
-    private static Axis copiedAxis(String token) {
+    private static Axis copiedAxis(String text, int start, int end) {
+        if (end - start >= PREFIX.length() && text.startsWith(PREFIX, start)) {
+            var value = decodeAxis(text, start + PREFIX.length(), end);
+            if (usesLiteral(value.block, value.fraction))
+                throw new IllegalArgumentException("Not a canonical clipboard coordinate");
+            return value;
+        }
         // The literal writer uses at most 192 bits, a sign, a dot, and 64 fractional digits.
-        boolean compact = token.startsWith(PREFIX);
-        if (!compact && (token.length() > 124 || !LITERAL.matcher(token).matches()))
+        if (end - start > 124 || !LITERAL.matcher(text).region(start, end).matches())
             throw new IllegalArgumentException("Expected one copied coordinate");
+        var token = text.substring(start, end);
         var value = parseBare(token);
-        // decode already checked the binary payload and its exact Base64 spelling.
-        // Only the writer's choice of literal versus compact form remains to check.
-        if (compact ? usesLiteral(value.block, value.fraction) : !encode(value.block, value.fraction).equals(token))
+        if (!encode(value.block, value.fraction).equals(token))
             throw new IllegalArgumentException("Not a canonical clipboard coordinate");
         return value;
     }
@@ -129,12 +134,12 @@ public final class CoordinateText {
 
     private static Axis parseAxis(String input) {
         String text = input.trim();
-        return text.startsWith("\"") ? copiedAxis(unquote(text)) : parseBare(text);
+        return text.startsWith("\"") ? selectionAxis(text) : parseBare(text);
     }
 
     private static Axis parseBare(String text) {
         try {
-            if (text.startsWith(PREFIX)) return decode(text);
+            if (text.startsWith(PREFIX)) return decodeAxis(text, PREFIX.length(), text.length());
             var ratio = RATIO.matcher(text);
             ExactDecimal number;
             if (ratio.matches()) {
@@ -148,7 +153,7 @@ public final class CoordinateText {
                 return new Axis(ExactInteger.parse(text), ExactDecimal.ZERO);
             }
             return new Axis(number.floor(), number.subtract(ExactDecimal.of(number.floor())));
-        } catch (IOException | ArithmeticException invalid) {
+        } catch (ArithmeticException invalid) {
             throw new IllegalArgumentException("Invalid exact coordinate", invalid);
         }
     }
@@ -200,8 +205,22 @@ public final class CoordinateText {
         catch (IOException impossible) { throw new AssertionError(impossible); }
     }
 
-    private static Axis decode(String text) throws IOException {
-        String body = text.substring(PREFIX.length());
+    private static Axis decodeAxis(String text, int start, int end) {
+        try { return decode(text, start, end); }
+        catch (IOException | ArithmeticException invalid) {
+            throw new IllegalArgumentException("Invalid exact coordinate", invalid);
+        }
+    }
+
+    private static Axis decode(String text, int start, int end) throws IOException {
+        // Keep one ASCII body for the JDK decoder, without materializing the quoted
+        // axis and prefix-stripped strings. Reject non-ASCII before any byte cast.
+        byte[] body = new byte[end - start];
+        for (int i = start; i < end; i++) {
+            char symbol = text.charAt(i);
+            if (symbol > 127) throw new IOException("Non-ASCII coordinate token");
+            body[i - start] = (byte) symbol;
+        }
         byte[] bytes = Base64.getUrlDecoder().decode(body);
         int payload = bytes.length - Integer.BYTES;
         if (payload <= 0) throw new IOException("Missing coordinate payload");
@@ -212,9 +231,11 @@ public final class CoordinateText {
         // The strict URL decoder admits padding and ignores unused low bits only
         // in the final quantum. Full triples already have a unique spelling.
         int tail = bytes.length % 3;
-        if (body.endsWith("=") || (tail != 0 && !body.endsWith(
-                ENCODER.encodeToString(Arrays.copyOfRange(bytes, bytes.length - tail, bytes.length)))))
-            throw new IOException("Noncanonical coordinate text");
+        if (text.charAt(end - 1) == '=') throw new IOException("Noncanonical coordinate text");
+        if (tail != 0) {
+            var suffix = ENCODER.encodeToString(Arrays.copyOfRange(bytes, bytes.length - tail, bytes.length));
+            if (!text.startsWith(suffix, end - suffix.length())) throw new IOException("Noncanonical coordinate text");
+        }
         try (var input = new DataInputStream(new ByteArrayInputStream(bytes, 0, payload))) {
             var block = ExactInteger.readFrom(input);
             var fraction = ExactDecimal.readFrom(input);

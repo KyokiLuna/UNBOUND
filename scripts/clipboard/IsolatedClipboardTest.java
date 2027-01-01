@@ -113,6 +113,7 @@ class IsolatedClipboardTest {
                 }
                 assertEquals(point, commandPoint(space, String.join(" ", axes)));
             }
+            changedHighBytes(window, clipboard, base);
             productSelections(window, clipboard, pages.resolve("product-owners"));
             signedCrossings(window, clipboard);
             scaledChartSelections(window, clipboard);
@@ -129,6 +130,37 @@ class IsolatedClipboardTest {
         } finally {
             glfwTerminate();
         }
+    }
+
+    // A character with the right low byte would survive a lossy conversion and even the CRC.
+    private static void changedHighBytes(long window, Clipboard clipboard, GameplayPosition base) throws Exception {
+        var space = base.space();
+        var point = CoordinateText.parse(space, "-13/3", "1e-200", "2^65538-1");
+        int rejected = 0;
+        for (int axis = 0; axis < 3; axis++) {
+            String target = CoordinateText.quotedAxis(point, axis);
+            assertTrue(target.startsWith("\"ub1_"));
+            for (int selected : new int[]{axis, CoordinateClipboard.XYZ}) {
+                String expected = selected == axis ? target : CoordinateText.command(point);
+                int index = expected.indexOf(target) + target.length() - 2;
+                String changed = expected.substring(0, index) + (char)(expected.charAt(index) + 256)
+                        + expected.substring(index + 1);
+                assertThrows(CompletionException.class, () -> CoordinateClipboard.SHARED.copy(point, selected,
+                        Runnable::run, Runnable::run, () -> true, text -> {
+                            assertEquals(expected, text);
+                            clipboard.setClipboard(window, changed);
+                        }, () -> clipboard.getClipboard(window, null)).join());
+                String retained = readSelection();
+                assertEquals(changed, retained);
+                assertThrows(IllegalArgumentException.class, () -> CoordinateText.paste(retained, base, selected));
+                String args = selected == axis ? arguments(space, CoordinateText.command(point)).replace(target, retained)
+                        : arguments(space, retained);
+                assertThrows(IllegalArgumentException.class, () -> commandPoint(space, args));
+                rejected++;
+            }
+        }
+        assertEquals(6, rejected);
+        System.out.println("Independent X11 non-ASCII mutations rejected " + rejected);
     }
 
     // D2. The oracle uses expanded decimal digits. The writer uses only the

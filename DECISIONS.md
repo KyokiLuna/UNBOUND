@@ -118,6 +118,7 @@
 | D111 | Separate [unsupported queries and exhausted work](docs/phase5-coordinate-alignment.md#d111-explicit-reduction-refusals) inside the explicit grid evaluator. | Provisional implementation (2027-01-01). Preserve command error handling, charge boundaries and owner semantics. A refusal cannot authorize movement. |
 | D112 | [A reentrant noise miss](docs/phase5-performance-priorities.md#d112-raw-noise-ownership) must retain the original publication owner. | Provisional correction (2027-01-01). When the private slot table changes ownership during evaluation, return the result without replacing the new owner’s sample. No cache expansion. |
 | D113 | Keep the [sparse dyadic reference](docs/phase5-coordinate-alignment.md#d113-sparse-dyadic-reference) in tests only. | Provisional evidence (2027-01-01). Check signed carries, compressed shifts and chunk and region owners. Never use term lists as persistent identities. |
+| D114 | [Decode compact clipboard ranges](docs/phase5-coordinate-alignment.md#d114-exact-paste-ranges) directly from the original selection. | Provisional (2027-01-01). Reject non-ASCII before byte conversion. Preserve literal and compact canonical checks and exact field boundaries. |
 
 ## Open questions
 

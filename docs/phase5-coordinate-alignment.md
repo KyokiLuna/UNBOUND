@@ -1883,3 +1883,108 @@ in the P5.1 and P5.6 selections. All 479 cases passed in 120.361 s,
 zero skips or aborts. See focused/targets and focused.log. The minimum
 D55 sample after slab was 5,205 MiB. This direct launcher does not
 write Gradle reports or cover server, remap and inventory subchecks.
+
+## D114 exact paste ranges
+
+P5.2, P5.8 and P5.13. A compact axis may be larger than one MiB.
+CoordinateText formerly copied the entire quoted field out of the
+regular expression or standalone selection, then copied again to
+remove the ub1_ prefix. Pass the original string and exclusive
+range to the decoder instead. Check every character fits ASCII
+before writing one decoder input array. Read the final Base64
+quantum relative to that field's end. Keep the unpadded spelling,
+CRC32C, full binary comparison, literal threshold, inspection
+escapes and parser distinction for legacy bare arguments. No
+writer, persistence or networking changes.
+
+The failure control changed one high byte in the first, middle
+and last body character on each axis. Removing the ASCII check
+admitted an altered selection with the same bytes and checksum.
+CoordinatePasteTest requires rejection for bare and quoted tokens,
+complete commands and native inspections. The private display test
+also changes the last symbol while writing, requires verification
+failure, reads the actual retained selection in another process
+and checks rejection through both the inspector and the command
+arguments. Six native mutations cover all standalone axes and the
+three corresponding fields inside XYZ.
+
+### Allocation and latency
+
+Evidence in `build/gates/phase5/research/c86192c/ranges/`.
+On Java 17, compare c86192c to the isolated trial/CoordinateText.java.
+See intent.txt, Meter.java, bench.sh, A1–4 and B1–4 logs, analyze.py
+and stats.log. Eight fresh processes in ABBA BAAB order, 384 MiB
+heap, four processors, MALLOC_ARENA_MAX=2, D55 1,408 MiB. Prebuild
+the selections, rotate order and require exact equality following
+each sample. Per process discard 16 rounds, then measure 20. For
+the 29-character axis, one observation averages 2,048 pastes.
+Other rows are single calls. Each arm has 80 samples per row.
+Keep if large allocations fall by at least 2 million bytes, large
+XYZ and axis median CPU and p95 wall grow at most 5%, small median
+CPU at most 10%, and the correctness and consumer checks hold.
+
+| Paste | Bytes before | Bytes after | Median CPU ms before → after | p95 wall ms before → after |
+|---|---:|---:|---:|---:|
+| XYZ | 16,987,792 | 14,549,592 | 25.905 → 26.209 | 28.075 → 27.302 |
+| Z | 16,980,368 | 14,542,376 | 17.883 → 18.163 | 22.268 → 19.119 |
+| Inspection | 16,988,264 | 14,550,064 | 26.071 → 26.324 | 32.679 → 32.621 |
+| Short Z | 2,648 | 2,552 | 0.000845 → 0.000837 | 0.001033 → 0.001088 |
+
+Large median CPU rose by 0.97–1.57%. The small p95 rose 5.32%.
+Thread allocation fell 14.35% on XYZ. This does not measure
+retained memory, client RSS, generation or FPS. The third pass of
+the existing 70,000-digit case used 16,988,656 paste bytes on the
+control and 14,550,320 on the candidate, with 6,978,328 writer
+bytes. Keep the new paste check below 15 MiB in addition to the
+existing 8 MiB writer and 32 MiB total checks. See red.log,
+green.log, alias.log and verified.log. A failed control or the
+performance numbers alone cannot grant phase credit.
+
+### D114 consumer evidence
+
+The same range change ran in the development server (server.py,
+changes, consumer.log), a fresh standalone production compile
+(package/classes.log), and an isolated diagnostic remap. The
+production compile matched the server CoordinateText class bytes.
+The six selected live cases passed in one disposable server.
+The two paste replays checked transport, travel and isolation.
+The same run executed exactInspectionDispatch, bigTeleportExact,
+teleportCommandDispatch and vanillaVerticalTeleport. See
+[the timing limits](phase5-performance-priorities.md#d114-server-observations).
+
+The writer in restart/ passed logicalSignedBoundaryTravel and both
+checkerboards, 49 steps at each of eight signed boundaries and
+2,080,768 samples in each saved checkerboard. It archived 16 signed
+and four first-pose selections. D55 stopped the fresh verifier
+before launch (verify.log and verify2.log). Retain the writer
+and require its own verifier and full receipt checks before any
+restart claim. The six-case server is a separate fresh job.
+
+The direct launcher ran all 109 tests from the P5.2, P5.4 and
+P5.5 Java lists, none skipped or aborted (package/focused.log).
+The X11 process used the newly compiled sources with the complete
+52 selections from run-x_yzwsnp. See package/x11-prior-repaired.log
+for six altered selections, 1,088 diagonal reads, sparse fractional
+edits, 48 signed owner reopens, missed inspection and stale view
+checks, and the 1,217,289-character command. This uses older
+server inputs and does not replace the new lifetime pair.
+
+The diagnostic archive is SHA-256
+`809ccb77c50834444e76c2be3742e35a1b9cce74940f1af6547bb73f98416d39`.
+The D112 standalone procedure now covers the same six source
+families plus CoordinateText. See package/{build.py,pack.log,
+checks.log} for the original-family check and remap assertions.
+The ordinary Gradle artifact remains unchanged. The new diagnostic
+reader passed the published 5.7.8 storage fixture, including the
+withheld-region control and both signed directions, under
+`build/gates/phase5/packaged-storage-5khi999c/`.
+
+Separately, package/Reader.java checks the code source of each
+reader and compares XYZ, arguments, reconstructed axes, signed
+Nether scaling and its inverse. The D112 and D114 diagnostic JARs
+each read the 20 new writer selections and 52 earlier selections,
+and rejected 80 and 208 clipped copies respectively. Each input
+manifest remained unchanged (reader-fresh.log and reader-old.log).
+The published 5.7.8 storage pass does not imply clipboard support
+in that release. The current Gradle build, rendered client and
+remaining P5.13 evidence are outstanding.

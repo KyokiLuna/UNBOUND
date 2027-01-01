@@ -185,6 +185,9 @@ against the active island group on both sides. If an edge reveals stale
 direct sources, recheck its section before native propagation. Keep the
 lower atmosphere independent and preserve the excluded roof.
 
+For [D114](docs/phase5-coordinate-alignment.md#d114-exact-paste-ranges) preserve the exact clipboard
+grammar while limiting transient copies. Keep both parser and independent native readback controls.
+
 Use the [D113 sparse oracle](docs/phase5-coordinate-alignment.md#d113-sparse-dyadic-reference)
 for independent dyadic arithmetic checks alongside P5.1. Keep persisted owners unchanged.
 

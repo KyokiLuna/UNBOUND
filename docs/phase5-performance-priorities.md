@@ -4299,3 +4299,39 @@ The six focused M2 and M4–M8 checks each returned
 `GATE 5: PASS (1 pass, 0 fail, 0 todo) | human gate: PENDING`.
 M4 inspects the existing Gradle archive. The D112 diagnostic package
 has its own clean and remap results above.
+
+### D114 server observations
+
+P5.1, P5.8 and P5.13. See the [allocation comparison](phase5-coordinate-alignment.md#allocation-and-latency)
+and `build/gates/phase5/research/c86192c/ranges/`. Both fresh
+headless processes used Java 17, 896 MiB heap and four processors.
+Different workloads, no vanilla peer. In the six-case gameplay
+server, coarse log timestamps give 6, 17, 6, 3, 3, 5 and 12 seconds
+between paired tall-world rebase start and finish messages. The
+17-second interval was the second bigTeleportExact displacement,
+toward powers of ten of exponent 30. These durations include
+asynchronous work. They measure neither individual tick duration
+nor request-to-visible latency. The longest reported tick backlog
+was 2,475 ms. See Times.py, timed.log and gameplay/single.tsv.
+Process p95 RSS was 1,239,023,616 bytes, wall 112.247 s and CPU
+287.840 s.
+
+The profiled three-case writer took 125.017 s wall and 363.576 s
+CPU. Its sampled p95 RSS was 1,161,830,400 bytes. The 21,778 ms
+backlog logged during signed travel is accumulated lag, with the
+previous checkerboard in the interval. Avoid assigning it to a
+single teleport. Hot.java partitions JFR events by coarse batch
+start time. The first board interval attributed about 429 MB of
+allocation weight to Object arrays and 352 MB to stream heads on
+extension feature stacks. The tagged board interval attributed
+371 and 322 MB respectively. Only 14 post-batch CPU samples
+included CoordinateText across the writer. These figures count
+sampled churn, not retained memory. The final interval also
+includes shutdown and its 23,353 ms of future waits. Separate
+shutdown and active play before selecting a scheduling change.
+
+The over-one-second parks in delays.log show VersionedChunkStorage.completeAll
+under the signed fixture save (1,904 ms), board save (1,106 ms)
+and MinecraftServer.shutdown (23,343 ms). The last one began at
+12:25:04.807 local, after the reported lag. None demonstrates
+that changing the durable write contract would fix the backlog.

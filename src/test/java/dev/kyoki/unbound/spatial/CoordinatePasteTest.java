@@ -30,6 +30,7 @@ class CoordinatePasteTest {
             assertEquals(point, pasted);
             if (pass == 2) {
                 assertTrue(after - before < 32L * 1024 * 1024, "allocated " + (after - before));
+                assertTrue(after - middle < 15L * 1024 * 1024, "paste allocated " + (after - middle));
                 assertTrue(middle - before < 8L * 1024 * 1024, "writer allocated " + (middle - before));
             }
         }
@@ -65,6 +66,28 @@ class CoordinatePasteTest {
             }
         }
         assertEquals(java.util.Set.of(0, 1, 2), tails);
+    }
+
+    @Test void embeddedCompactRangesRejectNonAsciiWithIdenticalLowBytes() {
+        var point = CoordinateText.parse(base.space(), "-13/3", "1e-200", "2^65538-1");
+        for (int axis = 0; axis < 3; axis++) {
+            var token = CoordinateText.axis(point, axis);
+            assertTrue(token.startsWith("ub1_"));
+            for (int i : new int[]{4, token.length() / 2, token.length() - 1}) {
+                String alias = token.substring(0, i) + (char)(token.charAt(i) + 256) + token.substring(i + 1);
+                rejectCompact(alias);
+                String quoted = "\"" + alias + "\"";
+                int selected = axis;
+                assertThrows(IllegalArgumentException.class, () -> CoordinateText.paste(quoted, base, selected));
+                assertThrows(IllegalArgumentException.class, () -> CoordinateText.parse(base.space(), quoted, "0", "0"));
+                for (String command : new String[]{CoordinateText.command(point),
+                        CoordinateText.inspect(point, "setblock ~ ~ ~ minecraft:stone")}) {
+                    String changed = command.replace(token, alias);
+                    assertNotEquals(command, changed);
+                    assertThrows(IllegalArgumentException.class, () -> CoordinateText.paste(changed, base, -1));
+                }
+            }
+        }
     }
 
     @Test void onlyUnpaddedCanonicalTailBitsAreAllowed() {

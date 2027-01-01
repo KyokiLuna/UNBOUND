@@ -4,14 +4,74 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import dev.kyoki.unbound.frame.FrameState;
 import java.util.List;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ForkJoinPool;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicIntegerArray;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 
 class OreBandWorkTest {
+    @Test void partialRejectionStillDrainsEveryOwnerExactlyOnce() throws Exception {
+        var context = new WorldgenSampling(34).logical.context(FrameState.zero(WorldgenSampling.SPACE));
+        var submissions = new AtomicInteger();
+        var workers = new ForkJoinPool(2) {
+            @Override public void execute(Runnable task) {
+                if (submissions.incrementAndGet() == 2) throw new RejectedExecutionException("closing");
+                super.execute(task);
+            }
+        };
+        var counts = new AtomicIntegerArray(9);
+        try {
+            workers.submit(() -> {
+                var before = GenerationContext.current();
+                var builds = new java.util.ArrayList<Runnable>();
+                for (int i = 0; i < counts.length(); i++) {
+                    int owner = i;
+                    builds.add(() -> {
+                        assertSame(context, GenerationContext.current());
+                        counts.incrementAndGet(owner);
+                    });
+                }
+                OreBandWork.run(context, workers, builds);
+                assertSame(before, GenerationContext.current());
+                assertEquals(2, submissions.get());
+                for (int i = 0; i < counts.length(); i++) assertEquals(1, counts.get(i), "owner " + i);
+            }).get(15, TimeUnit.SECONDS);
+        } finally { workers.shutdownNow(); }
+    }
+
+    @Test void cancelledOwnerRestoresFrameAndWaitsForStolenWork() throws Exception {
+        var context = new WorldgenSampling(35).logical.context(FrameState.zero(WorldgenSampling.SPACE));
+        var workers = new ForkJoinPool(2);
+        var started = new CountDownLatch(1);
+        var cancelled = new CountDownLatch(1);
+        var drained = new AtomicBoolean();
+        var reason = new CancellationException("discarded owner");
+        try {
+            workers.submit(() -> {
+                var before = GenerationContext.current();
+                var caught = assertThrows(CancellationException.class, () -> OreBandWork.run(context, workers, List.of(
+                        () -> {
+                            await(started);
+                            throw reason;
+                        }, cancelled::countDown, () -> {
+                            assertSame(context, GenerationContext.current());
+                            started.countDown();
+                            await(cancelled);
+                            drained.set(true);
+                        })));
+                assertSame(reason, caught);
+                assertTrue(drained.get());
+                assertSame(before, GenerationContext.current());
+            }).get(15, TimeUnit.SECONDS);
+        } finally { workers.shutdownNow(); }
+    }
+
     @Test void capturedWorkersFinishBeforeFailureEscapes() throws Exception {
         var context = new WorldgenSampling(31).logical.context(FrameState.zero(WorldgenSampling.SPACE));
         var workers = new ForkJoinPool(2);

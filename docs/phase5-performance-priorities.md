@@ -3617,3 +3617,51 @@ smaller encoding for each body takes 2,712,296 bytes. That optimistic
 Reject promotion on this route. Sharing with live sections could further
 reduce real savings. No live mutation, packet, eviction or process benefit
 has been established. Keep D81 intact and test C2 sampler reuse separately.
+
+### C2 strip reuse at 0888b27
+
+Test a two-row cache per touched strip, then a fully materialized tile.
+Require no increase in terrain samples for the same order of reads.
+Use the shared D92 implementation as control. The evidence is in
+`build/gates/phase5/research/0888b27/strips/`. The first standalone
+launch lacked Fabric access widening and failed during registry setup.
+The Java 17 Fabric rerun used the normal test classpath. See `sources`,
+`overlay.diff`, `run.sh`, `StripTrace.java`, `fabric.log`, `replay.py`
+and `replay.log`. No profiler hook entered production.
+
+For each owner, sample nine Nether columns from −408 through −240 in
+eight-block steps at four horizontal positions per row. Repeat with
+owner order reversed and rows permuted by stride seven modulo 22.
+The 12 sweeps matched all 41,184 block states against independent
+chunk-local samplers. The nine-owner sweeps each found 7,046 solid
+blocks. Record the order of 329,472 corner reads and the raw bits of
+all three doubles. Check each repeated corner against the first value.
+Record first and last consumer per corner in the CSVs under `fabric/`.
+
+| Owners | Strips | D92 samples | Two rows forward | Two rows stride 7 | Full tile | Peak needed between first and last read |
+|---|---:|---:|---:|---:|---:|---:|
+| 1 | 49 | 1,127 | 1,863 | 3,564 | 2,904 | 211–232 |
+| 3 | 77 | 1,771 | 5,589 | 10,692 | 2,904 | 851–943 |
+| 9 | 121 | 2,783 | 16,767 | 32,076 | 2,904 | 1,495–1,587 |
+
+The shadow cache kept even and odd row tags independently per strip.
+Reverse owner order gave the same counts. Two rows hold at most 242
+points across all strips. The working set for three and nine owners
+exceeds that capacity even with perfect knowledge of future reads.
+The eager 11 × 11 × 24 tile computes an unused row here and unused
+strips in smaller sweeps. Reject both before changing production.
+This says nothing about a lazy flat tile or routes with different
+locality. No candidate FULL latency, RSS or ore publication claim.
+Keep prepared grids, sky islands and wide biome reads unchanged.
+
+In `OreBandWorkTest`, a two-worker pool accepts the first submission
+and rejects the second. Require each of nine builds exactly once,
+with the captured context restored on return. Separately throw a
+CancellationException from an owner with a stolen build in flight.
+Require the same cause after sibling completion. A disposable mutant
+that returned early on rejection or swallowed cancellation failed
+both tests, missing owner zero and losing the cause. See `negative.sh`
+and `broken.log`. The normal Gradle run passed all 26 tests across
+OreBandGeometryTest, OreBandWorkTest, OreContributionTest and
+OreWritesTest, zero skipped. This covers an owner raising cancellation,
+not forced termination of the pool. See `focused.log` and archived XML.

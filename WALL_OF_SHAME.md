@@ -3683,3 +3683,11 @@ The six shipped default preset selections now embed logical dimensions and use t
   sparse or existing encoding on each four-bit private body would save
   only 1.50 MiB before metadata. See `compare.log`. Revisit if a new
   route shows materially greater retention. Keep mutable storage intact.
+- **P5.8 / P5.12 C2 at 0888b27.** See
+  `research/0888b27/strips/{trace,fabric,replay,broken}.log`.
+  Without Fabric JUnit the registry hit IllegalAccessError. Use the
+  complete worker classpath. The two-row cache replay required 16,767
+  samples for nine sequential owners against 2,783 shared today.
+  Full tile materialization added 1,777 samples for one owner. Reject
+  both for the current read order. Keep the caller drain and cancellation
+  propagation. Removing either deliberately failed the worker tests.

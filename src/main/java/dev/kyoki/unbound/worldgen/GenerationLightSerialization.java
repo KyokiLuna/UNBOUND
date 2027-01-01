@@ -1,5 +1,6 @@
 package dev.kyoki.unbound.worldgen;
 
+import dev.kyoki.unbound.pager.mc.NbtPayload;
 import dev.kyoki.unbound.worldgen.mixin.LightByteArrayAccess;
 import java.io.DataOutput;
 import java.io.IOException;
@@ -116,7 +117,12 @@ public final class GenerationLightSerialization {
         @Override public NbtByte set(int i, NbtByte value) { detach(); return super.set(i, value); }
         @Override public boolean setElement(int i, NbtElement value) { detach(); return super.setElement(i, value); }
         @Override public NbtScanner.Result doAccept(NbtScanner scanner) { detach(); return super.doAccept(scanner); }
-        @Override public void write(DataOutput output) throws IOException { detach(); super.write(output); }
+        @Override public void write(DataOutput output) throws IOException {
+            // A general DataOutput may mutate or retain the array. Only the
+            // pager's closed compression path can borrow the shared bytes.
+            if (!NbtPayload.ownsOutput(output)) detach();
+            super.write(output);
+        }
     }
 
     /** Independently owned effective published values; queued arrays never substitute for the current field. */

@@ -30,6 +30,48 @@ class CanonicalWindowStorageTest {
     @TempDir Path directory;
     @BeforeAll static void gameVersion() { SharedConstants.createGameVersion(); Bootstrap.initialize(); }
 
+    @Test void pagerCompressionLeavesUniformTagsSharedAndEmitsTheSameBytes() throws Exception {
+        var source = new NbtCompound();
+        var sections = new NbtList();
+        for (int y = -128; y < 128; y++) {
+            var section = new NbtCompound();
+            section.putByte("Y", (byte)y);
+            assertTrue(dev.kyoki.unbound.worldgen.GenerationLightSerialization.writeUniform(
+                    section, "SkyLight", new net.minecraft.world.chunk.ChunkNibbleArray(15)));
+            sections.add(section);
+        }
+        source.put("sections", sections);
+        // Detached tags may have been edited or resized. Never replace their actual content.
+        sections.getCompound(0).getByteArray("SkyLight")[13] = 5;
+        ((net.minecraft.nbt.NbtByteArray)sections.getCompound(1).get("SkyLight")).remove(0);
+        var legacy = new java.io.ByteArrayOutputStream(4096);
+        try (var out = new java.io.DataOutputStream(new java.io.BufferedOutputStream(
+                new java.util.zip.DeflaterOutputStream(legacy)))) {
+            net.minecraft.nbt.NbtIo.write(source.copy(), out);
+        }
+        for (int i = 0; i < 4; i++) NbtPayload.encode(source.copy());
+        // Compare like-for-like copies because compound iteration order can change on copy.
+        source = source.copy();
+        sections = source.getList("sections", NbtElement.COMPOUND_TYPE);
+        var alloc = assertInstanceOf(com.sun.management.ThreadMXBean.class,
+                java.lang.management.ManagementFactory.getThreadMXBean());
+        assertTrue(alloc.isThreadAllocatedMemoryEnabled());
+        long id = Thread.currentThread().getId();
+        long before = alloc.getThreadAllocatedBytes(id);
+        byte[] encoded = NbtPayload.encode(source);
+        long bytes = alloc.getThreadAllocatedBytes(id) - before;
+        assertArrayEquals(legacy.toByteArray(), encoded);
+        assertEquals(source, NbtPayload.decode(encoded));
+        assertEquals(5, NbtPayload.decode(encoded).getList("sections", NbtElement.COMPOUND_TYPE)
+                .getCompound(0).getByteArray("SkyLight")[13]);
+        var previous = source.copy();
+        sections.getCompound(2).getByteArray("SkyLight")[0] = 1;
+        assertEquals(previous, NbtPayload.decode(encoded));
+        assertEquals(-1, sections.getCompound(3).getByteArray("SkyLight")[0]);
+        System.out.println("Uniform payload allocated " + bytes);
+        assertTrue(bytes < 128 * 1024, "pager expanded 254 uniform arrays, allocated " + bytes);
+    }
+
     @Test void bufferedPayloadRemainsCompatibleWithPreviousUnbufferedZlibRecords() throws Exception {
         var nbt = new NbtCompound();
         var sections = new NbtList();

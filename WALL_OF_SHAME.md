@@ -3075,3 +3075,12 @@ The six shipped default preset selections now embed logical dimensions and use t
   admission and two profiled client admissions before launch. Keep
   admission logs separate from complete replays. The focused JUnit
   run used one worker and a 512 MiB test heap.
+
+- **2026-12-31 · P5.8 / P5.4 · Dragon readiness.** A replay without
+  a live dragon passed the old parser. At 4e94aa7 first entry took
+  5,186 ms through the live tick, with a 4,427 ms gap. Even a
+  non-creating request can wait on the server thread. Do not treat
+  a rendered platform as evidence of fight recovery or assume that
+  checking one edge covers the portal discovery square. See the
+  [paired replay](docs/phase5-performance-priorities.md#end-arena-readiness)
+  and `connections/dragon-4e94aa7/{parser-red.log,red.xml}`.

@@ -296,6 +296,9 @@ release work is authorized by this addition.
    Validate the [End fountain search](docs/phase5-performance-priorities.md#end-fountain-search-at-first-entry)
    with closed and active fountains, all orientations and the saved
    arena. Measure first-entry backlog separately from time to a live dragon.
+   Check [arena readiness](docs/phase5-performance-priorities.md#end-arena-readiness)
+   without waiting on chunk futures. Verify the same dragon ticks after
+   leaving the arena, moving the frame away and returning.
    Build per-world plans from the actual modified registries and generator.
    Compare against the [vanilla registration baseline](docs/phase5-worldgen.md#vanilla-registration-baseline).
    Trace selector branches separately from direct biome assignments and

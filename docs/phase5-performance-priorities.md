@@ -1946,3 +1946,97 @@ from the client replay. The individual gate result was
 ```
 GATE 5: PASS (1 pass, 0 fail, 0 todo) | human gate: PENDING
 ```
+
+## End arena readiness
+
+The old integrated replay accepted the arrival platform and credits
+without observing the dragon. The review driver now starts a timer
+before the server transfers the player. At each server tick end it
+records the gap since the previous observation, including the opening
+partial tick. It waits for exactly one ticking dragon whose UUID matches
+the controller, a finished discovery scan, an exit and the expected
+gateway order. After credits it moves the empty End frame away, checks
+that the dragon is absent, returns, requires the original UUID and
+checks the second native return. A dormant restart precedes both visits.
+Recovery of a live dragon after a process crash remains separate.
+
+In the mapped 1.20.1 sources, EnderDragonFight.tick adds a radius 9
+DRAGON ticket before areChunksLoaded. The latter checks only Z +8
+from X −8 through +8. ServerChunkManager.getChunk can run queued work
+while waiting even with creation disabled. Initial portal discovery
+can then access the rest of the square synchronously. D76 checks
+getWorldChunk on the server thread for already completed FULL columns
+and yields on the first miss. It uses all 289 columns for discovery
+and the native edge plus center thereafter. No readiness survives
+to the next tick. Vanilla still tests the chunk levels and owns ticket
+removal. Explicit bypasses, foreign controllers and active crystal
+respawns retain their native paths.
+
+Evidence under `build/gates/phase5/restart/requirements/connections/dragon-4e94aa7/`
+includes `parser-red.log`, `red.xml`, the 38 passing focused cases
+in `green-xml/` and the JFR reader `Scan.java`. Each packaged run uses
+a fresh Normal seed 0 world, spectator, Sodium and Iris on a private
+854×540 display, render distance 2, simulation distance 5, 30 FPS cap,
+a 1,600 MiB heap and four JVM processors. The two lifetimes share a
+client process within each run. Compare server tick gaps separately
+from total elapsed time and from the server's backlog warning.
+
+| Measurement | 4e94aa7 | D76 candidate |
+|---|---:|---:|
+| First visit, ticks observed | 5 | 117 |
+| First visit, longest gap in ms | 4,427.289 | 552.437 |
+| First visit, elapsed ms | 5,186.257 | 5,857.551 |
+| Return, ticks observed | 13 | 60 |
+| Return, longest gap in ms | 2,120.414 | 220.363 |
+| Return, elapsed ms | 2,811.288 | 2,946.625 |
+| Client peak RSS in KiB | 2,264,596 | 2,378,588 |
+| Process tree peak RSS in KiB | 2,296,408 | 2,408,380 |
+| D55 minimum after slab in MiB | 5,365 | 5,155 |
+
+The first run used `package-3pdcx4xj/` with production SHA-256
+`8ad5684c97be46513f9e737b0810f88aee74b8d2e226310da51e356d4c701bc0`.
+The second used `package-8u1p8093/` with
+`5d25f4c44558e7cc994b7ebecb3b498ca1178566c77765202f20e2fe08a176a0`.
+Both manifests point at the parent commit because D76 was uncommitted.
+The manifest comparison first flagged both rebuilt JAR hashes. Checking
+those hashes against the files, comparing all uncompressed review JAR
+entries and normalizing the paths confirmed the same driver, libraries
+and launch arguments. In both saves the dragon UUID matched both live
+observations, the exit was (0, 61, 0), the scan and kill flags were
+clear and all 20 gateways matched in order. See `save-checked.log`.
+All 127 Python tests passed.
+
+The longest observed gaps fell 87.5% and 89.6%. Total times increased
+by 671 ms and 135 ms, and sampled client peak grew by 111.3 MiB.
+The startup timers also rose from 94.714 and 84.708 s to 98.430 and
+89.346 s before the arena was visited. Keep D76 for shorter stalls
+pending replication. Profile the extra allocation and recheck elapsed
+time before treating this as a loading or memory improvement.
+
+The first-entry JFR windows run from the start of the second containing
+step 9 through the end of the second containing verified entry. In
+six baseline seconds 51 of 104 server execution samples were attributed
+to areChunksLoaded, versus zero of 146 in seven candidate seconds.
+Server allocation sample weights across those unequal windows were
+1,079,524,376 and 1,419,366,432 bytes. The candidate's largest sampled
+classes included Either.Left, HashMap and DataResult. Check their caller
+stacks before choosing a new optimization. This single diagnostic pair
+does not establish CPU, D34 or D53 parity, an FPS result or a full
+Phase 5 pass.
+
+Grouping by the closest UNBOUND frame in `{base,ready}-callers.log`
+put PristineTerrainChunk.snapshot first in both runs, with 500,066,624
+and 553,708,976 bytes of sample weight. Investigate fresh baseline
+serialization against edited chunk, eviction and reopen tests. The
+samples measure allocation pressure and cannot explain retained memory
+by themselves.
+
+P5.4 passed in `run-03vb016z/` with the two required JUnit suites
+and eight gameplay cases across two servers plus both boots. The two
+entity transfer faults were injected during verification. The journal
+survived both and the recovery case passed. The isolated server heap
+was 1,920 MiB and D55 recorded a minimum 5,926 MiB after slab.
+
+```
+GATE 5: PASS (1 pass, 0 fail, 0 todo) | human gate: PENDING
+```

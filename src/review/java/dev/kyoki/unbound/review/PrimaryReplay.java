@@ -15,8 +15,10 @@ import dev.kyoki.unbound.worldgen.LogicalChunkGenerator;
 import java.io.IOException;
 import java.util.Collections;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.block.Blocks;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.BackupPromptScreen;
@@ -25,6 +27,7 @@ import net.minecraft.client.gui.screen.TitleScreen;
 import net.minecraft.registry.RegistryKey;
 import net.minecraft.registry.RegistryKeys;
 import net.minecraft.resource.DataConfiguration;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.text.Text;
@@ -61,7 +64,59 @@ final class PrimaryReplay {
     private int step;
     private boolean prompt;
 
-    void register() { ClientTickEvents.END_CLIENT_TICK.register(this::tick); }
+    // These fields are owned by the integrated server thread. Observe across full
+    // ticks, never from a task that can run inside a synchronous chunk request.
+    private CompletableFuture<Void> waiting;
+    private UUID dragon;
+    private long began, previous, longest;
+    private int ticks;
+
+    void register() {
+        ClientTickEvents.END_CLIENT_TICK.register(this::tick);
+        ServerTickEvents.END_SERVER_TICK.register(this::observeFight);
+    }
+
+    private CompletableFuture<Void> enterArena(ServerPlayerEntity player) {
+        require(waiting == null, "Overlapping dragon measurements");
+        waiting = new CompletableFuture<>();
+        began = previous = System.nanoTime();
+        longest = ticks = 0;
+        player.moveToWorld(player.getServer().getWorld(World.END));
+        return waiting;
+    }
+
+    private void observeFight(MinecraftServer server) {
+        if (waiting == null) return;
+        var pending = waiting;
+        try {
+            long now = System.nanoTime();
+            longest = Math.max(longest, now - previous);
+            previous = now;
+            ticks++;
+            require(now - began < 90_000_000_000L, "Dragon never became active");
+            var end = server.getWorld(World.END);
+            var fight = end.getEnderDragonFight();
+            if (end.getPlayers().isEmpty() || fight == null || fight.getDragonUuid() == null) return;
+            var live = end.getAliveEnderDragons();
+            if (live.isEmpty()) return;
+            require(live.size() == 1 && live.get(0) == end.getEntity(fight.getDragonUuid()),
+                    "Missing or duplicated fight dragon");
+            if (live.get(0).age == 0) return;
+            var data = fight.toData();
+            require(!data.needsStateScanning() && !data.dragonKilled() && data.exitPortalLocation().isPresent()
+                    && gateways.equals(data.gateways().orElseThrow()), "Incomplete native fight");
+            boolean first = dragon == null;
+            if (first) dragon = fight.getDragonUuid();
+            require(dragon.equals(fight.getDragonUuid()), "The original dragon was replaced after unload");
+            Unbound.LOGGER.info("UNBOUND_PRIMARY dragon {} id={} ticks={} elapsed_us={} max_gap_us={}",
+                    first ? "first" : "restored", dragon, ticks, (now - began) / 1000, longest / 1000);
+            waiting = null;
+            pending.complete(null);
+        } catch (RuntimeException failure) {
+            waiting = null;
+            pending.completeExceptionally(failure);
+        }
+    }
 
     private static void require(boolean condition, String message) {
         if (!condition) throw new IllegalStateException(message);
@@ -261,8 +316,8 @@ final class PrimaryReplay {
                         var world = player.getServerWorld();
                         require(origin.equals(TeleportService.position(player)) && spawn.equals(GameplayAnchors.worldSpawn(world))
                                 && LogicalWorldSpawn.projected(world).isPresent(), "Return drifted");
-                        player.moveToWorld(world.getServer().getWorld(World.END));
-                    });
+                        return enterArena(player);
+                    }).thenCompose(f -> f);
                 }
                 case 9 -> {
                     if (!rendered(game, arena)) return;
@@ -297,9 +352,41 @@ final class PrimaryReplay {
                                 "Credits failed to restore the player at native spawn");
                         creditsPlayer = null;
                         Unbound.LOGGER.info("UNBOUND_PRIMARY native End return verified");
+                        var server = player.getServer();
+                        var end = server.getWorld(World.END);
+                        return TeleportService.prepareWindow(end, farEnd).thenComposeAsync(result -> {
+                            require(result.ok(), result.message());
+                            checkDormant(end);
+                            require(end.getEntity(dragon) == null, "Original dragon stayed resident");
+                            Unbound.LOGGER.info("UNBOUND_PRIMARY live dragon unloaded");
+                            return enterArena(player);
+                        }, server);
+                    }).thenCompose(f -> f);
+                }
+                case 12 -> {
+                    if (!rendered(game, arena)) return;
+                    work = game.getServer().submit(() -> {
+                        var player = checked(game, World.END);
+                        require(arena.equals(TeleportService.position(player)), "Second End entry drifted");
+                        creditsPlayer = player;
+                        player.moveToWorld(player.getServer().getOverworld());
+                        require(player.notInAnyWorld, "Expected final native acknowledgement");
                     });
                 }
-                case 12 -> { finish(game, "PASS primary spawn, remote edit, exact restart, Nether round trip, End fight, credits and return"); return; }
+                case 13 -> {
+                    require(!(game.currentScreen instanceof CreditsScreen), "Repeated credits");
+                    if (!rendered(game, null)) return;
+                    work = game.getServer().submit(() -> {
+                        var player = checked(game);
+                        require(player != creditsPlayer && !player.notInAnyWorld && player.isAlive()
+                                && player.getUuid().equals(creditsPlayer.getUuid())
+                                && player.getBlockPos().equals(LogicalWorldSpawn.projected(player.getServerWorld()).orElseThrow()),
+                                "Second native return failed");
+                        creditsPlayer = null;
+                        Unbound.LOGGER.info("UNBOUND_PRIMARY second End return verified");
+                    });
+                }
+                case 14 -> { finish(game, "PASS primary spawn, remote edit, exact restart, Nether round trip, End fight, credits and return"); return; }
             }
             Unbound.LOGGER.info("UNBOUND_PRIMARY step {}", ++step);
         } catch (RuntimeException failure) {

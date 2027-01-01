@@ -81,6 +81,10 @@ class PrimaryReplayTest(unittest.TestCase):
         end = 'UNBOUND enrolled minecraft:the_end with noise_v1 11 minecraft:end end unbound:window_v1/minecraft/the_end\n'
         away = 'UNBOUND_PRIMARY native End detached\n'
         reopened = 'UNBOUND_PRIMARY native End dormant restart verified\n'
+        live = 'UNBOUND_PRIMARY dragon first id=5d289aeb-f018-44e6-9569-29143e329175 ticks=18 elapsed_us=5301922 max_gap_us=4581000\n'
+        unloaded = 'UNBOUND_PRIMARY live dragon unloaded\n'
+        again = live.replace('first', 'restored')
+        revisit = 'UNBOUND_PRIMARY second End return verified\n'
         arena = 'UNBOUND_PRIMARY native End entry verified\n'
         credits = 'UNBOUND_PRIMARY native credits closed\n'
         returned = 'UNBOUND_PRIMARY native End return verified\n'
@@ -92,7 +96,8 @@ class PrimaryReplayTest(unittest.TestCase):
         restart = 'UNBOUND_PRIMARY remote restart verified\n'
         saved = ClipboardReplayTest.saved
         log = (start + owner + nether + end + join + spawn + away + edit + saved
-               + start + owner + end + nether + join + restart + reopened + enter + back + arena + credits + returned
+               + start + owner + end + nether + join + restart + reopened + enter + back + live + arena + credits + returned
+               + unloaded + again + revisit
                + 'UNBOUND_PRIMARY ' + receipt + '\n' + saved)
         self.assertTrue(valid_primary(receipt, log))
         self.assertFalse(valid_primary(receipt, log.replace(end, '', 1).replace(end, end + end)))
@@ -100,8 +105,12 @@ class PrimaryReplayTest(unittest.TestCase):
         self.assertFalse(valid_primary(receipt, log.replace('minecraft:end end', 'minecraft:end wrong')))
         self.assertFalse(valid_primary(receipt, log + 'UNBOUND dimension minecraft:the_end remains bounded'))
         for marker in (owner, nether, end, start, join, spawn, away, edit, restart, reopened, enter, back,
-                       arena, credits, returned, saved):
+                       live, arena, credits, returned, unloaded, again, revisit, saved):
             self.assertFalse(valid_primary(receipt, log.replace(marker, '', 1)))
+        for bad in (again.replace('5d28', '6d28'), again.replace('ticks=18', 'ticks=0'),
+                    again.replace('4581000', '6000000'), again + again):
+            self.assertFalse(valid_primary(receipt, log.replace(again, bad)))
+        self.assertFalse(valid_primary(receipt, log.replace(live, '').replace(credits, credits + live)))
         self.assertFalse(valid_primary(receipt, log.replace(edit, '').replace(restart, restart + edit)))
         self.assertFalse(valid_primary(receipt, log.replace('minecraft:overworld', 'unbound:overworld')))
         self.assertFalse(valid_primary(receipt, log + 'UNBOUND dimension minecraft:overworld remains bounded'))

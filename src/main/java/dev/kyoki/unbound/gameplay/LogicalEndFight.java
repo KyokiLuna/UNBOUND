@@ -31,6 +31,31 @@ public final class LogicalEndFight {
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> { for (ServerWorld world : server.getWorlds()) if (isEnd(world)) capture(world); });
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> STATES.clear());
     }
+    @FunctionalInterface
+    interface Resident {
+        boolean full(int x, int z);
+    }
+
+    // The initial portal search reads every column. Subsequent checks use the native
+    // +Z edge, and createDragon may also read the center. All are physical chunks
+    // relative to the zero-origin controller installed by begin().
+    static boolean ready(boolean discovery, Resident resident) {
+        if (!discovery && !resident.full(0, 0)) return false;
+        for (int x = -8; x <= 8; x++) {
+            for (int z = 8; z >= (discovery ? -8 : 8); z--) {
+                if (!resident.full(x, z)) return false;
+            }
+        }
+        return true;
+    }
+
+    /** A miss yields this tick. Vanilla owns the existing DRAGON ticket and all level checks. */
+    public static boolean waiting(ServerWorld world, EnderDragonFight fight, boolean discovery) {
+        var state = STATES.get(world);
+        if (state == null || state.fight != fight || world.getEnderDragonFight() != fight) return false;
+        return !ready(discovery, state.resident);
+    }
+
     private static boolean isEnd(ServerWorld world) {
         if (world.getRegistryKey() == PortalTravel.END) return true;
         if (world.getRegistryKey() != World.END || !RebaseEngine.isUnbound(world)) return false;
@@ -56,6 +81,8 @@ public final class LogicalEndFight {
         FightState state = state(world);
         boolean active = frame.state().isZero() && !RebaseEngine.of(world.getServer()).busy(world);
         if (active) {
+            if (state.resident == null)
+                state.resident = (x, z) -> world.getChunkManager().getWorldChunk(x, z) != null;
             if (state.fight == null) state.fight = new EnderDragonFight(world,world.getSeed(),state.data);
             world.setEnderDragonFight(state.fight);
         } else if (world.getEnderDragonFight() != null) {
@@ -92,6 +119,7 @@ public final class LogicalEndFight {
     private static final class FightState extends PersistentState {
         EnderDragonFight.Data data = EnderDragonFight.Data.DEFAULT;
         EnderDragonFight fight;
+        Resident resident;
         FightState() { markDirty(); }
         void update(EnderDragonFight.Data current) {
             if (!current.equals(data)) { data = current; markDirty(); }

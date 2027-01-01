@@ -74,10 +74,17 @@ def valid_primary(report, console):
     join = 'UnboundReview joined the game'
     stop = 'Stopping server'
     saved = 'ThreadedAnvilChunkStorage: All dimensions are saved'
+    dragons = re.findall(r'UNBOUND_PRIMARY dragon (first|restored) id=([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}) '
+                         r'ticks=([1-9][0-9]*) elapsed_us=([1-9][0-9]*) max_gap_us=([1-9][0-9]*)$', console, re.M)
+    if (console.count('UNBOUND_PRIMARY dragon ') != 2 or [d[0] for d in dragons] != ['first', 'restored']
+            or dragons[0][1] != dragons[1][1] or any(int(d[4]) > int(d[3]) for d in dragons)):
+        return False
+    first, restored = ['dragon %s id=%s ticks=%s elapsed_us=%s max_gap_us=%s' % d for d in dragons]
     receipts = ['UNBOUND_PRIMARY ' + marker for marker in ('spawn verified', 'native End detached',
                 'remote edit rendered', 'remote restart verified', 'native End dormant restart verified',
-                'native Nether entry verified', 'native Nether return verified', 'native End entry verified',
-                'native credits closed', 'native End return verified', line)]
+                'native Nether entry verified', 'native Nether return verified', first, 'native End entry verified',
+                'native credits closed', 'native End return verified', 'live dragon unloaded', restored,
+                'second End return verified', line)]
     entries = iter(console.splitlines())
 
     def through(marker):

@@ -7,6 +7,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.LinkedHashMap;
 import java.util.Objects;
+import java.util.Optional;
 
 /** Length-framed, signed, canonical seed derivation. The digest is a seed, never a narrowed logical coordinate. */
 final class GenerationSeed {
@@ -70,6 +71,7 @@ final class GenerationSeed {
             private final ExactInteger base;
             private final byte[] denseBase;
             private final LinkedHashMap<Integer, Field> offsets;
+            private volatile Optional<ExactInteger.NumericOffsets> numeric;
 
             Axis(ExactInteger base) {
                 this.base = base;
@@ -97,13 +99,7 @@ final class GenerationSeed {
                 }
                 if (field == null) {
                     // Keep exact arithmetic and digest construction outside the shared LRU lock.
-                    var address = base.add(ExactInteger.of(offset));
-                    if (address.isDense()) {
-                        byte[] bytes = address.denseBytes();
-                        field = new Field(bytes.length, bytes);
-                    } else {
-                        field = new Field(digestMarker(identity), identity.digest(address));
-                    }
+                    field = fieldAt(worker, offset);
                     synchronized (offsets) {
                         offsets.put(offset, field);
                         if (offsets.size() > RETAINED_OFFSETS) offsets.remove(offsets.keySet().iterator().next());
@@ -111,6 +107,22 @@ final class GenerationSeed {
                 }
                 worker.updateInt(field.marker());
                 worker.hash.update(field.bytes());
+            }
+
+            private Field fieldAt(Worker worker, int offset) {
+                if (identity == CoordinateIdentity.COMPACT_NUMERIC) {
+                    // A concurrent first use can compute the same immutable projection twice.
+                    var captured = numeric;
+                    if (captured == null) {
+                        captured = Optional.ofNullable(ExactInteger.NumericOffsets.capture(base));
+                        numeric = captured;
+                    }
+                    if (captured.isPresent()) return worker.numericField(captured.get(), offset);
+                }
+                var address = base.add(ExactInteger.of(offset));
+                if (!address.isDense()) return new Field(digestMarker(identity), identity.digest(address));
+                byte[] bytes = address.denseBytes();
+                return new Field(bytes.length, bytes);
             }
         }
 
@@ -165,8 +177,15 @@ final class GenerationSeed {
     /** The same worker owns digest and scratch; no caller-controlled callback occurs during encoding. */
     private static final class Worker {
         private final MessageDigest hash = sha256();
+        private MessageDigest axisHash;
         private byte[] field = new byte[Integer.BYTES + Long.BYTES];
         private final ByteBuffer result = ByteBuffer.allocate(32);
+
+        // A field may be constructed while the enclosing position digest is in progress.
+        private Positions.Field numericField(ExactInteger.NumericOffsets offsets, int offset) {
+            if (axisHash == null) axisHash = sha256();
+            return new Positions.Field(NUMERIC_DIGEST, offsets.digest(offset, axisHash));
+        }
 
         private long finish() {
             try {

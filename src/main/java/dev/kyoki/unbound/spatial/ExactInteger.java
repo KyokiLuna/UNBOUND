@@ -708,6 +708,10 @@ public final class ExactInteger extends Number implements Comparable<ExactIntege
         return value.clone();
     }
 
+    private static final byte[] NUMERIC_DOMAIN = "UNBOUND numeric integer 2\0".getBytes(StandardCharsets.UTF_8);
+    private static final BigInteger MOD_256 = BigInteger.ONE.shiftLeft(256).subtract(BigInteger.ONE);
+    private static final BigInteger MOD_192 = BigInteger.ONE.shiftLeft(192).subtract(BigInteger.ONE);
+
     /**
      * Encoding-independent routing token. Region and section owners still compare
      * the complete coordinates before accepting a candidate in a digest bucket.
@@ -717,7 +721,7 @@ public final class ExactInteger extends Number implements Comparable<ExactIntege
         byte[] value = numericDigest;
         if (value == null) {
             var hash = sha256();
-            hash.update("UNBOUND numeric integer 2\0".getBytes(StandardCharsets.UTF_8));
+            hash.update(NUMERIC_DOMAIN);
             if (named != null) {
                 hash.update((byte)3);
                 hash.update(named.numerator().numericDigest());
@@ -726,8 +730,8 @@ public final class ExactInteger extends Number implements Comparable<ExactIntege
             } else {
                 hash.update((byte)sign);
                 hash.update(bitLength().numericDigest());
-                updateResidue(hash, 256);
-                updateResidue(hash, 192);
+                updateResidue(hash, 256, magnitudeResidue(256, MOD_256));
+                updateResidue(hash, 192, magnitudeResidue(192, MOD_192));
             }
             value = hash.digest();
             numericDigest = value;
@@ -735,16 +739,66 @@ public final class ExactInteger extends Number implements Comparable<ExactIntege
         return value.clone();
     }
 
-    private void updateResidue(MessageDigest hash, int cycle) {
-        var modulus = BigInteger.ONE.shiftLeft(cycle).subtract(BigInteger.ONE);
+    private BigInteger magnitudeResidue(int cycle, BigInteger modulus) {
         var remainder = decimal != null ? decimal.mod(modulus)
                 : mersenneResidue(tree, cycle, modulus, new java.util.IdentityHashMap<>());
-        if (decimal != null && sign < 0 && remainder.signum() != 0) remainder = modulus.subtract(remainder);
+        return decimal != null && sign < 0 && remainder.signum() != 0 ? modulus.subtract(remainder) : remainder;
+    }
+
+    private static void updateResidue(MessageDigest hash, int cycle, BigInteger remainder) {
         // Each hashed residue is a fixed, unsigned fingerprint field, independent of the encoded value's size.
         byte[] bytes = remainder.toByteArray();
         int start = bytes.length > cycle / Byte.SIZE ? 1 : 0;
         for (int missing = cycle / Byte.SIZE - (bytes.length - start); missing > 0; missing--) hash.update((byte)0);
         hash.update(bytes, start, bytes.length - start);
+    }
+
+    /**
+     * Immutable inputs for the numeric generation seed field only. The signed
+     * integer interval is monotone. If both endpoints have the same sign and
+     * wide magnitude length, every interior coordinate uses that same header.
+     * Keep the ordinary exact path at all marker, sign or length transitions.
+     */
+    static final class NumericOffsets {
+        private final int sign;
+        private final byte[] length;
+        private final BigInteger residue256, residue192;
+
+        private NumericOffsets(ExactInteger base, ExactInteger width) {
+            sign = base.sign;
+            length = width.numericDigest();
+            residue256 = base.magnitudeResidue(256, MOD_256);
+            residue192 = base.magnitudeResidue(192, MOD_192);
+        }
+
+        static NumericOffsets capture(ExactInteger base) {
+            if (base.isDense() || base.isNamed()) return null;
+            var low = base.add(of(Integer.MIN_VALUE));
+            var high = base.add(of(Integer.MAX_VALUE));
+            if (low.sign != high.sign || low.isDense() || high.isDense()) return null;
+            var width = low.bitLength();
+            if (!width.equals(high.bitLength())) return null;
+            return new NumericOffsets(base, width);
+        }
+
+        byte[] digest(int offset, MessageDigest hash) {
+            // |base + offset| = |base| + sign(base) * offset throughout this interval.
+            var delta = BigInteger.valueOf(sign * (long)offset);
+            hash.reset();
+            hash.update(NUMERIC_DOMAIN);
+            hash.update((byte)sign);
+            hash.update(length);
+            updateResidue(hash, 256, shifted(residue256, delta, MOD_256));
+            updateResidue(hash, 192, shifted(residue192, delta, MOD_192));
+            return hash.digest();
+        }
+
+        // Both moduli exceed the entire physical offset domain. One correction suffices.
+        private static BigInteger shifted(BigInteger residue, BigInteger delta, BigInteger modulus) {
+            var sum = residue.add(delta);
+            if (sum.signum() < 0) return sum.add(modulus);
+            return sum.compareTo(modulus) >= 0 ? sum.subtract(modulus) : sum;
+        }
     }
 
     private static BigInteger mersenneResidue(Node node, int cycle, BigInteger modulus, Map<Node, BigInteger> memo) {

@@ -29,6 +29,7 @@ GAMEPLAY_NONHEAP_MIB = 1280
 # Account for the same additional 544 MiB in every isolated profile.
 NATIVE_PROFILES = {'1': (512, 128, 256, 96),
                    '768': (768, 64, 192, 64),
+                   '896-tight': (896, 64, 128, 64),
                    '896': (896, 128, 256, 96)}
 NATIVE_OPTIONS = ('MaxDirectMemorySize', 'MaxMetaspaceSize', 'ReservedCodeCacheSize')
 

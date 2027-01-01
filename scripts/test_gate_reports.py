@@ -189,6 +189,14 @@ Path(props['unboundPerfLaunchFile']).write_text(json.dumps(dict(
                        '-XX:ReservedCodeCacheSize=96m', '-Dunbound.perf.side=vanilla'):
             self.check_compact_launch('example', 'verify', [option], heap=768, bounded=768, valid=False)
 
+    def test_reduced_metadata_pool_for_full_travel_replay(self):
+        for phase in ('write', 'verify'):
+            self.check_compact_launch('logicalSignedBoundaryTravel', phase, heap=896, bounded='896-tight')
+        self.check_compact_launch('example', 'write', heap=768, bounded='896-tight', valid=False)
+        for option in ('-XX:MaxDirectMemorySize=128m', '-XX:MaxMetaspaceSize=192m',
+                       '-XX:ReservedCodeCacheSize=96m', '-Dunbound.perf.side=vanilla'):
+            self.check_compact_launch('example', 'verify', [option], heap=896, bounded='896-tight', valid=False)
+
     def test_compact_d35_preserves_each_lifetime_selector_and_admission(self):
         launches = []
         for name, phases in run_d35.CASES.items():
@@ -205,7 +213,7 @@ Path(props['unboundPerfLaunchFile']).write_text(json.dumps(dict(
         cmd = ['java', '-Xmx3g', '-Dfabric-api.gametest', f'-Dunbound.test.phase={phase}',
                f'-Dunbound.test.only={name}', f'-Dfabric-api.gametest.report-file={report}', *extra, 'Main']
         with patch.dict(os.environ, {'UNBOUND_COMPACT_GAMETEST':'1', 'UNBOUND_PARITY_LOW_MEMORY':'1',
-                'UNBOUND_GAMETEST_HEAP_MIB':str(heap), 'UNBOUND_GAMETEST_NATIVE_LIMITS':str(int(bounded))}, clear=True), \
+                'UNBOUND_GAMETEST_HEAP_MIB':str(heap), 'UNBOUND_GAMETEST_NATIVE_LIMITS':str(int(bounded) if isinstance(bounded, bool) else bounded)}, clear=True), \
                 patch.object(run_gametest, 'freeze_java_launch', return_value={
                     'working_dir':str(runtime), 'command':cmd, 'exporter_pid':43}), \
                 patch.object(run_gametest, 'wait_exporter') as wait, \
@@ -223,13 +231,16 @@ Path(props['unboundPerfLaunchFile']).write_text(json.dumps(dict(
                 return
             self.assertEqual(0, status)
             wait.assert_called_once_with(43)
-            budget = heap + (864 if bounded == 768 else 1024 if bounded else 1280)
+            budget = heap + {False: 1280, True: 1024, 896: 1024, 768: 864, '896-tight': 800}[bounded]
             self.assertEqual([call(budget), call(budget)], reserve.call_args_list)
             self.assertEqual('-Xmx3g', cmd[1])
             limits = ['-XX:MaxDirectMemorySize=128m', '-XX:MaxMetaspaceSize=256m',
                       '-XX:ReservedCodeCacheSize=96m'] if bounded else []
             if bounded == 768:
                 limits = ['-XX:MaxDirectMemorySize=64m', '-XX:MaxMetaspaceSize=192m',
+                          '-XX:ReservedCodeCacheSize=64m']
+            if bounded == '896-tight':
+                limits = ['-XX:MaxDirectMemorySize=64m', '-XX:MaxMetaspaceSize=128m',
                           '-XX:ReservedCodeCacheSize=64m']
             expected = ['java', *limits, f'-Xmx{heap}m', *cmd[2:]]
             self.assertEqual(expected, start.call_args.args[0])

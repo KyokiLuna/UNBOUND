@@ -41,6 +41,17 @@ theorem scaledPage (n : Nat) (hn : 3 ≤ n) (a b : Int) :
   change (FriedmanOrderBridge.TREE n : Int) % 12288 = 4095
   exact grid.2.2.2.2.2.2.2.2.1
 
+-- An additional player fraction does not require a new TREE residue.
+theorem scaledPageWithResidual (n : Nat) (hn : 3 ≤ n) (a b c e : Int) (he : 0 < e) :
+    let x := (FriedmanOrderBridge.TREE n : Int)
+    ((a*x+b)*e+c*8)/(8*e) % 1536 = ((a*4095+b)*e+c*8)/(8*e) % 1536 ∧
+    ((a*x+b)*e+c*8) % (8*e) = ((a*4095+b)*e+c*8) % (8*e) := by
+  have grid := treeAlignment n hn
+  unfold aligned at grid
+  apply Unbound.affineWithResidual _ _ _ _ _ _ _ _ (by decide) he (by decide)
+  change (FriedmanOrderBridge.TREE n : Int) % 12288 = 4095
+  exact grid.2.2.2.2.2.2.2.2.1
+
 -- The game values are distinct even though ALL twenty signed tests match.
 theorem gridCannotIdentify :
     FriedmanOrderBridge.TREE 3 < FriedmanOrderBridge.TREE 4 ∧
@@ -77,6 +88,7 @@ theorem reducedTree {t m k : Nat} (n : Nat) (hn : 3 ≤ n) (chain : TowerReducti
 #print axioms treeAlignment
 #print axioms alternateAlignment
 #print axioms scaledPage
+#print axioms scaledPageWithResidual
 #print axioms gridCannotIdentify
 #print axioms small
 #print axioms JointReview.common

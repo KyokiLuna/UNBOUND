@@ -188,6 +188,13 @@ proof artifacts, generated storage keys, before/after state and failed trials.
   fractions, comparison and serialization. Test alternate construction
   orders with both equal and unequal values. Include performance evidence
   for repeated local steps as absolute magnitude grows.
+- For [independent player fractions](docs/phase5-coordinate-alignment.md#d105-player-fractions-at-scaled-anchors)
+  require `affineWithResidual` and `scaledPageWithResidual` in the
+  standalone and linked replays respectively, with axiom checks and
+  both previous negative controls. Compare the finite expanded oracle
+  with signed scaled displacements and pasted axes in GridResidueTest.
+  Require both sides of the sparse half-block cut and exact return.
+  Keep numerical entry, independent equality and storage checks separate.
 - For [dense splits](docs/phase5-performance-priorities.md#d102-compact-region-lookups)
   check signed values across 32-bit, 64-bit and paged boundaries for
   every positive power-of-two int grid. Independently compute the

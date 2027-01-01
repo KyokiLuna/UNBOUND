@@ -1309,3 +1309,64 @@ open. No live crossing or mathematical equivalence follows from this test.
 D55 refused both targeted compiler jobs and the private display replay.
 See `recovery-f588c16/{old-writer-admission,new-writer-admission,x11-resumed}.log`
 under the same connections directory. No D104 timing or pass is recorded.
+
+## D105 player fractions at scaled anchors
+
+**Pending verification.** The earlier [affine result](#replay-result-on-2026-12-22)
+addresses the anchor itself. A gameplay axis also retains an independent
+sub-block displacement. For example, for the tower family above the
+positive half-anchor has phase 15½ in a 16-block chunk. A displacement
+of ½ reaches block zero in the next chunk. Keeping only the stored ½
+or only the anchor phase misses this carry. Treating the initial legacy
+chart block as a numerical floor would also be incorrect.
+
+For signed integers \(x,a,b,c\), positive integers \(d,e,w\), and
+\(r=x\bmod(wd)\), consider the exact position
+
+\[
+p=(ax+b)/d+c/e,\qquad N(x)=(ax+b)e+cd.
+\]
+
+Write \(x=r+qwd\). Then \(N(x)=N(r)+(aqw)de\). Dividing by \(de\)
+changes the integer quotient by a multiple of \(w\) and preserves the
+Euclidean remainder. Thus the same anchor modulus \(wd\) suffices even
+when the player's denominator \(e\) is large. This deduction is
+independent of how the anchor residue was obtained. It requires no
+equality judgment between two candidate anchors.
+
+The new [standalone theorem](../proofs/coordinates/AffineGrid.lean)
+`affineWithResidual` expresses both equalities. The
+[linked specialization](../proofs/coordinates/TreeGrid.lean)
+`scaledPageWithResidual` uses \(w=1536,d=8,r=4095\). The previous
+`build/gates/phase5/restart/requirements/residues/link2.log` checked
+`scaledPage` and rejected a changed precision boundary. It predates
+both new statements. The archived v1 supplement still matches the
+SHA-256 in [source audit](#source-audit-and-reproduction).
+
+The three-argument `GridMath.numericalPhase` performs this as a local
+query. The integer component supplies a phase including any hidden
+fraction. Add the axis residual, propagate at most one carry, and
+retain the exact fractional part. For ordinary anchors reuse the
+residual directly. The query never feeds a pager key or changes a
+frame. The proof bounds the required anchor modulus only. Mixed
+nonterminating rational and sparse decimal operations can still
+require expensive conversion inside ExactDecimal. There is no new
+bound on total arithmetic cost or claim of vanilla performance.
+
+The finite Python control compares exact rational floors and fractions
+against the expanded integer \(2^{65538}-1\). The Java test carries
+each previous clipboard parse into the next displacement. It exercises
+both signs of the scaled anchor, 17 positions per sign, all three axes
+and widths 1, 16, 512, 1,536, 2,048 and 131,072. The largest required
+dyadic lift is 1,048,576. Y is supplied already divided by eight to
+test vertical carries because the portal leaves Y unchanged. A separate
+cut at ½ uses displacements of \(10^{-2147483649}\) on each side.
+The finite analogue shares these phases. The test cannot establish
+a numerical predecessor of TREE(3), independent equality, live
+movement, or safe migration of legacy charts.
+
+D55 refused `finite.log`, `replay.log` and `standalone.log` before
+launch under `build/gates/phase5/restart/requirements/connections/residual-d6665da/`.
+Repeat the standalone checks in both toolchains, the linked 4.19.0
+check with the rebuilt closure, the focused Java suite and the full
+gates. No new proof or test has passed yet.

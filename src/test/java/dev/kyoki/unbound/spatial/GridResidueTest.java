@@ -115,6 +115,53 @@ class GridResidueTest {
         assertThrows(IllegalArgumentException.class, () -> GridMath.numericalPhase(half, 0));
     }
 
+    @Test void portalPhaseCombinesBothFractionsAcrossSignedEdgesAndPastes() {
+        var anchor = ExactInteger.parse("TREE(3)");
+        // The materialized analogue shares the needed lifted residues only.
+        var finite = BigInteger.ONE.shiftLeft(65538).subtract(BigInteger.ONE);
+        var scaled = new SpaceId("unbound:the_nether");
+        for (int sign : new int[]{-1, 1}) {
+            var signed = sign > 0 ? anchor : anchor.negate();
+            var source = GameplayPosition.blocks(WORLD, signed, signed.divide(ExactInteger.of(8)), signed.negate());
+            var start = PortalScaling.toNether(source, scaled);
+            var point = start;
+            var previous = new PhysicalPosition(0, 0, 0);
+            for (int i = 0; i <= 16; i++) {
+                int q = sign * (8 - Math.abs(i - 8));
+                var next = new PhysicalPosition(q / 32.0, q / 32.0, -q / 32.0);
+                var moved = point.movedByNativeDisplacement(previous, next);
+                previous = next;
+                point = CoordinateText.paste(CoordinateText.command(moved), start, -1);
+                assertEquals(moved, point);
+                var numerator = finite.multiply(BigInteger.valueOf(4L * sign)).add(BigInteger.valueOf(q));
+                for (int width : new int[]{1, 16, 512, 1536, 2048, 131072}) {
+                    checkPhase(numerator, point.x().absoluteBlock(), point.x().fraction(), width);
+                    checkPhase(numerator, point.y().absoluteBlock(), point.y().fraction(), width);
+                    checkPhase(numerator.negate(), point.z().absoluteBlock(), point.z().fraction(), width);
+                }
+            }
+            assertEquals(start, point);
+            assertEquals(source, PortalScaling.toOverworld(point, WORLD));
+        }
+        var half = anchor.divide(ExactInteger.TWO);
+        var tiny = ExactDecimal.parse("1e-2147483649");
+        var cut = ExactDecimal.parse("0.5");
+        assertEquals(new GridMath.Phase(0, tiny), GridMath.numericalPhase(half, cut.add(tiny), 16));
+        assertEquals(new GridMath.Phase(15, ExactDecimal.ONE.subtract(tiny)),
+                GridMath.numericalPhase(half, cut.subtract(tiny), 16));
+        assertThrows(IllegalArgumentException.class, () -> GridMath.numericalPhase(half, ExactDecimal.ONE, 16));
+        assertThrows(IllegalArgumentException.class, () -> GridMath.numericalPhase(half, tiny.negate(), 16));
+    }
+
+    private static void checkPhase(BigInteger numerator, ExactInteger block, ExactDecimal residual, int width) {
+        var units = BigInteger.valueOf(32);
+        var part = numerator.mod(units);
+        var floor = numerator.subtract(part).divide(units);
+        var phase = GridMath.numericalPhase(block, residual, width);
+        assertEquals(floor.mod(BigInteger.valueOf(width)).intValueExact(), phase.block());
+        assertEquals(ExactDecimal.of(part), phase.fraction().multiplySmall(32));
+    }
+
     @Test void finiteTowersMatchIndependentExpandedIntegersAcrossSmallAndMixedModuli() {
         int[] widths = {1,2,3,4,5,7,8,9,12,16,25,27,32,36,81,125,192,256,512,1536,2048,12288,131072,1048576};
         for (int a = 1; a <= 9; a++) {

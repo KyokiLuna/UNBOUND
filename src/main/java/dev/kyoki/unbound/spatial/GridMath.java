@@ -44,6 +44,21 @@ public final class GridMath {
         if (width <= 0) throw new IllegalArgumentException("Nonpositive grid size");
         return Objects.requireNonNull(coordinate, "coordinate").numericalPhase(width);
     }
+
+    /** Include the axis residual in an explicit alignment query. A scaled legacy
+     * anchor can already contain a fractional block. This cannot select a saved owner. */
+    public static Phase numericalPhase(ExactInteger coordinate, ExactDecimal residual, int width) {
+        if (residual.floor().signum() != 0) throw new IllegalArgumentException("Expected fraction in [0, 1)");
+        var anchor = numericalPhase(coordinate, width);
+        if (residual.signum() == 0) return anchor;
+        if (anchor.fraction().signum() == 0) return new Phase(anchor.block(), residual);
+        var total = anchor.fraction().add(residual);
+        if (total.floor().signum() == 0) return new Phase(anchor.block(), total);
+        // Both fractions are below one, so at most one block can be crossed.
+        int next = anchor.block() + 1;
+        return new Phase(next == width ? 0 : next, total.subtract(ExactDecimal.ONE));
+    }
+
     public record Phase(int block, ExactDecimal fraction) { }
     public record Cell(BigInteger index, int offset) { }
 }

@@ -172,6 +172,11 @@ For D57 compare to the December 22 8/8 playtest build. Target stable
 Profile frame delivery and generation together. Test Zig batches on
 bounded terrain data with the exact Java reference before integration.
 
+For D105 combine [scaled anchor phases and independent player fractions](docs/phase5-coordinate-alignment.md#d105-player-fractions-at-scaled-anchors).
+Check both signs and exact carries after successive movement and paste.
+Verify the extra fraction does not enlarge the modulus needed from the
+anchor. Keep numerical queries separate from saved chart identity.
+
 For D104 reduce [command writer allocation](docs/phase5-coordinate-alignment.md#d104-clipboard-to-storage)
 for large exact coordinates. Preserve the byte format and prove both X11
 input paths reach the independently seeded compact records. Read by XYZ,

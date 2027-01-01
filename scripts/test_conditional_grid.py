@@ -69,6 +69,26 @@ class ConditionalGridTest(unittest.TestCase):
                             self.assertEqual(block // width - base // modulus,
                                              (within % modulus + delta) // modulus)
 
+    def test_separate_player_fraction_needs_no_second_anchor_lift(self):
+        # Compare an expanded anchor with its local phase. The independently
+        # stored fraction can advance the final block even across a cell edge.
+        anchor = 2**65538 - 1
+        for width in (1, 16, 512, 1536, 2048, 131072):
+            for divisor in (2, 8, 15):
+                residue = anchor % (width * divisor)
+                for factor in (-3, -1, 1, 3):
+                    for offset in (-divisor - 1, 0, divisor + 1):
+                        for denominator in (1, 3, 8, 32, 125):
+                            for numerator in (0, 1, denominator - 1):
+                                exact = Fraction(factor * anchor + offset, divisor) + Fraction(numerator, denominator)
+                                local = (factor * residue + offset) * denominator + numerator * divisor
+                                block, tail = divmod(local, divisor * denominator)
+                                self.assertEqual(divmod(exact, 1)[0] % width, block % width)
+                                self.assertEqual(exact % 1, Fraction(tail, divisor * denominator))
+        half = Fraction(anchor, 2)
+        self.assertEqual(half % 16, Fraction(31, 2))
+        self.assertEqual((half + Fraction(1, 2)) % 16, 0)
+
 
 if __name__ == '__main__':
     unittest.main()

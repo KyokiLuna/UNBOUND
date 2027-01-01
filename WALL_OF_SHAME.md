@@ -3633,3 +3633,9 @@ The six shipped default preset selections now embed logical dimensions and use t
   in `connections/recovery-f588c16/`. See [pending evidence](docs/phase5-coordinate-alignment.md#d104-clipboard-to-storage).
   Never infer storage edits from a matching in-memory key alone or
   report candidate savings from the old build.
+- D105, 2027-01-01, P5.10–11 and P5.13. A scaled anchor query alone
+  omits the player's separate residual. At the positive half-anchor
+  plus ½ this changes the chunk. See the [carry derivation](docs/phase5-coordinate-alignment.md#d105-player-fractions-at-scaled-anchors).
+  D55 refused Python, Java and standalone Lean before launch. The
+  previous linked proof log contains no residual theorem. Do not use
+  either result for persisted ownership or numerical entry.

@@ -146,17 +146,34 @@ public final class PagedValueStore {
     private final class PageInput extends InputStream {
         private Page page;
         private int offset;
-        private UUID slow,fast;
+        private UUID fast;
         private boolean closed;
-        PageInput(UUID root)throws IOException {page=readPage(root);slow=root;fast=root;checkCycle();}
+        PageInput(UUID root)throws IOException {
+            page = readPage(root);
+            // Both walkers start at the root. Its verified link supplies their shared first step.
+            fast = next(page.next());
+            checkCycle();
+        }
         private UUID next(UUID id)throws IOException{return id==null?null:readPage(id).next();}
         private void checkCycle()throws IOException {
-            slow=next(slow);fast=next(next(fast));
-            if(slow!=null&&slow.equals(fast))throw new IOException("Coordinate page continuation cycle");
+            // On the kth page the slow walker is exactly its successor, and fast has taken 2k steps.
+            if (fast != null && fast.equals(page.next())) throw new IOException("Coordinate page continuation cycle");
         }
         private boolean availablePage()throws IOException {
             if(closed)throw new IOException("Coordinate page stream is closed");
-            while(offset==page.bytes().length){if(page.next()==null)return false;page=readPage(page.next());offset=0;checkCycle();}
+            while (offset == page.bytes().length) {
+                if (page.next() == null) return false;
+                try {
+                    page = readPage(page.next());
+                    fast = next(next(fast));
+                    checkCycle();
+                    offset = 0;
+                } catch (IOException failure) {
+                    // The cursors may have advanced independently. Never expose unchecked bytes on retry.
+                    closed = true;
+                    throw failure;
+                }
+            }
             return true;
         }
         @Override public int read()throws IOException{return availablePage()?page.bytes()[offset++]&255:-1;}

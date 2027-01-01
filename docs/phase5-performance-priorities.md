@@ -5056,3 +5056,135 @@ Keep the allocation improvement and report process memory as
 inconclusive. No shipped heap flags changed. The next useful
 measurement is a matched live run with a count of extension
 columns and retained arrays by owner at the same progress point.
+
+## D122 continuation reads
+
+**Candidate based on f711985.** See [measurements](#d122-measured-continuation-reads) and [reopens](#d122-build-and-cross-reopen). P5.2, P5.8 and P5.13.
+The receiver stores a multi-page HUD value under a private directory
+and opens it only after the last page. GameplayAddressPersistence
+also opens immutable chains through PagedValueStore. A single HUD
+packet bypasses this reader. CoordinateUpload has its own file
+and does not use PageInput.
+
+For an immutable acyclic chain of n pages, the previous full reader
+requests n records for delivery, n again for the slow cursor, and n
+again for the fast cursor. Each request opens and checks a whole
+file. The proposed reader takes the slow cursor from the current
+page's checked successor and uses that link for the shared first step.
+The fast cursor then has n−1 records left to read. Predicted full
+read count is 2n−1, including one open for a singleton. This is a
+source calculation. File opens do not measure physical disk traffic.
+
+**Invariant.** Let x₀ be the root, xᵢ₊₁ the successor of xᵢ and
+the successor of null be null. Before delivering the kth page
+(k starts at 1), the checked page is xₖ₋₁, its successor xₖ and
+the fast cursor x₂ₖ. At the root, the checked link is x₁ and the
+first fast lookup supplies x₂. Each subsequent load advances one
+page and two fast links. Compare the same non-null xₖ and x₂ₖ as
+before. A stem of length s entering a ring of length r meets at
+the first positive multiple of r at least s. Test the exact failure
+point, including self-loops and nonzero stems. No runtime counter,
+visited set, cache, shared stream or changed address format.
+
+The earlier availablePage installed a new page with offset zero
+before checking for a loop. On a caught exception, the next read
+could skip the transition and return that page's bytes. This is a
+source finding on a retried stream. No world corruption has been
+observed. Close the failed reader on an I/O error. Repair requires
+a fresh open. Keep checksums, exclusive creation and durable file
+and directory synchronization unchanged.
+
+**Initial admission and trial design.** Under `build/gates/phase5/research/f711985/continuation/`
+retain original.java, intent.txt, check.sh, PageCost.java, cost.sh,
+summary.py and the admission logs. D55 declined the 640 MiB isolated
+test, Python gate tests, P5.2, P5.8 and the full gate before launch.
+Run the original and candidate against the same retry cases, compare
+file opens under strace separately from eight ABBA BAAB forks,
+and check old/new cross-reopens and corrupt input. Require at least
+25% lower caller allocation on 129 pages and no more than 10% median
+caller CPU regression in the seven-page HUD replay. Any changed bytes,
+fault frontier or failure cleanup rejects the change. Keep all
+packaging and matched gameplay checks open.
+
+**P5.2 report coverage.** The existing Gradle XML in
+`continuation/receipt/previous-3.xml` lists only three methods.
+A class-level check can still accept that subset. Require these five
+methods together in the Gradle report for
+`dev.kyoki.unbound.gameplay.PagedValueStoreTest` via `junit-methods`.
+
+- `valueBeyondOldOneMiBFieldLimitStreamsAcrossDurableReopen`
+- `changedOrTruncatedContinuationFailsInsteadOfReturningAnotherValue`
+- `referenceIsNotPublishedWhenWriterFails`
+- `cycleDetectionStopsAtTheSamePageAndCannotBeBypassedByRetrying`
+- `failedLookaheadNeverReleasesTheUncheckedPageToABulkReader`
+
+A missing method or report leaves coverage incomplete. Fail a malformed
+report, wrong owner, count mismatch, duplicate case, skip, error or
+failure. The extra check covers method presence in one report. It does
+not establish which binary produced that report. Keep fresh M1 and
+the selected artifact checks. See `receipt/unit.log` and
+`receipt/p52.log` for D55 refusals before either new check ran.
+
+### D122 measured continuation reads
+
+At f711985 with the local D122 changes, the original reader passed
+three of five cases. It returned a byte after cycle rejection and
+allowed a bulk retry after missing lookahead. The candidate passed
+all five. In the table A is the original and B reuses the verified
+link. The test loads real files using PagedValueStore and submits
+actual frames to HudPageTransport.Receiver on one calling thread.
+
+| Work per operation | A → B page reads | A → B caller allocation | A → B caller CPU | A → B elapsed |
+|---|---:|---:|---:|---:|
+| 1 durable page | 3 → 1 | 5,560 → 1,920 B | 0.642 → 0.339 ms | 0.652 → 0.341 ms |
+| 7 durable pages | 21 → 13 | 184,696 → 113,208 B | 1.142 → 1.015 ms | 1.153 → 1.014 ms |
+| 129 durable pages | 387 → 257 | 3,827,128 → 2,541,496 B | 11.242 → 7.827 ms | 11.357 → 7.987 ms |
+| Single HUD frame | 0 → 0 | 1,096 → 1,096 B | 0.044 → 0.043 ms | 0.043 → 0.040 ms |
+| Seven HUD frames | 21 → 13 | 965,248 → 889,912 B | 2.906 → 2.694 ms | 2.942 → 2.719 ms |
+
+A separate strace run counted successful read opens and per-file
+multiplicity, including a two-page control at 6 → 3. The other
+columns are medians of four JVM medians per variant in ABBA BAAB
+order. Each 96 MiB heap JVM used Serial GC, two active processors
+and tier 1 compilation. Each durable size used four warmups and
+12 measured reads. Each HUD workload used eight warmups and 32
+measured receives. Check content, EOF, completion order, equality
+and private directory cleanup. Trace runs are excluded from timing.
+
+The 129-page caller allocated 33.59% less, exceeding the 25% target.
+Seven-frame caller CPU fell 7.30%, within the 10% regression limit.
+Median sampled process p95 RSS across these short forks fell from
+76,052,480 to 75,165,696 B. The CPU and memory measurements apply
+only to this workload. D34 needs independent paired terrain results.
+
+Raw evidence under `build/gates/phase5/research/f711985/continuation/`
+includes Atrace and Btrace, A1–4 and B1–4, per-fork samples and JVM
+commands. See `resume-1535/` for red.log, green.log, results.log,
+the source patch and guard records. Keep prior refusals separate.
+
+### D122 build and cross-reopen
+
+The Gradle build in `build/gates/phase5/run-xtpoao76/M1.log` passed
+1,284 regular tests with no skips. The separate physical GPU task
+passed five cases on AMD Custom GPU 0405 (RADV VANGOGH), covering
+the terrain batch and native noise for Normal, Amplified, Nether and
+End. See `resume-1535/gpu/xml/`. Both the old and new method lists
+were checked. The old three-case PagedValueStoreTest was correctly
+incomplete and the fresh report had all five cases. M2, M4–8 and
+P5.2 passed individually. The focused `run-0old3epu` result was
+`GATE 5: PASS (1 pass, 0 fail, 0 todo) | human gate: PENDING`.
+
+The remapped JAR SHA-256 was
+`76257091c5b428239781e06f7fcf4fe495e92a2dad74bdb3bbd13d85af31ca1a`.
+In `resume-1535/cross.log` this JAR and the earlier D121 diagnostic
+JAR each wrote 57,585 bytes. Two fresh JVMs on the other build read
+the original bytes through EOF and left all file hashes intact in
+each direction. Separately, `packaged-storage-fguc2r7f` used the
+published 5.7.8 JAR and the Gradle candidate. It matched 36 payloads
+on each of two restarts, checked 48 signed records each way, rejected
+the missing region and preserved 91 original and 93 copy files.
+These are disposable storage fixtures. Existing worlds were untouched.
+
+Keep the validated reader. Its benefit is limited to page readers.
+The next resource comparison still needs an actual matched vanilla
+workload and the separate client route.

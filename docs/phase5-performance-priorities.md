@@ -4766,3 +4766,17 @@ needs 11.5 GiB with reserves. M2 and M4–M8 passed separately.
 M4 checked the old Gradle artifact. P5.10–13 each returned a TODO.
 Keep fresh live transfers, restart, D34/D57, full gate and D43
 pending. No current matched vanilla baseline or client measurement.
+
+### D119 admission on d3da559
+
+[Active dimension types](phase5-worldgen.md#d119-active-dimension-types)
+adds one registered-reference check at world construction. The
+packaged comparison exercised the enrollment paths, without measuring
+steady play or matched generation. See
+`build/gates/phase5/research/d3da559/verification/`. The final named
+launcher passed 74 tests including detached storage and coordinate
+policy checks, with 4,663 MiB minimum after slab. Overlaps the distinct
+65-test intermediary run. D55 refused M1, P5.1, P5.6, P5.8 and the
+complete gate before launch, with 5,158–5,173 MiB after slab. M2 and
+M4–M8 passed separately. M4 checks the existing ordinary artifact.
+P5.10–13 each returned one TODO. No new gameplay, D34 or D57 result.

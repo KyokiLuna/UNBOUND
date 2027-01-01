@@ -3911,3 +3911,6 @@ The six shipped default preset selections now embed logical dimensions and use t
   bounded. See [the two controls](docs/phase5-worldgen.md#replay)
   and `build/gates/phase5/research/47cc283/registry/latecheck.log`.
   Do not trust a matching type key or consume creation before validation.
+- **D119 admission on d3da559.** [Five D55 refusals](docs/phase5-performance-priorities.md#d119-admission-on-d3da559).
+  Keep the production-mapped test launch separate from a real world
+  boot, packaged gameplay and the full performance comparison.

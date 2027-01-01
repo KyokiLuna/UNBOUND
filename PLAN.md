@@ -293,6 +293,9 @@ release work is authorized by this addition.
    to the same save and the original End type. Keep the controller at
    logical zero and preserve its gateway order when the physical frame
    moves. Route native credits back through the player's logical home.
+   Validate the [End fountain search](docs/phase5-performance-priorities.md#end-fountain-search-at-first-entry)
+   with closed and active fountains, all orientations and the saved
+   arena. Measure first-entry backlog separately from time to a live dragon.
    Build per-world plans from the actual modified registries and generator.
    Compare against the [vanilla registration baseline](docs/phase5-worldgen.md#vanilla-registration-baseline).
    Trace selector branches separately from direct biome assignments and

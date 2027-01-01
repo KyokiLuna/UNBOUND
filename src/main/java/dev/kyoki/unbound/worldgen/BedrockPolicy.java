@@ -26,7 +26,7 @@ public final class BedrockPolicy {
         return state.isOf(ordinary) || state.isOf(fountainBlock(world, ordinary));
     }
 
-    private static boolean logicalEnd(ServerWorld world) {
+    static boolean logicalEnd(ServerWorld world) {
         return world.getChunkManager().getChunkGenerator() instanceof LogicalChunkGenerator generator
                 && generator.verticalProfile() == VerticalTerrain.Profile.END;
     }

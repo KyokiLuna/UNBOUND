@@ -1821,3 +1821,128 @@ M8 and palette and density mapping checks. The 5.7.8 storage replay
 in `build/gates/phase5/packaged-storage-h4llw7gu/` matched 36 records on
 each of two restarts, preserved 91 original and 93 copy file hashes and
 detected a deliberately omitted region. This covers storage only.
+
+## End fountain search at first entry
+
+The [D74 packaged replay](phase5-worldgen.md#native-end-arena) showed a
+20,906 ms backlog on first arrival at the origin arena. The switch had
+already finished. To separate chunk loading, controller startup and the
+block search, repeat that exact fresh private replay at d99c91e with JFR
+profile settings, stack depth 96 and a 120 MiB rolling recording. Use
+the same review driver, seed 0, 1,600 MiB Java heap, four processors,
+854×540 private client, 30 FPS cap and the existing
+low-memory G1 settings. The display is software-rendered. Hardware
+terrain work remains enabled. Keep the two integrated lifetimes together.
+
+See `build/gates/phase5/restart/requirements/connections/fountain-d99c91e/`
+for `Scan.java`, the profile summaries and guard logs. The interval starts
+at the beginning of the log second containing step 9 and ends after
+the second containing verified native End entry. This includes the
+transition and can include up to a second of adjacent activity on each
+side. Count each server-thread execution sample once. Classify any stack
+with `BlockPattern` as pattern work before assigning the remaining stacks
+to the nearest dragon method. Allocation weights estimate churn in the
+sampled interval. They cannot establish live heap, RSS or total CPU time.
+
+Baseline `package-dv79bgit/` used production JAR SHA-256
+`c98592e4b7478f274740f5cee682a849935dc7029785bbbd4a3137222c98d2ab`.
+The first and last pattern samples were 17,545 ms apart. Of 1,587 server
+samples, 1,476 had a pattern frame, 56 had a nearest dragon frame in
+`areChunksLoaded` and one was elsewhere in `findEndPortal`. The most
+common leaf was Guava's `LocalCache.Segment.getEntry` at 825 samples.
+The dragon controller's 17 by 17 chunk visits and block-entity checks
+remain in place.
+
+### Rejecting an impossible height
+
+The vertical fallback tries each Y from the top motion-blocking position
+through the bottom of the physical window. Each call can try 343 front
+corners and 24 orientations. The 7 by 7 by 5 fountain requires obsidian
+at transformed index (3, 3, 3). Vanilla translates this by three mutually
+perpendicular signed unit vectors, each multiplied by three. With the
+front corner ranging from 0 through 6 on each axis, every possible center
+lies between −3 and +9 relative to that search position.
+
+Check the live palettes in the intersecting sections of at most four
+resident columns. If none can match, return the same miss without
+allocating a native pattern cache. A palette hit only permits the full
+native search. It never selects a fountain. Recheck on every call, even
+during repeated searches in one crystal-driven removal loop. Never load
+a column for the filter. Missing or custom chunks, custom sections,
+unknown material or center predicates, other patterns and debug worlds
+take the native path. Limit the optimization to logical End profiles.
+
+### Packaged replay and remaining delay
+
+The two profiles used the same options (render 2, simulation 5),
+normalized launch arguments, private llvmpipe display, AMD terrain GPU,
+JFR settings and uncompressed review JAR entries. Only the production
+fountain hook, helper, policy visibility and refmap changed. See
+`jar-diff.log` and the two `launch.json` manifests. The candidate
+`package-ui2xczza/` used SHA-256
+`8ad5684c97be46513f9e737b0810f88aee74b8d2e226310da51e356d4c701bc0`.
+Both runs restored the moved End and Overworld edit, completed linked
+Nether travel, entered the origin arena, checked the platform and
+gateway list, acknowledged credits and returned to spawn.
+
+| Measurement | d99c91e | With palette check |
+|---|---:|---:|
+| Initial spawn preparation (ms) | 93,988 | 96,826 |
+| Second spawn preparation (ms) | 88,077 | 87,906 |
+| Second login backlog (ms) | 2,403 | 2,439 |
+| First End arrival backlog (ms) | 22,584 | 5,117 |
+| End entry sample interval (s) | 24 | 6 |
+| Server pattern execution samples | 1,476 | 0 |
+| All server execution samples in interval | 1,587 | 96 |
+| Estimated server allocation weight (bytes) | 8,170,340,632 | 1,040,195,176 |
+| Whole client sampled high-water RSS (KiB) | 2,377,128 | 2,382,648 |
+
+The backlog warning fell 77.3% in this one comparison. Allocation weight
+fell 87.3% across the corresponding intervals of different durations.
+Zero pattern samples do not prove zero calls. Initial preparation took
+2,838 ms longer and the peak rose 5,520 KiB. The D55 minima after slab
+were 5,816 and 5,670 MiB. After two initial refusals the candidate had
+an additional external 3 GiB process-tree stop, peaking at 2,411,376 KiB
+in the monitor. The diagnostic did not reach that stop. No JVM tuning
+changed. Offline authentication, asset pack, icon and narrator errors
+remain. These samples cannot pass D34, D53 or D57.
+
+The remaining 5,117 ms warning coincided with 53 of 96 server samples
+under `EnderDragonFight.areChunksLoaded` and 628,098,584 bytes of
+allocation weight on that stack. Vanilla checks one outer row with
+`getChunk(FULL, false)`. A present holder with unfinished work can still
+drive the server task loop until its future completes. This includes
+unrelated nested work. Test readiness, actual dragon creation, ticket
+retirement and time to a playable arena before changing this behavior.
+Simply leaving through credits earlier could hide the pending work.
+
+The empty-height test failed before enabling the filter (`red.xml`).
+The 132 focused Java tests (`green-xml/`) cover all 768 combinations
+of orientation, corner and signed edge fixture plus live edits, unknown
+columns and substituted rules. All 127 Python tests passed. D55 refused
+the first test admission. The successful run used one Gradle worker and
+a 512 MiB test heap.
+
+### Saved fight and dimension gate
+
+After shutdown both native level.dat files contained a dragon UUID,
+`NeedsStateScanning=0`, `DragonKilled=0`, the exit at (0, 61, 0)
+and the same deliberately reordered list of 20 gateways. Each bundled
+fight retained the other list and pending scan with neither UUID nor
+exit. See `saved.log`. These fields confirm that discovery and creation
+ran before shutdown. They do not establish subsequent entity recovery.
+
+P5.6 passed in `build/gates/phase5/run-rlzazjz4/` with four writer and
+26 verifier cases including both boots. Each dimension matched 1,000
+fresh FULL pairs and the occupied 32×32 checksums through both shifts.
+The two translated Nether plans retained all 91 assignments. The native
+fountain fixture found the closed fountain at Y −33, opened the separate
+Y 180 fountain, started the crystal respawn, verified removal of the
+buried center and read 289 saved FULL arena columns after retirement.
+The lowest passing D55 sample after slab was 6,172 MiB. The batch logged
+a worst 31,665 ms backlog during Nether comparisons. Keep this separate
+from the client replay. The individual gate result was
+
+```
+GATE 5: PASS (1 pass, 0 fail, 0 todo) | human gate: PENDING
+```

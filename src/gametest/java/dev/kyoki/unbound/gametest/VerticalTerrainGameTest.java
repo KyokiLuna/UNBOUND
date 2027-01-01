@@ -641,6 +641,19 @@ public class VerticalTerrainGameTest implements FabricGameTest {
         // Require the real idle unloads both before and after this burst.
         run(c, List.of(AllDimensionsGameTest.retireFixture(world, "pre-fountain"), () -> {
             calm(world.getServer());
+            var find = net.minecraft.entity.boss.dragon.EnderDragonFight.class.getDeclaredMethod("findEndPortal");
+            find.setAccessible(true);
+            // No EndPortalBlockEntity can point to a closed fountain. Require
+            // the vertical fallback across both chunk and negative section edges.
+            var buried = new BlockPos(0, -33, 0);
+            var closed = new net.minecraft.world.gen.feature.EndPortalFeature(false);
+            c.assertTrue(closed.generateIfValid(net.minecraft.world.gen.feature.FeatureConfig.DEFAULT, world,
+                    world.getChunkManager().getChunkGenerator(), net.minecraft.util.math.random.Random.create(1), buried),
+                    "native closed fountain generation");
+            var scan = new net.minecraft.entity.boss.dragon.EnderDragonFight(world, 77L,
+                    net.minecraft.entity.boss.dragon.EnderDragonFight.Data.DEFAULT);
+            c.assertTrue(find.invoke(scan) != null && scan.toData().exitPortalLocation().orElseThrow().equals(buried),
+                    "native vertical fallback finds the exact buried fountain center");
             var origin = new BlockPos(0, 180, 0);
             var feature = new net.minecraft.world.gen.feature.EndPortalFeature(true);
             c.assertTrue(feature.generateIfValid(net.minecraft.world.gen.feature.FeatureConfig.DEFAULT, world,
@@ -650,8 +663,6 @@ public class VerticalTerrainGameTest implements FabricGameTest {
             var data = new net.minecraft.entity.boss.dragon.EnderDragonFight.Data(false, true, true, false,
                     java.util.Optional.empty(), java.util.Optional.of(origin), java.util.Optional.empty());
             var fight = new net.minecraft.entity.boss.dragon.EnderDragonFight(world, 77L, data);
-            var find = net.minecraft.entity.boss.dragon.EnderDragonFight.class.getDeclaredMethod("findEndPortal");
-            find.setAccessible(true);
             c.assertTrue(find.invoke(fight) != null, "actual native fountain pattern discovers the replacement structure");
             for (var direction : net.minecraft.util.math.Direction.Type.HORIZONTAL) {
                 var base = origin.up().offset(direction, 2);
@@ -659,6 +670,8 @@ public class VerticalTerrainGameTest implements FabricGameTest {
                 world.spawnEntity(crystal);
             }
             fight.respawnDragon();
+            c.assertTrue(world.getBlockState(buried).isOf(Blocks.END_STONE),
+                    "native respawn also found and removed the buried closed fountain");
             var state = net.minecraft.entity.boss.dragon.EnderDragonFight.class.getDeclaredField("dragonSpawnState");
             state.setAccessible(true);
             c.assertTrue(state.get(fight) == net.minecraft.entity.boss.dragon.EnderDragonSpawnState.START,

@@ -3063,3 +3063,15 @@ The six shipped default preset selections now embed logical dimensions and use t
   to the bundled arena. Require a [distinct gateway order](docs/phase5-worldgen.md#native-end-arena)
   after a dormant restart. The older receipt parser failed the expanded
   two-lifetime fixture (`receipt-red.log`).
+
+- **2026-12-31 · P5.8 / P5.6 · First End entry.** The new native arena
+  passed the portal replay while leaving the server 20,906 ms behind.
+  The matched profiled baseline reached 22,584 ms. A successful frame
+  switch did not bound the subsequent native pattern scan. See the
+  [profile and search invariant](docs/phase5-performance-priorities.md#end-fountain-search-at-first-entry).
+  `connections/fountain-d99c91e/red.xml` rejects searching empty sections
+  at every height. Never skip an entire arena or assume every fountain
+  has portal block entities. D55 declined the first full-heap test
+  admission and two profiled client admissions before launch. Keep
+  admission logs separate from complete replays. The focused JUnit
+  run used one worker and a 512 MiB test heap.

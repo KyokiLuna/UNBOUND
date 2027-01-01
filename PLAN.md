@@ -502,6 +502,9 @@ release work is authorized by this addition.
    Compare the [two translated plans](docs/phase5-worldgen.md#translated-nether-inventory)
    with the checked vanilla registration ledger, independently of
    the in-process inventory count and the generated terrain.
+   In D110 [trace delayed flat layers](docs/phase5-worldgen.md#d110-delayed-flat-layers)
+   to the private column and preserve the separate rejection of inline
+   biome placements even when their layer settings match exactly.
    Verify [density node identity](docs/phase5-worldgen.md#density-dispatch-in-packaged-worlds)
    in named and intermediary builds. Compare equivalent logical samples
    and FULL chunks before relying on development results for the client.

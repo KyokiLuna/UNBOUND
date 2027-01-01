@@ -380,6 +380,10 @@ proof artifacts, generated storage keys, before/after state and failed trials.
   require `AutomaticFlatTest` and both lifetimes of `logicalAutomaticFlatFull`.
   Check the authored floor, deferred torch layer, light and biome
   across a distant chunk edge, including the edit and native relog.
+  In both lifetimes check the entire column on each side for torch
+  copies above and below the source band. Require [D110 inventory](docs/phase5-worldgen.md#d110-delayed-flat-layers)
+  to distinguish the authored layer from an otherwise identical inline
+  biome placement on creation and after a codec round trip.
   Reject changes to the recorded generator before reopening any store.
   In the signed flat replay compare full states and both light channels
   down the four sampled columns outside the edited band. Check stored

@@ -3401,3 +3401,55 @@ and saved its edit and player. The reader verified the exact frame,
 native login and persisted data, including the delayed torch and
 light assertions. This resolves the authored layer check on D109.
 The off-band and independent inline placement controls remain open.
+
+### D110 delayed flat layers
+
+For P5.1 and P5.12, distinguish the native source placement from a
+feature supplied by a biome. Minecraft 1.20.1 FlatChunkGeneratorConfig
+copies enabled biome entries, nulls non-motion-blocking cells in its
+private column and appends anonymous FILL_LAYER placements in height
+order. Each height is relative to the source floor. The reef torch at
+height 3 is at −125 in the band [−128,64).
+
+Only the explicit server inventory inspects this structure. It checks
+the configured biome by identity, inherited top-step prefix, null count,
+layer thicknesses, state, height, anonymous entries, native feature,
+absence of modifiers and separation from the original biome entries.
+Match by entry identity when assigning the reason. If these checks
+fail, retain the original diagnostic. This identifies the native pattern
+in the tested generator. A mod rewriting the factory to emit structurally
+identical replacements is outside that evidence. No inference from
+feature type, ordinal alone or a missing registry key is sufficient.
+
+The raw discovery warning about missing keys remains. The inventory
+explains why the native placement has no extension recipe. No change
+to generator selection, salts, eligibility, writes, migration, saves
+or the layer's native block update. Inline biome entries still require
+an extension policy. The diagnostic does not supply one.
+
+Evidence under `build/gates/phase5/research/2151601/hosts/`:
+
+- `twin/red.log` reproduced the ambiguous reason. An extra test pack
+  adds a second snow placement with the same stage, height 6, state
+  and empty modifier list. On creation and after dimension codec reload
+  the independent entry must keep its rejection, the authored layer
+  must have its own explanation and neither may acquire a recipe.
+  `twin/candidate-build.log` passed the 13 Superflat and vanilla
+  inventory cases in a standalone Fabric launch.
+- `reef/{lowRun,highRun}/write.xml` caught one injected torch each,
+  at (15,−317,13) and (15,67,13). Both are one source height away
+  from the real layer. Inspect actual cells when a palette may contain
+  a torch. A stale palette entry alone cannot fail the test.
+  `reef/full/` passed the two clean lifetimes on the original main
+  classes. Both sides of the distant horizontal boundary must have
+  zero torch blocks outside the band in the current physical window.
+- `twin/inspect/` passed `logicalAutomaticFlatFull` with the new main
+  and GameTest classes, including one explicit inventory check per
+  process and the original edit, relog, lighting and biome assertions.
+  Java 17 with 896 MiB heap, D55 2688 MiB per process. Both processes
+  ran the same compiled trees (digest recorded in each verified JSON).
+  Writer and reader p95 RSS were 859,435,008 and 752,447,488 bytes.
+  Reader CPU rose from 112.538 to 118.951 s in this one diagnostic
+  pair. These are independent disposable saves and include startup
+  and extra diagnostic work. They establish no performance result.
+  Full P5.1, P5.6, packaging and D34 still need fresh runs.

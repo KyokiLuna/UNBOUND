@@ -11,7 +11,9 @@ import dev.kyoki.unbound.spatial.CoordinateIdentity;
 import dev.kyoki.unbound.spatial.EndGenerationAddress;
 import dev.kyoki.unbound.spatial.FrameConstants;
 import dev.kyoki.unbound.worldgen.DimensionAdapter.Selection;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Stream;
 import net.minecraft.block.Block;
@@ -30,10 +32,14 @@ import net.minecraft.world.biome.source.FixedBiomeSource;
 import net.minecraft.world.dimension.DimensionOptions;
 import net.minecraft.world.dimension.DimensionOptionsRegistryHolder;
 import net.minecraft.world.dimension.DimensionType;
+import net.minecraft.world.gen.GenerationStep;
 import net.minecraft.world.gen.chunk.ChunkGeneratorSettings;
 import net.minecraft.world.gen.chunk.FlatChunkGenerator;
 import net.minecraft.world.gen.chunk.FlatChunkGeneratorConfig;
 import net.minecraft.world.gen.chunk.GenerationShapeConfig;
+import net.minecraft.world.gen.feature.Feature;
+import net.minecraft.world.gen.feature.FillLayerFeatureConfig;
+import net.minecraft.world.gen.feature.PlacedFeature;
 import net.minecraft.world.gen.feature.util.FeatureContext;
 
 /** A private native flat generator for the canonical source band of a preset or an authored dimension. */
@@ -156,6 +162,49 @@ public final class SuperflatTerrain {
                 feature.getWorld().setBlockState(pos.set(x, y, z), block.getDefaultState(), Block.NOTIFY_LISTENERS);
             }
         return true;
+    }
+
+    /**
+     * Inspect the private generator only when an inventory is requested. Vanilla
+     * copies biome entries first, then replaces non-blocking layer cells with
+     * null and appends one anonymous FILL_LAYER per cell in ascending order.
+     * Require that entire pattern. A biome can supply the very same snow fill.
+     */
+    Map<RegistryEntry<PlacedFeature>, Integer> delayedLayers(RegistryEntry<Biome> biome) {
+        var config = nativeGenerator.getConfig();
+        int top = GenerationStep.Feature.TOP_LAYER_MODIFICATION.ordinal();
+        if (config.getBiome() != biome || features.getFeatures().size() <= top) return Map.of();
+        var slots = features.getFeatures().get(top);
+        var blocks = config.getLayerBlocks();
+        int delayed = java.util.Collections.frequency(blocks, null);
+        if (delayed == 0 || delayed > slots.size()) return Map.of();
+        int first = slots.size() - delayed;
+        var inherited = biome.value().getGenerationSettings().getFeatures();
+        if (first != 0) {
+            if (inherited.size() <= top || inherited.get(top).size() != first) return Map.of();
+            for (int i = 0; i < first; i++)
+                if (slots.get(i) != inherited.get(top).get(i)) return Map.of();
+        }
+        var layers = new IdentityHashMap<RegistryEntry<PlacedFeature>, Integer>();
+        int height = 0, next = first;
+        for (var layer : config.getLayers()) {
+            for (int n = 0; n < layer.getThickness(); n++, height++) {
+                if (height >= blocks.size()) return Map.of();
+                if (blocks.get(height) != null) continue;
+                var entry = slots.get(next++);
+                var placed = entry.value();
+                var configured = placed.feature().value();
+                if (entry.getKey().isPresent() || placed.feature().getKey().isPresent()
+                        || !placed.placementModifiers().isEmpty() || configured.feature() != Feature.FILL_LAYER
+                        || !(configured.config() instanceof FillLayerFeatureConfig fill)
+                        || fill.height != height || fill.state != layer.getBlockState()) return Map.of();
+                if (inherited.size() > top)
+                    for (var original : inherited.get(top))
+                        if (original == entry || original.value() == placed) return Map.of();
+                layers.put(entry, height);
+            }
+        }
+        return height == blocks.size() ? layers : Map.of();
     }
 
     GenerationSettings features(RegistryEntry<Biome> biome) {

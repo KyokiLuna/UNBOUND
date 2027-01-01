@@ -47,6 +47,7 @@ import net.minecraft.world.gen.placementmodifier.PlacementModifierType;
 
 /** Verified native features evaluated once per exact extension column/source-band owner. */
 final class ExtensionOreGeneration {
+    static final String MISSING_KEY = "missing stable placement key";
     private static final long SALT = 0x657874656e646f72L;
     // ChunkStatus.FEATURES permits writes into the eight adjacent chunks. Geometry is
     // private, so we can accept and replay those writes without asking live holders.
@@ -158,7 +159,7 @@ final class ExtensionOreGeneration {
                 else if (generator.extensionFlora() && configured.feature() == Feature.NETHER_FOREST_VEGETATION) plant = Plant.LAYER;
                 else if (generator.extensionFungi() && configured.feature() == Feature.HUGE_FUNGUS) plant = Plant.FUNGUS;
                 if (!delta && !twisting && !vine && !pillar && !blob && !spring && !fire && plant == Plant.NONE && !generator.authoredExtensionBiomes()) continue;
-                String rejection = id == null ? "missing stable placement key" : switch (plant) {
+                String rejection = id == null ? MISSING_KEY : switch (plant) {
                     case MUSHROOM -> BoundedNetherPlacement.unsupportedMushroom(placed, shape.minimumY(), shape.height(), generator.hasSkyLight());
                     case ROOTS -> NetherFlora.unsupportedRoots(placed, shape.minimumY(), shape.height());
                     case FUNGUS -> NetherFlora.unsupportedFungus(placed, shape.minimumY(), shape.height());

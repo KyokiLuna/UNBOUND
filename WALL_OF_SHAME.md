@@ -3763,3 +3763,10 @@ The six shipped default preset selections now embed logical dimensions and use t
   broke the new test alone. See `research/2151601/hosts/lifetime/`
   broken.log and wrong.log. Keep restoration in finally and use the
   original match input even when a modded predicate throws on replay.
+- **P5.1 and P5.12, D110.** An unkeyed snow fill and an identical
+  authored layer had the same missing-key diagnostic in `twin/red.log`.
+  Identify the private layer sequence before explaining the authored
+  entry. The old in-band probes also tolerated extra torches at −317
+  and 67. Both mutations fail the full-column assertion in
+  `research/2151601/hosts/reef/{lowRun,highRun}/write.xml`. Their
+  messages are in the XML, outside the console failure summary.

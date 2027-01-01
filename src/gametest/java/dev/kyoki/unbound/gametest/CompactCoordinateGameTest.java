@@ -136,6 +136,15 @@ public final class CompactCoordinateGameTest implements FabricGameTest {
                         && generator.logicalDimension().equals(REEF) && generator.generationBand().getBottomY() == -128
                         && generator.generationBand().getHeight() == 192,
                 "automatic Superflat must retain the authored floor inside the registered window");
+        var flat = (dev.kyoki.unbound.worldgen.LogicalChunkGenerator)world.getChunkManager().getChunkGenerator();
+        var inventory = flat.extensionInventory().orElseThrow();
+        context.assertTrue(inventory.assignments().size() == 1, "the reef has one delayed placement");
+        var layer = inventory.assignments().get(0);
+        var node = inventory.nodes().get(layer.node());
+        context.assertTrue(layer.recipe() == null && layer.seedKey() == null && node.key() == null
+                        && "minecraft:fill_layer".equals(node.implementation())
+                        && "authored Superflat layer 3 (source band only)".equals(layer.reason()),
+                "the anonymous torch belongs to the authored column: " + layer);
         run(context, new Fixture(context, world, true, "ReefAtlas").steps(phase().equals("verify")));
     }
 
@@ -406,6 +415,23 @@ public final class CompactCoordinateGameTest implements FabricGameTest {
                                 && chunk.getBiomeForNoiseGen(x >> 2, -32, 2).matchesKey(biome)
                                 && world.getGeneratorStoredBiome(x >> 2, -64, 2).matchesKey(biome),
                         "flat layers, delayed torches, block light and biome ownership survive both lifetimes");
+                // An authored FILL_LAYER is local to the flat source band. A repeated
+                // copy can leave all the in-band block and lighting probes untouched.
+                context.assertTrue(chunk.getBottomY() < -128 && chunk.getTopY() > 64,
+                        "the reef fixture must expose both sides of the authored band");
+                var sections = chunk.getSectionArray();
+                for (int i = 0; i < sections.length; i++) {
+                    int bottom = chunk.getBottomY() + 16 * i;
+                    if (bottom >= -128 && bottom < 64) continue;
+                    var section = sections[i];
+                    if (section.isEmpty() || !section.hasAny(state -> state.isOf(Blocks.TORCH))) continue;
+                    // A palette can still name a removed block. Inspect the live cells.
+                    for (int y = 0; y < 16; y++) for (int z = 0; z < 16; z++) for (int dx = 0; dx < 16; dx++) {
+                        if (section.getBlockState(dx, y, z).isOf(Blocks.TORCH))
+                            context.assertTrue(false, "flat torch repeated outside authored band at "
+                                    + new BlockPos(x + dx, bottom + y, chunk.getPos().getStartZ() + z));
+                    }
+                }
             }
             if (isBoard(world.getRegistryKey().getValue())) {
                 // One cell per chunk, with 8192 chunks per Z sector. 8192 mod 3 is 2.

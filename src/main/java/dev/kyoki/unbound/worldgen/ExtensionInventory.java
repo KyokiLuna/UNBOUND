@@ -5,10 +5,12 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import net.minecraft.registry.Registries;
 import net.minecraft.registry.entry.RegistryEntry;
 import net.minecraft.world.biome.Biome;
+import net.minecraft.world.gen.GenerationStep;
 import net.minecraft.world.gen.feature.*;
 
 /**
@@ -58,6 +60,8 @@ public record ExtensionInventory(String dimension, List<String> biomes, List<Nod
         for (var biome : biomes) {
             int source = sources.size();
             sources.add(Objects.requireNonNullElse(key(biome), "<inline>"));
+            var flat = generator.superflat();
+            Map<RegistryEntry<PlacedFeature>, Integer> delayed = flat == null ? Map.of() : flat.delayedLayers(biome);
             var steps = generator.getGenerationSettings(biome).getFeatures();
             for (int step = 0; step < steps.size(); step++) {
                 int index = 0;
@@ -69,6 +73,9 @@ public record ExtensionInventory(String dimension, List<String> biomes, List<Nod
                         seedKey = Objects.toString(bound.get(recipe).id(), null);
                     } else {
                         reason = rejected.get(stage);
+                        if (step == GenerationStep.Feature.TOP_LAYER_MODIFICATION.ordinal()
+                                && delayed.containsKey(entry) && ExtensionOreGeneration.MISSING_KEY.equals(reason))
+                            reason = "authored Superflat layer " + delayed.get(entry) + " (source band only)";
                         if (reason == null && !generator.authoredExtensionBiomes())
                             reason = generator.extensionTwisting() ? "outside verified Nether twisting vine and earlier extension policies"
                                     : generator.extensionDeltas() ? "outside verified Nether delta and earlier extension policies"

@@ -11,6 +11,7 @@ import dev.kyoki.unbound.spatial.FrameConstants;
 import dev.kyoki.unbound.spatial.SimulationOrigin;
 import dev.kyoki.unbound.spatial.SpaceId;
 import java.lang.reflect.Proxy;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.List;
@@ -64,6 +65,19 @@ class SuperflatPresetTest {
     private RegistryKey<DimensionOptions> target;
 
     @BeforeAll void load(@TempDir Path custom) throws Exception {
+        // Identical to the delayed snow from SETTINGS, but supplied by a datapack biome.
+        var file = custom.resolve("data/archipelago/worldgen/biome/echo.json");
+        Files.createDirectories(file.getParent());
+        var biome = JsonParser.parseString(Files.readString(
+                Path.of("build/resources/main/data/unbound/worldgen/biome/preset_bootstrap.json"))).getAsJsonObject();
+        var features = biome.getAsJsonArray("features");
+        for (int i = 0; i < GenerationStep.Feature.TOP_LAYER_MODIFICATION.ordinal(); i++)
+            features.add(new com.google.gson.JsonArray());
+        features.add(JsonParser.parseString("""
+                [{"feature":{"type":"minecraft:fill_layer","config":{"height":6,"state":{"Name":"minecraft:snow"}}},
+                  "placement":[]}]
+                """));
+        Files.writeString(file, biome.toString());
         fresh = PresetEditorFixture.load(custom, "flat");
         target = RegistryKey.of(RegistryKeys.DIMENSION, new Identifier("unbound:overworld"));
     }
@@ -86,6 +100,42 @@ class SuperflatPresetTest {
         var factory = LevelScreenProvider.class.getDeclaredMethod("createModifier", FlatChunkGeneratorConfig.class);
         factory.setAccessible(true);
         return fresh.apply((GeneratorOptionsHolder.RegistryAwareModifier)factory.invoke(null, input));
+    }
+
+    @Test void inlineBiomeFillKeepsItsOwnProvenance() throws Exception {
+        var input = parse(SETTINGS.replace("minecraft:desert", "archipelago:echo")
+                .replace("\"lakes\":true", "\"lakes\":false"));
+        var holder = edit(input).selectedDimensions();
+        var codec = DimensionOptionsRegistryHolder.CODEC.codec();
+        var ops = RegistryOps.of(JsonOps.INSTANCE, fresh.getCombinedRegistryManager());
+        var restored = codec.parse(ops, codec.encodeStart(ops, holder).result().orElseThrow()).result().orElseThrow();
+        for (var dimensions : List.of(holder, restored)) {
+            var logical = played(dimensions);
+            var manager = fresh.getCombinedRegistryManager();
+            var sources = logical.extensionBiomes(manager.get(RegistryKeys.BIOME));
+            int step = GenerationStep.Feature.TOP_LAYER_MODIFICATION.ordinal();
+            var entries = logical.getGenerationSettings(sources.get(0)).getFeatures().get(step);
+            assertEquals(2, entries.size());
+            assertSame(sources.get(0).value().getGenerationSettings().getFeatures().get(step).get(0), entries.get(0));
+            for (var entry : entries) {
+                assertTrue(entry.getKey().isEmpty());
+                assertTrue(entry.value().placementModifiers().isEmpty());
+                var configured = entry.value().feature().value();
+                assertSame(Feature.FILL_LAYER, configured.feature());
+                var fill = assertInstanceOf(FillLayerFeatureConfig.class, configured.config());
+                assertEquals(6, fill.height);
+                assertSame(Blocks.SNOW.getDefaultState(), fill.state);
+            }
+            var plan = ExtensionOreGeneration.discover(logical, sources);
+            assertTrue(plan.isEmpty());
+            var inventory = ExtensionInventory.capture("unbound:overworld", logical, sources,
+                    manager.get(RegistryKeys.PLACED_FEATURE).streamEntries().toList(), plan);
+            var slots = inventory.assignments();
+            assertEquals(2, slots.size());
+            assertNotEquals(slots.get(0).node(), slots.get(1).node());
+            assertEquals("missing stable placement key", slots.get(0).reason());
+            assertEquals("authored Superflat layer 6 (source band only)", slots.get(1).reason());
+        }
     }
 
     @Test void openingOrCancellingNeverExposesOrMutatesTheStartupGenerator() {

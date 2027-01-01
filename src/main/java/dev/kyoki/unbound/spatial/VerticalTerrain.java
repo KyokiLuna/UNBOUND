@@ -253,7 +253,6 @@ public final class VerticalTerrain {
     }
 
     private record Offset(int x, int y, int z) { }
-    private record Axis(int tile, int local, double weight) { }
 
     private static int neighbor(int x, int y, int z) {
         if (x < -1 || x > 1 || y < -1 || y > 1 || z < -1 || z > 1) return -1;
@@ -278,15 +277,15 @@ public final class VerticalTerrain {
             if ((long)rows.first() + rows.count() + rows.gap() > (TILE_BLOCKS - BORDER) / GRID_STEP)
                 throw new IllegalArgumentException("Terrain grid must fit inside the source tile and its immediate neighbors");
             long[] tileSeeds = new long[27];
-            var minX = axes(x.offset());
-            var maxX = axes(x.offset() + (GRID_WIDTH - 1) * GRID_STEP);
-            var minY = axes(y.offset() + rows.first() * GRID_STEP);
-            var maxY = axes(y.offset() + rows.physical(rows.count() - 1) * GRID_STEP);
-            var minZ = axes(z.offset());
-            var maxZ = axes(z.offset() + (GRID_WIDTH - 1) * GRID_STEP);
-            for (int tx = minX[0].tile; tx <= maxX[maxX.length - 1].tile; tx++) {
-                for (int ty = minY[0].tile; ty <= maxY[maxY.length - 1].tile; ty++) {
-                    for (int tz = minZ[0].tile; tz <= maxZ[maxZ.length - 1].tile; tz++) {
+            int minX = firstTile(x.offset());
+            int maxX = lastTile(x.offset() + (GRID_WIDTH - 1) * GRID_STEP);
+            int minY = firstTile(y.offset() + rows.first() * GRID_STEP);
+            int maxY = lastTile(y.offset() + rows.physical(rows.count() - 1) * GRID_STEP);
+            int minZ = firstTile(z.offset());
+            int maxZ = lastTile(z.offset() + (GRID_WIDTH - 1) * GRID_STEP);
+            for (int tx = minX; tx <= maxX; tx++) {
+                for (int ty = minY; ty <= maxY; ty++) {
+                    for (int tz = minZ; tz <= maxZ; tz++) {
                         tileSeeds[(tx + 1) * 9 + (ty + 1) * 3 + tz + 1] = tileSeed(tx, ty, tz);
                     }
                 }
@@ -325,12 +324,13 @@ public final class VerticalTerrain {
                         0.0 + noise(s ^ 0x139dbaa3476b2c31L, px, py, pz, 32), 0.0 + noise(s ^ 0x71aba7f3b45b213dL, px, py, pz, 64),
                         0.0 + materialNoise(s, px, py, pz), 1.0);
             }
-            Axis[] xs = axes(px), ys = axes(py), zs = axes(pz);
+            int tx = firstTile(px), ty = firstTile(py), tz = firstTile(pz);
+            int lx = firstLocal(px), ly = firstLocal(py), lz = firstLocal(pz);
             double coarseSum = 0, detailSum = 0, tunnelASum = 0, tunnelBSum = 0, material = 0, weightSquares = 0;
-            for (Axis ax : xs) for (Axis ay : ys) for (Axis az : zs) {
-                long tileSeed = tileSeed(ax.tile, ay.tile, az.tile);
-                int sx = ax.local, sy = ay.local, sz = az.local;
-                double weight = ax.weight * ay.weight * az.weight;
+            for (int ix = 0; ix < count(lx); ix++) for (int iy = 0; iy < count(ly); iy++) for (int iz = 0; iz < count(lz); iz++) {
+                int sx = lx - ix * TILE_BLOCKS, sy = ly - iy * TILE_BLOCKS, sz = lz - iz * TILE_BLOCKS;
+                long tileSeed = tileSeed(tx + ix, ty + iy, tz + iz);
+                double weight = weight(sx) * weight(sy) * weight(sz);
                 double coarse = noise(tileSeed, sx, sy, sz, 256);
                 double detail = noise(tileSeed ^ 0x643681d75a6e59a1L, sx, sy, sz, 64);
                 double tunnelA = noise(tileSeed ^ 0x139dbaa3476b2c31L, sx, sy, sz, 32);
@@ -354,14 +354,16 @@ public final class VerticalTerrain {
                 return new Climate((float)(0.0 + noise(s ^ heat, px, py, pz, 128)),
                         (float)(0.0 + noise(s ^ moisture, px, py, pz, 128)));
             }
-            Axis[] xs = axes(px), ys = axes(py), zs = axes(pz);
+            int tx = firstTile(px), ty = firstTile(py), tz = firstTile(pz);
+            int lx = firstLocal(px), ly = firstLocal(py), lz = firstLocal(pz);
             double t = 0, h = 0, weightSquares = 0;
-            for (Axis ax : xs) for (Axis ay : ys) for (Axis az : zs) {
-                long s = tileSeed(ax.tile, ay.tile, az.tile);
-                double weight = ax.weight * ay.weight * az.weight;
+            for (int ix = 0; ix < count(lx); ix++) for (int iy = 0; iy < count(ly); iy++) for (int iz = 0; iz < count(lz); iz++) {
+                int sx = lx - ix * TILE_BLOCKS, sy = ly - iy * TILE_BLOCKS, sz = lz - iz * TILE_BLOCKS;
+                long s = tileSeed(tx + ix, ty + iy, tz + iz);
+                double weight = weight(sx) * weight(sy) * weight(sz);
                 weightSquares += weight * weight;
-                t += weight * noise(s ^ heat, ax.local, ay.local, az.local, 128);
-                h += weight * noise(s ^ moisture, ax.local, ay.local, az.local, 128);
+                t += weight * noise(s ^ heat, sx, sy, sz, 128);
+                h += weight * noise(s ^ moisture, sx, sy, sz, 128);
             }
             double scale = 1 / Math.sqrt(weightSquares);
             return new Climate((float)(t * scale), (float)(h * scale));
@@ -372,13 +374,15 @@ public final class VerticalTerrain {
             int px = Math.addExact(x.offset(), dx), py = Math.addExact(y.offset(), dy), pz = Math.addExact(z.offset(), dz);
             if (inTileInterior(px) && inTileInterior(py) && inTileInterior(pz))
                 return 0.0 + materialNoise(centerSeed(), px, py, pz);
-            Axis[] xs = axes(px), ys = axes(py), zs = axes(pz);
+            int tx = firstTile(px), ty = firstTile(py), tz = firstTile(pz);
+            int lx = firstLocal(px), ly = firstLocal(py), lz = firstLocal(pz);
             double material = 0, weightSquares = 0;
-            for (Axis ax : xs) for (Axis ay : ys) for (Axis az : zs) {
-                long seed = tileSeed(ax.tile, ay.tile, az.tile);
-                double weight = ax.weight * ay.weight * az.weight;
+            for (int ix = 0; ix < count(lx); ix++) for (int iy = 0; iy < count(ly); iy++) for (int iz = 0; iz < count(lz); iz++) {
+                int sx = lx - ix * TILE_BLOCKS, sy = ly - iy * TILE_BLOCKS, sz = lz - iz * TILE_BLOCKS;
+                long seed = tileSeed(tx + ix, ty + iy, tz + iz);
+                double weight = weight(sx) * weight(sy) * weight(sz);
                 weightSquares += weight * weight;
-                material += weight * materialNoise(seed, ax.local, ay.local, az.local);
+                material += weight * materialNoise(seed, sx, sy, sz);
             }
             return material * (1 / Math.sqrt(weightSquares));
         }
@@ -413,41 +417,39 @@ public final class VerticalTerrain {
         return new Sample(underground, landmass, material * normalizer);
     }
 
-    // The grid repeatedly crosses the same two seams relative to a captured tile.
-    // Keep only immutable geometry here. No seed, frame or world is retained.
-    private static final class GridAxes {
-        private static final Axis[][] LOWER = window(0);
-        private static final Axis[][] UPPER = window(TILE_BLOCKS);
-
-        private static Axis[][] window(int center) {
-            var table = new Axis[2 * BORDER / GRID_STEP + 1][];
-            for (int i = 0; i < table.length; i++)
-                table[i] = computeAxes(center - BORDER + i * GRID_STEP);
-            return table;
-        }
+    // Express a seam in the lower contributor's local coordinates first.
+    // Split before shifting so even MIN_VALUE and MAX_VALUE stay exact.
+    private static int firstTile(int total) {
+        return Math.floorDiv(total, TILE_BLOCKS) - (Math.floorMod(total, TILE_BLOCKS) < BORDER ? 1 : 0);
     }
 
-    private static Axis[] axes(int total) {
-        if (total % GRID_STEP == 0) {
-            if (total >= -BORDER && total <= BORDER)
-                return GridAxes.LOWER[(total + BORDER) / GRID_STEP];
-            if (total >= TILE_BLOCKS - BORDER && total <= TILE_BLOCKS + BORDER)
-                return GridAxes.UPPER[(total - TILE_BLOCKS + BORDER) / GRID_STEP];
-        }
-        return computeAxes(total);
+    private static int firstLocal(int total) {
+        int local = Math.floorMod(total, TILE_BLOCKS);
+        return local < BORDER ? local + TILE_BLOCKS : local;
     }
 
-    private static Axis[] computeAxes(int total) {
-        int tile = Math.floorDiv(total, TILE_BLOCKS), local = Math.floorMod(total, TILE_BLOCKS);
-        if (local < BORDER) {
-            double weight = smooth((local + BORDER) / (2.0 * BORDER));
-            return new Axis[]{new Axis(tile - 1, local + TILE_BLOCKS, 1 - weight), new Axis(tile, local, weight)};
-        }
-        if (local > TILE_BLOCKS - BORDER) {
-            double weight = smooth((local - TILE_BLOCKS + BORDER) / (2.0 * BORDER));
-            return new Axis[]{new Axis(tile, local, 1 - weight), new Axis(tile + 1, local - TILE_BLOCKS, weight)};
-        }
-        return new Axis[]{new Axis(tile, local, 1)};
+    private static int count(int firstLocal) {
+        return firstLocal > TILE_BLOCKS - BORDER ? 2 : 1;
+    }
+
+    private static int lastTile(int total) {
+        return firstTile(total) + count(firstLocal(total)) - 1;
+    }
+
+    // All integer offsets, including off-grid biome queries. The outer endpoints
+    // have one contributor. Keep the original subtraction for its lower neighbor.
+    private static final double[] SEAM_WEIGHTS = seamWeights();
+
+    private static double[] seamWeights() {
+        double[] weights = new double[2 * BORDER];
+        for (int i = 0; i < weights.length; i++) weights[i] = smooth(i / (2.0 * BORDER));
+        return weights;
+    }
+
+    private static double weight(int local) {
+        if (local < BORDER) return SEAM_WEIGHTS[local + BORDER];
+        if (local > TILE_BLOCKS - BORDER) return 1 - SEAM_WEIGHTS[local - TILE_BLOCKS + BORDER];
+        return 1;
     }
 
     /** Each lattice and its interpolation use only bounded chart coordinates. */

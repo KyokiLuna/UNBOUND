@@ -26,6 +26,64 @@ class VerticalTerrainTest {
         assertTrue(bytes < 1024L * 1024, "bytes per mapped sample: " + bytes / 1024);
     }
 
+    @Test void mixedSeamsAllocateOnlyReturnedSamplesAfterSeedWarmup() {
+        if (!(java.lang.management.ManagementFactory.getThreadMXBean() instanceof com.sun.management.ThreadMXBean bean)
+                || !bean.isThreadAllocatedMemoryEnabled()) return;
+        var terrain = new VerticalTerrain(34157L, SPACE, 1);
+        var atlas = new GenerationAtlas(34157L, SPACE, 1);
+        var field = terrain.frameMapping(atlas.address(BigInteger.ZERO, BigInteger.ZERO, BigInteger.ZERO)).map(0, 0, 0);
+        double expected = mixedSeams(field);
+        assertTrue(Double.isFinite(expected) && expected != 0);
+        long thread = Thread.currentThread().getId();
+        long start = bean.getThreadAllocatedBytes(thread);
+        double actual = mixedSeams(field);
+        long bytes = bean.getThreadAllocatedBytes(thread) - start;
+        assertEquals(expected, actual);
+        // One Sample and one Climate per point, with room for JVM bookkeeping.
+        System.out.println("UNBOUND_MIXED_SEAM_BYTES " + bytes);
+        assertTrue(bytes < 4096L * 96, "bytes per point: " + bytes / 4096);
+    }
+
+    private static double mixedSeams(VerticalTerrain.Context field) {
+        double sum = 0;
+        for (int x = -2048; x < 2048; x++) {
+            int y = 8192 + x, z = 8192 - x;
+            var sample = field.sample(x, y, z);
+            var climate = field.netherClimate(x, y, z);
+            sum += sample.undergroundDensity() + field.material(x, y, z) + climate.humidity();
+        }
+        return sum;
+    }
+
+    @Test void signedSeamsMatchAnIndependentTwoTileBlendAtEveryBlock() {
+        var terrain = new VerticalTerrain(34157L, SPACE, 1);
+        var zero = ExactInteger.ZERO;
+        var field = terrain.at(zero, zero, zero);
+        int tile = VerticalTerrain.TILE_BLOCKS;
+        for (int axis = 0; axis < 3; axis++) {
+            var index = new ExactInteger[]{zero, zero, zero};
+            index[axis] = ExactInteger.of(-1);
+            long lower = materialSeed(index);
+            index[axis] = zero;
+            long upper = materialSeed(index);
+            int[] point = {4096, 8192, 12288};
+            for (int d = -2048; d <= 2048; d++) {
+                point[axis] = tile + d;
+                double a = VerticalTerrain.noise(lower, point[0], point[1], point[2], 128);
+                point[axis] = d;
+                double b = VerticalTerrain.noise(upper, point[0], point[1], point[2], 128);
+                double w = VerticalTerrain.smooth((d + 2048) / 4096.0);
+                double expected = ((1 - w) * a + w * b) * (1 / Math.sqrt((1 - w) * (1 - w) + w * w));
+                assertEquals(Double.doubleToRawLongBits(expected),
+                        Double.doubleToRawLongBits(field.material(point[0], point[1], point[2])));
+            }
+        }
+    }
+
+    private static long materialSeed(ExactInteger[] index) {
+        return GenerationSeed.hash("unbound-vertical-terrain-v1", 34157L, SPACE, 1, index) ^ 0x781a826fdc41c4efL;
+    }
+
     @Test void simultaneousMappedColumnsMatchPrivateSeedsAcrossAndBeyondNeighborTiles() throws Exception {
         int tile = VerticalTerrain.TILE_BLOCKS;
         var pool = java.util.concurrent.Executors.newFixedThreadPool(4);

@@ -172,6 +172,10 @@ For D57 compare to the December 22 8/8 playtest build. Target stable
 Profile frame delivery and generation together. Test Zig batches on
 bounded terrain data with the exact Java reference before integration.
 
+For D95 share [contiguous fractional endpoints](docs/phase5-coordinate-alignment.md#contiguous-fractional-endpoints)
+within one immutable value. Preserve canonical bytes and compare ordered
+runs directly. Repeat the mixed heap failure with its original G1 settings.
+
 For D94 [reuse complete low pages](docs/phase5-coordinate-alignment.md#high-zero-padding)
 when widening an integer for addition, subtraction or multiplication.
 Keep signed arithmetic and the canonical serialized bytes unchanged.

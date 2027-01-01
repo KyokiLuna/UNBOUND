@@ -3497,3 +3497,12 @@ The six shipped default preset selections now embed logical dimensions and use t
   This changes both the collector and lifetime. It cannot establish
   which caused the difference or resolve the combined heap failure.
   Keep the megabyte case and its allocation ceiling.
+- **2027-01-01 · P5.8 / P5.13 · D95 repeated decimal boundaries.**
+  `decimal-fc4fd67/red.log` failed the shared endpoint and tighter
+  allocation controls. Rebuilding two indices for every adjacent
+  digit, sorting a validated stream and rematerializing fractions
+  on integer translation wasted memory. Only reuse an input endpoint
+  when its canonical bytes match. Keep malformed and sparse controls.
+  D55 declined `pack.log`, `remap.log` and `single.log` before launch.
+  The pinned Gradle launcher can avoid its extra daemon with an empty
+  command-line org.gradle.jvmargs and explicit client JVM bounds.

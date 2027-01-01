@@ -481,7 +481,7 @@ Path(props['unboundPerfLaunchFile']).write_text(json.dumps(dict(
         for suite in ('LogicalHudPacketTest', 'HudPageTransportTest', 'HudPageReceiverWorkerTest',
                       'HudStreamsTest', 'ClientHudTest', 'DimensionModeTest', 'CoordinateClipboardTest', 'ClipboardLifetimeTest',
                       'InspectionClipboardTest', 'InspectionArgumentTest', 'InspectionCoordinateTest', 'PasteSessionTest',
-                      'CoordinateUploadTest', 'CoordinateTextTest', 'CoordinatePasteTest', 'DebugCoordinateTextTest'):
+                      'CoordinateUploadTest', 'CoordinateTextTest', 'CoordinatePasteTest', 'ExactDecimalTest', 'DebugCoordinateTextTest'):
             self.assertIn(suite, command.split())
 
     def test_native_ring_demand_is_required_for_phase_five(self):

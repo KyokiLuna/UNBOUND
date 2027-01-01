@@ -5,6 +5,7 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
+import java.io.IOException;
 import java.io.StringReader;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -12,6 +13,81 @@ import java.util.Random;
 import org.junit.jupiter.api.Test;
 
 class ExactDecimalTest {
+    @Test void contiguousRunBoundariesStaySharedThroughParseShiftAndBinaryRoundTrip() throws Exception {
+        var value = ExactDecimal.parse("5." + "12".repeat(35000));
+        var bytes = new ByteArrayOutputStream();
+        value.writeTo(new DataOutputStream(bytes));
+        var encoded = bytes.toByteArray();
+        var read = ExactDecimal.readFrom(new DataInputStream(new ByteArrayInputStream(encoded)));
+        var shifted = read.subtract(ExactDecimal.of(6));
+        assertEquals(ExactInteger.of(-1), shifted.floor());
+        assertEquals(value, read);
+        assertEquals(value, shifted.add(ExactDecimal.of(6)));
+        for (var point : new ExactDecimal[]{value, read, shifted}) {
+            var runs = point.digitRuns();
+            assertEquals(70000, runs.size());
+            assertThrows(UnsupportedOperationException.class, runs::clear);
+            for (int i = 1; i < runs.size(); i++) assertSame(runs.get(i-1).end(), runs.get(i).start());
+        }
+        assertSame(read.digitRuns(), shifted.digitRuns());
+        bytes.reset();
+        read.writeTo(new DataOutputStream(bytes));
+        assertArrayEquals(encoded, bytes.toByteArray());
+    }
+
+    @Test void sharingAnEndpointCannotAcceptMalformedRuns() throws IOException {
+        for (String defect : new String[]{"redundant", "overlap", "unmerged", "empty", "zero", "named"}) {
+            var bytes = new ByteArrayOutputStream();
+            try (var out = new DataOutputStream(bytes)) {
+                out.writeByte(0);
+                ExactInteger.ZERO.writeTo(out);
+                out.writeBoolean(true);
+                ExactInteger.ONE.writeTo(out);
+                ExactInteger.TWO.writeTo(out);
+                out.writeByte(3);
+                out.writeBoolean(true);
+                switch (defect) {
+                    case "redundant" -> out.write(new byte[]{0, 0, 2, 0, 2});
+                    case "overlap" -> ExactInteger.ONE.writeTo(out);
+                    case "named" -> ExactInteger.parse("TREE(3)").writeTo(out);
+                    default -> ExactInteger.TWO.writeTo(out);
+                }
+                ExactInteger.of(defect.equals("empty") ? 2 : 3).writeTo(out);
+                out.writeByte(defect.equals("unmerged") ? 3 : defect.equals("zero") ? 0 : 4);
+                out.writeBoolean(false);
+            }
+            var in = new DataInputStream(new ByteArrayInputStream(bytes.toByteArray()));
+            assertThrows(IOException.class, () -> ExactDecimal.readFrom(in), defect);
+        }
+    }
+
+    @Test void aRemoteDigitDecidesOrderingAtTheShorterRunEnd() {
+        var last = ExactDecimal.parse("1e-(10^100)");
+        var below = ExactDecimal.ONE.subtract(last);
+        var lower = ExactDecimal.ONE.subtract(last.multiplySmall(2));
+        assertTrue(below.compareTo(lower) > 0);
+        assertTrue(lower.compareTo(below) < 0);
+        assertTrue(below.compareTo(ExactDecimal.ONE.subtract(last.divideSmall(10))) < 0);
+        assertEquals(last, below.subtract(lower));
+        assertEquals(below, lower.add(last));
+    }
+
+    @Test void comparingAdjacentAndGappedRunsMatchesIndependentDecimalOrdering() {
+        for (String a : new String[]{"0", ".1", ".11", ".1101", ".112", ".119", ".101", ".099", ".121", ".1222", ".123", ".12220001"}) {
+            for (String b : new String[]{".1", ".11", ".111", ".12", ".122", ".1221", ".123", ".009", ".1001", ".110101"}) {
+                for (String sign : new String[]{"", "-"}) {
+                    var x = new BigDecimal(sign + a);
+                    var y = new BigDecimal(sign + b);
+                    int expected = Integer.signum(x.compareTo(y));
+                    var left = ExactDecimal.of(x);
+                    var right = ExactDecimal.of(y);
+                    assertEquals(expected, Integer.signum(left.compareTo(right)));
+                    assertEquals(-expected, Integer.signum(right.compareTo(left)));
+                }
+            }
+        }
+    }
+
     @Test void independentSmallDecimalOracleCoversArithmeticCarryBorrowAndRounding() {
         var random=new Random(78101);
         for(int i=0;i<400;i++) {

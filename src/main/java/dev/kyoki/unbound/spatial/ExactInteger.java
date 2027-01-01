@@ -993,7 +993,30 @@ public final class ExactInteger extends Number implements Comparable<ExactIntege
     }
 
     private static ExactInteger readFrom(DataInput in, boolean allowNamed, boolean allowDecimal)throws IOException {
-        int kind=in.readUnsignedByte();if(kind==0){int length=in.readUnsignedShort();if(length==0||length>(DENSE_BITS+8)/8)throw new IOException("Invalid dense leaf");byte[] bytes=new byte[length];in.readFully(bytes);BigInteger n=new BigInteger(bytes);if(!java.util.Arrays.equals(bytes,n.toByteArray())||n.abs().bitLength()>DENSE_BITS)throw new IOException("Noncanonical dense leaf");return of(n);}
+        return readFrom(in, allowNamed, allowDecimal, null);
+    }
+
+    /** Adjacent fractional runs often encode the same dense endpoint twice.
+     * Share only byte-identical dense values. Other encodings retain their own identity. */
+    static ExactInteger readRunStart(DataInput in, ExactInteger previousEnd) throws IOException {
+        return readFrom(in, true, true, previousEnd);
+    }
+
+    private static ExactInteger readFrom(DataInput in, boolean allowNamed, boolean allowDecimal,
+                                         ExactInteger previousEnd) throws IOException {
+        int kind = in.readUnsignedByte();
+        if (kind == 0) {
+            int length = in.readUnsignedShort();
+            if (length == 0 || length > (DENSE_BITS+8)/8) throw new IOException("Invalid dense leaf");
+            byte[] bytes = new byte[length];
+            in.readFully(bytes);
+            if (previousEnd != null && previousEnd.dense != null
+                    && java.util.Arrays.equals(bytes, previousEnd.dense.toByteArray())) return previousEnd;
+            BigInteger n = new BigInteger(bytes);
+            if (!java.util.Arrays.equals(bytes, n.toByteArray()) || n.abs().bitLength() > DENSE_BITS)
+                throw new IOException("Noncanonical dense leaf");
+            return of(n);
+        }
         if(kind==3&&allowNamed) {
             var numerator=readFrom(in,false);var denominator=readFrom(in,false);var offset=readFrom(in,false);
             if(numerator.signum()==0||denominator.signum()<=0)throw new IOException("Invalid named chart scale");

@@ -916,3 +916,50 @@ In `packaged-storage-e99isd_w/` it reopened 36 published 5.7.8 records
 twice, detected the missing region and preserved all 91 original and
 93 copied file hashes. The installed-tag server test and the full
 performance and acceptance gates still need separate runs.
+
+## Contiguous fractional endpoints
+
+D95 follows the D94 mixed-worker failure in the megabyte paste case.
+The text reader creates a position once per digit. The next run can
+use that same immutable endpoint. The binary reader consumes both
+indices as before. A dense start can reuse the previous dense end
+only when their signed bytes agree exactly. The previous end has
+already passed the canonical decoder. All other starts take the
+normal path. Neither numeric equality nor a hash can replace this
+check. No cache retains copied coordinates.
+
+The reader still requires ordered nonzero digits, positive lengths,
+nonoverlap and merged adjacent equal digits. Freeze the validated
+list directly. Adding or subtracting an integer shifts only the
+floor. In two finite values of equal floor the first differing
+nonzero run determines order. If it starts earlier it wins against
+zero. At equal starts, compare digits. At unequal ends of matching
+digits the shorter run has either zero or a different digit there
+by canonicality. This also works at negative floors. Rational
+comparisons retain their separate path.
+
+Evidence under `connections/decimal-fc4fd67/`:
+
+- `red.log` failed the shared endpoint check and allocated 49,078,840
+  bytes on the third 1,219,082-character command round trip. In
+  `extra.log` the same operation allocated 39,543,568 bytes
+  (12,471,712 write, 27,071,856 paste). The tighter 40 MiB check
+  replaces 48 MiB. All 17 cases passed, including 240 signed pairs
+  in both orders, a digit at 10^100 decimal places, unchanged wire
+  bytes and six malformed run controls.
+- `affected.log` repeated all 22 D94 mixed suites together on
+  208 MiB G1, with immediate VM exit on heap failure. All 149 passed
+  in 37.728 seconds. No change to the copy size or order. This
+  establishes one successful replay, not a whole-game RSS result.
+- `final-x11.log` passed 1,088 synthetic crossing reads and 416
+  reads against prior server receipts using the new arithmetic.
+  Private X11 is separate from native player movement.
+
+Gradle built the JAR plus both test source sets in one launcher
+JVM (`compact.log`, 256 MiB heap, 148 MiB metadata, 16 MiB direct,
+24 MiB code, one active processor). SHA-256
+`1a49611598a8d0fff61354b975a9387877bfa679ced01ef5f40a99358c249b77`.
+In `packaged-storage-ci51ch57/` it read all 36 published 5.7.8
+records twice, detected the missing region and preserved all 91
+original and 93 copied file hashes. All 142 Python tests passed.
+M2 and M4 through M8 passed individually.

@@ -33,9 +33,19 @@ public final class ExactDecimal extends Number implements Comparable<ExactDecima
     List<Run> digitRuns() { return runs; }
     Rational explicitRatio() { return rational; }
 
+    // Only the ordered parser, validated stream and immutable finite values may
+    // bypass sorting. Arithmetic builders can emit runs in reverse order.
+    private record OrderedRuns(List<Run> values) {
+        OrderedRuns { values = List.copyOf(values); }
+    }
+
     private ExactDecimal(ExactInteger integer, List<Run> runs) {
+        this(integer, new OrderedRuns(canonical(runs)));
+    }
+
+    private ExactDecimal(ExactInteger integer, OrderedRuns runs) {
         this.integer = integer;
-        this.runs = canonical(runs);
+        this.runs = runs.values();
         this.rational = null;
     }
     private ExactDecimal(Rational rational) {
@@ -83,12 +93,15 @@ public final class ExactDecimal extends Number implements Comparable<ExactDecima
             if(c=='.'&&!point){point=true;c=input.read();continue;}
             if(c<'0'||c>'9')throw new NumberFormatException("Invalid decimal digit");
             any=true;int digit=c-'0';
-            if(point){append(fraction,position,position.add(IONE),digit);position=position.add(IONE);}
-            else whole=whole.multiply(ExactInteger.TEN).add(ExactInteger.of(digit));
+            if (point) {
+                var next = position.add(IONE);
+                append(fraction, position, next, digit);
+                position = next;
+            } else whole=whole.multiply(ExactInteger.TEN).add(ExactInteger.of(digit));
             c=input.read();
         }
         if(!any)throw new NumberFormatException("Empty decimal");
-        ExactDecimal result=new ExactDecimal(whole,fraction);
+        ExactDecimal result=new ExactDecimal(whole, new OrderedRuns(fraction));
         if(c!=-1) {
             c=input.read();int exponentSign=1;
             if(c=='-'||c=='+'){if(c=='-')exponentSign=-1;c=input.read();}
@@ -120,6 +133,12 @@ public final class ExactDecimal extends Number implements Comparable<ExactDecima
             Rational a=ratio(),b=other.ratio();
             return rational(a.numerator.multiply(b.denominator).add(b.numerator.multiply(a.denominator).multiply(ExactInteger.of(sign))),a.denominator.multiply(b.denominator));
         }
+        // Integer translation cannot move a decimal point or change a fractional run.
+        if (other.runs.isEmpty()) {
+            var whole = sign > 0 ? integer.add(other.integer) : integer.subtract(other.integer);
+            return new ExactDecimal(whole, new OrderedRuns(runs));
+        }
+        if (sign > 0 && runs.isEmpty()) return new ExactDecimal(integer.add(other.integer), new OrderedRuns(other.runs));
         var boundaries=boundaries(this,other);var points=new ArrayList<>(boundaries);var out=new ArrayList<Run>();int carry=0;
         for(int i=points.size()-2;i>=0;i--) {
             ExactInteger start=points.get(i),end=points.get(i+1),last=end.subtract(IONE);
@@ -270,7 +289,19 @@ public final class ExactDecimal extends Number implements Comparable<ExactDecima
         if(rational!=null&&other.rational==null)return compareRationalFinite(other);
         if(rational==null&&other.rational!=null)return -other.compareRationalFinite(this);
         if(rational!=null){Rational a=ratio(),b=other.ratio();return a.numerator.multiply(b.denominator).compareTo(b.numerator.multiply(a.denominator));}
-        for(var at:boundaries(this,other)){int comparison=Integer.compare(digit(at),other.digit(at));if(comparison!=0)return comparison;}return 0;
+        // Canonical nonzero runs are ordered and adjacent equal digits are merged.
+        // At a shorter run's exclusive end its next digit is different or zero.
+        if (runs == other.runs) return 0;
+        for (int i = 0, n = Math.min(runs.size(), other.runs.size()); i < n; i++) {
+            Run a = runs.get(i), b = other.runs.get(i);
+            int first = b.start.compareTo(a.start);
+            if (first != 0) return first;
+            if (a.digit != b.digit) return Integer.compare(a.digit, b.digit);
+            int last = a.end.compareTo(b.end);
+            if (last < 0) return Integer.compare(digit(a.end), b.digit);
+            if (last > 0) return Integer.compare(a.digit, other.digit(b.end));
+        }
+        return Integer.compare(runs.size(), other.runs.size());
     }
     private int compareRationalFinite(ExactDecimal finite) {
         ExactInteger remainder=rational.numerator.subtract(integer.multiply(rational.denominator));
@@ -393,12 +424,13 @@ public final class ExactDecimal extends Number implements Comparable<ExactDecima
         if(kind!=0)throw new IOException("Unknown decimal tag");
         ExactInteger integer=ExactInteger.readFrom(in);var runs=new ArrayList<Run>();Run previous=null;
         while(in.readBoolean()) {
-            Run run=new Run(ExactInteger.readFrom(in),ExactInteger.readFrom(in),in.readUnsignedByte());
+            var start = ExactInteger.readRunStart(in, previous == null ? null : previous.end);
+            Run run = new Run(start, ExactInteger.readFrom(in), in.readUnsignedByte());
             if(run.start.isNamed()||run.end.isNamed()||run.start.signum()<=0||run.start.compareTo(run.end)>=0||run.digit<1||run.digit>9
                     ||previous!=null&&(previous.end.compareTo(run.start)>0||previous.end.equals(run.start)&&previous.digit==run.digit))throw new IOException("Noncanonical decimal run");
             runs.add(run);previous=run;
         }
-        return new ExactDecimal(integer,runs);
+        return new ExactDecimal(integer, new OrderedRuns(runs));
     }
 
     private Rational ratio() {

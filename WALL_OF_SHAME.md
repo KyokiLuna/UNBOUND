@@ -3869,3 +3869,9 @@ The six shipped default preset selections now embed logical dimensions and use t
   Grouping cut durable queue time and write bytes but increased allocation
   in ABBA, then CPU and median process p95 RSS in BAAB. Keep it isolated.
   Do not assume the test's contiguous runs reproduce live save order.
+- **P5.8 column compression at 89878b6.** See
+  [body-only and whole-column trials](docs/phase5-performance-priorities.md#column-encoder-at-89878b6).
+  Isolated encoding cut scratch, but the live caller used more CPU in
+  both body-only schedules. Sharing through metadata and halos missed
+  both live medians. Keep the original writer. Separate sync stalls
+  from encoding before attributing wall time to compression.

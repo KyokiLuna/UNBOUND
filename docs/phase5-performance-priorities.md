@@ -4651,3 +4651,80 @@ CPU also rose in the four-slot case. Reject promotion. Preserve the
 trial for a larger warmed control and a real queued-order capture.
 Repeated overwrites can also cause wasted encoding before fallback.
 Neither trial establishes matched vanilla, TPS or rendering performance.
+
+### Column encoder at 89878b6
+
+P5.8 and P5.12. Separate experiment after rejecting worker groups.
+See `build/gates/phase5/research/89878b6/writer/`, intent.txt,
+control/, focus.sh, red.log, green.log, Measure.java, bench.sh,
+samples/, score.log, long/Measure.java, long.sh, long-run/ and
+longscore.log. Keep a column-local compressor, reset for every new
+geometry and body, emit independent zlib records and release native
+resources on every exit. Drop scratch after malformed input or large
+output. No sharing across columns. The first control wraps the unchanged
+single-record encoder, leaving the actual writer unchanged. The short
+254-section allocation assertion failed with 3,395,472 bytes. The trial
+used 67,056 bytes. Across 124 focused tests no skips, aborts or failures.
+Covered invalid UTF keys, random bytes across buffer boundaries, oversized
+pages, decoding, scanning, ticks, light, retries and independent opens.
+
+**Cost.** Each fork starts a Java 17 JVM with four active processors,
+512 MiB heap, D55 1,856 MiB. Precompute 508 exact geometry/page encodes
+per column and compare every byte for ten warm-ups and 15 measured
+batches. Separately alternate stone and gold blocks through a real
+32-section compact canonical terrain write and sync, then reopen and
+check the saved edit. Two forks per arm per order. ABBA used 8 warm-up
+and 12 measured writes. BAAB used 48 and 64. Numbers are medians of
+fork medians, with separate process sampling.
+
+| Workload | Control | Body encoder |
+|---|---:|---:|
+| ABBA encode ms / caller CPU ms | 13.958 / 13.498 | 10.823 / 10.785 |
+| ABBA write ms / caller CPU ms | 48.370 / 19.745 | 47.178 / 20.918 |
+| ABBA write allocation B | 4829628 | 4008910 |
+| ABBA process p95 RSS B | 561612800 | 554979328 |
+| BAAB encode ms / caller CPU ms | 11.965 / 11.878 | 10.323 / 10.277 |
+| BAAB write ms / caller CPU ms | 76.154 / 9.836 | 39.175 / 9.984 |
+| BAAB write allocation B | 4765184 | 3947528 |
+| BAAB process p95 RSS B | 548270080 | 552181760 |
+
+The body-only version missed caller CPU in both schedules and process
+RSS in the longer one. Wall time includes large sync variation. Reject
+the body-only scope. This canonical path is separate from ordinary
+early-generation writes and cannot explain a teleport improvement.
+
+**Artifact cross-checks for the body-only trial.** The isolated remap
+a49c10ff1ff14a1150f1c9eb69085e2e2c9fe55322707bb2f6ac0213a76dd2ca
+reused the D115 named classes after checking all source digests other
+than the two rebuilt files. See package/{stage.sh,build.py,pack.log,
+checks.log,codec.log,replay.log}. Both D115 and the published 5.7.8
+binary read 256 records written by the trial and reproduced identical
+bytes on the same tags. Packaged storage and the withheld-region
+control passed in packaged-storage-w3wly5t3. Results describe the trial
+only. None of these diagnostic archives replaces the release build.
+
+**Extending the writer lifetime.** See whole/intent.txt, whole/delta,
+fullwriter.log, comparison/, wholescore.log and orders.log. Reuse the
+same encoder for the header, catalog, metadata replacement and halos
+within the synchronous column write. Close it after the last halo.
+All 38 focused tests passed. Repeat the longer 48 + 64 write schedule
+in eight fresh JVMs, ABBA BAAB.
+
+| Median of four fork medians | Control | Whole column |
+|---|---:|---:|
+| Encode ms | 12.001 | 10.388 |
+| Live write ms | 38.657 | 59.557 |
+| Live p95 ms | 55.528 | 86.248 |
+| Write caller CPU ms | 9.890 | 9.767 |
+| Write allocation B | 4767248 | 3873618 |
+| Process p95 RSS B | 571310080 | 562780160 |
+
+The individual write distributions include storage contention. Both
+orders missed the live median (36.891 to 61.511 ms, 39.722 to 59.557
+ms). Median process p95 RSS rose in the second order. Do not infer
+that the writer caused all of the variation. Reject promotion. The
+production tree was restored and checked against the D115 source hashes.
+The first patch and tests remain in body-only/ and the second change in
+whole/delta. Next separate encoding, stage writes, durable barriers and
+unrelated storage pressure on the same clock. Neither candidate passed
+the consumer screen. No D34 or D57 conclusion follows.

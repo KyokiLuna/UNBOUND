@@ -1,4 +1,4 @@
-"""Audit the two reopened checkerboard columns from CompactCoordinateGameTest."""
+"""Audit saved and reopened checkerboard columns from CompactCoordinateGameTest."""
 import argparse
 import gzip
 import hashlib
@@ -25,7 +25,20 @@ FIXTURES = {'logicalcheckerboardfull': 'board', 'logicaltaggedcheckerboardfull':
 
 def selection_groups(name):
     for suffix, space in [('coordinates', 'unbound_test:valley/' + name), ('nether', 'unbound:the_nether')]:
-        yield space, [f'{name}-{step}.{suffix}' for step in range(1, 9)]
+        yield space, [f'{name}-{step}.{suffix}' for step in range(9)]
+
+
+def archive_writer(world, reports):
+    # Freeze writer files before the second process can change them.
+    for name in FIXTURES.values():
+        folder = world / 'dimensions/unbound_test/valley' / name
+        source = folder / 'checkerboard-saved.gz'
+        if source.is_file():
+            shutil.copyfile(source, reports / f'{name}-saved.gz')
+        for _, files in selection_groups(name):
+            receipt = folder / files[0]
+            if receipt.is_file():
+                shutil.copyfile(receipt, reports / receipt.name)
 
 
 def observations(world):
@@ -33,7 +46,7 @@ def observations(world):
         folder = world / 'dimensions/unbound_test/valley' / name
         yield f'{name}-reopened.gz', folder / 'checkerboard-reopened.gz'
         for _, files in selection_groups(name):
-            for filename in files:
+            for filename in files[1:]:
                 yield filename, folder / filename
 
 
@@ -49,7 +62,7 @@ def check_selections(reports, name):
     for space, files in selection_groups(name):
         visits = {}
         fixed = None
-        for step, filename in enumerate(files, 1):
+        for step, filename in enumerate(files):
             path = reports / filename
             lines = path.read_text(encoding='utf-8').split('\n')
             if (len(lines) != 4 or any(len(a) < 3 or a[0] != '"' or a[-1] != '"' or '"' in a[1:-1]
@@ -72,7 +85,9 @@ def require(reports, method):
             raise ValueError(f'{filename} requires exactly one passing {method}')
     name = FIXTURES[method]
     check_selections(reports, name)
-    check(reports / f'{name}-reopened.gz')
+    reopened = reports / f'{name}-reopened.gz'
+    check(reopened)
+    compare(reopened, reports / f'{name}-saved.gz')
 
 
 def check(path):
@@ -131,7 +146,7 @@ def compare(candidate, reference):
             if not a:
                 break
             offset += len(a)
-    print('Both reopened columns match exactly.')
+    print('Both column captures match exactly.')
 
 
 def main():

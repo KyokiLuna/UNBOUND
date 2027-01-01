@@ -284,6 +284,10 @@ public final class CompactCoordinateGameTest implements FabricGameTest {
                         context.assertTrue(player.getX() == 0 && TeleportService.position(player).equals(east),
                                 "ordinary movement reaches the independently expressed googolplex address");
                         world.setBlockState(EDIT, editBlock().getDefaultState());
+                        if (isBoard(world.getRegistryKey().getValue())) {
+                            boardEvidence(0).copy(TeleportService.position(player));
+                            CheckerboardReplay.capture(world, marker, westChunk.join(), eastChunk.join(), false);
+                        }
                         TeleportService.persistPlayer(player, east);
                         world.save(null, true, false);
                         ((PhysicalCache) world).unbound$flushPhysical();
@@ -322,8 +326,9 @@ public final class CompactCoordinateGameTest implements FabricGameTest {
                                         && world.getBlockState(EDIT).isOf(editBlock()),
                                 "normal login, player position, and the edited block retain the same logical owner");
                         if (isBoard(world.getRegistryKey().getValue())) {
+                            boardEvidence(0).paste(TeleportService.position(player));
                             walkBackAcrossBoard();
-                            CheckerboardReplay.capture(world, marker, westChunk.join(), eastChunk.join());
+                            CheckerboardReplay.capture(world, marker, westChunk.join(), eastChunk.join(), true);
                         }
                         System.out.println("UNBOUND_COMPACT_NUMERIC_FULL_READER: " + world.getRegistryKey().getValue()
                                 + " exact frame, native relog and persisted edit");
@@ -331,10 +336,14 @@ public final class CompactCoordinateGameTest implements FabricGameTest {
                     });
         }
 
+        private SignedBoundaryEvidence boardEvidence(int step) {
+            String path = world.getRegistryKey().getValue().equals(BOARD) ? "board" : "tagged_board";
+            return new SignedBoundaryEvidence(context, marker.getParent(), path + "-" + step);
+        }
+
         private void walkBackAcrossBoard() throws IOException {
             // Only the writer prepared this corridor. Check both owners again
             // on the saved player, without teleporting or repairing the path.
-            String path = world.getRegistryKey().getValue().equals(BOARD) ? "board" : "tagged_board";
             for (int i = 1; i <= 8; i++) {
                 player.move(MovementType.SELF, new Vec3d(i <= 4 ? -.25 : .25, 0, 0));
                 int stepsWest = i <= 4 ? i : 8 - i;
@@ -349,7 +358,7 @@ public final class CompactCoordinateGameTest implements FabricGameTest {
                                 && actual.z().equals(expected.z())
                                 && LogicalSectionKey.containing(actual).equals(LogicalSectionKey.containing(expected)),
                         "wrong reopened checkerboard position at step " + i);
-                var evidence = new SignedBoundaryEvidence(context, marker.getParent(), path + "-" + i);
+                var evidence = boardEvidence(i);
                 evidence.copy(actual);
                 evidence.paste(actual);
             }

@@ -228,6 +228,7 @@ def main(argv=None):
     reports = Path(reports)
     reports.mkdir(parents=True, exist_ok=True)
     if (list(reports.glob('*.xml')) or list(reports.glob('*-reopened.gz')) or (reports / NETHER_FILE).exists()
+            or any(reports.glob('*board-saved.gz'))
             or any(reports.glob('*board-*.coordinates')) or any(reports.glob('*board-*.nether'))):
         print(f"FAIL: refusing to reuse a GameTest archive: {reports}")
         return 1
@@ -274,6 +275,8 @@ def main(argv=None):
         if phase == 'write' and any(path.exists() for _, path in checkerboard_replay.observations(world)):
             print('FAIL: checkerboard reader evidence already exists before verification')
             return 1
+        if phase == 'write':
+            checkerboard_replay.archive_writer(world, reports)
     checkerboard_replay.archive(world, reports)
     # The world is scratch space. Keep the raw plans with the same invocation as the XML.
     if (world / NETHER_FILE).is_file():

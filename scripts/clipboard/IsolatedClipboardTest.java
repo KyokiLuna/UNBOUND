@@ -10,10 +10,16 @@ import dev.kyoki.unbound.gameplay.PagedValueStore;
 import dev.kyoki.unbound.network.HudPageReceiverWorker;
 import dev.kyoki.unbound.network.HudPageTransport;
 import dev.kyoki.unbound.network.LogicalHudPacket;
+import dev.kyoki.unbound.spatial.CoordinateIdentity;
 import dev.kyoki.unbound.spatial.CoordinateText;
+import dev.kyoki.unbound.spatial.ExactDecimal;
 import dev.kyoki.unbound.spatial.ExactInteger;
 import dev.kyoki.unbound.spatial.GameplayPosition;
+import dev.kyoki.unbound.spatial.LogicalAnvilAddress;
+import dev.kyoki.unbound.spatial.LogicalRegionKey;
+import dev.kyoki.unbound.spatial.LogicalSectionKey;
 import dev.kyoki.unbound.spatial.PhysicalBlockPosition;
+import dev.kyoki.unbound.spatial.PortalScaling;
 import dev.kyoki.unbound.spatial.PhysicalPosition;
 import dev.kyoki.unbound.spatial.SimulationOrigin;
 import dev.kyoki.unbound.spatial.SpaceId;
@@ -178,7 +184,7 @@ class IsolatedClipboardTest {
         }
     }
 
-    // Reconstruct the eight reader poses from the authored route, including
+    // Reconstruct the writer and eight reader poses from the authored route, including
     // the Z sector displacement. Scale the quarter steps separately from P/8.
     private static void reopenedBoard(long window, Clipboard clipboard, String path, String variable) throws Exception {
         var space = new SpaceId("unbound_test:valley/" + path);
@@ -189,28 +195,61 @@ class IsolatedClipboardTest {
         var y = p.add(ExactInteger.of(80));
         var start = GameplayPosition.blocks(space, p, y, p.negate().add(ExactInteger.of(131080)));
         var scaled = GameplayPosition.blocks(nether, eighth, y, eighth.negate().add(ExactInteger.of(16385)));
-        for (int step = 1; step <= 8; step++) {
+        for (int step = 0; step <= 8; step++) {
             double dx = -Math.min(step, 8 - step) * .25;
             String name = path + "-" + step;
-            checkSelection(window, clipboard, start.offset(new PhysicalPosition(dx, 0, 0)), directory, name + ".coordinates");
-            checkSelection(window, clipboard, scaled.offset(new PhysicalPosition(dx / 8, 0, 0)), directory, name + ".nether");
+            var local = checkSelection(window, clipboard, start.offset(new PhysicalPosition(dx, 0, 0)), directory, name + ".coordinates");
+            var down = checkSelection(window, clipboard, scaled.offset(new PhysicalPosition(dx / 8, 0, 0)), directory, name + ".nether");
+            assertEquals(local, PortalScaling.toOverworld(down, space));
+            int west = Math.min(step, 8 - step);
+            boardOwner(local, west, false);
+            boardOwner(down, west, true);
         }
     }
 
-    private static void checkSelection(long window, Clipboard clipboard, GameplayPosition point,
-                                       String directory, String name) throws Exception {
+    // For P = 10^e, construct P/2^k as 5^k * 10^(e-k) without the grid splitter.
+    private static ExactInteger dividedMagnitude(int k) {
+        return ExactInteger.parse(java.math.BigInteger.valueOf(5).pow(k) + "*10^(10^100-" + k + ")");
+    }
+
+    private static void boardOwner(GameplayPosition point, int west, boolean scaled) {
+        int shift = scaled ? 3 : 0;
+        int denominator = 4 << shift;
+        var borrow = west == 0 ? ExactInteger.ZERO : ExactInteger.ONE;
+        assertEquals(ExactDecimal.of(Math.floorMod(-west, denominator)), point.x().fraction().multiplySmall(denominator));
+        var chunks = dividedMagnitude(4 + shift);
+        var expected = new LogicalSectionKey(point.space(), chunks.subtract(borrow),
+                dividedMagnitude(4).add(ExactInteger.of(5)), chunks.negate().add(ExactInteger.of(8192 >> shift)));
+        var actual = LogicalSectionKey.containing(point);
+        assertEquals(expected, actual);
+        var slab = dividedMagnitude(11);
+        assertEquals(slab, point.y().sector());
+        var address = actual.column().inStorageSlab(point.y().sector()).regionAddress();
+        var regions = dividedMagnitude(9 + shift);
+        var region = new LogicalRegionKey(point.space(), regions.subtract(borrow),
+                regions.negate().add(ExactInteger.of(256 >> shift)), slab);
+        assertEquals(region, address.region());
+        assertEquals(west == 0 ? 0 : 31, address.localX());
+        assertEquals(0, address.localZ());
+        assertEquals(LogicalAnvilAddress.regionDigest(region, CoordinateIdentity.COMPACT_NUMERIC),
+                LogicalAnvilAddress.regionDigest(address.region(), CoordinateIdentity.COMPACT_NUMERIC));
+    }
+
+    private static GameplayPosition checkSelection(long window, Clipboard clipboard, GameplayPosition point,
+                                                   String directory, String name) throws Exception {
         var saved = directory == null ? null : Files.readAllLines(Path.of(directory, name));
         if (saved != null) assertEquals(4, saved.size());
-        checkSource(window, clipboard, point, point, saved);
+        var restored = checkSource(window, clipboard, point, point, saved);
         if (saved != null) {
             var zero = CoordinateText.parse(point.space(), "0", "0", "0");
-            checkSource(window, clipboard, point, CoordinateText.paste(saved.get(0), zero, -1), saved);
+            restored = checkSource(window, clipboard, point, CoordinateText.paste(saved.get(0), zero, -1), saved);
         }
         System.out.println("Independent X11 " + name + " XYZ and axes, server receipts " + (saved != null));
+        return restored;
     }
 
-    private static void checkSource(long window, Clipboard clipboard, GameplayPosition point, GameplayPosition source,
-                                    java.util.List<String> saved) throws Exception {
+    private static GameplayPosition checkSource(long window, Clipboard clipboard, GameplayPosition point,
+                                                GameplayPosition source, java.util.List<String> saved) throws Exception {
         assertEquals(point, source);
         var space = point.space();
         var zero = CoordinateText.parse(space, "0", "0", "0");
@@ -246,6 +285,7 @@ class IsolatedClipboardTest {
         }
         assertEquals(point, restored);
         assertEquals(point, commandPoint(space, String.join(" ", axes)));
+        return restored;
     }
 
     private static void exportBoundary(long window, Clipboard clipboard, GameplayPosition base) throws Exception {

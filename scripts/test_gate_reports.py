@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Focused regression tests for GameTest evidence; no Minecraft process is launched."""
 import contextlib
+import gzip
 import io
 import json
 import os
@@ -483,6 +484,10 @@ Path(props['unboundPerfLaunchFile']).write_text(json.dumps(dict(
                       'CoordinateUploadTest', 'CoordinateTextTest', 'CoordinatePasteTest', 'DebugCoordinateTextTest'):
             self.assertIn(suite, command.split())
 
+    def test_ore_band_geometry_is_required_for_phase_five(self):
+        command = next(cmd for cid, _, cmd in gate.gate_defs.PHASES[5] if cid == 'P5.6')
+        self.assertIn('OreBandGeometryTest', command.split())
+
     def test_checkerboard_requires_a_current_reader_capture_for_each_fixture(self):
         import checkerboard_replay
         runtime = self.root / 'runtime'
@@ -491,17 +496,21 @@ Path(props['unboundPerfLaunchFile']).write_text(json.dumps(dict(
 
         def launch(phase, only):
             (runtime / 'junit.xml').write_text(xml(*cases))
-            if phase == 'verify':
-                for dimension in ('board', 'tagged_board'):
-                    path = runtime / 'world/dimensions/unbound_test/valley' / dimension
-                    path.mkdir(parents=True)
-                    (path / 'checkerboard-reopened.gz').write_bytes(dimension.encode())
-                    for step in range(1, 9):
-                        for suffix, space in [('coordinates', 'unbound_test:valley/' + dimension),
-                                              ('nether', 'unbound:the_nether')]:
-                            x = -min(step, 8 - step)
-                            (path / f'{dimension}-{step}.{suffix}').write_text(
-                                f'/execute in {space} run unbound tp "{x}" "80" "8"\n"{x}"\n"80"\n"8"')
+            for dimension in ('board', 'tagged_board'):
+                path = runtime / 'world/dimensions/unbound_test/valley' / dimension
+                path.mkdir(parents=True, exist_ok=True)
+                if phase == 'write':
+                    (path / 'checkerboard-saved.gz').write_bytes(gzip.compress(dimension.encode()))
+                else:
+                    # A verifier must not supply or overwrite the archived writer.
+                    (path / 'checkerboard-saved.gz').write_bytes(b'overwritten')
+                    (path / 'checkerboard-reopened.gz').write_bytes(gzip.compress(dimension.encode()))
+                for step in ([0] if phase == 'write' else range(1, 9)):
+                    for suffix, space in [('coordinates', 'unbound_test:valley/' + dimension),
+                                          ('nether', 'unbound:the_nether')]:
+                        x = -min(step, 8 - step)
+                        (path / f'{dimension}-{step}.{suffix}').write_text(
+                            f'/execute in {space} run unbound tp "{x}" "80" "8"\n"{x}"\n"80"\n"8"')
             return 0, set()
 
         with patch.object(run_gametest, 'RUN', str(runtime)), patch.object(run_gametest, 'gradle', side_effect=launch), \
@@ -512,8 +521,21 @@ Path(props['unboundPerfLaunchFile']).write_text(json.dumps(dict(
             with patch.object(checkerboard_replay, 'check') as audit:
                 self.assertEqual(checks.PASS, checks.gametest_passed(cases))
                 files = [Path(args[0]) for args, _ in audit.call_args_list]
-                self.assertEqual([b'board', b'tagged_board'], [p.read_bytes() for p in files])
+                self.assertEqual([b'board', b'tagged_board'], [gzip.decompress(p.read_bytes()) for p in files])
                 self.assertTrue(all(p.parent == self.reports for p in files))
+                saved = self.reports / 'board-saved.gz'
+                self.assertTrue(saved.is_file())
+                original = saved.read_bytes()
+                saved.write_bytes(gzip.compress(b'different'))
+                self.assertEqual(checks.FAIL, checks.gametest_passed(cases))
+                saved.unlink()
+                self.assertEqual(checks.FAIL, checks.gametest_passed(cases))
+                saved.write_bytes(original)
+                start = self.reports / 'board-0.coordinates'
+                original = start.read_bytes()
+                start.write_bytes((self.reports / 'board-1.coordinates').read_bytes())
+                self.assertEqual(checks.FAIL, checks.gametest_passed(cases))
+                start.write_bytes(original)
                 receipt = self.reports / 'tagged_board-3.nether'
                 self.assertTrue(receipt.exists())
                 original = receipt.read_text()

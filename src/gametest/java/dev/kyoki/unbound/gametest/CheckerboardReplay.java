@@ -14,18 +14,18 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.LightType;
 import net.minecraft.world.chunk.Chunk;
 
-/** Test-only, process-independent comparison of two reopened FULL columns.
+/** Test-only, process-independent comparison of two FULL columns before save and on restart.
  * The observation file is never a generation or storage input. */
 final class CheckerboardReplay {
     private CheckerboardReplay() { }
 
-    static void capture(ServerWorld world, Path marker, Chunk west, Chunk east) {
+    static void capture(ServerWorld world, Path marker, Chunk west, Chunk east, boolean reopened) {
         GenerationLightBarrier.awaitNeighborhood(world, -1, 0);
         GenerationLightBarrier.awaitNeighborhood(world, 0, 0);
         var states = new LinkedHashMap<BlockState, Integer>();
         var cursor = new BlockPos.Mutable();
         int samples = 0;
-        var path = marker.resolveSibling("checkerboard-reopened.gz");
+        var path = marker.resolveSibling(reopened ? "checkerboard-reopened.gz" : "checkerboard-saved.gz");
         try (var out = new DataOutputStream(new BufferedOutputStream(
                 new GZIPOutputStream(Files.newOutputStream(path))))) {
             for (var chunk : new Chunk[]{west, east}) {
@@ -51,6 +51,7 @@ final class CheckerboardReplay {
         } catch (IOException error) {
             throw new UncheckedIOException(error);
         }
-        System.out.println("UNBOUND_BOARD_REPLAY steps=8 samples=" + samples + " states=" + states.size());
+        System.out.println((reopened ? "UNBOUND_BOARD_REPLAY steps=8" : "UNBOUND_BOARD_BEFORE_SAVE")
+                + " samples=" + samples + " states=" + states.size());
     }
 }

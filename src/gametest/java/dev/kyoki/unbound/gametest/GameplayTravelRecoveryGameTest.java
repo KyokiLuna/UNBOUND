@@ -7,8 +7,10 @@ import dev.kyoki.unbound.frame.FrameState;
 import dev.kyoki.unbound.frame.PlayerReturns;
 import dev.kyoki.unbound.frame.RebaseEngine;
 import dev.kyoki.unbound.frame.RebaseJournal;
+import dev.kyoki.unbound.gameplay.EntityTransit;
 import dev.kyoki.unbound.gameplay.GameplayAnchors;
 import dev.kyoki.unbound.gameplay.TeleportService;
+import dev.kyoki.unbound.pager.mc.ServerEntityAccess;
 import dev.kyoki.unbound.spatial.ExactDecimal;
 import dev.kyoki.unbound.spatial.ExactInteger;
 import dev.kyoki.unbound.spatial.FrameConstants;
@@ -23,15 +25,20 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.BooleanSupplier;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
+import net.minecraft.entity.Entity;
 import net.minecraft.entity.MovementType;
+import net.minecraft.entity.decoration.ArmorStandEntity;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.test.GameTest;
 import net.minecraft.test.TestContext;
 import net.minecraft.util.WorldSavePath;
+import net.minecraft.util.math.ChunkPos;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.GameMode;
+import net.minecraft.world.entity.EntityTrackingStatus;
+import net.minecraft.world.storage.ChunkDataList;
 
 /** Injected native transaction/save failures preserve durable exact travel intent until a real player save is verified. */
 public class GameplayTravelRecoveryGameTest implements FabricGameTest {
@@ -168,6 +175,12 @@ public class GameplayTravelRecoveryGameTest implements FabricGameTest {
         int[] previousDistances = new int[2];
         boolean[] rolledBackFromPark = {false};
         boolean[] loggedOutWhileParked = {false};
+        var entities = ((ServerEntityAccess)world).unbound$entityManager();
+        var staleColumn = new ChunkPos(-153, 171);
+        var stranded = new ArmorStandEntity[1];
+        @SuppressWarnings("unchecked") var entityStorage = ((EntityTransit.Storage<Entity>)(Object)entities).unbound$transitStorage();
+        var shiftedColumn = new ChunkPos(staleColumn.x - FrameConstants.SECTOR_CHUNKS, staleColumn.z);
+        @SuppressWarnings("unchecked") CompletableFuture<ChunkDataList<Entity>>[] read = new CompletableFuture[1];
         boolean[] interruptedAfterCommit = {false};
         boolean[] joinedWhileParked = {false};
         long[] connectedAt = {0};
@@ -234,6 +247,20 @@ public class GameplayTravelRecoveryGameTest implements FabricGameTest {
                             c.assertTrue(manager.getPlayer(departed.getUuid()) == null, "native logout removes the parked player");
                             player[0] = null;
                             loggedOutWhileParked[0] = true;
+                            // Replay a completed promotion delivered after demotion, far from
+                            // player tickets. No holder remains to send a second demotion.
+                            entities.updateTrackingStatus(staleColumn, EntityTrackingStatus.HIDDEN);
+                            entities.updateTrackingStatus(staleColumn, EntityTrackingStatus.TRACKED);
+                            stranded[0] = new ArmorStandEntity(world, staleColumn.getStartX() + .5,
+                                    80, staleColumn.getStartZ() + .5);
+                            c.assertTrue(entities.addEntity(stranded[0])
+                                    && entities.getLookup().get(stranded[0].getUuid()) == stranded[0],
+                                    "late tracking exposes a real entity during occupied drain");
+                        } else if (boundary.equals("drained")) {
+                            c.assertTrue(state(world).equals(oldFrame) && !entities.has(stranded[0].getUuid())
+                                    && stranded[0].getRemovalReason() == Entity.RemovalReason.UNLOADED_TO_CHUNK,
+                                    "the native manager saves and unloads the stranded member before commit");
+                            System.out.println("UNBOUND_PARKED_TRACKING: late promotion drained under the old frame");
                         } else if (boundary.equals("committed")) {
                             c.assertTrue(loggedOutWhileParked[0] && state(world).equals(newFrame),
                                     "the actual automatic rebase committed the new journal frame after logout");
@@ -256,9 +283,19 @@ public class GameplayTravelRecoveryGameTest implements FabricGameTest {
                     var queued = PlayerReturns.load(dimensionDir).get(playerId[0]).orElseThrow();
                     c.assertTrue(queued.exactPosition(dimensionDir).orElseThrow().equals(crossed),
                             "the offline return retains its exact position after the active journal is removed");
-                    rebaseResult[0] = rebase.requestUnoccupied(world, awayFrame);
+                    read[0] = entityStorage.readChunkData(shiftedColumn);
                     return true;
                 },
+                waitForNative(c, world, "old-frame entity read in the new frame", () -> read[0].isDone()),
+                once(() -> {
+                    var matches = read[0].join().stream().filter(e -> e.getUuid().equals(stranded[0].getUuid())).toList();
+                    c.assertTrue(matches.size() == 1 && matches.get(0) instanceof ArmorStandEntity
+                            && matches.get(0).getX() == shiftedColumn.getStartX() + .5 && matches.get(0).getY() == 80
+                            && matches.get(0).getZ() == shiftedColumn.getStartZ() + .5,
+                            "the parked member survives the committed frame change at its exact position");
+                    System.out.println("UNBOUND_PARKED_TRACKING: saved UUID and shifted position verified");
+                    rebaseResult[0] = rebase.requestUnoccupied(world, awayFrame);
+                }),
                 waitForNative(c, world, "a later empty frame selection", () -> rebaseResult[0].isDone()),
                 once(() -> {
                     c.assertTrue(rebaseResult[0].join().ok() && state(world).equals(awayFrame) && world.getPlayers().isEmpty(),

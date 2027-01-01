@@ -1,15 +1,21 @@
 package dev.kyoki.unbound.pager.mc.mixin;
 
 import dev.kyoki.unbound.pager.mc.PristineTerrainChunk;
+import dev.kyoki.unbound.frame.EntityStorageCache;
+import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 import net.minecraft.server.world.ServerEntityManager;
 import net.minecraft.world.entity.EntityLike;
+import net.minecraft.world.entity.EntityTrackingStatus;
 import net.minecraft.world.entity.SectionedEntityCache;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 
 @Mixin(ServerEntityManager.class)
-public abstract class PristineEntityManagerMixin<T extends EntityLike> implements PristineTerrainChunk.EntityState, dev.kyoki.unbound.gameplay.EntityTransit.Storage<T> {
+public abstract class PristineEntityManagerMixin<T extends EntityLike> implements PristineTerrainChunk.EntityState,
+        dev.kyoki.unbound.gameplay.EntityTransit.Storage<T>, EntityStorageCache.Tracking {
+    @Shadow @Final private Long2ObjectMap<EntityTrackingStatus> trackingStatuses;
+    @Override public long[] unbound$trackedColumns() { return trackingStatuses.keySet().toLongArray(); }
     @Shadow @Final private SectionedEntityCache<T> cache;
     @Shadow @Final private net.minecraft.world.storage.ChunkDataAccess<T> dataAccess;
     @Override public net.minecraft.world.storage.ChunkDataAccess<T> unbound$transitStorage() { return dataAccess; }

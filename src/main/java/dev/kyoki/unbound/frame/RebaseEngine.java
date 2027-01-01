@@ -2,6 +2,7 @@ package dev.kyoki.unbound.frame;
 
 import dev.kyoki.unbound.Unbound;
 import dev.kyoki.unbound.frame.mixin.ChunkUnloadAccess;
+import dev.kyoki.unbound.pager.mc.ServerEntityAccess;
 import dev.kyoki.unbound.gameplay.GameplayAnchors;
 import dev.kyoki.unbound.gameplay.PlayerPositionAuthority;
 import dev.kyoki.unbound.gameplay.TeleportService;
@@ -104,7 +105,7 @@ public final class RebaseEngine {
         final Map<UUID, ServerPlayerEntity> placed = new HashMap<>();
         Step reached = null;
         Throwable interruptedBy;
-        int ticks, quiet;
+        int ticks, quiet, holderQuiet;
         long parkedAtNanos;
         Job(ServerWorld world, Path dir, LiveFrame frame, RebaseJournal journal, int dx, int dz, int dy) {
             this.world = world; this.dir = dir; this.frame = frame; this.journal = journal; this.dxBlocks = dx; this.dzBlocks = dz; this.dyPhysical = dy;
@@ -282,20 +283,27 @@ public final class RebaseEngine {
     private void drain(Job job) throws IOException {
         ServerWorld w = job.world;
         boolean timedOut = System.nanoTime() - job.parkedAtNanos >= DRAIN_TIMEOUT_NANOS;
-        boolean empty = w.getChunkManager().getLoadedChunkCount() == 0 && !w.iterateEntities().iterator().hasNext();
-        job.quiet = empty ? job.quiet + 1 : 0;
+        int loaded = w.getChunkManager().getLoadedChunkCount();
+        job.holderQuiet = loaded == 0 ? job.holderQuiet + 1 : 0;
         var storage = w.getChunkManager().threadedAnvilChunkStorage;
         // An empty holder map can still have hundreds of unload callbacks. The regular
         // tick may have exhausted its budget before it reached this parked world.
-        boolean queued = job.quiet >= 2 && !w.isSavingDisabled() && storage.shouldDelayShutdown();
+        boolean parked = job.holderQuiet >= 2 && !w.isSavingDisabled() && w.getPlayers().isEmpty();
+        boolean queued = parked && storage.shouldDelayShutdown();
         if (queued) {
             long start = System.nanoTime();
             ((ChunkUnloadAccess) storage).unbound$progressUnloads(
                     () -> System.nanoTime() - start < TimeUnit.MILLISECONDS.toNanos(4));
         }
-        boolean ready = job.writes.ready(job.quiet >= 2 && !queued, () -> storage.worker.completeAll(false));
+        int retired = EntityStorageCache.retireTracking(((ServerEntityAccess)w).unbound$entityManager(), parked && !queued);
+        if (retired != 0) Unbound.LOGGER.info("UNBOUND rebase {}: hid {} tracked columns after holder drain",
+                job.journal.id(), retired);
+        boolean empty = loaded == 0 && retired == 0 && !w.iterateEntities().iterator().hasNext();
+        job.quiet = empty ? job.quiet + 1 : 0;
+        boolean ready = job.writes.ready(job.quiet >= 2 && parked && !queued, () -> storage.worker.completeAll(false));
         if (job.quiet < 2) {
-            if (job.ticks % 100 == 0) Unbound.LOGGER.info("UNBOUND rebase {}: waiting for unload, {} chunk(s) loaded", job.journal.id(), w.getChunkManager().getLoadedChunkCount());
+            if (job.ticks % 100 == 0) Unbound.LOGGER.info("UNBOUND rebase {}: waiting for unload, {} chunk(s) loaded, queued={}, visible entities={}",
+                    job.journal.id(), loaded, queued, w.iterateEntities().iterator().hasNext());
             if (timedOut) throw new IllegalStateException("the dimension did not unload within " + DRAIN_TIMEOUT_SECONDS + " seconds ("
                     + w.getChunkManager().getLoadedChunkCount() + " chunks still loaded)");
             return;
@@ -308,7 +316,7 @@ public final class RebaseEngine {
         // then recheck for work admitted since the worker reported completion.
         w.save(null, true, false);
         ((PhysicalCache) w).unbound$flushPhysical();
-        if (w.getChunkManager().threadedAnvilChunkStorage.shouldDelayShutdown()) {
+        if (storage.shouldDelayShutdown() || EntityStorageCache.hasTracking(w) || w.iterateEntities().iterator().hasNext()) {
             if (timedOut) throw new IllegalStateException("the dimension still had chunk saves pending after " + DRAIN_TIMEOUT_SECONDS + " seconds");
             return;
         }
@@ -316,6 +324,8 @@ public final class RebaseEngine {
         FaultInjector.boundary("drained");
         w.save(null, true, false);
         ((PhysicalCache) w).unbound$flushPhysical();
+        if (storage.shouldDelayShutdown() || EntityStorageCache.hasTracking(w) || w.iterateEntities().iterator().hasNext())
+            throw new IllegalStateException("old-frame work returned during the final save");
         job.reached = Step.FLUSHED;
         FaultInjector.boundary("flushed");
         runAfterFlush(job);

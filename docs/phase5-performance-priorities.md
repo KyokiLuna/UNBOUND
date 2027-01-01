@@ -4728,3 +4728,13 @@ The first patch and tests remain in body-only/ and the second change in
 whole/delta. Next separate encoding, stage writes, durable barriers and
 unrelated storage pressure on the same clock. Neither candidate passed
 the consumer screen. No D34 or D57 conclusion follows.
+
+### D116 admission on 2bdd2f0
+
+`build/gates/phase5/research/2bdd2f0/admission/` records each D55
+refusal before launch. M1 required 4,096 MiB, P5.1 and P5.2 each
+3,584 MiB, P5.8 and the full run each 8,704 MiB plus reserve and
+burst margin. Available memory after slab was about 5.35 GiB.
+M2 and M4–M8 each passed in isolation. M4 checks the existing
+ordinary artifact. P5.10, P5.11, P5.12 and P5.13 each reported one
+TODO. No release or current vanilla result. D43 remains pending.

@@ -3880,3 +3880,6 @@ The six shipped default preset selections now embed logical dimensions and use t
   `build/gates/phase5/research/89878b6/writer/red-archive.log`.
   Compare source and scaled heights and keep a separate packaged
   scaling check. Two internally consistent walks can still disagree.
+- **D55 at 2bdd2f0.** M1, P5.1, P5.2, P5.8 and the aggregate were
+  refused before launch. See D116 admission. Do not combine the
+  previous archive with current code as proof of a fresh game run.

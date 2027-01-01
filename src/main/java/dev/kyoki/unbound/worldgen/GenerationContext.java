@@ -34,6 +34,7 @@ public final class GenerationContext {
     private final GenerationAtlas.PositionSeeds physicalSeeds;
     private final GenerationAtlas.PositionSeeds canonicalSeeds;
     private final GenerationStructureCell.Grid structureGrid;
+    private volatile LogicalStructures.Starts structureStarts;
     private final CheckerboardGrid checkerboard;
     private volatile EndGenerationAddress.Projection endProjection;
     private final Integer finiteYOffset;
@@ -102,6 +103,11 @@ public final class GenerationContext {
         return projection;
     }
     public GenerationStructureCell.Grid structureGrid() { return structureGrid; }
+    LogicalStructures.Starts structureStarts() {
+        var starts = structureStarts;
+        if (starts == null) structureStarts = starts = new LogicalStructures.Starts();
+        return starts;
+    }
     public int yOffset() {
         if (finiteYOffset == null) throw new IllegalArgumentException("Position is outside the finite vanilla-stratum sampling chart");
         return finiteYOffset;

@@ -17,6 +17,7 @@ import dev.kyoki.unbound.spatial.EndGenerationAddress;
 import dev.kyoki.unbound.spatial.ExactDecimal;
 import dev.kyoki.unbound.spatial.ExactInteger;
 import dev.kyoki.unbound.spatial.GameplayPosition;
+import dev.kyoki.unbound.spatial.GenerationStructureCell;
 import dev.kyoki.unbound.spatial.LogicalAnvilAddress;
 import dev.kyoki.unbound.spatial.LogicalRegionKey;
 import dev.kyoki.unbound.spatial.LogicalSectionKey;
@@ -222,6 +223,17 @@ class IsolatedClipboardTest {
         assertEquals(ExactDecimal.of(z.mod(BigInteger.ONE.shiftLeft(bits))), point.z().fraction().multiplySmall(1 << bits));
         assertEquals(ExactInteger.of(bx.shiftRight(17)), point.x().sector());
         assertEquals(ExactInteger.of(bz.shiftRight(17)), point.z().sector());
+        // A placement query starts from the pasted sectors and local chunk.
+        // The signed oracle starts from the original block, before sector splitting.
+        int cx = point.x().block() / 16, cz = point.z().block() / 16;
+        var origin = new SimulationOrigin(point.space(), point.x().sector(), point.z().sector());
+        var grid = new GenerationStructureCell.Grid(origin);
+        for (int spacing : new int[]{17, 27, 34, 4096}) {
+            var cell = grid.containing(cx, cz, spacing);
+            var size = BigInteger.valueOf(spacing);
+            assertEquals(16 * (cx - bx.shiftRight(4).mod(size).intValueExact()), cell.physicalBlockX());
+            assertEquals(16 * (cz - bz.shiftRight(4).mod(size).intValueExact()), cell.physicalBlockZ());
+        }
         var slab = ExactInteger.of(by.shiftRight(11));
         assertEquals(slab, point.y().sector());
         var section = LogicalSectionKey.containing(point);

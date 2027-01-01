@@ -20,8 +20,13 @@ public record GenerationChunkPosition(int x, int z) {
     }
 
     public static GenerationChunkPosition query(int x, int z) {
-        check(x, z, QUERY_LIMIT);
+        checkQuery(x, z);
         return new GenerationChunkPosition(x, z);
+    }
+
+    /** Cached candidates still require the stricter query envelope on every access. */
+    public static void checkQuery(int x, int z) {
+        check(x, z, QUERY_LIMIT);
     }
 
     // One weak hint per worker. Never retain a retired frame or share by a reduced

@@ -1127,3 +1127,64 @@ reads, 1,088 signed trace reads and 416 reads checked against the
 52 saved server receipt sets. This verifies local signed arithmetic,
 exact paste and finite center selection. It supplies no live movement,
 numerical entry or universal equality proof.
+
+## D100 signed structure cells
+
+A random-spread grid needs the physical block at the lower corner of
+the containing placement cell. Let C = 8,192 chunks per sector, s be
+the sector index, x the physical chunk offset and w the spacing.
+For ordinary numerical coordinates the cell offset is
+`floorMod(C × s + x, w)`. Replacing s by its Euclidean residue modulo
+`w / gcd(C, w)` changes the input by a multiple of w. Since C is a
+power of two the gcd is the smaller of C and the lowest set bit of w.
+All powers of two through 4,096 therefore share the zero displacement.
+For other native spacings, even the largest reduced index times C plus
+a physical query including its halo fits in a signed int. Keep checked
+arithmetic and validate the tighter query limit before a cache hit.
+
+For paged magnitudes with dense page lengths, grid widths through
+32,768 can use one temporary table of binary place values. Entry i
+is 2 raised to 2^i modulo the requested width. The initial entry is
+2 modulo the width and each subsequent entry squares its predecessor.
+Combine a low page and a high page by scaling the latter by the
+place value for the low length. A run of ones contributes the place
+value of its full span minus one. A zero run contributes zero.
+Compute shared page residues once per query. Even the largest product
+of two residues plus a residue is below 2^30. Apply Euclidean sign
+correction only to the completed magnitude. The existing dyadic and
+tripled-dyadic routes remain. Larger widths use the existing general
+operation. No coordinate or width becomes invalid at this switch.
+
+Named sectors continue using the existing saved chart offset.
+In particular, this optimization does not establish the numerical
+origin of an independently constructed TREE expression. It neither
+moves persisted cells nor assigns a new persistent identity.
+
+Evidence in
+`build/gates/phase5/restart/requirements/connections/spread-feded8c/`
+
+- `red.log` used 9,838,336 thread-allocated bytes in the third
+  construction of a fresh grid and five first-use lookups at sectors
+  2^(10^100) + 37 and −2^(10^100) − 3. Reducing the sectors before
+  projection brought this to 1,857,680 in `green.log`. Reusing place
+  values brought it to 548,968 in `weights.log`.
+- At 2^(10^100) − 3 the seven remainder queries allocated 7,921,736
+  bytes (`weight-red.log`) and then 130,672 (`weights.log`). Their
+  oracle uses BigInteger directly. Both signs of a 16,385-bit integer
+  with a mixed lower tail match all 4,096 spacings. The compact
+  googolplex case crosses both X and Z faces and returns at each
+  spacing, checking 20,480 positions against independent residues.
+- Keep the [registered candidate comparisons](phase5-worldgen.md#d100-random-spread-candidates)
+  separate from actual structure eligibility and persistent ownership.
+
+The expanded eleven-suite run (`verified.log`) passed 48 cases,
+including 50 signed placement controls on scaled TREE chart offsets.
+The private X11 test used the candidate overlay in `weights/` and
+checked four placement widths from each pasted pair of sectors and
+local chunks. The reference divides the original unsplit positions
+by sixteen with signed floor rounding. The 16 receipt-based signed
+poses and 272 synthetic signed poses give 1,152 two-axis placement
+comparisons. The complete replay (`final-x11.log`) passed 1,088 signed
+synthetic reads, 416 reads from 52 earlier server receipt sets,
+240 authored End reads and 384 End center reads. No live gameplay
+or fresh server receipts were collected.

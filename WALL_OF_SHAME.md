@@ -3572,3 +3572,19 @@ The six shipped default preset selections now embed logical dimensions and use t
   exhaustion). All 99 cases passed together on a 224 MiB G1 heap
   (`mixed224.log`). No test was removed. Heap and collector both
   changed, so this does not isolate the cause or prove game RSS.
+
+- D100, 2027-01-01, P5.8 and P5.10–13. Under
+  `build/gates/phase5/restart/requirements/connections/spread-feded8c/`,
+  `red.log` failed the first-use and scan allocation tests at 9,838,336
+  and 3,868,672 bytes. `weight-red.log` still spent 7,921,736 bytes on
+  seven sparse offsets. Avoid building unused periodic quotients, deriving
+  offsets by truncation or trusting a table index as proof of a cell hit.
+  `verified.log` passed all 48 checks. Matching start candidates do
+  not prove templates, completed terrain, live traversal or D34.
+  D55 refused `production-declined.log` and `production-declined2.log`
+  before compilation. Preserve the reserve for every stage.
+  The direct remap of the prior named JAR differed from the production
+  archive on 63 classes outside the five changed source families.
+  Do not substitute the whole direct remap for a Loom build. The
+  [isolated reader](docs/phase5-worldgen.md#d100-isolated-package-and-storage-replay)
+  retained those Gradle entries and passed both storage reopens.

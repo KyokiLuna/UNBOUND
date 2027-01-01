@@ -451,7 +451,7 @@ public final class ExactInteger extends Number implements Comparable<ExactIntege
         memo.put(node, value);
         return value;
     }
-    /** A bounded positive grid residue without constructing a quotient for dyadic and tripled dyadic grids. */
+    /** A bounded positive grid residue. No quotient is needed for native grid widths. */
     public int floorRemainder(int positive) {
         requireDigits();
         if (positive <= 0) throw new ArithmeticException("Nonpositive grid size");
@@ -459,7 +459,13 @@ public final class ExactInteger extends Number implements Comparable<ExactIntege
         if (decimal != null) return decimal.mod(BigInteger.valueOf(positive)).intValueExact();
         int binaryDigits = Integer.numberOfTrailingZeros(positive);
         int odd = positive >>> binaryDigits;
-        if (odd != 1 && odd != 3) return mod(of(positive)).intValueExact();
+        if (odd != 1 && odd != 3) {
+            if (positive <= 32768 && tree.length.dense != null) {
+                int offset = new GridWeights(positive, tree.length.dense.bitLength()).offset(tree);
+                return sign < 0 && offset != 0 ? positive - offset : offset;
+            }
+            return mod(of(positive)).intValueExact();
+        }
         int stride = 1 << binaryDigits;
         int low = extract(tree, ZERO, binaryDigits).intValueExact();
         if (sign < 0 && low != 0) low = stride - low;
@@ -469,6 +475,46 @@ public final class ExactInteger extends Number implements Comparable<ExactIntege
         // 2^b is either +1 or -1 mod 3 and is its own multiplicative inverse.
         int inverse = (binaryDigits & 1) == 0 ? 1 : -1;
         return low + stride * Math.floorMod((ternary - low % 3) * inverse, 3);
+    }
+
+    /** Query-local place values for a small grid. The table indexes bits of
+     * page lengths, never the expanded coordinate. At width <= 2^15 even a
+     * product of two residues plus a third is below Integer.MAX_VALUE. */
+    private static final class GridWeights {
+        private final int width;
+        private final int[] weights;
+        private final Map<Node, Integer> offsets = new java.util.IdentityHashMap<>();
+
+        GridWeights(int width, int bits) {
+            this.width = width;
+            weights = new int[bits];
+            weights[0] = 2 % width;
+            for (int i = 1; i < bits; i++) weights[i] = weights[i - 1] * weights[i - 1] % width;
+        }
+
+        private int place(BigInteger length) {
+            // Canonical low children have power-of-two lengths. A fill at
+            // the high end may instead span an arbitrary number of bits.
+            if (length.bitCount() == 1) return weights[length.bitLength() - 1];
+            int result = 1;
+            for (int i = 0; i < length.bitLength(); i++)
+                if (length.testBit(i)) result = result * weights[i] % width;
+            return result;
+        }
+
+        int offset(Node node) {
+            if (node.kind == 0) return 0;
+            var known = offsets.get(node);
+            if (known != null) return known;
+            int value = switch (node.kind) {
+                case 1 -> Math.floorMod(place(node.length.dense) - 1, width);
+                case 2 -> node.leaf.mod(BigInteger.valueOf(width)).intValueExact();
+                case 3 -> (offset(node.low) + place(node.low.length.dense) * offset(node.high)) % width;
+                default -> throw new AssertionError("Unexpected radix kind");
+            };
+            offsets.put(node, value);
+            return value;
+        }
     }
 
     private static int residue3(Node node, Map<Node, Integer> memo) {

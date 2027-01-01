@@ -3281,3 +3281,94 @@ Synchronize the four workers before each request, rotate frames
 every fourth request and check that the thread-local context clears
 on return. All 4,096 comparisons passed (`race.log`). This tests
 interleaving and publication only. Multiplayer remains open.
+
+## D100 random spread candidates
+
+`RandomSpreadStructurePlacement.getStartChunk` reaches the logical
+placement hook for every query in a generation capture. The vanilla
+placement has immutable spacing, separation and spread type. Once
+a [logical cell](phase5-coordinate-alignment.md#d100-signed-structure-cells)
+is known, its canonical column seed, salt, draw bound and ordered X/Z
+draws are identical throughout that cell. For spacing one and zero
+separation both offsets are always zero. Keep the original getter
+sequence on subclasses. Frequency, exclusions, terrain and biome
+eligibility remain separate decisions.
+
+Check the native query envelope before reuse, including spacing one.
+Use at most 64 immutable entries per capture, allocated on first use.
+A slot hit requires equal seed, salt, spacing, separation, spread type
+and containment on both axes of the half-open cell. No other frame
+reads the table. Races and collisions can evict an entry. They cannot
+publish a partial result. A shared vanilla ChunkPos contains only final
+physical coordinates. No entry retains a registry, placement or world.
+Vanilla 1.20.1 sources checked for this change include
+`RandomSpreadStructurePlacement`, `StructurePlacement`, `SpreadType`,
+`Random.create(long)` and `ChunkPos`.
+
+Evidence under
+`build/gates/phase5/restart/requirements/connections/spread-feded8c/`
+
+- `red.log` and `weights.log` agree on the ordered fingerprint of the
+  16,384-call fixture. Third-pass allocation fell from 3,868,672 to
+  632,832 bytes. The registered hook returned the expected candidate
+  for all 1,728 checks covering 18 random-spread sets, signed
+  googolplex frames, cell neighbors, two seeds and a translated frame.
+  Check deliberate slot collisions, changed draw rules, query bounds
+  after a hit and an instrumented subclass separately.
+- `SpreadBatch.java` ran via `measure.sh` against feded8c and a candidate
+  overlay. Each Fabric process used a 176 MiB Serial GC heap and one
+  active processor. Use compact numeric identity and seed 71, with
+  X sector 0, P or −P and opposite Z, where P = 10^(10^100). Visit
+  all 18 registered spreads in sorted registry order at each chunk
+  of [−32, 32)². Repeat in row order and in a permutation using
+  index 1,301 × j modulo 4,096. Compare every packed ChunkPos in four
+  scans per frame and order. The 1,769,472 outputs in `original.bin`
+  and `candidate.bin` are byte-identical, SHA-256
+  `e12f7e442233d81a50c98616f4438bcb46d5ab0553c277bb24d8e29b4e78fd65`.
+
+Medians of scans two through four, each 73,728 calls including the
+installed hook. Allocation covers the calling thread. Elapsed samples
+include pauses under a restricted heap.
+
+| Sector X | Order | Bytes before | Bytes after | ms before | ms after |
+|---|---|---:|---:|---:|---:|
+| 0 | Row | 15,925,248 | 6,036,480 | 425.17 | 76.22 |
+| 0 | Permuted | 15,925,248 | 14,290,880 | 429.96 | 388.70 |
+| P | Row | 17,344,512 | 6,412,480 | 480.71 | 75.80 |
+| P | Permuted | 17,344,512 | 15,450,432 | 503.12 | 418.08 |
+| −P | Row | 17,344,512 | 6,412,608 | 501.85 | 86.70 |
+| −P | Permuted | 17,344,512 | 15,450,688 | 508.30 | 452.66 |
+
+This measures start selection. P4.5 actual structure eligibility,
+FULL generation, modded registries, persistence, multiplayer and
+matched vanilla performance need their own evidence.
+
+### D100 isolated package and storage replay
+
+The reserve supervisor declined the normal Gradle compilation twice.
+The existing Gradle output stayed intact. In the same evidence directory,
+`lowmem.sh` compiled all 516 production sources with Java 17, debug
+information and annotation processing disabled, excluding prior compiled
+classes and resources. TinyRemapper 0.10.3 used the project Yarn mappings
+and Minecraft library in a separate process. As a control, remapping
+the prior named development JAR this way matched all 21 prior production
+classes from the five changed sources byte for byte. The complete
+control differed on 63 entries across the full archive, so the isolated
+diagnostic uses the previous Gradle package for every unchanged source,
+mixin, refmap and resource. `assemble.log` verified all 24 newly compiled
+and remapped classes and all 1,030 retained entries. The resulting
+`prodcheck/build/libs/` JAR has SHA-256
+`ed875412b01cd0d53b1acb89617b95fa5a5bd3a574156a7303bc5545030ff07c`.
+
+- Archive integrity, jar-clean, palette-refmap and density-remap passed.
+  `jargrid.log` passed all 54 cases across six suites with production
+  classes loaded from that JAR (`jarclasses.log`). The wider named
+  arithmetic replay (`arithmetic.log`) passed 119 tests in 20 suites.
+  Counts overlap. The Python suite passed all 142 checks.
+- `build/gates/phase5/packaged-storage-tuyh62zn/` used the published
+  5.7.8 writer. The diagnostic reader recovered all 36 records on
+  each of two restarts. All 91 original and 93 copied file hashes
+  stayed unchanged. The withheld region was detected.
+- A fresh Gradle build, official M4 on that output and live Phase 5
+  replays remain outstanding. Keep this diagnostic separate from a
+  review or release artifact.

@@ -350,6 +350,11 @@ release work is authorized by this addition.
    original owner after a new frame is selected. Compare native and
    authored flat bands with direct exact projection and reopen saves
    written before the optimization.
+   Derive [structure offsets](docs/phase5-coordinate-alignment.md#d100-signed-structure-cells)
+   from signed sectors without constructing unused quotients. Reuse
+   [random-spread candidates](docs/phase5-worldgen.md#d100-random-spread-candidates)
+   within the exact generation capture and cell only. Check every
+   registered placement and recheck after copying and scaling positions.
    Check [primary save creation](docs/phase5-worldgen.md#primary-save-creation)
    across the startup metadata write. Keep the creation check independent
    of generator eligibility, spawn, portal and dragon controller ownership.

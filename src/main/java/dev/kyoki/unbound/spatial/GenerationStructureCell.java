@@ -35,37 +35,41 @@ public final class GenerationStructureCell {
         LogicalChunkKey chunk = GenerationChunkPosition.query(physicalChunkX, physicalChunkZ).logical(origin);
         // The Euclidean offset already identifies the exact cell base. Reconstructing it as
         // quotient*spacing needlessly realigns a potentially enormous periodic quotient.
-        return new GenerationStructureCell(origin, chunk.x().subtract(ExactInteger.of(GridMath.split(chunk.x(), spacing).offset())),
-                chunk.z().subtract(ExactInteger.of(GridMath.split(chunk.z(), spacing).offset())), spacing);
+        return new GenerationStructureCell(origin, chunk.x().subtract(ExactInteger.of(GridMath.floorOffset(chunk.x(), spacing))),
+                chunk.z().subtract(ExactInteger.of(GridMath.floorOffset(chunk.z(), spacing))), spacing);
     }
 
     /** A captured exact chart; repeated headers need only finite modular offsets after its first lookup per spacing. */
     public static final class Grid {
-        private final ExactInteger baseX, baseZ;
+        private final ExactInteger sectorX, sectorZ;
         private final ConcurrentMap<Integer, Offsets> offsets = new ConcurrentHashMap<>();
 
         public Grid(SimulationOrigin origin) {
             Objects.requireNonNull(origin, "origin");
-            ExactInteger sectorChunks = ExactInteger.of(FrameConstants.SECTOR_CHUNKS);
-            baseX = origin.sectorX().multiply(sectorChunks);
-            baseZ = origin.sectorZ().multiply(sectorChunks);
+            sectorX = origin.sectorX();
+            sectorZ = origin.sectorZ();
         }
 
         public GenerationStructureCell containing(int physicalChunkX, int physicalChunkZ, int spacing) {
             if (spacing <= 0 || spacing > GenerationChunkPosition.MAX_SPACING_CHUNKS)
                 throw new IllegalArgumentException("Invalid native structure spacing");
-            GenerationChunkPosition.query(physicalChunkX, physicalChunkZ);
-            // Native spacing is already limited to 1..4096, so this cache has at most 4096 entries.
-            // The exact base never changes and its Euclidean remainders are proven finite by GridMath.
-            Offsets residue = offsets.computeIfAbsent(spacing, size -> new Offsets(
-                    GridMath.split(baseX, size).offset(), GridMath.split(baseZ, size).offset()));
-            int x = Math.floorMod((long) physicalChunkX + residue.x(), spacing);
-            int z = Math.floorMod((long) physicalChunkZ + residue.z(), spacing);
+            GenerationChunkPosition.checkQuery(physicalChunkX, physicalChunkZ);
+            // For C chunks per sector, replacing the sector index by its remainder
+            // modulo spacing/gcd(C, spacing) shifts the base by whole cells only.
+            int width = spacing / Math.min(Integer.lowestOneBit(spacing), FrameConstants.SECTOR_CHUNKS);
+            Offsets residue = width == 1 ? Offsets.ZERO : offsets.get(width);
+            if (residue == null) residue = offsets.computeIfAbsent(width, size -> new Offsets(
+                    Math.multiplyExact(GridMath.floorOffset(sectorX, size), FrameConstants.SECTOR_CHUNKS),
+                    Math.multiplyExact(GridMath.floorOffset(sectorZ, size), FrameConstants.SECTOR_CHUNKS)));
+            int x = Math.floorMod(Math.addExact(physicalChunkX, residue.x()), spacing);
+            int z = Math.floorMod(Math.addExact(physicalChunkZ, residue.z()), spacing);
             return new GenerationStructureCell(Math.multiplyExact(physicalChunkX - x, 16),
                     Math.multiplyExact(physicalChunkZ - z, 16), spacing);
         }
 
-        private record Offsets(int x, int z) { }
+        private record Offsets(int x, int z) {
+            static final Offsets ZERO = new Offsets(0, 0);
+        }
     }
 
     public int physicalBlockX() { return physicalX; }

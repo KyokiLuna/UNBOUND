@@ -9,6 +9,95 @@ class GenerationStructureGridTest {
     private static final SpaceId SPACE = new SpaceId("unbound:overworld");
     private static final int[] SPACINGS = {1, 2, 3, 17, 27, 31, 34, 64, 127, 4096};
 
+    @Test void firstSpacingLookupAvoidsConstructingThePeriodicQuotient() {
+        var power = BigInteger.TEN.pow(100);
+        var huge = ExactInteger.pow2(ExactInteger.of(power));
+        var origin = new SimulationOrigin(SPACE, huge.add(ExactInteger.of(37)), huge.negate().subtract(ExactInteger.of(3)));
+        var bean = (com.sun.management.ThreadMXBean)java.lang.management.ManagementFactory.getThreadMXBean();
+        assertTrue(bean.isThreadAllocatedMemoryEnabled());
+        int[] spacings = {3, 17, 34, 64, 4096};
+        var cells = new GenerationStructureCell[spacings.length];
+        for (int pass = 0; pass < 3; pass++) {
+            long start = System.nanoTime(), before = bean.getCurrentThreadAllocatedBytes();
+            var grid = new GenerationStructureCell.Grid(origin);
+            for (int i = 0; i < spacings.length; i++) cells[i] = grid.containing(-91, 13, spacings[i]);
+            long bytes = bean.getCurrentThreadAllocatedBytes() - before;
+            System.out.println("UNBOUND_SPREAD_COLD bytes=" + bytes + " nanos=" + (System.nanoTime() - start));
+            for (int i = 0; i < spacings.length; i++) {
+                var size = BigInteger.valueOf(spacings[i]);
+                var sector = BigInteger.TWO.modPow(power, size);
+                assertAxis(sector.add(BigInteger.valueOf(37)), -91, size, cells[i].physicalBlockX());
+                assertAxis(sector.negate().subtract(BigInteger.valueOf(3)), 13, size, cells[i].physicalBlockZ());
+            }
+            if (pass == 2) assertTrue(bytes < 2 * 1024 * 1024, "first placements allocated " + bytes);
+        }
+    }
+
+    private static void assertAxis(BigInteger sector, int chunk, BigInteger spacing, int actual) {
+        int offset = sector.shiftLeft(13).add(BigInteger.valueOf(chunk)).mod(spacing).intValueExact();
+        assertEquals((chunk - offset) * 16, actual);
+    }
+
+    @Test void namedSectorsKeepTheStoredChartOffsetsWithoutChangingOwners() {
+        var frame = new SimulationOrigin(SPACE, ExactInteger.parse("TREE(3)/8-37"), ExactInteger.parse("-TREE(3)/3+5"));
+        var grid = new GenerationStructureCell.Grid(frame);
+        for (int width : SPACINGS) for (int x : new int[]{-34, -1, 0, 1, 34}) {
+            var cell = grid.containing(x, -x, width);
+            assertAxis(BigInteger.valueOf(-37), x, BigInteger.valueOf(width), cell.physicalBlockX());
+            assertAxis(BigInteger.valueOf(5), -x, BigInteger.valueOf(width), cell.physicalBlockZ());
+            sameCell(GenerationStructureCell.containing(frame, x, -x, width), cell, width);
+        }
+    }
+
+    @Test void allNativeWidthsKeepBothSignedCellFacesAndIndependentSmallRemainders() {
+        var exponent = BigInteger.TEN.pow(100);
+        var p = ExactInteger.parse("10^(10^100)");
+        var frame = new SimulationOrigin(SPACE, p.add(ExactInteger.of(37)), p.negate().subtract(ExactInteger.of(3)));
+        var grid = new GenerationStructureCell.Grid(frame);
+        var random = new java.util.Random(236711);
+        var finite = BigInteger.ONE.shiftLeft(16385).subtract(BigInteger.ONE.shiftLeft(8193))
+                .add(new BigInteger(4101, random));
+        var positive = ExactInteger.of(finite);
+        var negative = positive.negate();
+        for (int width = 1; width <= 4096; width++) {
+            var size = BigInteger.valueOf(width);
+            assertEquals(finite.mod(size).intValueExact(), positive.floorRemainder(width));
+            assertEquals(finite.negate().mod(size).intValueExact(), negative.floorRemainder(width));
+            var sector = BigInteger.TEN.modPow(exponent, size);
+            var sx = sector.add(BigInteger.valueOf(37));
+            var sz = sector.negate().subtract(BigInteger.valueOf(3));
+            int x = -sx.shiftLeft(13).mod(size).intValueExact();
+            int z = -sz.shiftLeft(13).mod(size).intValueExact();
+            for (int step : new int[]{-1, 0, 1, 0, -1}) {
+                var cell = grid.containing(x + step, z - step, width);
+                assertAxis(sx, x + step, size, cell.physicalBlockX());
+                assertAxis(sz, z - step, size, cell.physicalBlockZ());
+            }
+        }
+        for (int width : new int[]{4097, 16381, 32767, 32768, 32769, Integer.MAX_VALUE})
+            assertEquals(finite.negate().mod(BigInteger.valueOf(width)).intValueExact(), negative.floorRemainder(width));
+    }
+
+    @Test void sparseSpacingQueriesReuseBoundedRadixWeights() {
+        var power = BigInteger.TEN.pow(100);
+        var n = ExactInteger.pow2(ExactInteger.of(power)).subtract(ExactInteger.of(3));
+        int[] widths = {5, 17, 27, 34, 63, 127, 4095};
+        var bean = (com.sun.management.ThreadMXBean)java.lang.management.ManagementFactory.getThreadMXBean();
+        assertTrue(bean.isThreadAllocatedMemoryEnabled());
+        var actual = new int[widths.length];
+        for (int pass = 0; pass < 3; pass++) {
+            long before = bean.getCurrentThreadAllocatedBytes();
+            for (int i = 0; i < widths.length; i++) actual[i] = n.floorRemainder(widths[i]);
+            long bytes = bean.getCurrentThreadAllocatedBytes() - before;
+            for (int i = 0; i < widths.length; i++) {
+                var size = BigInteger.valueOf(widths[i]);
+                assertEquals(BigInteger.TWO.modPow(power, size).subtract(BigInteger.valueOf(3)).mod(size).intValueExact(), actual[i]);
+            }
+            System.out.println("UNBOUND_SPREAD_WEIGHTS bytes=" + bytes);
+            if (pass == 2) assertTrue(bytes < 512 * 1024, "radix weights allocated " + bytes);
+        }
+    }
+
     @Test void capturedResiduesMatchDirectCellsAcrossSignedBoundariesAndTheNativeQueryHalo() {
         BigInteger far = BigInteger.TEN.pow(100);
         int edge = PhysicalChunkPosition.LIMIT + GenerationChunkPosition.QUERY_HALO_CHUNKS;

@@ -9,6 +9,45 @@ import org.junit.jupiter.api.Test;
 class GameplayPositionTest {
     private static final SpaceId SPACE = new SpaceId("unbound:overworld");
 
+    @Test void pastedQuarterStepsCrossSignedRegionAndSlabWidthsInBothDirections() {
+        var space = new SpaceId("test:signed_owners");
+        var zero = GameplayPosition.blocks(space, BigInteger.ZERO, BigInteger.ZERO, BigInteger.ZERO);
+        for (int bits : new int[]{7, 15, 23, 31}) for (int sign : new int[]{-1, 1}) {
+            var edge = BigInteger.valueOf(sign).shiftLeft(bits);
+            var horizontal = edge.shiftLeft(9);
+            var vertical = edge.shiftLeft(11);
+            var tiny = ExactDecimal.parse("1e-" + edge.abs());
+            var start = new GameplayPosition(space, LogicalAxis.ofBlock(horizontal.subtract(BigInteger.ONE), tiny),
+                    LogicalVerticalAxis.ofBlock(vertical.subtract(BigInteger.ONE), tiny),
+                    LogicalAxis.ofBlock(horizontal.add(BigInteger.ONE), tiny));
+            var point = start;
+            var previous = new PhysicalPosition(-1, -1, 1);
+            for (int i = 0; i <= 16; i++) {
+                int q = 4 - Math.abs(8 - i);
+                var next = new PhysicalPosition(q * .25, q * .25, -q * .25);
+                var moved = point.movedByNativeDisplacement(previous, next);
+                previous = next;
+                point = CoordinateText.paste(CoordinateText.command(moved), zero, -1);
+                var x = horizontal.add(BigInteger.valueOf(Math.floorDiv(q, 4)));
+                var y = vertical.add(BigInteger.valueOf(Math.floorDiv(q, 4)));
+                var z = horizontal.add(BigInteger.valueOf(Math.floorDiv(-q, 4)));
+                assertEquals(x, point.x().absoluteBlock().toBigIntegerExact());
+                assertEquals(y, point.y().absoluteBlock().toBigIntegerExact());
+                assertEquals(z, point.z().absoluteBlock().toBigIntegerExact());
+                var positive = ExactDecimal.of(Math.floorMod(q, 4)).divideSmall(4);
+                assertEquals(positive, point.x().fraction().subtract(tiny));
+                assertEquals(positive, point.y().fraction().subtract(tiny));
+                assertEquals(ExactDecimal.of(Math.floorMod(-q, 4)).divideSmall(4), point.z().fraction().subtract(tiny));
+                var region = LogicalSectionKey.containing(point).column().inStorageSlab(point.y().sector()).regionAddress();
+                assertEquals(new LogicalRegionKey(space, ExactInteger.of(x.shiftRight(9)), ExactInteger.of(z.shiftRight(9)),
+                        ExactInteger.of(y.shiftRight(11))), region.region());
+                assertEquals(x.shiftRight(4).mod(BigInteger.valueOf(32)).intValueExact(), region.localX());
+                assertEquals(z.shiftRight(4).mod(BigInteger.valueOf(32)).intValueExact(), region.localZ());
+            }
+            assertEquals(start, point);
+        }
+    }
+
     @Test void localMovementSharesStationaryAxesAndCopiesExactResiduals() {
         var bean = assertInstanceOf(com.sun.management.ThreadMXBean.class, ManagementFactory.getThreadMXBean());
         assertTrue(bean.isThreadAllocatedMemoryEnabled());

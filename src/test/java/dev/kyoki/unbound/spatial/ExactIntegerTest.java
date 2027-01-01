@@ -10,6 +10,49 @@ import java.math.BigInteger;
 import org.junit.jupiter.api.Test;
 
 class ExactIntegerTest {
+    @Test void signedLeafBytesMatchIndependentEndpointsInBothDirections() throws Exception {
+        for (int value = -32770; value <= 32769; value++)
+            verifyDenseLeaf(BigInteger.valueOf(value));
+        for (int bits : new int[]{7, 15, 23, 31, 39, 63, 127, 255, 4095}) {
+            var edge = BigInteger.ONE.shiftLeft(bits);
+            for (int sign : new int[]{1, -1}) {
+                var center = edge.multiply(BigInteger.valueOf(sign));
+                for (int i = -3; i <= 3; i++) {
+                    var n = center.add(BigInteger.valueOf(i));
+                    verifyDenseLeaf(n);
+                    var raw = n.toByteArray();
+                    var redundant = new byte[raw.length + 1];
+                    redundant[0] = (byte)(n.signum() < 0 ? -1 : 0);
+                    System.arraycopy(raw, 0, redundant, 1, raw.length);
+                    var malformed = leafInput(redundant, redundant.length);
+                    assertThrows(java.io.IOException.class, () -> ExactInteger.readRunStart(malformed, ExactInteger.of(n)));
+                    var clipped = leafInput(raw, raw.length + 1);
+                    assertThrows(java.io.IOException.class, () -> ExactInteger.readFrom(clipped));
+                }
+            }
+        }
+    }
+
+    private static DataInputStream leafInput(byte[] signed, int length) throws Exception {
+        var buf = new ByteArrayOutputStream();
+        var out = new DataOutputStream(buf);
+        out.writeByte(0);
+        out.writeShort(length);
+        out.write(signed);
+        return new DataInputStream(new ByteArrayInputStream(buf.toByteArray()));
+    }
+
+    private static void verifyDenseLeaf(BigInteger n) throws Exception {
+        var signed = n.toByteArray();
+        var value = ExactInteger.of(n);
+        assertArrayEquals(leafInput(signed, signed.length).readAllBytes(), encoded(value));
+        var input = leafInput(signed, signed.length);
+        assertEquals(n, ExactInteger.readFrom(input).toBigIntegerExact());
+        assertEquals(-1, input.read());
+        assertSame(value, ExactInteger.readRunStart(leafInput(signed, signed.length), value));
+        assertEquals(value, ExactInteger.readRunStart(leafInput(signed, signed.length), value.add(ExactInteger.ONE)));
+    }
+
     @Test void signedPaddingPreservesCanonicalPagesAcrossRootSplits() throws Exception {
         for (int width : new int[]{4097, 8191, 8192, 8193, 16384, 32769}) {
             var high = BigInteger.ONE.shiftLeft(width - 1);

@@ -188,6 +188,10 @@ proof artifacts, generated storage keys, before/after state and failed trials.
   fractions, comparison and serialization. Test alternate construction
   orders with both equal and unequal values. Include performance evidence
   for repeated local steps as absolute magnitude grows.
+- For [signed leaves](docs/phase5-coordinate-alignment.md#d101-signed-leaf-encoding)
+  check canonical bytes both ways against BigInteger across the full
+  signed 16-bit interval and both signs of each wider test boundary.
+  Reject redundant sign extension and short reads before endpoint reuse.
 - For [structure cells](docs/phase5-coordinate-alignment.md#d100-signed-structure-cells)
   compare all 4,096 native widths with independent signed integers and
   both cell faces, including negative floors. Check paged spans and
@@ -235,6 +239,10 @@ proof artifacts, generated storage keys, before/after state and failed trials.
   predecessor derived from the same chart does not prove numerical entry.
   Require independently established boundary values and actual successive
   movement. Smaller analogues validate the machinery separately.
+- In GameplayPositionTest repeat quarter steps out and back from the
+  previous parse at region and slab indices ±2^7, ±2^15, ±2^23 and ±2^31.
+  Check signed floors, sparse residuals and opposite slot changes.
+  Keep the live travel requirements separate.
 - Require `logicalSignedBoundaryTravel` in both the writer and the fresh
   verifier for P5.1. Cross signed 2^63, 2^4096, 10^4120 and the finite
   analogue 2^65538 − 1 on all axes, out and back in quarter steps.
@@ -353,6 +361,9 @@ proof artifacts, generated storage keys, before/after state and failed trials.
   zero and signed distant frames through two reader restarts. Require the
   negative control to detect the withheld End region. Verify original and
   copied file hashes and reject mixed native and logical storage.
+  On separate compact stores require both the candidate and 5.7.8 to
+  read the other's 48 signed slot records across 24 owners. Compare
+  every file hash. Reject any leakage into another slab or a column.
   Compare saved edits beside reconstructed FULL terrain, features, climate,
   lighting and portal anchors after two real restarts in each runtime.
   Run the [automatic noise profiles](docs/phase5-worldgen.md#automatic-noise-enrollment)
@@ -634,7 +645,10 @@ proof artifacts, generated storage keys, before/after state and failed trials.
   with the saved writer and independent compact-side offsets. Require
   rejection of alternate binary and Base64 encodings even with valid
   checksums. Keep the 70,000-digit clipboard allocation regression under
-  40 MiB on the third copy and paste without changing the wire format.
+  32 MiB on the third copy and paste without changing the wire format.
+  Through private X11 check the same 48 signed slots used in the
+  cross-version replay, including sparse fractions on all three axes.
+  Require 192 independent reads, both parsers and clipped text rejection.
   Under P5.2 require ExactDecimalTest to check [contiguous fractional endpoints](docs/phase5-coordinate-alignment.md#contiguous-fractional-endpoints),
   immutable integer translations, signed run comparisons and unchanged
   bytes. Reject overlapping, unmerged, empty, named and noncanonical runs.

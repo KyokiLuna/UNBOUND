@@ -28,7 +28,7 @@ class CoordinatePasteTest {
                     + " paste=" + (after - middle) + " nanos=" + elapsed);
             assertTrue(command.length() > 1024 * 1024);
             assertEquals(point, pasted);
-            if (pass == 2) assertTrue(after - before < 40L * 1024 * 1024, "allocated " + (after - before));
+            if (pass == 2) assertTrue(after - before < 32L * 1024 * 1024, "allocated " + (after - before));
         }
     }
 

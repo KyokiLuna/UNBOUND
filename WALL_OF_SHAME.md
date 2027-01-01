@@ -3588,3 +3588,16 @@ The six shipped default preset selections now embed logical dimensions and use t
   Do not substitute the whole direct remap for a Loom build. The
   [isolated reader](docs/phase5-worldgen.md#d100-isolated-package-and-storage-replay)
   retained those Gradle entries and passed both storage reopens.
+
+- D101, 2027-01-01, P5.8 and P5.10–13. In
+  `build/gates/phase5/restart/requirements/connections/leaves-663a686/`,
+  `red.log` spent 39,543,568 bytes on a 70,000-digit paste round trip.
+  Avoid per-leaf arrays where the signed width is proven small. Never
+  bypass minimal-width checks on a repeated endpoint. `green.log` passed
+  the tighter allocation check but the reduced launcher omitted Gson
+  and failed TreeAddressTest. Restore the runtime dependencies even for
+  saved-address tests. `final.log` passed all 146 cases. Available memory
+  was 3,482 MiB after slab against 3,552 MiB required by the single
+  Gradle compiler run in `production.log`. Keep the
+  [diagnostic package](docs/phase5-coordinate-alignment.md#d101-cross-version-storage)
+  separate from release and review evidence.

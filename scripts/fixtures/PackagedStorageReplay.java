@@ -2,11 +2,17 @@ package dev.kyoki.unbound.pager.mc;
 
 import dev.kyoki.unbound.frame.FrameRegistry;
 import dev.kyoki.unbound.frame.FrameState;
+import dev.kyoki.unbound.pager.PagerConfig;
+import dev.kyoki.unbound.pager.RegionColdStore;
+import dev.kyoki.unbound.pager.StoredChunk;
 import dev.kyoki.unbound.spatial.CoordinateIdentity;
 import dev.kyoki.unbound.spatial.ExactInteger;
 import dev.kyoki.unbound.spatial.FrameConstants;
+import dev.kyoki.unbound.spatial.LogicalChunkKey;
 import dev.kyoki.unbound.spatial.SimulationOrigin;
 import dev.kyoki.unbound.spatial.SpaceId;
+import java.math.BigInteger;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import net.minecraft.class_1923; // ChunkPos, Minecraft 1.20.1 intermediary
@@ -16,7 +22,7 @@ import net.minecraft.class_2499; // NbtList
 import net.minecraft.class_2507; // NbtIo
 import net.minecraft.class_2960; // Identifier
 
-/** Standalone test only. Run once with the original release and twice with the candidate. */
+/** Standalone storage checks. Each writer and reader runs in a separate JVM. */
 public final class PackagedStorageReplay {
     private static final String[] DIMENSIONS = {"overworld", "the_nether", "the_end"};
 
@@ -24,6 +30,10 @@ public final class PackagedStorageReplay {
         Path loaded = Path.of(UnboundStorage.class.getProtectionDomain().getCodeSource().getLocation().toURI());
         if (!Files.isSameFile(loaded, Path.of(args[2]))) throw new AssertionError("Wrong mod on classpath");
         System.out.println("Mod source " + loaded);
+        if (args[0].equals("write-owners") || args[0].equals("verify-owners")) {
+            signedOwners(Path.of(args[1]), args[0].equals("write-owners"));
+            return;
+        }
         boolean write = args[0].equals("write");
         if (!write && !args[0].equals("verify")) throw new IllegalArgumentException("Expected write or verify");
         Path root = Path.of(args[1]);
@@ -83,6 +93,37 @@ public final class PackagedStorageReplay {
                 }
             }
         }
+    }
+
+    // Use the public cold store shared with 5.7.8. Each region and slab index
+    // crosses a signed byte boundary. Two opposite slots force the same owner.
+    private static void signedOwners(Path root, boolean write) throws Exception {
+        var space = new SpaceId("test:signed_owners");
+        var config = new PagerConfig(0, 1, PagerConfig.Durability.BATCH, 11, CoordinateIdentity.COMPACT_NUMERIC);
+        int records = 0;
+        try (var store = new RegionColdStore(root, config)) {
+            for (int bits : new int[]{7, 15, 23, 31}) for (int sign : new int[]{-1, 1}) {
+                var edge = BigInteger.valueOf(sign).shiftLeft(bits);
+                for (int delta = -1; delta <= 1; delta++) {
+                    var index = edge.add(BigInteger.valueOf(delta));
+                    var first = index.shiftLeft(5);
+                    for (int x : new int[]{0, 31}) {
+                        var column = new LogicalChunkKey(space, first.add(BigInteger.valueOf(x)),
+                                first.add(BigInteger.valueOf(31 - x)));
+                        var key = column.inStorageSlab(ExactInteger.of(index));
+                        var marker = (index + "/" + x).getBytes(StandardCharsets.US_ASCII);
+                        if (write) store.write(key, marker, 11);
+                        if (!new StoredChunk(marker, 11).equals(store.read(key).orElseThrow()))
+                            throw new AssertionError("Wrong signed owner or slot " + key);
+                        if (store.read(column).isPresent()
+                                || store.read(column.inStorageSlab(ExactInteger.of(index.add(BigInteger.ONE)))).isPresent())
+                            throw new AssertionError("Payload escaped its slab " + key);
+                        records++;
+                    }
+                }
+            }
+        }
+        System.out.println("signed owners matched " + records + " payloads");
     }
 
     /** Construct expected NBT from the destination chunk, independently of storage translation. */

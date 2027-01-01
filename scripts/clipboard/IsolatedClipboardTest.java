@@ -19,8 +19,10 @@ import dev.kyoki.unbound.spatial.ExactInteger;
 import dev.kyoki.unbound.spatial.GameplayPosition;
 import dev.kyoki.unbound.spatial.GenerationStructureCell;
 import dev.kyoki.unbound.spatial.LogicalAnvilAddress;
+import dev.kyoki.unbound.spatial.LogicalAxis;
 import dev.kyoki.unbound.spatial.LogicalRegionKey;
 import dev.kyoki.unbound.spatial.LogicalSectionKey;
+import dev.kyoki.unbound.spatial.LogicalVerticalAxis;
 import dev.kyoki.unbound.spatial.PhysicalBlockPosition;
 import dev.kyoki.unbound.spatial.PortalScaling;
 import dev.kyoki.unbound.spatial.PhysicalPosition;
@@ -107,6 +109,7 @@ class IsolatedClipboardTest {
                 assertEquals(point, commandPoint(space, String.join(" ", axes)));
             }
             signedCrossings(window, clipboard);
+            signedOwnerEdges(window, clipboard);
             endBoardEdges(window, clipboard);
             endCenterEdges(window, clipboard);
             reopenedBoard(window, clipboard, "board", "UNBOUND_BOARD_RECEIPTS");
@@ -119,6 +122,38 @@ class IsolatedClipboardTest {
         } finally {
             glfwTerminate();
         }
+    }
+
+    // Same owners and opposite slots as PackagedStorageReplay. Sparse residuals
+    // force binary clipboard encoding even for small floors.
+    private static void signedOwnerEdges(long window, Clipboard clipboard) throws Exception {
+        var space = new SpaceId("test:signed_owners");
+        int positions = 0;
+        for (int bits : new int[]{7, 15, 23, 31}) for (int sign : new int[]{-1, 1}) {
+            var edge = BigInteger.valueOf(sign).shiftLeft(bits);
+            for (int delta = -1; delta <= 1; delta++) {
+                var index = edge.add(BigInteger.valueOf(delta));
+                var first = index.shiftLeft(9);
+                var residual = ExactDecimal.parse("1e-" + index.abs());
+                assertEquals(ExactInteger.of(index.abs()), residual.scaleExact());
+                var owner = ExactInteger.of(index);
+                for (int x : new int[]{0, 31}) {
+                    var point = new GameplayPosition(space,
+                            LogicalAxis.ofBlock(first.add(BigInteger.valueOf(16 * x)), residual),
+                            LogicalVerticalAxis.ofBlock(index.shiftLeft(11), residual),
+                            LogicalAxis.ofBlock(first.add(BigInteger.valueOf(16 * (31 - x))), residual));
+                    var parsed = checkSource(window, clipboard, point, point, null);
+                    var address = LogicalSectionKey.containing(parsed).column()
+                            .inStorageSlab(parsed.y().sector()).regionAddress();
+                    assertEquals(new LogicalRegionKey(space, owner, owner, owner), address.region());
+                    assertEquals(x, address.localX());
+                    assertEquals(31 - x, address.localZ());
+                    positions++;
+                }
+            }
+        }
+        assertEquals(48, positions);
+        System.out.println("Independent X11 signed owner positions " + positions);
     }
 
     // Read the native selection into two parsers, then resolve it in both overlapping pages.

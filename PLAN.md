@@ -172,6 +172,13 @@ For D57 compare to the December 22 8/8 playtest build. Target stable
 Profile frame delivery and generation together. Test Zig batches on
 bounded terrain data with the exact Java reference before integration.
 
+For D101 encode [short signed leaves](docs/phase5-coordinate-alignment.md#d101-signed-leaf-encoding)
+directly in the existing exact stream. Track allocation and latency
+for large pastes and mixed integer streams. Cross signed region and slab
+widths in both directions and compare clipboard ownership with the
+matching compact store. Reopen disposable records in both directions
+between the candidate and 5.7.8. Keep user saves untouched.
+
 For D95 share [contiguous fractional endpoints](docs/phase5-coordinate-alignment.md#contiguous-fractional-endpoints)
 within one immutable value. Preserve canonical bytes and compare ordered
 runs directly. Repeat the mixed heap failure with its original G1 settings.

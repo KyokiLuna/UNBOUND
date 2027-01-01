@@ -46,7 +46,7 @@ def replay(release, candidate, classpath_file):
                         "-d", str(classes), "-cp", os.pathsep.join((str(candidate), classpath)), str(SOURCE)],
                        cwd=work, stdout=log, stderr=subprocess.STDOUT, check=True)
 
-    def run(tag, jar, action, path, *, negative=False):
+    def run(tag, jar, action, path, *, negative=False, receipts=EXPECTED):
         cp = os.pathsep.join((str(classes), str(jar), classpath))
         log = work / (tag + ".log")
         with log.open("w") as output:
@@ -57,7 +57,7 @@ def replay(release, candidate, classpath_file):
             if result.returncode == 0 or not any("AssertionError: Lost or aliased payload the_end/region/"
                                                  in line for line in lines):
                 raise RuntimeError(f"Missing-payload control did not fail as expected in {log}")
-        elif result.returncode or Counter(line for line in lines if " matched " in line) != EXPECTED:
+        elif result.returncode or Counter(line for line in lines if " matched " in line) != receipts:
             raise RuntimeError(f"Failed or incomplete storage replay in {log}")
 
     original, copied = work / "original", work / "copy"
@@ -86,10 +86,23 @@ def replay(release, candidate, classpath_file):
     run("missing-records", candidate, "verify", control, negative=True)
     if manifest(original) != before:
         raise RuntimeError("Original storage was modified during replay")
+    # Verify the other direction on separate, disposable compact stores only.
+    owner_receipts = Counter(["signed owners matched 48 payloads"])
+    for tag, writer, reader in (("release", release, candidate), ("candidate", candidate, release)):
+        owners = work / ("owners-" + tag)
+        run(tag + "-write-owners", writer, "write-owners", owners, receipts=owner_receipts)
+        files = manifest(owners)
+        for suffix in (".owner", ".ubr"):
+            if sum(name.endswith(suffix) for name in files) != 24:
+                raise RuntimeError(f"Expected 24 signed {suffix} files in {owners}")
+        run(tag + "-read-owners", reader, "verify-owners", owners, receipts=owner_receipts)
+        if manifest(owners) != files:
+            raise RuntimeError(f"Signed owner store changed on cross-version read in {owners}")
     if any(digest(path) != hashes[key] for key, path in artifacts.items()):
         raise RuntimeError("Replay inputs changed between JVMs")
     summary = {**hashes, "original_files_unchanged": len(before), "copy_files_unchanged": len(expected),
                "records_per_restart": 4 * sum(EXPECTED.values()), "restarts": 2,
+               "signed_owner_records_per_direction": 48, "signed_owner_directions": 2,
                "missing_region_detected": True, "scope": "storage only"}
     (work / "verified.json").write_text(json.dumps(summary, indent=2) + "\n")
     print(json.dumps(summary))

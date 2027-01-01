@@ -1188,3 +1188,90 @@ comparisons. The complete replay (`final-x11.log`) passed 1,088 signed
 synthetic reads, 416 reads from 52 earlier server receipt sets,
 240 authored End reads and 384 End center reads. No live gameplay
 or fresh server receipts were collected.
+
+## D101 signed leaf encoding
+
+The same exact stream carries compact storage owners, fractional run
+endpoints and binary clipboard payloads. A 70,000-digit fraction can
+write 140,000 endpoints, read them and write them again for canonical
+verification. Even one temporary array per endpoint matters here.
+
+A dense integer with BigInteger bit length b needs 1 + floor(b / 8)
+signed bytes. For negative values b measures the complement, so −128
+fits in one byte and +128 needs two. Only after proving the length is
+at most four bytes can the writer extract a checked signed word.
+The three-byte reader sign-extends the high byte and appends an
+unsigned short. All four widths use the same minimal-length check
+before a previous endpoint may be reused. Longer leaves, radix DAGs,
+decimal powers and named addresses keep their old formats. Neither
+disk records nor command syntax have a new version.
+
+Evidence under
+`build/gates/phase5/restart/requirements/connections/leaves-663a686/`
+
+- `red.log` failed the new 32 MiB check at 39,543,568 bytes. The
+  signed byte oracle compares all values from −32,770 to 32,769 and
+  seven neighbors at each sign of 2^k for k in 7, 15, 23, 31, 39, 63,
+  127, 255 and 4,095. It checks exact bytes, independent input, full
+  consumption, endpoint reuse and adjacent distinct values. Sign-padded
+  or incomplete forms must fail even when the previous endpoint matches.
+- `LeafBatch.java` and `batch.sh` used fresh JVMs in old, new, new,
+  old order with a 124 MiB serial heap. Each JVM ran ten passes on
+  65,536 seeded signed values spanning one to five bytes plus a
+  1,219,082-character command. Compare the final streams and commands
+  byte for byte across all four JVMs. The 393,002-byte binary stream
+  had SHA-256 `12d6b2decfcf6c80e72f7c0ffa83e4e738bc6470149afb9791737fdabdd3bd99`.
+  The command had SHA-256 `060fb762b71a7188823e7348791f1254bbbcdcad34ee9b25b3f8cf7b73788bf7`.
+
+Medians of passes four through ten pooled by build in `batch.log`.
+Bytes measure calling-thread allocation. Read time includes copying
+the output buffer and checking every decoded integer.
+
+| Operation | Bytes at 663a686 | Bytes at D101 | ms at 663a686 | ms at D101 |
+|---|---:|---:|---:|---:|
+| Write signed integers | 1,572,864 | 313,296 | 3.62 | 3.34 |
+| Read and compare | 14,013,992 | 10,337,440 | 4.55 | 3.53 |
+| Command copy and paste | 39,543,408 | 26,100,872 | 42.10 | 39.27 |
+
+`steps.log` covers eight signed region and slab edges, with 17 poses
+each. Each movement starts from the previous pasted axes. The sparse
+residual at 10 raised to the negative absolute index survives opposite
+quarter steps, whole-block carries and return. The reference uses
+independent block floors and region slots. This is a displacement test.
+It supplies no native walking, flight, vehicle or multiplayer evidence.
+
+`final-x11.log` covers 48 poses at the predecessor, boundary and
+successor for both signs of 2^7, 2^15, 2^23 and 2^31. At each index
+test slots (0,31) and (31,0) with the same signed region and slab
+indices as the compact stores. All 192 independent reads, axis and XYZ
+parses, slot checks and clipping controls passed. The full private
+display run also repeated the 52 prior receipt sets, signed diagonal
+traces, both End fixtures and the large selections.
+
+### D101 cross-version storage
+
+The isolated JAR has SHA-256
+`cc663b4cf538a0387c9f1f4ea9131c9f45f58ef8c97e423e8631cf726744c4a9`.
+Java 17 compiled the changed class and its nested classes. Remapping
+the complete named archive through TinyRemapper 0.10.3 changed only
+the ExactInteger family relative to the D100 direct remap. Verify
+the previous bytes against the D100 package before replacing this
+family and every retained entry after assembly (`overlay.log`).
+Archive integrity, jar-clean, palette-refmap and density-remap passed.
+`jargrid.log` passed 84 cases in nine suites on the diagnostic JAR.
+`final.log` passed 146 cases across 21 named suites, including the
+new movement trace. Counts overlap. `python.log` passed 142 checks.
+
+In `build/gates/phase5/packaged-storage-ertuf1bf/` the original 5.7.8
+writer's 36 region, entity and POI records matched through both
+candidate reopens. All 91 original and 93 copied file hashes stayed
+unchanged. The missing End region was detected. On two separate
+disposable stores each version wrote two opposite slots for each of
+24 signed owners. In fresh JVMs the other version verified all 48
+payloads, generator versions and absence from neighboring slabs and
+unscoped columns. Each store held 24 owner files and 24 bodies.
+All file hashes remained unchanged on reopen.
+
+Repeat this on the normal Gradle output before review. The isolated
+measurements do not establish whole-game RSS, generation time, live
+recovery, compatibility with every generator or general equivalence.

@@ -1052,9 +1052,45 @@ public final class ExactInteger extends Number implements Comparable<ExactIntege
             of(terms.denominator()).writeTo(out);
             return;
         }
-        if(dense!=null){out.writeByte(0);byte[] bytes=dense.toByteArray();out.writeShort(bytes.length);out.write(bytes);return;}
+        if (dense != null) {
+            out.writeByte(0);
+            // BigInteger.bitLength excludes the sign bit, including for negative powers of two.
+            int width = 1 + dense.bitLength() / Byte.SIZE;
+            out.writeShort(width);
+            if (width <= Integer.BYTES) writeSignedWord(out, width, dense.intValueExact());
+            else out.write(dense.toByteArray());
+            return;
+        }
         out.writeByte(sign>0?1:2);writeNode(out,tree,new HashMap<>(),new ExactInteger[]{ZERO});
     }
+
+    // Same minimal big-endian two's complement payload as BigInteger.toByteArray().
+    private static void writeSignedWord(DataOutput out, int width, int word) throws IOException {
+        switch (width) {
+            case 1 -> out.writeByte(word);
+            case 2 -> out.writeShort(word);
+            case 3 -> { out.writeByte(word >> 16); out.writeShort(word); }
+            case 4 -> out.writeInt(word);
+            default -> throw new AssertionError("Invalid signed word width");
+        }
+    }
+
+    private static ExactInteger readSignedWord(DataInput in, int width, ExactInteger previousEnd) throws IOException {
+        int word = switch (width) {
+            case 1 -> in.readByte();
+            case 2 -> in.readShort();
+            case 3 -> (in.readByte() << 16) | in.readUnsignedShort();
+            case 4 -> in.readInt();
+            default -> throw new AssertionError("Invalid signed word width");
+        };
+        // Reject redundant sign bytes before considering a shared run endpoint.
+        int bits = Integer.SIZE - Integer.numberOfLeadingZeros(word < 0 ? ~word : word);
+        if (width != 1 + bits / Byte.SIZE) throw new IOException("Noncanonical dense leaf");
+        if (previousEnd != null && previousEnd.dense != null && previousEnd.dense.bitLength() < Integer.SIZE
+                && previousEnd.dense.intValueExact() == word) return previousEnd;
+        return of(word);
+    }
+
     public static ExactInteger readFrom(DataInput in)throws IOException {
         return readFrom(in, true);
     }
@@ -1078,6 +1114,7 @@ public final class ExactInteger extends Number implements Comparable<ExactIntege
         if (kind == 0) {
             int length = in.readUnsignedShort();
             if (length == 0 || length > (DENSE_BITS+8)/8) throw new IOException("Invalid dense leaf");
+            if (length <= Integer.BYTES) return readSignedWord(in, length, previousEnd);
             byte[] bytes = new byte[length];
             in.readFully(bytes);
             if (previousEnd != null && previousEnd.dense != null

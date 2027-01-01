@@ -21,5 +21,7 @@ abstract class PointOfInterestStorageMixin implements PointOfInterestCaches.Acce
         this.pointOfInterestDistanceTracker = ((PointOfInterestStorage)(Object)this).new PointOfInterestDistanceTracker();
     }
 
+    @Override public boolean unbound$preloaded(long chunk) { return preloadedChunks.contains(chunk); }
+    @Override public void unbound$completedPreload(long chunk) { preloadedChunks.add(chunk); }
     @Override public void unbound$indexPoiSection(long section) { this.onLoad(section); }
 }

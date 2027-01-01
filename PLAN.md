@@ -297,6 +297,10 @@ release work is authorized by this addition.
    Pair [native Nether storage and portals](docs/phase5-worldgen.md#native-nether-pair)
    only with the logical primary accepted in that save. Keep independent
    ownership for the legacy bundled graph and all other dimensions.
+   Budget [portal preload](docs/phase5-performance-priorities.md#native-portal-preload)
+   across ticks under both frame checks. Keep the complete vanilla
+   search radius, selection order and native portal tickets. Check
+   the cold footprint and measure linked travel in both directions.
    Bind the [native End arena](docs/phase5-worldgen.md#native-end-arena)
    to the same save and the original End type. Keep the controller at
    logical zero and preserve its gateway order when the physical frame

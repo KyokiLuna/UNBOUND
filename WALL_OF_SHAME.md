@@ -3195,3 +3195,23 @@ The six shipped default preset selections now embed logical dimensions and use t
   `package-wewnhye7/` gained 127,856 KiB peak client RSS over D79
   and the warning near Nether return rose from 2,776 to 8,441 ms.
   Do not equate a smaller isolated allocation with lower game RSS.
+- **2026-12-31 · P5.4 / P5.8 · Cold portal preload.** In
+  `restart/requirements/connections/return-9ad62cf/red-launch/verify-console.log`
+  the native 289-column preload returned inline on the portal tick.
+  `selector-red.log` also reproduced the missing P5.4 requirement.
+  Retain the cold search, changed owner and fringe checks. Do not
+  infer the entire 8,441 ms backlog from one sampled stack.
+- **2026-12-31 · P5.4 · Shared-world timeout.** Standalone portal
+  preload took 29 ticks. In `run-5yl2tq6f/gametest-r2txojcl-launch/runtime/junit.xml`
+  its 6,000-tick timeout expired while earlier tests held the fixture.
+  Use the harness queue timeout and enforce the original shared
+  6,000 active ticks from lock acquisition across both requests.
+- **2026-12-31 · P5.8 · Packaged client admission.** D55 declined
+  `return-9ad62cf/primary.log` before launch. The staged directory
+  `package-mncijyal/` provides no timing data. Keep the reserve and
+  use a separate, smaller monitored process tree for the replay.
+- **2026-12-31 · P5.8 · D83 replay.** In `package-quk2jamy/` the
+  Nether return warning did not recur, but the interval still took
+  about nine seconds. The JFR window showed 1.30 GB server allocation
+  weight and 712 ms of GC pauses, up from 791 MB and 541 ms.
+  Do not use the missing warning or one lower RSS peak as parity.

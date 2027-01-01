@@ -10,6 +10,8 @@ public final class PointOfInterestCaches {
     /** Implemented only by the native POI owner; the other region-backed stores have no POI indexes. */
     public interface Access {
         void unbound$resetPoiDerived();
+        boolean unbound$preloaded(long chunk);
+        void unbound$completedPreload(long chunk);
         void unbound$indexPoiSection(long section);
     }
 

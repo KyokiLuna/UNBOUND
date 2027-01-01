@@ -4,6 +4,7 @@ import static dev.kyoki.unbound.gametest.RebaseHarness.*;
 
 import dev.kyoki.unbound.frame.FrameState;
 import dev.kyoki.unbound.frame.RebaseEngine;
+import dev.kyoki.unbound.gameplay.PortalPreload;
 import dev.kyoki.unbound.spatial.ExactInteger;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
@@ -22,6 +23,64 @@ import net.minecraft.world.poi.PointOfInterestTypes;
 
 /** Reuses the actual POI object and physical slot across a journaled, unoccupied remote transition. */
 public final class PointOfInterestStorageLifecycleGameTest implements FabricGameTest {
+    @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, tickLimit = 2_000_000)
+    public void portalSearchPreload(TestContext c) {
+        if (skip(c, "portalSearchPreload", "single", "verify")) return;
+        ServerWorld world = flat(c);
+        var storage = world.getPointOfInterestStorage();
+        var center = new BlockPos(-16897, 80, 22416);
+        int[] loads = {0};
+        WorldView observed = (WorldView) Proxy.newProxyInstance(WorldView.class.getClassLoader(),
+                new Class<?>[]{WorldView.class}, (proxy, method, arguments) -> {
+                    if (method.getName().equals("getChunk")) loads[0]++;
+                    try { return method.invoke(world, arguments); }
+                    catch (InvocationTargetException failure) { throw failure.getCause(); }
+                });
+        // The outer timeout includes all earlier serialized GameTests. Charge
+        // both requests to the same deadline once we own the fixture.
+        long[] deadline = {0};
+        long[] start = {0};
+        boolean[] valid = {true};
+        @SuppressWarnings("unchecked") CompletableFuture<Void>[] requests = new CompletableFuture[2];
+        run(c, List.of(
+                once(() -> {
+                    deadline[0] = c.getTick() + 6000;
+                    requests[0] = PortalPreload.prepare(world, center, false, () -> {
+                        if (!valid[0]) throw new IllegalStateException("fixture changed frame");
+                    });
+                    c.assertTrue(!requests[0].isDone(), "a 289-column search cannot run inline on the portal tick");
+                    valid[0] = false;
+                }),
+                until(() -> {
+                    c.assertTrue(c.getTick() <= deadline[0], "portal preload exceeded 6000 active ticks");
+                    return requests[0].isDone();
+                }),
+                once(() -> {
+                    c.assertTrue(requests[0].isCompletedExceptionally(), "a stale portal owner cannot publish readiness");
+                    storage.preloadChunks(observed, center, 0);
+                    c.assertTrue(loads[0] == 1, "cancelled work must leave the center eligible for vanilla preload");
+                    start[0] = c.getTick();
+                    requests[1] = PortalPreload.prepare(world, center, false, () ->
+                            c.assertTrue(world.getServer().isOnThread(), "portal readiness runs on the server thread"));
+                }),
+                until(() -> {
+                    c.assertTrue(c.getTick() <= deadline[0], "portal preload exceeded 6000 active ticks");
+                    return requests[1].isDone();
+                }),
+                once(() -> {
+                    requests[1].join();
+                    long elapsed = c.getTick() - start[0];
+                    c.assertTrue(elapsed > 1, "a cold search must span multiple server ticks");
+                    loads[0] = 0;
+                    storage.preloadChunks(observed, center, 128);
+                    c.assertTrue(loads[0] == 0, "the full vanilla search footprint is ready");
+                    storage.preloadChunks(observed, center.add(9 * 16, 0, 0), 0);
+                    c.assertTrue(loads[0] == 1, "the POI query fringe must not preload extra chunks");
+                    System.out.println("UNBOUND_PORTAL_PRELOAD: acquired=" + (deadline[0] - 6000) + " ticks=" + elapsed + " synchronous misses=0 fringe=1");
+                })
+        ));
+    }
+
     @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, tickLimit = 2000000)
     public void poiRemoteFramePurgeClearsDerivedCaches(TestContext c) {
         if (skip(c, "poiRemoteFramePurgeClearsDerivedCaches", "single", "verify")) return;

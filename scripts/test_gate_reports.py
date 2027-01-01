@@ -39,6 +39,10 @@ class GateReportTest(unittest.TestCase):
             with contextlib.redirect_stdout(io.StringIO()):
                 return checks.gametest_passed(names)
 
+    def test_portal_gate_requires_native_preload(self):
+        command = next(cmd for cid, _, cmd in gate.gate_defs.PHASES[5] if cid == 'P5.4')
+        self.assertIn('portalSearchPreload', command.split('gametest-passed ')[1].split())
+
     def test_checker_reads_only_explicit_archive_after_shared_report_changes(self):
         (self.reports / 'verify.xml').write_text(xml('actuallyRan'))
         self.assertEqual(0, self.check(['actuallyRan'], UNBOUND_GAMETEST_REPORTS=str(self.reports)))

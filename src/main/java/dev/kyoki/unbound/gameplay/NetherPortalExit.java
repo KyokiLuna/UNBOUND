@@ -50,8 +50,22 @@ final class NetherPortalExit {
         var projected = frame.project(address);
         var mapped = new Vec3d(projected.x(), projected.y(), projected.z());
         var mappedBlock = BlockPos.ofFloored(mapped);
-        var forcer = world.getPortalForcer();
         boolean nether = LogicalDimensionPredicates.matches(net.minecraft.world.World.NETHER, world.getRegistryKey());
+        Runnable fence = () -> {
+            requireFrame(world, frame);
+            requireSource.run();
+        };
+        return PortalPreload.prepare(world, mappedBlock, nether, fence).thenComposeAsync(ignored -> {
+            fence.run();
+            return findReady(world, frame, address, entity, axis, offset, velocity, yaw, pitch, requireSource,
+                    mapped, mappedBlock, nether);
+        }, world.getServer());
+    }
+
+    private static CompletableFuture<Arrival> findReady(ServerWorld world, FrameState frame, GameplayPosition address,
+            Entity entity, Direction.Axis axis, Vec3d offset, Vec3d velocity, float yaw, float pitch, Runnable requireSource,
+            Vec3d mapped, BlockPos mappedBlock, boolean nether) {
+        var forcer = world.getPortalForcer();
         var linked = forcer.getPortalRect(mappedBlock, nether, world.getWorldBorder());
         boolean mayCreate = entity instanceof ServerPlayerEntity;
         if (linked.isPresent() && (!mayCreate || !nether && nearMappedHeight(linked.get(), mappedBlock.getY())))

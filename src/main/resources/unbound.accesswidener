@@ -71,3 +71,7 @@ accessible class net/minecraft/world/gen/densityfunction/DensityFunctionTypes$Sh
 accessible class net/minecraft/world/gen/densityfunction/DensityFunctionTypes$ShiftedNoise
 accessible class net/minecraft/world/gen/densityfunction/DensityFunctionTypes$WeirdScaledSampler
 accessible class net/minecraft/world/gen/densityfunction/DensityFunctionTypes$YClampedGradient
+
+# Budget the native portal POI validity scan across server ticks.
+accessible method net/minecraft/world/storage/SerializingRegionBasedStorage get (J)Ljava/util/Optional;
+accessible method net/minecraft/world/poi/PointOfInterestSet isValid ()Z

@@ -2545,3 +2545,88 @@ checks. D34, D53, D57, P5.10–13, the full rerun and D43 are open.
 ```
 GATE 5: PASS (1 pass, 0 fail, 0 todo) | human gate: PENDING
 ```
+
+### Native portal preload
+
+The D82 client in `package-wewnhye7/` logged 8,441 ms behind near
+Nether return. In the JFR window from the second of verified entry
+through the second of verified return (21:03:30–41), 1,753 of 1,891
+execution samples were on Worker-Main threads. The server had 74.
+Sampled allocation weights totalled 4.50 GB across threads, including
+791 MB on the server. GC pauses totalled 541 ms. Server parks through
+`PointOfInterestStorage.preloadChunks` accounted for 73 ms. The
+server can also run queued work inside the synchronous chunk call.
+These samples identify a blocking path without assigning the full
+delay to it. See `restart/requirements/connections/return-9ad62cf/before.log`.
+
+D83 prepares POI columns in round-robin order. The server shares
+16 pending EMPTY loads, up to 64 new columns and a 3 ms scheduling
+budget per tick. A single POI read or ticket update may exceed that
+budget. Native section validity and the preloaded set decide which
+columns need terrain. The one-column query fringe reads POI data only.
+Each ticket belongs to one request. A completed EMPTY future can
+mark a column only while its source and destination are still valid.
+The existing rebase purge clears those markers with the native cache.
+Vanilla still selects, validates and tickets the portal. A final
+block lookup can still require FULL terrain.
+
+The first GameTest (`red-launch/verify-console.log`) failed because
+the old preload finished inline. With D83, `green-launch/verify-console.log`
+recorded 29 search ticks, no synchronous misses in the original square
+and one fresh load when probing the fringe separately. The invalidated
+request could not pre-mark the center. The initial combined run failed
+the new case at tick 6,000 (`run-5yl2tq6f/`). The harness queues
+multiple tests on one world. The corrected case retains a 6,000-tick
+combined deadline for both requests once the test owns that world.
+
+All 130 Python tests, four portal scaling tests and three End readiness
+tests passed. M4 passed in `run-p53u6bkz/`. The remapped candidate
+has SHA-256 `3678c04719f816b13b5ef9700990f88757472ec7602a2061913ed3e0896a8489`.
+
+P5.4 passed in `run-1249rlcm/` with a 1,280 MiB heap. The log
+`gametest-yr4ovrh9-launch/verify-console.log` shows acquisition at
+tick 41,601, followed by 27 search ticks, zero misses and one fringe
+load. All nine required GameTests ran across two server lifetimes.
+D55 sampled at least 4,646 MiB available after slab.
+
+```
+GATE 5: PASS (1 pass, 0 fail, 0 todo) | human gate: PENDING
+```
+
+The separate `packaged-storage-sjho6_sd/` replay opened 36 published
+5.7.8 records on each of two restarts. All 91 original files and 93
+copy files were unchanged. Withholding a region was detected.
+
+### D83 packaged return
+
+`package-quk2jamy/` completed the private Sodium/Iris route including
+the remote edit, restart, linked Nether pair, End fight, credits,
+live dragon unload and second return. Both runs retained their own
+dragon UUID and identical gateway order, portal position and launch
+settings after normalizing paths, build identity and JAR hashes
+(`save-checked.log`). D55 refused the initial 2,784 MiB job.
+The completed replay used a 2,336 MiB process tree cutoff instead of
+2,416 MiB, with unchanged game settings and heap. Its tree peaked at
+2,111,352 KiB and the minimum available after slab was 3,785 MiB.
+
+| One replay per build | D82 | D83 |
+|---|---:|---:|
+| First preparation, ms | 99,151 | 97,593 |
+| Restart preparation, ms | 86,884 | 86,614 |
+| Backlog after restart, ms | 2,324 | 2,405 |
+| Verified Nether entry to return, whole-second log difference | 10 | 9 |
+| Backlog warning near Nether return | 8,441 ms | none logged |
+| Client peak RSS, KiB | 2,308,872 | 2,082,092 |
+| First dragon longest tick gap, ms | 666.592 | 511.856 |
+| Restored dragon longest tick gap, ms | 324.256 | 383.898 |
+
+A missing warning gives no exact tick bound. Over the same marker
+definition the new 22:00:50–22:01:00 JFR window had 925 of 1,159 CPU
+samples on Worker-Main and 159 on the server. The 90 ms of sampled
+server parks were in the server loop. Total allocation weight fell
+from 4.50 to 2.69 GB while server weight rose from 791 MB to 1.30 GB
+and GC pauses rose from 541 to 712 ms. See `after.log`. Follow up
+generation context and section palette encoding under matched load.
+These unequal windows, software rendering, incomplete local assets,
+30 FPS cap and single runs cannot establish sustained tick or frame
+stability, causality, or P5.8 parity. D34, D53 and D57 remain open.

@@ -25,7 +25,7 @@ RUN = os.path.join(ROOT, "build", "gametest")
 SKIPPED = re.compile(r"UNBOUND_GAME_TEST_SKIPPED:([A-Za-z0-9_]+)")
 GAMEPLAY_HEAPS_MIB = ('512', '640', '768', '896', '1280', '1536', '1920')
 GAMEPLAY_NONHEAP_MIB = 1280
-# Only the isolated 512 MiB server can opt in. Direct buffers drop from a
+# Only isolated 512 and 896 MiB servers can opt in. Direct buffers drop from a
 # heap-sized limit to 128 MiB. Budget 544 MiB above all three named pools
 # for native libraries, stacks, GC, mapped files and the supervising tools.
 NATIVE_LIMITS = ('-XX:MaxDirectMemorySize=128m', '-XX:MaxMetaspaceSize=256m',
@@ -34,13 +34,17 @@ LIMITED_NONHEAP_MIB = 1024
 
 
 def native_limits():
-    return os.environ.get('UNBOUND_GAMETEST_NATIVE_LIMITS') == '1'
+    return os.environ.get('UNBOUND_GAMETEST_NATIVE_LIMITS') in ('1', '896')
 
 
 def gameplay_heap_mib():
-    if native_limits() and (os.environ.get('UNBOUND_COMPACT_GAMETEST') != '1'
-                            or os.environ.get('UNBOUND_GAMETEST_HEAP_MIB') != '512'):
-        raise ValueError('Native memory limits require the isolated 512 MiB GameTest profile')
+    # Keep the original flag bound to 512. The larger restart suite must
+    # select its heap and its native caps explicitly and independently.
+    if native_limits():
+        required = '896' if os.environ['UNBOUND_GAMETEST_NATIVE_LIMITS'] == '896' else '512'
+        if (os.environ.get('UNBOUND_COMPACT_GAMETEST') != '1'
+                or os.environ.get('UNBOUND_GAMETEST_HEAP_MIB') != required):
+            raise ValueError(f'Native memory limits require the isolated {required} MiB GameTest profile')
     if os.environ.get('UNBOUND_COMPACT_GAMETEST') != '1':
         return 3072
     if os.environ.get('UNBOUND_PARITY_LOW_MEMORY') != '1':

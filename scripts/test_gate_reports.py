@@ -170,6 +170,16 @@ Path(props['unboundPerfLaunchFile']).write_text(json.dumps(dict(
             with self.assertRaises(ValueError):
                 run_gametest.gameplay_heap_mib()
 
+    def test_larger_isolated_replay_requires_matching_heap_and_native_caps(self):
+        for phase in ('write', 'verify'):
+            self.check_compact_launch('logicalSignedBoundaryTravel', phase, heap=896, bounded=896)
+        for heap in (512, 640, 768, 1280):
+            self.check_compact_launch('example', 'write', heap=heap, bounded=896, valid=False)
+        self.check_compact_launch('example', 'write', heap=896, bounded=True, valid=False)
+        for option in ('-XX:MaxDirectMemorySize=256m', '-XX:MaxMetaspaceSize=384m',
+                       '-XX:ReservedCodeCacheSize=128m', '-Dunbound.perf.side=vanilla'):
+            self.check_compact_launch('example', 'verify', [option], heap=896, bounded=896, valid=False)
+
     def test_compact_d35_preserves_each_lifetime_selector_and_admission(self):
         launches = []
         for name, phases in run_d35.CASES.items():

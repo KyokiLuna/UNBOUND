@@ -445,6 +445,9 @@ proof artifacts, generated storage keys, before/after state and failed trials.
   and random state in Minecraft. Preserve host conflicts and the
   original witness eligibility checks. Require the 312,464-column
   rejection fixture to allocate under 100 bytes per query on pass three.
+  In P5.6 exercise [nested ore writes](docs/phase5-performance-priorities.md#nested-host-lifetime).
+  A failed inner write must restore the winning outer rule, preserve the
+  original observed state for custom predicates and release the final guard.
   For [checkerboards](docs/phase5-worldgen.md#checkerboard-biome-sources)
   compare every codec scale against vanilla and independent signed cell
   calculations. Preserve ordered repeats. Reject a changed scale or list

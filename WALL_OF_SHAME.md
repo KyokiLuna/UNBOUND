@@ -3747,3 +3747,19 @@ The six shipped default preset selections now embed logical dimensions and use t
   (see `research/68b50a9/gameplay/P5.4.log` and `P5.5.log`).
   Keep the same estimate for a later run with sufficient RAM. The
   signed portal subset in P5.9 cannot replace either check.
+- **P5.8, 2151601, per-vein LocalRef slots.** Moving both captures
+  to Share cut forced allocation from 88 to 40 B per write but
+  increased normal mixed allocation by 420,152 B per 1,000 veins.
+  See `research/2151601/hosts/score.log`. Do not promote this
+  variant on forced-allocation results. Include both private and
+  host-recording paths in subsequent trials.
+- **P5.8, 2151601, single ore forwarding call site.** A single
+  conditional try/finally saved only 2% of median mixed allocation
+  while mixed CPU and elapsed p95 rose. See
+  `research/2151601/hosts/both/summary.log`. Do not combine this
+  change with the failed per-vein capture slots.
+- **P5.6, 2151601, nested native ore controls.** Omitting leaveOre
+  or forwarding the replacement instead of the observed state each
+  broke the new test alone. See `research/2151601/hosts/lifetime/`
+  broken.log and wrong.log. Keep restoration in finally and use the
+  original match input even when a modded predicate throws on replay.

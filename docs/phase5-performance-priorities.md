@@ -3863,3 +3863,140 @@ for P5.4 and P5.5 each required 6,656 MiB available after slab and
 were refused before launch. Preserve both logs. Rerun those checks
 when admitted and repeat the full phase independently. The current
 build has no matched P5.8 result or human review.
+
+## Ore host forwarding at 2151601
+
+P5.8 and P5.6, January 1. Follow up the Amplified 1/1 and 7/3
+allocation split under `build/gates/phase5/research/2151601/hosts/`.
+Source and JAR fingerprints are in before.sha. The 1.20.1 Yarn source
+shows that OreFeature.generateVeinPart reads the block once, tests each
+target, reads the winning target's state and invokes the five-argument
+section write directly. A wrapper must pass through the actual operation
+even on a private feature section. GenerationWrites records only within
+its registered scope. Native match predicates can be replayed during
+merge. Other callbacks must instead keep the originally observed state.
+Preserve nesting, exception cleanup and later same-state writes.
+
+### Rejected per-vein slots
+
+Hypothesis in intent.txt. Save the winning target and observed state at
+the field read in a pair of MixinExtras Share slots per method invocation.
+Keep the write wrapper. Compare against unchanged 2151601. Java 17,
+four active processors, 336 MiB heap, 1,280 MiB D55 estimate, no change
+to the production source. See HostMeter.java, meter.sh and share/.
+Use native size-16 generation over a counting section returning stone
+on zero, half or all of the sites. Reset the same seed for each scene.
+Each process warms 24 batches and measures 24 of 1,000 attempts per
+scene. Require identical placement successes, reads, writes, ordered
+position checksum and next random value. This first diagnostic isolates
+the section call and has no recorder or actual palette mutation.
+
+With escape analysis disabled, 469,873 successful writes in the all-hit
+scene cost 88 B each above the matching miss run (initial.log). The new
+version lowered that difference to 40 B and charged 48 B per empty vein
+(shared.log). Reject the change on the normal JVM. Across eight fresh
+processes in ABBA BAAB order the median of mixed allocation medians
+rose from 3,482,680 to 3,902,832 B per thousand attempts. Mixed CPU
+went from 4.024 to 4.125 ms, while elapsed p95 fell from 4.876 to
+4.665 ms. Full-hit p95 increased from 5.273 to 6.444 ms. In three
+of four control JVMs the additional allocation per write disappeared.
+All recorded streams matched. See score.py and score.log. A reduction
+with JVM optimization disabled need not survive a running VM.
+
+### Forwarding through one call site
+
+The first workload let HotSpot inline one section implementation.
+For the second workload, use both/HostMeter.java. For each batch of
+1,000 attempts, ten rounds of 90 private attempts alternate with ten
+recorded ones. The latter use a registered GenerationFeatureSection
+over a real native palette. Re-place stone on stone. Check the frozen
+host identity, ordered positions, actual state, recorder teardown
+and the private stream controls. This ratio exercises polymorphism.
+It is synthetic. Keep both exposures distinct from real gameplay.
+
+Start from the original locals. Change the duplicate forwarding calls
+to one call inside a conditional try/finally. Compare ACCA CAAC in
+fresh Java 17 processes. Median mixed allocation fell from 3,977,144
+to 3,895,804 B per 1,000 attempts, but CPU rose 4.265 → 4.336 ms and
+elapsed p95 rose 5.950 → 6.680 ms. The all-hit CPU also increased
+4.511 → 4.591 ms. This does not justify a change. Keep the normal
+wrapper. See intent-2.txt and both/summary.log.
+
+### Nested host lifetime
+
+For P5.6, run GenerationWritesNativeFeatureTest and GenerationWritesTest
+against the real OreFeature. An outer vein misses its granite rule and
+matches stone. During its first section write, another chunk records a
+custom match and throws after the inner mutation. Catch that specific
+failure and finish the outer vein. Check the frozen inner guard against
+both stone and ore without invoking the callback a second time. Check
+every outer ore entry by winning rule identity, then an unrelated gold
+write and final recorder teardown. This exercises the call stack, not
+concurrent world ownership or transaction rollback.
+
+The 11 cases passed on both MixinExtras 0.3.5 and 0.5.5 under Java 17.
+Two disposable mixin mutations each failed only the new case. Omitting
+leaveOre leaked the inner guard onto the outer write. Passing the
+replacement state into enterOre lost the original stone guard. See
+`lifetime/{check,modern,broken,wrong}.log` and the four class directories.
+The test stays in the existing P5.6 suite. No rebuilt package is implied.
+
+### Small forwarding helper
+
+Keep the two local captures and scoped try/finally unchanged. Extract
+only the Operation.call varargs site into one private static @Unique
+method, with fresh arguments on every call. The Java JIT can then
+inline the short call independently. This experiment concerns a
+MixinExtras boundary with Java references, not a native compute kernel.
+No argument pooling and no bypass of another mod's operation.
+
+See `intent-3.txt` and `both/{meter.sh,helper.py,helper-result.log}`.
+Four fresh process pairs ran EDD E / DEE D (E control, D helper).
+All 72 measured rows per process matched their reference fingerprints.
+Per 1,000 attempts, medians of the four process summaries follow.
+CPU is current-thread time. The last field is the median of four p95s.
+
+| Work | allocated bytes E → D | CPU ms E → D | elapsed ms E → D | p95 ms E → D |
+|---|---:|---:|---:|---:|
+| Empty | 3,471,226 → 3,482,920 | 3.737 → 3.783 | 3.748 → 3.804 | 5.504 → 4.090 |
+| Mixed | 4,380,144 → 3,911,804 | 4.357 → 4.328 | 4.374 → 4.350 | 7.185 → 5.703 |
+| Hit | 5,249,496 → 4,321,860 | 4.675 → 4.551 | 4.695 → 4.575 | 6.610 → 4.959 |
+
+Mixed allocation fell in four pairs. D4 was slower on CPU and D3 had
+a higher mixed p95. Empty median cost rose slightly. Pass the screening
+rule and check the native consumer separately.
+
+### First native helper pair
+
+`server/runner.py` used the 68b50a9 P5.1 launcher inputs from
+`run-x_yzwsnp`, one fresh root per arm, separate writer and verifier,
+Java 17, 896 MiB heap, four reported processors, D55 2688 MiB per
+invocation. Only the compiled OreFeatureHostMixin differed between
+the two main overlays (A1 and D1). No remapped artifact was changed.
+Both writers used JFR profile with stack depth 64. Both readers ran
+without JFR. Figures include initialization, shutdown and disk flushes.
+RSS uses Linux VmRSS sampled around 50 ms, I/O uses the last available
+process sample. See `server/{baseline,isolated}/*verified.json`, JVM
+arguments, console logs, XML, reports and raw TSV in those roots.
+
+| Process | elapsed s | CPU s | p95 RSS bytes | read bytes | write bytes |
+|---|---:|---:|---:|---:|---:|
+| A1 write | 87.675 | 242.317 | 1,080,721,408 | 204,234,752 | 79,994,880 |
+| D1 write | 86.987 | 230.861 | 1,044,750,336 | 173,563,904 | 77,012,992 |
+| A1 verify | 45.976 | 127.132 | 838,336,512 | 132,284,416 | 28,639,232 |
+| D1 verify | 44.552 | 127.418 | 815,562,752 | 114,601,984 | 29,216,768 |
+
+Each logicalCheckerboardFull writer and reader passed. `server/compare.py`
+matched 18 selection files and both compressed and decompressed columns
+across arms. Each 11,282,864-byte stream has 32,512 cells, 35 states,
+SHA-256 `5ce82764341d7106e31db737dd846ad6c8ae040b74d8c13fcd129cf65d0bcefc`.
+`server/OreJfr.java` attributed 214,256,352 → 150,117,680 sampled bytes
+to Object[] at OreFeature leaves and 362,340,008 → 22,668,232 to
+LocalRefImpl on vein stacks. Weighted estimates cover the whole writer,
+including startup. Total sampled allocation was 12,083,824,760 →
+11,602,066,352 bytes. Vein execution samples rose from 801/5,166 to
+882/5,285. Peak post-GC heap fell from 601,550,952 to 584,084,176 bytes.
+Reader CPU and writes rose. A single pair cannot establish improvement
+against vanilla or a sustained frame rate. Keep the helper isolated
+until the effect survives order reversal, the registered ore consumer,
+packaging and the matched campaign.

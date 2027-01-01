@@ -195,17 +195,91 @@ class GenerationWritesNativeFeatureTest {
         verifyPlacement(true);
     }
 
-    private void verifyPlacement(boolean scattered) {
-        var chunk = stoneChunk(biomes(), 0, 0);
-        var before = FeatureIsolation.Contribution.Before.capture(chunk);
-        var world = (StructureWorldAccess)Proxy.newProxyInstance(StructureWorldAccess.class.getClassLoader(), new Class<?>[]{StructureWorldAccess.class}, (proxy, method, args) -> {
+    @Test void failedNestedVeinRestoresTheWinningOuterHostWithoutRerolling() {
+        var registry = biomes();
+        class ReentrantSection extends ChunkSection {
+            Runnable beforeWrite;
+            RuntimeException afterWrite;
+
+            ReentrantSection() {
+                super(new PalettedContainer<>(net.minecraft.block.Block.STATE_IDS, Blocks.STONE.getDefaultState(),
+                        PalettedContainer.PaletteProvider.BLOCK_STATE), new ChunkSection(registry).getBiomeContainer());
+            }
+
+            @Override public BlockState setBlockState(int x, int y, int z, BlockState state, boolean lock) {
+                if (beforeWrite != null) {
+                    var action = beforeWrite;
+                    beforeWrite = null;
+                    action.run();
+                }
+                var previous = super.setBlockState(x, y, z, state, lock);
+                if (afterWrite != null) throw afterWrite;
+                return previous;
+            }
+        }
+        var outerSection = new ReentrantSection();
+        var innerSection = new ReentrantSection();
+        var outer = column(registry, 0, 0, outerSection);
+        var inner = column(registry, 1, 0, innerSection);
+        var recorder = new GenerationWrites(true);
+        recorder.register(outer);
+        recorder.register(inner);
+        var feature = new OreFeature(OreFeatureConfig.CODEC);
+        var rule = new BlockMatchRuleTest(Blocks.STONE);
+        var ore = Blocks.IRON_ORE.getDefaultState();
+        var config = new OreFeatureConfig(List.of(
+                OreFeatureConfig.createTarget(new BlockMatchRuleTest(Blocks.GRANITE), ore),
+                OreFeatureConfig.createTarget(rule, ore)), 16);
+        int[] calls = {0};
+        var custom = new BlockMatchRuleTest(Blocks.STONE) {
+            @Override public boolean test(BlockState state, Random random) {
+                assertNotNull(random, "a modded predicate cannot run again during replay");
+                calls[0]++;
+                return super.test(state, random);
+            }
+        };
+        innerSection.afterWrite = new IllegalStateException("nested write");
+        outerSection.beforeWrite = () -> {
+            var placement = new FeatureContext<>(Optional.empty(), placementWorld(inner, false), null,
+                    Random.create(42), new BlockPos(24, 8, 8), new OreFeatureConfig(custom, ore, 16));
+            assertSame(innerSection.afterWrite, assertThrows(IllegalStateException.class, () -> feature.generate(placement)));
+            assertSame(recorder, GenerationWrites.checkingHosts());
+        };
+        var placement = new FeatureContext<>(Optional.empty(), placementWorld(outer, false), null,
+                Random.create(42), new BlockPos(8, 8, 8), config);
+        recorder.call(() -> {
+            assertTrue(feature.generate(placement));
+            outerSection.setBlockState(0, 0, 0, Blocks.GOLD_ORE.getDefaultState(), false);
+            return null;
+        });
+        assertNull(GenerationWrites.checkingHosts());
+        var nested = recorder.freeze(inner.getPos().toLong());
+        assertEquals(1, nested.size());
+        var guard = nested.get(0).host();
+        assertNotSame(custom, guard);
+        assertTrue(guard.test(Blocks.STONE.getDefaultState(), null));
+        assertFalse(guard.test(ore, null));
+        assertEquals(1, calls[0]);
+        var saved = recorder.freeze(outer.getPos().toLong());
+        assertTrue(saved.size() > 3);
+        for (var change : saved.subList(0, saved.size() - 1)) {
+            assertSame(ore, change.state());
+            assertSame(rule, change.host(), "the interrupted nested write leaked its host");
+        }
+        var plain = saved.get(saved.size() - 1);
+        assertSame(Blocks.GOLD_ORE.getDefaultState(), plain.state());
+        assertNull(plain.host(), "the completed vein leaked its host");
+    }
+
+    private static StructureWorldAccess placementWorld(ProtoChunk chunk, boolean scattered) {
+        return (StructureWorldAccess)Proxy.newProxyInstance(StructureWorldAccess.class.getClassLoader(), new Class<?>[]{StructureWorldAccess.class}, (proxy, method, args) -> {
             switch (method.getName()) {
                 case "getBottomY": return 0;
                 case "getHeight": return 16;
                 case "getTopY": if (args != null && args.length == 3) return 16; break;
                 case "isValidForSetBlock": return !chunk.isOutOfHeightLimit((BlockPos)args[0]);
                 case "getChunk":
-                    assertEquals(0, args[0]); assertEquals(0, args[1]); return chunk;
+                    assertEquals(chunk.getPos().x, args[0]); assertEquals(chunk.getPos().z, args[1]); return chunk;
                 case "getBlockState": return chunk.getBlockState((BlockPos)args[0]);
                 case "setBlockState":
                     if (scattered) return chunk.setBlockState((BlockPos)args[0], (BlockState)args[1], false) != null;
@@ -214,6 +288,12 @@ class GenerationWritesNativeFeatureTest {
             if (method.isDefault()) return InvocationHandler.invokeDefault(proxy, method, args);
             throw new UnsupportedOperationException("Unexpected native ore dependency: " + method);
         });
+    }
+
+    private void verifyPlacement(boolean scattered) {
+        var chunk = stoneChunk(biomes(), 0, 0);
+        var before = FeatureIsolation.Contribution.Before.capture(chunk);
+        var world = placementWorld(chunk, scattered);
         var config = new OreFeatureConfig(new BlockMatchRuleTest(Blocks.STONE), Blocks.IRON_ORE.getDefaultState(), 16);
         var feature = scattered ? net.minecraft.world.gen.feature.Feature.SCATTERED_ORE : new OreFeature(OreFeatureConfig.CODEC);
         var writes = new GenerationWrites(true); writes.register(chunk);
@@ -250,6 +330,10 @@ class GenerationWritesNativeFeatureTest {
     private static ProtoChunk stoneChunk(Registry<Biome> biomes, int x, int z) {
         var blocks = new PalettedContainer<BlockState>(net.minecraft.block.Block.STATE_IDS, Blocks.STONE.getDefaultState(), PalettedContainer.PaletteProvider.BLOCK_STATE);
         var section = new ChunkSection(blocks, new ChunkSection(biomes).getBiomeContainer());
+        return column(biomes, x, z, section);
+    }
+
+    private static ProtoChunk column(Registry<Biome> biomes, int x, int z, ChunkSection section) {
         return new ProtoChunk(new ChunkPos(x, z), UpgradeData.NO_UPGRADE_DATA, new ChunkSection[]{section},
                 new net.minecraft.world.tick.SimpleTickScheduler<>(), new net.minecraft.world.tick.SimpleTickScheduler<>(), HeightLimitView.create(0, 16), biomes, null);
     }

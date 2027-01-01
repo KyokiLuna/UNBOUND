@@ -172,6 +172,11 @@ For D57 compare to the December 22 8/8 playtest build. Target stable
 Profile frame delivery and generation together. Test Zig batches on
 bounded terrain data with the exact Java reference before integration.
 
+For P5.1 exercise [late entity tracking](docs/phase5-performance-priorities.md#parked-entity-tracking)
+during parked travel and dimension returns. Require both holder and entity
+drain, including delayed reads and durable writes in the original frame.
+An empty chunk count alone cannot authorize a frame change.
+
 Under D58 the current tuning pass is accepted for sequencing. P5.8 remains
 open. Implement D46–D50 and D56, remeasure
 affected workloads and rerun the entire Phase 5 gate, including P5.8, on
@@ -306,6 +311,13 @@ release work is authorized by this addition.
    in fresh snapshots and ordinary saves. Keep each serialized section
    independently mutable. Check dry native terrain and void regeneration
    beside persisted edits across eviction and a second JVM.
+   Trace uniform light from saved snapshots through compression and reload.
+   Preserve the serialized bytes and prevent shared storage from escaping
+   to third-party output streams or mutable callers.
+   [Profile extension placements](docs/phase5-performance-priorities.md#private-placement-pages)
+   during spawn preparation separately from save work after join. Replay
+   recorded operations through publication. Check scheduled springs,
+   delta pools and interrupted strands across page and index boundaries.
    Build per-world plans from the actual modified registries and generator.
    Compare against the [vanilla registration baseline](docs/phase5-worldgen.md#vanilla-registration-baseline).
    Trace selector branches separately from direct biome assignments and

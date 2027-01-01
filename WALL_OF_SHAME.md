@@ -3136,3 +3136,62 @@ The six shipped default preset selections now embed logical dimensions and use t
   The two missing-selector regressions are in
   `connections/inspections-e0b32b0/gates-red.log`. Compare complete
   simple or qualified names. Keep display, text and paste suites explicit.
+
+- **2026-12-31 · P5.8 · Private ore allocation and CPU.** In
+  `connections/palette-90d11cb/red.xml`, 4,096 writes cost 131,328
+  bytes against the 98,320-byte test budget. Paging with a doubling
+  index saved 47.09% of allocation on the 256-owner trace but raised
+  median thread CPU 6.74% (`paged-summary.log`). Separate page growth
+  from index growth and measure both costs before selecting a policy.
+- **2026-12-31 · P5.6 · Missing overlay coverage.** The selector test
+  in `connections/palette-90d11cb/selector-red.log` exposed that the
+  generation check could pass without OreWritesTest or OreBandWorkTest.
+  Require both alongside the publication and native generation checks.
+- **2026-12-31 · P5.8 · Interrupted packaged route.** In
+  `package-bvnlqlj5/rendered.log`, the 1,600 MiB client restored the
+  remote edit, then a worker exhausted heap growing a fastutil set
+  in LightStorage.updateLight. The Nether trip logged both directions,
+  but the next rebase rolled back after 60 seconds with 906 chunks
+  loaded. The helper recorded FAIL at step 8. Terminated this isolated
+  client during shutdown (exit 143). Preserve `pages-pressure.log`
+  under `connections/palette-90d11cb/`. Compare retained save and
+  lighting work before attributing the failure to the allocation site.
+  Do not count the partial timings or the rollback as a passing route.
+- **2026-12-31 · D55 · Publication replay.** D55 declined the 3,392 MiB
+  Gradle/test estimate before startup (`palette-90d11cb/published.log`).
+  Separate the smaller 384/320 MiB JVM profile from that attempt.
+
+- **2026-12-31 · P5.8 · Uniform light output.** The first compression
+  control compared a copy to its original (`sink-red.xml`). Compound
+  iteration order can change on copy. Use equivalent copies on both
+  sides of the exact-byte check. With that control the prior writer
+  allocated 553,968 bytes for one column (`sink-red2.xml` under
+  `connections/palette-90d11cb/`). Avoid exposing constant arrays to
+  arbitrary output wrappers, including subclasses of DataOutputStream.
+- **2026-12-31 · P5.6 · Output coverage and replay launch.** The
+  selector lacked CanonicalWindowStorageTest and GenerationLightSerializationTest
+  (`palette-90d11cb/sink-selector-red.log`). The first D81 private
+  client attempt was declined before launch (`sinkclient.log`), then
+  `compressed.log` failed before opening a display. Include the isolated
+  `restart/requirements/paste/usr/bin` on PATH. The 2,416 MiB diagnostic
+  process-tree cutoff polls at 10 ms. Keep the 1,600 MiB client heap,
+  D55 reserve and stop headroom intact.
+
+- **2026-12-31 · P5.1 / P5.8 · Stalled return with no holders.**
+  In `package-u7yjacze/` the D81 output writer passed remote restart
+  and both Nether directions. At step 8 the Overworld rebase reported
+  zero holders for the final 45 seconds, rolled back to the exact
+  source and shut down cleanly. The helper failed despite exit 0.
+  This run had no worker heap failure. The old drain required both
+  holders and visible entities to disappear before driving queued
+  unloads. `palette-90d11cb/park-red.xml` shows two missed tracking
+  transitions using a real ServerEntityManager with a no-op retirement
+  step. The simulated callback order is a possible cause, not a trace
+  of the live event order. Preserve both save fences and the deadline.
+- **2026-12-31 · P5.1 / P5.8 · Parked travel replay.** The selector
+  omitted the write fence and tracking cases (`park-selector-red.log`).
+  D55 declined the 3,136 MiB combined task (`combined.log`). Retain
+  the separate 320/256 MiB run. Despite a successful packaged trip,
+  `package-wewnhye7/` gained 127,856 KiB peak client RSS over D79
+  and the warning near Nether return rose from 2,776 to 8,441 ms.
+  Do not equate a smaller isolated allocation with lower game RSS.

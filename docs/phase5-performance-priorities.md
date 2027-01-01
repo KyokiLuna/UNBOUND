@@ -2252,3 +2252,296 @@ of sampled weight. NativePaletteEncoding.Scratch.encode appeared in
 path. This identifies a recurring cost without explaining the timing
 difference. Separate palette work from queue delays under repeated
 runs before attributing the regression. D34, D53 and D57 remain open.
+
+## Earlier P5.8 checkpoints
+
+- [Pristine snapshots](#pristine-snapshot-comparisons) cut isolated capture allocation 80.7%. All 185 focused cases passed. Both native restart cases and packaged 5.7.8 storage replay passed (`packaged-storage-egc5fzmn/`). One packaged pair saw 181.4 MiB lower client peak RSS and 4,517 ms slower restart preparation.
+- [Repeated section palettes](#repeated-section-palettes) cut isolated air encoding allocation 79%. One private pair saw 11.5 MiB lower peak client RSS and 118 ms slower End return. Expanded P5.6 passed 140 required unit tests and both servers in `run-82n1ch3n/`. Storage replay `packaged-storage-z5m0z8ew/` passed.
+- [End arena readiness](#end-arena-readiness) cut the longest tick gap from 4,427 to 552 ms on entry and 2,120 to 220 ms on return in one pair. Same live dragon restored. First entry took 671 ms longer and client peak rose 111 MiB. P5.4 passed `run-03vb016z/`.
+- [End fountain search](#end-fountain-search-at-first-entry) reduced first End backlog from 22,584 to 5,117 ms in one profiled pair. Peak RSS rose 5.4 MiB. P5.6 passed in `run-rlzazjz4/` including buried fountain and 289 saved columns.
+- [Private patch filter](#private-random-patch-placement) cut rejected proxy allocation from 545 to 81 bytes. One upper Nether pair took 19.450 then 18.551 s. All 18 FULL columns and 3,714 fluid ticks matched.
+- [Aligned blend axes](#reuse-of-aligned-terrain-blend-axes) passed 121 focused, 45 packaged and 36 storage records twice. Two upper Nether pairs vs 5b2cf00 averaged 2.94% faster generation, 19.76% less sampled allocation, 2.34% lower peak RSS and 1.10% longer JVM lifetime. Private biome grid excluded.
+- [Nether profile](#nether-spring-generation-profile) measured 17.450 s with springs vs 14.963 s under D59 in one pair. Save reached 446/448 MiB.
+- [Dense seed fields](#dense-position-seed-fields) passed the allocation regression, 108 focused tests and 54 packaged tests. Four fresh deep Overworld runs vs eebddac averaged 18.86 MiB lower end RSS, 3.0% longer elapsed and 8.7% more CPU.
+- [Frame-local seeds](#frame-local-terrain-seeds) passed 102 focused and 32 packaged tests plus 5.7.8 storage replay. Four deep Overworld runs saw 8.9% lower mean elapsed and 15.4% lower CPU but 25.21 MiB higher mean end RSS. A proto skylight mismatch resolved on FULL promotion in two copied worlds.
+- [Direct ore encoding](#direct-ore-contribution-encoding) cut allocation 77.26% and CPU 22.13% during isolated construction only. All 64 focused tests, 29 packaged tests, six P5.6 fixtures and the archived storage check passed. Server lag warnings reached 9,342 ms.
+- [Ore writes](#private-ore-write-index) passed 62 focused tests including the AMD GPU, 27 packaged tests, native ore and patch fixtures and 5.7.8 storage replay. Replaying 5,192,468 operations matched 1,844,729 ordered entries and reduced table allocation 26.53% and thread CPU 32.90%. Whole-game parity unverified.
+- [Live sky saves](#keeping-live-sky-layers-compact-during-saves) passed 130 focused and 21 packaged checks plus two native lighting cases. Three-world restart passed at 640 MiB with three full writer collections.
+- [Queued light](#uniform-queued-light) passed 53 focused, 75 wider and 19 packaged tests. Three-world post-compaction heap 535 MiB vs 573 with palette change alone.
+- [Mixed palettes](#mixed-section-palette-saves) passed 19 focused tests. Two-state save allocation fell from 19,312 to 2,352 bytes in isolation. Three-world shutdown still reached 766 of 768 MiB.
+- [Decimal terrain](#repeated-decimal-powers-in-compact-terrain) matched 4,096 samples per input. Reject `run-izu8f_hy/` despite green XML due to writer heap errors. 39 runner tests passed.
+- [Warm cache flush](#warm-cache-flush-and-publication) passed 349 focused tests and packaged storage replay.
+- [Sparse position seeds](#sparse-position-seed-retention) matched 32,768 outputs in both orders. Isolated legacy heap growth fell from 246 to 2.3 MiB, compact from 201 to 1.3 MiB. All 990 regular tests with GPU passed at 320 MiB in `connections/seed-regular-junit/`. Paired gameplay RSS remains open.
+- [Light callbacks](#light-notification-callbacks) reduced sampled reload allocation weight by 20.4% in solo diagnostics. RSS mixed.
+- [D57 playtest](#active-play-at-88) 48.5–49 median sampled FPS in the two longest segments, 2.84 GiB peak.
+- [D57 packaged flight](#d57-packaged-frame-comparison-at-99e8015) reached 58.70 FPS, 26.78 FPS 1% low, 2.43 GiB peak with trial G1. Stable 60 and 30–50% lower generation latency remain open.
+- [Zig ore trial](#d54-private-ore-vein-trial) matched 216 FULL chunks per lifetime but missed timing. D55 reserves 2 GiB with a 3 GiB stop.
+- [Section dictionaries](#in-game-section-dictionary) saved 30.39 MiB live after generation.
+- [Aquifer noise reuse](#aquifer-barrier-noise-allocation) passed 925 regular Java tests with GPU and 216 FULL comparisons per lifetime. Two solo comparisons saw lower p95 RSS with mixed timing.
+- [Paired Amplified at a183f95](#standard-paired-amplified-replay-at-a183f95) missed RSS by 378.08 MiB, CPU, mean and p95.
+- [Ore profiling](#repeated-private-work-and-transient-allocations) and the
+- [sky floor trial](#private-sky-ore-heights) found no generation win from either cache change.
+- [Tile blending](#terrain-tile-blending-at-70c04e1) reduced allocation but lost both timing comparisons. Trial reverted. First-arrival lighting still differs.
+- [Expanded P5.6](phase5-worldgen.md#combined-gate-and-end-arena-writes) passed individually in `run-sv5boh8v/` after two heap failures and D55 admission stops. All 289 End arena storage reads passed in a separate diagnostic.
+
+## Private placement pages
+
+Compare both full JFR recordings from the [packaged D79 comparison](#packaged-d79-comparison).
+See `build/gates/phase5/restart/requirements/connections/palette-90d11cb/`.
+`Route.java` separates each start-region preparation from post-load
+work using console timestamps at second resolution. Count execution
+samples with stacks across workers, excluding the render thread.
+`Ore.java` splits the largest call site by stack and allocated type.
+These are sampled weights across many allocations, distinct from live
+heap, resident memory and actual CPU time.
+
+| Window | CPU samples | In palette encoding | Nearest mod method is the extension feature call | OreWrites.grow allocation weight in bytes |
+|---|---:|---:|---:|---:|
+| D77/D78 initial | 17,026 | 10 | 2,714 | 5,124,833,016 |
+| D77/D78 restart | 15,742 | 12 | 2,981 | 4,102,989,360 |
+| D79 initial | 17,486 | 11 | 3,069 | 4,891,636,928 |
+| D79 restart | 16,010 | 18 | 3,343 | 5,218,752,200 |
+
+The leading method at the private invocation site includes the native
+feature implementation. In D79 first preparation, samples attributed
+3.83 billion bytes to the host hook, 3.61 billion to singleton list
+iterators and 3.06 billion to the native exposure callback construction.
+Keep the native feature, its eligibility and exposure checks and the
+mod wrapper chain intact. D80 targets the separate overlay growth cost.
+
+Each owner starts with capacity 16. Up to 512 positions the first
+page doubles. Subsequent pages store 512 keys and their original and
+current states. Grow the lookup index independently and allocate pages
+on first insertion. At 1,024 and 4,096 entries the index grows fourfold
+to reduce rehashing. This can temporarily cost more lookup space just
+past a boundary. Above those cases the index continues doubling and
+widens to full integers before a slot can wrap. Reads during construction
+still see retired vine bodies. Only publication discards retired writes.
+No pooled references, generator changes, extra cache or disk format change.
+
+The trace from `section-299c2f3/record/trace/` covers 256 source owners,
+3,275,318 reads and 1,917,150 writes using recorded input identities.
+Compare the original 90d11cb table with each candidate in the same JVM.
+After warmup alternate order across 12 pairs. All candidates matched
+every returned state and 1,844,729 ordered keys and original/final states.
+The benchmark includes recording changes in memory, without world queries.
+
+| Index growth policy | Median elapsed ms, old / new | Median thread CPU ms, old / new | Allocation bytes, old / new |
+|---|---:|---:|---:|
+| Double throughout | 98.27 / 104.35 | 96.90 / 103.42 | 88,680,448 / 46,924,864 |
+| Skip 2,048 | 100.02 / 95.90 | 98.46 / 94.73 | 88,680,448 / 44,939,200 |
+| Skip 2,048 and 8,192, reuse observed misses | 115.41 / 89.67 | 111.32 / 88.73 | 88,680,448 / 43,354,528 |
+
+See `paged-summary.log`, `jump-summary.log` and `dense-summary.log`.
+The last candidate won all 12 pairs. The control median varied across
+processes. Use within-run comparisons only. A valid read miss can reuse
+its bucket until the next insertion, which invalidates the hint before
+any growth. Lookup hits and metadata updates still read the live slot.
+
+The allocation regression test on 90d11cb exceeded its 98,320-byte budget
+at 4,096 writes (`red.xml`). The candidate allocated 80,440, 201,864 and
+269,817 bytes at 4,096, 8,193 and 14,209 writes. Across six growth edges
+from 16 through 65,536 the tests checked vine retirement, scheduled lava,
+delta flags and independence of previously published results. All 202
+tests in 30 suites passed (`focus-xml/`). P5.6 now requires OreWritesTest
+and OreBandWorkTest by name.
+
+The candidate production JAR has SHA-256
+`e4cae4c7aab89bb0b66918c8fba52d1239c5f8cceea19a57afeaae421bc9810e`.
+Two readers each recovered all 36 records from the 5.7.8 fixture.
+The missing-region control failed as required and the 91 original and
+93 copied files stayed unchanged (`packaged-storage-n02x0lu3/`).
+
+### Interrupted packaged route
+
+The same helper (SHA-256
+`c8676d5ed0e340bafea946bda0361348aabf46858d236b075cfa770ff531e326`)
+ran against the previous build in `package-1xtmaccc/` and this candidate
+in `package-bvnlqlj5/`. Initial preparation took 100,447 and 95,011 ms,
+restart preparation 88,628 and 87,552 ms. Both used a 1,600 MiB heap.
+The latter run failed one second after verifying the remote edit on
+restart. The exception came from LongOpenHashSet.rehash during vanilla
+LightStorage.updateLight called by GenerationLightRestore. After Nether
+return a rebase rolled back with 906 chunks still loaded. The client
+reported step 8 failed and was terminated during shutdown. Its recorded
+peak process RSS reached 2,394,984 KiB. D55 sampled at least 4,163 MiB
+available after slab throughout. System headroom did not prevent JVM
+heap exhaustion.
+
+Compare `frozen-pressure.log` and `pages-pressure.log` from eight seconds
+before through five seconds after remote restart verification at console
+resolution. The latter uses only completed JFR segments, saved under
+`interrupted/`. Maximum reported heap use immediately after collection
+was 1,270 and 1,598 MiB respectively. This is a failed run. The evidence
+does not isolate the cause or establish a load-time or vanilla RSS win.
+
+The 384/320 MiB trace replay also compared the frozen, published
+contributions across all nine target columns for each owner. All
+1,728,849 published entries matched in order, host, state and position,
+with identical column ranges and byte charges. Including publication,
+medians for allocation were 94,791,512 and 49,465,624 bytes, thread
+CPU 139.01 and 125.12 ms, elapsed 147.27 and 130.50 ms across 12 pairs
+(`small-published-summary.log`). All 202 focused cases passed again in
+`final-xml/`.
+
+The shutdown recording covered both full start-region windows before
+the failure. `Combined.java` counts any stack containing OreWrites,
+including calls into terrain sampling. Allocation weights for those
+stacks changed from 5,970,039,472 to 3,457,190,400 bytes on first
+preparation and from 6,952,102,472 to 4,359,504,536 on restart. Total
+non-render worker allocation weights rose in both windows. See
+`frozen-Combined.log` and `pages-Combined.log`. The failed candidate
+cannot establish a whole-game improvement.
+
+## Uniform lighting during pager compression
+
+The 13-second restart windows in `connections/palette-90d11cb/`
+attributed 296,010,056 and 307,491,216 bytes of allocation weight to
+uniform light serialization (`frozen-Detach.log` and `pages-Detach.log`).
+Both stacks pass through UnboundStorage.writeCaptured and NbtPayload.encode.
+These writes detach a 2,048-byte constant before passing the array to
+a potentially mutable output. The application knows the concrete output
+only in the pager. Restrict borrowing to its private final stream, with
+the same buffered zlib chain and no caller-supplied sink. Keep vanilla
+array length, actual edits and existing handling of all other outputs,
+including a stream that modifies the array after writing it.
+
+The regression compares two independent copies with the same field order.
+One light array is edited, one resized and 254 remain uniform. The test
+also checks decoding and subsequent independent mutation. Thread allocation
+for one 256-section payload fell from 553,968 to 29,712 bytes with identical
+compressed bytes (`sink-red2.xml` and `sink-xml/`). All 226 focused tests
+and 129 Python tests passed. P5.6 explicitly requires both the storage and
+light serialization suites. The production JAR has SHA-256
+`d29d2e0f5b9901a162aa97c7a405bb3d855648bd5426f027e408dedbe0b90086`.
+In `packaged-storage-20nw_nu2/`, both readers recovered 36 records,
+the missing region was detected, and 91 original and 93 copied files
+were unchanged.
+
+The JFR old-object sample in the failed run includes 90 byte arrays
+from Pager.store and no UniformTag.detach arrays among its leading
+stacks (`pages-Live.log`). The former are compressed payloads cached
+after a successful cold write. Counts are neither object sizes nor a
+census of live data at the failure. The 32 MiB warm budget per store
+is unchanged. Reducing output allocation alone does not identify the
+cause of heap exhaustion.
+
+With the same helper and settings, `package-u7yjacze/` used the D81
+JAR. D55 sampled at least 4,277 MiB available after slab. A separate
+2,416 MiB process-tree cutoff polled at 10 ms. Peak client RSS reached
+2,103,272 KiB. Initial and restart preparation took 93,930 and 86,962 ms.
+The restart logged a 2,218 ms backlog. In the same relative window, the
+maximum heap use after collection was 1,216 MiB. Byte array allocation
+weight under UniformTag.write fell to 7,605,400 with no detach frame
+(`owned-Pressure.log`, `owned-Detach.log`). The client passed remote
+recovery and Nether travel, then failed the next frame change. The
+old heap error did not recur in this attempt. Retain the failure.
+
+## Parked entity tracking
+
+The D81 route reported 961 Overworld holders at 5 and 10 seconds after
+Nether return, then zero at every five-second check through the timeout.
+The player rolled back to the exact source. The client saved and returned
+exit 0 but `primary-result.txt` failed. The previous quiet predicate
+depended on both the holder count and the visible entity lookup. A zero
+holder report did not explain what remained in that lookup.
+
+In the 1.20.1 sources, ChunkHolder.method_31409 enqueues promotion with
+thenRunAsync. Method_31408 cancels the prerequisite and applies demotion
+synchronously. Cancelling an already completed future cannot withdraw
+an enqueued callback. ServerEntityManager.updateTrackingStatus removes
+a pending unload on promotion. The native manager tests replay that
+order and a pending read separately. With no retirement, the promoted
+member stayed visible for three ticks and the reader had no scheduled
+unload (`park-red.xml`). This establishes a failure mode. The original
+incident did not record the callback order.
+
+D82 separates holder drain from the joint quiet check. After two ticks
+without holders, progress queued native work while parked. Only when
+chunk storage is idle, saving is enabled and no players are present,
+snapshot remaining tracked keys and use native HIDDEN transitions.
+Never clear the map or remove entities directly. The manager still loads
+and saves under the old frame. Two quiet ticks and the asynchronous write
+fence remain mandatory. Recheck tracking and storage after each physical
+flush before committing. The two native cases require a single save,
+UNLOADED_TO_CHUNK and no tracked or ticking member afterward. All 26
+focused cases across five suites passed in `park-green-xml/`. The P5.1
+selector now requires both ParkedEntityTrackingTest and OldFrameWritesTest.
+All 129 Python tests passed (`park-python.log`).
+
+### Integrated route with the parked drain
+
+`package-wewnhye7/` passed the private two-lifetime Sodium/Iris route.
+The JAR SHA-256 was
+`6d307f9da69113089bf4c4b461081d169ae5137f89aec63f896539b1a3a7db5e`.
+`park-save-checked.log` compares normalized launch arguments, dependencies
+and helper contents with `package-1xtmaccc/`. Both saved fights kept
+their own dragon UUID at first encounter and after reload, the same
+exit at (0, 61, 0) and the same order of 20 gateways. The player kept
+the remote edit, completed the Nether trip, saw credits and returned
+twice from the End. After Nether return, Overworld rebase took about
+15 seconds. No residual tracking was reported on this route. This pass
+does not reproduce the original callback order. The dedicated P5.1 test
+injects that order to exercise the repair. The two readers in
+`packaged-storage-46y6flcq/` also recovered all 36 original records
+each and caught the missing-region control.
+
+| One private replay per build | D79 | D80–82 |
+|---|---:|---:|
+| First preparation, ms | 100,447 | 99,151 |
+| Restart preparation, ms | 88,628 | 86,884 |
+| Backlog after restart, ms | 7,096 | 2,324 |
+| Backlog near Nether return, ms | 2,776 | 8,441 |
+| Client peak RSS, KiB | 2,181,016 | 2,308,872 |
+| Maximum post-GC heap in restart window, MiB | 1,270 | 1,422 |
+| UniformTag.write byte array weight in window | 296,010,056 | 39,245,424 |
+| First live dragon elapsed / longest gap, ms | 5,367.822 / 595.498 | 5,763.428 / 666.592 |
+| Restored dragon elapsed / longest gap, ms | 2,697.898 / 318.238 | 2,792.294 / 324.256 |
+
+D55 sampled a minimum of 4,057 MiB available after slab. See
+`park.log`, `park-Pressure.log` and `park-Detach.log`. The candidate
+had higher peak RSS, a longer Nether stall and longer dragon tick
+gaps in this pair. The private client used a 30 FPS cap and software
+rendering with GPU terrain compute. Missing title textures in the
+offline assets remain outside this check. No D34, D53 or D57 pass.
+
+### Travel gate with an occupied stale column
+
+The combined P5.1 and P5.6 selection plus six related suites passed
+326/326 cases in 45 suites with GPU terrain enabled and a 256 MiB
+test heap (`combined-small-xml/`). The isolated P5.1 gate then passed
+under a 1,280 MiB server heap in `run-7iwn92cj/`. The two executed-only
+reports contain 9 and 19 cases including one boot each. All eight
+worlds recorded generation, native coordinate carry and a saved edit.
+All eight recovered their frame, native relog and edit in the second JVM.
+The minimum D55 sample was 4,517 MiB available after slab.
+
+The occupied test explicitly delivers HIDDEN then TRACKED at physical
+column (−153, 171) away from player tickets, after disconnecting the
+parked player. The real server exposes a new armor stand there. The
+rebase logged one column hidden after holder drain. The entity left
+the old manager with UNLOADED_TO_CHUNK before frame commit. After the
+injected post-commit failure and recovery, the native entity store
+returned exactly one matching UUID at the shifted fractional position.
+The player then rejoined with the exact residual. See both
+`UNBOUND_PARKED_TRACKING` receipts and `UNBOUND_NATIVE_REBASE_RESIDUAL`
+in `gametest-7o_4minf-launch/verify-console.log`.
+
+```
+GATE 5: PASS (1 pass, 0 fail, 0 todo) | human gate: PENDING
+```
+
+### Dimension gate after compression and tracking changes
+
+The isolated P5.6 gate passed with a 1,536 MiB server heap in
+`run-fuwugaq6/`. D55 sampled at least 4,546 MiB after slab. The
+executed-only reports contain 6 writer and 28 verifier cases including
+one boot per server. In `gametest-17nt8zq5-launch/verify-console.log`
+both Nether and End reached 1,000 fresh FULL pairs, all three 1,024-cell
+passes and matching shifted views. Both translated plans matched all
+91 vanilla assignments in `P5_6.log`. These are generation correctness
+checks. D34, D53, D57, P5.10–13, the full rerun and D43 are open.
+
+```
+GATE 5: PASS (1 pass, 0 fail, 0 todo) | human gate: PENDING
+```

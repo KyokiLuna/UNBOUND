@@ -396,7 +396,7 @@ Path(props['unboundPerfLaunchFile']).write_text(json.dumps(dict(
 
     def test_phase5_recovery_requires_frame_and_dimension_ownership(self):
         command = next(cmd for cid, _, cmd in gate.gate_defs.PHASES[5] if cid == 'P5.1')
-        for suite in ('GridResidueTest', 'FrameOwnershipTest', 'FramePersistenceTest', 'DimensionRoutingTest', 'DensityOwnershipTest', 'NestedDimensionTest', 'StorageReopenTest', 'AutomaticDimensionTest', 'RuntimeWindowTest', 'CheckerboardGenerationTest', 'SingleBiomeEditorTest', 'SuperflatPresetTest', 'AutomaticFlatTest'):
+        for suite in ('GridResidueTest', 'OldFrameWritesTest', 'ParkedEntityTrackingTest', 'FrameOwnershipTest', 'FramePersistenceTest', 'DimensionRoutingTest', 'DensityOwnershipTest', 'NestedDimensionTest', 'StorageReopenTest', 'AutomaticDimensionTest', 'RuntimeWindowTest', 'CheckerboardGenerationTest', 'SingleBiomeEditorTest', 'SuperflatPresetTest', 'AutomaticFlatTest'):
             self.assertIn(suite, command.split())
         self.assertIn('logicalTravelRecoveryAtomic', command.split())
         self.assertIn('coordinatePasteTravel', command.split())
@@ -470,7 +470,8 @@ Path(props['unboundPerfLaunchFile']).write_text(json.dumps(dict(
     def test_production_density_guard_requires_remapped_classes_and_access(self):
         command = next(cmd for cid, _, cmd in gate.gate_defs.PHASES[5] if cid == 'P5.6')
         for name in ('density-remap', 'NativeChartSamplingTest', 'PackagedDensityTest', 'GenerationQuartCacheTest', 'FountainSearchTest', 'DimensionGenerationProfileTest', 'VanillaFeatureInventoryTest', 'BoundedPatchTest',
-                     'PrivatePatchTest', 'HugeFungusTest', 'OreContributionTest', 'NetherDeltasTest', 'TwistingVinesTest', 'VerticalTerrainTest', 'VerticalTerrainInterpolationTest',
+                     'PrivatePatchTest', 'HugeFungusTest', 'OreWritesTest', 'OreBandWorkTest', 'OreContributionTest', 'NetherDeltasTest', 'TwistingVinesTest', 'VerticalTerrainTest', 'VerticalTerrainInterpolationTest',
+                     'CanonicalWindowStorageTest', 'GenerationLightSerializationTest',
                      'CanonicalLightingTest', 'CanonicalWindowLightingTest', 'CanonicalSavedLightTest'):
             self.assertIn(name, command.split())
         jar = self.root / 'release.jar'

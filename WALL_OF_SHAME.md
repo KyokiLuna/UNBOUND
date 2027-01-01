@@ -3770,3 +3770,9 @@ The six shipped default preset selections now embed logical dimensions and use t
   and 67. Both mutations fail the full-column assertion in
   `research/2151601/hosts/reef/{lowRun,highRun}/write.xml`. Their
   messages are in the XML, outside the console failure summary.
+- **P5.8, 2151601, extracted ore forwarding helper.** Four mixed
+  fixture pairs improved, but the reversed native writer used
+  15,917,056 extra p95 RSS bytes, 3.321 more CPU seconds and more
+  sampled allocation. See `research/2151601/hosts/server/order-result.log`.
+  Keep the existing wrapper. Do not promote this helper based on
+  the synthetic result or the first server pair.

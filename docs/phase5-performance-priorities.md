@@ -4000,3 +4000,35 @@ Reader CPU and writes rose. A single pair cannot establish improvement
 against vanilla or a sustained frame rate. Keep the helper isolated
 until the effect survives order reversal, the registered ore consumer,
 packaging and the matched campaign.
+
+### Reversed native helper pair
+
+Reject the helper. The predeclared repeat in `server/order.txt`
+required lower sampled array-plus-holder weight, total sampled allocation
+and writer p95 RSS in both orders. In reverse order all three increased.
+The helper exists only in the disposable overlay. See `server/order.sh`,
+`server/result.py` and `server/order-result.log`, alongside the per-arm
+JFRs, JVM arguments, samples, XML and byte comparisons.
+
+| Process in execution order | elapsed s | CPU s | p95 RSS bytes | read bytes | write bytes |
+|---|---:|---:|---:|---:|---:|
+| D1 write | 79.812 | 237.556 | 1,085,140,992 | 219,103,232 | 79,167,488 |
+| D1 verify | 42.712 | 119.122 | 777,207,808 | 123,412,480 | 29,458,432 |
+| A1 write | 80.016 | 234.235 | 1,069,223,936 | 201,695,232 | 78,028,800 |
+| A1 verify | 39.823 | 130.139 | 786,825,216 | 121,495,552 | 29,044,736 |
+
+Comparing control to candidate, combined sampled arguments and holders
+rose from 431,719,632 to 555,601,112 bytes. Total sampled allocation
+rose from 11,739,647,248 to 12,170,876,040 bytes. Peak post-GC heap
+rose from 588,322,304 to 602,847,936. Both repeated pairs matched the
+first control on both columns and all 18 selections. A separate
+genRegisteredExtensionOreFull run per arm had 89 ore and 254 excluded
+hosts at the same target, translated and excluded chunks. That fixture
+uses scattered ore and checks compatibility. It cannot measure the
+effect of changing OreFeature.generateVeinPart.
+
+Keep the nested-host tests. Further work should target the measured
+retained objects or remove allocation at its producer with an independent
+correctness check. These three variants give no reliable reason to
+change the forwarding site. All runs used development classes. There is
+no new result for D34 or D57.

@@ -6,6 +6,7 @@ import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.io.StringWriter;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.regex.Pattern;
 import java.util.zip.CRC32C;
@@ -13,6 +14,7 @@ import java.util.zip.CRC32C;
 /** Exact clipboard arguments. Display summaries are never inputs to the writer. */
 public final class CoordinateText {
     private static final String PREFIX = "ub1_";
+    private static final Base64.Encoder ENCODER = Base64.getUrlEncoder().withoutPadding();
     private static final Pattern COPY = Pattern.compile(
             "/execute in ([a-z0-9_.:/-]++) run unbound (tp|inspect) \"([^\"]++)\" \"([^\"]++)\" \"([^\"]++)\"(.*+)");
     private static final Pattern LITERAL = Pattern.compile("-?[0-9]++(?:\\.[0-9]++)?");
@@ -100,10 +102,13 @@ public final class CoordinateText {
 
     private static Axis copiedAxis(String token) {
         // The literal writer uses at most 192 bits, a sign, a dot, and 64 fractional digits.
-        if (!token.startsWith(PREFIX) && (token.length() > 124 || !LITERAL.matcher(token).matches()))
+        boolean compact = token.startsWith(PREFIX);
+        if (!compact && (token.length() > 124 || !LITERAL.matcher(token).matches()))
             throw new IllegalArgumentException("Expected one copied coordinate");
         var value = parseBare(token);
-        if (!encode(value.block, value.fraction).equals(token))
+        // decode already checked the binary payload and its exact Base64 spelling.
+        // Only the writer's choice of literal versus compact form remains to check.
+        if (compact ? usesLiteral(value.block, value.fraction) : !encode(value.block, value.fraction).equals(token))
             throw new IllegalArgumentException("Not a canonical clipboard coordinate");
         return value;
     }
@@ -145,10 +150,14 @@ public final class CoordinateText {
         }
     }
 
-    private static String encode(ExactInteger block, ExactDecimal fraction) {
+    private static boolean usesLiteral(ExactInteger block, ExactDecimal fraction) {
         // A formatting budget only. Never expand a symbolic floor or sparse decimal.
-        if (block.isDense() && block.bitLength().compareTo(ExactInteger.of(192)) <= 0 && fraction.explicitRatio() == null
-                && fraction.scaleExact().compareTo(ExactInteger.of(64)) <= 0) {
+        return block.isDense() && block.bitLength().compareTo(ExactInteger.of(192)) <= 0 && fraction.explicitRatio() == null
+                && fraction.scaleExact().compareTo(ExactInteger.of(64)) <= 0;
+    }
+
+    private static String encode(ExactInteger block, ExactDecimal fraction) {
+        if (usesLiteral(block, fraction)) {
             var text = new StringWriter();
             try { ExactDecimal.of(block).add(fraction).writeExactText(text); }
             catch (IOException impossible) { throw new AssertionError(impossible); }
@@ -157,33 +166,53 @@ public final class CoordinateText {
         return compact(block, fraction);
     }
 
-    // Encode floor and residual separately, avoiding a common denominator with a named origin.
-    // A checksum detects accidental truncation. It does not establish numerical equivalence.
-    private static String compact(ExactInteger block, ExactDecimal fraction) {
-        var bytes = new ByteArrayOutputStream();
-        try (var out = new DataOutputStream(bytes)) {
+    /** Private to one axis. Never expose or retain the backing array across clipboard requests. */
+    private static final class Payload extends ByteArrayOutputStream {
+        Payload(int capacity, ExactInteger block, ExactDecimal fraction) throws IOException {
+            super(capacity);
+            var out = new DataOutputStream(this);
             block.writeTo(out);
             fraction.writeTo(out);
+        }
+
+        String token() throws IOException {
             var crc = new CRC32C();
-            crc.update(bytes.toByteArray());
-            out.writeInt((int) crc.getValue());
-        } catch (IOException impossible) { throw new AssertionError(impossible); }
-        return PREFIX + Base64.getUrlEncoder().withoutPadding().encodeToString(bytes.toByteArray());
+            crc.update(buf, 0, count);
+            new DataOutputStream(this).writeInt((int)crc.getValue());
+            return PREFIX + ENCODER.encodeToString(toByteArray());
+        }
+
+        boolean matches(byte[] bytes, int payload) {
+            return Arrays.equals(buf, 0, count, bytes, 0, payload);
+        }
+    }
+
+    // Encode floor and residual separately, avoiding a common denominator with a named origin.
+    private static String compact(ExactInteger block, ExactDecimal fraction) {
+        try { return new Payload(64, block, fraction).token(); }
+        catch (IOException impossible) { throw new AssertionError(impossible); }
     }
 
     private static Axis decode(String text) throws IOException {
-        byte[] bytes = Base64.getUrlDecoder().decode(text.substring(PREFIX.length()));
+        String body = text.substring(PREFIX.length());
+        byte[] bytes = Base64.getUrlDecoder().decode(body);
         int payload = bytes.length - Integer.BYTES;
         if (payload <= 0) throw new IOException("Missing coordinate payload");
         var crc = new CRC32C();
         crc.update(bytes, 0, payload);
         if ((int) crc.getValue() != java.nio.ByteBuffer.wrap(bytes, payload, Integer.BYTES).getInt())
             throw new IOException("Damaged coordinate payload");
+        // The strict URL decoder admits padding and ignores unused low bits only
+        // in the final quantum. Full triples already have a unique spelling.
+        int tail = bytes.length % 3;
+        if (body.endsWith("=") || (tail != 0 && !body.endsWith(
+                ENCODER.encodeToString(Arrays.copyOfRange(bytes, bytes.length - tail, bytes.length)))))
+            throw new IOException("Noncanonical coordinate text");
         try (var input = new DataInputStream(new ByteArrayInputStream(bytes, 0, payload))) {
             var block = ExactInteger.readFrom(input);
             var fraction = ExactDecimal.readFrom(input);
             if (input.read() != -1 || fraction.signum() < 0 || fraction.compareTo(ExactDecimal.ONE) >= 0
-                    || !compact(block, fraction).equals(text))
+                    || !new Payload(payload, block, fraction).matches(bytes, payload))
                 throw new IOException("Invalid coordinate encoding");
             return new Axis(block, fraction);
         }

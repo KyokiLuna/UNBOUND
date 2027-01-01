@@ -2,12 +2,108 @@ package dev.kyoki.unbound.spatial;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.io.ByteArrayOutputStream;
+import java.io.DataOutputStream;
 import java.math.BigInteger;
+import java.util.Base64;
 import java.util.Random;
+import java.util.zip.CRC32C;
 import org.junit.jupiter.api.Test;
 
 class CoordinatePasteTest {
     private final GameplayPosition base = CoordinateText.parse(new SpaceId("test:base"), "-0.125", "80.75", "1/3");
+
+    @Test void megabyteClipboardRoundTripUsesBoundedVerificationScratch() {
+        var point = CoordinateText.parse(base.space(), "-TREE(3)/8-1", "-13/3", "4." + "12".repeat(35000));
+        var bean = (com.sun.management.ThreadMXBean)java.lang.management.ManagementFactory.getThreadMXBean();
+        assertTrue(bean.isThreadAllocatedMemoryEnabled());
+        for (int pass = 0; pass < 3; pass++) {
+            long before = bean.getCurrentThreadAllocatedBytes(), start = System.nanoTime();
+            String command = CoordinateText.command(point);
+            long middle = bean.getCurrentThreadAllocatedBytes();
+            var pasted = CoordinateText.paste(command, base, -1);
+            long elapsed = System.nanoTime() - start;
+            long after = bean.getCurrentThreadAllocatedBytes();
+            System.out.println("UNBOUND_LARGE_COPY chars=" + command.length() + " write=" + (middle - before)
+                    + " paste=" + (after - middle) + " nanos=" + elapsed);
+            assertTrue(command.length() > 1024 * 1024);
+            assertEquals(point, pasted);
+            if (pass == 2) assertTrue(after - before < 48L * 1024 * 1024, "allocated " + (after - before));
+        }
+    }
+
+    @Test void onlyUnpaddedCanonicalTailBitsAreAllowed() {
+        String symbols = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+        var seen = new java.util.HashSet<Integer>();
+        for (int bytes = 32; bytes <= 34; bytes++) {
+            var n = BigInteger.ONE.shiftLeft(8 * bytes);
+            String token = CoordinateText.axis(GameplayPosition.blocks(base.space(), n, n, n), 0);
+            var raw = Base64.getUrlDecoder().decode(token.substring(4));
+            assertEquals(ExactInteger.of(n), CoordinateText.paste(token, base, 0).x().absoluteBlock());
+            seen.add(raw.length % 3);
+            if (raw.length % 3 == 0) continue;
+            rejectCompact("ub1_" + Base64.getUrlEncoder().encodeToString(raw));
+            int last = token.length() - 1;
+            String alias = token.substring(0, last) + symbols.charAt(symbols.indexOf(token.charAt(last)) | 1);
+            assertArrayEquals(raw, Base64.getUrlDecoder().decode(alias.substring(4)));
+            rejectCompact(alias);
+        }
+        assertEquals(java.util.Set.of(0, 1, 2), seen);
+    }
+
+    @Test void checksumAloneCannotAuthorizeAlternateEncodings() throws Exception {
+        var n = ExactInteger.parse("10^(10^100)");
+        var point = GameplayPosition.blocks(base.space(), n, n, n);
+        var canonical = CoordinateText.axis(point, 0);
+        var raw = Base64.getUrlDecoder().decode(canonical.substring(4));
+        assertEquals(canonical, envelope(java.util.Arrays.copyOf(raw, raw.length - 4)));
+        // A true run flag other than 1 is read as true by DataInputStream.
+        var bytes = new ByteArrayOutputStream();
+        try (var out = new DataOutputStream(bytes)) {
+            n.writeTo(out);
+            out.writeByte(0);
+            ExactInteger.ZERO.writeTo(out);
+            out.writeByte(2);
+            ExactInteger.ONE.writeTo(out);
+            ExactInteger.TWO.writeTo(out);
+            out.writeByte(5);
+            out.writeBoolean(false);
+        }
+        rejectCompact(envelope(bytes.toByteArray()));
+        bytes.reset();
+        try (var out = new DataOutputStream(bytes)) {
+            n.writeTo(out);
+            out.writeByte(1);
+            ExactInteger.TWO.writeTo(out);
+            ExactInteger.of(6).writeTo(out);
+        }
+        rejectCompact(envelope(bytes.toByteArray()));
+        // The clipboard writer always spells simple values as literals.
+        bytes.reset();
+        try (var out = new DataOutputStream(bytes)) {
+            ExactInteger.ONE.writeTo(out);
+            ExactDecimal.ZERO.writeTo(out);
+        }
+        String small = envelope(bytes.toByteArray());
+        assertThrows(IllegalArgumentException.class, () -> CoordinateText.paste(small, base, 0));
+        assertEquals(ExactInteger.ONE, CoordinateText.parse(base.space(), small, "0", "0").x().absoluteBlock());
+    }
+
+    private void rejectCompact(String token) {
+        assertThrows(IllegalArgumentException.class, () -> CoordinateText.paste(token, base, 0));
+        assertThrows(IllegalArgumentException.class, () -> CoordinateText.parse(base.space(), token, "0", "0"));
+    }
+
+    private static String envelope(byte[] payload) throws Exception {
+        var crc = new CRC32C();
+        crc.update(payload);
+        var bytes = new ByteArrayOutputStream();
+        try (var out = new DataOutputStream(bytes)) {
+            out.write(payload);
+            out.writeInt((int)crc.getValue());
+        }
+        return "ub1_" + Base64.getUrlEncoder().withoutPadding().encodeToString(bytes.toByteArray());
+    }
 
     @Test void completeCommandSurvivesPastBothClipboardAndChatThresholds() {
         var literal = new BigInteger(180000, new Random(20261222)).setBit(179999);

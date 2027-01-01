@@ -362,6 +362,12 @@ proof artifacts, generated storage keys, before/after state and failed trials.
   palette changes, missing columns and unknown predicates. Require a
   closed buried fountain and an active upper fountain to be found and
   removed during native crystal respawn. Keep all 289 arena storage reads.
+  Under [D121](docs/phase5-performance-priorities.md#d121-generating-dark-sky)
+  require CanonicalLightingTest in P5.6 to check 254 extension sections
+  and two halos in order. Verify explicit SKY after native updates,
+  all initialized packet bits, detached copies, and no change to BLOCK,
+  no-SKY dimensions or the split native enable batch. Compare retained
+  bytes and reopen with edits before claiming a saving.
   Under [D120](docs/phase5-performance-priorities.md#d120-saving-dark-sky)
   require GenerationLightSerializationTest in P5.6 to save 1,024 untouched
   initialized dark layers under 256 KiB of thread allocation. Check live

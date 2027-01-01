@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.mojang.serialization.Lifecycle;
 import dev.kyoki.unbound.frame.FrameState;
+import dev.kyoki.unbound.pager.mc.InitializedDarkSky;
 import java.math.BigInteger;
 import java.util.HashMap;
 import java.util.Map;
@@ -11,6 +12,7 @@ import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
 import net.minecraft.block.entity.BlockEntity;
 import net.minecraft.fluid.FluidState;
+import net.minecraft.network.packet.s2c.play.LightData;
 import net.minecraft.registry.Registry;
 import net.minecraft.registry.RegistryKeys;
 import net.minecraft.registry.SimpleRegistry;
@@ -607,6 +609,54 @@ class CanonicalLightingTest {
             assertEquals(0, lighting.get(LightType.SKY).getLightLevel(new BlockPos(8, y, 8)));
             if (y != 8) assertEquals(0, lighting.get(LightType.BLOCK).getLightLevel(new BlockPos(8, y, 8)));
         }
+    }
+
+    @Test void deepExtensionQueuesIndependentCompactInitializedSkyIncludingBothHalos() {
+        var sampling = new WorldgenSampling(0x71ca1);
+        var biomes = new SimpleRegistry<Biome>(RegistryKeys.BIOME, Lifecycle.stable());
+        Registry.register(biomes, BiomeKeys.PLAINS, sampling.lookup.getWrapperOrThrow(RegistryKeys.BIOME).getOrThrow(BiomeKeys.PLAINS).value());
+        var target = chunk(biomes, -1, 2, -2032, 4064);
+        target.refreshSurfaceY();
+        var context = sampling.logical.context(new FrameState(FrameState.zero(WorldgenSampling.SPACE).origin(), BigInteger.TEN.pow(30).negate()));
+        assertTrue(CanonicalLighting.extensionOnly(context, target));
+        class CapturingLighting extends LightingProvider {
+            final java.util.List<ChunkNibbleArray> rows = new java.util.ArrayList<>();
+            CapturingLighting() { super(new View(target), true, true); }
+            @Override public void enqueueSectionData(LightType type, ChunkSectionPos section, ChunkNibbleArray data) {
+                if (type == LightType.SKY) {
+                    assertEquals(ChunkSectionPos.from(target.getPos(), getBottomY() + rows.size()), section);
+                    rows.add(data);
+                }
+                super.enqueueSectionData(type, section, data);
+            }
+        }
+        var lighting = new CapturingLighting();
+        CanonicalLighting.prepareExtensions(lighting, context, target);
+        assertEquals(256, lighting.rows.size());
+        drain(lighting);
+        var zero = new byte[ChunkNibbleArray.BYTES_LENGTH];
+        for (var row : lighting.rows) {
+            assertFalse(row.isUninitialized());
+            assertFalse(row.isUninitialized(0));
+            assertFalse(row.isArrayUninitialized());
+            var packet = row.copy().asByteArray();
+            assertArrayEquals(zero, packet);
+            packet[0] = 1;
+            assertEquals(0, row.get(0, 0, 0));
+            assertTrue(assertInstanceOf(InitializedDarkSky.class, row).isCompactDark());
+        }
+        var payload = new LightData(target.getPos(), lighting, null, null);
+        assertEquals(256, payload.getInitedSky().cardinality());
+        assertTrue(payload.getUninitedSky().isEmpty());
+        assertEquals(256, payload.getSkyNibbles().size());
+        for (var bytes : payload.getSkyNibbles()) assertArrayEquals(zero, bytes);
+        payload.getSkyNibbles().get(1)[0] = 1;
+        assertEquals(0, lighting.get(LightType.SKY).getLightLevel(new BlockPos(-16, -2032, 32)));
+        var edited = lighting.rows.get(1).copy();
+        edited.set(15, 15, 15, 11);
+        assertEquals(11, edited.get(15, 15, 15));
+        assertEquals(0, lighting.rows.get(1).get(15, 15, 15));
+        assertEquals(0, lighting.get(LightType.SKY).getLightLevel(new BlockPos(-1, -2017, 47)));
     }
 
     @Test void extensionSkyRemainsDarkAcrossNativeLightTaskBatchBoundary() {

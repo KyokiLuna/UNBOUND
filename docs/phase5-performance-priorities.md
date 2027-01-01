@@ -4893,3 +4893,86 @@ about 5 GiB after slab. M2, M4, M5, M6, M7 and M8 each passed.
 M4 exercised the ordinary pre-existing JAR. P5.10–13 still report
 one TODO each and D43 remains pending. Do not infer a current
 vanilla result from the serialization fixture.
+
+## D121 generating dark sky
+
+P5.6, P5.8 A2/C1 and P5.12. On e45e3db, prepareExtensions
+allocated 256 dense dark SKY arrays for the 4,064-block deep
+window, including two halos. Use D120's InitializedDarkSky for
+each of those layers. Native zero would mean missing. Each layer
+now acquires private storage on a write or raw access. BLOCK,
+the native band exclusion and the enable order are unchanged.
+
+ChunkStatusFeatureBarrierMixin calls this for fresh extension-only
+terrain before reconciling BLOCK. Snapshot.projectTo also uses it
+outside the source band. Loading, layered SKY and complete native
+bands bypass the initialization in that hook. Do not extrapolate
+deep column counts to ordinary origin generation.
+
+**Evidence.** See `build/gates/phase5/research/e45e3db/extensions/`
+for intent.txt, env.txt, candidate.patch, workflow.txt and the raw
+runs. The original failed the compact layer assertion (red.log).
+The candidate passed 87 lighting tests including two native batches,
+Nether without SKY, edited neighbors and the full LightData mask and
+bytes. The new case uses chunk (−1, 2), seed 0x71ca1, a negative
+10^30 vertical sector and a physical bottom of −2032.
+
+**Measurement.** ExtensionCost.java runs under Fabric, Java 17,
+four active processors, 512 MiB G1. ABBA BAAB, six warmup and
+eleven measured rounds per fork. Each round creates 24 independent
+native lighting providers over the same empty prototype. Time
+preparation, native drain and LightData creation. Keep all providers
+through a forced collection and compare against the pre-round heap.
+Check one packet and all 256 raw SKY tags per round outside timing.
+Process RSS includes bootstrap, explicit GC and the fixture itself.
+
+Medians of four JVM medians per side, 1,056 measured provider
+cycles per side. Process p95 uses 50 ms samples in each JVM.
+The packet plus raw NBT SHA-256 was identical in all 136 rounds,
+including warmup (`8439c7b0…b36a8d68`). See results.py and stats.log.
+
+| Per provider unless marked | e45e3db | D121 |
+|---|---:|---:|
+| Prepare allocated bytes | 1,752,776 | 1,224,392 |
+| Through packet allocated bytes | 2,490,552 | 1,962,168 |
+| Retained bytes after collection | 1,272,052 | 743,668 |
+| Caller CPU ms | 3.861 | 3.659 |
+| Elapsed ms | 3.874 | 3.671 |
+| Process p95 RSS bytes | 572,876,800 | 551,991,296 |
+| Process peak bytes from getrusage | 573,718,528 | 553,195,520 |
+| Whole JVM CPU seconds | 57.45 | 55.77 |
+
+The retained difference of 528,384 bytes agrees with removing
+256 separate 2,064-byte allocations. All trials still allocate
+the full wire payload. This does not measure FPS, disk traffic,
+generation through FULL, actual extension frequency or vanilla
+parity. The production rollback is the single SKY constructor
+in prepareExtensions. Leave the earlier D120 save hook intact.
+
+**Package and restart.** Under package/, stage.sh verified all
+516 source digests against D120 with only CanonicalLighting changed.
+The D112 diagnostic remap kept the four original anonymous classes
+with debug differences. compare.py verified only the five class
+files in the CanonicalLighting family changed relative to D120's
+remapped archive, 1,057 entries on both sides. The diagnostic SHA-256
+is `5c5e7905d3fcbe9e62f5ab567de7f30570d76a82212e35c9fbcceca0a007b69b`.
+Clean JAR, palette and density remap checks passed. Intermediary
+Fabric loaded CanonicalLighting from the probe archive. D121 passed
+42/42 tests. D120 failed only the new compact row assertion.
+
+intermediary/ExtensionRoundTrip.java generated 256 SKY rows, edited
+the last nibble in sections −127 and +126, invoked the transformed
+ChunkSerializer SKY hook and saved through UnboundStorage. Mutating
+other untouched rows after capture did not change the saved bytes.
+Two fresh JVMs (D121 then D120) read every byte and rebuilt the
+same native LightData after enabling the column. This exercises the
+hook, store and explicit requeue in a fixture. A full server restart
+with its normal loader and live terrain is still required.
+
+The packaged coordinate replay matched 52 selections and rejected
+208 clipped fields and 156 clipped arguments. The separate 5.7.8
+storage copy passed two reopens, both signed owner directions and
+the missing-region control. Neither replay establishes continuous
+TREE entry, the full clipboard path or worldgen compatibility.
+Keep this local allocation reduction provisionally. Check published
+SKY canonicalization separately before changing it.

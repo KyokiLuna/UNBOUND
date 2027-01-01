@@ -185,6 +185,10 @@ against the active island group on both sides. If an edge reveals stale
 direct sources, recheck its section before native propagation. Keep the
 lower atmosphere independent and preserve the excluded roof.
 
+For [D121](docs/phase5-performance-priorities.md#d121-generating-dark-sky)
+start each dark extension SKY section with its own initialized zero layer.
+Allocate bytes only on demand. Keep both halos and native column enabling.
+
 For [D120](docs/phase5-performance-priorities.md#d120-saving-dark-sky)
 keep explicitly initialized dark SKY compact through raw chunk serialization.
 Keep missing, cleared and mutable layers distinct. Validate packets and reopen.

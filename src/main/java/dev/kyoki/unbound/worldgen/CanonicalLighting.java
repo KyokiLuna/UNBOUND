@@ -1,5 +1,6 @@
 package dev.kyoki.unbound.worldgen;
 
+import dev.kyoki.unbound.pager.mc.InitializedDarkSky;
 import dev.kyoki.unbound.spatial.Stratum;
 import java.math.BigInteger;
 import java.util.HashMap;
@@ -151,7 +152,7 @@ public final class CanonicalLighting {
             if (section >= target.getBottomSectionCoord() && section < target.getTopSectionCoord()) lighting.setSectionStatus(pos, false);
             // Native column enabling treats uniform/uninitialized zero SKY as missing data and
             // fills sections above the physical surface with 15. These zeros are authoritative.
-            if (hasSkyLight) lighting.enqueueSectionData(LightType.SKY, pos, new ChunkNibbleArray(new byte[ChunkNibbleArray.BYTES_LENGTH]));
+            if (hasSkyLight) lighting.enqueueSectionData(LightType.SKY, pos, new InitializedDarkSky());
             lighting.enqueueSectionData(LightType.BLOCK, pos, new ChunkNibbleArray());
         }
         lighting.setColumnEnabled(target.getPos(), true);

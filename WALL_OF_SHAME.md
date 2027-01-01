@@ -3925,3 +3925,9 @@ The six shipped default preset selections now embed logical dimensions and use t
 - **D120 admission on 0ea8371.** [Six D55 refusals](docs/phase5-performance-priorities.md#d120-admission-on-0ea8371).
   The serializer hook and in-process store reopen cannot establish
   full server shutdown or the matched RSS and generation requirements.
+- **D121 / P5.6, P5.8 and P5.12.** The [deep extension fixture](docs/phase5-performance-priorities.md#d121-generating-dark-sky)
+  at e45e3db retained 528,384 avoidable bytes per full column.
+  The old diagnostic JAR failed the compact SKY assertion too.
+  Do not replace explicit darkness with a missing native layer.
+  A real split column-enable batch can turn it bright. The new
+  fixture cannot establish the frequency or RSS gain on D34.

@@ -125,6 +125,7 @@
 | D118 | [Divide exact terminating decimals in run order](docs/phase5-coordinate-alignment.md#d118-ordered-nether-division) in PortalScaling and other divideSmall callers. | Provisional (2027-01-01). Skip a constant interval only on an unchanged remainder. Preserve rounding, serialized bytes and rational fallback. |
 | D119 | [Require the current dimension type](docs/phase5-worldgen.md#d119-active-dimension-types) before world storage opens. | Provisional (2027-01-01). Reject stale and unregistered entries before taking session creation evidence. Preserve live routes and existing saves. |
 | D120 | [Serialize compact dark SKY](docs/phase5-performance-priorities.md#d120-saving-dark-sky) through the existing uniform NBT tag. | Provisional (2027-01-01). Require explicit darkness and no backing bytes. Preserve native clearing, mutable access, packet and save semantics. |
+| D121 | [Generate compact extension SKY](docs/phase5-performance-priorities.md#d121-generating-dark-sky) with one initialized zero object per section. | Provisional (2027-01-01). Keep independent mutation, native propagation and packet masks. Retest ordinary gameplay and matched RSS before crediting P5.8. |
 
 ## Open questions
 

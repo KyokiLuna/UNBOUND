@@ -29,42 +29,76 @@ public final class CanonicalTickMetadata {
     private record Identity<T>(T type, BlockPos pos) { }
     private record Stamp(Long deadline, long order) { }
 
-    public static void capture(Chunk chunk, NbtCompound serialized) {
-        annotate(chunk.getTickSchedulers().blocks(), serialized.getList("block_ticks", NbtElement.COMPOUND_TYPE),
-                block -> Registries.BLOCK.getId(block).toString());
-        annotate(chunk.getTickSchedulers().fluids(), serialized.getList("fluid_ticks", NbtElement.COMPOUND_TYPE),
-                fluid -> Registries.FLUID.getId(fluid).toString());
+    private static boolean assigned(Object scheduler) {
+        return scheduler instanceof CanonicalTickScheduler<?> tracked && tracked.unbound$hasAssignedTicks();
+    }
+
+    public static void capture(Chunk chunk, NbtCompound serialized, boolean sections) {
+        // A read-only WrapperProtoChunk serializes the real WorldChunk pair.
+        // Section assembly needs both queues. In slab saves, a gameplay
+        // block tick cannot give an unrelated generated fluid a deadline
+        // (and vice versa). Check each scheduler independently.
+        var schedulers = chunk.getTickSchedulers();
+        if (sections || assigned(schedulers.blocks()))
+            annotate(schedulers.blocks(), serialized.getList("block_ticks", NbtElement.COMPOUND_TYPE),
+                    block -> Registries.BLOCK.getId(block).toString());
+        if (sections || assigned(schedulers.fluids()))
+            annotate(schedulers.fluids(), serialized.getList("fluid_ticks", NbtElement.COMPOUND_TYPE),
+                    fluid -> Registries.FLUID.getId(fluid).toString());
     }
 
     public static <T> void annotate(SerializableTickScheduler<T> scheduler, NbtList entries, Function<T, String> names) {
-        var retained = new HashMap<String, Stamp>();
+        if (entries.isEmpty() && scheduler instanceof ChunkTickScheduler<T> live && live.getTickCount() == 0
+                && ((CanonicalTickScheduler<T>)(Object)live).unbound$canonicalTicks() == null) return;
+        var retained = new HashMap<EntryKey, Stamp>();
         if (scheduler instanceof ChunkTickScheduler<T> live) {
             // FULL chunks can be saved again before disable() activates their pending native
             // list. Their authoritative stamps still belong to this scheduler attachment.
             var saved = ((CanonicalTickScheduler<T>)(Object)live).unbound$canonicalTicks();
             if (saved != null) saved.copyStamps(retained, names);
-            live.getQueueAsStream().forEach(tick -> retained.put(key(names.apply(tick.type()), tick.pos()), new Stamp(tick.triggerTick(), tick.subTickOrder())));
+            live.getQueueAsStream().forEach(tick -> retained.put(new EntryKey(names.apply(tick.type()), tick.pos()), new Stamp(tick.triggerTick(), tick.subTickOrder())));
         }
         long firstRetained = 0;
         for (var stamp : retained.values()) firstRetained = Math.min(firstRetained, stamp.order());
-        long fresh = 0;
-        for (int i = 0; i < entries.size(); i++) {
-            var entry = entries.getCompound(i);
-            if (!retained.containsKey(key(entry.getString("i"), new BlockPos(entry.getInt("x"), entry.getInt("y"), entry.getInt("z"))))) fresh++;
-        }
+        // Every retained identity must be consumed exactly once below. Only
+        // the remaining entries need new relative orders before the first.
+        long fresh = (long)entries.size() - retained.size();
+        if (fresh < 0) throw new IllegalStateException("Serialized tick list omitted an authoritative native queued tick");
         long pendingOrder = Math.subtractExact(firstRetained, fresh);
         for (int i = 0; i < entries.size(); i++) {
             var entry = entries.getCompound(i);
-            var stamp = retained.remove(key(entry.getString("i"), new BlockPos(entry.getInt("x"), entry.getInt("y"), entry.getInt("z"))));
-            entry.remove(DEADLINE); entry.remove(ORDER); entry.remove(PENDING);
-            if (stamp == null) entry.putLong(PENDING, pendingOrder++);
-            else if (stamp.deadline() == null) entry.putLong(PENDING, stamp.order());
-            else { entry.putLong(DEADLINE, stamp.deadline()); entry.putLong(ORDER, stamp.order()); }
+            var stamp = retained.isEmpty() ? null : retained.remove(new EntryKey(entry));
+            if (stamp == null || stamp.deadline() == null) {
+                entry.remove(DEADLINE); entry.remove(ORDER);
+                entry.putLong(PENDING, stamp == null ? pendingOrder++ : stamp.order());
+            } else {
+                entry.remove(PENDING);
+                entry.putLong(DEADLINE, stamp.deadline()); entry.putLong(ORDER, stamp.order());
+            }
         }
         if (!retained.isEmpty()) throw new IllegalStateException("Serialized tick list omitted an authoritative native queued tick");
     }
 
-    private static String key(String name, BlockPos pos) { return name + "/" + pos.getX() + "/" + pos.getY() + "/" + pos.getZ(); }
+    private record EntryKey(String type, int x, int y, int z) {
+        EntryKey(String type, BlockPos pos) { this(type, pos.getX(), pos.getY(), pos.getZ()); }
+        EntryKey(NbtCompound nbt) { this(nbt.getString("i"), nbt.getInt("x"), nbt.getInt("y"), nbt.getInt("z")); }
+    }
+
+    public interface OrderFloor {
+        void unbound$resumeTickOrder(long next);
+    }
+
+    /** Called at native scheduler registration on the server thread, never the decode worker.
+     * Slabs may already have unpacked their queue at LastUpdate. Sections can still be pending. */
+    public static long nextOrder(ChunkTickScheduler<?> scheduler) {
+        long last = -1;
+        var saved = ((CanonicalTickScheduler<?>)(Object)scheduler).unbound$canonicalTicks();
+        if (saved != null) for (var stamp : saved.stamps.values())
+            if (stamp.deadline() != null) last = Math.max(last, stamp.order());
+        if (scheduler.peekNextTick() != null)
+            last = Math.max(last, scheduler.getQueueAsStream().mapToLong(OrderedTick::subTickOrder).max().orElse(-1));
+        return Math.incrementExact(last);
+    }
 
     /** Metadata is consumed by the scheduler, before native activation assigns fresh tie ordering. */
     public static <T> Saved<T> read(NbtList entries, Function<String, Optional<T>> types, ChunkPos chunk) {
@@ -90,8 +124,8 @@ public final class CanonicalTickMetadata {
         private final Map<Identity<T>, Stamp> stamps;
         private Saved(Map<Identity<T>, Stamp> stamps) { this.stamps = stamps; }
         public boolean isEmpty() { return stamps.isEmpty(); }
-        private void copyStamps(Map<String, Stamp> target, Function<T, String> names) {
-            for (var entry : stamps.entrySet()) target.put(key(names.apply(entry.getKey().type()), entry.getKey().pos()), entry.getValue());
+        private void copyStamps(Map<EntryKey, Stamp> target, Function<T, String> names) {
+            for (var entry : stamps.entrySet()) target.put(new EntryKey(names.apply(entry.getKey().type()), entry.getKey().pos()), entry.getValue());
         }
         public void activate(List<Tick<T>> pending, long time, Consumer<OrderedTick<T>> queue) {
             long nativeOrder = -pending.size();

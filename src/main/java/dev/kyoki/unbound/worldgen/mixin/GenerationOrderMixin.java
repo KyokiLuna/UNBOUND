@@ -1,6 +1,7 @@
 package dev.kyoki.unbound.worldgen.mixin;
 
 import dev.kyoki.unbound.pager.mc.PristineTerrainChunk;
+import dev.kyoki.unbound.pager.mc.CanonicalTickMetadata;
 import dev.kyoki.unbound.worldgen.GenerationOrdering;
 import dev.kyoki.unbound.worldgen.GenerationContext;
 import dev.kyoki.unbound.worldgen.LogicalChunkGenerator;
@@ -32,6 +33,13 @@ public abstract class GenerationOrderMixin implements PristineTerrainChunk.Track
     @Unique private boolean unbound$fresh;
     @Unique private boolean unbound$logical;
     @Unique private LogicalChunkGenerator unbound$generator;
+
+    @Inject(method = "addChunkTickSchedulers", at = @At("HEAD"))
+    private void unbound$resumeOrder(ServerWorld world, CallbackInfo ci) {
+        if (!dev.kyoki.unbound.frame.RebaseEngine.isUnbound(world)) return;
+        ((CanonicalTickMetadata.OrderFloor)world).unbound$resumeTickOrder(Math.max(
+                CanonicalTickMetadata.nextOrder(blockTickScheduler), CanonicalTickMetadata.nextOrder(fluidTickScheduler)));
+    }
 
     @Inject(method = "<init>(Lnet/minecraft/world/World;Lnet/minecraft/util/math/ChunkPos;Lnet/minecraft/world/chunk/UpgradeData;Lnet/minecraft/world/tick/ChunkTickScheduler;Lnet/minecraft/world/tick/ChunkTickScheduler;J[Lnet/minecraft/world/chunk/ChunkSection;Lnet/minecraft/world/chunk/WorldChunk$EntityLoader;Lnet/minecraft/world/gen/chunk/BlendingData;)V", at = @At("TAIL"))
     private void unbound$markLogical(World world, ChunkPos pos, UpgradeData upgrade, ChunkTickScheduler<Block> blocks, ChunkTickScheduler<Fluid> fluids,

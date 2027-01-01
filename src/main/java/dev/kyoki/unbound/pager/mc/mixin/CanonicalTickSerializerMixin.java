@@ -17,9 +17,12 @@ public abstract class CanonicalTickSerializerMixin {
     @ModifyReturnValue(method = "serialize", at = @At("RETURN"))
     private static NbtCompound unbound$captureTickIdentity(NbtCompound result, ServerWorld world, Chunk chunk) {
         var directory = RebaseEngine.dimensionDir(world.getServer(), world.getRegistryKey());
-        if (!UnboundStorage.canonicalSections(directory)) return result;
+        if (!UnboundStorage.canonicalSections(directory)) {
+            if (RebaseEngine.isUnbound(world)) CanonicalTickMetadata.capture(chunk, result, false);
+            return result;
+        }
         var frame = RebaseEngine.of(world.getServer()).frameOf(world).state();
-        CanonicalTickMetadata.capture(chunk, result);
+        CanonicalTickMetadata.capture(chunk, result, true);
         try {
             result.putString(CanonicalTickMetadata.STORAGE_FRAME, frame.toJson(directory));
             return dev.kyoki.unbound.pager.mc.CanonicalIngressStamp.capture(result, frame);

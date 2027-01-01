@@ -9,6 +9,7 @@
     "PristineChunkSerializerMixin",
     "PristineEntityManagerMixin",
     "CanonicalTickSchedulerMixin",
+    "WorldTickOrderMixin",
     "CanonicalTickSerializerMixin",
     "PageSimulationChunkMixin",
     "CanonicalStorageBootstrapMixin",

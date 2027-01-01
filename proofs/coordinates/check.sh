@@ -31,4 +31,20 @@ if "$lean" -j1 "$work/Wrong.lean" > "$work/rejection.log" 2>&1; then
 fi
 grep -q 'omega could not prove the goal' "$work/rejection.log"
 echo "Rejected the zero-phase control"
+# Paper index zero is two. An unshifted evaluator height zero is one.
+cat > "$work/WrongIndex.lean" <<'LEAN'
+import ConditionalGrid
+import TowerReduction
+open Unbound
+example : ConditionalGrid.tower 0 = TowerReduction.tower 2 0 := by decide
+LEAN
+if "$lean" -j1 "$work/WrongIndex.lean" > "$work/index.log" 2>&1; then
+    echo "Unexpected acceptance of the unshifted tower index" >&2
+    exit 1
+fi
+cat "$work/index.log"
+grep -Fq "decide" "$work/index.log"
+grep -Fq 'ConditionalGrid.tower 0 = TowerReduction.tower 2 0' "$work/index.log"
+grep -Fq 'is false' "$work/index.log"
+echo "Rejected the unshifted tower index at zero"
 python3 scripts/test_conditional_grid.py

@@ -2189,3 +2189,37 @@ checked 1,088 signed diagonal and 256 scaled reads and reopened
 inputs. Fresh gameplay, restart, normal Gradle build, global
 continuity, D34 and D57 remain outstanding. The benchmark only
 times the scaling operation within portal travel.
+
+### D107 fresh index control and rebuild
+
+2027-01-01. See `build/gates/phase5/research/6df44f5/lean/`.
+The old standalone transcript passed the existing zero-phase test
+but failed index-before.log because it had no unshifted-height
+rejection. The standalone runner now feeds both actual tower definitions
+to Lean and deliberately equates their zero indices. Require the
+proposition itself and the false result. A broken import or a timeout
+cannot earn this rejection. In index419.log and index436.log Lean
+4.19.0 and 4.36.0 rejected the equality by decision, with 2 on the
+paper side and 1 in the evaluator. They checked the correct i + 1
+translation without axioms and stableHeight with propext, Classical.choice
+and Quot.sound. Both rejected the zero-phase control. All seven finite
+checks passed in each run.
+
+The independent reader verified both pinned ZIP digests, the 168 module
+hashes, driver and 147 excerpts in verify-archive.log. In a disposable
+isolated filesystem Lean 4.19.0 built all 169 modules from that new
+staging directory with the local Mathlib dependencies, one job at a
+time. See full.sh and closure.log. The first linked launch was refused
+by D55 in linked.log. Keep the closure and linked checks separate.
+
+When D55 readmitted the **same** 3,072 MiB job, linked-retry.log
+checked the freshly rebuilt dependencies. The proof checked treeDivisor,
+scaledPageWithResidual and gridCannotIdentify with propext,
+Classical.choice and Quot.sound. It rejected the changed k + 3
+boundary at JointReview.common, whose statement requires k + 4.
+These are statements about the pinned formal definitions. Agreement
+on a grid does not identify a coordinate. No independent TREE(3)
+predecessor, general equality or migration follows from this replay.
+The focused P5.10 result in stale.log remains TODO. The same is true
+of P5.11–13 in outstanding-P5.*.log. D55 refused another full P5.8
+attempt before launch in d34-attempt.log.

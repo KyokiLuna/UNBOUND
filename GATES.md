@@ -194,7 +194,7 @@ and the [P5.13 inventory](docs/phase5-clipboard.md) to track each claim.
 - [D107](docs/phase5-coordinate-alignment.md#d107-binary-tower-threshold)
   requires both indexTranslation and stableHeight in the standalone
   check and treeDivisor in the linked replay. Retain the modulo-31
-  counterexample, the zero-phase and changed-boundary controls and
+  counterexample, zero-phase, [unshifted index](docs/phase5-coordinate-alignment.md#d107-fresh-index-control-and-rebuild) and changed-boundary controls and
   gridCannotIdentify.
 - [Finite products](docs/phase5-coordinate-alignment.md#d2-finite-product-owners-on-d109)
   require equal owners across three product spellings and an independent

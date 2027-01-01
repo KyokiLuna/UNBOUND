@@ -3429,3 +3429,26 @@ The six shipped default preset selections now embed logical dimensions and use t
   870,088 KiB and maintained at least 3,469 MiB available after slab.
   Derive future estimates from the emitted flags with all 544 MiB of
   overhead. Do not credit this as a matched parity run.
+- **2027-01-01 · P5.8 / P5.12 · D92 repeated private samples.**
+  The old per-column constructor allocated 764,680 bytes on the nine
+  overlapping owners (`columns-e008067/red.log`). Reusing just
+  descriptors leaves duplicate density work at the same positions.
+  Keep the grid inside the worker's band. Mutable cursors cannot be
+  shared by tasks and sky island shapes require their original bounds.
+- **2027-01-01 · P5.1 / P5.6 / P5.13 · D92 missing writer observations.**
+  In `columns-e008067/archive-red.log`, the old runner discarded
+  the pre-save capture and P5.6 omitted the new geometry suite.
+  Two identical reopen results cannot detect a change common to
+  both readers. Freeze the writer output separately and require
+  the actual before/after comparison and selected suite.
+- **2027-01-01 · P5.8 / P5.12 · D92 spawn budget.**
+  D55 declined the first writer at admission (`columns-e008067/refused448/`).
+  The separate two-processor run in `heap416/` exhausted 416 MiB
+  preparing normal spawn, before the test. The JVM reported that
+  SIGTERM also exhausted heap. Only that disposable process was killed
+  after verifying its PID, working directory and selector. D55 kept
+  3,590 MiB available after slab. Do not reuse the partial world.
+  The D90 JFR recorded 100,335,616 bytes maximum committed metadata
+  and 2,391,046 bytes maximum sampled direct capacity. Use separate
+  caps when fitting a larger heap, retaining the 544 MiB allowance
+  and normal spawn workload. Record code cache pressure separately.

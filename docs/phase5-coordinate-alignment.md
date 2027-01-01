@@ -795,3 +795,39 @@ each last-character cut rejected. The isolated Xvfb test used a
 160 MiB heap and retained 4,046 MiB minimum available after slab.
 Neither the system clipboard nor a visible Minecraft client was used.
 This covers only the Linux X11 path.
+
+### Clipboard ownership after restart
+
+D92 adds the writer's step zero to each checkerboard, in its own
+dimension and in Nether units. The GameTest reader must recover those
+selections at login from a zero base. It must reject clipped forms.
+The harness freezes the original four-line files beside the writer XML
+before the reader can replace any files. Use each complete archive for
+its corresponding board receipt variable in the private X11 diagnostic.
+
+Let P = 10^(10^100). For each k used here P/2^k equals
+5^k × 10^(10^100−k). Use this second expression to construct the
+expected section, slab and region coordinates without calling grid
+division. In original units use k = 4 for the horizontal sections
+and 9 for the regions. After Nether scaling add three to k for X
+and Z. Y stays at section P/16 + 5 and coarse sector P/2048. The
+Z section displacement is 8,192 or 1,024 and its region displacement
+is 256 or 32. One to four quarter steps west borrow exactly one X
+section and one region, even when the scaled displacement is only
+1/32 of a block. Region-local X must be 31 on the west and zero at
+the start and return. Compare the exact keys before comparing routing
+digests. Check the inverse scaling on the pasted values.
+
+These identities apply to the specified decimal power. This is local
+movement and numeric storage routing evidence. It cannot determine
+the height in the TREE formula, prove general equality or substitute
+for a real interdimensional transfer.
+
+In `connections/columns-e008067/final-x11.log`, all 52 cases had
+actual receipts. There were 36 checkerboard cases from the new
+writers and readers, and 16 from the earlier signed writer. Across
+both independently constructed and server sources the private X11
+diagnostic passed 416 readbacks with clipped-text rejection. The new
+ownership and inverse checks use the 36 checkerboard positions after
+single-axis reconstruction. The independent run without either board
+archive in `compact-x11.log` is separate and earns no server credit.

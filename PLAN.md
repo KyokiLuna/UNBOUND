@@ -172,6 +172,13 @@ For D57 compare to the December 22 8/8 playtest build. Target stable
 Profile frame delivery and generation together. Test Zig batches on
 bounded terrain data with the exact Java reference before integration.
 
+For D92 share [pristine terrain samples](docs/phase5-performance-priorities.md#private-feature-bands)
+only within one worker's sweep of a vertical feature band. Hold the
+frame and source window fixed. Preserve independent feature writes and
+sky island columns. Capture both edited checkerboard chunks immediately
+before save and after restart. Check the writer's original and scaled
+positions against the reader's return and independently derived keys.
+
 For D91 remove temporary [terrain seam geometry](docs/phase5-performance-priorities.md#mixed-terrain-seams)
 from the three sampling paths. Preserve signed offsets, seed ownership,
 floating-point order and grid bounds. Reuse both checkerboard fixtures

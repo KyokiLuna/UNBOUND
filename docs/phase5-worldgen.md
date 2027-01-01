@@ -2984,3 +2984,41 @@ and inconsistent return visits. Both selectors passed the archived
 checks in `archive.log`. See [X11 evidence](phase5-coordinate-alignment.md#reopened-checkerboard-selections)
 for the separate numeric checks. This is targeted coverage of two
 dimensions, with the full enrollment and compatibility matrix still open.
+
+### D92 edited terrain before save
+
+D91 compared two reopened worlds. D92 also captures each writer after
+FULL generation, corridor preparation, the ordinary crossing and the
+edit. Wait for both light neighborhoods before sampling, before the
+explicit player and world save. The pre-save observation has the same
+format as the [reopened columns](#reopened-checkerboard-columns).
+The separate observation files never supply terrain, light or biomes
+to the server. Freeze the writer's capture and step-zero selections
+alongside its executed XML before launching the reader.
+
+The P5.1 checker now requires both server lifetimes, the two complete
+captures, the original and scaled command and axes at step zero and
+all eight return poses. A single mismatched byte fails the comparison.
+The original independent biome and palette checks still apply. The
+test harness rejects an earlier reader file before verification and
+refuses to reuse an archive with a preexisting writer capture.
+Negative controls include overwriting the original observation during
+verification, withholding it, changing its content and replacing the
+writer's return position with step one.
+
+Under `connections/columns-e008067/`, `candidate/` and `tagged/` each
+have a fresh writer and separate reader with executed XML, frozen
+writer observations and reopened captures. The GPU ran on AMD RADV.
+Both exact comparisons in `archive.log` passed for the two columns
+in each dimension, including both light channels, 4,161,536 blocks
+and 65,024 biome cells combined. Each reader also matched its D91
+reference in `board.log` or `tagged_board.log`, with the same SHA-256
+values as in the D91 table. The independent biome calculation passed.
+This covers the edited, lit fixture after arrival. It does not settle
+the distinct first-arrival lighting failures in the Amplified matrix.
+
+The packaged storage replay in `storage.log` matched 36 records per
+restart for two readers of 5.7.8 output. It preserved all 91 original
+and 93 copied files and detected the missing End region. This tests
+storage only. After pinning the original solid count, the five focused
+geometry and worker tests passed in `pin.log`.

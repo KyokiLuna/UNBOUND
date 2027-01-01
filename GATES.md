@@ -346,6 +346,11 @@ proof artifacts, generated storage keys, before/after state and failed trials.
   endpoints against a separate two-tile blend. Require under 96 allocated
   bytes per warmed point across sample, material and climate together on
   a JVM with allocation counting. Preserve raw output bits and seed grids.
+  For [private feature bands](docs/phase5-performance-priorities.md#private-feature-bands)
+  require OreBandGeometryTest under P5.6. Compare block, biome and
+  height results to separate columns through signed halos, joins,
+  islands, forests and wider reads. Keep the warmed nine-owner sweep
+  under 192 KiB of allocation and preserve the solid count.
   For [ore floor queries](docs/phase5-performance-priorities.md#native-ore-floor-queries)
   check every native size against the rectangle, threshold, scan order
   and random state in Minecraft. Preserve host conflicts and the
@@ -361,6 +366,11 @@ proof artifacts, generated storage keys, before/after state and failed trials.
   quarter step, section, copied axis and full command. Compare the
   reopened [checkerboard columns](docs/phase5-worldgen.md#reopened-checkerboard-columns)
   across the ore optimization, including block states, light and biomes.
+  Archive the writer's edited FULL columns before starting the reader.
+  Require byte-identical decompressed state, light and biome captures
+  across the restart of each dimension. Also require the saved command
+  and axes, in both dimensions of the scaling check, to match the
+  position recovered after login and the last return step.
   Use `scripts/checkerboard_replay.py` on both fixtures to verify every
   stored quart cell against independently calculated signed residues.
   For [tagged sources](docs/phase5-worldgen.md#checkerboards-from-biome-tags)
@@ -544,6 +554,11 @@ proof artifacts, generated storage keys, before/after state and failed trials.
   scaling. Replay both the independently generated position and the
   actual server receipt through X11, command parsing and single-axis
   paste. Reject every clipped selection. Require all receipts for credit.
+  Include the two original writer poses and their scaled counterparts
+  in [placement checks](docs/phase5-coordinate-alignment.md#clipboard-ownership-after-restart).
+  Derive section, sector and region quotients independently of the
+  coordinate splitter. Check X borrow, local region slots, the full
+  slab key and the numeric routing digest after paste.
   Compare all 32 [signed selections](docs/phase5-coordinate-alignment.md#signed-x11-selections)
   from the compact reader with P5.1 writer receipts. Require the same
   exact fractions through both the axis and whole-command paths.

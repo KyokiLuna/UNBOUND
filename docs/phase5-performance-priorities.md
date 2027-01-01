@@ -3080,3 +3080,75 @@ child counters in `candidate/verify.time`, `tagged/write.time` and
 
 No paired client measurements were collected in D91. D34, D53 and
 D57 remain open.
+
+### Private feature bands
+
+D92 investigates overlapping reads in the D90 `optimized/writer.jfr`
+CPU and allocation samples. In the stacks through `Field.point`, the
+three largest execution groups all came through `OreGeometry.block`
+and `OreRegion.base` (108, 97 and 95 samples). Height queries and
+exposed floors also reach this grid. See `Owners.java` and `owners.log`
+under `build/gates/phase5/restart/requirements/connections/columns-e008067/`.
+
+Each of nine owners can probe a further chunk in each horizontal
+direction. At an eight-block stride, the union spans 11 by 11 lattice
+points per row. Inside one sequential band sweep the generation
+context, height range and immutable host terrain are fixed. Place one
+origin at the northwest corner and allocate strips of samples only
+when queried. Grid coordinates differ from the old offsets by whole
+chunks, preserving interpolation weights and biome quart alignment.
+The original frame still determines tile seeds.
+
+Parallel tasks and the later dependent sweep each own their own
+geometry. A completed contribution contains only its existing output.
+The cache and waiting workers never receive a field or its mutable cell
+cursor. Owner random streams, height queries, registration, block writes,
+tick order and publication remain independent. A wider biome read uses
+the original sampler. A window with sky island tables keeps each shape
+cache local to its 16 by 16 column. GPU preparation and the chunk's
+flat point array remain separate.
+
+The red control used the old per-column constructor behind the test
+interface and allocated 764,680 bytes for a nine-owner sweep. The
+first trial used 125,792. Both found 7,046 solid blocks. The controlled
+worker in `band-meter.log` alternated independent, shared, shared,
+independent sweeps using the same JVM and seed. Each group discarded
+12 warmups then measured ten sweeps per implementation. Each owner
+queries all nine columns with 22 rows and four sample positions per
+row. Each pair matched the solid count.
+
+| Owners | Independent median ms | Shared median ms | Independent bytes | Shared bytes |
+|---|---:|---:|---:|---:|
+| 1 | 8.393 | 5.159 | 85,032 | 51,440 |
+| 3 | 6.607 | 2.474 | 255,096 | 80,336 |
+| 9 | 18.313 | 3.354 | 765,288 | 125,744 |
+
+The one-owner group ran first and includes JVM warmup effects. Compare
+within rows only. This deliberately exercises overlap. It does not
+predict the number of cache misses or touched columns in a live world.
+The scalar grid timing loss from D91 remains a separate measurement.
+
+The full 104-suite selection in `broad.log` passed 596 cases, with
+125,744 bytes for the allocation test. `python.log` covers 141 cases.
+This worker uses the development classpath. The packaged JAR has
+SHA-256 `abd190131496d143b4fa25ba9863634ea92763caa0badab8a31b84508b985994`.
+The isolated before-save and restart checks use real Fabric GameTest
+servers with development classes, distinct from the packaged replay.
+
+D55 admitted four isolated processes with four active processors, 108
+MiB metadata and 24 MiB code per JVM. The two writers used 448 MiB
+heaps. Readers used 416 MiB. All used 12 MiB direct buffers except the
+tagged writer, which used 8 MiB after the 12 MiB job was refused at
+admission (`tagged-refused/`). Minimum available RAM after slab was
+3,439 MiB. See the individual write and verify logs and time files.
+
+| Process | Elapsed s | CPU s | Peak RSS KiB | Input / output blocks | Startup backlog ticks |
+|---|---:|---:|---:|---:|---:|
+| Direct writer | 93.44 | 303.41 | 806,256 | 394,504 / 99,688 | 50 |
+| Direct reader | 51.97 | 167.96 | 703,836 | 239,112 / 57,400 | 44 |
+| Tagged writer | 112.92 | 319.29 | 794,624 | 472,920 / 100,448 | 49 |
+| Tagged reader | 48.76 | 172.24 | 702,696 | 291,336 / 54,952 | 42 |
+
+These measurements include startup and shutdown. D91 used different
+process limits and did not capture the edited chunks before save.
+No matched vanilla or gameplay timing result follows from these data.

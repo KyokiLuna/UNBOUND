@@ -2901,3 +2901,104 @@ This workload used 27.4% fewer allocated bytes and 21.0% less median
 elapsed time. It excludes native selection latency and measures no
 whole-client RSS, generation or frame times. See [independent X11
 readback and server restarts](phase5-coordinate-alignment.md#signed-scaled-selections).
+
+### Native ore floor queries
+
+D90 (P5.6, P5.8 and P5.12) follows the D87 checkerboard profile.
+In the compact tall window alone the sampled weight of
+`LocalIntRefImpl` at OreFeature.generate was 270,554,816 bytes.
+Evidence for this change lives in
+`build/gates/phase5/restart/requirements/connections/ore-c3711f1/`.
+The installed OreFeature class with MixinExtras 0.3.5 (`transform`)
+and a worker with the 0.5.5 library from the review loader
+(`modern.transform`) both construct five temporary local holders
+per height query. The separate section-write hook still has two.
+No loader, native code or dependency changed in production.
+
+Pass the enclosing placement argument to the operation wrapper.
+The existing exact-class and isolated-world checks still apply.
+For the 1.20.1 OreFeatureConfig codec size s in [0,64], the Yarn
+padding ceil((s/8+1)/2) equals integer division (s+23)/16.
+The radius adds ceil(s/8). The first X and Z are the origin
+minus that radius, the minimum Y is origin Y minus two minus
+padding, and the horizontal extent is twice the radius.
+Only a matching first column with an immutable native BlockPos
+can use another primed in-bounds column to satisfy the test.
+The other columns still use their own completed terrain or original
+height. Subclasses of OreFeature keep their native calls. The
+method retains the native scan and subsequent vein call, including
+the ore host checks. A third-party transformation that independently
+changes the search bounds inside the stock method has not been
+certified. Test that combination before claiming support.
+
+The fixture compares the actual arguments passed by Minecraft to
+generateVeinPart against these calculations at every codec size
+under both signs. An independent rejected scan visits all columns
+in native order and checks the next random value after each attempt.
+The allocation measure includes the dynamic world proxy and native
+loop. It excludes registry bootstrap, world construction and the
+checks after each scan. Keep the separate full voxel and live timing
+requirements in GATES.md.
+
+For an in-game diagnostic, launch two new 1.20.1 GameTest servers
+sequentially with seed zero and the single checkerboard selector.
+The first used c3711f1 classes and the second used the D90 build.
+See `stock/`, `optimized/`, `before.sha`, `after.sha` and
+`profile.log`. Both writers enabled the physical GPU and JFR profile,
+with a 512 MiB heap and 32 MiB direct, 128 MiB metadata and 64 MiB
+code caps. Observed minimum available memory after slab was 3,591 and
+3,624 MiB under the 1,344 MiB D55 job limit.
+
+| One full writer process | c3711f1 | D90 |
+|---|---:|---:|
+| Allocation samples | 16,959 | 17,675 |
+| All sampled weight, decimal MB | 13,781.6 | 14,558.3 |
+| Ore height stacks, MB | 100.3 | 96.4 |
+| Height local holders, MB | 48.2 | 0 sampled |
+| Height argument arrays, MB | 52.1 | 96.4 |
+| Vein stacks, MB | 1,400.8 | 1,211.1 |
+| Maximum heap used after GC, bytes | 535,061,216 | 534,751,272 |
+| Sum of GC pauses, ms | 3,664 | 3,826 |
+| Startup backlog, ms | 2,051 | 2,217 |
+| BoardAtlas login through writer receipt, seconds | 14 | 15 |
+
+`OreProfile.java` classifies the first OreFeature frame in each JFR
+allocation sample. It distinguishes the vein and host methods from
+generate and the height wrapper. Stack truncation, sampling and
+unrelated startup and shutdown work limit these totals. Login and
+writer timestamps have one-second resolution. The two writers passed,
+but the overall allocation, GC and elapsed results do not demonstrate
+a gameplay improvement. The original operation still receives its
+argument array for compatibility with chained hooks. Keep D34, D53
+and D57 open and repeat against vanilla with actual process RSS.
+
+For the rejected scan, `budget-red.log` records 37,495,680 bytes
+on pass three with the original hook. The first candidate recorded
+8,177,280 bytes (`first.log`). With the full compiled test suite
+the JVM eliminated all measured pass-three allocations in both
+`compiled.log` and `newer.log`. This variability motivated a control
+with escape analysis disabled. Use the original independent scan
+fixture for both JVMs and compile the original hook and enclosing
+class from c3711f1 ahead of the candidate classpath for the baseline.
+The third pass went from 57,493,376 bytes to 19,997,696 bytes
+(`escape.log`), exactly 184 to 64 bytes per query. This isolates
+the five removed holders. An allocation counter in this experiment
+does not measure retained heap.
+
+Five focused JUnit suites passed 32 cases each on the pinned 0.3.5
+and the isolated 0.5.5 MixinExtras classpaths. The transformed
+classes retained both local holders around section writes, and none
+in the height loop (`compiled.dump` and `newer.dump`). These were
+worker classpath checks, not complete modpack runs. The production
+JAR SHA-256 is
+`a952aa6c4a119139833cf3143255155b4ea679c8617c53d5aa3413f64dabbb79`.
+The storage-only replay `packaged-storage-1k3colqo/` retrieved all
+36 records from published 5.7.8 in each of two readers. It detected
+the withheld region and retained all 91 original and 93 copy hashes.
+See the [reopened column comparison](phase5-worldgen.md#reopened-checkerboard-columns).
+
+The standalone Gradle-classpath replay passed 592 Java cases in
+103 suites (`broad.log`) with no skips. That worker measured
+19,997,696 bytes on pass three. All 139 Python cases passed in
+`python-final.log`. These results do not include a new paired vanilla
+performance matrix or the complete multi-world GameTest selector.

@@ -172,6 +172,13 @@ For D57 compare to the December 22 8/8 playtest build. Target stable
 Profile frame delivery and generation together. Test Zig batches on
 bounded terrain data with the exact Java reference before integration.
 
+For D90 profile the [ore floor query](docs/phase5-performance-priorities.md#native-ore-floor-queries)
+separately from native vein writes. Keep height access and random draws
+in the native loop. Only immutable stock inputs can use a derived search
+rectangle. Compare against native vein arguments and run the checkerboard
+world on both sides of the change. Reopen both saves on the candidate
+and check player movement, exact copies and terrain across the cell edge.
+
 For P5.6 compare the [captured position seed](docs/phase5-performance-priorities.md#shutdown-io-and-numeric-position-seeds)
 against the direct encoder across signed carries, page shifts, policy
 changes and cache eviction. Retain fixed pre-change outputs and check

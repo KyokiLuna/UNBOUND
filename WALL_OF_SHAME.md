@@ -3373,3 +3373,30 @@ The six shipped default preset selections now embed logical dimensions and use t
   (`copied-eb3b261/void-light-red/write.log`). This was an error
   in my expected light model. Check lateral attenuation from the nearest
   unblocked column and keep the full sky check outside the shadow.
+- **2027-01-01 · P5.6 / P5.8 · D90 native ore capture.**
+  In `connections/ore-c3711f1/`, `export.log` and `before/write.log`
+  record D55 refusal before start. The export used a smaller JVM.
+  Both actual JFR jobs cap direct buffers at 32 MiB and retain the
+  usual extra 544 MiB for other native costs plus 64 MiB for JFR.
+  The first standalone fixture depended on implicit Minecraft startup
+  (`red.log`). Bootstrap registries before constructing the world proxy.
+  `budget-red.log` recorded 37,495,680 bytes for 312,464 height calls.
+  Swapping MixinExtras 0.3.5 for 0.5.5 in a disposable worker kept all
+  five generated local holders per query. Avoid a version change as a
+  fix. The P5.6 selector missed GenerationWritesNativeFeatureTest
+  (`gate-red.log`). Keep actual native host checks in the gate.
+- **2027-01-01 · P5.8 · D90 whole-writer comparison.**
+  Removing height-capture holders saved 120 bytes per query in the
+  controlled scan with escape analysis disabled. In the single pair of
+  checkerboard writers (`ore-c3711f1/profile.log`) total JFR allocation
+  weight grew from 13.78 to 14.56 GB and GC pauses grew by 162 ms.
+  Login through receipt took 14 and 15 seconds with one-second
+  resolution. Do not extrapolate a speedup or RAM parity from the
+  allocation control. The chained operation arrays and vein work
+  remain substantial. Preserve the host predicate and write order.
+- **2027-01-01 · P5.1 / P5.12 · D90 checkerboard evidence.**
+  Both malformed captures and writer-supplied observations could
+  accompany a passing XML result (`ore-c3711f1/observer-red.log`).
+  Do not infer biome coverage from the method name. Require the
+  archived reader data and check both lifetime reports and every
+  expected cell. Negative cases passed in `python-final.log`.

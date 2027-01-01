@@ -2882,3 +2882,77 @@ The GameTest primary Overworld reports existing data requiring
 explicit migration. These fixture results cover the separately
 enrolled flat dimension only. Fresh primary creation, arbitrary
 custom generators and safe migration retain their own requirements.
+
+### Reopened checkerboard columns
+
+D90 extends the checkerboard restart path in
+`CompactCoordinateGameTest`. The writer uses the real command to
+select the predecessor of 10^(10^100) and walks east to the address
+independently expressed as 2 × 5 × 10^(10^100−1). The distant Y
+and negative Z with a sector offset remain live. After verifying the
+login and edit, the new reader walks west in four native quarter steps
+and east in four more. It never recreates the corridor. Check the
+expected signed floor, fraction, logical section, unchanged Y and Z,
+physical position and original frame at each step. Reassemble all
+three quoted axes from zero and separately parse the whole command.
+These checks exercise the server parser, independently of X11
+readback. They do not establish continuous numerical entry into a
+named chart.
+
+After the native light queue completes, `CheckerboardReplay` records
+the west and east chunks to a test-only gzip file next to the writer
+marker. Each column starts with physical X, Z and the two Y bounds.
+In Y, Z, X order store the full palette index, both light nibbles
+and the registry key at each aligned biome cell. End with the palette
+in first-use order including state properties. Compare decompressed
+bytes. Different process-local raw IDs cannot mask changes. The
+observation file is never a world input.
+
+In `build/gates/phase5/restart/requirements/connections/ore-c3711f1/`
+the same candidate reader reopened `stock/` written at c3711f1
+and `optimized/` written by D90, each with a distinct GameTest JVM.
+The writer and reader XML files include the executed checkerboard
+selector on both runs. Both readers passed all eight steps, 32
+server paste checks per reader and the saved edit and exact player
+checks. The 2,080,768 blocks, both light channels, 32,512 biome cells
+and 35 palette entries matched across the two reopened saves.
+`board.log` records 11,282,864 identical decompressed bytes with
+SHA-256 `5ce82764341d7106e31db737dd846ad6c8ae040b74d8c13fcd129cf65d0bcefc`.
+The two readers retained minimum after-slab memory of 3,777 and
+3,745 MiB, with 2,319 and 2,415 ms of startup backlog respectively.
+
+The comparison is between two reopened versions of the same seed
+and fixture. It cannot establish first-arrival versus reload
+equivalence or behavior for all dimensions. The tagged checkerboard
+replay in `tagged/` separately passed write and verify including all
+eight quarter steps, with 30 block states and 2,080,768 samples.
+Its dimension key contributes to the seed. Do not compare its block
+data to the other dimension as if the two were identical.
+
+Run `python3 scripts/checkerboard_replay.py CANDIDATE --reference PRIOR`
+on the two same-dimension `checkerboard-reopened.gz` files, then
+repeat with only the tagged file. The independent check computes
+10^(10^100) modulo 48, uses Euclidean division on the signed phase
+plus the physical coordinate and compares all quart cells against
+the three authored keys. Both sets of 32,512 cells passed
+(`board-oracle.log`, `tagged-oracle.log`). Negative controls cover
+a wrong biome, swapped columns, skipped palette indices, truncation
+and differing bytes on both sides of a buffer boundary.
+
+The separate `registered/single.xml` run of genRegisteredExtensionOreFull
+found 89 matching ore positions across the translated frames and
+254 eligible hosts in the excluded biome. The actual registry and
+native FULL checks passed. This fixture uses a scattered ore.
+The regular OreFeature height loop has its own [allocation and native
+argument tests](phase5-performance-priorities.md#native-ore-floor-queries).
+
+P5.1 now requires the two archived reader observations through
+`checks.py gametest-passed`. Reject a capture that exists before
+verification. Copy each fresh file beside the invocation XML and
+require exactly one passing case in each lifetime. The checker
+streams the capture and checks each cell against the independent
+phase calculation. A separate comparison with a previous build
+uses the optional reference path above. All three real report
+pairs passed individually in `archive.log`. The independent
+server launches used the standalone 512 MiB profiles. This is
+partial P5.1 and P5.6 evidence. The full combined gate is open.

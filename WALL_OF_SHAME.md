@@ -3651,3 +3651,8 @@ The six shipped default preset selections now embed logical dimensions and use t
   passed with the existing helper and library on the child paths.
   The 10,037 ms integrated startup backlog and the P5.1 writer's
   18,218 ms backlog remain performance concerns.
+- **P5.8 January 1 at 0b6a863.** D55 declined the 7,168 MiB Amplified
+  pair before launch. Preserve `research/0b6a863/generation/pair.log`
+  under `build/gates/phase5/`. The serial profiles diagnose cost and
+  cannot replace peer isolation or the matrix. Retry the paired run
+  when admission permits. Keep the original heaps and system margin.

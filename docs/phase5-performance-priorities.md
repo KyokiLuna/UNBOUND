@@ -3423,3 +3423,80 @@ effort, and these tests do not inject a cut at each filesystem operation,
 loss of parent directory updates, short writes or power loss. Keep those
 failure modes separate from the two process-recovery results. No policy
 or storage interpretation changed.
+
+## January 1 Amplified control
+
+A1 and A2 of the numerical continuity brief. The question at 0b6a863
+was whether 1/1 noise calls still dominate ordinary work and 7/3
+requests still account for the ten worst stalls. A different grouping
+would change the priority. All paths below are relative to
+`build/gates/phase5/research/0b6a863/generation/`. The packaged
+digest is the de3e00d digest recorded in the alignment audit. The
+measurement ran the development classes exported by Loom. See
+`host-before.log`, `hardware.log`, `control.txt`, `solo.py`, `summary.py`
+and the per-lifetime command and classpath files. The AMD Custom APU
+0405 reported eight processors, performance governor, automatic GPU
+power level and 15 W cap. Temurin 17.0.21.1, low-memory G1 and 3 GiB
+maximum in each fresh JVM. No claim of identical thermal conditions.
+
+The 7,168 MiB paired job was refused before launch. Independent runs
+at 5,120 MiB peak ran serially on separate roots. Use these to rank
+work only. Each ran seed 0, Amplified 8/5, 16 warmups and 200 measured
+contiguous FULL requests, then a fresh JVM reloading the same targets.
+All six lifetimes passed the solo checks, with distinct processes,
+matching fixed targets, settings, heaps and source manifest. No
+generation on reload. No alternating pairs or rendered clients.
+UNBOUND used 4,064 rows and compact v4 storage. Vanilla used 384 rows.
+Both UNBOUND writers observed 228 GPU terrain columns and up to three
+private generation workers during measured requests.
+
+| Solo process | Median / p95 / mean / max ms | CPU ns | p95 RSS bytes | I/O bytes | High water through final ACK KiB |
+|---|---|---:|---:|---:|---:|
+| vanilla-plain-04a_xxqw | 53.973 / 110.415 / 61.344 / 247.369 | 28040000000 | 828112896 | 10772480 | 1002968 |
+| unbound-plain-_e3xzbeu | 105.191 / 270.058 / 130.814 / 388.049 | 67200000000 | 1212424192 | 5750784 | 1184064 |
+| unbound-profile-s36374ip | 113.393 / 301.222 / 137.806 / 412.092 | 66900000000 | 1074671616 | 15589376 | 1049484 |
+| Vanilla reload | 0.979 / 1.752 / 3.280 / 281.807 | — | — | — | 951284 |
+| UNBOUND reload | 29.686 / 213.815 / 63.206 / 446.789 | — | — | — | 1255596 |
+| Profiled reload | 31.601 / 216.274 / 65.658 / 411.065 | — | — | — | 963588 |
+
+The adjacent unprofiled observations differ by 51.218 / 159.643 /
+69.470 ms, 39.16 CPU seconds and 384,311,296 bytes of p95 RSS.
+Physical I/O was lower. Timing tails, CPU and RAM remain priorities.
+Profiling coincided with +8.202 ms median, +31.164 ms p95 and lower
+RSS. This one repetition cannot isolate instrumentation cost or
+establish an improvement. In particular, the profiled I/O includes
+diagnostic output.
+
+| Private / public | Count | Slowest ten | Median / p95 / mean ms | CPU s |
+|---|---:|---:|---|---:|
+| 1/1 | 142 | 0 | 96.24 / 165.45 / 104.47 | 34.78 |
+| 2/1 | 19 | 0 | 129.11 / 170.35 / 132.97 | 4.11 |
+| 3/1 | 25 | 0 | 170.68 / 252.54 / 176.22 | 8.37 |
+| 7/3 | 14 | 10 | 305.68 / 388.05 / 314.03 | 19.94 |
+
+The two hypotheses held on this route. The slowest requests were
+0, 1, 2, 44, 4, 3, 64, 24, 104 and 144 in descending order. See
+`summary.log`, both cost CSVs and `requests.tsv` for individual rows.
+Profiling moved one request from 2/1 to 3/1. Count categories separately
+per run. Do not sum RSS percentiles.
+
+`Probe.java` buckets JFR events by event start within grant to ACK,
+including intervening control work. `sample-write.log` shows estimated
+allocation weight of 10,502,419,280 bytes, with 6,078,003,880 in 142
+ordinary requests and 2,111,237,352 in fourteen 7/3 requests. 405
+collections recorded 802 ms of pauses. The first Minecraft or UNBOUND
+stack frame was OreFeature.generateVeinPart for 307 of 3,007 execution
+samples and 1,961,367,560 weighted bytes. Reload recorded 426 ms
+of pauses across 173 collections. LightStorage.getLightSection led
+with 205 of 973 execution samples. Neither is a causal speedup bound.
+
+The profiled writer's post-collection histogram totals 419,078,896
+live bytes, including 85,019,368 in long arrays and 70,650,528 in byte
+arrays. NMT before that collection reported 872,670 KiB committed.
+Reload gave 365,855,640 live bytes and 769,065 KiB committed. JVM
+commit, kernel RSS, class counts and churn measure different things.
+Next classify array ownership and sharing before choosing a snapshot
+representation. Trace vein and lighting dependencies separately.
+First retainers, per-stage waits, GC CPU, GPU transfers, sustained
+play, frame presentation, thermal repeats and the remaining profiles
+and distances still need evidence. P5.8 and D57 remain open.

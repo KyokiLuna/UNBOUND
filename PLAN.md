@@ -185,6 +185,10 @@ against the active island group on both sides. If an edge reveals stale
 direct sources, recheck its section before native propagation. Keep the
 lower atmosphere independent and preserve the excluded roof.
 
+For [D118](docs/phase5-coordinate-alignment.md#d118-ordered-nether-division)
+consume terminating decimal runs and zero gaps in order when scaling
+to the Nether. Retain exact carries and compare canonical bytes.
+
 For [D117](docs/phase5-coordinate-alignment.md#d117-compact-paste-scratch) reuse only
 the retired ASCII buffer of the same axis. Keep decoded bytes separate
 through the full canonical comparison and recheck native readback.

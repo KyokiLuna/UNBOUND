@@ -303,6 +303,12 @@ proof artifacts, generated storage keys, before/after state and failed trials.
   PortalScalingTest require thirds across signed edges and independently
   constructed googolplex eighths on both sides of region edges. Check
   real portal and dimension transfers independently.
+  Under [D118](docs/phase5-coordinate-alignment.md#d118-ordered-nether-division)
+  verify the 70,000-place signed Nether fixture, shared adjacent endpoints,
+  independent quotient, inverse and paste under PortalScalingTest. Require
+  scaling both horizontal axes together to allocate under 26,000,000 bytes.
+  In ExactDecimalTest check signed gaps, repeated digits and the terminating
+  tail against BigDecimal and the canonical binary encoding.
   Reopen materialized decimal coordinates through their compact
   expression. Keep this evidence separate from numerical TREE entry
   and from the real platform clipboard checks in P5.13.

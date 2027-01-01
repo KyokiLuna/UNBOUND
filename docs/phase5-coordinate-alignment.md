@@ -2103,3 +2103,89 @@ To roll back, restore the D114 private serialization buffer and
 investigate the D117 allocation regression. Keep the full
 comparison, mutation controls and acceptance targets. Fresh
 server lifetimes, normal Gradle packaging and D34/D57 are open.
+
+### D118 ordered Nether division
+
+P5.4, P5.8, P5.10–11 and P5.13. PortalTravel passes the exact
+position to PortalScaling before native exit lookup. Its Nether
+path divides the horizontal block remainders plus their fractions
+by eight and retains Y. The finite terminating branch of
+ExactDecimal.divideSmall rebuilt an ordered tree of endpoints,
+searched the input for every interval, then sorted output runs.
+Instead read immutable digits once, explicitly processing the
+implicit zero span before each run. Keep the same exact cursor
+at the join.
+
+For a constant digit d, remainder r and positive divisor v,
+long division emits floor((10r+d)/v) with next remainder
+(10r+d) mod v. If the remainder stays r the entire span has
+the same output by induction. Otherwise advance exactly one
+place. A zero gap with a nonzero incoming carry follows the
+same rule. Finish the terminating tail as before. This emits
+ordered disjoint intervals, and append excludes zeros and
+merges adjacent equal digits before freezing the list. Preserve
+signed floor division, rational fallback, multiplication, origin
+and serialization. This supplies no new symbolic owner proof.
+
+Evidence in `build/gates/phase5/research/7240d8e/nether/`.
+See intent.txt, env.txt, verified.patch, check.sh and red.log.
+At 7240d8e the adjacent endpoint check failed at digit three
+and the two horizontal divisions allocated 31,980,880 bytes.
+The 70,000-place input repeats 12. After division its fraction
+is a leading zero and 35,000 copies of 15. Check independently
+at floors −8 and 8, then check identical Y, inverse and paste.
+Require under 26,000,000 bytes on both axes combined. In
+verified.log the test used 22,989,408 bytes. All 84 tests
+passed, including 100,000 signed portal round trips, compact
+and paged owners and 96 new signed BigDecimal comparisons with
+canonical byte checks. The selected Java launcher used 512 MiB
+heap, D55 1,856 MiB. This excludes native exit placement.
+
+**Mixed measurement.** As in D117, use eight Java 17 forks
+in ABBA BAAB order, 384 MiB heap, four processors and D55
+1,408 MiB. Retain 20 rounds per fork after 16 warm-ups.
+Meter.java checks the inverse and exact coordinates and
+analyze.py checks all four command hashes across forks.
+Keep if large median thread allocation and CPU each improve
+at least 15% and ordinary and sparse median CPU regress by
+at most 10%. See stats.log. Each number is per call. Elapsed
+p95 for batches is the percentile of per-batch averages.
+
+| Input | Batch | Median allocated B | Median CPU ns | Median elapsed ns | p95 elapsed ns |
+|---|---:|---:|---:|---:|---:|
+| 70,000 digits | 1 | 31,980,608 → 22,989,344 | 80,819,179 → 8,793,718 | 82,255,184 → 9,015,408 | 88,678,221 → 13,377,384 |
+| Ordinary fractions | 2,048 | 5,384 → 3,992 | 2,159 → 1,000 | 2,164 → 1,008 | 2,396 → 1,283 |
+| Sparse | 128 | 9,544 → 8,492 | 3,946 → 3,206 | 3,960 → 3,235 | 5,414 → 7,432 |
+| Integral | 2,048 | 3,712 → 3,072 | 953 → 692 | 955 → 694 | 1,183 → 950 |
+
+**Sparse follow-up.** Mixed sparse p95 grew 37.27%. The two
+middle candidate JVMs had 10,121 and 7,432 ns p95 versus 3,839
+and 3,598 in the others. The cause is unresolved. In sparse/
+run the same prepared sparse input alone against the two remapped
+JARs. See intent.txt, jar.sh, Meter.java, A1–4, B1–4 and stats.log.
+Keep the fork order and heap, warm up 60 batches, measure 120
+batches per fork, 2,048 calls each. For 480 observations per arm,
+median allocated bytes fell from 9,912 to 8,728, CPU 3,484 to
+3,090 ns, elapsed 3,589 to 3,142 ns and p95 elapsed 4,537 to
+4,314 ns. This passed the separate 10% p95 regression screen.
+Larger batches can smooth individual stalls. Keep provisionally
+for the measured CPU and allocation results. Retain both reports.
+
+**Consumers.** See package/ for the D117 procedure extended to
+the ExactDecimal family. The only source change since the prior
+diagnostic production build is ExactDecimal. All eight mixed
+forks matched the respective class bytes. Clean JAR, palette
+and density checks passed. Diagnostic SHA-256
+`78442ce3cb9f03ee0e3c6338c23f2cb8d9890904c659f2ec9931f67ca0cde6c1`.
+The D114 writer's 20 positions and 80 clipped forms passed in
+both readers. Under `build/gates/phase5/` the new diagnostic
+passed packaged-coordinates-vx2og13s (52 positions, 208 fields
+and 156 arguments rejected when clipped) and
+packaged-storage-lwi2ip7t (two fresh reopens, signed records and
+missing-region detection). The 17 recompiled P5.2 classes passed
+87 tests. The private named X11 process rejected six mutations,
+checked 1,088 signed diagonal and 256 scaled reads and reopened
+48 edits. See hud.log and clipboard.log. These use older server
+inputs. Fresh gameplay, restart, normal Gradle build, global
+continuity, D34 and D57 remain outstanding. The benchmark only
+times the scaling operation within portal travel.

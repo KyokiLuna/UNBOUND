@@ -33,8 +33,8 @@ public final class ExactDecimal extends Number implements Comparable<ExactDecima
     List<Run> digitRuns() { return runs; }
     Rational explicitRatio() { return rational; }
 
-    // Only the ordered parser, validated stream and immutable finite values may
-    // bypass sorting. Arithmetic builders can emit runs in reverse order.
+    // Parsing, validated reads, translations and forward long division preserve
+    // order. Builders that emit runs in reverse order still need canonical().
     private record OrderedRuns(List<Run> values) {
         OrderedRuns { values = List.copyOf(values); }
     }
@@ -174,18 +174,29 @@ public final class ExactDecimal extends Number implements Comparable<ExactDecima
         int remaining=divisor;while(remaining%2==0)remaining/=2;while(remaining%5==0)remaining/=5;
         if(remaining!=1){Rational value=ratio();return rational(value.numerator,value.denominator.multiply(ExactInteger.of(divisor)));}
         var qr=integer.floorDivRem(divisor);long remainder=qr[1].longValueExact();
-        var points=new ArrayList<>(boundaries(this));var out=new ArrayList<Run>();
-        for(int i=0;i<points.size()-1;i++) {
-            ExactInteger cursor=points.get(i),end=points.get(i+1);int d=digit(cursor);
-            while(cursor.compareTo(end)<0) {
-                long value=remainder*10+d,next=value%divisor;int output=(int)(value/divisor);
-                ExactInteger after=cursor.add(IONE);append(out,cursor,after,output);cursor=after;
-                if(next==remainder){append(out,cursor,end,output);break;}remainder=next;
-            }
+        // Long division consumes one ordered stream. Advance through implicit
+        // zeros before each run and retain the same cursor across boundaries.
+        var out = new ArrayList<Run>();
+        ExactInteger cursor = IONE;
+        for (int index = 0; index < runs.size();) {
+            Run run = runs.get(index);
+            boolean gap = cursor.compareTo(run.start) < 0;
+            ExactInteger end = gap ? run.start : run.end;
+            int digit = gap ? 0 : run.digit;
+            if (!gap) index++;
+            do {
+                long value = remainder * 10 + digit;
+                long next = value % divisor;
+                // An unchanged remainder repeats the same output for the
+                // entire constant input span, even across a sparse gap.
+                ExactInteger after = next == remainder ? end : cursor.add(IONE);
+                append(out, cursor, after, (int)(value / divisor));
+                cursor = after;
+                remainder = next;
+            } while (cursor.compareTo(end) < 0);
         }
-        ExactInteger cursor=points.get(points.size()-1);
         while(remainder!=0){long value=remainder*10;append(out,cursor,cursor.add(IONE),(int)(value/divisor));cursor=cursor.add(IONE);remainder=value%divisor;}
-        return new ExactDecimal(qr[0],out);
+        return new ExactDecimal(qr[0], new OrderedRuns(out));
     }
     public ExactDecimal multiply(ExactDecimal other) {
         if(signum()==0||other.signum()==0)return ZERO;

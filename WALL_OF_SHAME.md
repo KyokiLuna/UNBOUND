@@ -3893,3 +3893,10 @@ The six shipped default preset selections now embed logical dimensions and use t
   check on noncanonical encodings with valid checksums.
 - **D117 admission on f5e1d6d.** See the [five D55 refusals](docs/phase5-performance-priorities.md#d117-admission-on-f5e1d6d).
   The direct HUD launcher does not replace P5.2. Retry with enough headroom.
+- **P5.4 / P5.10 D118.** At 7240d8e the quotient had distinct
+  objects at a shared digit boundary. Two-axis division used
+  31,980,880 bytes. The ordered pass fixed that fixture. Mixed
+  sparse p95 rose 37.27% and a separate larger-batch packaged
+  repetition did not reproduce it. Keep both
+  [measurements](docs/phase5-coordinate-alignment.md#d118-ordered-nether-division).
+  Recheck under live gameplay before drawing latency conclusions.

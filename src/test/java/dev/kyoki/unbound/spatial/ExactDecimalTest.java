@@ -104,6 +104,26 @@ class ExactDecimalTest {
         }
     }
 
+    @Test void orderedDivisionPreservesCanonicalBytesAcrossGapsAndStableRemainders() throws IOException {
+        for (String digits : new String[]{"0", "7", "0.00010008", "6.444444444400000001",
+                "12.333333333399999999990001", "77.00000000000000000000000000999999"}) {
+            for (String sign : new String[]{"", "-"}) {
+                var source = new BigDecimal(sign + digits);
+                var value = ExactDecimal.of(source);
+                for (int divisor : new int[]{1, 2, -8, 125, 1024, 1 << 30, 1_220_703_125, Integer.MIN_VALUE}) {
+                    var reference = source.divide(BigDecimal.valueOf(divisor));
+                    var quotient = value.divideSmall(divisor);
+                    equal(reference, quotient);
+                    var expected = new ByteArrayOutputStream();
+                    ExactDecimal.of(reference).writeTo(new DataOutputStream(expected));
+                    var actual = new ByteArrayOutputStream();
+                    quotient.writeTo(new DataOutputStream(actual));
+                    assertArrayEquals(expected.toByteArray(), actual.toByteArray(), source + " / " + divisor);
+                }
+            }
+        }
+    }
+
     @Test void unlimitedFractionalRunsStayCompactThroughAdditionBorrowAndPortalScaling() throws Exception {
         for(ExactInteger scale:new ExactInteger[]{ExactInteger.of(2147483648L),ExactInteger.TEN.pow(100)}) {
             ExactDecimal tiny=ExactDecimal.ONE.scaleByPowerOfTen(scale.negate());

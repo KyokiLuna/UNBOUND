@@ -10,6 +10,32 @@ import org.junit.jupiter.api.Test;
 class PortalScalingTest {
     private static final SpaceId OVERWORLD = new SpaceId("unbound:overworld"), NETHER = new SpaceId("unbound:the_nether");
 
+    @Test void orderedNetherDivisionSharesEndpointsAndMatchesIndependentLongDivision() {
+        // 0.12 / 8 = 0.015. Each further pair shifts that value two places.
+        var input = ExactDecimal.parse("0." + "12".repeat(35000));
+        var expected = ExactDecimal.parse("0.0" + "15".repeat(35000));
+        var point = new GameplayPosition(OVERWORLD, LogicalAxis.ofBlock(ExactInteger.of(-8), input),
+                LogicalVerticalAxis.ofBlock(ExactInteger.ONE, input), LogicalAxis.ofBlock(ExactInteger.of(8), input));
+        var bean = (com.sun.management.ThreadMXBean) java.lang.management.ManagementFactory.getThreadMXBean();
+        assertTrue(bean.isThreadAllocatedMemoryEnabled());
+        long start = bean.getCurrentThreadAllocatedBytes();
+        var result = PortalScaling.toNether(point, NETHER);
+        long bytes = bean.getCurrentThreadAllocatedBytes() - start;
+        System.out.println("UNBOUND_ORDERED_NETHER bytes=" + bytes);
+        assertTrue(bytes < 26_000_000L, "Nether division allocated " + bytes);
+        assertSame(point.y(), result.y());
+        assertEquals(ExactInteger.ONE.negate(), result.x().absoluteBlock());
+        assertEquals(ExactInteger.ONE, result.z().absoluteBlock());
+        for (var axis : new LogicalAxis[]{result.x(), result.z()}) {
+            assertEquals(expected, axis.fraction());
+            var runs = axis.fraction().digitRuns();
+            assertEquals(70000, runs.size());
+            for (int i = 1; i < runs.size(); i++) assertSame(runs.get(i - 1).end(), runs.get(i).start());
+        }
+        assertEquals(point, PortalScaling.toOverworld(result, OVERWORLD));
+        assertEquals(result, CoordinateText.paste(CoordinateText.command(result), point, -1));
+    }
+
     @Test void signedCompactEdgesRetainThirdsAndFloorOwnershipThroughBothScalesAndPaste() {
         for (var edge : new String[]{"2^63", "2^4096", "10^4120", "2^65538"}) {
             int power = Integer.parseInt(edge.substring(edge.indexOf('^') + 1));

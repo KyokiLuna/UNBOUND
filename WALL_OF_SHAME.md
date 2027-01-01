@@ -4000,3 +4000,12 @@ The six shipped default preset selections now embed logical dimensions and use t
   in this workload. See [the rejected bypass](docs/phase5-performance-priorities.md#d54-rejected-admission-scan).
   Preserve the first east/west control failure on the new last-cell
   fixture. The isolated direction control then failed at mask 8.
+- **P5.10 index and linkage.** The former standalone success lacked
+  a negative index control. Both current compilers rejected the
+  [wrong index at height zero](docs/phase5-coordinate-alignment.md#d107-fresh-index-control-and-rebuild).
+  D55 refused the initial 3,072 MiB linked check after rebuilding
+  all 169 modules. Keep the original refusal separate from retries.
+- **P5.8 / b679602.** The [same-section SKY lookup](docs/phase5-performance-priorities.md#rejected-same-section-sky-lookup)
+  skipped many presence tests but missed the CPU target and worsened
+  mixed p95 by 18.38%. The first wrapper missed Fabric's prefix.
+  Keep A1, the shadow assertions and raw fields. No production change.

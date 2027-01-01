@@ -5395,3 +5395,37 @@ the complete run. The checked-in diagnostic retains the packed
 version. Only test a future minimum while gathering the already
 required group cutoffs. The 1,138-sample reload profile gives the
 increase path priority.
+
+### Rejected same-section sky lookup
+
+P5.8 at b679602. The 1.20.1 increase queue in ChunkLightProvider
+method_51567 reads the source light before calling method_51531.
+Test the hypothesis that skipping a second presence check for a
+neighbor in the same physical section would improve reload work.
+Keep the sky transfer guard. Restrict the shortcut to a configured
+domain and exact vanilla provider and storage classes. Preserve the
+other lookups, nibble reads, decreases, callbacks and publication.
+Use separate test overlays only.
+
+See `build/gates/phase5/research/b679602/sky-lookup/`. In shadow-test
+the original test still ran on every call. In the striped scene
+3,937,692 of 4,565,184 queries were local, all present. Solid had
+2,304 of 2,304. Open had no calls. The overlays used the working
+writer tables, native providers and actual block geometry over
+3×3 columns from Y 64 through 575. Each final field contained
+1,179,648 bytes with both SKY and BLOCK. Every byte matched the
+base across all three scenes and five JVMs. Measured edge counts
+also matched. The first wrapper stopped after A1 because Fabric
+prefixes the mode marker. The corrected reader required the prefix
+and retained the same raw files.
+
+Run two base and two changed JVMs in ABBA order. Use 60 warmups
+and 100 measured passes per scene with four processors and a
+512 MiB heap. Exclude the counting run. In analyze.log mixed median
+caller CPU fell from 3.877 to 3.817 ms, 1.55% against a required 5%.
+Median p95 elapsed rose from 4.748 to 5.621 ms, 18.38% against a
+5% limit. Reject the shortcut. Query counts alone overstate the
+opportunity in the native two-entry cache. This does not establish
+safety under reentrant callbacks or give a matched server cost.
+A new trial should address more work per call, preserving queue
+order across source increases, decreases and neighbor edits.

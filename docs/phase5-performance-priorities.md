@@ -4556,3 +4556,44 @@ summary.py. Reject DSYNC. No production switch. This screen checks
 regular file writes and reopens only. The next question is which of
 the queued saves carry unique edits or simulation state. Prove exact
 reconstructibility and restart equivalence before eliding any write.
+
+### Early generation records at 7b06460
+
+P5.8 A1 and P5.12. See `build/gates/phase5/research/7b06460/state/`
+for Group.java, Shapes.java, Compare.java, scripts and raw logs. Reopen
+the four disposable servers' region logs read-only, verify header and
+record CRCs and decode each PUT through NbtPayload. These counts include
+startup, returns and shutdown. They cannot identify individual operations
+in the timed interval.
+
+| Run | Region logs | All PUTs | STRUCTURE_STARTS | Repeated starts slots | FULL |
+|---|---:|---:|---:|---:|---:|
+| plain-run | 24 | 5388 | 4409 | 345 | 16 |
+| timing | 24 | 5381 | 4402 | 338 | 11 |
+| repaired-run | 24 | 5382 | 4409 | 368 | 8 |
+| producer-run | 24 | 4266 | 3687 | 366 | 13 |
+
+Checking only FULL cannot address the majority of these writes. For
+STRUCTURE_STARTS verify each physical stamp and compare the entire
+decoded compound after removing xPos, zPos, unbound_wchunk and LastUpdate
+in diagnostic copies. Exactly two shapes remained across the four runs,
+each with 254 sections. The shapes differed in Heightmaps. Every repeated
+starts slot changed shape. No repeated starts slot was an exact duplicate.
+The zero counts for inhabited time, ticks, entities and structure data
+do not certify safe regeneration. Keep all writes. Before considering
+any elision, independently regenerate the specific owner under the
+same generator and version. Check later-status continuation, earlier
+edits, neighboring writes, postprocessing, light, time and restart.
+A partial status or an empty-looking structure list cannot authorize
+removing an existing body.
+
+### D115 admission on 7b06460
+
+Under `build/gates/phase5/research/419f410/barrier/admission/` the
+focused M2 and M4–M8 checks passed individually. M4 examines the
+ordinary existing JAR. P5.10–13 each remained TODO. D55 refused M1
+(4,096 MiB), P5.1 (3,584 MiB), P5.8 and full Phase 5 (8,704 MiB each)
+before launch. The direct regular suite also lacked its 2,688 MiB
+allowance in barrier/regular.log. The separate focused recheck passed
+82/82 in barrier/final-unit.log. No new D34, D57, D43 or full phase
+result. Leave normal-build crash campaigns and D114's fresh reader open.

@@ -3857,3 +3857,8 @@ The six shipped default preset selections now embed logical dimensions and use t
   matched bytes but missed the latency and ordering thresholds. Median
   batch time rose from 1035.46 to 1038.82 ms and p95 append time rose.
   Keep force(false). Never substitute asynchronous acknowledgement.
+- **D55 at 7b06460.** M1, P5.1, P5.8, full Phase 5 and the direct
+  regular suite lacked capacity. See D115 admission and regular.log.
+  Keep budgets unchanged. The [early save inventory](docs/phase5-performance-priorities.md#early-generation-records-at-7b06460)
+  also ruled out exact-duplicate removal for repeated STRUCTURE_STARTS
+  slots. All changed heightmaps on this fixture.

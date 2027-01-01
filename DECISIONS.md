@@ -83,6 +83,7 @@
 | D76 | Let the native dragon ticket load the [End arena](docs/phase5-performance-priorities.md#end-arena-readiness) over successive ticks. | Provisional implementation (2026-12-31) | For an attached logical fight at zero, defer discovery until all 289 FULL columns are resident. After discovery check the native row and center. Preserve vanilla level tests, explicit bypasses and active crystal respawn. |
 | D77 | Reuse [singular palette encodings](docs/phase5-performance-priorities.md#repeated-section-palettes) within one chunk serialization. | Provisional implementation (2026-12-31) | Keep one private template each for blocks and biomes. Match value and codec by identity. Capture under the native guard and return independent NBT with matching key order. Mixed, custom and unknown shapes keep native encoding. |
 | D78 | Restore conservative pristine detection for unextended dry terrain. | Provisional implementation (2026-12-31) | Require an exact native height band, fixed undecorated biome, trusted raw callbacks and no structure starts or references. All pre-access and save-time checks still apply. Keep extension profiles outside this path. |
+| D79 | Keep detached pristine snapshots and single-use save approvals. | Provisional implementation (2026-12-31) | Compare full typed values under the existing count and byte limits. Only root serialization time and transport stamp are exempt. Save unknown tag types normally. Consume approvals by object identity and clear abandoned entries on server stop. |
 
 ## Open questions
 

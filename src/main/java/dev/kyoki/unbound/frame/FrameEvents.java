@@ -57,6 +57,7 @@ public final class FrameEvents {
             HELD.clear();
             dev.kyoki.unbound.gameplay.UnboundPresets.reset();
             FrameRegistry.reset();
+            dev.kyoki.unbound.pager.mc.PristineTerrainChunk.reset();
             dev.kyoki.unbound.pager.mc.CanonicalStorageBootstrap.reset();
             dev.kyoki.unbound.gameplay.TeleportService.reset();
             dev.kyoki.unbound.gameplay.PortalTravel.reset();

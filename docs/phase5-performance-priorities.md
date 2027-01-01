@@ -2169,3 +2169,39 @@ the separate storage-only replay. The packaged candidate reopened
 all 36 records from 5.7.8 twice, preserved the original 91 and copied
 93 file hashes and detected the withheld End region. Full performance
 and integrated phase acceptance remain open.
+
+## Pristine snapshot comparisons
+
+Under `build/gates/phase5/restart/requirements/connections/baseline-b0360ce/`,
+`singular-profile.log` attributed 214,867,128 of 741,574,432 sampled
+allocation bytes to the canonical copy during one End entry. D79 stores
+unordered key/value pairs and ordered list elements. It owns mutable array
+data and uses the existing copy-on-write light tags. Both checks read
+the later serialization directly. Unknown tag types require a full save.
+
+In `PristineTerrainChunkTest`, after 64 warmups, 128 captures of a synthetic
+26-section column and two comparisons per capture gave these integer means
+on the test thread. See `red.log` and `guarded.log`.
+
+| Allocated bytes per column | b0360ce | D79 |
+|---|---:|---:|
+| Capture | 69,734 | 13,445 |
+| Two comparisons together | 100,640 | <1 |
+
+All 185 cases in 26 suites passed (`guarded-xml/`), including all required
+P5.6 unit suites. These are allocation measurements for a specific fixture.
+They cannot establish whole-client RSS, latency or vanilla parity.
+
+The two selected native cases passed in the writer and a fresh verifier
+(`restart/GAMETEST_JUNIT_WRITE.xml` and `restart/GAMETEST_JUNIT.xml`).
+They cover void edits, regenerated dry terrain, saved blocks and the chest
+beside the regenerated column. The writer reported a 2,204 ms backlog.
+The full dimension gate still needs a rerun on the integrated code.
+
+The candidate production JAR
+`b93ea7337bdbb959a27a8b99d13dd07578203d7036d874a6c069e296c02f15e8`
+passed M4 and the packaged 5.7.8 storage replay in
+`build/gates/phase5/packaged-storage-egc5fzmn/`. Two reader JVMs reopened
+36 records each. The missing-region control failed as expected. All 91
+original and 93 copy file hashes were unchanged. P2.4 passed separately.
+A packaged client comparison and final matched performance rerun remain open.

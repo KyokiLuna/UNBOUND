@@ -86,6 +86,11 @@ public final class GenerationLightSerialization {
         return new NbtByteArray(published.copyBytes());
     }
 
+    /** Only this private array subclass has known copy-on-write behavior. */
+    public static boolean isUniformLightTag(NbtElement tag) {
+        return tag instanceof UniformTag;
+    }
+
     /**
      * Each section owns its tag. While queued, constant layers share the read-only bytes.
      * In 1.20.1 add/remove/clear replace the array. The two in-place setters, the raw

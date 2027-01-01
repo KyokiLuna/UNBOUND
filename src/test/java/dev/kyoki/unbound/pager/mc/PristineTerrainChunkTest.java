@@ -41,6 +41,211 @@ class PristineTerrainChunkTest {
     @TempDir Path scratch;
     @BeforeAll static void bootstrap() { SharedConstants.createGameVersion(); Bootstrap.initialize(); }
 
+    @Test void unknownMutableTagsAndDeepOrOversizedTreesRequirePersistence() {
+        var source = snapshot();
+        var cache = new PristineTerrainChunk.Baselines(3, 100000);
+        source.putByteArray("data", new byte[]{2, 3});
+        var token = cache.capture(FRAME, source, true);
+        assertNotNull(token);
+        source.put("data", new net.minecraft.nbt.NbtByteArray(new byte[]{2, 3}) {
+            @Override public net.minecraft.nbt.NbtElement copy() { return this; }
+        });
+        assertFalse(cache.matches(token, FRAME, source, true));
+        assertNull(cache.capture(FRAME, source, true));
+        source.putByteArray("data", new byte[100000]);
+        assertNull(cache.capture(FRAME, source, true));
+        source.remove("data");
+        var parent = source;
+        for (int i = 0; i <= net.minecraft.nbt.NbtElement.MAX_DEPTH; i++) {
+            var nested = new NbtCompound();
+            parent.put("child", nested);
+            parent = nested;
+        }
+        assertNull(cache.capture(FRAME, source, true));
+    }
+
+    @Test void nestedCompoundsAndAllVanillaScalarsRespectNativeEqualityAndAccounting() {
+        var source = snapshot();
+        var nested = new NbtCompound();
+        nested.putString("Aa", "first");
+        nested.putString("BB", "second");
+        nested.putLong("", 0);
+        nested.putByte("byte", (byte)1);
+        nested.putShort("short", (short)2);
+        nested.putInt("int", 3);
+        nested.putFloat("float", 1.25f);
+        nested.putDouble("double", -3.125);
+        nested.put("emptyCompound", new NbtCompound());
+        nested.put("emptyList", new NbtList());
+        source.put("nested", nested);
+        source.remove("LastUpdate");
+        var proof = PristineSnapshot.capture(source, source.getSizeInBytes());
+        assertNotNull(proof);
+        assertEquals(source.getSizeInBytes(), proof.bytes);
+        nested.remove("Aa");
+        nested.putString("Aa", "first");
+        assertTrue(proof.matches(source));
+        for (var key : nested.getKeys()) {
+            var copy = source.copy();
+            copy.getCompound("nested").remove(key);
+            assertFalse(proof.matches(copy));
+        }
+        nested.putDouble("float", 1.25);
+        assertFalse(proof.matches(source), "the same number encoded as a different tag type is an edit");
+    }
+    @Test void aConsumedReceiptCannotEvictItsReplacement() throws Exception {
+        var live = FrameRegistry.forDimension(scratch, FRAME.space());
+        var frame = live.state();
+        PristineVoidChunk.registerGenerator(live, UnboundStorage.WORLDGEN_VERSION, -64, 320);
+        var cache = new PristineTerrainChunk.Baselines(2, 100000);
+        var key = frame.chunkKey(2, 3);
+        var nbt = snapshot();
+        var proof = new PristineTerrainChunk.Candidate(new WeakReference<>(live), frame, key, cache,
+                cache.capture(frame, nbt, true));
+        PristineTerrainChunk.approve(proof, nbt);
+        assertFalse(PristineTerrainChunk.canElide(live, frame, key, nbt.copy()));
+        assertTrue(PristineTerrainChunk.canElide(live, frame, key, nbt));
+        assertFalse(PristineTerrainChunk.canElide(live, frame, key, nbt));
+        PristineTerrainChunk.approve(proof, nbt);
+        var pending = new java.util.ArrayList<NbtCompound>();
+        for (int i = 0; i < 127; i++) {
+            var other = snapshot();
+            pending.add(other);
+            PristineTerrainChunk.approve(proof, other);
+        }
+        assertTrue(PristineTerrainChunk.canElide(live, frame, key, nbt));
+        for (var other : pending) assertTrue(PristineTerrainChunk.canElide(live, frame, key, other));
+
+        PristineTerrainChunk.approve(proof, nbt);
+        for (var other : pending) PristineTerrainChunk.approve(proof, other);
+        var last = snapshot();
+        PristineTerrainChunk.approve(proof, last);
+        assertFalse(PristineTerrainChunk.canElide(live, frame, key, nbt));
+        for (var other : pending) assertTrue(PristineTerrainChunk.canElide(live, frame, key, other));
+        PristineTerrainChunk.reset();
+        assertFalse(PristineTerrainChunk.canElide(live, frame, key, last));
+    }
+
+    @Test void captureOwnsNestedValuesAndChecksBothShapesAndTypes() {
+        var baseline = column();
+        var cache = new PristineTerrainChunk.Baselines(64, 16L << 20);
+        var altered = baseline.copy();
+        var token = cache.capture(FRAME, altered, true);
+        altered.getLongArray("height")[0]++;
+        section(altered).getByteArray("SkyLight")[0] = 1;
+        section(altered).getCompound("block_states").getList("palette", 10).clear();
+        assertTrue(cache.matches(token, FRAME, baseline, true));
+        assertFalse(cache.matches(token, FRAME, altered, true));
+        var mutations = List.<java.util.function.Consumer<NbtCompound>>of(
+                n -> n.getLongArray("height")[0]++,
+                n -> section(n).getIntArray("test")[0]++,
+                n -> section(n).getByteArray("SkyLight")[1000]++,
+                n -> section(n).putLong("LastUpdate", 2),
+                n -> section(n).putString("unbound_wchunk", "changed"),
+                n -> section(n).putInt("Y", 0),
+                n -> section(n).put("block_states", new NbtList()),
+                n -> section(n).getCompound("block_states").getList("palette", 10).getCompound(0).putString("Name", "other"),
+                n -> n.put("sections", new NbtCompound()),
+                n -> n.getList("sections", 10).remove(0),
+                n -> java.util.Collections.swap(n.getList("sections", 10), 0, 1),
+                n -> n.putString("extra", "same amount of data"),
+                n -> { n.remove("Aa"); n.putString("BB", "same hash"); });
+        for (var mutation : mutations) {
+            var changed = baseline.copy();
+            mutation.accept(changed);
+            var fresh = cache.capture(FRAME, baseline, true);
+            assertNotNull(fresh);
+            assertFalse(cache.matches(fresh, FRAME, changed, true));
+            assertFalse(cache.matches(fresh, FRAME, baseline, true));
+        }
+    }
+
+    @Test void exactByteBudgetAndKeyOrderAgreeWithCanonicalVanillaCopy() {
+        var source = column();
+        var canonical = source.copy();
+        canonical.remove("LastUpdate");
+        int size = canonical.getSizeInBytes();
+        source.putIntArray("unbound_wchunk", new int[]{2, 3});
+        var cache = new PristineTerrainChunk.Baselines(3, 2L * size);
+        var a = cache.capture(FRAME, source, true);
+        var b = cache.capture(FRAME, source, true);
+        var reordered = new NbtCompound();
+        var keys = new java.util.ArrayList<>(canonical.getKeys());
+        java.util.Collections.reverse(keys);
+        for (var key : keys) reordered.put(key, canonical.get(key));
+        assertTrue(cache.matches(a, FRAME, reordered, true));
+        var c = cache.capture(FRAME, source, true);
+        assertFalse(cache.matches(b, FRAME, source, true));
+        assertTrue(cache.matches(a, FRAME, source, true));
+        assertTrue(cache.matches(c, FRAME, source, true));
+        assertNull(new PristineTerrainChunk.Baselines(1, size - 1).capture(FRAME, source, true));
+        assertNotNull(new PristineTerrainChunk.Baselines(1, size).capture(FRAME, source, true));
+    }
+
+    @Test void snapshotAndTwoChecksAvoidRepeatedFullColumnCopies() {
+        var bean = assertInstanceOf(com.sun.management.ThreadMXBean.class, java.lang.management.ManagementFactory.getThreadMXBean());
+        assertTrue(bean.isThreadAllocatedMemoryEnabled());
+        long thread = Thread.currentThread().getId();
+        var cache = new PristineTerrainChunk.Baselines(128, 16L << 20);
+        var column = column();
+        var save = column.copy();
+        save.putLong("LastUpdate", 500);
+        for (int i = 0; i < 64; i++) {
+            var t = cache.capture(FRAME, column, true);
+            assertTrue(cache.matches(t, FRAME, save, true));
+        }
+        int count = 128;
+        long before = bean.getThreadAllocatedBytes(thread);
+        var tokens = new PristineTerrainChunk.Token[count];
+        for (int i = 0; i < count; i++) tokens[i] = cache.capture(FRAME, column, true);
+        long captured = bean.getThreadAllocatedBytes(thread);
+        int matched = 0;
+        for (var token : tokens) for (int pass = 0; pass < 2; pass++)
+            if (cache.matches(token, FRAME, save, true)) matched++;
+        long checked = bean.getThreadAllocatedBytes(thread);
+        long capture = (captured - before) / count;
+        long checks = (checked - captured) / count;
+        System.out.println("Pristine bytes per column capture=" + capture + " two checks=" + checks);
+        assertEquals(2 * count, matched);
+        assertTrue(capture < 24 * 1024, "capture still rebuilds the NBT tree");
+        assertTrue(checks < 1024, "matching should read both inputs without copying");
+    }
+
+    private static NbtCompound section(NbtCompound root) {
+        return root.getList("sections", 10).getCompound(0);
+    }
+
+    private static NbtCompound column() {
+        var root = snapshot();
+        root.putString("Aa", "same hash");
+        root.putLongArray("height", new long[37]);
+        var sections = new NbtList();
+        for (int y = 0; y < 26; y++) {
+            var section = new NbtCompound();
+            section.putByte("Y", (byte)y);
+            section.putIntArray("test", new int[]{y, 2});
+            section.putLong("LastUpdate", 1);
+            section.putString("unbound_wchunk", "nested");
+            var states = new NbtCompound();
+            var palette = new NbtList();
+            var air = new NbtCompound();
+            air.putString("Name", "minecraft:air");
+            palette.add(air);
+            states.put("palette", palette);
+            section.put("block_states", states);
+            var biomes = new NbtCompound();
+            var ids = new NbtList();
+            ids.add(net.minecraft.nbt.NbtString.of("minecraft:the_end"));
+            biomes.put("palette", ids);
+            section.put("biomes", biomes);
+            assertTrue(dev.kyoki.unbound.worldgen.GenerationLightSerialization.writeUniform(section, "SkyLight",
+                    new net.minecraft.world.chunk.ChunkNibbleArray(15)));
+            sections.add(section);
+        }
+        root.put("sections", sections);
+        return root;
+    }
+
     @Test void anObservedFirstSaveNeverCreatesItsOwnBaseline() {
         var cache = new PristineTerrainChunk.Baselines(2, 100000);
         assertFalse(cache.matches(null, FRAME, snapshot(), true));

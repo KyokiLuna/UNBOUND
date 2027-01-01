@@ -3107,3 +3107,11 @@ The six shipped default preset selections now embed logical dimensions and use t
   suite before launch (`connections/palette-ae8e255/expanded-admission.log`).
   One worker with 896 MiB Gradle and 320 MiB test heaps ran the same
   20 suites. Keep the 2 GiB reserve and 1 GiB burst headroom intact.
+
+- **2026-12-31 · P5.8 / P5.6 · Pristine snapshot ownership.** Under
+  `connections/baseline-b0360ce/`, `red.xml` caught premature eviction
+  when a consumed serialization object was used again. The old queue
+  still held that object. `unknown-red.xml` caught a mutable byte-array
+  subclass comparing equal before capture even though its copy returned
+  itself. Keep identity lookup and eviction together. Require known
+  ownership on both sides of the comparison or write the complete record.

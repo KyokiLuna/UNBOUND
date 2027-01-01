@@ -4,13 +4,10 @@ import dev.kyoki.unbound.frame.FrameRegistry;
 import dev.kyoki.unbound.frame.FrameState;
 import dev.kyoki.unbound.frame.LiveFrame;
 import dev.kyoki.unbound.frame.RebaseEngine;
-import dev.kyoki.unbound.frame.StorageTranslation;
-import dev.kyoki.unbound.pager.mc.ServerEntityAccess;
 import dev.kyoki.unbound.spatial.LogicalChunkKey;
 import dev.kyoki.unbound.worldgen.LogicalChunkGenerator;
+import it.unimi.dsi.fastutil.objects.Reference2ObjectLinkedOpenHashMap;
 import java.lang.ref.WeakReference;
-import java.util.ArrayDeque;
-import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
@@ -35,8 +32,8 @@ public final class PristineTerrainChunk {
     // Owner-isolated reads/writes are required; the live regeneration test also verifies saved neighboring edits.
     private static final boolean REGENERATION_NEIGHBORS_ISOLATED = true;
     private static final Map<LiveFrame, Baselines> CACHES = new WeakHashMap<>();
-    private static final Map<NbtCompound, Approval> APPROVALS = new IdentityHashMap<>();
-    private static final ArrayDeque<NbtCompound> APPROVAL_ORDER = new ArrayDeque<>();
+    private static final Reference2ObjectLinkedOpenHashMap<NbtCompound, Candidate> APPROVALS =
+            new Reference2ObjectLinkedOpenHashMap<>(128);
     private static final ThreadLocal<Boolean> CAPTURING = ThreadLocal.withInitial(() -> false);
     private static final Set<String> ROOT = Set.of("DataVersion", "xPos", "yPos", "zPos", "LastUpdate", "InhabitedTime", "Status",
             "sections", "isLightOn", "block_entities", "entities", "block_ticks", "fluid_ticks", "PostProcessing", "Heightmaps", "structures", "CarvingMasks");
@@ -53,7 +50,6 @@ public final class PristineTerrainChunk {
     public interface EntityState { boolean unbound$loadedEntitiesEmpty(long chunkPos); }
 
     public record Candidate(WeakReference<LiveFrame> live, FrameState frame, LogicalChunkKey key, Baselines cache, Token token) { }
-    private record Approval(Candidate candidate) { }
     static final class Token { }
 
     private static synchronized Baselines cache(LiveFrame frame) {
@@ -102,21 +98,24 @@ public final class PristineTerrainChunk {
         approve(candidate, nbt);
     }
 
-    static void approve(Candidate candidate, NbtCompound nbt) {
-        synchronized (PristineTerrainChunk.class) {
-            if (!APPROVALS.containsKey(nbt)) APPROVAL_ORDER.addLast(nbt);
-            APPROVALS.put(nbt, new Approval(candidate));
-            while (APPROVAL_ORDER.size() > 128) APPROVALS.remove(APPROVAL_ORDER.removeFirst());
-        }
+    static synchronized void approve(Candidate candidate, NbtCompound nbt) {
+        // Keep identity lookup and FIFO membership in one entry. Consuming a
+        // receipt releases its payload and cannot evict a future reuse of it.
+        APPROVALS.put(nbt, candidate);
+        if (APPROVALS.size() > 128) APPROVALS.removeFirst();
+    }
+
+    /** Called after native shutdown drains writes, including abandoned serializations. */
+    public static synchronized void reset() {
+        APPROVALS.clear();
+        CACHES.clear();
     }
 
     /** Consumed by the actual storage write, bound to this exact serialization object, frame, key and snapshot. */
     static boolean canElide(LiveFrame live, FrameState frame, LogicalChunkKey key, NbtCompound nbt) {
-        Approval approval;
-        synchronized (PristineTerrainChunk.class) { approval = APPROVALS.remove(nbt); }
-        if (approval == null) return false;
-        Candidate c = approval.candidate();
-        return c.live().get() == live && c.frame() == frame && c.key().equals(key) && current(c)
+        Candidate c;
+        synchronized (PristineTerrainChunk.class) { c = APPROVALS.remove(nbt); }
+        return c != null && c.live().get() == live && c.frame() == frame && c.key().equals(key) && current(c)
                 && c.cache().matches(c.token(), frame, nbt, true);
     }
 
@@ -143,40 +142,29 @@ public final class PristineTerrainChunk {
         return true;
     }
 
-    private static NbtCompound canonical(NbtCompound nbt) {
-        NbtCompound copy = nbt.copy();
-        copy.remove("LastUpdate"); // Serializer wall clock, not simulation state.
-        copy.remove(StorageTranslation.STAMP); // Transport metadata, never a generation input.
-        return copy;
-    }
-
     /** Package-visible arithmetic/state kernel permits meaningful tests without manufacturing a ServerWorld. */
     static final class Baselines {
         private final int countLimit;
         private final long byteLimit;
         private final LinkedHashMap<Token, Entry> entries = new LinkedHashMap<>(16, 0.75f, true);
         private long bytes;
-        private static final class Entry {
-            final FrameState frame;
-            final NbtCompound nbt;
-            Entry(FrameState frame, NbtCompound nbt) { this.frame = frame; this.nbt = nbt; }
-        }
+        private record Entry(FrameState frame, PristineSnapshot snapshot) { }
         Baselines(int countLimit, long byteLimit) { this.countLimit = countLimit; this.byteLimit = byteLimit; }
         synchronized Token capture(FrameState frame, NbtCompound nbt, boolean generatedEntitiesEmpty) {
             if (!generatedEntitiesEmpty) return null;
-            NbtCompound copy = canonical(nbt);
-            if (copy.getSizeInBytes() <= 0 || copy.getSizeInBytes() > byteLimit) return null;
-            Token token = new Token(); entries.put(token, new Entry(frame, copy)); bytes += copy.getSizeInBytes(); trim();
+            var snapshot = PristineSnapshot.capture(nbt, byteLimit);
+            if (snapshot == null) return null;
+            Token token = new Token(); entries.put(token, new Entry(frame, snapshot)); bytes += snapshot.bytes; trim();
             return entries.containsKey(token) ? token : null;
         }
         synchronized boolean matches(Token token, FrameState frame, NbtCompound nbt, boolean entitiesLoadedEmpty) {
             Entry entry = entries.get(token);
             if (entry == null || entry.frame != frame || !entitiesLoadedEmpty) return false;
-            if (entry.nbt.equals(canonical(nbt))) return true;
+            if (entry.snapshot.matches(nbt)) return true;
             remove(token); // Never replace an edit with a first-save baseline.
             return false;
         }
-        private void remove(Token token) { Entry old = entries.remove(token); if (old != null) bytes -= old.nbt.getSizeInBytes(); }
+        private void remove(Token token) { Entry old = entries.remove(token); if (old != null) bytes -= old.snapshot.bytes; }
         private void trim() {
             while (!entries.isEmpty() && (entries.size() > countLimit || bytes > byteLimit)) remove(entries.keySet().iterator().next());
         }

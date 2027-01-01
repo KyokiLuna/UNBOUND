@@ -367,6 +367,9 @@ release work is authorized by this addition.
    before opening any store. Resolve older content provenance on copies.
    Preserve edits and reconstruct omitted pristine terrain with the original
    rules. Compare both sides of the boundary on server and client restart.
+   [Compare pristine snapshots](docs/phase5-performance-priorities.md#pristine-snapshot-comparisons)
+   before dropping a save. Persist unfamiliar tag implementations and release
+   approvals when consumed or at server shutdown.
    [Replay published 5.7.8 storage](docs/phase5-worldgen.md#published-578-storage-replay)
    on the candidate JAR. Check signed frame reads and missing-record detection
    separately from real movement, chunk reconstruction and recovery.

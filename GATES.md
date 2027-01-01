@@ -261,6 +261,9 @@ proof artifacts, generated storage keys, before/after state and failed trials.
   to preserve native NBT bytes, independent ownership, codec identity and
   edits. Compare each saved dry terrain section with a fresh codec call.
   Run both pristine terrain and void cases in both server lifetimes.
+  Require PristineTerrainChunkTest to reject unknown mutable tags, detect
+  nested edits, preserve the cache budget and consume each approval once.
+  Check capacity eviction, serialization object reuse and server shutdown.
   Check regenerated terrain beside edited blocks and a named chest, then
   verify that the later target edit and neighboring edits survive restart.
   Require the [native End arena](docs/phase5-worldgen.md#native-end-arena)

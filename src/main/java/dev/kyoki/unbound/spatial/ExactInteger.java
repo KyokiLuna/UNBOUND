@@ -1049,7 +1049,17 @@ public final class ExactInteger extends Number implements Comparable<ExactIntege
     private static Node fill(ExactInteger length,boolean ones){return intern(ones?1:0,length,null,null,null);}
     private static Node leaf(ExactInteger length,BigInteger value){if(value.signum()==0)return fill(length,false);if(value.bitLength()==length.intValueExact()&&value.bitCount()==length.intValueExact())return fill(length,true);return intern(2,length,value,null,null);}
     private static Node branch(Node low,Node high){ExactInteger length=low.length.add(high.length);if(low.kind<=1&&low.kind==high.kind)return fill(length,low.kind==1);if(length.compareTo(of(PAGE_BITS))<=0)return leaf(length,collect(low).or(collect(high).shiftLeft(low.length.intValueExact())));return intern(3,length,null,low,high);}
-    private static Node resize(Node n,ExactInteger length){return range(n,ZERO,length);}
+    /** Padding a canonical span at its high end never shifts a low page.
+     * If the root split grows, the old span fits entirely below the new split. */
+    private static Node resize(Node n, ExactInteger length) {
+        if (n.length.equals(length)) return n;
+        if (n.kind == 0) return fill(length, false);
+        if (n.kind != 3 || length.compareTo(n.length) < 0) return range(n, ZERO, length);
+        var lowLength = splitLength(length);
+        var highLength = length.subtract(lowLength);
+        if (lowLength.equals(n.low.length)) return branch(n.low, resize(n.high, highLength));
+        return branch(resize(n, lowLength), fill(highLength, false));
+    }
     private record RangeKey(Node source,ExactInteger start,ExactInteger length){}
     private static Node range(Node source,ExactInteger start,ExactInteger length){return range(source,start,length,new HashMap<>());}
     private static Node range(Node source,ExactInteger start,ExactInteger length,Map<RangeKey,Node> cache){

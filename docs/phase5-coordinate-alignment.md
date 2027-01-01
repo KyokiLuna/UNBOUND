@@ -860,3 +860,59 @@ were rejected. The diagonal trace uses synthetic motion. Only the
 login and board poses here have server receipts. This does not prove
 general expression equality, numerical TREE entry, native diagonal
 travel or clipboard behavior on other platforms.
+
+## High zero padding
+
+A D93 thread sample caught the signed diagonal stronghold case in
+ExactInteger.resize during addition. D94 tests q + q for
+q = floor(2^(10^100) / 192) + 3. This is the position of the
+third face in that ring's local enumeration. The existing small
+shift test computes the same result by carrying through pages.
+
+The low width of an internal node with total width n is the greatest
+power of two strictly below n. Widening to m ≥ n never shrinks that
+split. With an unchanged split the entire low child remains valid.
+Otherwise the new low width is at least twice the old low width,
+hence at least n. The original node fits wholly in the low child
+and the high child is zero. The recursive target is smaller in
+both branches. Use the existing general range operation for shorter
+spans and for nonzero leaf or fill nodes. The rule extends only
+the magnitude. It leaves signed arithmetic, general range extraction,
+the page format and the rules for symbolic equality unchanged.
+
+The oracle covers 144 signed sums at widths 4,097 through 32,769,
+including both sides of an 8,192-bit root change, gaps around the
+256-bit page boundary and widely separated widths. Compare integer
+results in both operand orders, exact bytes built separately from
+BigInteger, and subtraction after deserialization.
+
+In `connections/padding-4a7b4c6/` the standalone A/B probe compared
+three adjacent choices of q (displacements −3, 0 and 3) for all four
+faces. All 12 sums agreed with small-factor multiplication in each
+build. The zero base allocated nothing. For the other nine operations
+allocation fell from 11,100,880–20,319,152 bytes to 900,808–1,535,256.
+The independent regression in StrongholdRingTest failed at 20,108,296
+bytes (`red.log`) and passed at 977,160 (`green.log`) against a new
+4 MiB limit. All 20 tests in ExactIntegerTest and StrongholdRingTest
+passed on a 192 MiB heap. Replaying D89 and D92 receipts on private
+X11 with the new arithmetic passed the 416 receipt-backed reads and
+1,088 additional signed trace reads (`final-x11.log`). These are
+allocation totals per operation and local routing checks. They cannot
+establish whole-client RSS parity or numerical alignment for TREE.
+
+In total 179 Java cases passed across four separate workers. In
+addition to the 20 arithmetic cases, 78 coordinate cases and 71
+registry and storage cases passed on separate 208 MiB Serial GC
+heaps. The mixed G1 failure in `affected.log` remains recorded.
+All ten native stronghold adapter cases passed on a 224 MiB heap
+in 161.072 seconds. The tenured space was still full at 144 seconds.
+The change reduces individual temporary allocations without resolving
+overall heap pressure. All 142 Python tests and M2 and M4 through
+M8 passed individually.
+
+The remapped D94 JAR has SHA-256
+`251ce07b9c4bd257390aedb56e53dd39b7d30a0f28b51262d6f08c2a4a1a46ce`.
+In `packaged-storage-e99isd_w/` it reopened 36 published 5.7.8 records
+twice, detected the missing region and preserved all 91 original and
+93 copied file hashes. The installed-tag server test and the full
+performance and acceptance gates still need separate runs.

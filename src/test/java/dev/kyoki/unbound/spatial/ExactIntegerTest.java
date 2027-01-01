@@ -10,6 +10,26 @@ import java.math.BigInteger;
 import org.junit.jupiter.api.Test;
 
 class ExactIntegerTest {
+    @Test void signedPaddingPreservesCanonicalPagesAcrossRootSplits() throws Exception {
+        for (int width : new int[]{4097, 8191, 8192, 8193, 16384, 32769}) {
+            var high = BigInteger.ONE.shiftLeft(width - 1);
+            for (int gap : new int[]{0, 1, 255, 256, 257, width - 4097}) {
+                var a = high.add(high.divide(BigInteger.valueOf(3))).add(BigInteger.valueOf(41));
+                var b = high.shiftRight(gap).add(BigInteger.ONE.shiftLeft(265)).subtract(BigInteger.ONE);
+                for (int signs = 0; signs < 4; signs++) {
+                    var x = (signs & 1) == 0 ? a : a.negate();
+                    var y = (signs & 2) == 0 ? b : b.negate();
+                    var expected = x.add(y);
+                    var sum = ExactInteger.of(x).add(ExactInteger.of(y));
+                    assertEquals(expected, sum.toBigIntegerExact());
+                    assertEquals(sum, ExactInteger.of(y).add(ExactInteger.of(x)));
+                    assertArrayEquals(encoded(ExactInteger.of(expected)), encoded(sum));
+                    assertEquals(ExactInteger.of(x), roundTrip(sum).subtract(ExactInteger.of(y)));
+                }
+            }
+        }
+    }
+
     @Test void radixArithmeticAgreesWithIndependentDenseOracleAcrossTheFastPath() throws Exception {
         BigInteger a=BigInteger.ONE.shiftLeft(5003).add(new BigInteger("123456789012345678901234567890"));
         BigInteger b=BigInteger.ONE.shiftLeft(4207).subtract(BigInteger.valueOf(79));

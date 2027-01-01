@@ -3475,3 +3475,25 @@ The six shipped default preset selections now embed logical dimensions and use t
   (`climate-f18e9b6/pair/runtime/gc.log`, 305 MiB live after full
   collection). Its XML cannot count toward the gate. Do not repeat
   with smaller heaps or skip spawn in the acceptance run.
+- **2027-01-01 · P5.8 / P5.10 · D94 repeated radix padding.**
+  The D93 affected suite passed with high GC pressure. The thread
+  sample at 130 seconds reached general range extraction while
+  adding two periodic spans. `padding-4a7b4c6/red.log` failed the
+  new face-sum budget at 20,108,296 allocated bytes. Do not rebuild
+  low pages when only the high end needs padding. Preserve independent
+  carry, root split and wire checks. D55 declined the original build
+  before launch (`build.log`). Keep the system reserve unchanged.
+  The smaller launcher compiled the production sources but remapJar
+  needed a 4,795,663-byte direct buffer with 5,530,929 bytes already in
+  use under an 8 MiB cap (`lite.log`). Allow 16 MiB for remapping and
+  budget the additional memory. Never deliver the partial archive.
+- **2027-01-01 · P5.10 / P5.13 · D94 mixed worker heap.**
+  In `padding-4a7b4c6/affected.log` the combined 208 MiB G1 worker
+  exhausted heap copying run metadata in ExactDecimal.canonical on
+  the megabyte paste test. The main thread died. After confirming
+  the launcher, classpath and failed selector, only that leftover
+  Java process received SIGTERM. Two fresh Serial GC workers at the
+  same heap passed 78 coordinate and 71 registry/storage cases.
+  This changes both the collector and lifetime. It cannot establish
+  which caused the difference or resolve the combined heap failure.
+  Keep the megabyte case and its allocation ceiling.

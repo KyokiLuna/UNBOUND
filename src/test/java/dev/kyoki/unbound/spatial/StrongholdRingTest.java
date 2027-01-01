@@ -115,7 +115,12 @@ class StrongholdRingTest {
         long before = bean.getThreadAllocatedBytes(id);
         var twice = q.shiftLeft(1);
         long bytes = bean.getThreadAllocatedBytes(id) - before;
-        assertEquals(q.add(q), twice);
+        long sumStart = bean.getThreadAllocatedBytes(id);
+        var sum = q.add(q);
+        long sumBytes = bean.getThreadAllocatedBytes(id) - sumStart;
+        assertEquals(sum, twice);
+        System.out.println("UNBOUND_FACE_SUM bytes=" + sumBytes);
+        assertTrue(sumBytes < 4L * 1024 * 1024, "periodic face addition allocated " + sumBytes);
         System.out.println("UNBOUND_FACE_SHIFT bytes=" + bytes);
         assertTrue(bytes < 16L * 1024 * 1024, "periodic face shift allocated " + bytes);
         var rings = new LogicalStrongholdRings(19, SPACE, List.of());

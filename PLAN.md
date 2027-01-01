@@ -172,6 +172,10 @@ For D57 compare to the December 22 8/8 playtest build. Target stable
 Profile frame delivery and generation together. Test Zig batches on
 bounded terrain data with the exact Java reference before integration.
 
+For D94 [reuse complete low pages](docs/phase5-coordinate-alignment.md#high-zero-padding)
+when widening an integer for addition, subtraction or multiplication.
+Keep signed arithmetic and the canonical serialized bytes unchanged.
+
 For D93 retain native structure metadata at startup. Defer each
 [finite biome search](docs/phase5-performance-priorities.md#native-ring-searches)
 until the native position list is requested in a logical dimension.

@@ -3891,3 +3891,5 @@ The six shipped default preset selections now embed logical dimensions and use t
   Do not confuse the units or reuse the decoded bytes as scratch.
   Comparing against overwritten input would lose the independent
   check on noncanonical encodings with valid checksums.
+- **D117 admission on f5e1d6d.** See the [five D55 refusals](docs/phase5-performance-priorities.md#d117-admission-on-f5e1d6d).
+  The direct HUD launcher does not replace P5.2. Retry with enough headroom.

@@ -4738,3 +4738,14 @@ burst margin. Available memory after slab was about 5.35 GiB.
 M2 and M4–M8 each passed in isolation. M4 checks the existing
 ordinary artifact. P5.10, P5.11, P5.12 and P5.13 each reported one
 TODO. No release or current vanilla result. D43 remains pending.
+
+### D117 admission on f5e1d6d
+
+See [paste measurements](phase5-coordinate-alignment.md#d117-compact-paste-scratch)
+for the reduction in temporary allocation. At
+`build/gates/phase5/research/f5e1d6d/verification/` D55 refused
+M1, P5.1, P5.2, P5.8 and full Phase 5 before launch. After the
+slab deduction 5,334–5,361 MiB remained. The largest job needs
+11,776 MiB including system and burst reserves. M2 and M4–M8
+passed independently, M4 against the existing Gradle artifact.
+P5.10–13 each returned one TODO. No new vanilla or D43 result.

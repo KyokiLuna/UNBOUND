@@ -8,6 +8,7 @@ import dev.kyoki.unbound.spatial.FrameConstants;
 import dev.kyoki.unbound.spatial.LogicalChunkKey;
 import dev.kyoki.unbound.spatial.PhysicalChunkPosition;
 import dev.kyoki.unbound.spatial.VerticalTerrain;
+import dev.kyoki.unbound.spatial.VerticalOrigin;
 import dev.kyoki.unbound.spatial.SimulationOrigin;
 import dev.kyoki.unbound.spatial.SpaceId;
 import dev.kyoki.unbound.spatial.GenerationProjection;
@@ -26,7 +27,7 @@ public final class GenerationContext {
     private final FrameState frame;
     private final LogicalChunkKey chunkOrigin;
     private final ExactInteger originY;
-    private final VerticalTerrain.ProjectedBand terrainBand;
+    private final VerticalTerrain.ProjectedBand terrainBand, nativeBand;
     private final GenerationAtlas.Context address;
     private final VerticalTerrain.FrameMapping extensionTerrain;
     private final GenerationAtlas.PositionSeeds physicalSeeds;
@@ -47,6 +48,12 @@ public final class GenerationContext {
         this.chunkOrigin = frame.origin().chunkKey(new PhysicalChunkPosition(0, 0));
         this.originY = frame.originYBlocks();
         this.terrainBand = generator.projectTerrain(originY);
+        // Native features can extend above the noise shape, notably Nether Y 128..255.
+        var band = generator.generationBand();
+        var profile = generator.verticalProfile();
+        this.nativeBand = generator.superflat() != null || (profile.nativeBottom() == band.getBottomY()
+                && profile.nativeTop() == band.getTopY()) ? terrainBand
+                : new VerticalTerrain.ProjectedBand(VerticalTerrain.Profile.NATIVE, originY, band.getBottomY(), band.getTopY());
         var terrainOrigin = new SimulationOrigin(new SpaceId(generator.logicalDimension().toString()), frame.origin().sectorX(), frame.origin().sectorZ());
         this.address = atlas.map(terrainOrigin, frame.verticalOrigin(), 0, 0);
         this.extensionTerrain = generator.verticalTerrain().frameMapping(address.address());
@@ -75,6 +82,14 @@ public final class GenerationContext {
     public GenerationAtlas.Context address() { return address; }
     LogicalChunkKey chunkOrigin() { return chunkOrigin; }
     ExactInteger originYBlocks() { return originY; }
+    boolean hasNativeBand(int bottom, int top) {
+        // Retain Stratum.physicalBand's checked translation into the sector-local window.
+        int offset = frame.yPageOffset() * VerticalOrigin.PAGE_BLOCKS;
+        Math.addExact(bottom, offset);
+        Math.addExact(top, offset);
+        return nativeBand.intersects(bottom, top);
+    }
+    boolean hasColumnBiome(int y) { return terrainBand.terrain(y) || hasNativeBand(y, Math.addExact(y, 1)); }
     public VerticalTerrain.Window terrainWindow(int bottom, int top) { return terrainBand.window(bottom, top); }
     VerticalTerrain.Context extensionTerrain(int x, int y, int z) { return extensionTerrain.map(x, y, z); }
     CheckerboardGrid checkerboard() { return checkerboard; }
@@ -95,7 +110,7 @@ public final class GenerationContext {
         if (cached != null && cached.source == sourceY && cached.bottom == bottom && cached.top == top)
             return cached.projected;
         var origin = frame.verticalOrigin();
-        int projected = generator.nativeStratum().physicalBand(origin, bottom, top).isEmpty()
+        int projected = !hasNativeBand(bottom, top)
                 ? GenerationProjection.physicalYClamped(origin, sourceY, bottom, top)
                 : GenerationProjection.physicalY(origin, sourceY);
         // Concurrent misses can repeat the same pure projection. Publish its key and value together.

@@ -695,7 +695,7 @@ and the terrain salt both use the actual dimension key on this new path.
 | Overworld or Large Biomes | Overworld multi-noise list, registered non-void fixed biome, direct checkerboard or tagged checkerboard |
 | Amplified | Overworld multi-noise list or [supported fixed and checkerboard palettes](#d96-amplified-biome-sources) |
 | Nether | Nether multi-noise list, registered non-void fixed biome, direct checkerboard or tagged checkerboard |
-| End | Native End biome source through the existing logical End wrapper |
+| End | Native End biome source or [registered non-void fixed and resolved checkerboard sources](#d98-authored-end-biomes) |
 
 The generator and source classes must match, including rejection of a
 fixed-source subclass. Check the noise shape before selection. All rows
@@ -894,7 +894,7 @@ owner records both under `checkerboard_v1`. Changing either prevents
 reopening the region. The logical generator codec uses
 `checkerboard_generation: quart_v1` only for the new behavior. Omission
 keeps old logical saves on their previous path. Inline or void entries,
-subclasses, unsupported Amplified palettes and End checkerboards
+subclasses and unsupported Amplified palettes
 still need adapters. A stable ID alone cannot certify unchanged registry contents.
 
 Minecraft 1.20.1 `CheckerboardBiomeSource.getBiome` shifts signed quart
@@ -3127,3 +3127,68 @@ the missing region and preserved 91 original and 93 copy file hashes
 M2 and M4–M8 checks passed. The extra 24-suite mixed run exhausted a
 208 MiB G1 heap. The diagnostic 256 MiB Serial GC rerun was stopped
 after 194 s in a distant stronghold fixture. Both are incomplete.
+
+## D98 authored End biomes
+
+The automatic adapter now accepts recognized End noise settings with
+a registered non-void fixed source or a resolved ordered checkerboard.
+The owner adds `end_biomes_v1` to the source policy. A logical generator
+uses `end_biomes` version `native_v1`. Omission preserves old behavior.
+The rule keeps the authored cell throughout Y 0–255 and the void outside.
+It leaves End island noise in place, adds no extension ores or dragon
+authority and disables pristine elision for these sources. Custom noise,
+unresolved or void palettes and arbitrary source subclasses still need
+adapters. A stable registry key alone cannot detect all content changes.
+
+The frame captures native feature bounds once, separately from the
+terrain profile when needed. In particular the Nether noise shape ends at
+128 while native features can reach 255. Presence checks use the captured
+bounds and preserve page translation overflow checks. Callers needing
+exact endpoints still compute them. A versioned column source can answer
+a runtime biome query with the captured grid or fixed entry without
+installing its old noise router over a more recent one.
+
+Evidence under
+`build/gates/phase5/restart/requirements/connections/end-e5bbe07/`
+
+- The original tests in `red.log` found an unsupported adapter and an
+  ignored version. After repair, `native.log` passed all 44 focused
+  cases. The storage fixture retained marker 98 after reopening. A
+  changed source or reordered list failed before frame publication.
+- At seed 154 the fixed and direct checkerboard fixtures compare
+  20,736 projected quart positions with independent expectations and
+  runtime queries, including void on either side. With P = 10^(10^100),
+  sectors P and 1 − P sum to one. Each of three frames shifts X and Z
+  oppositely and translates the page by 0 or ±256 blocks.
+- Two stock-source logical End columns contain actual End stone, one at
+  the center and one on a distant island. The new paths match all
+  786,432 block states across 12 NOISE columns. The isolated structure
+  accessor returns no starts. This leaves FULL decorations, structures,
+  live edits, real restart and dynamic reload to exercise.
+- 12,900 lighting windows agree with the original exact intersection
+  across four profiles, five signed sectors and five page offsets.
+  Four overflow controls still throw. The third 8,192-call samples below
+  use worker-thread allocation and elapsed times from `red.log`,
+  `band-red.log` and `combined.log`. These isolated scans cannot establish
+  client FPS, chunk latency or matched vanilla CPU, RSS and disk use.
+
+| Probe | Matches | Before, bytes | After, bytes | Before, ms | After, ms |
+|---|---:|---:|---:|---:|---:|
+| Authored checkerboard | 2,732 | 4,653,056 | 0 | 19.572 | 1.007 |
+| Native lighting band | 1,024 | 16,513,536 | 0 | 22.905 | 0.437 |
+
+Gradle produced the remapped JAR and compiled both test source sets
+(`compact.log`, SHA-256
+`76b1320bd58781eb9738913dc3c9e1b4e46daf8e6bf634436c7253dc958f6d19`).
+The mixed Gradle classpath replay passed all 171 tests across 24
+suites in 52.602 seconds on a 208 MiB G1 heap (`final.log`).
+
+A second Gradle classpath replay passed all 126 cases in 19 other
+suites in 76.227 seconds on the same heap budget (`land.log`). Both
+warmed probes again measured zero allocated bytes. The separate
+[clipboard replay](phase5-coordinate-alignment.md#d98-signed-end-clipboard-crossings)
+checks exact position and cell ownership. The packaged reader reopened
+36 prerelease records twice, preserved all 91 original and 93 copy file
+hashes, and caught a missing region (`packaged-storage-oo88itqd`).
+All 142 Python tests and M2 and M4–M8 passed individually. The full
+Phase 5 gate and fresh human review remain pending.

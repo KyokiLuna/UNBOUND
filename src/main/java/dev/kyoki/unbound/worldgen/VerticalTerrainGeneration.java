@@ -231,7 +231,7 @@ public final class VerticalTerrainGeneration {
     }
 
     private static boolean rebuildsHeightmaps(GenerationContext context, Chunk chunk, VerticalTerrain.Window window) {
-        return context.generator().nativeStratum().physicalBand(context.frame().verticalOrigin(), chunk.getBottomY(), chunk.getTopY()).isPresent()
+        return context.hasNativeBand(chunk.getBottomY(), chunk.getTopY())
                 || window.terrain(chunk.getBottomY()) || window.terrain(chunk.getTopY() - 1);
     }
 

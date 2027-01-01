@@ -10,6 +10,7 @@ import dev.kyoki.unbound.spatial.SpaceId;
 import dev.kyoki.unbound.spatial.VerticalTerrain;
 import java.lang.management.ManagementFactory;
 import java.util.concurrent.CompletableFuture;
+import net.minecraft.world.HeightLimitView;
 import org.junit.jupiter.api.Test;
 
 class GenerationFrameProjectionTest {
@@ -59,6 +60,50 @@ class GenerationFrameProjectionTest {
             var expected = new VerticalTerrain.Window(profile, range[2], range[2]);
             assertEquals(expected, projection.window(range[0], range[1]));
             assertEquals(expected, VerticalTerrain.window(profile, ExactInteger.ZERO, range[0], range[1]));
+        }
+    }
+
+    @Test void lightProjectionKeepsTheFullNativeFeatureBandAndCheckedPageOffset() {
+        for (var name : new String[]{"overworld", "amplified", "nether", "end"}) {
+            var generator = DimensionGenerationProfileTest.generator(name);
+            var p = ExactInteger.parse("10^(10^100)");
+            for (var y : new ExactInteger[]{ExactInteger.ZERO, ExactInteger.ONE, ExactInteger.ONE.negate(), p, p.negate()}) {
+                for (int page : new int[]{-2, -1, 0, 1, 2}) {
+                    var context = captured(generator, y, page);
+                    var origin = context.frame().verticalOrigin();
+                    for (int bottom = -1024; bottom <= 1024; bottom += 16) {
+                        var view = HeightLimitView.create(bottom, 16);
+                        boolean expected = context.originYBlocks().signum() != 0
+                                && generator.nativeStratum().physicalBand(origin, bottom, bottom + 16).isPresent();
+                        assertEquals(expected, CanonicalLighting.needsProjection(context, view));
+                    }
+                }
+            }
+            var moved = captured(generator, ExactInteger.ZERO, 1);
+            assertThrows(ArithmeticException.class, () -> CanonicalLighting.needsProjection(moved,
+                    HeightLimitView.create(Integer.MAX_VALUE - 32, 16)));
+        }
+    }
+
+    @Test void repeatedNativeBandChecksDoNotReprojectTheFrame() {
+        var generator = DimensionGenerationProfileTest.generator("nether");
+        var near = captured(generator, ExactInteger.ZERO, 1);
+        var far = captured(generator, ExactInteger.parse("10^(10^100)"), -1);
+        var views = new HeightLimitView[64];
+        for (int i = 0; i < views.length; i++) views[i] = HeightLimitView.create((i - 32) * 16, 16);
+        var bean = assertInstanceOf(com.sun.management.ThreadMXBean.class, ManagementFactory.getThreadMXBean());
+        assertTrue(bean.isThreadAllocatedMemoryEnabled());
+        for (int pass = 0; pass < 3; pass++) {
+            int hits = 0;
+            long initial = bean.getCurrentThreadAllocatedBytes(), start = System.nanoTime();
+            for (int i = 0; i < 4096; i++) {
+                if (CanonicalLighting.needsProjection(near, views[i & 63])) hits++;
+                if (CanonicalLighting.needsProjection(far, views[i & 63])) hits++;
+            }
+            long elapsed = System.nanoTime() - start, bytes = bean.getCurrentThreadAllocatedBytes() - initial;
+            assertEquals(1024, hits, "all 256 blocks, including the upper half above the Nether noise shape");
+            System.out.println("UNBOUND_NATIVE_BAND hits=" + hits + " bytes=" + bytes + " nanos=" + elapsed);
+            if (pass == 2) assertTrue(bytes < 8192L * 16, "native band checks allocated " + bytes);
         }
     }
 

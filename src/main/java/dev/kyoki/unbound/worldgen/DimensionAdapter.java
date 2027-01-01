@@ -62,16 +62,16 @@ public final class DimensionAdapter {
         boolean fixed = source.getClass() == FixedBiomeSource.class;
         var checker = LogicalCheckerboardSource.snapshot(source, true);
         String preset = "";
-        if (fixed && (surface || nether || amplified)) {
+        if (fixed) {
             var biome = ((FixedBiomeSource)source).getBiomeForNoiseGen(0, 0, 0);
             if (biome.getKey().isEmpty() || biome.matchesKey(BiomeKeys.THE_VOID))
                 return Selection.unsupported("unregistered or void fixed biome");
             biomePolicy = "fixed_v1 " + biome.getKey().orElseThrow().getValue();
-        } else if (checker != null && (surface || nether || amplified)) {
+        } else if (checker != null) {
             biomePolicy = checker.policy();
             source = checker; // Generate from the very same snapshot recorded in the storage owner.
         } else if (source instanceof net.minecraft.world.biome.source.CheckerboardBiomeSource) {
-            return Selection.unsupported("checkerboard needs a nonempty resolved list of registered non-void biomes and compatible surface or Nether terrain");
+            return Selection.unsupported("checkerboard needs a nonempty resolved list of registered non-void biomes and a supported scale");
         } else if (source.getClass() == MultiNoiseBiomeSource.class && !end
                 && ((MultiNoiseBiomeSource)source).matchesInstance(nether
                         ? MultiNoiseBiomeSourceParameterLists.NETHER : MultiNoiseBiomeSourceParameterLists.OVERWORLD)) {
@@ -83,10 +83,13 @@ public final class DimensionAdapter {
             return Selection.unsupported("no compatible adapter for this noise and biome source combination");
         }
         boolean islands = amplified && (fixed || checker != null);
+        boolean endSource = end && (fixed || checker != null);
         var generator = new LogicalChunkGenerator(source, settings, dimension, preset, false,
-                CoordinateIdentity.COMPACT_NUMERIC, fixed, true, checker != null, java.util.Optional.empty(), islands);
+                CoordinateIdentity.COMPACT_NUMERIC, fixed && !end, true, checker != null && !end,
+                java.util.Optional.empty(), islands, endSource);
         var error = generator.islandBiomeError();
         if (error != null) return Selection.unsupported(error);
+        if (endSource) biomePolicy = "end_biomes_v1 " + biomePolicy;
         if (islands) biomePolicy = "island_biomes_v1 " + biomePolicy;
         var typeData = DimensionType.CODEC.encodeStart(JsonOps.INSTANCE, type).result();
         if (typeData.isEmpty()) return Selection.unsupported("dimension type cannot be persisted");

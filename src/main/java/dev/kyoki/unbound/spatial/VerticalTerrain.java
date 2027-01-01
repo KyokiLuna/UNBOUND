@@ -190,6 +190,15 @@ public final class VerticalTerrain {
             upper = clipped(ExactInteger.of(sourceTop).subtract(origin), Integer.MIN_VALUE, Integer.MAX_VALUE);
         }
 
+        public boolean intersects(int bottom, int top) {
+            if (bottom >= top) throw new IllegalArgumentException("Empty physical window");
+            return lower < upper && bottom < upper && top > lower;
+        }
+
+        public boolean terrain(int y) {
+            return profile.below && y < lower || profile.above && y >= upper;
+        }
+
         public Window window(int bottom, int top) {
             if (bottom >= top) throw new IllegalArgumentException("Empty terrain window");
             int lo = haloBottom(bottom), hi = haloTop(top);

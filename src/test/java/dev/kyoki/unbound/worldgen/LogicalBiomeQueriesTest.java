@@ -2,10 +2,14 @@ package dev.kyoki.unbound.worldgen;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import com.google.gson.JsonParser;
+import com.mojang.serialization.JsonOps;
 import com.mojang.datafixers.util.Pair;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.Lifecycle;
 import dev.kyoki.unbound.frame.FrameState;
+import dev.kyoki.unbound.spatial.CoordinateIdentity;
+import dev.kyoki.unbound.spatial.ExactInteger;
 import dev.kyoki.unbound.spatial.SimulationOrigin;
 import dev.kyoki.unbound.spatial.SpaceId;
 import java.lang.reflect.Proxy;
@@ -14,8 +18,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
+import net.minecraft.block.Blocks;
 import net.minecraft.registry.Registry;
 import net.minecraft.registry.RegistryKeys;
+import net.minecraft.registry.RegistryOps;
 import net.minecraft.registry.SimpleRegistry;
 import net.minecraft.registry.entry.RegistryEntry;
 import net.minecraft.structure.StructureStart;
@@ -28,6 +34,7 @@ import net.minecraft.world.biome.Biome;
 import net.minecraft.world.biome.BiomeKeys;
 import net.minecraft.world.biome.source.BiomeSource;
 import net.minecraft.world.biome.source.FixedBiomeSource;
+import net.minecraft.world.biome.source.TheEndBiomeSource;
 import net.minecraft.world.biome.source.util.MultiNoiseUtil;
 import net.minecraft.world.chunk.ChunkStatus;
 import net.minecraft.world.chunk.ProtoChunk;
@@ -42,6 +49,169 @@ import org.junit.jupiter.api.Test;
 
 class LogicalBiomeQueriesTest {
     @BeforeAll static void bootstrap() { net.minecraft.SharedConstants.createGameVersion(); net.minecraft.Bootstrap.initialize(); }
+
+    @Test void authoredEndBiomesFollowNativeColumnsAndKeepTheVoidAcrossFrames() {
+        var registry = biomes();
+        var lookup = WorldgenSampling.registries();
+        var ops = RegistryOps.of(JsonOps.INSTANCE, lookup);
+        var codec = LogicalChunkGenerator.CODEC;
+        var json = JsonParser.parseString("""
+                {"settings":"minecraft:end","logical_dimension":"foreign:moon","coordinate_identity":"compact_numeric",
+                "biome_source":{"type":"minecraft:checkerboard","scale":0,
+                    "biomes":["minecraft:end_highlands","minecraft:end_barrens","minecraft:small_end_islands"]}}
+                """).getAsJsonObject();
+        var legacy = codec.parse(ops, json).result().orElseThrow();
+        assertNull(legacy.checkerboard());
+        assertFalse(codec.encodeStart(ops, legacy).result().orElseThrow().getAsJsonObject().has("end_biomes"));
+        json.addProperty("end_biomes", "unknown");
+        assertTrue(codec.parse(ops, json).error().isPresent());
+        json.addProperty("end_biomes", "native_v1");
+        json.addProperty("checkerboard_generation", "quart_v1");
+        assertTrue(codec.parse(ops, json).error().isPresent());
+        json.remove("checkerboard_generation");
+        json.addProperty("settings", "minecraft:overworld");
+        assertTrue(codec.parse(ops, json).error().isPresent());
+        json.addProperty("settings", "minecraft:end");
+        var board = codec.parse(ops, json).result().orElseThrow();
+        json.add("biome_source", JsonParser.parseString("""
+                {"type":"minecraft:fixed","biome":"minecraft:the_void"}
+                """));
+        assertTrue(codec.parse(ops, json).error().isPresent());
+        json.getAsJsonObject("biome_source").addProperty("biome", "minecraft:end_highlands");
+        var fixed = codec.parse(ops, json).result().orElseThrow();
+        var keys = List.of(BiomeKeys.END_HIGHLANDS, BiomeKeys.END_BARRENS, BiomeKeys.SMALL_END_ISLANDS);
+        var space = new SpaceId("foreign:moon");
+        var p = ExactInteger.parse("10^(10^100)");
+        var structures = new StructureAccessor(null, null, null) {
+            @Override public List<StructureStart> getStructureStarts(ChunkPos pos, Predicate<Structure> predicate) { return List.of(); }
+        };
+        var stock = new LogicalChunkGenerator(TheEndBiomeSource.createVanilla(lookup.getWrapperOrThrow(RegistryKeys.BIOME)),
+                board.settings(), board.logicalDimension(), "", false, CoordinateIdentity.COMPACT_NUMERIC, false, true, false);
+        stock.initializeSampling(lookup.getWrapperOrThrow(RegistryKeys.NOISE_PARAMETERS), 154);
+        var remote = new SimulationOrigin(space, p, p.negate().add(ExactInteger.ONE));
+        var remoteContext = stock.context(new FrameState(remote, ExactInteger.ZERO));
+        var islandNoise = new EndIslandNoise(154);
+        int outer = -1;
+        while (outer > -512 && islandNoise.sample(remoteContext, outer * 16 + 8, 8) < 0.15) outer--;
+        assertTrue(outer > -512);
+        var central = endNoise(stock, SimulationOrigin.zero(space), new ChunkPos(0, 0), registry, structures);
+        var island = endNoise(stock, remote, new ChunkPos(outer, 0), registry, structures);
+        for (var chunk : List.of(central, island))
+            assertTrue(java.util.Arrays.stream(chunk.getSectionArray()).anyMatch(section ->
+                    section.hasAny(state -> state.isOf(Blocks.END_STONE))), "stock comparison needs real End terrain");
+        assertFalse(dev.kyoki.unbound.spatial.EndGenerationAddress.centralBiome(remote, 0, 0));
+        for (var initial : List.of(board, fixed)) {
+            var saved = codec.encodeStart(ops, initial).result().orElseThrow().getAsJsonObject();
+            assertEquals("native_v1", saved.get("end_biomes").getAsString());
+            var generator = codec.parse(ops, saved).result().orElseThrow();
+            generator.initializeSampling(lookup.getWrapperOrThrow(RegistryKeys.NOISE_PARAMETERS), 154);
+            assertFalse(generator.authoredExtensionBiomes());
+            assertTrue(generator.extensionBiomes(registry).isEmpty());
+            assertFalse(generator.hasSkyLight());
+            var nativeGenerator = new NoiseChunkGenerator(generator.getBiomeSource(), generator.settings());
+            for (int shift : new int[]{0, 1, -1}) {
+                var delta = ExactInteger.of(shift);
+                var origin = new SimulationOrigin(space, p.add(delta), p.negate().add(ExactInteger.ONE).subtract(delta));
+                var local = new SimulationOrigin(space, delta, delta.negate());
+                assertSameNoise(central, endNoise(generator, local, new ChunkPos(-shift * 8192, shift * 8192), registry, structures));
+                assertSameNoise(island, endNoise(generator, origin, new ChunkPos(outer - shift * 8192, shift * 8192), registry, structures));
+                var source = generator.context(new FrameState(origin, ExactInteger.ZERO));
+                for (int cx = -2; cx <= 0; cx++) {
+                    var pos = new ChunkPos(cx - shift * 8192, shift * 8192);
+                    var expected = keys.get(initial == fixed ? 0 : Math.floorMod(8192 + cx, 3));
+                    var nativeChunk = new ProtoChunk(pos, UpgradeData.NO_UPGRADE_DATA, generator.generationBand(), registry, null);
+                    assertFalse(generator.pristineRegenerationProven(nativeChunk));
+                    var future = source.call(() -> nativeGenerator.populateBiomes(Runnable::run, generator.noise(source),
+                            Blender.getNoBlending(), structures, nativeChunk));
+                    var moved = generator.context(new FrameState(origin, ExactInteger.ZERO, shift));
+                    future.join();
+                    nativeChunk.setStatus(ChunkStatus.BIOMES);
+                    int dy = -shift * 256;
+                    var projected = new ProtoChunk(pos, UpgradeData.NO_UPGRADE_DATA,
+                            HeightLimitView.create(dy - 16, 288), registry, null);
+                    new GenerationRawSource.BiomeSnapshot(nativeChunk).projectTo(projected, dy, registry);
+                    projected.setStatus(ChunkStatus.BIOMES);
+                    var query = new LogicalBiomeQueries(moved, registry);
+                    for (int y = -4; y < 68; y++) for (int z = 0; z < 4; z++) for (int x = 0; x < 4; x++) {
+                        int qx = pos.x * 4 + x, qz = pos.z * 4 + z, qy = y + dy / 4;
+                        var key = y < 0 || y >= 64 ? BiomeKeys.THE_VOID : expected;
+                        assertTrue(projected.getBiomeForNoiseGen(qx, qy, qz).matchesKey(key));
+                        assertTrue(query.sample(qx, qy, qz).matchesKey(key));
+                    }
+                    var found = query.locate(new BlockPos(pos.getStartX(), dy + 64, pos.getStartZ()), 16, 4, 8,
+                            entry -> entry.matchesKey(expected), bounds(dy - 16, dy + 272));
+                    assertNotNull(found);
+                    assertTrue(found.getSecond().matchesKey(expected));
+                }
+                var far = generator.context(new FrameState(origin, shift > 0 ? p : p.negate()));
+                assertTrue(new LogicalBiomeQueries(far, registry).sample(0, 0, 0).matchesKey(BiomeKeys.THE_VOID));
+            }
+        }
+        assertNull(GenerationContext.current());
+    }
+
+    private static ProtoChunk endNoise(LogicalChunkGenerator generator, SimulationOrigin origin, ChunkPos pos,
+                                       Registry<Biome> registry, StructureAccessor structures) {
+        var context = generator.context(new FrameState(origin, ExactInteger.ZERO));
+        var target = new ProtoChunk(pos, UpgradeData.NO_UPGRADE_DATA, generator.generationBand(), registry, null);
+        var nativeGenerator = new NoiseChunkGenerator(generator.getBiomeSource(), generator.settings());
+        context.run(() -> GenerationRawSource.isolated(() -> {
+            var noise = generator.noise(context);
+            nativeGenerator.populateBiomes(Runnable::run, noise, Blender.getNoBlending(), structures, target).join();
+            target.setStatus(ChunkStatus.BIOMES);
+            return nativeGenerator.populateNoise(Runnable::run, Blender.getNoBlending(), noise, structures, target).join();
+        }));
+        return target;
+    }
+
+    private static void assertSameNoise(ProtoChunk expected, ProtoChunk actual) {
+        assertEquals(16, actual.getSectionArray().length);
+        for (int i = 0; i < 16; i++)
+            for (int y = 0; y < 16; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++)
+                assertEquals(expected.getSection(i).getBlockState(x, y, z), actual.getSection(i).getBlockState(x, y, z));
+    }
+
+    @Test void authoredBiomeScansAvoidSamplerRebuildAndPerQueryProjection() {
+        var registry = biomes();
+        var lookup = WorldgenSampling.registries();
+        var ops = RegistryOps.of(JsonOps.INSTANCE, lookup);
+        var json = JsonParser.parseString("""
+                {"settings":"minecraft:overworld","logical_dimension":"foreign:checker",
+                "checkerboard_generation":"quart_v1","coordinate_identity":"compact_numeric",
+                "biome_source":{"type":"minecraft:checkerboard","scale":0,
+                    "biomes":["minecraft:plains","minecraft:forest","minecraft:desert"]}}
+                """);
+        var generator = LogicalChunkGenerator.CODEC.parse(ops, json).result().orElseThrow();
+        generator.initializeSampling(lookup.getWrapperOrThrow(RegistryKeys.NOISE_PARAMETERS), 154);
+        var space = new SpaceId("foreign:checker");
+        var p = ExactInteger.parse("10^(10^100)");
+        var origin = new SimulationOrigin(space, p, p.negate().add(ExactInteger.ONE));
+        var context = generator.context(new FrameState(origin, ExactInteger.ZERO, 1));
+        var query = new LogicalBiomeQueries(context, registry);
+        var active = generator.context(FrameState.zero(space));
+        var router = generator.noise(active).getNoiseRouter();
+        var bean = assertInstanceOf(com.sun.management.ThreadMXBean.class,
+                java.lang.management.ManagementFactory.getThreadMXBean());
+        assertTrue(bean.isThreadAllocatedMemoryEnabled());
+        for (int pass = 0; pass < 3; pass++) {
+            int count = 0;
+            long start = bean.getCurrentThreadAllocatedBytes(), t = System.nanoTime();
+            for (int i = -4096; i < 4096; i++) {
+                if (query.sample(i, -48, 1).matchesKey(BiomeKeys.FOREST)) count++;
+            }
+            long elapsed = System.nanoTime() - t, bytes = bean.getCurrentThreadAllocatedBytes() - start;
+            int expected = 0;
+            for (int i = -4096; i < 4096; i++)
+                if (Math.floorMod(8192 + Math.floorDiv(i, 4), 3) == 1) expected++;
+            assertEquals(expected, count);
+            System.out.println("UNBOUND_AUTHORED_BIOMES hits=" + count + " bytes=" + bytes + " nanos=" + elapsed);
+            if (pass == 2) assertTrue(bytes < 8192L * 16, "authored biome scan allocated " + bytes);
+        }
+        assertTrue(generator.hasBoundRouter(active, router), "query must preserve another frame's active router");
+        assertTrue(query.sample(0, 16, 0).matchesKey(BiomeKeys.THE_VOID));
+        assertTrue(query.sample(0, -81, 0).matchesKey(BiomeKeys.DESERT));
+        assertThrows(ArithmeticException.class, () -> query.sample(Integer.MAX_VALUE, 0, 0));
+    }
 
     @Test void pointQueriesMatchActualNativeAndExtensionBiomePalettesAcrossFrames() {
         var biomes = biomes();

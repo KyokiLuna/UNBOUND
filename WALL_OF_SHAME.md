@@ -3539,3 +3539,18 @@ The six shipped default preset selections now embed logical dimensions and use t
   `build-declined.log` before either job started.
   D55 also declined `land-declined.log`. The one-processor rerun with
   88 MiB metadata and 24 MiB code cache passed in `land.log`.
+
+- D98, 2027-01-01, P5.8 and P5.10–13. In
+  `build/gates/phase5/restart/requirements/connections/end-e5bbe07/`,
+  `red.log` rejected the fixed End source, silently accepted an unknown
+  generator field and allocated 4,653,056 bytes per warmed 8,192-query
+  scan. Repeated exact band checks allocated 16,513,536 bytes in
+  `band-red.log`. Do not enable an extension policy on native End
+  terrain, assume pristine regeneration, discard the upper Nether
+  feature band or rebuild noise state for an old column query.
+  `compile.log` caught a duplicate local name, corrected before the
+  passing 44-case `native.log`. D55 refused `admission.log` and
+  `final-admission.log` before launch. Separate runs with one worker
+  and bounded JVM settings passed. The signed X11 replay provides no
+  live player traversal or proof for arbitrary symbols. Unsupported
+  sources, FULL world generation, restart and vanilla parity remain open.

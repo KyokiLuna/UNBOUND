@@ -187,7 +187,7 @@ public final class GenerationRawSource {
         if (actual.generator() != generator || !actual.frame().origin().equals(context.frame().origin()))
             throw new IllegalArgumentException("Structure references belong to another source scope");
         Map<Structure, it.unimi.dsi.fastutil.longs.LongSet> copied = new HashMap<>();
-        if (generator.nativeStratum().physicalBand(actual.frame().verticalOrigin(), target.getBottomY(), target.getTopY()).isPresent())
+        if (actual.hasNativeBand(target.getBottomY(), target.getTopY()))
             scoped(() -> {
                 biomes(target.getPos().x, target.getPos().z).references.forEach((structure, refs) -> copied.put(structure, new LongOpenHashSet(refs)));
                 return null;
@@ -199,7 +199,7 @@ public final class GenerationRawSource {
     void populateBiomes(GenerationContext actual, Chunk target) {
         if (actual.generator() != generator || !actual.frame().origin().equals(context.frame().origin()))
             throw new IllegalArgumentException("Biome projection belongs to another source scope");
-        if (generator.nativeStratum().physicalBand(actual.frame().verticalOrigin(), target.getBottomY(), target.getTopY()).isEmpty()) {
+        if (!actual.hasNativeBand(target.getBottomY(), target.getTopY())) {
             BiomeSnapshot.fillVoid(target, biomes);
             return;
         }

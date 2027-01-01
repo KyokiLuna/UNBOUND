@@ -31,7 +31,7 @@ public final class CanonicalLighting {
 
     public static boolean needsProjection(GenerationContext context, HeightLimitView physicalWindow) {
         return context.originYBlocks().signum() != 0
-                && context.generator().nativeStratum().physicalBand(context.frame().verticalOrigin(), physicalWindow.getBottomY(), physicalWindow.getTopY()).isPresent();
+                && context.hasNativeBand(physicalWindow.getBottomY(), physicalWindow.getTopY());
     }
 
     public static boolean extensionTerrain(GenerationContext context, HeightLimitView window) {
@@ -134,7 +134,7 @@ public final class CanonicalLighting {
     }
 
     public static boolean extensionOnly(GenerationContext context, HeightLimitView window) {
-        return context.generator().nativeStratum().physicalBand(context.frame().verticalOrigin(), window.getBottomY(), window.getTopY()).isEmpty()
+        return !context.hasNativeBand(window.getBottomY(), window.getTopY())
                 && context.generator().stratum().physicalBand(context.frame().verticalOrigin(), window.getBottomY(), window.getTopY()).isPresent();
     }
 

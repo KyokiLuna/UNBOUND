@@ -150,6 +150,45 @@ class AutomaticDimensionTest {
                 ((NoiseChunkGenerator)plains.chunkGenerator()).getSettings()));
     }
 
+    @Test void automaticEndSourcesPinThePaletteBeforeOpeningStoredChunks() throws IOException {
+        var dir = DimensionType.getSaveDirectory(valley, root);
+        var biomes = registries.getWrapperOrThrow(RegistryKeys.BIOME);
+        var settings = registries.getWrapperOrThrow(RegistryKeys.CHUNK_GENERATOR_SETTINGS).getOrThrow(ChunkGeneratorSettings.END);
+        var high = biomes.getOrThrow(BiomeKeys.END_HIGHLANDS);
+        var barrens = biomes.getOrThrow(BiomeKeys.END_BARRENS);
+        var type = type("end");
+        var fixed = new DimensionOptions(type, new NoiseChunkGenerator(new FixedBiomeSource(high), settings));
+        var board = new DimensionOptions(type, new NoiseChunkGenerator(
+                new CheckerboardBiomeSource(RegistryEntryList.of(high, barrens, high), 0), settings));
+        var reordered = new DimensionOptions(type, new NoiseChunkGenerator(
+                new CheckerboardBiomeSource(RegistryEntryList.of(high, high, barrens), 0), settings));
+        var single = dev.kyoki.unbound.worldgen.DimensionAdapter.select(valley, fixed, fixed, null);
+        assertNotNull(single.generator(), single::reason);
+        assertTrue(single.policy().contains("end_biomes_v1 fixed_v1 minecraft:end_highlands"));
+        assertInstanceOf(LogicalChunkGenerator.class, CanonicalStorageBootstrap.beforeEntityStorage(dir, valley, board));
+        var owner = dir.resolve(UnboundDimensions.OWNER);
+        var policy = Files.readString(owner);
+        assertTrue(policy.contains("end_biomes_v1 checkerboard_v1 0 minecraft:end_highlands minecraft:end_barrens minecraft:end_highlands"));
+        var pos = new ChunkPos(-1, 2);
+        try (var store = UnboundStorage.forDirectory(dir.resolve("region"), true).orElseThrow()) {
+            var edit = new NbtCompound();
+            edit.putInt("xPos", pos.x);
+            edit.putInt("zPos", pos.z);
+            edit.putInt("marker", 98);
+            store.write(pos, edit);
+        }
+        stop();
+        for (var changed : java.util.List.of(fixed, reordered)) {
+            assertThrows(IllegalStateException.class, () -> CanonicalStorageBootstrap.beforeEntityStorage(dir, valley, changed));
+            assertEquals(policy, Files.readString(owner));
+            assertNull(FrameRegistry.existing(dir));
+        }
+        assertInstanceOf(LogicalChunkGenerator.class, CanonicalStorageBootstrap.beforeEntityStorage(dir, valley, board));
+        try (var store = UnboundStorage.forDirectory(dir.resolve("region"), true).orElseThrow()) {
+            assertEquals(98, store.read(pos).getInt("marker"));
+        }
+    }
+
     @Test void amplifiedIslandsBindTheAuthoredSourceBeforeStorage() throws IOException {
         var dir = DimensionType.getSaveDirectory(valley, root);
         var biomes = registries.getWrapperOrThrow(RegistryKeys.BIOME);

@@ -46,10 +46,15 @@ public final class LogicalBiomeQueries {
 
     RegistryEntry<Biome> sample(int biomeX, int biomeY, int biomeZ) {
         int x = Math.multiplyExact(biomeX, 4), y = Math.multiplyExact(biomeY, 4), z = Math.multiplyExact(biomeZ, 4);
+        var generator = context.generator();
+        // Only versioned column sources have a proven common native/extension rule.
+        // Use the captured frame directly. A lookup must not replace another frame's router.
+        if (generator.authoredColumnBiomes())
+            return context.hasColumnBiome(y) ? generator.authoredBiome(context, biomeX, biomeZ)
+                    : biomes.entryOf(BiomeKeys.THE_VOID);
         var extension = VerticalTerrainGeneration.extensionBiome(context, x, y, z, biomes);
         if (extension != null) return extension;
-        var generator = context.generator();
-        if (generator.nativeStratum().physicalBand(context.frame().verticalOrigin(), y, Math.addExact(y, 1)).isEmpty())
+        if (!context.hasNativeBand(y, Math.addExact(y, 1)))
             return biomes.entryOf(BiomeKeys.THE_VOID);
         return context.call(() -> context.withPhysicalY(() -> {
             if (nativeSampler == null) nativeSampler = generator.noise(context).getMultiNoiseSampler();

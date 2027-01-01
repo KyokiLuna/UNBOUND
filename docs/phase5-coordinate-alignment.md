@@ -1077,3 +1077,30 @@ minimum passing sample after slab was 3,320 MiB. Across the 16
 queries the worker allocated 5,003,360 bytes. Face subtraction used
 746,208 bytes. The 1,219,082-character command round trip still
 allocated 39,543,568 bytes in the third measurement.
+
+## D98 signed End clipboard crossings
+
+The [End adapter checks](phase5-worldgen.md#d98-authored-end-biomes)
+exercise the generator with opposing sector magnitudes. The clipboard
+test deliberately uses the same sign on both axes so the high terms
+cannot cancel in the cell oracle. Take P from 10², 10^4120 and
+10^(10^100), and s from ±1. At sectors sP and sP + 1 there are 8,192
+chunks per sector. P has residue one modulo three. In the three-cell
+scale-zero checkerboard, the expected index is therefore
+`floorMod((2s + 1) × 8192 + 2b, 3)`, where b is −1 for the quarter
+step below the corner and zero otherwise.
+
+At Y 0 and 256 take simultaneous XYZ offsets −¼, 0, +¼, 0, −¼.
+Continue each displacement from the axes restored by an independent
+X11 reader. Parse the command too, reject clipped selections, check
+exact section and storage ownership, then recover each fractional
+pose and checkerboard cell in three translated frames. This checks
+six signed sector values and 60 positions including both return paths.
+It does not establish live entry from ordinary coordinates, independently
+constructed TREE equality or physical multiplayer continuity.
+
+`build/gates/phase5/restart/requirements/connections/end-e5bbe07/final-x11.log`
+passed 240 new selections, the previous 1,088 signed trace selections
+and 416 checks tied to 52 prior server receipt sets. The new End poses
+are synthetic, with no new server receipt. Keyboard, rendered-client
+and restart coverage remain open.

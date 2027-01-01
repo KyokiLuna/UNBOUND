@@ -10,6 +10,7 @@ import dev.kyoki.unbound.gameplay.PagedValueStore;
 import dev.kyoki.unbound.network.HudPageReceiverWorker;
 import dev.kyoki.unbound.network.HudPageTransport;
 import dev.kyoki.unbound.network.LogicalHudPacket;
+import dev.kyoki.unbound.spatial.CheckerboardGrid;
 import dev.kyoki.unbound.spatial.CoordinateIdentity;
 import dev.kyoki.unbound.spatial.CoordinateText;
 import dev.kyoki.unbound.spatial.ExactDecimal;
@@ -104,6 +105,7 @@ class IsolatedClipboardTest {
                 assertEquals(point, commandPoint(space, String.join(" ", axes)));
             }
             signedCrossings(window, clipboard);
+            endBoardEdges(window, clipboard);
             reopenedBoard(window, clipboard, "board", "UNBOUND_BOARD_RECEIPTS");
             reopenedBoard(window, clipboard, "tagged_board", "UNBOUND_TAGGED_BOARD_RECEIPTS");
             pageEdges(window, clipboard, base);
@@ -252,6 +254,58 @@ class IsolatedClipboardTest {
         assertEquals(start, point);
     }
 
+
+    // Each step continues from pasted axes. P is a power of ten, so P mod 3 = 1
+    // independently of the grid implementation, even for the compact exponent.
+    private static void endBoardEdges(long window, Clipboard clipboard) throws Exception {
+        var space = new SpaceId("foreign:moon");
+        int poses = 0;
+        for (var name : new String[]{"10^2", "10^4120", "10^(10^100)"}) {
+            for (int sign : new int[]{-1, 1}) {
+                var sector = ExactInteger.parse(name).multiply(ExactInteger.of(sign));
+                var chunks = ExactInteger.parse("8192*" + name).multiply(ExactInteger.of(sign));
+                var regions = ExactInteger.parse("256*" + name).multiply(ExactInteger.of(sign));
+                for (int edge : new int[]{0, 256}) {
+                    var previous = new PhysicalPosition(-.25, edge - .25, -.25);
+                    var start = GameplayPosition.capture(space, sector, ExactInteger.ZERO, sector.add(ExactInteger.ONE),
+                            previous.x(), previous.y(), previous.z());
+                    var point = start;
+                    for (int q : new int[]{-1, 0, 1, 0, -1}) {
+                        var next = new PhysicalPosition(q * .25, edge + q * .25, q * .25);
+                        point = point.movedByNativeDisplacement(previous, next);
+                        previous = next;
+                        point = checkSource(window, clipboard, point, point, null);
+                        int borrow = q < 0 ? -1 : 0;
+                        var expected = new LogicalSectionKey(space, chunks.add(ExactInteger.of(borrow)),
+                                ExactInteger.of(edge / 16 + borrow), chunks.add(ExactInteger.of(8192 + borrow)));
+                        var section = LogicalSectionKey.containing(point);
+                        assertEquals(expected, section);
+                        var address = section.column().inStorageSlab(point.y().sector()).regionAddress();
+                        var slab = ExactInteger.of(borrow < 0 && edge == 0 ? -1 : 0);
+                        assertEquals(new LogicalRegionKey(space, regions.add(ExactInteger.of(borrow)),
+                                regions.add(ExactInteger.of(256 + borrow)), slab), address.region());
+                        assertEquals(borrow < 0 ? 31 : 0, address.localX());
+                        assertEquals(borrow < 0 ? 31 : 0, address.localZ());
+                        int cell = Math.floorMod((2 * sign + 1) * 8192 + 2 * borrow, 3);
+                        for (int shift = -1; shift <= 1; shift++) {
+                            var frame = new SimulationOrigin(space, sector.add(ExactInteger.of(shift)),
+                                    sector.add(ExactInteger.of(1 - shift)));
+                            var page = new VerticalOrigin(ExactInteger.ZERO, shift);
+                            assertEquals(new PhysicalPosition(next.x() - shift * 131072, next.y() - shift * 256,
+                                    next.z() + shift * 131072), point.project(frame.sectorX(), page, frame.sectorZ()));
+                            var block = point.projectBlock(frame, page);
+                            assertEquals(cell, new CheckerboardGrid(frame, 0, 3).index(
+                                    Math.floorDiv(block.x(), 4), Math.floorDiv(block.z(), 4)));
+                        }
+                        poses++;
+                    }
+                    assertEquals(start, point);
+                }
+            }
+        }
+        assertEquals(60, poses);
+        System.out.println("Independent X11 End board positions " + poses + ", readbacks " + poses * 4);
+    }
 
     // Reconstruct the writer and eight reader poses from the authored route, including
     // the Z sector displacement. Scale the quarter steps separately from P/8.

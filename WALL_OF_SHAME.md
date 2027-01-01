@@ -3808,3 +3808,9 @@ The six shipped default preset selections now embed logical dimensions and use t
   with slower CPU in both directions and identical median allocation.
   Keep the old lookup. See `research/a03a3a3/noise/field/steady/`.
   Inspect per-round samples before relying on pooled medians.
+- **P5.1 / P5.10, D113.** The first sparse reference accepted only
+  int shift counts and the gate omitted the new suite. See
+  `research/4cfd12c/dyadic/{compressed-red,gate-red}.log`. Bound
+  only the carry after checking its sign bits. The first truncation
+  mutant accidentally preserved −1 by using its signed bit length.
+  Use magnitude bit length for the mutant (truncate-all.log).

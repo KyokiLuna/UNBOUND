@@ -117,6 +117,7 @@
 | D110 | Identify [deferred Superflat layers](docs/phase5-worldgen.md#d110-delayed-flat-layers) in the explicit inventory only. | Provisional implementation (2027-01-01). Check native layer order and entry identity. Keep raw discovery warnings and preserve biome-owned rejections. No new extension recipes or storage changes. |
 | D111 | Separate [unsupported queries and exhausted work](docs/phase5-coordinate-alignment.md#d111-explicit-reduction-refusals) inside the explicit grid evaluator. | Provisional implementation (2027-01-01). Preserve command error handling, charge boundaries and owner semantics. A refusal cannot authorize movement. |
 | D112 | [A reentrant noise miss](docs/phase5-performance-priorities.md#d112-raw-noise-ownership) must retain the original publication owner. | Provisional correction (2027-01-01). When the private slot table changes ownership during evaluation, return the result without replacing the new owner’s sample. No cache expansion. |
+| D113 | Keep the [sparse dyadic reference](docs/phase5-coordinate-alignment.md#d113-sparse-dyadic-reference) in tests only. | Provisional evidence (2027-01-01). Check signed carries, compressed shifts and chunk and region owners. Never use term lists as persistent identities. |
 
 ## Open questions
 

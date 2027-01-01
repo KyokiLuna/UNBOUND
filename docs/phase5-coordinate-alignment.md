@@ -1818,3 +1818,68 @@ failed requests must leave player position unchanged and travel idle.
 The paste fixtures separately exercise transfer authorization and
 stale views. This run provides no new OS clipboard, restart, independent
 TREE entry, fixed-rank inverse operations or packaged performance evidence.
+
+## D113 sparse dyadic reference
+
+D1 of the January 1 brief. DyadicReferenceTest keeps a test-only
+sum of signed coefficients times powers of two. Each exponent is a
+BigInteger, so a shift by 2^100 needs the exponent alone. On insertion
+move the factors of two in a coefficient into the exponent. If terms
+collide, add the coefficients and repeat. Each collision consumes a
+stored term. A nonempty result has an odd coefficient at its lowest
+exponent, so dividing out that power leaves an odd integer. This gives
+a zero test. It does not require identical maps for equal sums.
+
+Right shifts reduce the low terms in ascending order. Between terms
+at a and b, floor the carry by 2^(b−a), then add the coefficient at b.
+Discarded fractions stay below one unit at b, even for a negative
+carry. Every subsequent operation adds integers and floors by a
+positive integer. A gap beyond the last non-sign bit leaves 0 or −1,
+which bounds the Java shift distance exactly. High terms move by
+subtracting the full distance from their exponents.
+
+The fixtures compare 2^(2^k)−1 from subtraction, paired half powers
+and, through k=16, a descending sum against expanded BigInteger.
+Both signs of 2^63, 2^256, 2^4096, 2^65536, 2^(2^64) and 2^(2^100)
+cross ±1 in both orders. Check the block, chunk and region floors,
+local offsets and block reconstruction on X and Z. For the largest
+two, cancel the high part with two separate half powers and compare
+the bounded remainder. This uses production subtraction and powers
+on the observed side. The independent side has no dependency on
+ExactInteger or its page representation. Test signed shift distances
+one before, at and after the full exponent.
+
+Evidence under `build/gates/phase5/research/4cfd12c/dyadic/` includes
+intent.txt, test.sh, gate-red.log, gate-green.log and compressed.log.
+The initial int shift API failed to compile the compressed test.
+The extended oracle passed alongside ExactIntegerTest and
+GridResidueTest, 34/34. The runner test rejected the missing P5.1
+suite before registration. All 50 runner tests passed afterward.
+In truncate-all.log truncation in place of floor failed three
+tests, including the compressed gap. In neighbor.log a one-block
+change to the owner input at 2^(2^100)−1 failed with 0 instead of −1.
+
+For the reference only, meter.py measured 12 batches of 4,096 steps
+after 12 warm-up batches, moving +1,+1,−1,−1 across the predecessor
+and computing the chunk floor each time. The two live sums held
+at most four terms total. Each is a flat map, at most two tree
+levels in this workload, with no nested expression traversal.
+Per step the averages were 3 term insertions including zero attempts,
+0.5 collisions, 1.5 term visits and 1.5 carry floors. Calling-thread
+allocation including the temporary quotient averaged 284, 284, 284,
+316 and 292 bytes at k=6,12,16,64,100. See measured.log for the
+unrounded counters. No retained heap or gameplay speed claim follows.
+
+This is a restricted arithmetic oracle. It neither derives TREE
+heights nor proves independent entry, covers native player motion
+or chooses a persistent identity. The old storage grid is unchanged.
+
+### Combined D113 selection
+
+target.sh checked the D112 main and regular test source hashes,
+compiled the additional test and enumerated both junit-passed lists
+from gate_defs.py. The Java 17 launcher ran all 62 distinct classes
+in the P5.1 and P5.6 selections. All 479 cases passed in 120.361 s,
+zero skips or aborts. See focused/targets and focused.log. The minimum
+D55 sample after slab was 5,205 MiB. This direct launcher does not
+write Gradle reports or cover server, remap and inventory subchecks.

@@ -185,6 +185,9 @@ against the active island group on both sides. If an edge reveals stale
 direct sources, recheck its section before native propagation. Keep the
 lower atmosphere independent and preserve the excluded roof.
 
+Use the [D113 sparse oracle](docs/phase5-coordinate-alignment.md#d113-sparse-dyadic-reference)
+for independent dyadic arithmetic checks alongside P5.1. Keep persisted owners unchanged.
+
 For D112 [guard native noise publication](docs/phase5-performance-priorities.md#d112-raw-noise-ownership)
 when an in-flight callback switches frame owners. Keep per-worker storage bounded.
 

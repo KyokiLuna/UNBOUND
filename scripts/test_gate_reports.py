@@ -510,7 +510,7 @@ Path(props['unboundPerfLaunchFile']).write_text(json.dumps(dict(
 
     def test_phase5_recovery_requires_frame_and_dimension_ownership(self):
         command = next(cmd for cid, _, cmd in gate.gate_defs.PHASES[5] if cid == 'P5.1')
-        for suite in ('ExactIntegerTest', 'GridResidueTest', 'RegionColdStoreTest', 'CompactConversionTest', 'StrongholdRingTest', 'GenerationFrameProjectionTest', 'GameplayPositionTest', 'CanonicalTickMetadataTest', 'CatchUpTimingTest', 'CanonicalPageSimulationTest', 'OldFrameWritesTest', 'ParkedEntityTrackingTest', 'FrameOwnershipTest', 'FramePersistenceTest', 'DimensionRoutingTest', 'DensityOwnershipTest', 'NestedDimensionTest', 'StorageReopenTest', 'AutomaticDimensionTest', 'RuntimeWindowTest', 'CheckerboardGenerationTest', 'SingleBiomeEditorTest', 'SuperflatPresetTest', 'AutomaticFlatTest'):
+        for suite in ('ExactIntegerTest', 'DyadicReferenceTest', 'GridResidueTest', 'RegionColdStoreTest', 'CompactConversionTest', 'StrongholdRingTest', 'GenerationFrameProjectionTest', 'GameplayPositionTest', 'CanonicalTickMetadataTest', 'CatchUpTimingTest', 'CanonicalPageSimulationTest', 'OldFrameWritesTest', 'ParkedEntityTrackingTest', 'FrameOwnershipTest', 'FramePersistenceTest', 'DimensionRoutingTest', 'DensityOwnershipTest', 'NestedDimensionTest', 'StorageReopenTest', 'AutomaticDimensionTest', 'RuntimeWindowTest', 'CheckerboardGenerationTest', 'SingleBiomeEditorTest', 'SuperflatPresetTest', 'AutomaticFlatTest'):
             self.assertIn(suite, command.split())
         self.assertIn('logicalTravelRecoveryAtomic', command.split())
         self.assertIn('logicalSignedBoundaryTravel', command.split())

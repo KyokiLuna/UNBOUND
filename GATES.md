@@ -180,6 +180,10 @@ proof artifacts, generated storage keys, before/after state and failed trials.
 
 **P5.10 — arithmetic and proof evidence**
 
+- Run DyadicReferenceTest in P5.1. Require the [D113 controls](docs/phase5-coordinate-alignment.md#d113-sparse-dyadic-reference)
+  for compressed shifts, signed cancellation, block reconstruction
+  and chunk and region floors. Retain the negative truncation and
+  adjacent owner checks. These do not establish a TREE predecessor.
 - Run the [signed portal controls](docs/phase5-coordinate-alignment.md#signed-portal-counterexamples-at-8f016a6).
   Require counterexamples to truncation, omitted lifts and dropped
   carries at all six widths. Check the raw and adjusted half-block

@@ -4985,3 +4985,74 @@ and full Phase 5 before launch at about 4.9 GiB after slab.
 M2 and M4–8 passed individually (M4 on the existing Gradle JAR).
 P5.10–13 each returned one TODO. D34, D57, fresh gameplay,
 the ordinary package and D43 remain open.
+
+### D121 configured deep sky
+
+A separate experiment at 7e5c4aa checked whether the effective SKY
+save step undoes the saving. See `build/gates/phase5/research/7e5c4aa/published/`
+for intent.txt, PublishedCheck.java and control.log. The first D121
+measurement used a native provider without a world domain. A live
+Overworld installs one before surface refresh. For the deep fixture
+the terrain window places the native floor at physical Y 2096,
+above even the top halo. Reproduce the nonlayered Overworld branch
+of CanonicalSkyDomain.configure with install, then refresh, prepare,
+drain and canonicalize. This reconstructs the domain on a real
+provider without starting a ServerWorld.
+
+| D121 setup | Compact live | Uniform tags | Expanded tags | Allocated per canonical save |
+|---|---:|---:|---:|---:|
+| Provider alone | 256 | 0 | 256 | 728,218 B |
+| Deep Overworld domain | 256 | 256 | 0 | 175,028 B |
+
+For each setup count the tags before reading their mutable bytes.
+Check all 1,048,576 nibbles against native effective light. Allocation
+is the mean of 20 saves following 20 warmups on one JVM. The
+difference reflects setup on identical code. It is **not** another
+optimization. The configured path already returns DARK_SKY outside
+the domain before testing the layer type. Reject changing
+PublishedSky.uniform here. It also controls edge repair.
+
+**Configured control and candidate.** In configured/ compare
+e45e3db and 7e5c4aa using the same D121 ABBA BAAB protocol and
+byte checks. Install the domain before surface refresh outside
+the timed interval. There are 1,056 measured cycles per side.
+All 136 packet plus raw tag samples matched the original digest.
+The median retained reduction repeated exactly, 1,272,052 to
+743,668 bytes per column. Allocation through packet creation fell
+from 2,490,576 to 1,962,192 bytes. Median caller CPU fell from
+3.728 to 3.614 ms and elapsed from 3.741 to 3.631 ms.
+
+Process p95 RSS **rose** from 564,492,288 to 578,146,304 bytes
+(+2.42%). The median getrusage peak also rose 2.81%. Three
+of four pairs had a higher p95. This reverses the initial RSS
+direction. See configured/stats.log and fixed/split.log.
+The first forced collection immediately before preparing the
+first column had 152 MiB live on both sides, with median heap
+capacity 306.5 vs 334 MiB. After the final 24 retained columns
+the live totals were 181 vs 169 MiB at capacities 312 vs 334 MiB.
+G1 committed capacity and live heap are different measurements.
+Neither separates all native or graphics allocations.
+
+**Regression check.** lights.log passed 88 tests. realpath/verify.py
+verified the 43 packaged test identities, hashes, Fabric code source,
+zero skips and errors. Both new compactness assertions failed on
+D120. All 43 passed on D121. The first test remap in intermediary/
+left getBiomeSource unmapped when pointed at a directory symlink.
+Keep both logs. Pass the resolved production classes directory to
+Tiny Remapper for inherited methods. No production JAR changed.
+
+fixed/mappings.log confirms that all named test entries matched
+and only CanonicalLightingTest and DimensionGenerationProfileTest
+changed on remap. The unmatched named reference disappeared.
+
+**Heap sensitivity.** fixed/ repeats ABBA with a diagnostic
+384 MiB starting heap on both sides, the same 512 MiB limit
+and 528 measured cycles per side. Both first and last capacities
+were 384 MiB. The packet and tag digest and retained saving of
+528,384 bytes repeated. Median caller CPU was 3.846 vs 3.522 ms.
+Process p95 was 634,058,752 vs 630,124,544 bytes (−0.62%),
+while whole JVM CPU rose 0.17%. The RSS sign changed again.
+Keep the allocation improvement and report process memory as
+inconclusive. No shipped heap flags changed. The next useful
+measurement is a matched live run with a count of extension
+columns and retained arrays by owner at the same progress point.

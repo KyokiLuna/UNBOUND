@@ -368,6 +368,9 @@ proof artifacts, generated storage keys, before/after state and failed trials.
   all initialized packet bits, detached copies, and no change to BLOCK,
   no-SKY dimensions or the split native enable batch. Compare retained
   bytes and reopen with edits before claiming a saving.
+  For the [configured deep window](docs/phase5-performance-priorities.md#d121-configured-deep-sky)
+  install the Overworld domain before refresh and verify canonical save
+  preserves 256 independent dark layers and 256 uniform SKY tags.
   Under [D120](docs/phase5-performance-priorities.md#d120-saving-dark-sky)
   require GenerationLightSerializationTest in P5.6 to save 1,024 untouched
   initialized dark layers under 256 KiB of thread allocation. Check live

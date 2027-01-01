@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.mojang.serialization.Lifecycle;
 import dev.kyoki.unbound.frame.FrameState;
+import dev.kyoki.unbound.pager.mc.CanonicalSkyDomain;
 import dev.kyoki.unbound.pager.mc.InitializedDarkSky;
 import java.math.BigInteger;
 import java.util.HashMap;
@@ -12,6 +13,8 @@ import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
 import net.minecraft.block.entity.BlockEntity;
 import net.minecraft.fluid.FluidState;
+import net.minecraft.nbt.NbtCompound;
+import net.minecraft.nbt.NbtElement;
 import net.minecraft.network.packet.s2c.play.LightData;
 import net.minecraft.registry.Registry;
 import net.minecraft.registry.RegistryKeys;
@@ -657,6 +660,39 @@ class CanonicalLightingTest {
         assertEquals(11, edited.get(15, 15, 15));
         assertEquals(0, lighting.rows.get(1).get(15, 15, 15));
         assertEquals(0, lighting.get(LightType.SKY).getLightLevel(new BlockPos(-1, -2017, 47)));
+    }
+
+    @Test void configuredDeepSkyStaysCompactThroughCanonicalSave() {
+        var sampling = new WorldgenSampling(0x71ca1);
+        var biomes = new SimpleRegistry<Biome>(RegistryKeys.BIOME, Lifecycle.stable());
+        Registry.register(biomes, BiomeKeys.PLAINS, sampling.lookup.getWrapperOrThrow(RegistryKeys.BIOME).getOrThrow(BiomeKeys.PLAINS).value());
+        var target = chunk(biomes, -1, 2, -2032, 4064);
+        var lighting = new LightingProvider(new View(target), true, true);
+        var context = sampling.logical.context(new FrameState(FrameState.zero(WorldgenSampling.SPACE).origin(), BigInteger.TEN.pow(30).negate()));
+        var terrain = context.terrainWindow(target.getBottomY(), target.getTopY());
+        assertTrue(CanonicalLighting.extensionOnly(context, target));
+        assertFalse(terrain.skyIslands(target.getTopY() - 1));
+        // Match the deep Overworld branch of CanonicalSkyDomain.configure before INITIALIZE_LIGHT.
+        CanonicalSkyDomain.install(lighting, target, CanonicalSkyDomain.Domain.overworld(terrain.nativeBottom()));
+        target.refreshSurfaceY();
+        CanonicalLighting.prepareExtensions(lighting, context, target);
+        drain(lighting);
+        target.setLightOn(true);
+        var saved = new NbtCompound();
+        saved.putBoolean("isLightOn", true);
+        GenerationLightSerialization.canonicalize(true, true, lighting, target, saved);
+        var sections = saved.getList("sections", NbtElement.COMPOUND_TYPE);
+        assertEquals(256, sections.size());
+        var zero = new byte[ChunkNibbleArray.BYTES_LENGTH];
+        for (int i = 0; i < sections.size(); i++) {
+            var section = sections.getCompound(i);
+            int y = lighting.getBottomY() + i;
+            assertEquals(y, section.getByte("Y"));
+            assertTrue(GenerationLightSerialization.isUniformLightTag(section.get("SkyLight")));
+            assertArrayEquals(zero, section.getByteArray("SkyLight"));
+            var live = lighting.get(LightType.SKY).getLightSection(ChunkSectionPos.from(target.getPos(), y));
+            assertTrue(assertInstanceOf(InitializedDarkSky.class, live).isCompactDark());
+        }
     }
 
     @Test void extensionSkyRemainsDarkAcrossNativeLightTaskBatchBoundary() {

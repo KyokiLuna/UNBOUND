@@ -24,7 +24,7 @@ P5.8 FAIL. [D121](docs/phase5-performance-priorities.md#d121-generating-dark-sky
 
 | Check | Latest focused evidence | Still open |
 |---|---|---|
-| P5.8 FAIL | 87 lighting tests, 42 packaged checks and two fresh readers passed. | Matched vanilla matrix, CPU, disk, strictly lower p95 RSS, 8/8 client route and hardware. |
+| P5.8 FAIL | [Configured deep SKY](docs/phase5-performance-priorities.md#d121-configured-deep-sky) passed 88 lighting and 43 packaged cases. Process RSS results mixed. Two fresh readers passed. | Matched vanilla matrix, CPU, disk, strictly lower p95 RSS, 8/8 client route and hardware. |
 | P5.10 TODO | [Arithmetic and movement](docs/phase5-checkpoints.md#arithmetic-and-movement) includes finite references and D118 signed Nether scaling. | General equality proofs, independent predecessor and identity across representations. |
 | P5.11 TODO | [Gameplay and restart](docs/phase5-checkpoints.md#gameplay-and-restart) covers selected travel, ownership and restart cases. | Continuous numerical entry, persistent edits and independent player envelopes across the matrix. |
 | P5.12 TODO | [D119](docs/phase5-worldgen.md#d119-active-dimension-types) rejects stale types. D121 covers deep extension SKY. | Presets, custom generators, dynamic dimensions, safe migration and affected performance. |

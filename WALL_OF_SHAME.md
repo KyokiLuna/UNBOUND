@@ -3934,3 +3934,17 @@ The six shipped default preset selections now embed logical dimensions and use t
 - **D121 admission on 4e37064.** [Eight D55 refusals](docs/phase5-performance-priorities.md#d121-admission-on-4e37064).
   Keep the compact diagnostic archive separate from the ordinary
   Gradle build and rerun the refused jobs with sufficient memory.
+- **D121 / effective SKY follow-up at 7e5c4aa.** A bare provider
+  expanded all 256 saved SKY tags. [Installing the real domain](docs/phase5-performance-priorities.md#d121-configured-deep-sky)
+  reduced that count to zero with unchanged code. Reject changing
+  PublishedSky.uniform for this case. Require evidence from a
+  configured in-domain workload before revisiting that shortcut.
+- **P5.6 / D121 remap.** The test remap using a symlink for the
+  production class directory left LogicalChunkGenerator.getBiomeSource
+  named. The Nether boundary case failed with NoSuchMethodError.
+  Resolve the directory before remapping. See intermediary/ and
+  realpath/ in the [configured run](docs/phase5-performance-priorities.md#d121-configured-deep-sky).
+- **P5.8 / D121 process memory.** In the configured comparison,
+  three of four candidate JVMs showed higher p95 RSS than their
+  paired controls despite lower live heap. Do not claim a client
+  win or promote any VM setting from this fixture.

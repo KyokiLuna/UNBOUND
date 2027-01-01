@@ -4280,3 +4280,22 @@ Reject. Neither ordered direction met the CPU threshold. Keep
 the original point lookups and the diagnostic JAR intact. This
 trial answers a field access question only. It provides no FULL,
 vanilla RSS or presentation measurement.
+
+### D113 admission on 42c064f
+
+January 1. Fresh logs in `build/gates/phase5/research/42c064f/admission/`.
+D55 measured 5,916–5,942 MiB after slab at the five heavy attempts.
+It declined M1 (7,168 MiB required), P5.6 and P5.1 (6,656 MiB
+each), P5.8 and full Phase 5 (11,776 MiB each) before launch.
+No build, gate result or fresh vanilla pair came from these attempts.
+Keep all job estimates, reserve and burst margin intact. The
+[479-case selection](phase5-coordinate-alignment.md#combined-d113-selection)
+exercises the modified Java lists directly. The four independent
+P5.10–13 invocations each returned
+`GATE 5: FAIL (0 pass, 0 fail, 1 todo) | human gate: PENDING`.
+D34, D57, migration, independent entry and D43 remain open.
+
+The six focused M2 and M4–M8 checks each returned
+`GATE 5: PASS (1 pass, 0 fail, 0 todo) | human gate: PENDING`.
+M4 inspects the existing Gradle archive. The D112 diagnostic package
+has its own clean and remap results above.

@@ -3814,3 +3814,7 @@ The six shipped default preset selections now embed logical dimensions and use t
   only the carry after checking its sign bits. The first truncation
   mutant accidentally preserved −1 by using its signed bit length.
   Use magnitude bit length for the mutant (truncate-all.log).
+- **D55 at 42c064f.** M1, P5.6, P5.1, P5.8 and full Phase 5 were
+  declined before launch (`research/42c064f/admission/`). Retry
+  with headroom at the same budgets. The focused JUnit runs cannot
+  establish official server, package or paired results.

@@ -13,6 +13,7 @@ import dev.kyoki.unbound.network.LogicalHudPacket;
 import dev.kyoki.unbound.spatial.CheckerboardGrid;
 import dev.kyoki.unbound.spatial.CoordinateIdentity;
 import dev.kyoki.unbound.spatial.CoordinateText;
+import dev.kyoki.unbound.spatial.EndGenerationAddress;
 import dev.kyoki.unbound.spatial.ExactDecimal;
 import dev.kyoki.unbound.spatial.ExactInteger;
 import dev.kyoki.unbound.spatial.GameplayPosition;
@@ -106,6 +107,7 @@ class IsolatedClipboardTest {
             }
             signedCrossings(window, clipboard);
             endBoardEdges(window, clipboard);
+            endCenterEdges(window, clipboard);
             reopenedBoard(window, clipboard, "board", "UNBOUND_BOARD_RECEIPTS");
             reopenedBoard(window, clipboard, "tagged_board", "UNBOUND_TAGGED_BOARD_RECEIPTS");
             pageEdges(window, clipboard, base);
@@ -254,6 +256,47 @@ class IsolatedClipboardTest {
         assertEquals(start, point);
     }
 
+
+    // Chunk -64 starts at -1024. Chunk +64 ends just before +1040.
+    // Every distant control has the same low sector word as the real center.
+    private static void endCenterEdges(long window, Clipboard clipboard) throws Exception {
+        var space = new SpaceId("unbound:the_end");
+        int poses = 0;
+        for (String name : new String[]{"0", "2^32", "2^4096", "10^(10^100)"}) {
+            var magnitude = ExactInteger.parse(name);
+            for (int sign : new int[]{-1, 1}) for (boolean alongX : new boolean[]{false, true}) {
+                var sector = sign > 0 ? magnitude : magnitude.negate();
+                var sx = alongX ? sector : ExactInteger.ZERO;
+                var sz = alongX ? ExactInteger.ZERO : sector;
+                int edge = sign < 0 ? -1024 : 1040;
+                var previous = new PhysicalPosition(alongX ? edge : .5, 64.125, alongX ? .5 : edge);
+                var start = GameplayPosition.capture(space, sx, ExactInteger.ZERO, sz, previous.x(), previous.y(), previous.z());
+                var point = start;
+                for (int q : new int[]{-1, 0, 1, 0, -1, 0}) {
+                    double v = edge + q * .25;
+                    var next = new PhysicalPosition(alongX ? v : .5, 64.125, alongX ? .5 : v);
+                    point = point.movedByNativeDisplacement(previous, next);
+                    previous = next;
+                    point = checkSource(window, clipboard, point, point, null);
+                    boolean center = name.equals("0") && (sign < 0 ? q >= 0 : q < 0);
+                    for (int shift = -1; shift <= 1; shift++) {
+                        var frame = new SimulationOrigin(space, sx.add(ExactInteger.of(shift)), sz.subtract(ExactInteger.of(shift)));
+                        var page = new VerticalOrigin(ExactInteger.ZERO, shift);
+                        var block = point.projectBlock(frame, page);
+                        assertEquals(new PhysicalPosition(next.x() - shift * 131072, next.y() - shift * 256,
+                                next.z() + shift * 131072), point.project(frame.sectorX(), page, frame.sectorZ()));
+                        var projection = new EndGenerationAddress.Projection(frame);
+                        assertEquals(center, projection.centralBiome(Math.floorDiv(block.x(), 4), Math.floorDiv(block.z(), 4)));
+                        assertEquals(name.equals("0"), projection.nativeIsland(block.x(), block.z()).isPresent());
+                    }
+                    poses++;
+                }
+                assertEquals(start, point);
+            }
+        }
+        assertEquals(96, poses);
+        System.out.println("Independent X11 End center positions " + poses + ", readbacks " + poses * 4);
+    }
 
     // Each step continues from pasted axes. P is a power of ten, so P mod 3 = 1
     // independently of the grid implementation, even for the compact exponent.

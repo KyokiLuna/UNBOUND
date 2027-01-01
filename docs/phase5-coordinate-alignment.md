@@ -1104,3 +1104,26 @@ passed 240 new selections, the previous 1,088 signed trace selections
 and 416 checks tied to 52 prior server receipt sets. The new End poses
 are synthetic, with no new server receipt. Keyboard, rendered-client
 and restart coverage remain open.
+
+## D99 signed End center crossings
+
+A signed displacement reaches the central End biome through different
+faces on each side. On the X or Z axis, chunk −64 begins at −1,024
+and chunk +64 ends before +1,040. At each face paste steps −¼, 0,
++¼, 0, −¼, 0 relative to the boundary. Retain the other horizontal
+axis at ½ and Y at 64⅛. Use the restored axes for the next step.
+The expected inside half is inclusive on the negative face and
+exclusive on the positive one.
+
+Repeat with a signed sector displacement of 2^32, 2^4096 and
+10^(10^100). Each has the same low word as zero. All must miss
+both the central disk and the native island square. At every pose
+test the [actual projection](phase5-worldgen.md#d99-end-center-and-island-sampling)
+under three horizontal and vertical frame shifts.
+
+`build/gates/phase5/restart/requirements/connections/end-sampling-9cf0003/final-x11.log`
+passed 384 new selections at 96 positions, 240 authored End board
+reads, 1,088 signed trace reads and 416 reads checked against the
+52 saved server receipt sets. This verifies local signed arithmetic,
+exact paste and finite center selection. It supplies no live movement,
+numerical entry or universal equality proof.

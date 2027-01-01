@@ -485,6 +485,10 @@ release work is authorized by this addition.
    Amplified biomes through [island surfaces and decoration](docs/phase5-worldgen.md#d96-amplified-biome-sources)
    as well as palettes, feature owners and queries. Require a compatible
    surface and decoration rule for every resolved entry.
+   Capture [End center eligibility](docs/phase5-worldgen.md#d99-end-center-and-island-sampling)
+   once per frame. Reuse only an identical horizontal sample from
+   the seeded two-dimensional island leaf. Preserve height-dependent
+   biome routers and independently verify signed center crossings.
    Preserve [authored End columns](docs/phase5-worldgen.md#d98-authored-end-biomes)
    inside the native band. Pin source identity, retain void outside it
    and require stable island noise, decoration and storage. Reuse the

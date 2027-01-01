@@ -3192,3 +3192,92 @@ checks exact position and cell ownership. The packaged reader reopened
 hashes, and caught a missing region (`packaged-storage-oo88itqd`).
 All 142 Python tests and M2 and M4–M8 passed individually. The full
 Phase 5 gate and fresh human review remain pending.
+
+## D99 End center and island sampling
+
+The central End biome is a disk of radius 64 **chunks** at logical
+zero. In the axial section this includes block −1,024 and stops at
++1,040 exclusive. The island field has a separate native square
+through ±1,024 blocks with a transition through ±2,048. Keep these
+two predicates separate. Yarn 1.20.1 `TheEndBiomeSource.getBiome`
+uses floored chunk coordinates for the disk and samples erosion at
+the chunk center. `DensityFunctionTypes.EndIslands` is independent
+of height, but an authored erosion callback may depend on height.
+
+A signed physical displacement can reach at most 2^31 blocks. At
+the current sector width of 131,072, sector 16,385 still misses
+the outer square after even the largest possible cancellation.
+The projection establishes exact membership of both sector indices
+in [−16,384, 16,384] before deriving a local offset. Working in
+chunks bounds each sum by 2^28. Check the disk box before squaring,
+and the island box before rebuilding block offsets. Keep checked
+quart-to-block multiplication, even when the frame cannot reach
+the center. Distant frames continue sampling the translated atlas.
+
+A lazy projection belongs to exactly one generation capture. Each
+seeded End island leaf publishes at most one immutable (projection,
+physical X, physical Z, value) entry. Identity distinguishes even two
+distant captures with identical finite bounds. The entry cannot keep
+a generation context, worker or world alive. Simultaneous misses
+may repeat a calculation. The atlas uses the existing ordered
+primitive blend. Erosion callbacks and the biome source still run
+at each Y. No routing, persistent identity or terrain version changed.
+
+Evidence in
+`build/gates/phase5/restart/requirements/connections/end-sampling-9cf0003/`
+
+- The instrumented pre-change build in `red.log` supplied the three
+  pinned checksums in DimensionGenerationProfileTest. It failed the
+  provisional fingerprint check and exceeded the allocation target.
+  The third scans of 8,192 quarts and repeated density probes used
+  159,916,032 and 58,671,104 allocated bytes. The same scans under
+  `green.log` measured 328,896 and 1,216 bytes. This workload repeats
+  eight columns. The checksums include 1,200 separate original field
+  samples around blend boundaries and signed googolplex frames.
+- `edge.log` passed 24 cases. At 2,601 points the captured disk and
+  square agree with both exact reference functions. The checks cover
+  18 overflow controls and an erosion callback switching at Y 64.
+- `EndBatch.java` and `measure.sh` compared the compiled 9cf0003
+  classes with the candidate overlay in separate Fabric processes,
+  Serial GC, one active processor and a 184 MiB heap. At seed
+  0x71ca1, generate four fresh End columns at each of zero, (P, −P)
+  and (−P, P) sectors with P = 10^(10^100). Z chunk offsets are
+  respectively 0, −1 and 350. X offsets are 1, −3, −1 and 1.
+  For each frame omit the first column from measurements only.
+  Compare the complete ordered biome keys and raw block IDs of all
+  twelve columns. `original.bin` and `candidate.bin` match byte for
+  byte across 12,288 quarts and 786,432 blocks. Both SHA-256 values
+  are `ac71bf61940c7cd69e460cadf7232c12d2edc0738dc994dd5e706efaa1059e59`.
+
+| Median per column | Center before | Center after | Distant before | Distant after |
+|---|---:|---:|---:|---:|
+| BIOMES caller bytes | 1,553,096 | 21,192 | 13,536,036 | 45,920 |
+| NOISE caller bytes | 455,616 | 365,496 | 2,306,660 | 339,480 |
+| Combined elapsed ms | 20.616 | 13.507 | 336.616 | 9.336 |
+
+These small timing samples include pauses in a constrained process.
+The original distant samples varied widely. Thread allocation omits
+other workers. The fixture uses empty structure starts and ends after
+NOISE. FULL, edits, restart, client FPS, process RSS and the complete
+D34 vanilla comparison remain open.
+
+Gradle compiled production, GameTest and JUnit code in one bounded
+process and remapped in a second (`gradle-compile.log`, `remap.log`).
+JAR SHA-256
+`06f399de2629f9b4e0ca83774571585fa3bf17aa6653afa291c22aea4b3ce8dc`.
+Archive integrity, all 142 Python cases and individual M2 and M4–M8
+checks passed. The packaged reader preserved all 91 original and 93
+copy file hashes, reopened 36 prerelease records twice and detected
+a missing region (`packaged-storage-opy4wbfk`). The [X11 center
+test](phase5-coordinate-alignment.md#d99-signed-end-center-crossings)
+passed all 384 additional reads.
+
+The combined 20-suite worker exhausted a 180 MiB Serial GC heap
+(`compiled.log`). All 99 cases passed with zero skips at 224 MiB
+G1 in 13.637 seconds (`mixed224.log`). Separately, `EndRace.java`
+compared four workers sharing a single island leaf against private
+serial samplers for frames at 0, 1, P and −P with opposite Z.
+Synchronize the four workers before each request, rotate frames
+every fourth request and check that the thread-local context clears
+on return. All 4,096 comparisons passed (`race.log`). This tests
+interleaving and publication only. Multiplayer remains open.

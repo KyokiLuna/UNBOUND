@@ -8,8 +8,11 @@ import net.minecraft.util.math.random.CheckedRandom;
 
 /** Native End island sampling on bounded charts, retaining its one finite central island at logical zero. */
 public final class EndIslandNoise {
-    private static final int NATIVE_INNER = 1024, NATIVE_OUTER = 2048;
+    private static final int NATIVE_INNER = 1024, NATIVE_OUTER = EndGenerationAddress.Projection.OUTER;
     private final SimplexNoiseSampler sampler;
+    private final GenerationAtlas.Noise3D outerDensity = (x, y, z) -> density(x, z, false);
+    private volatile Sample last;
+    private record Sample(EndGenerationAddress.Projection projection, int x, int z, double value) { }
 
     public EndIslandNoise(long seed) {
         CheckedRandom random = new CheckedRandom(seed);
@@ -18,7 +21,20 @@ public final class EndIslandNoise {
     }
 
     public double sample(GenerationContext context, int physicalX, int physicalZ) {
-        var local = EndGenerationAddress.nearOrigin(context.frame().origin(), physicalX, physicalZ, NATIVE_OUTER);
+        // This leaf alone is independent of Y. Never memoize an arbitrary erosion router.
+        // Publish a single immutable entry per seeded sampler, with no retained world or frame.
+        var projection = context.endProjection();
+        var sample = last;
+        if (sample != null && sample.projection == projection && sample.x == physicalX && sample.z == physicalZ)
+            return sample.value;
+        double value = evaluate(context, projection, physicalX, physicalZ);
+        last = new Sample(projection, physicalX, physicalZ, value);
+        return value;
+    }
+
+    private double evaluate(GenerationContext context, EndGenerationAddress.Projection projection,
+                            int physicalX, int physicalZ) {
+        var local = projection.nativeIsland(physicalX, physicalZ);
         if (local.isPresent()) {
             var position = local.get();
             int radius = Math.max(Math.abs(position.x()), Math.abs(position.z()));
@@ -32,10 +48,7 @@ public final class EndIslandNoise {
     }
 
     private double outer(GenerationContext context, int x, int z) {
-        double value = 0;
-        for (GenerationAtlas.Sample sample : context.address().samples(x, z))
-            value += sample.weight() * density(sample.noiseX(), sample.noiseZ(), false);
-        return value;
+        return context.address().blend(x, 0, z, outerDensity);
     }
 
     private double density(int blockX, int blockZ, boolean centralIsland) {

@@ -3,6 +3,7 @@ package dev.kyoki.unbound.worldgen;
 import dev.kyoki.unbound.frame.FrameState;
 import dev.kyoki.unbound.spatial.CheckerboardGrid;
 import dev.kyoki.unbound.spatial.CoordinateIdentity;
+import dev.kyoki.unbound.spatial.EndGenerationAddress;
 import dev.kyoki.unbound.spatial.GenerationAtlas;
 import dev.kyoki.unbound.spatial.FrameConstants;
 import dev.kyoki.unbound.spatial.LogicalChunkKey;
@@ -34,6 +35,7 @@ public final class GenerationContext {
     private final GenerationAtlas.PositionSeeds canonicalSeeds;
     private final GenerationStructureCell.Grid structureGrid;
     private final CheckerboardGrid checkerboard;
+    private volatile EndGenerationAddress.Projection endProjection;
     private final Integer finiteYOffset;
     private final int skyIslandStart;
     private volatile HeightAnchor seaLevel, minimumY;
@@ -93,6 +95,12 @@ public final class GenerationContext {
     public VerticalTerrain.Window terrainWindow(int bottom, int top) { return terrainBand.window(bottom, top); }
     VerticalTerrain.Context extensionTerrain(int x, int y, int z) { return extensionTerrain.map(x, y, z); }
     CheckerboardGrid checkerboard() { return checkerboard; }
+    EndGenerationAddress.Projection endProjection() {
+        // Other dimensions need no End state. Racing first reads can only miss the sample cache.
+        var projection = endProjection;
+        if (projection == null) endProjection = projection = new EndGenerationAddress.Projection(frame.origin());
+        return projection;
+    }
     public GenerationStructureCell.Grid structureGrid() { return structureGrid; }
     public int yOffset() {
         if (finiteYOffset == null) throw new IllegalArgumentException("Position is outside the finite vanilla-stratum sampling chart");

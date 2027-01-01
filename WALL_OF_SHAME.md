@@ -3554,3 +3554,21 @@ The six shipped default preset selections now embed logical dimensions and use t
   and bounded JVM settings passed. The signed X11 replay provides no
   live player traversal or proof for arbitrary symbols. Unsupported
   sources, FULL world generation, restart and vanilla parity remain open.
+
+- D99, 2027-01-01, P5.8 and P5.10–13. Under
+  `build/gates/phase5/restart/requirements/connections/end-sampling-9cf0003/`,
+  `red.log` recorded the original End field fingerprint against a
+  placeholder and measured 159,916,032 allocated bytes in a warmed
+  8,192-quart lookup. Repeating island scans used another 58,671,104.
+  Do not memoize a whole biome or arbitrary erosion by X/Z. Keep the
+  capture in the island key, retain height-sensitive callbacks and test
+  the signed reach of the center. `edge.log` and the byte-identical
+  BIOMES and NOISE dumps cover the correction. Neither proves FULL
+  compatibility or whole-game speed. D55 refused the first standalone
+  remap in `remap-declined.log`. The same 504 MiB job passed after
+  memory recovered. No paired run or visible client was launched.
+  The combined 20-suite worker ran out of Java heap on 180 MiB
+  Serial GC (`compiled.log`, `compiled-gc.log`, 173 MiB live at
+  exhaustion). All 99 cases passed together on a 224 MiB G1 heap
+  (`mixed224.log`). No test was removed. Heap and collector both
+  changed, so this does not isolate the cause or prove game RSS.

@@ -1,7 +1,6 @@
 package dev.kyoki.unbound.worldgen;
 
 import com.mojang.serialization.Codec;
-import dev.kyoki.unbound.spatial.EndGenerationAddress;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -33,7 +32,7 @@ public final class LogicalEndBiomeSource extends BiomeSource {
     @Override public RegistryEntry<Biome> getBiome(int x, int y, int z, MultiNoiseUtil.MultiNoiseSampler noise) {
         GenerationContext context = GenerationContext.current();
         if (context == null) return source.getBiome(x, y, z, noise);
-        if (EndGenerationAddress.centralBiome(context.frame().origin(), x, z)) return biomes.get(BiomeKeys.THE_END);
+        if (context.endProjection().centralBiome(x, z)) return biomes.get(BiomeKeys.THE_END);
         // The native source samples at the containing chunk's center (TheEndBiomeSource.java:61-63).
         int sampleX = Math.addExact(Math.multiplyExact(Math.floorDiv(x, 4), 16), 8);
         int sampleZ = Math.addExact(Math.multiplyExact(Math.floorDiv(z, 4), 16), 8);

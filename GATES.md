@@ -388,6 +388,14 @@ proof artifacts, generated storage keys, before/after state and failed trials.
   position recovered after login and the last return step.
   Use `scripts/checkerboard_replay.py` on both fixtures to verify every
   stored quart cell against independently calculated signed residues.
+  For the [native End center](docs/phase5-worldgen.md#d99-end-center-and-island-sampling)
+  compare the captured projection with exact membership and distance
+  checks at both signed integer extremes. Retain the pre-change density
+  and biome checksums, including translated frames and both blend edges.
+  Require custom erosion to respect Y. In DimensionGenerationProfileTest
+  keep warmed allocation under 128 bytes per biome and 8 bytes per
+  repeated island sample over 8,192 calls each. Compare actual BIOMES
+  and NOISE output, then repeat through FULL, restart and the vanilla runs.
   For [authored End sources](docs/phase5-worldgen.md#d98-authored-end-biomes),
   compare fixed and checkerboard BIOMES with independent signed cells,
   runtime queries, both void edges and translated frames. Compare NOISE
@@ -580,6 +588,10 @@ proof artifacts, generated storage keys, before/after state and failed trials.
   65,536-character export threshold. Verify compact text for immense inputs.
   Also read actual axis and XYZ selections over 256 KiB and 1 MiB with
   an independent X11 process. Require both parsers to reject clipped text.
+  Cross the End center on X and Z in both directions at −1,024 and
+  +1,040. Check the parsed X11 selections in translated frames.
+  Include distant signed controls with identical low sector words.
+  No distant control may acquire the central biome or island.
   At both End band edges, paste signed quarter-step traces across three
   overlapping frames. Check exact section and region ownership, projected
   fractions and independent three-cell indices after every X11 readback.

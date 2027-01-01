@@ -529,6 +529,10 @@ public final class VerticalTerrainGeneration {
         private final UpperColumns upper;
 
         OreGeometry(GenerationContext context, Registry<Biome> biomes, int x0, int y0, int z0, int end) {
+            this(context, biomes, x0, y0, z0, end, false);
+        }
+
+        OreGeometry(GenerationContext context, Registry<Biome> biomes, int x0, int y0, int z0, int end, boolean band) {
             this.biomes = biomes;
             this.context = context;
             this.x0 = x0;
@@ -538,7 +542,7 @@ public final class VerticalTerrainGeneration {
             var generator = context.generator();
             profile = generator.verticalProfile();
             window = context.terrainWindow(y0, end);
-            field = new Field(context, window, x0, y0, z0, end - y0, null);
+            field = new Field(context, window, x0, y0, z0, end - y0, null, band);
             upper = upper(context, window, x0, y0, z0, end);
         }
 
@@ -663,30 +667,54 @@ public final class VerticalTerrainGeneration {
         private static final double[] WEIGHTS = weights();
         private final VerticalTerrain.Context context;
         private final VerticalTerrain.Sample[] points;
+        private final VerticalTerrain.Sample[][] columns;
+        private final int rows;
         private final NetherFloors floors;
         private int cellX = -1, cellY = -1, cellZ = -1;
         private VerticalTerrain.Sample p0, p1, p2, p3, p4, p5, p6, p7;
         private double underground, landmass, material;
         Field(VerticalTerrain.Context context, int height) {
-            this(context, height, null, null);
+            this(context, height, null, null, false);
         }
 
         Field(GenerationContext context, VerticalTerrain.Window window, int x, int y, int z, int height, VerticalTerrain.Sample[] prepared) {
-            this(context.extensionTerrain(x, y, z), height, prepared,
-                    context.generator().extensionFlora() ? new NetherFloors(context, window, x, y, z) : null);
+            this(context, window, x, y, z, height, prepared, false);
         }
 
-        private Field(VerticalTerrain.Context context, int height, VerticalTerrain.Sample[] prepared, NetherFloors floors) {
+        private Field(GenerationContext context, VerticalTerrain.Window window, int x, int y, int z, int height,
+                      VerticalTerrain.Sample[] prepared, boolean band) {
+            this(context.extensionTerrain(x, y, z), height, prepared,
+                    context.generator().extensionFlora() ? new NetherFloors(context, window, x, y, z) : null, band);
+        }
+
+        private Field(VerticalTerrain.Context context, int height, VerticalTerrain.Sample[] prepared, NetherFloors floors, boolean band) {
             this.context = context;
             this.floors = floors;
-            int count = (height / STEP + 2) * POINTS_PER_ROW;
+            rows = height / STEP + 2;
+            // Most private regions read only some columns. A band owns just the
+            // vertical strips it touches. Prepared GPU data remains chunk-local.
+            if (band) {
+                if (prepared != null) throw new IllegalArgumentException("Cannot use a chunk grid for a feature band");
+                columns = new VerticalTerrain.Sample[OreBandGeometry.GRID_WIDTH * OreBandGeometry.GRID_WIDTH][];
+                points = null;
+                return;
+            }
+            columns = null;
+            int count = rows * POINTS_PER_ROW;
             if (prepared != null && prepared.length != count) throw new IllegalArgumentException("Terrain grid has another column height");
             points = prepared == null ? new VerticalTerrain.Sample[count] : prepared;
         }
         private VerticalTerrain.Sample point(int x, int y, int z) {
+            var samples = points;
             int index = (y * 3 + z) * 3 + x;
-            var sample = points[index];
-            if (sample == null) points[index] = sample = context.sample(x * STEP, y * STEP, z * STEP);
+            if (columns != null) {
+                int slot = z * OreBandGeometry.GRID_WIDTH + x;
+                samples = columns[slot];
+                if (samples == null) columns[slot] = samples = new VerticalTerrain.Sample[rows];
+                index = y;
+            }
+            var sample = samples[index];
+            if (sample == null) samples[index] = sample = context.sample(x * STEP, y * STEP, z * STEP);
             return sample;
         }
         double landmass(int x, int y, int z) { evaluate(x, y, z, LANDMASS); return landmass; }

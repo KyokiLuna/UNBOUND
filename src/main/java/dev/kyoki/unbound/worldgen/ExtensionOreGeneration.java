@@ -248,9 +248,10 @@ final class ExtensionOreGeneration {
             var work = new Band(band, min, max, y0.add(ExactInteger.of(band)), independent ? new OreContribution[9] : null);
             bands.add(work);
             if (independent) builds.add(() -> {
+                var geometry = geometry(context, pos, work.start());
                 for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++)
                     work.prepared()[OreContribution.column(dx, dz)] = contribution(context, target,
-                            pos.x + dx, work.start(), work.logical(), pos.z + dz);
+                            pos.x + dx, work.start(), work.logical(), pos.z + dz, geometry);
             });
         }
         OreBandWork.run(context, net.minecraft.util.Util.getMainWorkerExecutor(), builds);
@@ -278,9 +279,10 @@ final class ExtensionOreGeneration {
         for (var work : bands) {
             if (work.prepared() == null && !hasHost(target, window, work.min(), work.max())) continue;
             int band = work.start();
+            var geometry = work.prepared() == null ? geometry(context, pos, band) : null;
             for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) {
                 var contribution = work.prepared() != null ? work.prepared()[OreContribution.column(dx, dz)]
-                        : contribution(context, target, pos.x + dx, band, work.logical(), pos.z + dz);
+                        : contribution(context, target, pos.x + dx, band, work.logical(), pos.z + dz, geometry);
                 int column = OreContribution.column(-dx, -dz);
                 for (int i = contribution.start(column); i < contribution.end(column); i++) {
                     if (strands != null && contribution.vine(i)) {
@@ -309,8 +311,14 @@ final class ExtensionOreGeneration {
         }
     }
 
-    private OreContribution contribution(GenerationContext context, Chunk target, int x, int band, ExactInteger logicalBand, int z) {
-        return get(owner(context, x, logicalBand, z), () -> build(context, target, x, band, z));
+    private OreBandGeometry geometry(GenerationContext context, ChunkPos pos, int band) {
+        int margin = SECTION_HALO + VerticalTerrain.GRID_STEP;
+        return new OreBandGeometry(context, biomes, pos.x, pos.z, band - margin, band + sourceHeight + margin);
+    }
+
+    private OreContribution contribution(GenerationContext context, Chunk target, int x, int band, ExactInteger logicalBand,
+                                         int z, OreBandGeometry geometry) {
+        return get(owner(context, x, logicalBand, z), () -> build(context, target, x, band, z, geometry));
     }
 
     private static boolean hasHost(Chunk target, VerticalTerrain.Window window, int bottom, int top) {
@@ -360,13 +368,13 @@ final class ExtensionOreGeneration {
         }
     }
 
-    private OreContribution build(GenerationContext context, Chunk anchor, int x, int band, int z) {
+    private OreContribution build(GenerationContext context, Chunk anchor, int x, int band, int z, OreBandGeometry geometry) {
         int worldX = x << 4, worldZ = z << 4;
         long populationSeed = context.withPhysicalY(() -> context.seed(context.worldSeed(), SALT, worldX, band, worldZ));
         // Native placement height providers see the original bounded source chart. The region
         // translates only terrain/biome accesses; native math never sees an enormous coordinate.
         return GenerationContext.raw(() -> {
-            var region = new OreRegion(context, anchor, worldX, band - sourceBottom, worldZ, populationSeed);
+            var region = new OreRegion(context, anchor, worldX, band - sourceBottom, worldZ, populationSeed, geometry);
             if (region.openSkyWithoutHost()) return OreContribution.EMPTY;
             var origin = new BlockPos(0, sourceBottom, 0);
             for (var recipe : recipes) {
@@ -401,6 +409,7 @@ final class ExtensionOreGeneration {
     final class OreRegion extends ChunkRegion implements PrivatePatchRegion {
         private final GenerationContext context;
         private final int realX, realY, realZ;
+        private final OreBandGeometry terrain;
         private final int chartX, chartZ;
         private final int bottom = sourceBottom - SECTION_HALO;
         private final int top = sourceBottom + sourceHeight + SECTION_HALO;
@@ -427,12 +436,13 @@ final class ExtensionOreGeneration {
             throw new IllegalStateException("Unverified light query in a private extension");
         }
 
-        OreRegion(GenerationContext context, Chunk anchor, int realX, int realY, int realZ, long seed) {
+        OreRegion(GenerationContext context, Chunk anchor, int realX, int realY, int realZ, long seed, OreBandGeometry terrain) {
             super(world, List.of(anchor), ChunkStatus.FEATURES, WRITE_NEIGHBORS);
             this.context = context;
             this.realX = realX;
             this.realY = realY;
             this.realZ = realZ;
+            this.terrain = terrain;
             var chart = context.address().address();
             chartX = Math.floorMod(chart.localX() + realX, GenerationAtlas.TILE_BLOCKS);
             chartZ = Math.floorMod(chart.localZ() + realZ, GenerationAtlas.TILE_BLOCKS);
@@ -455,8 +465,7 @@ final class ExtensionOreGeneration {
         }
 
         private VerticalTerrainGeneration.OreGeometry createGeometry(int x, int z) {
-            return new VerticalTerrainGeneration.OreGeometry(context, biomes, realX + (x << 4),
-                    realY + bottom - 8, realZ + (z << 4), realY + top + 8);
+            return terrain.column((realX >> 4) + x, (realZ >> 4) + z);
         }
 
         private boolean openSkyWithoutHost() {

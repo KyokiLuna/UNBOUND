@@ -180,6 +180,15 @@ Path(props['unboundPerfLaunchFile']).write_text(json.dumps(dict(
                        '-XX:ReservedCodeCacheSize=128m', '-Dunbound.perf.side=vanilla'):
             self.check_compact_launch('example', 'verify', [option], heap=896, bounded=896, valid=False)
 
+    def test_tight_native_pools_require_an_isolated_768_heap(self):
+        for phase in ('write', 'verify'):
+            self.check_compact_launch('logicalSignedBoundaryTravel', phase, heap=768, bounded=768)
+        for heap in (512, 640, 896, 1280):
+            self.check_compact_launch('example', 'write', heap=heap, bounded=768, valid=False)
+        for option in ('-XX:MaxDirectMemorySize=128m', '-XX:MaxMetaspaceSize=256m',
+                       '-XX:ReservedCodeCacheSize=96m', '-Dunbound.perf.side=vanilla'):
+            self.check_compact_launch('example', 'verify', [option], heap=768, bounded=768, valid=False)
+
     def test_compact_d35_preserves_each_lifetime_selector_and_admission(self):
         launches = []
         for name, phases in run_d35.CASES.items():
@@ -214,11 +223,14 @@ Path(props['unboundPerfLaunchFile']).write_text(json.dumps(dict(
                 return
             self.assertEqual(0, status)
             wait.assert_called_once_with(43)
-            budget = heap + (1024 if bounded else 1280)
+            budget = heap + (864 if bounded == 768 else 1024 if bounded else 1280)
             self.assertEqual([call(budget), call(budget)], reserve.call_args_list)
             self.assertEqual('-Xmx3g', cmd[1])
             limits = ['-XX:MaxDirectMemorySize=128m', '-XX:MaxMetaspaceSize=256m',
                       '-XX:ReservedCodeCacheSize=96m'] if bounded else []
+            if bounded == 768:
+                limits = ['-XX:MaxDirectMemorySize=64m', '-XX:MaxMetaspaceSize=192m',
+                          '-XX:ReservedCodeCacheSize=64m']
             expected = ['java', *limits, f'-Xmx{heap}m', *cmd[2:]]
             self.assertEqual(expected, start.call_args.args[0])
             self.assertEqual(expected, json.loads((directory / f'{phase}-gameplay-command.json').read_text()))

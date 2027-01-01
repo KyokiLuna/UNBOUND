@@ -25,23 +25,23 @@ RUN = os.path.join(ROOT, "build", "gametest")
 SKIPPED = re.compile(r"UNBOUND_GAME_TEST_SKIPPED:([A-Za-z0-9_]+)")
 GAMEPLAY_HEAPS_MIB = ('512', '640', '768', '896', '1280', '1536', '1920')
 GAMEPLAY_NONHEAP_MIB = 1280
-# Only isolated 512 and 896 MiB servers can opt in. Direct buffers drop from a
-# heap-sized limit to 128 MiB. Budget 544 MiB above all three named pools
-# for native libraries, stacks, GC, mapped files and the supervising tools.
-NATIVE_LIMITS = ('-XX:MaxDirectMemorySize=128m', '-XX:MaxMetaspaceSize=256m',
-                 '-XX:ReservedCodeCacheSize=96m')
-LIMITED_NONHEAP_MIB = 1024
+# Profile key -> heap, direct buffers, metaspace and code cache in MiB.
+# Account for the same additional 544 MiB in every isolated profile.
+NATIVE_PROFILES = {'1': (512, 128, 256, 96),
+                   '768': (768, 64, 192, 64),
+                   '896': (896, 128, 256, 96)}
+NATIVE_OPTIONS = ('MaxDirectMemorySize', 'MaxMetaspaceSize', 'ReservedCodeCacheSize')
 
 
 def native_limits():
-    return os.environ.get('UNBOUND_GAMETEST_NATIVE_LIMITS') in ('1', '896')
+    return NATIVE_PROFILES.get(os.environ.get('UNBOUND_GAMETEST_NATIVE_LIMITS'))
 
 
 def gameplay_heap_mib():
     # Keep the original flag bound to 512. The larger restart suite must
     # select its heap and its native caps explicitly and independently.
-    if native_limits():
-        required = '896' if os.environ['UNBOUND_GAMETEST_NATIVE_LIMITS'] == '896' else '512'
+    if profile := native_limits():
+        required = str(profile[0])
         if (os.environ.get('UNBOUND_COMPACT_GAMETEST') != '1'
                 or os.environ.get('UNBOUND_GAMETEST_HEAP_MIB') != required):
             raise ValueError(f'Native memory limits require the isolated {required} MiB GameTest profile')
@@ -74,11 +74,11 @@ def gameplay_command(command, *, phase, only, report):
                    for key, value in expected.items())):
         raise ValueError('Expected a standalone gameplay server with the standard 3 GiB heap')
     result = [f'-Xmx{heap}m' if arg == '-Xmx3g' else arg for arg in command]
-    if native_limits():
-        keys = tuple(option.partition('=')[0] for option in NATIVE_LIMITS)
+    if profile := native_limits():
+        keys = tuple(f'-XX:{name}' for name in NATIVE_OPTIONS)
         if any(arg.startswith(keys) for arg in command) or os.environ.get('_JAVA_OPTIONS'):
             raise ValueError('Conflicting native memory options on the isolated GameTest JVM')
-        result[1:1] = NATIVE_LIMITS
+        result[1:1] = [f'{key}={size}m' for key, size in zip(keys, profile[1:], strict=True)]
     return result
 
 
@@ -121,7 +121,8 @@ def standalone(cmd, phase, runtime, *, only, report):
         raise RuntimeError(f'refusing to reuse a GameTest launch in {runtime.parent}')
     # Avoid starting even the exporter if there is no room for the selected server.
     # The outer D55 supervisor still monitors the entire build and its descendants.
-    server_budget = gameplay_heap_mib() + (LIMITED_NONHEAP_MIB if native_limits() else GAMEPLAY_NONHEAP_MIB)
+    profile = native_limits()
+    server_budget = gameplay_heap_mib() + (544 + sum(profile[1:]) if profile else GAMEPLAY_NONHEAP_MIB)
     require_memory_reserve(server_budget)
     export = subprocess.run([*cmd, f'-PunboundPerfLaunchFile={launch}'], cwd=ROOT)
     if export.returncode:

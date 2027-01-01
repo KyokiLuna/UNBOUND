@@ -19,6 +19,153 @@ import org.junit.jupiter.api.io.TempDir;
 class RegionColdStoreTest {
     @TempDir Path dir;
 
+    @Test void shuffledRequestsPreserveSlotsAndReuseAllFourCompactPaths() throws IOException {
+        var bean = (com.sun.management.ThreadMXBean)java.lang.management.ManagementFactory.getThreadMXBean();
+        assertTrue(bean.isThreadAllocatedMemoryEnabled());
+        var keys = new LogicalChunkKey[4096];
+        var live = new boolean[keys.length];
+        var cfg = new PagerConfig(0, 4, PagerConfig.Durability.BATCH, 11, CoordinateIdentity.COMPACT_NUMERIC);
+        try (var writer = new RegionColdStore(dir, cfg)) {
+            for (int i = 0; i < keys.length; i++) {
+                int x = (i & 63) - 32, z = (i >>> 6) - 32;
+                keys[i] = key(x, z).inStorageSlab(ExactInteger.ZERO);
+                if ((x < 0) == (z < 0) && i % 7 == 0) {
+                    live[i] = true;
+                    writer.write(keys[i], new byte[]{(byte)x, (byte)z}, 11);
+                }
+            }
+        }
+        try (var reader = new RegionColdStore(dir, cfg)) {
+            var seen = new boolean[keys.length];
+            for (int pass = 0; pass < 4; pass++) {
+                long before = bean.getCurrentThreadAllocatedBytes();
+                for (int i = 0; i < keys.length; i++) {
+                    int index = (i * 1301) & 4095;
+                    seen[index] = reader.contains(keys[index]);
+                }
+                long bytes = bean.getCurrentThreadAllocatedBytes() - before;
+                assertArrayEquals(live, seen);
+                assertEquals(2, reader.openRegionCount());
+                System.out.println("UNBOUND_REGION_SHUFFLE bytes=" + bytes);
+                if (pass == 3) assertTrue(bytes < 4096L * 1024, "shuffled probes allocated " + bytes);
+            }
+        }
+    }
+
+    @Test void matchingHashAndBucketNeverAuthorizeAnotherRegion() throws IOException {
+        // Increasing X by one region and decreasing Z by 31 cancels in the key hash.
+        var a = key(-1, 31).inStorageSlab(ExactInteger.ONE);
+        var b = key(31, 31 - 31 * 32).inStorageSlab(ExactInteger.ONE);
+        assertEquals(a.regionAddress().region().hashCode(), b.regionAddress().region().hashCode());
+        assertNotEquals(a.regionAddress().region(), b.regionAddress().region());
+        var cfg = new PagerConfig(0, 2, PagerConfig.Durability.BATCH, 11, CoordinateIdentity.COMPACT_NUMERIC);
+        for (int pass = 0; pass < 2; pass++) {
+            try (var store = new RegionColdStore(dir, cfg, unused -> "ca".repeat(32))) {
+                if (pass == 0) {
+                    assertTrue(store.read(b).isEmpty());
+                    store.write(a, new byte[]{3}, 11);
+                    assertTrue(store.read(b).isEmpty());
+                    store.writeUnpublished(b, new byte[]{4}, 11);
+                }
+                for (int i = 0; i < 8; i++) {
+                    assertArrayEquals(new byte[]{4}, store.read(b).orElseThrow().payload());
+                    assertArrayEquals(new byte[]{3}, store.read(a).orElseThrow().payload());
+                }
+                assertEquals(2, store.openRegionCount());
+            }
+        }
+    }
+
+    @Test void compactMissMustObserveNewBucketsAndRejectDamageBeforeAndAfterAdmission() throws IOException {
+        var cfg = new PagerConfig(0, 1, PagerConfig.Durability.BATCH, 11, CoordinateIdentity.COMPACT_NUMERIC);
+        var key = key(-1, 31).inStorageSlab(ExactInteger.ZERO);
+        var digest = "ac".repeat(32);
+        try (var store = new RegionColdStore(dir, cfg, unused -> digest)) {
+            assertTrue(store.read(key).isEmpty());
+            var bucket = dir.resolve("coordinate-v2/s-f33dcc468a70/ac/ac").resolve(digest);
+            Files.createDirectories(bucket.getParent());
+            Files.createFile(bucket);
+            assertThrows(IOException.class, () -> store.contains(key));
+            Files.delete(bucket);
+            assertTrue(store.read(key).isEmpty());
+            Files.createDirectory(bucket);
+            var orphan = Files.createFile(bucket.resolve(UUID.randomUUID() + ".ubr"));
+            assertThrows(IOException.class, () -> store.read(key));
+            assertThrows(IOException.class, () -> store.write(key, new byte[]{1}, 11));
+            Files.delete(orphan);
+            Files.delete(bucket);
+            assertFalse(store.contains(key));
+            var neighbor = key.inStorageSlab(ExactInteger.ONE);
+            store.writeUnpublished(neighbor, new byte[]{2}, 11);
+            assertFalse(store.contains(key));
+            store.write(key, new byte[]{3}, 11);
+            assertArrayEquals(new byte[]{2}, store.read(neighbor).orElseThrow().payload());
+            assertArrayEquals(new byte[]{3}, store.read(key).orElseThrow().payload());
+        }
+    }
+
+    @Test void compactPathReuseFollowsNumericIdentityButLegacyKeepsBothSpellings() throws IOException {
+        var decimal = ExactInteger.parse("10^4120");
+        var paged = ExactInteger.of(BigInteger.TEN.pow(4120));
+        assertEquals(decimal, paged);
+        assertTrue(decimal.usesCompactDecimal());
+        assertFalse(paged.usesCompactDecimal());
+        var first = new LogicalChunkKey(SPACE, decimal, ExactInteger.ZERO);
+        var second = new LogicalChunkKey(SPACE, paged, ExactInteger.ZERO);
+        try (var legacy = new RegionColdStore(dir.resolve("legacy"), config(0, 11))) {
+            assertNotEquals(legacy.regionPath(first), legacy.regionPath(second));
+        }
+        var cfg = new PagerConfig(0, 1, PagerConfig.Durability.BATCH, 11, CoordinateIdentity.COMPACT_NUMERIC);
+        try (var store = new RegionColdStore(dir, cfg)) {
+            store.write(first, new byte[]{5}, 11);
+            assertArrayEquals(new byte[]{5}, store.read(second).orElseThrow().payload());
+            store.write(second, new byte[]{6}, 11);
+            assertEquals(store.regionPath(first), store.regionPath(second));
+            assertEquals(1, store.openRegionCount());
+        }
+        try (var reopened = new RegionColdStore(dir, cfg)) {
+            assertArrayEquals(new byte[]{6}, reopened.read(second).orElseThrow().payload());
+            assertArrayEquals(new byte[]{6}, reopened.read(first).orElseThrow().payload());
+        }
+    }
+
+    @Test void adjacentCompactProbesRespectPublicationAndEviction() throws IOException {
+        var bean = (com.sun.management.ThreadMXBean)java.lang.management.ManagementFactory.getThreadMXBean();
+        assertTrue(bean.isThreadAllocatedMemoryEnabled());
+        var keys = new LogicalChunkKey[1024];
+        for (int i = 0; i < keys.length; i++)
+            keys[i] = key(-32 + (i & 31), 64 + (i >>> 5)).inStorageSlab(ExactInteger.of(-32769));
+        var cfg = new PagerConfig(0, 1, PagerConfig.Durability.BATCH, 11, CoordinateIdentity.COMPACT_NUMERIC);
+        long[] cost = new long[2];
+        try (var store = new RegionColdStore(dir, cfg)) {
+            for (int state = 0; state < 2; state++) {
+                if (state == 1) store.write(keys[42], new byte[]{42}, 11);
+                for (int pass = 0; pass < 4; pass++) {
+                    int found = 0;
+                    long start = System.nanoTime(), before = bean.getCurrentThreadAllocatedBytes();
+                    for (int i = 0; i < 4096; i++)
+                        if (store.contains(keys[i & 1023])) found++;
+                    cost[state] = bean.getCurrentThreadAllocatedBytes() - before;
+                    long elapsed = System.nanoTime() - start;
+                    assertEquals(4 * state, found);
+                    assertEquals(state, store.openRegionCount());
+                    System.out.println("UNBOUND_REGION_SCAN open=" + state + " bytes=" + cost[state] + " nanos=" + elapsed);
+                }
+                if (state == 0) assertFalse(Files.exists(dir.resolve("coordinate-v2")));
+            }
+            store.delete(keys[42]);
+            assertFalse(store.contains(keys[42]));
+            store.writeUnpublished(keys[42], new byte[]{43}, 11);
+            assertTrue(store.contains(keys[42]));
+        }
+        try (var store = new RegionColdStore(dir, cfg)) {
+            assertArrayEquals(new byte[]{43}, store.read(keys[42]).orElseThrow().payload());
+            assertTrue(store.read(keys[42].inStorageSlab(ExactInteger.of(-32768))).isEmpty());
+        }
+        assertAll(() -> assertTrue(cost[0] < 4096L * 2048, "missing owner allocated " + cost[0]),
+                () -> assertTrue(cost[1] < 4096L * 1024, "resident owner allocated " + cost[1]));
+    }
+
     @Test void chunksOfOneRegionShareAFileAndDifferentRegionsDoNot() throws IOException {
         try (var store = new RegionColdStore(dir, config(0, 1))) {
             assertEquals(store.regionPath(key(0, 0)), store.regionPath(key(31, 31)));

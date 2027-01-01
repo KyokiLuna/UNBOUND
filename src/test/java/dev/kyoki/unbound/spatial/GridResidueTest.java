@@ -7,6 +7,44 @@ import static org.junit.jupiter.api.Assertions.*;
 class GridResidueTest {
     private static final SpaceId WORLD = new SpaceId("unbound:overworld");
 
+    @Test void signedDyadicQuotientsAndOffsetsMatchIndependentIntegerFloors() {
+        for (int bits : new int[]{0, 1, 7, 15, 31, 32, 63, 64, 255, 256, 4095, 4096, 4097}) {
+            for (int sign : new int[]{-1, 1}) for (int delta : new int[]{-33, -1, 0, 1, 33}) {
+                var n = BigInteger.valueOf(sign).shiftLeft(bits).add(BigInteger.valueOf(delta));
+                var value = ExactInteger.of(n);
+                for (int shift = 0; shift <= 30; shift++) {
+                    int width = 1 << shift;
+                    var split = GridMath.split(value, width);
+                    var divisor = BigInteger.valueOf(width);
+                    var remainder = n.mod(divisor);
+                    assertEquals(n.subtract(remainder).divide(divisor), split.index().toBigIntegerExact());
+                    assertEquals(remainder.intValueExact(), split.offset());
+                }
+            }
+        }
+        for (int invalid : new int[]{0, -1, Integer.MIN_VALUE})
+            assertThrows(IllegalArgumentException.class, () -> GridMath.split(ExactInteger.ONE, invalid));
+    }
+
+    @Test void ordinaryRegionSplitsAvoidGeneralDivisionScratch() {
+        var bean = (com.sun.management.ThreadMXBean)java.lang.management.ManagementFactory.getThreadMXBean();
+        assertTrue(bean.isThreadAllocatedMemoryEnabled());
+        var keys = new ExactInteger[2048];
+        for (int i = 0; i < keys.length; i++) keys[i] = ExactInteger.of(i - 1024);
+        for (int pass = 0; pass < 4; pass++) {
+            long before = bean.getCurrentThreadAllocatedBytes();
+            int count = 0;
+            for (int i = 0; i < 32768; i++) {
+                var split = GridMath.split(keys[i & 2047], 32);
+                if (split.index().intValueExact() == (i & 2047) / 32 - 32 && split.offset() == (i & 31)) count++;
+            }
+            long bytes = bean.getCurrentThreadAllocatedBytes() - before;
+            assertEquals(32768, count);
+            System.out.println("UNBOUND_REGION_SPLITS bytes=" + bytes);
+            if (pass == 3) assertTrue(bytes < 32768L * 256, "region splits allocated " + bytes);
+        }
+    }
+
     private static void remainder(String expression, int width, int expected) {
         assertEquals(ExactInteger.of(expected), ExactInteger.parse("(" + expression + ") % " + width),
                 () -> expression + " % " + width);

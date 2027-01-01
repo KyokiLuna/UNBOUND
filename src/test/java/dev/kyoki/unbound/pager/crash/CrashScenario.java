@@ -1,5 +1,7 @@
 package dev.kyoki.unbound.pager.crash;
 
+import dev.kyoki.unbound.spatial.CoordinateIdentity;
+import dev.kyoki.unbound.spatial.ExactInteger;
 import dev.kyoki.unbound.spatial.LogicalChunkKey;
 import dev.kyoki.unbound.spatial.SpaceId;
 import java.math.BigInteger;
@@ -13,6 +15,8 @@ import java.util.Random;
 final class CrashScenario {
     static final SpaceId SPACE = new SpaceId("unbound:overworld");
     static final int KEY_SLOTS = 16;
+    static final CoordinateIdentity IDENTITY = Boolean.getBoolean("unbound.crash.compact")
+            ? CoordinateIdentity.COMPACT_NUMERIC : CoordinateIdentity.LEGACY;
 
     record Op(int index, int keySlot, boolean pristine, byte[] payload) { }
 
@@ -21,6 +25,23 @@ final class CrashScenario {
 
     CrashScenario(long seed) {
         this.seed = seed;
+        if (IDENTITY == CoordinateIdentity.COMPACT_NUMERIC) {
+            // Keep the six overwrite slots in one owner. Two other owners use
+            // precisely the same horizontal slot in the column and opposite slab.
+            var slab = ExactInteger.of((seed & 2) == 0 ? -32769 : 32768);
+            for (int s = 0; s < 6; s++)
+                keys[s] = new LogicalChunkKey(SPACE, ExactInteger.of(s % 3), ExactInteger.of(s / 3), slab);
+            keys[6] = new LogicalChunkKey(SPACE, ExactInteger.ZERO, ExactInteger.ZERO);
+            keys[7] = keys[6].inStorageSlab(slab.negate());
+            var huge = ExactInteger.parse("10^(10^100)");
+            for (int s = 8; s < KEY_SLOTS; s++) {
+                int width = 7 + 8 * ((s - 8) / 2);
+                var edge = ExactInteger.of(BigInteger.valueOf((s & 1) == 0 ? 1 : -1).shiftLeft(width));
+                var x = (s & 1) == 0 ? huge : huge.negate();
+                keys[s] = new LogicalChunkKey(SPACE, x.add(ExactInteger.of(s)), x.negate(), edge);
+            }
+            return;
+        }
         var r = new Random(seed ^ 0x6b657973L);
         for (int s = 0; s < KEY_SLOTS; s++) {
             keys[s] = s < 6

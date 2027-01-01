@@ -172,6 +172,12 @@ For D57 compare to the December 22 8/8 playtest build. Target stable
 Profile frame delivery and generation together. Test Zig batches on
 bounded terrain data with the exact Java reference before integration.
 
+For D102 reduce [compact region lookup](docs/phase5-performance-priorities.md#d102-compact-region-lookups)
+costs during terrain probes and reload. Check numeric owners, existing
+collisions, empty buckets and legacy routes across cache turnover and
+reopen. Test both locality and shuffled requests on signed origins.
+Replay compact recovery separately from the original legacy crash test.
+
 For D101 encode [short signed leaves](docs/phase5-coordinate-alignment.md#d101-signed-leaf-encoding)
 directly in the existing exact stream. Track allocation and latency
 for large pastes and mixed integer streams. Cross signed region and slab

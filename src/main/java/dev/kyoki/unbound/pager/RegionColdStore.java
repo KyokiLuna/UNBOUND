@@ -7,6 +7,7 @@ import dev.kyoki.unbound.spatial.LogicalRegionKey;
 import dev.kyoki.unbound.spatial.SpaceId;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.lang.ref.WeakReference;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
 import java.nio.channels.OverlappingFileLockException;
@@ -40,6 +41,13 @@ public final class RegionColdStore implements ColdBacking {
     private final FileLock lock;
     private final Path runningMarker;
     private final Map<Route, RegionLog> open;
+    // Seven slots spread a typical 2x2 neighborhood with the 31-based key hash.
+    // Weak paths cannot keep evicted indices or retired coordinate graphs alive.
+    private final RouteHint[] recent = new RouteHint[7];
+    private static final class RouteHint extends WeakReference<Route> {
+        int absentBucketProbes;
+        RouteHint(Route route) { super(route); }
+    }
     private final Set<Path> dirty = new HashSet<>();
     private boolean closed;
 
@@ -128,6 +136,7 @@ public final class RegionColdStore implements ColdBacking {
         if (closed) return;
         try { sync(); } finally {
             closed = true;
+            java.util.Arrays.fill(recent, null);
             try { Files.deleteIfExists(runningMarker); } finally {
                 lock.release();
                 lockChannel.close();
@@ -143,6 +152,7 @@ public final class RegionColdStore implements ColdBacking {
 
     /** Path for a legacy key, or the path of a compact key with a published owner. */
     public synchronized Path regionPath(LogicalChunkKey key) {
+        invalidateMisses();
         var route = route(key.regionAddress().region());
         if (route.exactOwner() == null) return route.path();
         try {
@@ -187,12 +197,46 @@ public final class RegionColdStore implements ColdBacking {
 
     // ---- internals ----
 
+    private void invalidateMisses() {
+        for (var hint : recent) if (hint != null) hint.absentBucketProbes = 0;
+    }
+
     private RegionLog region(LogicalRegionKey region, boolean createOwner) throws IOException {
-        var route = route(region);
+        // This synchronized store owns the sole writer lock. Invalidate before
+        // any publication attempt, including writes which later fail or abort.
+        boolean exact = config.coordinateIdentity() == CoordinateIdentity.COMPACT_NUMERIC;
+        Route route;
+        RouteHint hint = null;
+        if (exact) {
+            if (createOwner) invalidateMisses();
+            int slot = Math.floorMod(region.hashCode(), recent.length);
+            hint = recent[slot];
+            route = hint == null ? null : hint.get();
+            if (route == null || !route.exactOwner().equals(region)) {
+                route = route(region);
+                hint = new RouteHint(route);
+                recent[slot] = hint;
+            }
+        } else {
+            // Legacy paths can depend on how an equal value was represented.
+            route = route(region);
+        }
         var cached = open.get(route);
         if (cached != null) return cached;
 
-        boolean exact = route.exactOwner() != null;
+        if (hint != null && !createOwner && !closed) {
+            // Only confirmed missing directories qualify. A positive existence
+            // check revokes the hint early. Reconfirm after at most one row.
+            if (hint.absentBucketProbes > 0) {
+                hint.absentBucketProbes--;
+                if (!Files.exists(route.path())) return null;
+                hint.absentBucketProbes = 0;
+            } else if (Files.notExists(route.path())) {
+                hint.absentBucketProbes = LogicalRegionKey.REGION_CHUNKS - 1;
+                return null;
+            }
+        }
+        // An existing collision bucket always needs a complete owner scan.
         var claim = exact ? ExactRegionOwners.find(route.path(), region) : null;
         if (exact && claim == null && !createOwner) return null;
 

@@ -24,14 +24,15 @@ WORKER = "dev.kyoki.unbound.pager.crash.CrashWorker"
 VERIFY = "dev.kyoki.unbound.pager.crash.CrashVerify"
 OPS = 80
 
-def run_case(i, base_seed, workdir):
+def run_case(i, base_seed, workdir, compact=False):
     seed = base_seed + i
     rnd = random.Random(seed)
     d = os.path.join(workdir, f"case-{i}")
     shutil.rmtree(d, ignore_errors=True)
     os.makedirs(d)
     info = {"case": i, "seed": seed, "killed": False, "damaged": "none"}
-    proc = subprocess.Popen([JAVA, *FLAGS, "-cp", CP, WORKER, d, str(seed), str(OPS)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1)
+    flags = [*FLAGS, "-Dunbound.crash.compact=" + str(compact).lower()]
+    proc = subprocess.Popen([JAVA, *flags, "-cp", CP, WORKER, d, str(seed), str(OPS)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1)
     kill_after = rnd.randint(1, OPS * 2 + 12) if rnd.random() < 0.92 else None   # None = let it finish
     lines = 0
     last_ack, inflight, inflight_path, floor = -1, -1, None, -1
@@ -40,6 +41,9 @@ def run_case(i, base_seed, workdir):
     for line in proc.stdout:
         parts = line.split()
         if not parts:
+            continue
+        if parts[0] == "IDENTITY":
+            info["identity"] = parts[1]
             continue
         lines += 1
         if parts[0] == "B":
@@ -85,9 +89,12 @@ def run_case(i, base_seed, workdir):
                 if rnd.random() < 0.4:
                     f.seek(0, 2); f.write(bytes(rnd.getrandbits(8) for _ in range(rnd.randint(1, 200)))); mode.append("garbage")
             info["damaged"] = "+".join(mode) or "none"
-    v = subprocess.run([JAVA, *FLAGS, "-cp", CP, VERIFY, d, str(seed), str(last_ack), str(inflight)], capture_output=True, text=True, timeout=300)
+    v = subprocess.run([JAVA, *flags, "-cp", CP, VERIFY, d, str(seed), str(last_ack), str(inflight)], capture_output=True, text=True, timeout=300)
     info["verify"] = v.stdout.strip().splitlines()[0] if v.stdout.strip() else v.stderr.strip()[:300]
     info["ok"] = v.returncode == 0 and info["verify"].startswith("OK")
+    if compact:
+        info["ok"] = (info["ok"] and info.get("identity") == "compact_numeric"
+                      and info["verify"].endswith(" identity=compact_numeric"))
     info["inflight"] = inflight
     if info["ok"]:
         shutil.rmtree(d, ignore_errors=True)
@@ -101,6 +108,7 @@ def main():
     ap.add_argument("--seed", type=int, default=20261028)
     ap.add_argument("--jobs", type=int, default=max(2, min(6, (os.cpu_count() or 2))))
     ap.add_argument("--no-build", action="store_true")
+    ap.add_argument("--compact", action="store_true", help="separate compact owner and signed slab recovery run")
     a = ap.parse_args()
     if not a.no_build:
         r = subprocess.run(["./gradlew", "-q", "testClasses"], cwd=ROOT, capture_output=True, text=True)
@@ -109,7 +117,7 @@ def main():
     workdir = tempfile.mkdtemp(prefix="unbound-crashfuzz-", dir=os.path.join(ROOT, "build")) if os.path.isdir(os.path.join(ROOT, "build")) else tempfile.mkdtemp(prefix="unbound-crashfuzz-")
     t0 = time.time()
     with ThreadPoolExecutor(a.jobs) as ex:
-        results = list(ex.map(lambda i: run_case(i, a.seed, workdir), range(a.cases)))
+        results = list(ex.map(lambda i: run_case(i, a.seed, workdir, a.compact), range(a.cases)))
     bad = [r for r in results if not r.get("ok")]
     killed = sum(r["killed"] for r in results)
     inflight = sum(1 for r in results if r.get("inflight", -1) >= 0)
@@ -118,7 +126,10 @@ def main():
     summary = {"cases": a.cases, "failures": len(bad), "killed": killed, "killed_mid_operation": inflight, "tail_damaged": damaged,
                "recovered_to_new_value": newer, "seconds": round(time.time() - t0, 1), "platform": sys.platform}
     os.makedirs(os.path.join(ROOT, "gates/results"), exist_ok=True)
-    with open(os.path.join(ROOT, "gates/results/crash_fuzz.json"), "w") as f:
+    result_name = "crash_fuzz_compact.json" if a.compact else "crash_fuzz.json"
+    if a.compact:
+        summary["identity"] = "compact_numeric"
+    with open(os.path.join(ROOT, "gates/results", result_name), "w") as f:
         json.dump({"summary": summary, "failures": bad[:20]}, f, indent=1)
     for r in bad[:5]:
         print("FAILED CASE", json.dumps(r))

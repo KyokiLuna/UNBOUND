@@ -33,7 +33,7 @@ public final class CrashVerify {
             CrashScenario.apply(withInflight, op);
             inflightSlot = op.keySlot();
         }
-        var cfg = new PagerConfig(0, 8, PagerConfig.Durability.SYNC, 1);
+        var cfg = new PagerConfig(0, 8, PagerConfig.Durability.SYNC, 1, CrashScenario.IDENTITY);
         int newer = 0;
         try (var pager = new Pager(new RegionColdStore(dir, cfg), cfg)) {   // recovery must complete
             for (int slot : scenario.slots()) {
@@ -66,6 +66,6 @@ public final class CrashVerify {
             var probe = scenario.key(0);
             if (!Arrays.equals(pager.activate(probe).payload().orElse(null), new byte[]{42, 42})) throw new AssertionError("post-recovery write lost");
         }
-        return "OK newer=" + newer + " regions=" + files;
+        return "OK newer=" + newer + " regions=" + files + " identity=" + cfg.coordinateIdentity().serializedName();
     }
 }

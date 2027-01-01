@@ -3205,3 +3205,139 @@ M2 and M4 through M8 passed individually. The packaged D93 reader
 reopened all 36 records twice from the 5.7.8 writer, detected the
 missing region and preserved all 91 original and 93 copied files
 (`packaged-storage-6lj3lx71/`).
+
+## D102 compact region lookups
+
+Both fresh terrain probes and stored edits pass through
+`LogicalChunkKey.regionAddress` and `RegionColdStore`. A request for
+a different slot in the same region used to rebuild the path before
+consulting the open index. On empty terrain each lookup also tried
+to open a missing directory and then checked that it was absent.
+
+For dense coordinates and width 2^k, arithmetic right shift gives
+the floor quotient on both signs. The low k bits give the Euclidean
+offset. Extract a whole word only when it fits exactly. Otherwise
+mask the arbitrary-precision input before extracting the bounded
+offset. Keep paged, compact decimal, named chart and other divisor
+paths unchanged. The independent tests use positive modulo and divide
+the remaining multiple. They cover 4,030 combinations of sign, shift,
+offset and magnitude through the 4,096-bit transition.
+
+Only the compact pager reuses paths. Each synchronized store has seven
+weak route references. A hash selects a hint. A full region comparison
+including dimension, both axes and slab authorizes reuse. The bounded
+open-index LRU still handles dirty admission, eviction and body identity.
+The compact routes for the decimal and radix constructions of 10^4120
+share their edit through restart. Preserve the two original legacy
+path spellings when opening an older store.
+
+The pager owns an exclusive writer lock throughout this optimization.
+Only a confirmed missing directory can start a short run of fast
+negative probes. Any publication attempt revokes all such runs before
+writing, even if the write later fails. Close and explicit path inspection
+revoke them too. Each fast lookup probes for appearance, then the store
+confirms absence again after at most 31 fast lookups. A positive probe
+immediately triggers the full scan. An indeterminate initial probe
+also falls through to the scan. No missing slot, body or owner inside
+an existing bucket earns this shortcut. The exclusive writer contract
+matters here. A second process changing the files outside the lock
+during an access error could evade the early appearance check.
+No write may take the shortcut.
+
+### D102 measurements
+
+Evidence in `build/gates/phase5/restart/requirements/connections/routes-dc2fcc8/`.
+On Java 17 the ordinary 32,768-split scan fell from 24,897,536 to
+5,348,224 allocated bytes. In the 4,096-probe scans the last measured
+missing and resident allocations were 35,574,704 and 17,281,024 bytes
+before, then 1,977,344 and 1,693,696 bytes after. See `red.log` and
+`final.log`. The single-route trial (`hint1.log`) regressed on the
+shuffled ordinary grid from 36.81 to 69.97 ms. Retain the shuffled
+regression in P5.1.
+
+`RegionBatch.java` writes every seventh slot in the two diagonal
+quadrants where the signs match, then reopens and verifies every
+payload. A scan checks all four quadrants against the independent
+presence bitmap. Row order uses step 1. The permutation uses step
+1,301 modulo the number of keys. Use 64×64 chunks at zero and 16×16
+at each signed googolplex P = 10^(10^100). X and Z have opposite
+origins, with the X origin also used for the storage slab.
+
+In `old2.log`, `final1.log`, `final2.log` and `old3.log` the four
+separate JVMs produced identical 55,296-byte presence traces
+(SHA-256 `ba680480d5ff5845edd4295fd6e5d41e11d7dcf165cd5821b22f8860df16bd22`).
+Medians across passes three through six of both JVMs per version
+appear in `summary.log`. CPU time and allocated bytes cover the
+calling thread. Elapsed times include pauses. These are compact
+pager probes on a 120 MiB heap.
+
+| Origin | Order | Bytes before / after | CPU ms before / after | Elapsed ms before / after |
+|---|---|---:|---:|---:|
+| 0 | Row | 20,821,408 / 1,479,200 | 43.27 / 7.43 | 45.27 / 7.50 |
+| 0 | Permuted | 19,717,120 / 1,479,168 | 36.29 / 6.63 | 36.90 / 6.72 |
+| P | Row | 5,771,264 / 3,166,608 | 11.16 / 4.95 | 11.35 / 5.06 |
+| P | Permuted | 5,771,264 / 3,166,304 | 9.40 / 3.80 | 9.54 / 3.85 |
+| −P | Row | 5,781,504 / 3,166,304 | 10.04 / 2.55 | 10.26 / 2.58 |
+| −P | Permuted | 5,774,368 / 3,166,304 | 9.59 / 2.32 | 10.09 / 2.35 |
+
+### D102 independent consumers
+
+The private X11 replay passed 52 previous receipt sets, 192 signed
+owner reads, 1,088 signed diagonal reads and both End fixtures with
+the new grid splitter (`final-x11.log`). The new tests cover equal Java
+hashes within one forced bucket, wrong file type, orphaned body, a
+neighboring slab published after a miss and distinct column ownership.
+
+The isolated production diagnostic has SHA-256
+`6287af7c377e48df423bcf85ab5b08c6be654b3996ac12a1911457502ec974b6`.
+TinyRemapper 0.10.3 remapped the named archive. All prior GridMath and
+RegionColdStore family entries matched the D101 package before replacing
+these classes and adding the weak hint class. Every other entry was
+retained. Archive integrity, jar-clean, palette-refmap and density-remap
+passed. In `build/gates/phase5/packaged-storage-m7t66i1x/` all 36 published
+5.7.8 payloads matched twice, the withheld region was detected, and
+the 91 original and 93 copied hashes were preserved. The separate
+signed stores retained all 48 records in each direction.
+
+These results cover exact arithmetic, private clipboard selections
+and storage. Rerun on the normal Gradle package and repeat live travel,
+FULL generation, actual reloads and matched vanilla CPU, RSS and disk
+measurements before acceptance.
+
+### D102 compact crash replay
+
+The original P2.3 crash scenario uses legacy paths. The new
+`scripts/crash_fuzz.py --compact --jobs 1 --cases 1000` mode retains
+the randomized operations, writer kills, tail damage and old-or-new
+model. Both JVMs must identify their compact store. Preserve the
+original legacy result separately. Within the 16 keys, six hot slots
+share a signed slab, two use the same horizontal location in the
+unscoped column and opposite slab, and eight use signed googolplex
+coordinates with slab indices at ±2^7, ±2^15, ±2^23 and ±2^31.
+The worker reports a path for tail injection only when a committed
+append floor exists. Recovery must allow a subsequent durable write
+and a second reopen.
+
+The named scout passed eight cases. The isolated JAR passed four
+compact cases and eight legacy controls. These overlap the full seed
+schedule. In `compact1000/` the 72 MiB writer and verifier ran one at
+a time. The supervisor stopped this launch on its extra safety margin
+during case 639. All **639 completed cases** from seed 20261028 to
+20261666 passed, with 559 kills, 258 in-flight operations and 198
+damaged tails. Sixteen verifiers recovered the complete newer value.
+See `compact1000.log`, `compact1000/cases.jsonl` and `interrupted.log`.
+The independent receipt check returned 2 for incomplete coverage.
+Preserve the interrupted directory. The first unverified seed is
+20261667. The partial run does not pass the 1,000-case requirement.
+
+### D102 focused validation
+
+`final.log` passed 144 tests across 19 suites, including resident
+and missing-region scans and the forced hash and bucket collision.
+The signed quotient oracle was then strengthened from a second shift
+to independent subtraction and division. `isolated-grid.log` passed
+all ten grid tests directly against the diagnostic JAR on a 10 MiB
+interpreted heap. This includes all 4,030 signed combinations. The
+counts overlap. M2 and M5–M8 passed individually and `selector.log`
+verified the additional P5.1 suite requirement. The full Python suite,
+uninterrupted compact crash run and normal Gradle replays remain open.

@@ -3601,3 +3601,22 @@ The six shipped default preset selections now embed logical dimensions and use t
   Gradle compiler run in `production.log`. Keep the
   [diagnostic package](docs/phase5-coordinate-alignment.md#d101-cross-version-storage)
   separate from release and review evidence.
+
+- D102, 2027-01-01, P5.8 and P5.10–13. In
+  `build/gates/phase5/restart/requirements/connections/routes-dc2fcc8/`,
+  `red-contract.log` expected the wrong exception on invalid grid widths.
+  Preserve GridMath's IllegalArgumentException. `red.log` failed both
+  allocation tests. Dense shifts fixed the arithmetic alone (`split.log`).
+  A single path still allocated 19,036,160 bytes on misses. Both early
+  directory checks (`probe.log`, `open.log`) exceeded 10 MB. One short
+  absence hint passed adjacent lookups but regressed shuffled ordinary
+  lookups from 36.81 to 69.97 ms. Do not tune only for row scans, skip
+  existing bucket checks or use the hash as authority. See the
+  [four-region replay](docs/phase5-performance-priorities.md#d102-measurements).
+  D55 declined the first packaged crash check in `check-declined.log`.
+  The same 222 MiB job passed four cases after memory recovered.
+  D55 interrupted the [compact recovery run](docs/phase5-performance-priorities.md#d102-compact-crash-replay)
+  before seed 20261667 completed. No final crash report was produced.
+  Do not count the unfinished case or add the overlapping scout cases
+  to the completed count. A 32 MiB scout was also refused at admission
+  in `scout-declined.log` and `scout-32.log`.

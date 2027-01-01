@@ -20,6 +20,16 @@ public final class GridMath {
     public static ExactCell split(ExactInteger coordinate, int size) {
         Objects.requireNonNull(coordinate, "coordinate");
         if (size <= 0) throw new IllegalArgumentException("Nonpositive grid size");
+        if (coordinate.isDense() && (size & (size - 1)) == 0) {
+            // Arithmetic shift gives the floor even at negative boundaries.
+            // The low bits are exactly the nonnegative offset in that cell.
+            var dense = coordinate.toBigIntegerExact();
+            int mask = size - 1;
+            int offset = dense.bitLength() < Integer.SIZE ? dense.intValueExact() & mask
+                    : dense.and(BigInteger.valueOf(mask)).intValueExact();
+            var index = dense.shiftRight(Integer.numberOfTrailingZeros(size));
+            return new ExactCell(ExactInteger.of(index), offset);
+        }
         ExactInteger[] parts = coordinate.floorDivRem(size);
         return new ExactCell(parts[0], parts[1].intValueExact());
     }

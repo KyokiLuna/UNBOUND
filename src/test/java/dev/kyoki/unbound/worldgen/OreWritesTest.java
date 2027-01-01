@@ -35,12 +35,81 @@ class OreWritesTest {
         assertTrue(bytes < referenceBytes + 72 * 1024, "bytes allocated per owner: " + bytes);
     }
 
+    @Test void denseGrowthDoesNotKeepCopyingEarlierStates() {
+        var bean = assertInstanceOf(com.sun.management.ThreadMXBean.class, java.lang.management.ManagementFactory.getThreadMXBean());
+        assertTrue(bean.isThreadAllocatedMemoryEnabled());
+        long id = Thread.currentThread().getId();
+        var host = Blocks.STONE.getDefaultState();
+        var ore = Blocks.IRON_ORE.getDefaultState();
+        for (int n : new int[]{4096, 8193, 14209}) {
+            for (int i = 0; i < 8; i++) dense(host, ore, n);
+            long before = bean.getThreadAllocatedBytes(id);
+            var refs = new BlockState[2 * n];
+            long referenceBytes = bean.getThreadAllocatedBytes(id) - before;
+            java.lang.ref.Reference.reachabilityFence(refs);
+            long start = bean.getThreadAllocatedBytes(id);
+            int total = 0;
+            for (int i = 0; i < 16; i++) total += dense(host, ore, n).size();
+            long bytes = (bean.getThreadAllocatedBytes(id) - start) / 16;
+            assertEquals(16 * n, total);
+            System.out.println("Private overlay writes=" + n + " bytes=" + bytes);
+            // Two state references and one key per position, geometric growth of
+            // the lookup index, and space for the final partial page and headers.
+            long budget = referenceBytes + 4L * n + 8L * Integer.highestOneBit(n - 1) * 2 + 16384;
+            assertTrue(bytes < budget, n + " writes allocated " + bytes + " bytes, budget " + budget);
+        }
+    }
+
+    private static OreWrites dense(BlockState host, BlockState ore, int count) {
+        var writes = new OreWrites((x,y,z) -> host);
+        for (int i = 0; i < count; i++) writes.set(i & 15, (i >>> 8) - 63, i >>> 4 & 15, ore);
+        return writes;
+    }
+
     private static OreWrites fillSection() {
         var host = Blocks.STONE.getDefaultState();
         var ore = Blocks.IRON_ORE.getDefaultState();
         var writes = new OreWrites((x,y,z) -> host);
         for (int i = 0; i < 4096; i++) writes.set(i & 15, i >> 8, i >> 4 & 15, ore);
         return writes;
+    }
+
+    @Test void retirementAndTickFlagsSurvivePageEdgesRehashAndWideSlots() {
+        var air = Blocks.AIR.getDefaultState();
+        var stem = Blocks.CRIMSON_STEM.getDefaultState();
+        var lava = Blocks.LAVA.getDefaultState();
+        var body = Blocks.WEEPING_VINES_PLANT.getDefaultState();
+        var tip = Blocks.WEEPING_VINES.getDefaultState();
+        for (int edge : new int[]{16, 512, 1024, 1536, 32768, 65536}) {
+            var writes = new OreWrites((x, y, z) -> air);
+            for (int i = 0; i < edge - 3; i++) writes.set(-1, i, -1, stem);
+            writes.setDelta(1, 4, 2, lava);
+            writes.set(1, 5, 2, lava);
+            writes.scheduleSpring(1, 5, 2);
+            writes.setVine(2, 6, 2, body);
+            writes.setVine(2, 5, 2, body);
+            writes.setVine(2, 4, 2, tip);
+            writes.setVine(3, 4, 2, tip);
+            int column = OreContribution.column(0, 0);
+            var first = writes.freeze(0);
+            int start = first.start(column);
+            assertEquals(start + 6, first.end(column));
+            assertTrue(first.delta(start));
+            assertTrue(first.spring(start + 1));
+            for (int i = start + 2; i < start + 6; i++) assertTrue(first.vine(i));
+            assertSame(body, writes.set(2, 5, 2, stem));
+            assertSame(lava, writes.set(1, 4, 2, air));
+            assertSame(lava, writes.set(1, 5, 2, air));
+            var last = writes.freeze(0);
+            int at = last.start(column);
+            assertEquals(at + 2, last.end(column));
+            assertSame(stem, last.state(at));
+            assertFalse(last.delta(at) || last.spring(at) || last.vine(at));
+            assertSame(tip, last.state(at + 1));
+            assertTrue(last.vine(at + 1));
+            assertTrue(first.delta(start) && first.spring(start + 1) && first.vine(start + 3));
+            assertSame(body, first.state(start + 3));
+        }
     }
 
     @Test void pendingReadCannotShadowAWriteAcrossGrowthOrAliasZero() {

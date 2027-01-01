@@ -13,8 +13,14 @@ final class OreWrites {
     private char[] slots = new char[32];
     private int[] wideSlots;
     private int size;
-    private int[] keys = new int[16];
-    private BlockState[] states = new BlockState[32];
+    // Grow the first small page with a sparse owner. Once full, append pages
+    // only as needed. The coordinate index can resize without moving states.
+    private static final int SHIFT = 9;
+    private static final int PAGE = 1 << SHIFT;
+    private static final int MASK = PAGE - 1;
+    private int capacity = 16;
+    private int[][] keys = {new int[16]};
+    private BlockState[][] states = {new BlockState[32]};
     private int lastKey, lastBucket;
     private BlockState lastRead;
     private java.util.BitSet springs, vines, retired, deltas;
@@ -36,17 +42,25 @@ final class OreWrites {
     }
 
     private int bucket(int key) {
-        int mask = 2 * keys.length - 1;
+        int mask = 2 * capacity - 1;
         int b = HashCommon.mix(key) & mask;
         int slot;
-        while ((slot = slotAt(b)) != 0 && keys[slot - 1] != key) b = (b + 1) & mask;
+        while ((slot = slotAt(b)) != 0 && keyAt(slot - 1) != key) b = (b + 1) & mask;
         return b;
     }
 
     private void grow() {
-        int capacity = 2 * size;
-        keys = Arrays.copyOf(keys, capacity);
-        states = Arrays.copyOf(states, 2 * capacity);
+        // Dense native bands tend to fill several thousand slots. Grow only
+        // the lookup index fourfold for those two steps. Extra key and state
+        // pages still allocate on demand, and wide modded owners double.
+        capacity = size == 1024 || size == 4096 ? 4 * size : 2 * size;
+        if (capacity <= PAGE) {
+            keys[0] = Arrays.copyOf(keys[0], capacity);
+            states[0] = Arrays.copyOf(states[0], 2 * capacity);
+        } else {
+            keys = Arrays.copyOf(keys, capacity >>> SHIFT);
+            states = Arrays.copyOf(states, capacity >>> SHIFT);
+        }
         // Only the insertion index is compact. Widen before a one-based index
         // could wrap to the empty sentinel, even for unusually dense modded ores.
         if (capacity <= Character.MAX_VALUE) slots = new char[2 * capacity];
@@ -54,7 +68,13 @@ final class OreWrites {
             slots = null;
             wideSlots = new int[2 * capacity];
         }
-        for (int j = 0; j < size; j++) index(bucket(keys[j]), j + 1);
+        // All existing keys are distinct. Rehashing needs no equality lookup.
+        int mask = 2 * capacity - 1;
+        for (int j = 0; j < size; j++) {
+            int b = HashCommon.mix(keyAt(j)) & mask;
+            while (slotAt(b) != 0) b = (b + 1) & mask;
+            index(b, j + 1);
+        }
     }
 
     BlockState read(int x, int y, int z) {
@@ -62,7 +82,7 @@ final class OreWrites {
         int key = key(x,y,z);
         int bucket = bucket(key);
         int slot = slotAt(bucket);
-        if (slot != 0) return states[2 * slot - 1];
+        if (slot != 0) return current(slot - 1);
         // Native veins read a candidate immediately before the section write. An
         // intervening exposure check can replace this hint, never the actual result.
         BlockState state = host.at(x,y,z);
@@ -77,30 +97,37 @@ final class OreWrites {
         int key = key(x,y,z);
         boolean observed = lastRead != null && lastKey == key;
         int bucket = observed ? lastBucket : bucket(key);
-        int slot = slotAt(bucket);
+        // Only a miss records a hint. Every insertion invalidates it.
+        int slot = observed ? 0 : slotAt(bucket);
         if (slot != 0) {
             if (springs != null) springs.clear(slot - 1);
             if (deltas != null) deltas.clear(slot - 1);
-            var previous = states[2 * slot - 1];
+            var previous = current(slot - 1);
             if (previous != state) {
                 if (vine(slot - 1)) retireStrand(slot - 1);
                 if (retired != null) retired.clear(slot - 1);
             }
-            states[2 * slot - 1] = state;
+            states[(slot - 1) >>> SHIFT][2 * ((slot - 1) & MASK) + 1] = state;
             return previous;
         }
         var before = observed ? lastRead : host.at(x,y,z);
         // Any insertion can consume a pending miss's bucket or replace the table.
         lastRead = null;
         int i = size;
-        if (i == keys.length) {
+        if (i == capacity) {
             grow();
             bucket = bucket(key);
         }
+        int page = i >>> SHIFT, offset = i & MASK;
+        if (offset == 0 && page != 0) {
+            keys[page] = new int[PAGE];
+            states[page] = new BlockState[2 * PAGE];
+        }
         index(bucket, i + 1);
-        keys[i] = key;
-        states[2 * i] = before;
-        states[2 * i + 1] = state;
+        keys[page][offset] = key;
+        var values = states[page];
+        values[2 * offset] = before;
+        values[2 * offset + 1] = state;
         size++;
         return before;
     }
@@ -153,7 +180,7 @@ final class OreWrites {
 
     void scheduleSpring(int x, int y, int z) {
         int slot = local(x, y, z) ? slotAt(bucket(key(x, y, z))) : 0;
-        if (slot == 0 || states[2 * slot - 1] != net.minecraft.block.Blocks.LAVA.getDefaultState())
+        if (slot == 0 || current(slot - 1) != net.minecraft.block.Blocks.LAVA.getDefaultState())
             throw new IllegalStateException("Spring tick without a still lava write");
         if (springs == null) springs = new java.util.BitSet();
         springs.set(slot - 1);
@@ -162,13 +189,16 @@ final class OreWrites {
     boolean hasSprings() { return springs != null && !springs.isEmpty(); }
     boolean spring(int i) { return springs != null && springs.get(i); }
 
+    private int keyAt(int i) { return keys[i >>> SHIFT][i & MASK]; }
+    private BlockState current(int i) { return states[i >>> SHIFT][2 * (i & MASK) + 1]; }
+
     int size() { return size; }
-    int x(int i) { return (keys[i] & 63) - 16; }
-    int y(int i) { return keys[i] >> 12; }
-    int z(int i) { return ((keys[i] >> 6) & 63) - 16; }
-    BlockState original(int i) { return states[2 * i]; }
+    int x(int i) { return (keyAt(i) & 63) - 16; }
+    int y(int i) { return keyAt(i) >> 12; }
+    int z(int i) { return ((keyAt(i) >> 6) & 63) - 16; }
+    BlockState original(int i) { return states[i >>> SHIFT][2 * (i & MASK)]; }
     BlockState replacement(int i) {
-        return retired != null && retired.get(i) ? original(i) : states[2 * i + 1];
+        return retired != null && retired.get(i) ? original(i) : current(i);
     }
     OreContribution freeze(int sourceBottom) {
         return size() == 0 ? OreContribution.EMPTY : new OreContribution(this, sourceBottom);

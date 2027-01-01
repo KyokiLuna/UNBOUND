@@ -13,8 +13,11 @@ import dev.kyoki.unbound.network.LogicalHudPacket;
 import dev.kyoki.unbound.spatial.CoordinateText;
 import dev.kyoki.unbound.spatial.ExactInteger;
 import dev.kyoki.unbound.spatial.GameplayPosition;
+import dev.kyoki.unbound.spatial.PhysicalBlockPosition;
 import dev.kyoki.unbound.spatial.PhysicalPosition;
+import dev.kyoki.unbound.spatial.SimulationOrigin;
 import dev.kyoki.unbound.spatial.SpaceId;
+import dev.kyoki.unbound.spatial.VerticalOrigin;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -94,6 +97,7 @@ class IsolatedClipboardTest {
                 assertEquals(point, commandPoint(space, String.join(" ", axes)));
             }
             signedCrossings(window, clipboard);
+            pageEdges(window, clipboard, base);
             exportBoundary(window, clipboard, base);
             largeSelections(window, clipboard, base);
             placementDuringCopy(window, clipboard, pages, shortPoint, huge);
@@ -101,6 +105,50 @@ class IsolatedClipboardTest {
         } finally {
             glfwTerminate();
         }
+    }
+
+    // Read the native selection into two parsers, then resolve it in both overlapping pages.
+    private static void pageEdges(long window, Clipboard clipboard, GameplayPosition base) throws Exception {
+        var space = base.space();
+        int copies = 0;
+        for (String name : new String[]{"1", "2^63", "10^4120", "10^(10^100)", "TREE(3)"}) {
+            var magnitude = ExactInteger.parse(name);
+            for (var sector : new ExactInteger[]{magnitude, magnitude.negate()}) {
+                var horizontal = new SimulationOrigin(space, sector, sector.negate());
+                var lower = new VerticalOrigin(sector, -1);
+                var upper = lower.shiftedPages(1);
+                for (int side : new int[]{-1, 1}) {
+                    var point = GameplayPosition.capture(space, sector, lower, sector.negate(),
+                            16 + side * .125, 256 + side * .25, -16 - side * .375);
+                    var restored = base;
+                    var axes = new String[3];
+                    for (int axis = -1; axis <= 2; axis++) {
+                        int length = CoordinateClipboard.SHARED.copy(point, axis, Runnable::run, Runnable::run,
+                                () -> true, text -> clipboard.setClipboard(window, text),
+                                () -> clipboard.getClipboard(window, null)).join();
+                        String selection = readSelection();
+                        assertEquals(length, selection.length());
+                        if (axis < 0) {
+                            assertEquals(point, commandPoint(space, arguments(space, selection)));
+                            assertEquals(point, CoordinateText.paste(selection, base, axis));
+                        } else {
+                            axes[axis] = selection;
+                            restored = CoordinateText.paste(selection, restored, axis);
+                        }
+                        copies++;
+                    }
+                    assertEquals(point, commandPoint(space, String.join(" ", axes)));
+                    assertEquals(point, restored);
+                    int x = side < 0 ? 15 : 16, z = side < 0 ? -16 : -17;
+                    assertEquals(new PhysicalBlockPosition(x, side < 0 ? 255 : 256, z),
+                            restored.projectBlock(horizontal, lower));
+                    assertEquals(new PhysicalBlockPosition(x, side < 0 ? -1 : 0, z),
+                            restored.projectBlock(horizontal, upper));
+                }
+            }
+        }
+        assertEquals(80, copies);
+        System.out.println("Independent X11 chunk and page edge selections " + copies);
     }
 
     // Recreate the login poses independently from the compact side. When provided,

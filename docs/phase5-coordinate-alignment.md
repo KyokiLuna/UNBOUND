@@ -577,6 +577,24 @@ private-display wrapper with a 256 MiB Gradle heap, 256 MiB test heap
 and one worker. The observed minimum after slab was 4,030 MiB.
 Native tests on other platforms and multiplayer remain open.
 
+### Copied page edges
+
+D87 extends the same private X11 replay. Each point straddles the
+chunk edges at physical X16 and Z−16 and a 256-block page boundary
+that also carries into a different vertical sector. Use both signs
+of sector 1, 2^63, 10^4120, googolplex and TREE(3). A separate reader
+retrieves 20 full commands and 60 axis selections. Parse via both
+the paste and command paths, retain three distinct fractions, then
+check the containing voxel in the two overlapping pages.
+
+All 80 selections passed in `owners-b495dc7/native.log`, as did the
+32 selections compared with D86 writer receipts from `run-rr893dbx/`.
+The test ran under the private display wrapper using the Gradle
+worker classpath with standalone JUnit 1.10.2 and a 256 MiB heap.
+The desktop clipboard remained separate. This covers exact local
+chart positions and parser round trips. It does not prove numerical
+alignment of TREE(3), live movement or platform-wide coverage.
+
 ### Independent block and fluid queues
 
 The initial integrated checks above preceded a failure in

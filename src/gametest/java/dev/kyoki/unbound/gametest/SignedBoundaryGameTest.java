@@ -1,0 +1,295 @@
+package dev.kyoki.unbound.gametest;
+
+import static dev.kyoki.unbound.gametest.RebaseHarness.*;
+
+import dev.kyoki.unbound.frame.AtomicFiles;
+import dev.kyoki.unbound.frame.FrameState;
+import dev.kyoki.unbound.frame.PhysicalCache;
+import dev.kyoki.unbound.frame.RebaseEngine;
+import dev.kyoki.unbound.gameplay.TeleportService;
+import dev.kyoki.unbound.spatial.CoordinateText;
+import dev.kyoki.unbound.spatial.ExactDecimal;
+import dev.kyoki.unbound.spatial.ExactInteger;
+import dev.kyoki.unbound.spatial.GameplayPosition;
+import dev.kyoki.unbound.spatial.LogicalSectionKey;
+import io.netty.buffer.Unpooled;
+import java.math.BigDecimal;
+import java.math.BigInteger;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
+import net.minecraft.block.Block;
+import net.minecraft.block.Blocks;
+import net.minecraft.entity.vehicle.BoatEntity;
+import net.minecraft.network.PacketByteBuf;
+import net.minecraft.network.packet.c2s.play.VehicleMoveC2SPacket;
+import net.minecraft.registry.RegistryKey;
+import net.minecraft.registry.RegistryKeys;
+import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.server.world.ServerWorld;
+import net.minecraft.test.GameTest;
+import net.minecraft.test.TestContext;
+import net.minecraft.util.Identifier;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.GameMode;
+import net.minecraft.world.biome.BiomeKeys;
+
+/** Finite, independently materialized coordinates. A frame selects the lab, never the crossing. */
+public final class SignedBoundaryGameTest implements FabricGameTest {
+    private record Boundary(String expression, BigInteger magnitude, int bias, Block positive, Block negative) { }
+
+    @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, batchId = "signedBoundary", tickLimit = 100_000)
+    public void logicalSignedBoundaryTravel(TestContext c) {
+        if (skip(c, "logicalSignedBoundaryTravel", "single", "write", "verify")) return;
+        var world = GenerationGameTest.world(c, RegistryKey.of(RegistryKeys.WORLD, new Identifier("unbound_test", "crossing")));
+        var manager = world.getServer().getPlayerManager();
+        var marker = RebaseEngine.dimensionDir(world.getServer(), world.getRegistryKey()).resolve("signed-boundary-writer");
+        boolean verify = phase().equals("verify");
+        var steps = new ArrayList<Step>();
+        int[] distances = {-1, -1};
+        steps.add(() -> {
+            if (verify) c.assertTrue(Long.parseLong(AtomicFiles.read(marker)) != ProcessHandle.current().pid(),
+                    "the boundary reader requires a fresh JVM");
+            distances[0] = manager.getViewDistance();
+            distances[1] = manager.getSimulationDistance();
+            manager.setViewDistance(2);
+            manager.setSimulationDistance(2);
+            calm(world.getServer());
+            return true;
+        });
+        int index = 0;
+        for (var edge : List.of(
+                new Boundary("2^63", BigInteger.ONE.shiftLeft(63), 0, Blocks.IRON_BLOCK, Blocks.GOLD_BLOCK),
+                new Boundary("2^4096", BigInteger.ONE.shiftLeft(4096), 0, Blocks.DIAMOND_BLOCK, Blocks.EMERALD_BLOCK),
+                new Boundary("10^4120", BigInteger.TEN.pow(4120), 0, Blocks.REDSTONE_BLOCK, Blocks.LAPIS_BLOCK),
+                // L4 = 4 * 2^65536 - 1. Its aligned sector origin is one block above the positive boundary.
+                new Boundary("2^65538", BigInteger.ONE.shiftLeft(65536).multiply(BigInteger.valueOf(4)), -1,
+                        Blocks.COPPER_BLOCK, Blocks.AMETHYST_BLOCK))) {
+            for (int sign : new int[]{1, -1}) {
+                var route = new Route(c, world, edge, sign, "Crossing" + index++, verify);
+                route.append(steps);
+            }
+        }
+        steps.add(() -> {
+            if (!verify) AtomicFiles.write(marker, Long.toString(ProcessHandle.current().pid()));
+            return true;
+        });
+        Runnable restore = () -> {
+            if (distances[0] >= 0) {
+                manager.setViewDistance(distances[0]);
+                manager.setSimulationDistance(distances[1]);
+            }
+        };
+        steps.add(once(restore));
+        run(c, steps.stream().<Step>map(step -> () -> {
+            try { return step.run(); }
+            catch (Exception | Error failure) { restore.run(); throw failure; }
+        }).toList());
+    }
+
+    private static final class Route {
+        final TestContext c;
+        final ServerWorld world;
+        final BigInteger base;
+        final String name;
+        final boolean verify;
+        final Block edit;
+        final int start;
+        final FrameState frame;
+        CompletableFuture<RebaseEngine.Result> selection;
+        ServerPlayerEntity player;
+        long joined;
+        int steps;
+        BoatEntity boat;
+        double seat;
+
+        Route(TestContext c, ServerWorld world, Boundary edge, int sign, String name, boolean verify) {
+            this.c = c;
+            this.world = world;
+            this.name = name;
+            this.verify = verify;
+            this.base = sign > 0 ? edge.magnitude : edge.magnitude.negate();
+            this.start = sign * edge.bias - 1;
+            this.edit = sign > 0 ? edge.positive : edge.negative;
+            var n = verify ? ExactInteger.parse((sign < 0 ? "-" : "") + edge.expression) : ExactInteger.of(base);
+            this.frame = TeleportService.centeredFrame(GameplayPosition.blocks(
+                    state(world).space(), n, n, n));
+            c.assertTrue(frame.usesCompactDecimal() == (verify && edge.expression.equals("10^4120")),
+                    "the radix writer and compact decimal reader must actually use different encodings");
+        }
+
+        void append(List<Step> script) {
+            script.add(once(() -> selection = engine(world).requestUnoccupied(world, frame)));
+            script.add(() -> {
+                if (!selection.isDone()) DimensionTicketProbe.pumpNativeTick(world, selection::isDone);
+                return selection.isDone();
+            });
+            script.add(once(() -> {
+                var result = selection.join();
+                c.assertTrue(result.ok() && state(world).equals(frame) && state(world).usesCompactDecimal() == frame.usesCompactDecimal(),
+                        "select " + name + " in requested representation: " + result.message());
+                for (int x : new int[]{-1, 0}) for (int z : new int[]{-1, 0}) {
+                    // Different Y for each corner detects exchanged columns on restart.
+                    var pos = new BlockPos(x, 5 + (x + 1) * 2 + z + 1, z);
+                    var chunk = world.getChunk(x, z);
+                    // Nonempty Superflat extends its authored biome downward. Above the band is void.
+                    var biome = base.signum() > 0 ? BiomeKeys.THE_VOID : BiomeKeys.PLAINS;
+                    c.assertTrue(chunk.isLightOn(), "unlit chunk at " + name + " " + pos);
+                    c.assertTrue(world.getBiome(pos).matchesKey(biome)
+                                    && chunk.getBiomeForNoiseGen(x >> 2, pos.getY() >> 2, z >> 2).matchesKey(biome)
+                                    && world.getGeneratorStoredBiome(x >> 2, pos.getY() >> 2, z >> 2).matchesKey(biome),
+                            "unexpected biome at " + name + " " + pos + " " + world.getBiome(pos).getKey());
+                    if (verify) {
+                        c.assertTrue(world.getBlockState(pos).isOf(edit), "wrong persisted owner at " + name + " " + pos);
+                        c.assertTrue(world.getBlockTickScheduler().isQueued(pos, edit), "lost block tick at " + name + " " + pos);
+                    } else {
+                        c.assertTrue(!world.getBlockState(pos).isOf(edit), "unexpected existing edit at " + name);
+                        if (base.signum() > 0) c.assertTrue(world.getBlockState(pos).isAir(), "occupied upper void");
+                        world.setBlockState(pos, edit.getDefaultState());
+                        world.scheduleBlockTick(pos, edit, 10_000_000);
+                        c.assertTrue(world.getBlockTickScheduler().isQueued(pos, edit), "missing scheduled edit at " + name);
+                    }
+                }
+                if (!verify) {
+                    for (int x = start - 1; x <= start + 3; x++) for (int z = start - 1; z <= start + 3; z++) {
+                        world.setBlockState(new BlockPos(x, start - 1, z), Blocks.STONE.getDefaultState());
+                        for (int y = start; y < start + 4; y++)
+                            world.setBlockState(new BlockPos(x, y, z), Blocks.AIR.getDefaultState());
+                    }
+                }
+                player = verify ? connect(world.getServer(), world, name)
+                        : player(world.getServer(), world, name, start, start, start);
+                joined = c.getTick();
+            }));
+            script.add(until(() -> c.getTick() > joined && player.getServerWorld() == world && !TeleportService.hasPending(player)));
+            script.add(once(() -> {
+                player.changeGameMode(GameMode.SURVIVAL);
+                player.setNoGravity(true);
+                check(verify ? 1 : 0, 0, 0);
+                if (verify) advance(0, -1, 0);
+            }));
+            // Quarter-block endpoints give an exact, independent oracle including negative floors.
+            for (int axis : new int[]{0, 2, 1}) {
+                int[] distance = {0};
+                script.add(() -> {
+                    if (axis == 1 && distance[0] == 0) {
+                        player.changeGameMode(GameMode.CREATIVE);
+                        player.getAbilities().flying = true;
+                    }
+                    int tick = ++distance[0];
+                    advance(axis, tick <= 8 ? 1 : -1, tick <= 8 ? tick : 16 - tick);
+                    return tick == 16;
+                });
+            }
+            script.add(once(() -> player.changeGameMode(GameMode.SURVIVAL)));
+            if (verify) appendBoat(script);
+            script.add(() -> {
+                if (!verify) {
+                    advance(0, 1, 1);
+                    TeleportService.persistPlayer(player, TeleportService.position(player));
+                }
+                c.assertTrue(steps == (verify ? 97 : 49), "incomplete signed movement at " + name);
+                disconnect(world.getServer(), player);
+                world.save(null, true, false);
+                ((PhysicalCache)world).unbound$flushPhysical();
+                System.out.println("UNBOUND_SIGNED_BOUNDARY " + phase() + " " + name + " steps=" + steps
+                        + " compact=" + frame.usesCompactDecimal());
+                return true;
+            });
+        }
+
+        /** Submit real serverbound vehicle packets from the last accepted position.
+         * Vanilla owns collision, acceptance and the passenger's physical offset. */
+        void appendBoat(List<Step> script) {
+            script.add(once(() -> {
+                boat = new BoatEntity(world, start, start, start);
+                // BoatEntity rounds the combined seat displacement to float before adding it to Y.
+                seat = (float)(boat.getMountedHeightOffset() + player.getHeightOffset());
+                boat.setPosition(start, start - seat, start);
+                boat.setNoGravity(true);
+                c.assertTrue(world.spawnEntity(boat) && player.startRiding(boat, true), "mount at " + name);
+                check(0, 0, 0);
+            }));
+            for (int axis : new int[]{0, 2, 1}) {
+                int[] distance = {0};
+                script.add(() -> {
+                    int tick = ++distance[0];
+                    double v = tick <= 8 ? .25 : -.25;
+                    // The fixture has no socket transport to tick the handler for us.
+                    player.networkHandler.tick();
+                    var buf = new PacketByteBuf(Unpooled.buffer());
+                    try {
+                        buf.writeDouble(boat.getX() + (axis == 0 ? v : 0));
+                        buf.writeDouble(boat.getY() + (axis == 1 ? v : 0));
+                        buf.writeDouble(boat.getZ() + (axis == 2 ? v : 0));
+                        buf.writeFloat(boat.getYaw());
+                        buf.writeFloat(boat.getPitch());
+                        new VehicleMoveC2SPacket(buf).apply(player.networkHandler);
+                    } finally { buf.release(); }
+                    boat.updatePassengerPosition(player);
+                    int offset = tick <= 8 ? tick : 16 - tick;
+                    c.assertTrue(boat.getControllingPassenger() == player && player.getVehicle() == boat
+                                    && boat.getY() + seat == player.getY(), "rider detached at " + name);
+                    steps++;
+                    check(axis == 0 ? offset : 0, axis == 1 ? offset : 0, axis == 2 ? offset : 0);
+                    return tick == 16;
+                });
+            }
+            script.add(once(() -> {
+                player.stopRiding();
+                boat.discard();
+            }));
+        }
+
+        void advance(int axis, int direction, int expected) {
+            double v = direction * .25;
+            // Supply the downward component of a grounded step so the collision path
+            // has to find the saved floor. Flight crosses the same boundary vertically.
+            player.setVelocity(axis == 0 ? v : 0, axis == 1 ? v : -.0625, axis == 2 ? v : 0);
+            player.travel(Vec3d.ZERO);
+            player.setVelocity(Vec3d.ZERO);
+            c.assertTrue(axis == 1 ? player.getAbilities().flying : player.isOnGround(),
+                    "expected " + (axis == 1 ? "flight" : "floor collision") + " at " + name);
+            steps++;
+            check(axis == 0 ? expected : 0, axis == 1 ? expected : 0, axis == 2 ? expected : 0);
+        }
+
+        void check(int dx, int dy, int dz) {
+            c.assertTrue(player.getServerWorld() == world && !engine(world).busy(world)
+                            && state(world).equals(frame) && !TeleportService.hasPending(player),
+                    "no teleport or rebase during movement at " + name);
+            var point = TeleportService.position(player);
+            c.assertTrue(player.getPos().equals(new Vec3d(start + dx * .25, start + dy * .25, start + dz * .25)),
+                    name + " physical pose at step " + steps + " " + player.getPos());
+            BigInteger x = floor(dx), y = floor(dy), z = floor(dz);
+            c.assertTrue(point.x().absoluteBlock().toBigIntegerExact().equals(x)
+                            && point.y().absoluteBlock().toBigIntegerExact().equals(y)
+                            && point.z().absoluteBlock().toBigIntegerExact().equals(z)
+                            && point.x().fraction().equals(fraction(dx)) && point.y().fraction().equals(fraction(dy))
+                            && point.z().fraction().equals(fraction(dz)), name + " logical pose at step " + steps);
+            var pos = player.getBlockPos();
+            var section = LogicalSectionKey.inFrame(state(world).origin(), state(world).verticalOrigin(),
+                    pos.getX() >> 4, pos.getY() >> 4, pos.getZ() >> 4);
+            var region = section.column().regionAddress();
+            c.assertTrue(section.equals(LogicalSectionKey.containing(point))
+                            && section.x().toBigIntegerExact().equals(x.shiftRight(4))
+                            && section.y().toBigIntegerExact().equals(y.shiftRight(4))
+                            && section.z().toBigIntegerExact().equals(z.shiftRight(4))
+                            && region.region().x().toBigIntegerExact().equals(x.shiftRight(9))
+                            && region.region().z().toBigIntegerExact().equals(z.shiftRight(9)),
+                    name + " logical owner at step " + steps);
+            c.assertTrue(point.equals(CoordinateText.paste(CoordinateText.command(point), point, -1)),
+                    name + " exact copy at step " + steps);
+        }
+
+        BigInteger floor(int quarters) {
+            return base.add(BigInteger.valueOf(start + Math.floorDiv(quarters, 4)));
+        }
+
+        ExactDecimal fraction(int quarters) {
+            return ExactDecimal.of(BigDecimal.valueOf(Math.floorMod(quarters, 4) * 25L, 2));
+        }
+    }
+}

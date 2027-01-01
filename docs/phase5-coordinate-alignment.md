@@ -308,3 +308,103 @@ travel intent. Both compact worlds reopened with the expected frame,
 native player and saved edit. The recovery fixture deliberately threw
 after restoring players. Server lag warnings were 2,189 ms on write
 and 2,598 ms on verify. Timing parity remains open.
+
+## Signed finite crossings
+
+`SignedBoundaryGameTest` runs in a fresh datapack Superflat dimension.
+Each case selects a window with no player present. The player starts
+at the numerical predecessor. Movement then crosses the boundary,
+reaches the successor and reverses in quarter-block steps on X, Z
+and Y. No positioning command selects the boundary during a crossing.
+The test supplies native velocity and compares each server position to
+materialized integers plus quarter fractions. Arithmetic right shifts
+of the independent signed integers give the expected chunk, section
+and region indices. Each endpoint also passes through the exact
+command writer and paste parser.
+
+| Absolute boundary | Independent construction | Obligation |
+|---|---|---|
+| 2^63 | Shift one left by 63 | Both sides of the signed long range |
+| 2^4096 | Shift one left by 4,096 | Carry and borrow between dense and paged storage |
+| 10^4120 | Materialize a power of ten in the writer | Recover the same edits through a compact expression in the reader |
+| 2^65538 − 1 | Four times 2^65536 minus one | L4 analogue with signed offsets relative to a power-of-two origin |
+
+The initial two-process run in
+`build/gates/phase5/restart/requirements/connections/boundaries-d8f2e1b/layers-launch/`
+passed all eight signed routes. The first compact reader took about
+124 seconds from join to completion, the second about 119 seconds.
+Both thread samples (`decimal-stack.txt`, `decimal-stack2.txt`)
+landed in the independent check's calls to `toBigIntegerExact`.
+These times include the oracle and cannot measure ordinary player TPS.
+
+### Bounded exact conversion
+
+The compact form is (c × 10^e + a) / d. If w bounds the magnitude
+bit lengths of c, a and d, then w + 4e + 1 bounds the numerator
+including signed addition, since 10^e ≤ 2^(4e). D84 checks this
+bound against the existing 65,536-bit arithmetic budget before
+constructing the power and requires exact division. Otherwise the
+paged algorithm remains available. The conversion does not modify
+the source or cache the expanded digits. In `conversion-red.log`
+and `conversion-green.log` the single 10^4120 − 1 conversion changed
+from 402,567,712 to 22,480 allocated bytes on the calling thread.
+These are allocation samples from a targeted test, separate from
+process RSS, frame rate and the matched vanilla gate.
+
+### Server evidence after D84
+
+`vehicle-launch/{write,verify}-console.log` records eight writer
+receipts with 49 movements each and eight verifier receipts with 97.
+The expanded test passed on two isolated 768 MiB servers. Positive
+and negative decimal readers joined at 22:18:20 and 22:18:22 and
+finished at 22:18:21 and 22:18:25 respectively, to log precision.
+The expanded suite adds mounted movement and floor collisions.
+It is a functional comparison with a different workload.
+
+Each writer checks native ground collision and creative flight before
+saving a quarter-step offset. The second JVM connects at that offset,
+moves back, repeats both crossings and submits 48 vehicle packets per
+route to the play handler with a mounted player. The boat has gravity
+disabled. The test drives the packet coordinates, including vertical
+movement, and calls the native passenger positioning method. This
+covers server acceptance, collision and rider position. It does not
+simulate paddle input or exercise a remote client camera. There are
+1,168 movements total, including 384 vehicle packets.
+
+Four corner chunks per route retain distinct marker heights. Each
+preserves the expected block and queued tick across restart. The
+test also requires lit chunks and matching live, generator and chunk
+biomes for the lower plains and upper void. Execution at the scheduled
+deadline remains unverified. The actual clipboard,
+independent multiplayer envelopes, crash replay, complete terrain
+and light equality, dimension travel and navigation still need their
+own evidence across these boundaries. A finite L4 test cannot supply
+TREE(3)'s unknown numerical predecessor. P5.10–11 remain open.
+
+### Broader arithmetic replay
+
+The first combined spatial and P5.1 JUnit run exhausted a 256 MiB
+test heap in `ExactInteger.range` during the huge diagonal stronghold
+case. See `broader-red-xml/`. Keeping the same suite selection with
+a 512 MiB test heap, direct memory capped at 128 MiB, metaspace at
+256 MiB and code cache at 96 MiB passed 369 tests in 67 suites with
+zero skips (`coverage-xml/`). D55 recorded at least 4,401 MiB
+available after slab. All 131 Python checks passed. The remapped
+JAR has SHA-256
+`366596c110a3463a192c2574938f7a019313bd7b136b1372539f026fab31ef7f`.
+
+P5.1 passed in `run-s2qvfkfc/` with an 896 MiB heap per server.
+The archived reports contain 10 writer and 20 verifier cases including
+boot. Both contain the signed routes. The verifier also passed
+`logicalTravelRecoveryAtomic` after the deliberate players-restored
+fault. D55 sampled at least 4,174 MiB after slab. The largest logged
+backlog was 27,605 ms on the writer. The gate covers travel correctness.
+The matched performance requirements remain open.
+
+```
+GATE 5: PASS (1 pass, 0 fail, 0 todo) | human gate: PENDING
+```
+
+The D84 JAR also reopened all 36 published 5.7.8 storage records twice
+in `packaged-storage-n35u4gaa/`, rejected a missing region and preserved
+all 91 original and 93 copied file hashes. M4, M5 and M6 passed individually.

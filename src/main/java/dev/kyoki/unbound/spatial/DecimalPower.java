@@ -117,6 +117,18 @@ final class DecimalPower implements Comparable<DecimalPower> {
         return new DecimalPower(terms);
     }
 
+    /** Exact conversion for a consumer requesting the expanded value. Bound the
+     * numerator before allocating it, including the carry from the signed offset.
+     * 10^e <= 2^(4e), so width + 4e + 1 bits suffice even before division. */
+    Optional<BigInteger> tryMaterialize(int workBits) {
+        long spare = (long)workBits - finiteWidth(terms) - 1;
+        if (spare < 0 || terms.exponent().compareTo(BigInteger.valueOf(spare / 4)) > 0)
+            return Optional.empty();
+        var power = TEN.pow(terms.exponent().intValueExact());
+        var numerator = terms.coefficient().multiply(power).add(terms.offset());
+        return Optional.of(exactDivide(numerator, terms.denominator()));
+    }
+
     private static int finiteWidth(Terms terms) {
         return Math.max(terms.denominator().bitLength(),
                 Math.max(terms.offset().abs().bitLength(), terms.coefficient().abs().bitLength()));

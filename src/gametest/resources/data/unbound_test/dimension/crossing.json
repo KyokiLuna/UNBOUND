@@ -1,0 +1,13 @@
+{
+  "type": "unbound_test:flat_reef",
+  "generator": {
+    "type": "minecraft:flat",
+    "settings": {
+      "biome": "minecraft:plains",
+      "layers": [{ "height": 1, "block": "minecraft:stone" }],
+      "structure_overrides": [],
+      "features": false,
+      "lakes": false
+    }
+  }
+}

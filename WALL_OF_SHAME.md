@@ -3215,3 +3215,28 @@ The six shipped default preset selections now embed logical dimensions and use t
   about nine seconds. The JFR window showed 1.30 GB server allocation
   weight and 712 ms of GC pauses, up from 791 MB and 541 ms.
   Do not use the missing warning or one lower RSS peak as parity.
+- **2026-12-31 · P5.1 / P5.11 · Signed numerical crossing.** Under
+  `build/gates/phase5/restart/requirements/connections/boundaries-d8f2e1b/`,
+  `red.log` shows the missing selector and both missing lifetime
+  reports accepted. D55 refused the 896 MiB setup in `first.log`.
+  The smaller 768 MiB writer in `small-launch/runtime/junit.xml`
+  failed at the first upper biome. The test expected plains on both
+  sides of a nonempty flat source. Check actual void above and plains
+  below against the chunk, runtime query and generator separately.
+- **2026-12-31 · P5.10 / P5.11 · Decimal comparison cost.** In
+  `boundaries-d8f2e1b/layers-launch/verify-console.log` the signed
+  compact checks took 124 and 119 seconds from join. Two thread
+  samples show the native integer adapter rebuilding a radix power.
+  `conversion-red.log` failed with 402,567,712 bytes allocated on a
+  single conversion. `unit-selector-red.log` shows the missing test
+  requirement. Keep the independent comparison in the replay.
+- **2026-12-31 · P5.1 / P5.10 · Broad test heap.** The 256 MiB
+  worker in `boundaries-d8f2e1b/broader-red-xml/` exhausted Java heap
+  in `ExactInteger.range` during the huge diagonal stronghold case.
+  The same selection passed with a 512 MiB heap and capped native
+  pools. The larger heap leaves the small-heap failure unresolved.
+  The stack alone does not attribute the failure to D84.
+- **2026-12-31 · P5.8 · D84 combined server backlog.** The 896 MiB
+  P5.1 writer in `run-s2qvfkfc/gametest-jr2ml8k5-launch/write-console.log`
+  logged 27,605 ms behind at 22:25:35. The accelerated GameTest run
+  cannot attribute this to a single check or prove stable gameplay.

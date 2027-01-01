@@ -379,6 +379,9 @@ Path(props['unboundPerfLaunchFile']).write_text(json.dumps(dict(
                 self.assertEqual(expected, run_gametest.archive_report(
                     source, self.reports / 'verify.xml', skipped, required=['logicalCompactCoordinateFull']))
 
+    def test_signed_boundary_walk_needs_both_lifetimes(self):
+        self.check_dimension_lifetimes(self.root / 'build' / 'gametest', 'logicalSignedBoundaryTravel')
+
     def test_automatic_dimensions_require_both_actual_server_lifetimes(self):
         run = self.root / 'build' / 'gametest'
         for name in ('logicalAutomaticNoiseFull', 'logicalAutomaticParentFull', 'logicalAutomaticShortFull', 'logicalCheckerboardFull', 'logicalTaggedCheckerboardFull', 'logicalAutomaticFlatFull'):
@@ -400,9 +403,10 @@ Path(props['unboundPerfLaunchFile']).write_text(json.dumps(dict(
 
     def test_phase5_recovery_requires_frame_and_dimension_ownership(self):
         command = next(cmd for cid, _, cmd in gate.gate_defs.PHASES[5] if cid == 'P5.1')
-        for suite in ('GridResidueTest', 'OldFrameWritesTest', 'ParkedEntityTrackingTest', 'FrameOwnershipTest', 'FramePersistenceTest', 'DimensionRoutingTest', 'DensityOwnershipTest', 'NestedDimensionTest', 'StorageReopenTest', 'AutomaticDimensionTest', 'RuntimeWindowTest', 'CheckerboardGenerationTest', 'SingleBiomeEditorTest', 'SuperflatPresetTest', 'AutomaticFlatTest'):
+        for suite in ('GridResidueTest', 'CompactConversionTest', 'OldFrameWritesTest', 'ParkedEntityTrackingTest', 'FrameOwnershipTest', 'FramePersistenceTest', 'DimensionRoutingTest', 'DensityOwnershipTest', 'NestedDimensionTest', 'StorageReopenTest', 'AutomaticDimensionTest', 'RuntimeWindowTest', 'CheckerboardGenerationTest', 'SingleBiomeEditorTest', 'SuperflatPresetTest', 'AutomaticFlatTest'):
             self.assertIn(suite, command.split())
         self.assertIn('logicalTravelRecoveryAtomic', command.split())
+        self.assertIn('logicalSignedBoundaryTravel', command.split())
         self.assertIn('coordinatePasteTravel', command.split())
         self.assertIn('coordinatePasteIsolation', command.split())
         self.assertIn('logicalAutomaticNoiseFull', command.split())

@@ -216,6 +216,8 @@ public final class ExactInteger extends Number implements Comparable<ExactIntege
     /** Operations outside the compact affine family can still use the exact paged arithmetic. */
     private ExactInteger radix() {
         if (decimal == null) return this;
+        var finite = decimal.tryMaterialize(FINITE_ARITHMETIC_BITS);
+        if (finite.isPresent()) return of(finite.get());
         var terms = decimal.terms();
         return radixPower(TEN, of(terms.exponent())).multiply(of(terms.coefficient()))
                 .add(of(terms.offset())).divide(of(terms.denominator()));
@@ -753,7 +755,18 @@ public final class ExactInteger extends Number implements Comparable<ExactIntege
         return value;
     }
     private static MessageDigest sha256(){try{return MessageDigest.getInstance("SHA-256");}catch(NoSuchAlgorithmException failure){throw new AssertionError("SHA-256 is mandatory",failure);}}
-    public BigInteger toBigIntegerExact(){if(dense!=null)return dense;ExactInteger bits=bitLength();if(bits.compareTo(of(Integer.MAX_VALUE-1L))>0)throw new ArithmeticException("Use paged integer access rather than BigInteger");if(decimal!=null)return radix().toBigIntegerExact();BigInteger n=collect(magnitude());return sign<0?n.negate():n;}
+    public BigInteger toBigIntegerExact() {
+        if (dense != null) return dense;
+        if (decimal != null) {
+            var finite = decimal.tryMaterialize(FINITE_ARITHMETIC_BITS);
+            if (finite.isPresent()) return finite.get();
+        }
+        if (bitLength().compareTo(of(Integer.MAX_VALUE - 1L)) > 0)
+            throw new ArithmeticException("Use paged integer access rather than BigInteger");
+        if (decimal != null) return radix().toBigIntegerExact();
+        var magnitude = collect(magnitude());
+        return sign < 0 ? magnitude.negate() : magnitude;
+    }
     @Override public int intValue(){return intValueExact();}
     @Override public long longValue(){return longValueExact();}
     @Override public float floatValue(){throw new ArithmeticException("Project a checked local difference before floating conversion");}

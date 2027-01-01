@@ -218,7 +218,10 @@ release work is authorized by this addition.
    Keep production ownership unchanged pending exact identity and migration.
 4. **Consumer validation.** Exercise the signed boundary matrix in GATES.md
    on actual worlds, with persistent state, interdimensional transfers and
-   independent multiplayer envelopes. Tie each failure to an exact expression,
+   independent multiplayer envelopes. In the [signed finite replay](docs/phase5-coordinate-alignment.md#signed-finite-crossings),
+   keep the materialized writer independent from the reader's parsed
+   expressions. Test a decimal alias in the live pager and bound the
+   intermediate work of exact conversions. Tie each failure to an exact expression,
    seed, ownership transition, world version and replay. Audit every copy
    action and parser consumer. Require lossless copy and paste, including
    sub-block components, with no dependency on truncated presentation text.

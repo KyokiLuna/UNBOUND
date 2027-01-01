@@ -242,7 +242,7 @@ def main(argv=None):
         return 1
     report = runtime / 'junit.xml'
     selected = set((args.only or '').split(','))
-    restart_cases = selected & {'logicalCompactCoordinateFull', 'logicalCompactTallPresetFull', 'logicalAutomaticNoiseFull', 'logicalAutomaticParentFull',
+    restart_cases = selected & {'logicalSignedBoundaryTravel', 'logicalCompactCoordinateFull', 'logicalCompactTallPresetFull', 'logicalAutomaticNoiseFull', 'logicalAutomaticParentFull',
                                 'logicalAutomaticShortFull', 'logicalCheckerboardFull', 'logicalTaggedCheckerboardFull', 'logicalAutomaticFlatFull',
                                 'genRegisteredExtensionPatchFull', 'genMineshaftLootContinuity',
                                 'pristineTerrainRegeneratesBesideEdits', 'pristineVoidElisionKeepsEdits'}

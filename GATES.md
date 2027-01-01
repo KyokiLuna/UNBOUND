@@ -336,6 +336,12 @@ proof artifacts, generated storage keys, before/after state and failed trials.
   Exercise unknown identifiers. Verify automatic logical ownership before
   first use, original terrain and gameplay semantics wherever compatible,
   dimension identity, lifecycle cleanup and no silent bounded fallback.
+  Under [D119](docs/phase5-worldgen.md#d119-active-dimension-types) require
+  RuntimeWindowTest to reject stale short, tall and explicitly logical
+  dimension types before first use and stale tall entries on reopen.
+  Include matching keys and values, changed scale, direct entries,
+  live and detached routes, and same-session retry with the original
+  metadata. Repeat on the packaged candidate using production mappings.
   Verify [primary creation](docs/phase5-worldgen.md#primary-save-creation)
   before and after the first metadata write, failed or interrupted setup,
   same-session ownership, metadata replacement and restart. Never claim

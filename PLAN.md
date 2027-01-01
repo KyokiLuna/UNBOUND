@@ -185,6 +185,10 @@ against the active island group on both sides. If an edge reveals stale
 direct sources, recheck its section before native propagation. Keep the
 lower atmosphere independent and preserve the excluded roof.
 
+For [D119](docs/phase5-worldgen.md#d119-active-dimension-types)
+validate the live dimension type before claiming storage or consuming
+first-write evidence, including types already at full window height.
+
 For [D118](docs/phase5-coordinate-alignment.md#d118-ordered-nether-division)
 consume terminating decimal runs and zero gaps in order when scaling
 to the Nether. Retain exact carries and compare canonical bytes.

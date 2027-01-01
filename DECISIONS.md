@@ -123,6 +123,7 @@
 | D116 | [Replay the packaged coordinate parser](docs/phase5-coordinate-alignment.md#d116-packaged-coordinate-reader) against the complete signed and checkerboard archive. | Provisional evidence (2027-01-01). Reject changed Y and coherent but mispaired scaled walks. An older archive can test compatibility only. |
 | D117 | [Reuse one axis’s retired decoder input](docs/phase5-coordinate-alignment.md#d117-compact-paste-scratch) for the canonical byte check. | Provisional (2027-01-01). Keep decoded bytes independent. No shared buffer, checksum shortcut or wire change. |
 | D118 | [Divide exact terminating decimals in run order](docs/phase5-coordinate-alignment.md#d118-ordered-nether-division) in PortalScaling and other divideSmall callers. | Provisional (2027-01-01). Skip a constant interval only on an unchanged remainder. Preserve rounding, serialized bytes and rational fallback. |
+| D119 | [Require the current dimension type](docs/phase5-worldgen.md#d119-active-dimension-types) before world storage opens. | Provisional (2027-01-01). Reject stale and unregistered entries before taking session creation evidence. Preserve live routes and existing saves. |
 
 ## Open questions
 

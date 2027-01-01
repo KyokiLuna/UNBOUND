@@ -3453,3 +3453,75 @@ Evidence under `build/gates/phase5/research/2151601/hosts/`:
   pair. These are independent disposable saves and include startup
   and extra diagnostic work. They establish no performance result.
   Full P5.1, P5.6, packaging and D34 still need fresh runs.
+
+## D119 active dimension types
+
+P5.1 and P5.12. A world already at full height could skip the
+short-window source check. A stale entry from a previous registry
+could therefore select storage using one type while clients
+resolved its key to another. Minecraft 1.20.1 Yarn build 10
+World.java:129–134 retains the type entry and key and uses the
+local scale. PlayerManager.java:194,442 sends the type key at
+join and respawn. SimpleRegistry.getEntry(RegistryKey) returns
+the registered reference from the key map.
+
+Check that reference before selecting a generator or publishing
+any storage route. Check short, already tall and explicitly logical
+worlds. Reject an unregistered direct entry or a foreign reference,
+even with a matching key and encoded value. A rejected primary
+must clear the logical-primary flag before trying to open any
+endpoint. Validate before consuming the session's first-write
+evidence, so a valid retry can still prove creation. No new key,
+file conversion, registry scan or per-chunk work.
+
+The server hook supplies its active manager. The detached
+beforeEntityStorage fixture has no registry and cannot establish
+liveness. A custom wrapper returning other reference objects for
+the same key needs a compatible adapter. A refusal surfaces that
+gap. This does not authenticate every biome, generator setting or
+feature under a stable key. Dynamic replacement of a running world
+and multiplayer reload remain open.
+
+### Replay
+
+Under `build/gates/phase5/research/47cc283/registry/` see
+intent.txt, env.txt, check.sh, red.log, green.log and verified.log.
+The original registry tests did not exercise the full-height bypass.
+Two new tests failed against 47cc283. The repaired run passed 36
+tests, then 65 with extra ownership, routing and nested-directory
+coverage. The late/ negative control takes creation evidence before
+the registry check. Only refusedTypeDoesNotConsumeTheFirstPrimaryWrite
+failed. Retrying the valid 3.25 type after refusing a stale 7.5
+type returned a native NoiseChunkGenerator. See latecheck.log.
+
+RuntimeWindowTest covers two real datapack registry loads. Check
+untouched metadata on refusal, unchanged owner bytes on reopen,
+no detached entity route and recovery of the POI route with the
+current entry. A stale request during a live binding must leave
+its existing route usable. Check the current network registry via
+a GameJoinS2CPacket round trip. Use a mapped class literal when
+initializing ServerWorld in this test.
+
+**Packaged comparison.** D118's diagnostic remap plus the
+CanonicalStorageBootstrap family. package/stage.sh checks
+that only this source changed across 516 production files.
+Clean JAR, palette and density checks passed. New SHA-256
+`f7807fd3692a6da05cdc8dc9c1ac5aed988552fdd1ab28d0205294bd3ed63e09`.
+In package/intermediary/ compile.sh separately remaps the six
+test suites against the named production tree. run.sh starts
+a fresh Fabric SERVER Knot process per JAR using Java 17, four
+processors, 512 MiB heap, D55 1,856 MiB. The driver checks the
+intermediary namespace and the actual bootstrap code source.
+verify.py compares the probe bytes and XML test identities.
+The same 65 tests passed on D119 and failed in exactly four
+places on D118. Those four accepted stale or unregistered input.
+No skips or errors. See isolated/, previous/ and identities.log.
+This checks packaged code with disposable registries and session
+lifetimes. It does not run a dedicated gameplay server.
+
+Separately `build/gates/phase5/packaged-storage-d6xkud8t/` passed
+two 36-record reopens, both signed directions and the missing
+region control. packaged-coordinates-ivgj2j3c checked 52 earlier
+selections, 208 clipped fields and 156 clipped arguments. Require
+the ordinary Gradle artifact, fresh gameplay lifetimes, integrated
+and dedicated servers, D34 and D57 before acceptance.

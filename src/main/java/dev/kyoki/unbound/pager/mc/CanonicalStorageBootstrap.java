@@ -38,9 +38,11 @@ public final class CanonicalStorageBootstrap {
         var scope = (PrimaryCreation.Session)session;
         boolean primary = dimension == World.OVERWORLD;
         if (primary) scope.unbound$setLogicalPrimary(null);
+        var types = manager.get(RegistryKeys.DIMENSION_TYPE);
+        requireCurrentType(dimension, options, types);
         var creation = primary ? scope.unbound$takeCreation() : null;
         var result = beforeWorld(session.getWorldDirectory(dimension), dimension, options,
-                manager.get(RegistryKeys.DIMENSION_TYPE), manager,
+                types, manager,
                 creation != null && creation.matches(properties) ? creation : null, scope.unbound$hasLogicalPrimary(properties));
         if (primary && RebaseEngine.isUnbound(dimension, result.chunkGenerator()))
             scope.unbound$setLogicalPrimary(properties);
@@ -49,12 +51,27 @@ public final class CanonicalStorageBootstrap {
 
     public static DimensionOptions openWorld(Path directory, RegistryKey<World> dimension,
             DimensionOptions options, DynamicRegistryManager manager) {
-        return beforeWorld(directory, dimension, options, manager.get(RegistryKeys.DIMENSION_TYPE), manager, null, false);
+        var types = manager.get(RegistryKeys.DIMENSION_TYPE);
+        requireCurrentType(dimension, options, types);
+        return beforeWorld(directory, dimension, options, types, manager, null, false);
     }
 
     public static DimensionOptions beforeWorld(Path directory, RegistryKey<World> dimension,
             DimensionOptions options, Registry<DimensionType> types) {
+        if (types != null) requireCurrentType(dimension, options, types);
         return beforeWorld(directory, dimension, options, types, null, null, false);
+    }
+
+    // World uses the entry's value locally but sends its key to clients. Validate
+    // even already-tall types before taking creation evidence or binding storage.
+    private static void requireCurrentType(RegistryKey<World> dimension, DimensionOptions options,
+            Registry<DimensionType> types) {
+        var entry = options.dimensionTypeEntry();
+        var key = entry.getKey().orElseThrow(() -> new IllegalStateException(
+                "Cannot open " + dimension.getValue() + " with an unregistered dimension type"));
+        if (types.getEntry(key).orElse(null) != entry)
+            throw new IllegalStateException("Cannot open " + dimension.getValue() + " with dimension type "
+                    + key.getValue() + " from outside the active registry");
     }
 
     private static synchronized DimensionOptions beforeWorld(Path directory, RegistryKey<World> dimension,

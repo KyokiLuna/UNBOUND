@@ -3903,3 +3903,11 @@ The six shipped default preset selections now embed logical dimensions and use t
 - **D118 admission on 199d2fd.** [Seven D55 refusals](docs/phase5-performance-priorities.md#d118-admission-on-199d2fd)
   before launch. Preserve the old restart writer. Require additional
   headroom before running its verifier and the normal full gate.
+
+- **D119 / P5.12.** Short-window resolution did not protect
+  already-tall or explicitly logical worlds. The D118 diagnostic
+  JAR accepted four invalid registry cases. Moving validation
+  after taking first-write evidence also left the valid retry
+  bounded. See [the two controls](docs/phase5-worldgen.md#replay)
+  and `build/gates/phase5/research/47cc283/registry/latecheck.log`.
+  Do not trust a matching type key or consume creation before validation.

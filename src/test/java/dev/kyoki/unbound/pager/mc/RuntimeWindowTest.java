@@ -27,6 +27,7 @@ import net.minecraft.registry.RegistryKey;
 import net.minecraft.registry.RegistryKeys;
 import net.minecraft.registry.RegistryLoader;
 import net.minecraft.registry.RegistryWrapper;
+import net.minecraft.registry.entry.RegistryEntry;
 import net.minecraft.resource.DataConfiguration;
 import net.minecraft.resource.DefaultResourcePackBuilder;
 import net.minecraft.resource.DirectoryResourcePack;
@@ -283,7 +284,7 @@ class RuntimeWindowTest {
     }
 
     @Test void packetKeepsTheRealWorldKeyAndBothTypeDefinitions() throws Exception {
-        Class.forName("net.minecraft.server.world.ServerWorld");
+        Class.forName(net.minecraft.server.world.ServerWorld.class.getName());
         var manager = load(3.25);
         var types = manager.get(RegistryKeys.DIMENSION_TYPE);
         var original = noise(types, custom);
@@ -392,7 +393,84 @@ class RuntimeWindowTest {
         var second = load(2).get(RegistryKeys.DIMENSION_TYPE);
         var source = noise(first, custom);
         var dir = root.resolve("other");
-        assertSame(source, CanonicalStorageBootstrap.beforeWorld(dir, world, source, second));
+        assertSame(source, RuntimeWindows.resolve(world, source, second));
+        assertThrows(IllegalStateException.class,
+                () -> CanonicalStorageBootstrap.beforeWorld(dir, world, source, second));
         assertFalse(Files.exists(dir));
+    }
+
+    @Test void staleTallTypeCannotEnrollOrReopenEvenWithAnIdenticalKeyAndValue() throws IOException {
+        var first = load(3.25).get(RegistryKeys.DIMENSION_TYPE);
+        var stale = RuntimeWindows.resolve(world, noise(first, custom), first);
+        var manager = load(3.25);
+        var types = manager.get(RegistryKeys.DIMENSION_TYPE);
+        var current = RuntimeWindows.resolve(world, noise(types, custom), types);
+        assertEquals(stale.dimensionTypeEntry().getKey(), current.dimensionTypeEntry().getKey());
+        assertNotSame(stale.dimensionTypeEntry(), current.dimensionTypeEntry());
+        assertEquals(DimensionType.CODEC.encodeStart(JsonOps.INSTANCE, stale.dimensionTypeEntry().value()).result().orElseThrow(),
+                DimensionType.CODEC.encodeStart(JsonOps.INSTANCE, current.dimensionTypeEntry().value()).result().orElseThrow());
+        var dir = root.resolve("tall");
+        var failure = assertThrows(IllegalStateException.class,
+                () -> CanonicalStorageBootstrap.openWorld(dir, world, stale, manager));
+        assertTrue(failure.getMessage().contains(world.getValue().toString()));
+        assertTrue(failure.getMessage().contains(current.dimensionTypeEntry().getKey().orElseThrow().getValue().toString()));
+        assertFalse(Files.exists(dir));
+        var enrolled = CanonicalStorageBootstrap.openWorld(dir, world, current, manager);
+        assertInstanceOf(LogicalChunkGenerator.class, enrolled.chunkGenerator());
+        var owner = Files.readAllBytes(dir.resolve(UnboundDimensions.OWNER));
+        var live = UnboundDimensions.spaceOf(dir.resolve("entities")).orElseThrow();
+        assertThrows(IllegalStateException.class,
+                () -> CanonicalStorageBootstrap.openWorld(dir, world, stale, manager));
+        assertEquals(live, UnboundDimensions.spaceOf(dir.resolve("entities")).orElseThrow());
+        close();
+        assertThrows(IllegalStateException.class,
+                () -> CanonicalStorageBootstrap.openWorld(dir, world, stale, manager));
+        assertArrayEquals(owner, Files.readAllBytes(dir.resolve(UnboundDimensions.OWNER)));
+        assertThrows(IOException.class, () -> UnboundDimensions.spaceOf(dir.resolve("entities")));
+        assertInstanceOf(LogicalChunkGenerator.class,
+                CanonicalStorageBootstrap.openWorld(dir, world, current, manager).chunkGenerator());
+        assertEquals(live, UnboundDimensions.spaceOf(dir.resolve("poi")).orElseThrow());
+    }
+
+    @Test void anInlineTypeOrStaleExplicitWorldCannotPublishStorage() throws IOException {
+        var manager = load(3.25);
+        var types = manager.get(RegistryKeys.DIMENSION_TYPE);
+        var tall = RuntimeWindows.resolve(world, noise(types, custom), types);
+        var inline = new DimensionOptions(RegistryEntry.of(tall.dimensionTypeEntry().value()), tall.chunkGenerator());
+        var dir = root.resolve("inline");
+        assertThrows(IllegalStateException.class,
+                () -> CanonicalStorageBootstrap.openWorld(dir, world, inline, manager));
+        assertFalse(Files.exists(dir));
+        var selected = CanonicalStorageBootstrap.openWorld(root.resolve("source"), world, tall, manager);
+        assertInstanceOf(LogicalChunkGenerator.class, selected.chunkGenerator());
+        close();
+        var replacement = load(7.5);
+        assertThrows(IllegalStateException.class,
+                () -> CanonicalStorageBootstrap.openWorld(dir, world, selected, replacement));
+        assertFalse(Files.exists(dir));
+        assertNull(FrameRegistry.existing(dir));
+        assertTrue(UnboundDimensions.spaceOf(dir.resolve("region")).isEmpty());
+    }
+
+    @Test void refusedTypeDoesNotConsumeTheFirstPrimaryWrite() throws Exception {
+        var first = load(7.5).get(RegistryKeys.DIMENSION_TYPE);
+        var stale = RuntimeWindows.resolve(world, noise(first, custom), first);
+        var manager = load(3.25);
+        var types = manager.get(RegistryKeys.DIMENSION_TYPE);
+        var storage = LevelStorage.create(root.resolve("saves"));
+        try (var session = storage.createSession("retry")) {
+            var fresh = properties();
+            session.backupLevelDataFile(manager, fresh);
+            var dir = session.getWorldDirectory(World.OVERWORLD);
+            var metadata = Files.readAllBytes(dir.resolve("level.dat"));
+            assertThrows(IllegalStateException.class, () -> primary(session, fresh, stale, manager));
+            assertFalse(Files.exists(dir.resolve(UnboundDimensions.OWNER)));
+            assertArrayEquals(metadata, Files.readAllBytes(dir.resolve("level.dat")));
+            assertFalse(((PrimaryCreation.Session)session).unbound$hasLogicalPrimary(fresh));
+            var current = primary(session, fresh, noise(types, custom), manager);
+            assertInstanceOf(LogicalChunkGenerator.class, current.chunkGenerator());
+            assertEquals(3.25, current.dimensionTypeEntry().value().coordinateScale());
+            assertTrue(((PrimaryCreation.Session)session).unbound$hasLogicalPrimary(fresh));
+        }
     }
 }

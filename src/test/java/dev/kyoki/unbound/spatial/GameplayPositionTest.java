@@ -1,12 +1,51 @@
 package dev.kyoki.unbound.spatial;
 
 import static org.junit.jupiter.api.Assertions.*;
+import java.lang.management.ManagementFactory;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import org.junit.jupiter.api.Test;
 
 class GameplayPositionTest {
     private static final SpaceId SPACE = new SpaceId("unbound:overworld");
+
+    @Test void localMovementSharesStationaryAxesAndCopiesExactResiduals() {
+        var bean = assertInstanceOf(com.sun.management.ThreadMXBean.class, ManagementFactory.getThreadMXBean());
+        assertTrue(bean.isThreadAllocatedMemoryEnabled());
+        var forward = new PhysicalPosition(0.25, 0, -0.0);
+        var backward = new PhysicalPosition(-0.25, -0.0, 0);
+        var zero = new PhysicalPosition(0, 0, 0);
+        boolean shared = true;
+        for (String expression : new String[]{"2^63", "-2^4096", "10^4120", "-10^(10^100)"}) {
+            var n = ExactInteger.parse(expression);
+            var origin = new GameplayPosition(SPACE,
+                    LogicalAxis.ofBlock(n.subtract(ExactInteger.ONE), ExactDecimal.parse("0.75")),
+                    LogicalVerticalAxis.ofBlock(n.negate(), ExactDecimal.ONE.divideSmall(3)),
+                    LogicalAxis.ofBlock(n, ExactDecimal.parse("1e-1000000")));
+            var moved = origin.offset(forward);
+            assertEquals(n, moved.x().absoluteBlock());
+            assertEquals(ExactDecimal.ZERO, moved.x().fraction());
+            assertEquals(origin, moved.movedByNativeDisplacement(forward, zero));
+            assertEquals(moved, CoordinateText.paste(CoordinateText.command(moved), origin, -1));
+            var restored = GameplayPosition.blocks(SPACE, ExactInteger.ZERO, ExactInteger.ZERO, ExactInteger.ZERO);
+            for (int axis = 0; axis < 3; axis++)
+                restored = CoordinateText.paste(CoordinateText.quotedAxis(moved, axis), restored, axis);
+            assertEquals(moved, restored);
+            var current = origin;
+            long allocated = bean.getCurrentThreadAllocatedBytes();
+            long start = System.nanoTime();
+            for (int i = 0; i < 256; i++) {
+                current = current.offset(forward);
+                shared &= origin.y() == current.y() && origin.z() == current.z();
+                current = current.offset(backward);
+            }
+            long nanos = System.nanoTime() - start;
+            long bytes = bean.getCurrentThreadAllocatedBytes() - allocated;
+            System.out.println("UNBOUND_LOCAL_MOTION " + expression + " steps=512 bytes=" + bytes + " nanos=" + nanos);
+            assertEquals(origin, current);
+        }
+        assertTrue(shared, "stationary sparse and rational axes rebuilt during local travel");
+    }
 
     @Test void allThreeAxesRemainExactThroughTenToTheHundred() {
         for (int power : new int[]{0,12,30,100}) for (int sign : new int[]{-1,1}) {

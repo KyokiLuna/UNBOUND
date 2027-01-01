@@ -62,7 +62,7 @@ public record GameplayPosition(SpaceId space, LogicalAxis x, LogicalVerticalAxis
 
     /** Add a bounded native displacement to every part of an exact origin, including its page offset. */
     public GameplayPosition offset(PhysicalPosition local) {
-        return offset(ExactDecimal.of(local.x()), ExactDecimal.of(local.y()), ExactDecimal.of(local.z()));
+        return offset(component(local.x()), component(local.y()), component(local.z()));
     }
 
     /**
@@ -80,17 +80,33 @@ public record GameplayPosition(SpaceId space, LogicalAxis x, LogicalVerticalAxis
         return before == after ? ExactDecimal.ZERO : ExactDecimal.of(after).subtract(ExactDecimal.of(before));
     }
 
+    private static ExactDecimal component(double value) {
+        return value == 0 ? ExactDecimal.ZERO : ExactDecimal.of(value);
+    }
+
     private GameplayPosition offset(ExactDecimal deltaX, ExactDecimal deltaY, ExactDecimal deltaZ) {
-        var dx = deltaX.add(x.fraction());
-        var dy = deltaY.add(y.fraction());
-        var dz = deltaZ.add(z.fraction());
-        var xCell = GridMath.split(dx.floor().add(ExactInteger.of(x.block())), LogicalAxis.SECTOR_BLOCKS);
-        var yCell = GridMath.split(dy.floor().add(ExactInteger.of(y.block())), LogicalVerticalAxis.SECTOR_BLOCKS);
-        var zCell = GridMath.split(dz.floor().add(ExactInteger.of(z.block())), LogicalAxis.SECTOR_BLOCKS);
-        return new GameplayPosition(space,
-                new LogicalAxis(x.sector().add(xCell.index()), xCell.offset(), dx.subtract(ExactDecimal.of(dx.floor()))),
-                new LogicalVerticalAxis(y.sector().add(yCell.index()), yCell.offset(), dy.subtract(ExactDecimal.of(dy.floor()))),
-                new LogicalAxis(z.sector().add(zCell.index()), zCell.offset(), dz.subtract(ExactDecimal.of(dz.floor()))));
+        var movedX = shift(x, deltaX);
+        var movedY = shift(y, deltaY);
+        var movedZ = shift(z, deltaZ);
+        return movedX == x && movedY == y && movedZ == z ? this : new GameplayPosition(space, movedX, movedY, movedZ);
+    }
+
+    // Retain unchanged axes verbatim, including any sparse or nonterminating
+    // residual. Only a carry out of the current block needs a grid split.
+    private static LogicalAxis shift(LogicalAxis axis, ExactDecimal delta) {
+        if (delta.signum() == 0) return axis;
+        var sum = axis.fraction().signum() == 0 ? delta : delta.add(axis.fraction());
+        if (sum.floor().signum() == 0) return new LogicalAxis(axis.sector(), axis.block(), sum);
+        var cell = GridMath.split(sum.floor().add(ExactInteger.of(axis.block())), LogicalAxis.SECTOR_BLOCKS);
+        return new LogicalAxis(axis.sector().add(cell.index()), cell.offset(), sum.subtract(ExactDecimal.of(sum.floor())));
+    }
+
+    private static LogicalVerticalAxis shift(LogicalVerticalAxis axis, ExactDecimal delta) {
+        if (delta.signum() == 0) return axis;
+        var sum = axis.fraction().signum() == 0 ? delta : delta.add(axis.fraction());
+        if (sum.floor().signum() == 0) return new LogicalVerticalAxis(axis.sector(), axis.block(), sum);
+        var cell = GridMath.split(sum.floor().add(ExactInteger.of(axis.block())), LogicalVerticalAxis.SECTOR_BLOCKS);
+        return new LogicalVerticalAxis(axis.sector().add(cell.index()), cell.offset(), sum.subtract(ExactDecimal.of(sum.floor())));
     }
 
     /** Centered sector choice keeps an arriving player below automatic-rebase thresholds. */

@@ -10,6 +10,9 @@ import dev.kyoki.unbound.gameplay.PagedValueStore;
 import dev.kyoki.unbound.network.HudPageReceiverWorker;
 import dev.kyoki.unbound.network.HudPageTransport;
 import dev.kyoki.unbound.network.LogicalHudPacket;
+import dev.kyoki.unbound.pager.PagerConfig;
+import dev.kyoki.unbound.pager.RegionColdStore;
+import dev.kyoki.unbound.pager.StoredChunk;
 import dev.kyoki.unbound.spatial.CheckerboardGrid;
 import dev.kyoki.unbound.spatial.CoordinateIdentity;
 import dev.kyoki.unbound.spatial.CoordinateText;
@@ -20,6 +23,7 @@ import dev.kyoki.unbound.spatial.GameplayPosition;
 import dev.kyoki.unbound.spatial.GenerationStructureCell;
 import dev.kyoki.unbound.spatial.LogicalAnvilAddress;
 import dev.kyoki.unbound.spatial.LogicalAxis;
+import dev.kyoki.unbound.spatial.LogicalChunkKey;
 import dev.kyoki.unbound.spatial.LogicalRegionKey;
 import dev.kyoki.unbound.spatial.LogicalSectionKey;
 import dev.kyoki.unbound.spatial.LogicalVerticalAxis;
@@ -109,7 +113,7 @@ class IsolatedClipboardTest {
                 assertEquals(point, commandPoint(space, String.join(" ", axes)));
             }
             signedCrossings(window, clipboard);
-            signedOwnerEdges(window, clipboard);
+            signedOwnerEdges(window, clipboard, pages.resolve("signed-owners"));
             endBoardEdges(window, clipboard);
             endCenterEdges(window, clipboard);
             reopenedBoard(window, clipboard, "board", "UNBOUND_BOARD_RECEIPTS");
@@ -126,9 +130,11 @@ class IsolatedClipboardTest {
 
     // Same owners and opposite slots as PackagedStorageReplay. Sparse residuals
     // force binary clipboard encoding even for small floors.
-    private static void signedOwnerEdges(long window, Clipboard clipboard) throws Exception {
+    private static void signedOwnerEdges(long window, Clipboard clipboard, Path root) throws Exception {
         var space = new SpaceId("test:signed_owners");
-        int positions = 0;
+        var config = new PagerConfig(0, 1, PagerConfig.Durability.BATCH, 11, CoordinateIdentity.COMPACT_NUMERIC);
+        record Sample(GameplayPosition point, LogicalChunkKey raw, StoredChunk marker, int slot) {}
+        var samples = new java.util.ArrayList<Sample>();
         for (int bits : new int[]{7, 15, 23, 31}) for (int sign : new int[]{-1, 1}) {
             var edge = BigInteger.valueOf(sign).shiftLeft(bits);
             for (int delta = -1; delta <= 1; delta++) {
@@ -142,18 +148,60 @@ class IsolatedClipboardTest {
                             LogicalAxis.ofBlock(first.add(BigInteger.valueOf(16 * x)), residual),
                             LogicalVerticalAxis.ofBlock(index.shiftLeft(11), residual),
                             LogicalAxis.ofBlock(first.add(BigInteger.valueOf(16 * (31 - x))), residual));
-                    var parsed = checkSource(window, clipboard, point, point, null);
-                    var address = LogicalSectionKey.containing(parsed).column()
-                            .inStorageSlab(parsed.y().sector()).regionAddress();
-                    assertEquals(new LogicalRegionKey(space, owner, owner, owner), address.region());
-                    assertEquals(x, address.localX());
-                    assertEquals(31 - x, address.localZ());
-                    positions++;
+                    // Construct the initial and final lookup without the clipboard or coordinate splitter.
+                    var base = index.shiftLeft(5);
+                    var raw = new LogicalChunkKey(space, base.add(BigInteger.valueOf(x)),
+                            base.add(BigInteger.valueOf(31 - x))).inStorageSlab(owner);
+                    var marker = new StoredChunk((index + "/" + x).getBytes(StandardCharsets.US_ASCII), 11);
+                    samples.add(new Sample(point, raw, marker, x));
                 }
             }
         }
-        assertEquals(48, positions);
-        System.out.println("Independent X11 signed owner positions " + positions);
+        assertEquals(48, samples.size());
+        try (var writer = new RegionColdStore(root, config)) {
+            for (var sample : samples) writer.write(sample.raw(), sample.marker().payload(), 11);
+        }
+        var zero = CoordinateText.parse(space, "0", "0", "0");
+        try (var editor = new RegionColdStore(root, config)) {
+            for (var sample : samples) {
+                var selection = readSource(window, clipboard, sample.point(), sample.point(), null);
+                var whole = commandPoint(space, arguments(space, selection.command()));
+                var fromCommand = LogicalSectionKey.containing(whole).column().inStorageSlab(whole.y().sector());
+                var axes = selection.axes();
+                var fromAxes = LogicalSectionKey.containing(axes).column().inStorageSlab(axes.y().sector());
+                assertEquals(sample.raw(), fromCommand);
+                assertEquals(sample.raw(), fromAxes);
+                var owner = sample.raw().storageSlab();
+                var address = fromAxes.regionAddress();
+                assertEquals(new LogicalRegionKey(space, owner, owner, owner), address.region());
+                assertEquals(sample.slot(), address.localX());
+                assertEquals(31 - sample.slot(), address.localZ());
+                assertEquals(sample.marker(), editor.read(fromCommand).orElseThrow());
+                editor.write(fromAxes, selection.command().getBytes(StandardCharsets.UTF_8), 11);
+            }
+        }
+        try (var reader = new RegionColdStore(root, config)) {
+            for (var sample : samples) {
+                var key = sample.raw();
+                var saved = reader.read(key).orElseThrow();
+                assertEquals(11, saved.worldgenVersion());
+                var command = new String(saved.payload(), StandardCharsets.UTF_8);
+                assertEquals(CoordinateText.command(sample.point()), command);
+                assertEquals(sample.point(), CoordinateText.paste(command, zero, -1));
+                assertEquals(sample.point(), commandPoint(space, arguments(space, command)));
+                var column = new LogicalChunkKey(space, key.x(), key.z());
+                assertTrue(reader.read(column).isEmpty());
+                for (int sign : new int[]{-1, 1})
+                    assertTrue(reader.read(column.inStorageSlab(key.storageSlab().add(ExactInteger.of(sign)))).isEmpty());
+            }
+        }
+        for (var suffix : new String[]{".owner", ".ubr"}) {
+            try (var paths = Files.walk(root)) {
+                assertEquals(24L, paths.filter(Files::isRegularFile).filter(p -> p.toString().endsWith(suffix)).count());
+            }
+        }
+        System.out.println("Independent X11 signed owner positions " + samples.size());
+        System.out.println("Reopened X11 edits " + samples.size() + " across 24 signed owners");
     }
 
     // Read the native selection into two parsers, then resolve it in both overlapping pages.
@@ -463,10 +511,18 @@ class IsolatedClipboardTest {
 
     private static GameplayPosition checkSource(long window, Clipboard clipboard, GameplayPosition point,
                                                 GameplayPosition source, java.util.List<String> saved) throws Exception {
+        return readSource(window, clipboard, point, source, saved).axes();
+    }
+
+    private record Readback(String command, GameplayPosition axes) {}
+
+    private static Readback readSource(long window, Clipboard clipboard, GameplayPosition point,
+                                       GameplayPosition source, java.util.List<String> saved) throws Exception {
         assertEquals(point, source);
         var space = point.space();
         var zero = CoordinateText.parse(space, "0", "0", "0");
         var axes = new String[3];
+        String command = null;
         var restored = zero;
         var writer = zero;
         for (int axis = -1; axis < 3; axis++) {
@@ -477,6 +533,7 @@ class IsolatedClipboardTest {
             assertEquals(length, actual.length());
             assertEquals(axis < 0 ? CoordinateText.command(source) : CoordinateText.quotedAxis(source, axis), actual);
             if (axis < 0) {
+                command = actual;
                 assertEquals(point, CoordinateText.paste(actual, zero, axis));
                 assertEquals(point, commandPoint(space, arguments(space, actual)));
                 if (saved != null) assertEquals(point, commandPoint(space, arguments(space, saved.get(0))));
@@ -498,7 +555,7 @@ class IsolatedClipboardTest {
         }
         assertEquals(point, restored);
         assertEquals(point, commandPoint(space, String.join(" ", axes)));
-        return restored;
+        return new Readback(command, restored);
     }
 
     private static void exportBoundary(long window, Clipboard clipboard, GameplayPosition base) throws Exception {

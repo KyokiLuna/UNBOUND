@@ -172,6 +172,12 @@ For D57 compare to the December 22 8/8 playtest build. Target stable
 Profile frame delivery and generation together. Test Zig batches on
 bounded terrain data with the exact Java reference before integration.
 
+For D104 reduce [command writer allocation](docs/phase5-coordinate-alignment.md#d104-clipboard-to-storage)
+for large exact coordinates. Preserve the byte format and prove both X11
+input paths reach the independently seeded compact records. Read by XYZ,
+write by reconstructed axes, reopen by the original keys, and parse
+the saved commands again. Repeat the separate cross-JVM and gameplay checks.
+
 For D103 verify [crash outcomes](docs/phase5-performance-priorities.md#d103-crash-outcomes)
 for both pager layouts. Record the writer exit status, last acknowledged
 write and unresolved operation before recovery. Require separate evidence

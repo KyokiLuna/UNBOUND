@@ -668,9 +668,20 @@ proof artifacts, generated storage keys, before/after state and failed trials.
   rejection of alternate binary and Base64 encodings even with valid
   checksums. Keep the 70,000-digit clipboard allocation regression under
   32 MiB on the third copy and paste without changing the wire format.
+  For [D104](docs/phase5-coordinate-alignment.md#d104-clipboard-to-storage)
+  require the writer alone under 8 MiB on that pass. Compare compact
+  teleport and inspection text against independently framed signed bytes
+  for all three Base64 tail lengths. Include negative values and exact
+  residuals below 10 raised to the power −2,147,483,648.
   Through private X11 check the same 48 signed slots used in the
   cross-version replay, including sparse fractions on all three axes.
   Require 192 independent reads, both parsers and clipped text rejection.
+  Seed a new compact store from independent integers. Use the actual XYZ
+  commands to read and the three parsed axes to edit. Close and reopen,
+  verify all 48 edited commands by the original keys through both parsers
+  and reject leakage into either neighboring slab or the unscoped column.
+  Count exactly 24 owner files and 24 bodies. Require the cross-version
+  and real server restarts separately.
   Under P5.2 require ExactDecimalTest to check [contiguous fractional endpoints](docs/phase5-coordinate-alignment.md#contiguous-fractional-endpoints),
   immutable integer translations, signed run comparisons and unchanged
   bytes. Reject overlapping, unmerged, empty, named and noncanonical runs.

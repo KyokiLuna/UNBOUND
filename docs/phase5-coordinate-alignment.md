@@ -1275,3 +1275,37 @@ All file hashes remained unchanged on reopen.
 Repeat this on the normal Gradle output before review. The isolated
 measurements do not establish whole-game RSS, generation time, live
 recovery, compatibility with every generator or general equivalence.
+
+## D104 clipboard to storage
+
+**Unverified candidate.** The D102 third pass in
+`build/gates/phase5/restart/requirements/connections/routes-dc2fcc8/final.log`
+allocated 9,111,496 bytes for the 1,219,082-character command and
+16,988,656 for paste. The old writer cloned the full binary payload
+before Base64 and built an extra quoted string for each axis. The new
+writer passes the live byte interval, including the CRC, to the JDK
+encoder and adds the three sets of quotes during final concatenation.
+Standalone selections retain their own quotes. The writer goal is
+under 8 MiB within the existing 32 MiB total on pass three. Compare
+latency separately. This measures thread allocation, not client RSS.
+
+The new parser control uses 50 signed inputs around five byte widths,
+including the dense-to-paged transition. Each has a residual of
+10 raised to the power −2,147,483,649. Frame the public binary values
+independently of the writer and compare the complete command strings.
+Test all three encoded tail lengths, the inspection grammar and paste.
+
+Previously the private X11 selections and the 48 cross-version records
+used matching positions in separate tests. The new display test builds
+a disposable store from signed chunk integers. After closing it, use
+each actual X11 command to read a unique marker and the three separate
+selections to write that complete command. Only one index can stay open.
+Close the editor and read by the original integer keys. Compare every
+command and both parsed positions, check isolation in Y and require
+24 owner descriptors and 24 bodies. This exercises pager lifetimes in
+one JVM. The separate process, server, crash and multiplayer gates remain
+open. No live crossing or mathematical equivalence follows from this test.
+
+D55 refused both targeted compiler jobs and the private display replay.
+See `recovery-f588c16/{old-writer-admission,new-writer-admission,x11-resumed}.log`
+under the same connections directory. No D104 timing or pass is recorded.

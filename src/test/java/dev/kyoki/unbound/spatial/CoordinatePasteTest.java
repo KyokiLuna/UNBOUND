@@ -28,8 +28,43 @@ class CoordinatePasteTest {
                     + " paste=" + (after - middle) + " nanos=" + elapsed);
             assertTrue(command.length() > 1024 * 1024);
             assertEquals(point, pasted);
-            if (pass == 2) assertTrue(after - before < 32L * 1024 * 1024, "allocated " + (after - before));
+            if (pass == 2) {
+                assertTrue(after - before < 32L * 1024 * 1024, "allocated " + (after - before));
+                assertTrue(middle - before < 8L * 1024 * 1024, "writer allocated " + (middle - before));
+            }
         }
+    }
+
+    @Test void signedCompactCommandsMatchIndependentEnvelopesAtBufferEdges() throws Exception {
+        var fraction = ExactDecimal.parse("1e-2147483649");
+        var tails = new java.util.HashSet<Integer>();
+        var random = new Random(20270101);
+        for (int size : new int[]{32, 64, 128, 512, 4096}) {
+            for (int delta = -2; delta <= 2; delta++) for (int sign : new int[]{-1, 1}) {
+                int bits = 8 * (size + delta);
+                var magnitude = new BigInteger(bits, random).setBit(bits - 1);
+                var block = ExactInteger.of(sign > 0 ? magnitude : magnitude.negate());
+                var bytes = new ByteArrayOutputStream();
+                try (var out = new DataOutputStream(bytes)) {
+                    block.writeTo(out);
+                    fraction.writeTo(out);
+                }
+                tails.add((bytes.size() + Integer.BYTES) % 3);
+                String axis = "\"" + envelope(bytes.toByteArray()) + "\"";
+                var horizontal = LogicalAxis.ofBlock(block, fraction);
+                var point = new GameplayPosition(base.space(), horizontal,
+                        LogicalVerticalAxis.ofBlock(block, fraction), horizontal);
+                String args = axis + " " + axis + " " + axis;
+                assertEquals(axis, CoordinateText.quotedAxis(point, 0));
+                assertEquals("/execute in test:base run unbound tp " + args, CoordinateText.command(point));
+                String action = "setblock ~ ~ ~ minecraft:stone";
+                String inspection = CoordinateText.inspect(point, action);
+                assertEquals("/execute in test:base run unbound inspect " + args + " \"" + action + "\"", inspection);
+                assertEquals(point, CoordinateText.paste(inspection, base, -1));
+                assertEquals(point, CoordinateText.paste(CoordinateText.command(point), base, -1));
+            }
+        }
+        assertEquals(java.util.Set.of(0, 1, 2), tails);
     }
 
     @Test void onlyUnpaddedCanonicalTailBitsAreAllowed() {

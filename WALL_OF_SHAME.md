@@ -3627,3 +3627,9 @@ The six shipped default preset selections now embed logical dimensions and use t
   The first repair accepted extra verifier output (`control.log`).
   Never count a kill request alone, accept just the first output line
   or combine D102 cases with the corrected run.
+- D104, 2027-01-01, P5.8 and P5.10–13. The previous command writer
+  allocated 9,111,496 bytes, above the new 8 MiB writer target. D55
+  refused both focused builds, private X11 and the D103 control rerun
+  in `connections/recovery-f588c16/`. See [pending evidence](docs/phase5-coordinate-alignment.md#d104-clipboard-to-storage).
+  Never infer storage edits from a matching in-memory key alone or
+  report candidate savings from the old build.

@@ -6,6 +6,8 @@ import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.io.StringWriter;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.regex.Pattern;
@@ -29,8 +31,9 @@ public final class CoordinateText {
     }
 
     private static String destination(GameplayPosition point, String operation) {
-        return "/execute in " + point.space().value() + " run unbound " + operation + " "
-                + quotedAxis(point, 0) + " " + quotedAxis(point, 1) + " " + quotedAxis(point, 2);
+        // Include the quotes in the final concatenation. An axis can be several MiB.
+        return "/execute in " + point.space().value() + " run unbound " + operation
+                + " \"" + axis(point, 0) + "\" \"" + axis(point, 1) + "\" \"" + axis(point, 2) + "\"";
     }
 
     /** A standalone decimal also needs an end marker. A clipped 80.5 could otherwise become 80. */
@@ -179,7 +182,11 @@ public final class CoordinateText {
             var crc = new CRC32C();
             crc.update(buf, 0, count);
             new DataOutputStream(this).writeInt((int)crc.getValue());
-            return PREFIX + ENCODER.encodeToString(toByteArray());
+            // Give the encoder only the live bytes. The view never escapes this call.
+            var encoded = ENCODER.encode(ByteBuffer.wrap(buf, 0, count));
+            if (!encoded.hasArray()) return PREFIX + StandardCharsets.US_ASCII.decode(encoded);
+            return PREFIX + new String(encoded.array(), encoded.arrayOffset() + encoded.position(),
+                    encoded.remaining(), StandardCharsets.ISO_8859_1);
         }
 
         boolean matches(byte[] bytes, int payload) {
@@ -200,7 +207,7 @@ public final class CoordinateText {
         if (payload <= 0) throw new IOException("Missing coordinate payload");
         var crc = new CRC32C();
         crc.update(bytes, 0, payload);
-        if ((int) crc.getValue() != java.nio.ByteBuffer.wrap(bytes, payload, Integer.BYTES).getInt())
+        if ((int) crc.getValue() != ByteBuffer.wrap(bytes, payload, Integer.BYTES).getInt())
             throw new IOException("Damaged coordinate payload");
         // The strict URL decoder admits padding and ignores unused low bits only
         // in the final quantum. Full triples already have a unique spelling.

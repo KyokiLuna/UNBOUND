@@ -11,7 +11,9 @@ import dev.kyoki.unbound.network.HudPageReceiverWorker;
 import dev.kyoki.unbound.network.HudPageTransport;
 import dev.kyoki.unbound.network.LogicalHudPacket;
 import dev.kyoki.unbound.spatial.CoordinateText;
+import dev.kyoki.unbound.spatial.ExactInteger;
 import dev.kyoki.unbound.spatial.GameplayPosition;
+import dev.kyoki.unbound.spatial.PhysicalPosition;
 import dev.kyoki.unbound.spatial.SpaceId;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -91,12 +93,65 @@ class IsolatedClipboardTest {
                 }
                 assertEquals(point, commandPoint(space, String.join(" ", axes)));
             }
+            signedCrossings(window, clipboard);
             exportBoundary(window, clipboard, base);
             largeSelections(window, clipboard, base);
             placementDuringCopy(window, clipboard, pages, shortPoint, huge);
             inspectFilteredData(window, clipboard, base, shortPoint, huge);
         } finally {
             glfwTerminate();
+        }
+    }
+
+    // Recreate the login poses independently from the compact side. When provided,
+    // also verify the actual materialized writer's saved selections from P5.1.
+    private static void signedCrossings(long window, Clipboard clipboard) throws Exception {
+        var space = new SpaceId("unbound_test:crossing");
+        var zero = CoordinateText.parse(space, "0", "0", "0");
+        String directory = System.getenv("UNBOUND_SIGNED_RECEIPTS");
+        int route = 0;
+        for (String edge : new String[]{"2^63", "2^4096", "10^4120", "2^65538"}) {
+            for (int sign : new int[]{1, -1}) {
+                int start = edge.equals("2^65538") ? -1 - sign : -1;
+                var block = ExactInteger.parse((sign < 0 ? "-" : "") + edge).add(ExactInteger.of(start));
+                var point = GameplayPosition.blocks(space, block, block, block).offset(new PhysicalPosition(.25, 0, 0));
+                var saved = directory == null ? null : Files.readAllLines(
+                        Path.of(directory, "Crossing" + route + ".coordinates"));
+                if (saved != null) assertEquals(4, saved.size());
+                var axes = new String[3];
+                var restored = zero;
+                var writer = zero;
+                for (int axis = -1; axis < 3; axis++) {
+                    int length = CoordinateClipboard.SHARED.copy(point, axis, Runnable::run, Runnable::run,
+                            () -> true, text -> clipboard.setClipboard(window, text),
+                            () -> clipboard.getClipboard(window, null)).join();
+                    String actual = readSelection();
+                    assertEquals(length, actual.length());
+                    assertEquals(axis < 0 ? CoordinateText.command(point) : CoordinateText.quotedAxis(point, axis), actual);
+                    if (axis < 0) {
+                        assertEquals(point, CoordinateText.paste(actual, zero, axis));
+                        assertEquals(point, commandPoint(space, arguments(space, actual)));
+                        if (saved != null) assertEquals(point, commandPoint(space, arguments(space, saved.get(0))));
+                    } else {
+                        axes[axis] = actual;
+                        restored = CoordinateText.paste(actual, restored, axis);
+                        if (saved != null) {
+                            writer = CoordinateText.paste(saved.get(axis + 1), writer, axis);
+                            assertEquals(writer, restored);
+                        }
+                    }
+                    int selected = axis;
+                    var clipped = actual.substring(0, length - 1);
+                    assertThrows(IllegalArgumentException.class, () -> CoordinateText.paste(clipped, zero, selected));
+                    assertThrows(CommandSyntaxException.class, () -> {
+                        if (selected < 0) commandPoint(space, arguments(space, clipped));
+                        else StringArgumentType.string().parse(new StringReader(clipped));
+                    });
+                }
+                assertEquals(point, restored);
+                assertEquals(point, commandPoint(space, String.join(" ", axes)));
+                System.out.println("Independent X11 Crossing" + route++ + " XYZ and axes, writer receipts " + (saved != null));
+            }
         }
     }
 

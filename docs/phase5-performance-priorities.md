@@ -5429,3 +5429,85 @@ opportunity in the native two-entry cache. This does not establish
 safety under reentrant callbacks or give a matched server cost.
 A new trial should address more work per call, preserving queue
 order across source increases, decreases and neighbor edits.
+
+## D123 light queue growth
+
+At c7a4904, inspect the D122 Amplified 8/5 reload recording under
+`build/gates/phase5/research/6df44f5/profile/unbound-profile-xhnyzxo2/reload/`.
+In 200 measured request windows the increase and decrease queues
+accounted for 715,952,840 and 58,946,928 bytes of JFR allocation
+sample weight, respectively. Both stacks grew long arrays in
+LongArrayFIFOQueue. Together they account for 24.6% of the
+3,155,310,744 sampled bytes. This estimates allocation pressure.
+Resident memory and the total CPU cost require separate measurements.
+
+See `build/gates/phase5/research/c7a4904/sky/` for QueueProfile.java,
+trace.log, the pinned fastutil 8.5.9 bytecode, intent, controls,
+commands and raw measurements. The writer still installs the queue
+only on empty exact vanilla slots in supported light storage. The
+initial page uses the inherited 32 words. Growth links another page
+of 512 words or reuses one detached page. During propagation the
+writer may retain one spare. Drain or clear releases all links and
+keeps only the current head, at most 4 KiB of payload. After a large
+drain that can retain more than D122's reset to a small array. No
+global pool, extra workers or per-word JNI calls. A Java serialization
+proxy copies only the live range on explicit serialization. The
+Minecraft save format and the light engine's work order stay unchanged.
+
+The D122 control failed the warmed allocation check at 5,243,056
+bytes for 131,072 pairs. D123 used 2,117,632 bytes for 2,097,152
+bytes of work and allocated zero on drain. Six tests cover growth,
+drain, steady propagation at 521 pending pairs, both ends and
+serialization, interleaved native order and existing or custom slots.
+The old three-method XML failed the new P5.6 requirement.
+
+Replay the same 3×3 native lighting scene as the lookup experiment,
+using the configured writer in eight independent Java 17 processes
+in ABBA BAAB order. Each uses four processors, a 512 MiB heap and
+60 warmups plus 100 timed reconciliations per scene. All 24 final
+packed SKY/BLOCK fields matched their respective controls byte for
+byte over 1,179,648 positions each. All 2,400 measured passes had
+the expected edge counts of 0, 0 and 3,072. Report the median of
+four fork medians or four nearest-rank p95s per variant.
+
+| Scene | Caller allocation B | Caller CPU ms | Elapsed median ms | Elapsed p95 ms |
+|---|---:|---:|---:|---:|
+| Open | 26,520 → 26,520 | 0.410 → 0.415 | 0.415 → 0.413 | 0.639 → 0.626 |
+| Solid | 26,520 → 26,520 | 0.378 → 0.371 | 0.386 → 0.375 | 0.562 → 0.564 |
+| Striped | 982,600 → 627,864 | 3.709 → 3.476 | 3.747 → 3.503 | 4.738 → 4.529 |
+
+The striped case met the trial thresholds of over 25% lower allocation
+and no regression above 5% CPU or 10% p95. Allocation fell 36.1%,
+CPU 6.27% and p95 4.41%. Open CPU rose 1.24% and solid p95 rose
+0.34%. Keep the candidate provisional. Revert the queue change on a
+light mismatch or a confirmed whole-game regression. D34, D53 and
+D57 still apply to the combined build.
+
+### D123 build
+
+On c7a4904 with the candidate applied, M1 in `run-cqfqqygj` passed
+1,292 tests across 237 suites with no skips, errors or failures.
+The five physical tests were included in that total. They recorded
+AMD Custom GPU 0405 (RADV VANGOGH) for all four native noise
+profiles and the signed grid. M2 and M4–M8 passed separately.
+The candidate JAR SHA-256 is
+`e1f5e8a89d67bbd53bbbb23d881e14a3afcc9caaad8e6c4da62e0f0a0784e331`.
+See the same sky directory for d123.jar, new.xml and current.log.
+After isolating the two launcher fixtures, all 165 Python tests
+passed twice, with ordinary and compact host settings. This includes
+the test removing each required queue method from the report in turn.
+
+### D54 buffer ownership replay
+
+Kyoki prioritizes explicit control of low-level work. Document the
+[23,552-byte scratch buffer](../scripts/lighting/README.md#work-and-buffer-ownership-under-d54)
+and check the bytes outside each declared output. In the same c7a4904
+sky directory, old-check.log records the old checker accepting a Zig
+mutant that changed one bit in the first unused event. In
+`light-eHgC7VW2/`, negative-write.log rejected that change at offset
+7,168. The direction mutant failed mask 8. The original kernel passed
+the input, guard, unused output and rejected height checks, plus
+4,096 sections and 6,684,061 events. The eight-fork replay recorded
+mixed CPU 9.193 → 3.583 ms and blocked CPU 0.114 → 0.169 ms per
+256 sections. Keep this Zig kernel diagnostic only. D123 uses Java
+for the existing fastutil event interface.

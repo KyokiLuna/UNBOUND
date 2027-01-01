@@ -127,6 +127,7 @@
 | D120 | [Serialize compact dark SKY](docs/phase5-performance-priorities.md#d120-saving-dark-sky) through the existing uniform NBT tag. | Provisional (2027-01-01). Require explicit darkness and no backing bytes. Preserve native clearing, mutable access, packet and save semantics. |
 | D121 | [Generate compact extension SKY](docs/phase5-performance-priorities.md#d121-generating-dark-sky) with one initialized zero object per section. | Provisional (2027-01-01). Keep independent mutation, native propagation and packet masks. Retest ordinary gameplay and matched RSS before crediting P5.8. |
 | D122 | [Reuse verified continuation links](docs/phase5-performance-priorities.md#d122-continuation-reads) and retire the reader on failed validation. | Provisional implementation (2027-01-01) | [Measured on isolated readers](docs/phase5-performance-priorities.md#d122-measured-continuation-reads). Preserve immutable records, cycle detection timing, full integrity checks and publication order. |
+| D123 | [Grow light queues in pages](docs/phase5-performance-priorities.md#d123-light-queue-growth) without copying pending work. | Provisional (2027-01-01) | Keep event order, single-writer ownership and native propagation. Reuse at most one consumed page during a wave. Retain one page at idle. Verify generation, reload and matched process costs before crediting P5.8. |
 
 ## Open questions
 

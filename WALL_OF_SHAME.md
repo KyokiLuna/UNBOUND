@@ -4014,3 +4014,16 @@ The six shipped default preset selections now embed logical dimensions and use t
   D55 declined full and paired launches before execution. The D35
   stress backlog reached 23,808 ms. Do not infer TPS or parity from
   a passing portal check or lower either admission estimate.
+- **P5.6 and P5.8, c7a4904.** [D123 controls](docs/phase5-performance-priorities.md#d123-light-queue-growth)
+  showed that fixing queue drain still left 5,243,056 bytes of
+  allocation on growth for 2 MiB of work. Do not infer both costs
+  from a drain test. The old XML omitted three queue methods.
+  In `build/gates/phase5/research/c7a4904/sky/gate-tests.log` two
+  3 GiB launcher fixtures inherited the compact profile and failed
+  before exercising their intended launch and abort paths. Isolate
+  the fixture environment and exercise both host settings.
+- **D54, c7a4904.** The previous SKY checker accepted a deliberately
+  corrupted unused event slot despite checking 6,684,061 returned
+  events. [The guarded slice](scripts/lighting/README.md#reproduction)
+  caught the changed byte at offset 7,168. Do not rely on returned
+  values alone. The blocked scene still rules out adoption.

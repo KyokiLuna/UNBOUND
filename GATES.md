@@ -328,6 +328,11 @@ and the [P5.13 inventory](docs/phase5-clipboard.md) to track each claim.
 - In P5.6 require the [seven lighting and seam methods](docs/phase5-coverage.md#stale-lighting-reports-and-counters)
   in the corresponding Gradle reports. Require a measured mixed-seam
   allocation. Fail if the JVM cannot supply valid counter samples.
+- In P5.6 also require all six [D123 light queue tests](docs/phase5-performance-priorities.md#d123-light-queue-growth).
+  On 131,072 position and flag pairs, allow at most 110% of payload
+  on warmed growth, under 16 KiB each on drain and a steady moving wave,
+  and at most 1,024 retained words when empty. Check both ends, interleaved
+  order, trim, serialization and exclusion of custom or nonempty queues.
 - Require [D109](docs/phase5-performance-priorities.md#c3-island-light-at-fbdc0ff) in
   CanonicalWindowLightingTest. Close and reopen a cross-edge island
   shaft on all four faces at positive and negative physical floors.

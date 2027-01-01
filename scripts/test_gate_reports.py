@@ -75,8 +75,9 @@ Path(props['unboundPerfLaunchFile']).write_text(json.dumps(dict(
                 f"from pathlib import Path; Path('written').touch(); print('UNBOUND_GAME_TEST_SKIPPED:filteredNoOp'); "
                 f"Path('junit.xml').write_text({xml(phase, 'filteredNoOp')!r})", '-Xmx3g']
             return plan
+        # This fixture exports the ordinary 3 GiB plan, even in a compact GameTest shell.
         with patch.object(run_gametest, 'ROOT', str(self.root)), patch.dict(os.environ, {
-                'UNBOUND_GAMETEST_REPORTS':str(self.reports), 'UNBOUND_PARITY_LOW_MEMORY':'1'}), \
+                'UNBOUND_GAMETEST_REPORTS':str(self.reports), 'UNBOUND_PARITY_LOW_MEMORY':'1'}, clear=True), \
                 patch.object(run_gametest, 'freeze_java_launch', side_effect=launch), \
                 patch.object(run_gametest, 'require_memory_reserve') as reserve, contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(0, run_gametest.main(['--only', 'write,verify']))
@@ -301,7 +302,7 @@ Path(props['unboundPerfLaunchFile']).write_text(json.dumps(dict(
     def test_standalone_memory_abort_reaps_the_game_and_rejects_its_report(self):
         runtime = self.reports / 'runtime'
         plan = {'command': ['java', '-Xmx3g'], 'working_dir': str(runtime)}
-        with patch.object(run_gametest, 'ROOT', str(self.root)), patch.dict(os.environ, {'UNBOUND_PARITY_LOW_MEMORY':'1'}), \
+        with patch.object(run_gametest, 'ROOT', str(self.root)), patch.dict(os.environ, {'UNBOUND_PARITY_LOW_MEMORY':'1'}, clear=True), \
                 patch.object(run_gametest.subprocess, 'run') as export, \
                 patch.object(run_gametest, 'freeze_java_launch', return_value=plan), \
                 patch.object(run_gametest, 'require_memory_reserve', side_effect=[None, None, RuntimeError('reserve')]), \
@@ -588,9 +589,16 @@ Path(props['unboundPerfLaunchFile']).write_text(json.dumps(dict(
             path.write_text(report(list(reversed(methods))))
             self.assertEqual(checks.PASS, check())
 
-    def test_phase5_requires_dark_save_reopen_deep_sky_and_mixed_seam_methods(self):
+    def test_phase5_requires_light_and_mixed_seam_methods(self):
         command = next(cmd for cid, _, cmd in gate.gate_defs.PHASES[5] if cid == 'P5.6')
         required = {
+            'worldgen.GenerationLightQueueTest': [
+                'drainDoesNotCopyShrinkingLightQueues',
+                'expansionChargesTheNewWorkOnlyAndReleasesItOnClear',
+                'advancingWaveReusesConsumedPages',
+                'bothEndsTrimAndSerializationPreservePendingWork',
+                'leaveExistingOrThirdPartyQueuesIntact',
+                'wrappingInterleavedPropagationMatchesNativeOrder'],
             'worldgen.GenerationLightSerializationTest': [
                 'savingInitializedDarkSectionsDoesNotExpandTheLiveRows',
                 'initializedSkySavesOwnTheirBytesAcrossLiveAndQueuedChanges',

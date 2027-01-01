@@ -496,6 +496,12 @@ Path(props['unboundPerfLaunchFile']).write_text(json.dumps(dict(
                     path = runtime / 'world/dimensions/unbound_test/valley' / dimension
                     path.mkdir(parents=True)
                     (path / 'checkerboard-reopened.gz').write_bytes(dimension.encode())
+                    for step in range(1, 9):
+                        for suffix, space in [('coordinates', 'unbound_test:valley/' + dimension),
+                                              ('nether', 'unbound:the_nether')]:
+                            x = -min(step, 8 - step)
+                            (path / f'{dimension}-{step}.{suffix}').write_text(
+                                f'/execute in {space} run unbound tp "{x}" "80" "8"\n"{x}"\n"80"\n"8"')
             return 0, set()
 
         with patch.object(run_gametest, 'RUN', str(runtime)), patch.object(run_gametest, 'gradle', side_effect=launch), \
@@ -508,6 +514,17 @@ Path(props['unboundPerfLaunchFile']).write_text(json.dumps(dict(
                 files = [Path(args[0]) for args, _ in audit.call_args_list]
                 self.assertEqual([b'board', b'tagged_board'], [p.read_bytes() for p in files])
                 self.assertTrue(all(p.parent == self.reports for p in files))
+                receipt = self.reports / 'tagged_board-3.nether'
+                self.assertTrue(receipt.exists())
+                original = receipt.read_text()
+                for invalid in [original[:-1], original.replace('the_nether', 'overworld'),
+                                original.replace('"-3"', '"-1"'), original + '\n"9"']:
+                    receipt.write_text(invalid)
+                    self.assertEqual(checks.FAIL, checks.gametest_passed(cases))
+                receipt.unlink()
+                self.assertEqual(checks.FAIL, checks.gametest_passed(cases))
+                self.assertEqual(checks.PASS, checks.gametest_passed(cases[:1]))
+                receipt.write_text(original)
                 writer = self.reports / 'GAMETEST_JUNIT_WRITE.xml'
                 writer.write_text(xml(cases[0]))
                 self.assertEqual(checks.FAIL, checks.gametest_passed(cases))
@@ -529,6 +546,28 @@ Path(props['unboundPerfLaunchFile']).write_text(json.dumps(dict(
                 patch.dict(os.environ, {'UNBOUND_GAMETEST_REPORTS': str(self.reports)}, clear=True), \
                 contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(1, run_gametest.main(['--only', 'logicalCheckerboardFull']))
+
+    def test_checkerboard_rejects_preexisting_reader_selection(self):
+        runtime = self.root / 'runtime'
+        runtime.mkdir()
+        with patch.object(run_gametest, 'RUN', str(runtime)), patch.object(run_gametest, 'gradle') as launch, \
+                patch.dict(os.environ, {'UNBOUND_GAMETEST_REPORTS': str(self.reports)}, clear=True), \
+                contextlib.redirect_stdout(io.StringIO()):
+            stale = self.reports / 'board-1.coordinates'
+            stale.write_bytes(b'stale')
+            self.assertEqual(1, run_gametest.main(['--only', 'logicalCheckerboardFull']))
+            launch.assert_not_called()
+            stale.unlink()
+
+            def writer(phase, only):
+                (runtime / 'junit.xml').write_text(xml(only))
+                path = runtime / 'world/dimensions/unbound_test/valley/board'
+                path.mkdir(parents=True, exist_ok=True)
+                (path / stale.name).write_bytes(b'stale')
+                return 0, set()
+            launch.side_effect = writer
+            self.assertEqual(1, run_gametest.main(['--only', 'logicalCheckerboardFull']))
+            launch.assert_called_once()
 
     def test_nether_plan_is_required_from_the_current_verify_world(self):
         import extension_inventory

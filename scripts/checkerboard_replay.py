@@ -23,15 +23,45 @@ BLOCK = struct.Struct('>IB')
 FIXTURES = {'logicalcheckerboardfull': 'board', 'logicaltaggedcheckerboardfull': 'tagged_board'}
 
 
+def selection_groups(name):
+    for suffix, space in [('coordinates', 'unbound_test:valley/' + name), ('nether', 'unbound:the_nether')]:
+        yield space, [f'{name}-{step}.{suffix}' for step in range(1, 9)]
+
+
 def observations(world):
     for name in FIXTURES.values():
-        yield name, world / 'dimensions/unbound_test/valley' / name / 'checkerboard-reopened.gz'
+        folder = world / 'dimensions/unbound_test/valley' / name
+        yield f'{name}-reopened.gz', folder / 'checkerboard-reopened.gz'
+        for _, files in selection_groups(name):
+            for filename in files:
+                yield filename, folder / filename
 
 
 def archive(world, reports):
-    for name, source in observations(world):
+    for filename, source in observations(world):
         if source.is_file():
-            shutil.copyfile(source, reports / f'{name}-reopened.gz')
+            shutil.copyfile(source, reports / filename)
+
+
+def check_selections(reports, name):
+    # The two walks visit five poses each. This guards archive completeness
+    # and order. Java and the independent clipboard reader check the values.
+    for space, files in selection_groups(name):
+        visits = {}
+        fixed = None
+        for step, filename in enumerate(files, 1):
+            path = reports / filename
+            lines = path.read_text(encoding='utf-8').split('\n')
+            if (len(lines) != 4 or any(len(a) < 3 or a[0] != '"' or a[-1] != '"' or '"' in a[1:-1]
+                                       for a in lines[1:]) or
+                    lines[0] != f'/execute in {space} run unbound tp ' + ' '.join(lines[1:])):
+                raise ValueError(f'{path}: missing or inconsistent coordinate selection')
+            if fixed is None:
+                fixed = lines[2:]
+            distance = min(step, 8 - step)
+            if (fixed != lines[2:] or visits.setdefault(distance, lines[1]) != lines[1]
+                    or len(set(visits.values())) != len(visits)):
+                raise ValueError(f'{path}: inconsistent quarter-step return')
 
 
 def require(reports, method):
@@ -40,7 +70,9 @@ def require(reports, method):
                  if case.get('name', '').lower().split('.')[-1] == method]
         if len(cases) != 1 or any(cases[0].find(tag) is not None for tag in ('failure', 'error', 'skipped')):
             raise ValueError(f'{filename} requires exactly one passing {method}')
-    check(reports / f'{FIXTURES[method]}-reopened.gz')
+    name = FIXTURES[method]
+    check_selections(reports, name)
+    check(reports / f'{name}-reopened.gz')
 
 
 def check(path):

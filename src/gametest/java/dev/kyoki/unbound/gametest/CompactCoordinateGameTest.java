@@ -9,12 +9,12 @@ import dev.kyoki.unbound.frame.RebaseEngine;
 import dev.kyoki.unbound.gameplay.TeleportService;
 import dev.kyoki.unbound.gameplay.TravelChunkRequests;
 import dev.kyoki.unbound.pager.mc.CanonicalIoAccess;
-import dev.kyoki.unbound.spatial.CoordinateText;
 import dev.kyoki.unbound.spatial.ExactDecimal;
 import dev.kyoki.unbound.spatial.ExactInteger;
 import dev.kyoki.unbound.spatial.LogicalSectionKey;
 import dev.kyoki.unbound.spatial.FrameConstants;
 import dev.kyoki.unbound.spatial.GameplayPosition;
+import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -315,7 +315,7 @@ public final class CompactCoordinateGameTest implements FabricGameTest {
                         if (isBoard(id) || id.equals(REEF)) westChunk = keepFull(WEST);
                     }),
                     waitFor("reopened FULL terrain", () -> eastChunk.isDone() && (westChunk == null || westChunk.isDone())),
-                    once(() -> {
+                    () -> {
                         assertFull(eastChunk.join());
                         if (westChunk != null) assertFull(westChunk.join());
                         context.assertTrue(state(world).equals(expectedFrame) && player.getX() == 0
@@ -327,13 +327,14 @@ public final class CompactCoordinateGameTest implements FabricGameTest {
                         }
                         System.out.println("UNBOUND_COMPACT_NUMERIC_FULL_READER: " + world.getRegistryKey().getValue()
                                 + " exact frame, native relog and persisted edit");
-                    }));
+                        return true;
+                    });
         }
 
-        private void walkBackAcrossBoard() {
+        private void walkBackAcrossBoard() throws IOException {
             // Only the writer prepared this corridor. Check both owners again
             // on the saved player, without teleporting or repairing the path.
-            var origin = GameplayPosition.blocks(east.space(), ExactInteger.ZERO, ExactInteger.ZERO, ExactInteger.ZERO);
+            String path = world.getRegistryKey().getValue().equals(BOARD) ? "board" : "tagged_board";
             for (int i = 1; i <= 8; i++) {
                 player.move(MovementType.SELF, new Vec3d(i <= 4 ? -.25 : .25, 0, 0));
                 int stepsWest = i <= 4 ? i : 8 - i;
@@ -348,12 +349,9 @@ public final class CompactCoordinateGameTest implements FabricGameTest {
                                 && actual.z().equals(expected.z())
                                 && LogicalSectionKey.containing(actual).equals(LogicalSectionKey.containing(expected)),
                         "wrong reopened checkerboard position at step " + i);
-                var restored = origin;
-                for (int axis = 0; axis < 3; axis++)
-                    restored = CoordinateText.paste(CoordinateText.quotedAxis(actual, axis), restored, axis);
-                context.assertTrue(actual.equals(restored)
-                                && actual.equals(CoordinateText.paste(CoordinateText.command(actual), origin, -1)),
-                        "lost checkerboard clipboard data at step " + i);
+                var evidence = new SignedBoundaryEvidence(context, marker.getParent(), path + "-" + i);
+                evidence.copy(actual);
+                evidence.paste(actual);
             }
             context.assertTrue(TeleportService.position(player).equals(east) && world.getBlockState(EDIT).isOf(editBlock()),
                     "checkerboard return lost its exact address or edit");

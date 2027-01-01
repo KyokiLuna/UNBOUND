@@ -227,7 +227,8 @@ def main(argv=None):
         reports = tempfile.mkdtemp(prefix='gametest-', dir=parent)
     reports = Path(reports)
     reports.mkdir(parents=True, exist_ok=True)
-    if list(reports.glob('*.xml')) or list(reports.glob('*-reopened.gz')) or (reports / NETHER_FILE).exists():
+    if (list(reports.glob('*.xml')) or list(reports.glob('*-reopened.gz')) or (reports / NETHER_FILE).exists()
+            or any(reports.glob('*board-*.coordinates')) or any(reports.glob('*board-*.nether'))):
         print(f"FAIL: refusing to reuse a GameTest archive: {reports}")
         return 1
     print(f"GameTest archive: {reports}", flush=True)

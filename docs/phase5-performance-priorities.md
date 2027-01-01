@@ -3152,3 +3152,56 @@ admission (`tagged-refused/`). Minimum available RAM after slab was
 These measurements include startup and shutdown. D91 used different
 process limits and did not capture the edited chunks before save.
 No matched vanilla or gameplay timing result follows from these data.
+
+## Native ring searches
+
+D93 traced 1,362,236,896 bytes of JFR allocation sample weight
+at NoiseValuePoint.getNoiseValueList through BiomeSource.locateBiome
+to StructurePlacementCalculator.method_46698. This was in the D90
+checkerboard writer (`connections/ore-c3711f1/optimized/writer.jfr`).
+The sample weight estimates temporary allocation across a server
+with many fixture dimensions. It does not measure live heap or prove
+the cause of a particular slow tick. See
+[the native placement contract](phase5-worldgen.md#d93-native-ring-demand).
+
+In `connections/climate-f18e9b6/`, Owners.java and owners.log retain
+the caller analysis. RingMeter.java, measure.sh, meter.log and summary.log
+compare one native 128-candidate placement with the same explicit
+plains preference, Overworld sampler and seed 12345. Run six alternating
+pairs in a Fabric test worker with two active processors, Serial GC
+and 224 MiB heap. Discard the first pair. Sum ThreadMXBean allocated
+bytes for live threads at each boundary. Background allocation and
+threads entering or leaving the sample can affect these totals.
+Check the full ordered result in each pair. Medians over five pairs:
+
+| Work completed | Elapsed | Allocated bytes |
+|---|---:|---:|
+| Eager calculator including wait for all positions | 5,062.752 ms | 46,636,280 |
+| Logical calculator with metadata lookup only | 0.121 ms | 2,144 |
+| Subsequent first native request on that calculator | 5,066.030 ms | 46,634,696 |
+
+The eager measurement includes joining the asynchronous work to
+capture its cost. Vanilla startup can overlap that work. A dimension
+that never reads the native position list can avoid this search.
+When both paths eventually request the list, total medians including
+measurement overhead were 5,062.790 and 5,066.149 ms, with 46,636,472
+and 46,636,840 bytes respectively. No speedup for that case. Measure
+first-use stalls, startup, RSS, CPU and I/O separately on matched
+worlds. The D34 comparison, 60 FPS and generation targets remain open.
+
+The full 384 MiB server and a separate reduced 308 MiB diagnostic
+exhausted heap preparing spawn. Neither reached genNativeRingDemand.
+Do not replace the installed-tag check with the explicit-biome unit.
+The compiled JAR from single.log has SHA-256
+`42c75e38004ddc2e129a82375a8e1578bc44341c4978ce4519eba5b40bcc5a2f`.
+
+All 168 cases from 24 affected suites passed together on a 256 MiB
+Serial GC heap (`affected.log`, 410.848 s). At 181 s the old generation
+was 99% full and the VM thread had consumed 137.5 CPU seconds. The
+130 s and 181 s samples show radix resizing and complementation in
+the diagonal stronghold oracle. Keep this memory pressure distinct
+from the cost of native biome sampling. All 142 Python tests passed.
+M2 and M4 through M8 passed individually. The packaged D93 reader
+reopened all 36 records twice from the 5.7.8 writer, detected the
+missing region and preserved all 91 original and 93 copied files
+(`packaged-storage-6lj3lx71/`).

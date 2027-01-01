@@ -3022,3 +3022,33 @@ restart for two readers of 5.7.8 output. It preserved all 91 original
 and 93 copied files and detected the missing End region. This tests
 storage only. After pinning the original solid count, the five focused
 geometry and worker tests passed in `pin.log`.
+
+## D93 native ring demand
+
+The native server calculator is still created by the same generator,
+including the authored Superflat branch. In the pinned 1.20.1 source,
+ServerWorld calls tryCalculate during construction. The calculator's
+per-set lambda (method_46711 in the named bytecode) indexes structures
+and submits one 112-block biome search per finite ring candidate.
+The only reader of the future is getPlacementPositions. The new hook
+keeps indexing eager, places a demand signal in the corresponding
+calculator, and invokes the original search on the first native join.
+There is no global cache. Unrequested suppliers are reachable only
+through their calculator. Completion, a synchronous scheduling failure
+or a failed worker all reach the same result for subsequent calls.
+
+Logical starts and locate continue to use LogicalStrongholds, with D22
+and its exact outer queries unchanged. Other calculators remain eager.
+A native consumer requesting every finite position now pays the first
+search cost there. Test that path independently before accepting it.
+Changes to external consumers that inspect the private future map or
+replace vanilla's join still need compatibility tests.
+
+In `connections/climate-f18e9b6/explicit.log` all three demand tests
+passed. With an explicit plains preference, seed 12345 and the native
+Overworld sampler, the eager and deferred calculators produced identical
+ordered lists of 128 positions. Repeated lookup reused the same list.
+The earlier `fixture.log` includes ten passing StrongholdAdapterTest
+cases and the failed tagless bootstrap comparison. P5.6 now also
+requires genNativeRingDemand on a server with installed tags. See
+[the measurements](phase5-performance-priorities.md#native-ring-searches).

@@ -3452,3 +3452,26 @@ The six shipped default preset selections now embed logical dimensions and use t
   and 2,391,046 bytes maximum sampled direct capacity. Use separate
   caps when fitting a larger heap, retaining the 544 MiB allowance
   and normal spawn workload. Record code cache pressure separately.
+- **2027-01-01 · P5.8 / P5.12 · D93 native search and fixture.**
+  In `connections/climate-f18e9b6/`, `red.log` failed both eager
+  controls. The first standalone registry comparison (`fixture.log`)
+  found no pending ring. The bootstrap registry lacks the datapack
+  tags used to admit the placement. Require an explicit biome list
+  and check index membership before measuring work. Do not credit
+  equality of empty placement lists. Retain the installed-tag test.
+  The full server with 384 MiB heap failed preparing spawn before
+  any GameTest (`native/write.log`). D55 declined `serial/`,
+  `serial368/` and `focus/`. Keep any smaller fixture separate.
+- **2027-01-01 · P5.8 · D93 packaging.** A 224 MiB daemon ran out of
+  heap remapping the JAR in `climate-f18e9b6/build.log`. D55 declined
+  `remap.log`. The first compact Gradle launcher had a maximum below
+  its initial heap (`compile.log`). Split compilation and remapping,
+  specify both launcher bounds when reducing the client heap and
+  account for the separate daemon even with --no-daemon. Only
+  `compile2.log` and `single.log` reached successful Gradle builds.
+- **2027-01-01 · P5.12 · D93 focused server.** Even a diagnostic
+  with only the Overworld and testgena fixtures plus automatic
+  dimensions exhausted 308 MiB during normal spawn
+  (`climate-f18e9b6/pair/runtime/gc.log`, 305 MiB live after full
+  collection). Its XML cannot count toward the gate. Do not repeat
+  with smaller heaps or skip spawn in the acceptance run.

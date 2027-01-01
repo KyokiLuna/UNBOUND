@@ -484,6 +484,11 @@ Path(props['unboundPerfLaunchFile']).write_text(json.dumps(dict(
                       'CoordinateUploadTest', 'CoordinateTextTest', 'CoordinatePasteTest', 'DebugCoordinateTextTest'):
             self.assertIn(suite, command.split())
 
+    def test_native_ring_demand_is_required_for_phase_five(self):
+        command = next(cmd for cid, _, cmd in gate.gate_defs.PHASES[5] if cid == "P5.6")
+        for name in ("NativeRingSearchTest", "genNativeRingDemand"):
+            self.assertIn(name, command.split())
+
     def test_ore_band_geometry_is_required_for_phase_five(self):
         command = next(cmd for cid, _, cmd in gate.gate_defs.PHASES[5] if cid == 'P5.6')
         self.assertIn('OreBandGeometryTest', command.split())

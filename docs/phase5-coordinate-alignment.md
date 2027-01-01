@@ -831,3 +831,32 @@ diagnostic passed 416 readbacks with clipped-text rejection. The new
 ownership and inverse checks use the 36 checkerboard positions after
 single-axis reconstruction. The independent run without either board
 archive in `compact-x11.log` is separate and earns no server credit.
+
+## Signed diagonal paste
+
+D93 checks the eight P5.1 login positions and their scaled forms
+after external X11 reads. Use independent signed integers for 2^63,
+2^4096, 10^4120 and 4 × 2^65536 − 1. At boundary B the saved
+quarter counts are 4B minus 3 for X and 4B minus 4 for Y and Z.
+Shift the counts right by two for blocks. In the Nether shift both
+horizontal counts by five instead. Take nonnegative remainders to
+verify all fractions. Compute section, sector, slab, region and slot
+directly from these floors. Compare the entire key before checking
+the numeric routing digest.
+
+From each pasted login pose start a separate diagnostic at
+(B−1, B−1, B+1). Advance in quarter steps to (B+1, B+1, B−1)
+and return. Reconstruct each next position from three independent
+pasted axes and a bounded physical displacement. Check command paste,
+the scaled position and inverse at every step. The 17 points per
+route include both endpoints and the repeated start.
+
+In `connections/climate-f18e9b6/x11-wrong-z.log` a deliberately
+reversed scaled Z expectation failed on the first route. With the
+correct oracle `final-x11.log` passed 1,088 new readbacks over 272
+positions, plus 416 readbacks for the original 52 server-backed cases
+using D89 signed and D92 checkerboard receipts. Clipped selections
+were rejected. The diagonal trace uses synthetic motion. Only the
+login and board poses here have server receipts. This does not prove
+general expression equality, numerical TREE entry, native diagonal
+travel or clipboard behavior on other platforms.

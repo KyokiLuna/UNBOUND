@@ -445,8 +445,11 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
 
     @Override public StructurePlacementCalculator createStructurePlacementCalculator(RegistryWrapper<StructureSet> structures, NoiseConfig noise, long seed) {
         this.structureSets = structures;
-        if (superflat != null) return superflat.nativeGenerator.createStructurePlacementCalculator(structures, noise, seed);
-        return super.createStructurePlacementCalculator(structures, noise, seed);
+        var calculator = superflat != null
+                ? superflat.nativeGenerator.createStructurePlacementCalculator(structures, noise, seed)
+                : super.createStructurePlacementCalculator(structures, noise, seed);
+        if (calculator instanceof NativeRingSearch.Access nativeSearch) nativeSearch.unbound$deferRings();
+        return calculator;
     }
 
     private StructurePlacementCalculator placements(GenerationContext context) {

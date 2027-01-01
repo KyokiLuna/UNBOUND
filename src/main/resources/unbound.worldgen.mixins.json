@@ -54,6 +54,7 @@
     "BiasedSpringHeightAccess",
     "ServerBiomeQueryMixin",
     "StrongholdLocateMixin",
+    "NativeRingSearchMixin",
     "PositionHashMixin",
     "FoliageThresholdMixin",
     "FoliageCountMixin",

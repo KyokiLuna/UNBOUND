@@ -24,6 +24,7 @@ import dev.kyoki.unbound.spatial.PhysicalPosition;
 import dev.kyoki.unbound.spatial.SimulationOrigin;
 import dev.kyoki.unbound.spatial.SpaceId;
 import dev.kyoki.unbound.spatial.VerticalOrigin;
+import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -173,16 +174,84 @@ class IsolatedClipboardTest {
                 var block = edgeBlock.add(ExactInteger.of(start));
                 var point = GameplayPosition.blocks(space, block, block, block).offset(new PhysicalPosition(.25, 0, 0));
                 String name = "Crossing" + route++;
-                checkSelection(window, clipboard, point, directory, name + ".coordinates");
+                var local = checkSelection(window, clipboard, point, directory, name + ".coordinates");
                 // All four edge magnitudes divide evenly. Scale the small binary
                 // offsets separately, independently of the server's sector split.
                 var eighth = edgeBlock.divide(ExactInteger.of(8));
                 var scaled = GameplayPosition.blocks(nether, eighth, block, eighth)
                         .offset(new PhysicalPosition((start + .25) / 8, 0, start / 8.0));
-                checkSelection(window, clipboard, scaled, directory, name + ".nether");
+                var down = checkSelection(window, clipboard, scaled, directory, name + ".nether");
+                var magnitude = switch (edge) {
+                    case "2^63" -> BigInteger.ONE.shiftLeft(63);
+                    case "2^4096" -> BigInteger.ONE.shiftLeft(4096);
+                    case "10^4120" -> BigInteger.TEN.pow(4120);
+                    case "2^65538" -> BigInteger.ONE.shiftLeft(65536).multiply(BigInteger.valueOf(4)).subtract(BigInteger.ONE);
+                    default -> throw new AssertionError(edge);
+                };
+                var boundary = sign < 0 ? magnitude.negate() : magnitude;
+                signedOwner(local, boundary, -3, -4, -4, false);
+                signedOwner(down, boundary, -3, -4, -4, true);
+                assertEquals(local, PortalScaling.toOverworld(down, space));
+                diagonalPaste(window, clipboard, local.offset(new PhysicalPosition(-.25, 0, 2)), boundary, nether);
             }
         }
+        assertEquals(8, route);
+        System.out.println("Independent X11 signed diagonal traces 8, positions 272, readbacks 1088");
     }
+
+    // Independent finite oracle. Arithmetic shifts implement floor even on the
+    // negative side. X/Z are measured in quarters, or thirty-seconds in the Nether.
+    private static void signedOwner(GameplayPosition point, BigInteger edge, int dx, int dy, int dz, boolean scaled) {
+        var base = edge.shiftLeft(2);
+        int bits = scaled ? 5 : 2;
+        var x = base.add(BigInteger.valueOf(dx));
+        var y = base.add(BigInteger.valueOf(dy));
+        var z = base.add(BigInteger.valueOf(dz));
+        var bx = x.shiftRight(bits);
+        var by = y.shiftRight(2);
+        var bz = z.shiftRight(bits);
+        assertEquals(ExactInteger.of(bx), point.x().absoluteBlock());
+        assertEquals(ExactInteger.of(by), point.y().absoluteBlock());
+        assertEquals(ExactInteger.of(bz), point.z().absoluteBlock());
+        assertEquals(ExactDecimal.of(x.mod(BigInteger.ONE.shiftLeft(bits))), point.x().fraction().multiplySmall(1 << bits));
+        assertEquals(ExactDecimal.of(y.mod(BigInteger.valueOf(4))), point.y().fraction().multiplySmall(4));
+        assertEquals(ExactDecimal.of(z.mod(BigInteger.ONE.shiftLeft(bits))), point.z().fraction().multiplySmall(1 << bits));
+        assertEquals(ExactInteger.of(bx.shiftRight(17)), point.x().sector());
+        assertEquals(ExactInteger.of(bz.shiftRight(17)), point.z().sector());
+        var slab = ExactInteger.of(by.shiftRight(11));
+        assertEquals(slab, point.y().sector());
+        var section = LogicalSectionKey.containing(point);
+        assertEquals(new LogicalSectionKey(point.space(), bx.shiftRight(4), by.shiftRight(4), bz.shiftRight(4)), section);
+        var address = section.column().inStorageSlab(point.y().sector()).regionAddress();
+        var region = new LogicalRegionKey(point.space(), ExactInteger.of(bx.shiftRight(9)), ExactInteger.of(bz.shiftRight(9)), slab);
+        assertEquals(region, address.region());
+        assertEquals(bx.shiftRight(4).mod(BigInteger.valueOf(32)), BigInteger.valueOf(address.localX()));
+        assertEquals(bz.shiftRight(4).mod(BigInteger.valueOf(32)), BigInteger.valueOf(address.localZ()));
+        assertEquals(LogicalAnvilAddress.regionDigest(region, CoordinateIdentity.COMPACT_NUMERIC),
+                LogicalAnvilAddress.regionDigest(address.region(), CoordinateIdentity.COMPACT_NUMERIC));
+    }
+
+    // Synthetic displacement trace. Each next step continues from the actual pasted
+    // axes. The real signed GameTest supplies separate, stationary login receipts.
+    private static void diagonalPaste(long window, Clipboard clipboard, GameplayPosition start, BigInteger edge,
+                                      SpaceId nether) throws Exception {
+        var point = start;
+        var previous = new PhysicalPosition(-1, -1, 1);
+        for (int i = 0; i <= 16; i++) {
+            int q = 4 - Math.abs(8 - i);
+            var next = new PhysicalPosition(q * .25, q * .25, -q * .25);
+            point = point.movedByNativeDisplacement(previous, next);
+            previous = next;
+            point = checkSource(window, clipboard, point, point, null);
+            signedOwner(point, edge, q, q, -q, false);
+            var down = PortalScaling.toNether(point, nether);
+            down = checkSource(window, clipboard, down, down, null);
+            signedOwner(down, edge, q, q, -q, true);
+            assertEquals(point, PortalScaling.toOverworld(down, start.space()));
+        }
+        assertEquals(start, point);
+    }
+
 
     // Reconstruct the writer and eight reader poses from the authored route, including
     // the Z sector displacement. Scale the quarter steps separately from P/8.

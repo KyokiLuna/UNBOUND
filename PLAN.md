@@ -172,6 +172,13 @@ For D57 compare to the December 22 8/8 playtest build. Target stable
 Profile frame delivery and generation together. Test Zig batches on
 bounded terrain data with the exact Java reference before integration.
 
+For D93 retain native structure metadata at startup. Defer each
+[finite biome search](docs/phase5-performance-priorities.md#native-ring-searches)
+until the native position list is requested in a logical dimension.
+Compare the complete ordered list to a separate eager calculator.
+Keep the [signed diagonal clipboard oracle](docs/phase5-coordinate-alignment.md#signed-diagonal-paste)
+independent of the logical grid implementation.
+
 For D92 share [pristine terrain samples](docs/phase5-performance-priorities.md#private-feature-bands)
 only within one worker's sweep of a vertical feature band. Hold the
 frame and source window fixed. Preserve independent feature writes and

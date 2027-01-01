@@ -73,6 +73,34 @@ public class GenerationGameTest implements FabricGameTest {
         c.assertTrue(different.isEmpty(), at + ": generated NBT differs in " + different);
     }
 
+    @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, tickLimit = 2000)
+    public void genNativeRingDemand(TestContext c) {
+        if (skip(c, "genNativeRingDemand", "single", "write", "verify")) return;
+        var world = world(c, A);
+        var manager = world.getChunkManager();
+        var actual = manager.getStructurePlacementCalculator();
+        var indexed = actual.getStructureSets().stream()
+                .filter(set -> set.matchesKey(net.minecraft.structure.StructureSetKeys.STRONGHOLDS))
+                .findFirst().orElseThrow().value();
+        var placement = (net.minecraft.world.gen.chunk.placement.ConcentricRingsStructurePlacement) indexed.placement();
+        var demand = (dev.kyoki.unbound.worldgen.NativeRingSearch.Access) actual;
+        c.assertTrue(actual.getPlacements(indexed.structures().get(0).structure()).contains(placement)
+                        && demand.unbound$pendingRing(placement),
+                "registry lookups must leave the native ring search cold");
+        var control = net.minecraft.world.gen.chunk.placement.StructurePlacementCalculator.create(
+                actual.getNoiseConfig(), actual.getStructureSeed(), manager.getChunkGenerator().getBiomeSource(),
+                world.getRegistryManager().getWrapperOrThrow(RegistryKeys.STRUCTURE_SET));
+        control.tryCalculate();
+        c.assertTrue(!((dev.kyoki.unbound.worldgen.NativeRingSearch.Access) control).unbound$pendingRing(placement),
+                "ordinary calculators must keep their eager search");
+        var expected = control.getPlacementPositions(placement);
+        var positions = actual.getPlacementPositions(placement);
+        c.assertTrue(expected.size() == 128 && expected.equals(positions) && !demand.unbound$pendingRing(placement)
+                        && positions == actual.getPlacementPositions(placement),
+                "first and repeated native queries require all 128 ordered biome-adjusted positions");
+        c.complete();
+    }
+
     @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, tickLimit = 2000000)
     public void genCarverSettingsLeaveUnopenedBiomeDonorsCold(TestContext c) {
         if (skip(c, "genCarverSettingsLeaveUnopenedBiomeDonorsCold", "single", "verify")) return;

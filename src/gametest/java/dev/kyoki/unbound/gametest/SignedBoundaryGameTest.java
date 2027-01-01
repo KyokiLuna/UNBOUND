@@ -196,7 +196,7 @@ public final class SignedBoundaryGameTest implements FabricGameTest {
                 if (verify) {
                     var login = TeleportService.position(player);
                     advance(0, -1, 0);
-                    evidence.paste(login, GameplayPosition.blocks(login.space(), BigInteger.ZERO, BigInteger.ZERO, BigInteger.ZERO));
+                    evidence.paste(login);
                     var times = AtomicFiles.read(evidence.file("lamps")).split(" ");
                     due = Long.parseLong(times[0]);
                     lastOrder = Long.parseLong(times[1]);
@@ -237,7 +237,7 @@ public final class SignedBoundaryGameTest implements FabricGameTest {
                     AtomicFiles.write(evidence.file("lamps"), due + " " + lastOrder);
                 }
                 c.assertTrue(steps == (verify ? 97 : 49), "incomplete signed movement at " + name);
-                evidence.terrain(world, base.signum() > 0, verify);
+                evidence.terrain(world, base.signum() > 0, start, verify);
                 var receipt = evidence.file("ticks");
                 var actual = new StringBuilder();
                 for (var pos : edits) {
@@ -379,6 +379,7 @@ public final class SignedBoundaryGameTest implements FabricGameTest {
                             && point.z().absoluteBlock().toBigIntegerExact().equals(z)
                             && point.x().fraction().equals(fraction(dx)) && point.y().fraction().equals(fraction(dy))
                             && point.z().fraction().equals(fraction(dz)), name + " logical pose at step " + steps);
+            evidence.checkScale(point, x, dx, z, dz);
             var pos = player.getBlockPos();
             var section = LogicalSectionKey.inFrame(state(world).origin(), state(world).verticalOrigin(),
                     pos.getX() >> 4, pos.getY() >> 4, pos.getZ() >> 4);

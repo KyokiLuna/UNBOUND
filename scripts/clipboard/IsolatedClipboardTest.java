@@ -155,52 +155,66 @@ class IsolatedClipboardTest {
     // also verify the actual materialized writer's saved selections from P5.1.
     private static void signedCrossings(long window, Clipboard clipboard) throws Exception {
         var space = new SpaceId("unbound_test:crossing");
-        var zero = CoordinateText.parse(space, "0", "0", "0");
+        var nether = new SpaceId("unbound:the_nether");
         String directory = System.getenv("UNBOUND_SIGNED_RECEIPTS");
         int route = 0;
         for (String edge : new String[]{"2^63", "2^4096", "10^4120", "2^65538"}) {
             for (int sign : new int[]{1, -1}) {
                 int start = edge.equals("2^65538") ? -1 - sign : -1;
-                var block = ExactInteger.parse((sign < 0 ? "-" : "") + edge).add(ExactInteger.of(start));
+                var edgeBlock = ExactInteger.parse((sign < 0 ? "-" : "") + edge);
+                var block = edgeBlock.add(ExactInteger.of(start));
                 var point = GameplayPosition.blocks(space, block, block, block).offset(new PhysicalPosition(.25, 0, 0));
-                var saved = directory == null ? null : Files.readAllLines(
-                        Path.of(directory, "Crossing" + route + ".coordinates"));
-                if (saved != null) assertEquals(4, saved.size());
-                var axes = new String[3];
-                var restored = zero;
-                var writer = zero;
-                for (int axis = -1; axis < 3; axis++) {
-                    int length = CoordinateClipboard.SHARED.copy(point, axis, Runnable::run, Runnable::run,
-                            () -> true, text -> clipboard.setClipboard(window, text),
-                            () -> clipboard.getClipboard(window, null)).join();
-                    String actual = readSelection();
-                    assertEquals(length, actual.length());
-                    assertEquals(axis < 0 ? CoordinateText.command(point) : CoordinateText.quotedAxis(point, axis), actual);
-                    if (axis < 0) {
-                        assertEquals(point, CoordinateText.paste(actual, zero, axis));
-                        assertEquals(point, commandPoint(space, arguments(space, actual)));
-                        if (saved != null) assertEquals(point, commandPoint(space, arguments(space, saved.get(0))));
-                    } else {
-                        axes[axis] = actual;
-                        restored = CoordinateText.paste(actual, restored, axis);
-                        if (saved != null) {
-                            writer = CoordinateText.paste(saved.get(axis + 1), writer, axis);
-                            assertEquals(writer, restored);
-                        }
-                    }
-                    int selected = axis;
-                    var clipped = actual.substring(0, length - 1);
-                    assertThrows(IllegalArgumentException.class, () -> CoordinateText.paste(clipped, zero, selected));
-                    assertThrows(CommandSyntaxException.class, () -> {
-                        if (selected < 0) commandPoint(space, arguments(space, clipped));
-                        else StringArgumentType.string().parse(new StringReader(clipped));
-                    });
-                }
-                assertEquals(point, restored);
-                assertEquals(point, commandPoint(space, String.join(" ", axes)));
-                System.out.println("Independent X11 Crossing" + route++ + " XYZ and axes, writer receipts " + (saved != null));
+                String name = "Crossing" + route++;
+                checkSelection(window, clipboard, point, directory, name + ".coordinates");
+                // All four edge magnitudes divide evenly. Scale the small binary
+                // offsets separately, independently of the server's sector split.
+                var eighth = edgeBlock.divide(ExactInteger.of(8));
+                var scaled = GameplayPosition.blocks(nether, eighth, block, eighth)
+                        .offset(new PhysicalPosition((start + .25) / 8, 0, start / 8.0));
+                checkSelection(window, clipboard, scaled, directory, name + ".nether");
             }
         }
+    }
+
+    private static void checkSelection(long window, Clipboard clipboard, GameplayPosition point,
+                                       String directory, String name) throws Exception {
+        var space = point.space();
+        var zero = CoordinateText.parse(space, "0", "0", "0");
+        var saved = directory == null ? null : Files.readAllLines(Path.of(directory, name));
+        if (saved != null) assertEquals(4, saved.size());
+        var axes = new String[3];
+        var restored = zero;
+        var writer = zero;
+        for (int axis = -1; axis < 3; axis++) {
+            int length = CoordinateClipboard.SHARED.copy(point, axis, Runnable::run, Runnable::run,
+                    () -> true, text -> clipboard.setClipboard(window, text),
+                    () -> clipboard.getClipboard(window, null)).join();
+            String actual = readSelection();
+            assertEquals(length, actual.length());
+            assertEquals(axis < 0 ? CoordinateText.command(point) : CoordinateText.quotedAxis(point, axis), actual);
+            if (axis < 0) {
+                assertEquals(point, CoordinateText.paste(actual, zero, axis));
+                assertEquals(point, commandPoint(space, arguments(space, actual)));
+                if (saved != null) assertEquals(point, commandPoint(space, arguments(space, saved.get(0))));
+            } else {
+                axes[axis] = actual;
+                restored = CoordinateText.paste(actual, restored, axis);
+                if (saved != null) {
+                    writer = CoordinateText.paste(saved.get(axis + 1), writer, axis);
+                    assertEquals(writer, restored);
+                }
+            }
+            int selected = axis;
+            var clipped = actual.substring(0, length - 1);
+            assertThrows(IllegalArgumentException.class, () -> CoordinateText.paste(clipped, zero, selected));
+            assertThrows(CommandSyntaxException.class, () -> {
+                if (selected < 0) commandPoint(space, arguments(space, clipped));
+                else StringArgumentType.string().parse(new StringReader(clipped));
+            });
+        }
+        assertEquals(point, restored);
+        assertEquals(point, commandPoint(space, String.join(" ", axes)));
+        System.out.println("Independent X11 " + name + " XYZ and axes, writer receipts " + (saved != null));
     }
 
     private static void exportBoundary(long window, Clipboard clipboard, GameplayPosition base) throws Exception {

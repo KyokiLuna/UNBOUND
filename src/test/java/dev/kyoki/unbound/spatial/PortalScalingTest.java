@@ -10,6 +10,75 @@ import org.junit.jupiter.api.Test;
 class PortalScalingTest {
     private static final SpaceId OVERWORLD = new SpaceId("unbound:overworld"), NETHER = new SpaceId("unbound:the_nether");
 
+    @Test void signedCompactEdgesRetainThirdsAndFloorOwnershipThroughBothScalesAndPaste() {
+        for (var edge : new String[]{"2^63", "2^4096", "10^4120", "2^65538"}) {
+            int power = Integer.parseInt(edge.substring(edge.indexOf('^') + 1));
+            var magnitude = (edge.startsWith("10") ? BigInteger.TEN : BigInteger.TWO).pow(power);
+            for (int offset = -9; offset <= 9; offset++) {
+                var base = ExactInteger.parse(edge).add(ExactInteger.of(offset));
+                var n = magnitude.add(BigInteger.valueOf(offset));
+                var point = new GameplayPosition(OVERWORLD, LogicalAxis.ofBlock(base, ExactDecimal.ONE.divideSmall(3)),
+                        LogicalVerticalAxis.ofBlock(base, ExactDecimal.of(5).divideSmall(7)),
+                        LogicalAxis.ofBlock(base.negate(), ExactDecimal.of(2).divideSmall(3)));
+                var down = PortalScaling.toNether(point, NETHER);
+                var up = PortalScaling.toOverworld(point, NETHER);
+                for (var scaled : new GameplayPosition[]{down, up}) {
+                    int factor = scaled == down ? 1 : 8, denominator = scaled == down ? 24 : 3;
+                    checkThird(scaled.x(), n, 1, factor, denominator);
+                    checkThird(scaled.z(), n.negate(), 2, factor, denominator);
+                    assertSame(point.y(), scaled.y());
+                    assertEquals(NETHER, scaled.space());
+                    assertEquals(scaled, CoordinateText.paste(CoordinateText.command(scaled), point, -1));
+                }
+                assertEquals(point, PortalScaling.toOverworld(down, OVERWORLD));
+                assertEquals(point, PortalScaling.toNether(up, OVERWORLD));
+            }
+        }
+    }
+
+    private static void checkThird(LogicalAxis actual, BigInteger floor, int thirds, int factor, int denominator) {
+        var numerator = floor.multiply(BigInteger.valueOf(3)).add(BigInteger.valueOf(thirds)).multiply(BigInteger.valueOf(factor));
+        var divisor = BigInteger.valueOf(denominator);
+        var remainder = numerator.mod(divisor);
+        assertEquals(numerator.subtract(remainder).divide(divisor), actual.absoluteBlock().toBigIntegerExact());
+        assertEquals(ExactDecimal.of(remainder), actual.fraction().multiplySmall(denominator));
+    }
+
+    @Test void independentlyConstructedGoogolplexEighthsSelectTheSameSectionsAndRegions() {
+        // 10^e / 8 = 125 × 10^(e-3). Build the expected address without a
+        // division, then approach each region boundary from either side.
+        var magnitude = ExactInteger.parse("10^(10^100)");
+        var eighth = ExactInteger.parse("125*10^(10^100-3)");
+        for (int sign : new int[]{1, -1}) {
+            var full = sign > 0 ? magnitude : magnitude.negate();
+            var reduced = sign > 0 ? eighth : eighth.negate();
+            var base = GameplayPosition.blocks(OVERWORLD, full, full.negate(), full.negate());
+            var mapped = GameplayPosition.blocks(NETHER, reduced, full.negate(), reduced.negate());
+            for (int edge : new int[]{-512, 0, 512}) {
+                for (int step : new int[]{-1, 0, 1, 0, -1}) {
+                    double local = edge + step / 32.0;
+                    var at = base.offset(new PhysicalPosition(local * 8, step * .25, -local * 8));
+                    var expected = mapped.offset(new PhysicalPosition(local, step * .25, -local));
+                    var scaled = PortalScaling.toNether(at, NETHER);
+                    assertEquals(expected, scaled);
+                    assertEquals(at, PortalScaling.toOverworld(expected, OVERWORLD));
+                    var pasted = CoordinateText.paste(CoordinateText.command(scaled), base, -1);
+                    assertEquals(expected, pasted);
+                    var section = LogicalSectionKey.containing(expected);
+                    var owner = LogicalSectionKey.containing(pasted);
+                    assertEquals(section, owner);
+                    assertEquals(section.hashCode(), owner.hashCode());
+                    var region = owner.column().regionAddress();
+                    assertEquals(section.column().regionAddress(), region);
+                    assertEquals(step < 0 ? 31 : 0, region.localX());
+                    assertEquals(step > 0 ? 31 : 0, region.localZ());
+                    assertEquals(LogicalAnvilAddress.regionDigest(section.column().regionAddress().region(), CoordinateIdentity.COMPACT_NUMERIC),
+                            LogicalAnvilAddress.regionDigest(region.region(), CoordinateIdentity.COMPACT_NUMERIC));
+                }
+            }
+        }
+    }
+
     @Test void oneHundredThousandExactSignedThreeAxisAddressesRoundTripBothWays() {
         Random random = new Random(0x8c0ffeeL);
         for (int i = 0; i < 100_000; i++) {

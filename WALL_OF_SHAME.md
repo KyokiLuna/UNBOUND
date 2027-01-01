@@ -3862,3 +3862,10 @@ The six shipped default preset selections now embed logical dimensions and use t
   Keep budgets unchanged. The [early save inventory](docs/phase5-performance-priorities.md#early-generation-records-at-7b06460)
   also ruled out exact-duplicate removal for repeated STRUCTURE_STARTS
   slots. All changed heightmaps on this fixture.
+
+- **P5.8 worker groups at 86af5bf.** The compact fixture must enroll
+  its slab layout. The first cost wrapper assumed /usr/bin/time.
+  See [the corrected trials](docs/phase5-performance-priorities.md#synchronous-worker-groups-at-86af5bf).
+  Grouping cut durable queue time and write bytes but increased allocation
+  in ABBA, then CPU and median process p95 RSS in BAAB. Keep it isolated.
+  Do not assume the test's contiguous runs reproduce live save order.

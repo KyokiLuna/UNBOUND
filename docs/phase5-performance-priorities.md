@@ -4597,3 +4597,57 @@ before launch. The direct regular suite also lacked its 2,688 MiB
 allowance in barrier/regular.log. The separate focused recheck passed
 82/82 in barrier/final-unit.log. No new D34, D57, D43 or full phase
 result. Leave normal-build crash campaigns and D114's fresh reader open.
+
+### Synchronous worker groups at 86af5bf
+
+P5.1, P5.8, P5.12 and E2. Isolated trial in
+`build/gates/phase5/research/86af5bf/group/`. The previous six-teleport
+trace motivates sharing a data force across up to eight **fresh**
+STRUCTURE_STARTS records on one open region. Preserve one CRC and slot
+per record, one actor, native admission order and the existing file.
+Only acknowledge after forcing. Never replace existing slots, delete,
+compact, group canonical writes or combine logical owners. At most 16 KiB
+compressed per selected body. Fall back to ordinary writes on refusal.
+No production change.
+
+The original worker issued 16 forces for 16 writes (red.log). The first
+compact fixture lacked its required layout. With the proper slab marker
+both layouts reported two forces. A foreground read still saw its queued
+value before any write completed. The instrumented native worker,
+canonical, policy and reopen tests passed 23/23 (improved.log).
+Persistent injected data-force failure produced zero successful
+acknowledgements. Retry and reopen recovered the expected data. The
+pager selection passed 80/80 (recovery.log, using the prior compiled
+pager tests plus GroupedRegionTest). At all 189 byte cuts across eight
+new records only complete records and the old committed value were
+visible. A damaged fourth record retained the old prefix and later
+complete records. Signed slabs and digest collisions stayed separate.
+This does not cover power loss or replace the D115 suite or crash runs.
+
+**Replay.** NativeReplay.java loaded 256 real 254-section records from
+the repaired server, changed physical positions, queued them behind
+a stopped real StorageIoWorker, released it and awaited completeAll(false).
+Each fork included 64 warm-up writes, then 256 each in runs of 64, 1, 4
+and 8 contiguous slots across four regions. Every decoded reopen and
+file hash matched. These are controlled schedules. The source logs
+cannot recover inter-region arrival order. See intent.txt, prototype.py,
+refine.py, check.sh, native2.sh, cost.py, summarize.py, native2/ and
+native3/. The first launcher lacked /usr/bin/time. Use the procfs
+wrapper, Java 17, 512 MiB heap, four active processors and 1,856 MiB
+D55. Each comparison had two JVMs per arm.
+
+| Schedule | Timed queue seconds | Timed CPU seconds | Charged write B | Thread allocation delta B |
+|---|---:|---:|---:|---:|
+| ABBA control | 14.776 | 6.41 | 10477568 | 78632392 |
+| ABBA grouped | 10.055 | 5.33 | 5242880 | 82913712 |
+| BAAB control | 15.285 | 5.91 | 10477568 | 78563896 |
+| BAAB refined | 7.829 | 5.99 | 5242880 | 77668856 |
+
+The refinement screens physical regions before allocating and still
+checks the exact logical owner and routed log. Median process p95 RSS
+in the second pair rose from 762,810,368 to 762,912,768 bytes. Alternating
+one slot per region kept 256 forces and rose from 1.312 to 1.946 seconds.
+CPU also rose in the four-slot case. Reject promotion. Preserve the
+trial for a larger warmed control and a real queued-order capture.
+Repeated overwrites can also cause wasted encoding before fallback.
+Neither trial establishes matched vanilla, TPS or rendering performance.

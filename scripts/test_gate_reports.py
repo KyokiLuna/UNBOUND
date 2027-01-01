@@ -6,6 +6,7 @@ import io
 import json
 import os
 from pathlib import Path
+import shlex
 import tempfile
 import unittest
 import zipfile
@@ -545,11 +546,83 @@ Path(props['unboundPerfLaunchFile']).write_text(json.dumps(dict(
 
     def test_phase5_hud_gate_requires_connected_stream_and_clipboard_consumers(self):
         command = next(cmd for cid, _, cmd in gate.gate_defs.PHASES[5] if cid == 'P5.2')
-        for suite in ('LogicalHudPacketTest', 'HudPageTransportTest', 'HudPageReceiverWorkerTest',
+        for suite in ('LogicalHudPacketTest', 'PagedValueStoreTest', 'HudPageTransportTest', 'HudPageReceiverWorkerTest',
                       'HudStreamsTest', 'ClientHudTest', 'DimensionModeTest', 'CoordinateClipboardTest', 'ClipboardLifetimeTest',
                       'InspectionClipboardTest', 'InspectionArgumentTest', 'InspectionCoordinateTest', 'PasteSessionTest',
                       'CoordinateUploadTest', 'CoordinateTextTest', 'CoordinatePasteTest', 'ExactDecimalTest', 'DebugCoordinateTextTest'):
             self.assertIn(suite, command.split())
+
+    def test_phase5_paged_reader_requires_both_retry_methods_in_one_complete_report(self):
+        suite = 'dev.kyoki.unbound.gameplay.PagedValueStoreTest'
+        methods = ['valueBeyondOldOneMiBFieldLimitStreamsAcrossDurableReopen',
+                   'changedOrTruncatedContinuationFailsInsteadOfReturningAnotherValue',
+                   'referenceIsNotPublishedWhenWriterFails',
+                   'cycleDetectionStopsAtTheSamePageAndCannotBeBypassedByRetrying',
+                   'failedLookaheadNeverReleasesTheUncheckedPageToABulkReader']
+        command = next(cmd for cid, _, cmd in gate.gate_defs.PHASES[5] if cid == 'P5.2')
+        self.assertIn('&& python3 scripts/checks.py junit-methods ' + suite + ' ' + ' '.join(methods), command)
+        reports = self.root / 'build' / 'test-results' / 'test'
+        reports.mkdir(parents=True)
+        path = reports / f'TEST-{suite}.xml'
+
+        def report(names, owner=suite, status=''):
+            cases = ''.join(f'<testcase classname="{owner}" name="{name}()">{status}</testcase>' for name in names)
+            return (f'<testsuite name="{suite}" tests="{len(names)}" failures="0" errors="0" skipped="0">'
+                    f'{cases}</testsuite>')
+
+        def check():
+            return checks.junit_methods([suite, *methods])
+
+        with patch.object(checks, 'ROOT', str(self.root)), contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(checks.TODO, check())
+            path.write_text(report(methods[:3]))
+            (reports / 'other.xml').write_text(report(methods[3:]))
+            self.assertEqual(checks.TODO, check())
+            for invalid in (report(methods)[:-1], report(methods, owner='other.PagedValueStoreTest'),
+                            report(methods + methods[-1:]), report(methods, status='<skipped/>'),
+                            report(methods, status='<failure/>'), report(methods, status='<error/>'),
+                            report(methods).replace('tests="5"', 'tests="6"'),
+                            report(methods).replace('errors="0"', 'errors="1"')):
+                path.write_text(invalid)
+                self.assertEqual(checks.FAIL, check(), invalid)
+            path.write_text(report(list(reversed(methods))))
+            self.assertEqual(checks.PASS, check())
+
+    def test_phase5_requires_dark_save_reopen_deep_sky_and_mixed_seam_methods(self):
+        command = next(cmd for cid, _, cmd in gate.gate_defs.PHASES[5] if cid == 'P5.6')
+        required = {
+            'worldgen.GenerationLightSerializationTest': [
+                'savingInitializedDarkSectionsDoesNotExpandTheLiveRows',
+                'initializedSkySavesOwnTheirBytesAcrossLiveAndQueuedChanges',
+                'queuedDarkSkySurvivesAPagerReopenBesideEditedLight(Path)'],
+            'worldgen.CanonicalLightingTest': [
+                'deepExtensionQueuesIndependentCompactInitializedSkyIncludingBothHalos',
+                'configuredDeepSkyStaysCompactThroughCanonicalSave'],
+            'spatial.VerticalTerrainTest': [
+                'mixedSeamsAllocateOnlyReturnedSamplesAfterSeedWarmup',
+                'signedSeamsMatchAnIndependentTwoTileBlendAtEveryBlock'],
+        }
+        reports = self.root / 'build/test-results/test'
+        reports.mkdir(parents=True)
+        parts = [shlex.split(part) for part in command.split(' && ')]
+        for suffix, methods in required.items():
+            suite = 'dev.kyoki.unbound.' + suffix
+            args = [suite, *methods]
+            self.assertIn(['python3', 'scripts/checks.py', 'junit-methods', *args], parts)
+            path = reports / f'TEST-{suite}.xml'
+            cases = ''.join(f'<testcase classname="{suite}" name="{m if m.endswith("(Path)") else m + "()"}"/>'
+                            for m in methods)
+            report = (f'<testsuite name="{suite}" tests="{len(methods)}" failures="0" errors="0" skipped="0">'
+                      f'{cases}</testsuite>')
+            with patch.object(checks, 'ROOT', str(self.root)), contextlib.redirect_stdout(io.StringIO()):
+                for method in methods:
+                    path.write_text(report.replace(method, 'earlierMethod'))
+                    self.assertEqual(checks.TODO, checks.junit_methods(args))
+                if '(Path)' in report:
+                    path.write_text(report.replace('(Path)', '()'))
+                    self.assertEqual(checks.TODO, checks.junit_methods(args))
+                path.write_text(report)
+                self.assertEqual(checks.PASS, checks.junit_methods(args))
 
     def test_native_ring_demand_is_required_for_phase_five(self):
         command = next(cmd for cid, _, cmd in gate.gate_defs.PHASES[5] if cid == "P5.6")

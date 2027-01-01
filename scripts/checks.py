@@ -259,6 +259,34 @@ def junit_passed(args):
     return out(code, f"{', '.join(args)}")
 
 
+def junit_methods(args):
+    """Require tests together in one Gradle report. Bare names denote zero-argument methods."""
+    if len(args) < 2:
+        return out(FAIL, "expected a fully qualified class and required test methods")
+    suite, *methods = args
+    path = Path(ROOT) / "build/test-results/test" / f"TEST-{suite}.xml"
+    try:
+        report = ET.parse(path).getroot()
+    except FileNotFoundError:
+        return out(TODO, f"missing {path.name}")
+    except (ET.ParseError, OSError) as error:
+        return out(FAIL, f"cannot read {path.name}: {error}")
+    cases = report.findall("testcase")
+    if (report.tag != "testsuite" or report.get("name") != suite
+            or report.get("tests") != str(len(cases)) or len(report.findall(".//testcase")) != len(cases)
+            or any(report.get(key) != "0" or report.find(".//" + tag) is not None
+                   for key, tag in (("failures", "failure"), ("errors", "error"), ("skipped", "skipped")))):
+        return out(FAIL, f"incomplete or unsuccessful suite in {path.name}")
+    names = {case.get("name") for case in cases}
+    if (len(names) != len(cases) or not all(names)
+            or any(case.get("classname") != suite for case in cases)):
+        return out(FAIL, f"wrong class, missing name or duplicate case in {path.name}")
+    missing = [name for name in methods if (name if name.endswith(")") else name + "()") not in names]
+    if missing:
+        return out(TODO, f"{suite} missing {', '.join(missing)}")
+    return out(PASS, f"{suite} passed all {len(methods)} required methods")
+
+
 def junit_classes(args):
     pkg = args[args.index("--pkg") + 1]
     mn = int(args[args.index("--min") + 1])
@@ -408,7 +436,8 @@ COMMANDS = {
     "status-cap": status_cap, "jar-clean": jar_clean, "palette-refmap": palette_refmap, "density-remap": density_remap,
     "bigint-narrowing": bigint_narrowing, "docs-sync": docs_sync, "prior-gates": prior_gates,
     "no-disabled": no_disabled, "toolchain": toolchain, "junit-count": junit_count,
-    "junit-passed": junit_passed, "junit-classes": junit_classes, "gametest-count": gametest_count,
+    "junit-passed": junit_passed, "junit-methods": junit_methods, "junit-classes": junit_classes,
+    "gametest-count": gametest_count,
     "gametest-passed": gametest_passed, "nether-inventory": nether_inventory, "banned-files": banned_files, "spatial-pure": spatial_pure,
     "pager-isolation": pager_isolation, "decision-recorded": decision_recorded, "human-gate": human_gate,
     "docs-present": docs_present, "reproducible": reproducible,

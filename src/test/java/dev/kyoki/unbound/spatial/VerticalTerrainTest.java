@@ -27,8 +27,9 @@ class VerticalTerrainTest {
     }
 
     @Test void mixedSeamsAllocateOnlyReturnedSamplesAfterSeedWarmup() {
-        if (!(java.lang.management.ManagementFactory.getThreadMXBean() instanceof com.sun.management.ThreadMXBean bean)
-                || !bean.isThreadAllocatedMemoryEnabled()) return;
+        var bean = assertInstanceOf(com.sun.management.ThreadMXBean.class,
+                java.lang.management.ManagementFactory.getThreadMXBean());
+        assertTrue(bean.isThreadAllocatedMemoryEnabled(), "mixed seam budget requires allocation counters");
         var terrain = new VerticalTerrain(34157L, SPACE, 1);
         var atlas = new GenerationAtlas(34157L, SPACE, 1);
         var field = terrain.frameMapping(atlas.address(BigInteger.ZERO, BigInteger.ZERO, BigInteger.ZERO)).map(0, 0, 0);
@@ -38,6 +39,7 @@ class VerticalTerrainTest {
         long start = bean.getThreadAllocatedBytes(thread);
         double actual = mixedSeams(field);
         long bytes = bean.getThreadAllocatedBytes(thread) - start;
+        assertTrue(start >= 0 && bytes >= 0, "missing or invalid mixed seam allocation sample");
         assertEquals(expected, actual);
         // One Sample and one Climate per point, with room for JVM bookkeeping.
         System.out.println("UNBOUND_MIXED_SEAM_BYTES " + bytes);

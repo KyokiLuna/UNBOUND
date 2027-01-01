@@ -89,8 +89,9 @@ rebuilt named classes with a test-only source set.
 The Xvfb process reported already occupied display sockets and an AMD
 device query warning. Its selected socket passed the private process
 ownership check. The test used GLFW without a rendering context.
-It supplies no hardware rendering verdict. Recheck the standalone
-synthetic mode separately.
+It supplies no hardware rendering verdict. A subsequent standalone
+synthetic run passed in resume-1535/clip-synthetic.log, including a
+1,217,289-character XYZ selection. It used no server receipts.
 
 ## Remaining acceptance work
 
@@ -107,3 +108,39 @@ platform limits beyond the tested X11 cases, new server lifetimes,
 current packaged and rendered replays and affected performance remain
 open. The private 30 FPS rendered diagnostic cannot satisfy D57 or
 replace the separate D43 review.
+
+### Rendered D122 clients
+
+On 2027-01-01 the disposable offline Sodium/Iris client in
+`build/gates/phase5/package-0hry7_ff/` ran the remap with SHA-256
+`76257091c5b428239781e06f7fcf4fe495e92a2dad74bdb3bbd13d85af31ca1a`.
+The three integrated lifetimes ended with all dimensions saved and
+the client exited 0. See launch.json, rendered.log, clipboard-result.txt
+and `research/f711985/continuation/resume-1535/rendered.log`.
+This fixture deliberately uses the older separate logical dimensions.
+It logged bounded vanilla dimensions. Only the [separate primary
+fixture](phase5-coverage.md#p512-integrated-primary-on-d122) tests enrollment.
+
+The private X11 replay checked F3+C, F3+I block and server entity,
+Shift+F3+I local entity, stale inspection cancellation, single-axis
+and XYZ paste, the HUD and server. It copied back 70,162 characters
+and preserved a 70,094-character Z through replacement of X. F3+C
+returned 70,164 characters after restart and 70,162 after the End
+restart. The replay rejected stale confirmation, verified two corrections,
+refused delayed START, CREDIT and DECODE and returned to the Overworld.
+Peak sampled high water was 1,655,224 KiB. Software rendering and
+the missing local menu assets preclude a graphics or performance verdict.
+
+### Replay provenance
+
+The first clipboard replay above preceded the new launcher check.
+A matching launch.json alone allowed a stale commit, a different
+production JAR, four missing roles and an extra Iris file.
+`resume-1535/replay-provenance-red.log` records those seven failures.
+Require the current commit, the exact remapped production digest,
+one of each dependency and the staged helper. Check before launch
+and after exit and require unchanged launch bytes. See
+replay-provenance-green.log, all-python-final.log (165 tests) and the
+subsequent primary run. The staged helper digest is checked against
+the original manifest. This does not prove it came from a clean build
+or validate every dependency on the classpath.

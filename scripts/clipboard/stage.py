@@ -12,6 +12,7 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[2]
 BASE = ROOT / 'build/gates/phase5'
 REVIEW = ROOT / 'src/review/resources'
+MOD_PATTERNS = ('fabric-api-*.jar', 'sodium-fabric-*.jar', 'iris-*.jar')
 
 
 def one(items):
@@ -19,6 +20,10 @@ def one(items):
     if len(found) != 1:
         raise ValueError(f'Expected one local artifact, got {found}')
     return found[0]
+
+
+def production_jar(root):
+    return one(p for p in (root / 'build/libs').glob('minecraft-unbound-*.jar') if 'sources' not in p.name)
 
 
 def artifact(prism, lib):
@@ -85,9 +90,9 @@ def stage(prism, instance):
     print(work, flush=True)
     mods = work / 'mods'
     mods.mkdir()
-    for pattern in ('fabric-api-*.jar', 'sodium-fabric-*.jar', 'iris-*.jar'):
+    for pattern in MOD_PATTERNS:
         shutil.copy(one((instance / 'minecraft/mods').glob(pattern)), mods)
-    production = one(p for p in (ROOT / 'build/libs').glob('minecraft-unbound-*.jar') if 'sources' not in p.name)
+    production = production_jar(ROOT)
     shutil.copy(production, mods)
     build_helper(work, mods)
     hashes = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in mods.glob('*.jar')}

@@ -11,7 +11,23 @@ import time
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'scripts'))
 from clipboard.run import private_display
+from clipboard.stage import MOD_PATTERNS, one, production_jar
 from gen_perf import LOW_MEMORY_ARGS
+
+
+def verify_package(work, launch):
+    sha = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
+    if launch.get('source_sha') != sha:
+        raise ValueError('Package was staged at a different commit')
+    production = production_jar(ROOT)
+    mods = work / 'mods'
+    required = {one(mods.glob(pattern)).name for pattern in MOD_PATTERNS}
+    required.update((production.name, 'unbound-review.jar'))
+    actual = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in mods.glob('*.jar')}
+    if set(actual) != required or actual != launch['mods']:
+        raise ValueError('Missing, unexpected or changed packaged mods')
+    if actual[production.name] != hashlib.sha256(production.read_bytes()).hexdigest():
+        raise ValueError('Packaged UNBOUND differs from the selected remap')
 
 
 def command(work, primary=False):
@@ -24,9 +40,7 @@ def command(work, primary=False):
     if (args[:3] != ['java', '-Xmx6g', '-cp'] or args[4] != 'net.fabricmc.loader.impl.launch.knot.KnotClient'
             or args[args.index('--gameDir') + 1] != str(work) or args[args.index('--accessToken') + 1] != '0'):
         raise ValueError('Expected the isolated offline Fabric review launch')
-    mods = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in (work / 'mods').glob('*.jar')}
-    if mods != launch['mods'] or 'unbound-review.jar' not in mods:
-        raise ValueError('Missing or changed packaged mods')
+    verify_package(work, launch)
     args[1:2] = ['-Xmx1600m', '-XX:ActiveProcessorCount=4', *LOW_MEMORY_ARGS,
                  '-Dunbound.test.primary=true' if primary else '-Dunbound.test.clipboard=true', '-Xlog:gc:file=gc.log:time,uptime:filesize=8M,filecount=2']
     return args + ['--width', '854', '--height', '540']
@@ -121,6 +135,7 @@ def valid_primary(report, console):
 
 
 def replay(work, env, primary=False):
+    manifest = (work / 'launch.json').read_bytes()
     args = command(work, primary)
     env.update(ALSOFT_DRIVERS='null', LIBGL_ALWAYS_SOFTWARE='1', LP_NUM_THREADS='3', SDL_VIDEODRIVER='x11')
     with (work / 'options.txt').open('a') as options:
@@ -154,6 +169,9 @@ def replay(work, env, primary=False):
                 print('Exit', proc.returncode, 'peak sample KiB', peak)
             if proc.returncode:
                 raise RuntimeError(f'Minecraft exit {proc.returncode}')
+    if (work / 'launch.json').read_bytes() != manifest:
+        raise ValueError('Launch manifest changed during replay')
+    verify_package(work, json.loads(manifest))
     report = (work / ('primary-result.txt' if primary else 'clipboard-result.txt')).read_text()
     console = (work / 'rendered.log').read_text()
     if not (valid_primary if primary else valid_result)(report, console):

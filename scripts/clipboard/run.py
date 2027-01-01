@@ -1,4 +1,5 @@
 """Linux X11 diagnostic. Uses only a new private Xvfb server and its clipboard."""
+import argparse
 import os
 from pathlib import Path
 import select
@@ -45,18 +46,33 @@ def private_display(test):
                 display.wait(timeout=10)
 
 
-def clipboard_test(env):
+def clipboard_test(env, xml=None, log=None):
+    options = [] if xml is None else ['--no-build-cache', '--rerun-tasks', '-PunboundClipboardXmlDir=' + str(xml)]
     subprocess.run(['./gradlew', '--offline', '--no-daemon', '--max-workers=1',
         '-Dorg.gradle.jvmargs=-Xmx512m -XX:ActiveProcessorCount=4', '--console=plain',
-        '-I', 'scripts/clipboard/isolated.gradle', 'isolatedClipboardTest'],
-        check=True, env=env)
+        '-I', 'scripts/clipboard/isolated.gradle', *options, 'isolatedClipboardTest'],
+        check=True, env=env, stdout=log, stderr=subprocess.STDOUT if log else None)
 
 
 if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--private-display', action='store_true', help=argparse.SUPPRESS)
+    parser.add_argument('--receipts', type=Path, help='Require all selections from one P5.1 restart archive')
+    args = parser.parse_args()
+    reports = args.receipts.resolve(strict=True) if args.receipts else None
     os.chdir(Path(__file__).resolve().parents[2])
-    if sys.argv[1:] != ['--private-display']:
-        if len(sys.argv) != 1:
-            raise SystemExit('usage: python3 scripts/clipboard/run.py')
-        os.execv(sys.executable, [sys.executable, 'scripts/memory_reserve.py', '--peak-mib', '3200',
-                 '--', sys.executable, __file__, '--private-display'])
-    private_display(clipboard_test)
+    if not args.private_display:
+        extra = ['--receipts', str(reports)] if reports else []
+        os.execv(sys.executable, [sys.executable, 'scripts/memory_reserve.py', '--peak-mib',
+                 '4096' if reports else '3200', '--', sys.executable, __file__, '--private-display', *extra])
+    if reports:
+        sys.path.insert(0, str(Path.cwd() / 'scripts'))
+        import clipboard_receipts
+        parent = Path.cwd() / 'build/gates/phase5'
+        parent.mkdir(parents=True, exist_ok=True)
+        work = Path(tempfile.mkdtemp(prefix='native-clipboard-', dir=parent))
+        print('Replay evidence', work, flush=True)
+        clipboard_receipts.replay(reports, work, private_display, clipboard_test)
+        print('Matched all 52 server selections through private X11', flush=True)
+    else:
+        private_display(clipboard_test)

@@ -7,6 +7,12 @@ gradle.projectsEvaluated {
         classpath = project.sourceSets.test.runtimeClasspath
         useJUnitPlatform()
         filter { includeTestsMatching '*IsolatedClipboardTest' }
+        if (project.hasProperty('unboundClipboardXmlDir')) {
+            def xml = project.file(project.property('unboundClipboardXmlDir'))
+            reports.junitXml.outputLocation.set(xml)
+            reports.html.outputLocation.set(new File(xml.parentFile, 'html'))
+            binaryResultsDirectory.set(new File(xml.parentFile, 'binary'))
+        }
         maxHeapSize = '768m'
         jvmArgs '-XX:ActiveProcessorCount=4'
         outputs.upToDateWhen { false }

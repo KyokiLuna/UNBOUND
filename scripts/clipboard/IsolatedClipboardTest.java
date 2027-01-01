@@ -127,6 +127,8 @@ class IsolatedClipboardTest {
             largeSelections(window, clipboard, base);
             placementDuringCopy(window, clipboard, pages, shortPoint, huge);
             inspectFilteredData(window, clipboard, base, shortPoint, huge);
+            String run = System.getenv("UNBOUND_CLIPBOARD_RUN");
+            if (run != null) System.out.println("Independent X11 run " + run);
         } finally {
             glfwTerminate();
         }

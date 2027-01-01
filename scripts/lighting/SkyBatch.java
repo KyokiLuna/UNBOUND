@@ -88,7 +88,33 @@ public final class SkyBatch {
         }
     }
 
+    // A correct return value can still hide a write into a caller-owned input or unused slot.
+    static void checkWrites(int bottom, int events) {
+        int guard = 16;
+        ByteBuffer owner = ByteBuffer.allocateDirect(CAPACITY + 2 * guard);
+        byte[] before = new byte[owner.capacity()];
+        new Random(123).nextBytes(before);
+        owner.put(0, before);
+        ByteBuffer batch = owner.slice(guard, CAPACITY).order(ByteOrder.nativeOrder());
+        // All neighbors are dark. Admit exactly the requested number of source cells at Y 0..15.
+        for (int cell = 0; cell < 256; cell++) {
+            int sources = Math.min(16, Math.max(0, events - cell * 16));
+            batch.putInt(cell * 4, 16 - sources);
+        }
+        for (int i = 256 * 4; i < LIGHT; i += 4) batch.putInt(i, 16);
+        owner.get(0, before);
+        int n = scan(batch, bottom, -1);
+        if (n != events) throw new AssertionError("expected " + events + " events, got " + n);
+        for (int i = 0; i < before.length; i++) {
+            int offset = i - guard;
+            if (n >= 0 && offset >= LIGHT && offset < EVENTS + 4 * n) continue;
+            if (owner.get(i) != before[i]) throw new AssertionError("unexpected write at " + offset);
+        }
+    }
+
     static void check() {
+        for (int n : new int[]{0, 1, 17, 4095, 4096}) checkWrites(0, n);
+        for (int bottom : new int[]{-2064, 1, 2048}) checkWrites(bottom, -1);
         var control = new SkyBatch(false);
         var test = new SkyBatch(true);
         for (ByteBuffer rejected : new ByteBuffer[]{null, ByteBuffer.allocate(CAPACITY),

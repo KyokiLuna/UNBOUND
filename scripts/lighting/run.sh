@@ -26,6 +26,12 @@ cmp -s "$src/sky.zig" "$dir/wrong.zig" && exit 1
 guard altered 2048 zig build-lib -dynamic -O ReleaseSafe -femit-bin="$dir/wrong.so" "$dir/wrong.zig"
 if guard negative 768 "${args[@]}" check "$(realpath "$dir/wrong.so")"; then exit 1; fi
 grep -Fq 'java.lang.AssertionError: section ' "$dir/negative.log"
+# Keep the returned count and all visible results correct, but touch one unused slot.
+sed '/return @intCast(count);/i\    if (count < batch.events.len) batch.events[count] ^= 1;' "$src/sky.zig" > "$dir/extra.zig"
+cmp -s "$src/sky.zig" "$dir/extra.zig" && exit 1
+guard extra 2048 zig build-lib -dynamic -O ReleaseSafe -femit-bin="$dir/extra.so" "$dir/extra.zig"
+if guard negative-write 768 "${args[@]}" check "$(realpath "$dir/extra.so")"; then exit 1; fi
+grep -Fq 'java.lang.AssertionError: unexpected write at ' "$dir/negative-write.log"
 guard kernel 2048 zig build-lib -dynamic -O ReleaseSafe -femit-bin="$dir/libsky.so" "$src/sky.zig"
 guard exact 768 "${args[@]}" check "$(realpath "$dir/libsky.so")"
 grep -F 'exact sections=4096 events=' "$dir/exact.log"

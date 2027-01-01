@@ -162,10 +162,21 @@ generation group must use strictly less p95 resident memory than its
 vanilla peer. Track allocation separately. Keep all other D34 and D52
 requirements in GATES.md.
 
-Under D54, profile the largest RAM, CPU, GPU and disk costs. Use only
-Zig for new native code and JNI bindings. Replay large batches against Java, verify
-exact results, and include copying and call overhead. Establish actual
-gameplay gains and compatibility before shipping native changes.
+#### Native work (D54)
+
+Use Zig exclusively for new native code and JNI bindings. Keep the work
+explicit on both sides of each call. Identify who allocates each buffer,
+how much work the batch can request, where bytes are copied, and when
+ownership ends. Trace failure and fallback paths as well as success.
+For example, a lighting worker can lend a buffer to a synchronous Zig
+call and reuse it on return only if no native pointer survives the call.
+
+Profile the largest RAM, CPU, GPU and disk costs. Replay large batches
+against Java, verify exact results and measure the entire path including
+setup, transfers, calls, fallback and cleanup. Establish actual gameplay
+gains and compatibility before shipping native changes.
+
+#### Interactive performance (D57)
 
 For D57 compare to the December 22 8/8 playtest build. Target stable
 60 FPS and 30–50% less generation time within 4 GiB peak client RSS.

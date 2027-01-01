@@ -8,6 +8,25 @@ and its JNI entry point are Zig. JDK 17's slots 230 and 231 supply
 the direct buffer address and capacity. Keep a single private writable
 buffer per test worker. No address survives the call.
 
+## Work and buffer ownership under D54
+
+Each Zig-enabled SkyBatch owns one 23,552-byte direct buffer. Java
+allocates it once and reuses it. Its lifetime ends with the Java
+owner and its integer view, so budget the whole buffer even between
+calls. Both paths first copy the 2,048 previous light bytes into the
+Java output. For each section Java then writes 5,120 bytes of cutoff
+heights and 2,048 light bytes into the buffer before calling Zig.
+
+Zig borrows that buffer synchronously, allocates no heap storage and
+visits at most 256 columns × 16 cells. It updates light in place and
+writes at most 4,096 ordered four-byte events. Java copies back the
+2,048 light bytes, reads only the returned event count and expands
+each event into two Java longs. Unused event slots may contain old
+data. On rejection Zig returns −1 before writing anything. Java
+runs the reference on the original output and ignores the buffer.
+
+## Reproduction
+
 From the repository root, prepare the current named classpath if needed.
 Use a fresh evidence directory. The script applies D55 to each job in
 sequence and stops on failure.
@@ -18,8 +37,14 @@ mkdir -p build/gates/phase5/lighting
 bash scripts/lighting/run.sh build/gates/phase5/lighting
 ```
 
-The negative control swaps west and east. Require the resulting Java
-assertion, and check the unmodified scan against every byte and ordered
+One negative control swaps west and east. A second flips one bit in
+the first unused event slot while preserving every returned result.
+Require both assertions. Check a direct slice with 16 guard bytes
+on each side for changes to guards, inputs and unused event bytes
+at 0, 1, 17, 4,095 and 4,096 events. Rejected heights must leave
+the whole buffer unchanged. These checks detect changed bytes in
+the fixture. Same-value stores and transient changes can escape detection.
+Compare the unmodified scan against every light byte and ordered
 queue entry. Each section starts with distinct prior data. Include
 a full queue, arbitrary cutoffs, signed heights, a group edge, malformed
 buffers and fallback. Only bounded physical positions reach Zig.

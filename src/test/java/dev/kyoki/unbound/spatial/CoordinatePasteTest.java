@@ -30,7 +30,7 @@ class CoordinatePasteTest {
             assertEquals(point, pasted);
             if (pass == 2) {
                 assertTrue(after - before < 32L * 1024 * 1024, "allocated " + (after - before));
-                assertTrue(after - middle < 15L * 1024 * 1024, "paste allocated " + (after - middle));
+                assertTrue(after - middle < 14_000_000L, "paste allocated " + (after - middle));
                 assertTrue(middle - before < 8L * 1024 * 1024, "writer allocated " + (middle - before));
             }
         }

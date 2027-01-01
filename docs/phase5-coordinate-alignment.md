@@ -2037,3 +2037,69 @@ One suite passed with 1,088 diagonal reads, 256 scaled chart reads,
 older archive. It cannot certify fresh matching server lifetimes,
 rendered input, numerical entry into a named chart or general equality.
 P5.13 stays open.
+
+### D117 compact paste scratch
+
+P5.2, P5.8 and P5.13. The D114 reader held the ASCII input and
+decoded bytes, then allocated a third array proportional to the
+payload to verify the decoded block and fraction. Java 17's
+Base64.Decoder.decode(byte[]) returns a separate array. After that
+call the private input is dead. Use it as the initial buffer of
+the canonical serializer. Compare its live range against the
+unchanged original payload, excluding the checksum. No pool or
+cross-request ownership. Keep the wire format and literal policy.
+
+Evidence in `build/gates/phase5/research/2d95fd2/paste/`. See
+intent.txt, env.txt, change.patch, check.sh and control.log. The
+preliminary 14 MiB bound passed the old code (red.log). At
+14,000,000 bytes the old third paste failed at 14,550,256 and
+the trial used 13,636,016 (green.log, 53 tests, none skipped).
+The third write rose from 6,978,328 to 6,978,376 bytes. Retain
+the existing write and combined checks.
+
+Repeat D114's Java 17 Meter.java, bench.sh and analyze.py against
+the D115 production classes with only CoordinateText replaced.
+The class bytes from all eight forks match their respective
+production families. See A1–4, B1–4, stats.log and package/stage.sh.
+The same workload, fork order, JDK settings and sample counts
+apply. Require at least 850,000 bytes saved per large field,
+at most 5% higher median CPU and p95 elapsed on XYZ and Z and
+at most 10% higher median CPU on short Z.
+
+| Selection | Median allocated bytes before → after | Median CPU ms before → after | p95 elapsed ms before → after |
+|---|---:|---:|---:|
+| XYZ | 14,549,556 → 13,635,280 | 26.247 → 26.175 | 30.874 → 27.550 |
+| Z | 14,542,356 → 13,628,132 | 18.182 → 18.103 | 18.891 → 18.697 |
+| Inspection | 14,550,028 → 13,635,752 | 26.280 → 26.319 | 33.025 → 32.059 |
+| Short Z | 2,556 → 2,528 | 0.000841 → 0.000848 | 0.001145 → 0.000971 |
+
+The diagnostic remap preserves D115's nine-family procedure.
+The prior named classes were reused after checking all 516
+source hashes, with only CoordinateText changed. See package/
+for the isolated JAR, remap, clean JAR, palette and density
+checks. SHA-256
+`3269b99b958e7cea7a72b5115228b06776153c51edbf703a1368962ccd1901ac`.
+Under `build/gates/phase5/`, packaged-coordinates-vjv2grq2
+matched all 52 earlier positions and refused 208 clipped fields
+and 156 clipped arguments. packaged-storage-pgibieoq passed
+two 36-record reopens, 48 signed records in each direction and
+the missing-region control. Original and copied files retained
+their hashes. These are separate compatibility tests.
+
+The D114 writer's 20 selections also passed in both D115 and
+D117 with 80 clipped forms rejected per JAR (partial.log). That
+writer still needs its own verifier. The private X11 test ran
+against the staged named classes and the earlier 52 selections.
+It rejected all six non-ASCII mutations, made 1,088 diagonal
+and 256 scaled reads, reopened 48 edits across 24 owners and
+read back the 1,217,289-character XYZ command. See clipboard.log.
+All 17 P5.2 test classes were recompiled against the staged
+production tree and passed 86 tests on a separate 512 MiB
+launcher (hud.sh and hud.log).
+
+Keep for the measured temporary allocation reduction. No evidence
+of reduced process RSS, faster terrain or higher FPS follows.
+To roll back, restore the D114 private serialization buffer and
+investigate the D117 allocation regression. Keep the full
+comparison, mutation controls and acceptance targets. Fresh
+server lifetimes, normal Gradle packaging and D34/D57 are open.

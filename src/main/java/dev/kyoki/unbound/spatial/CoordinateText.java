@@ -176,8 +176,9 @@ public final class CoordinateText {
 
     /** Private to one axis. Never expose or retain the backing array across clipboard requests. */
     private static final class Payload extends ByteArrayOutputStream {
-        Payload(int capacity, ExactInteger block, ExactDecimal fraction) throws IOException {
-            super(capacity);
+        Payload(byte[] scratch, ExactInteger block, ExactDecimal fraction) throws IOException {
+            super(0);
+            buf = scratch;
             var out = new DataOutputStream(this);
             block.writeTo(out);
             fraction.writeTo(out);
@@ -201,7 +202,7 @@ public final class CoordinateText {
 
     // Encode floor and residual separately, avoiding a common denominator with a named origin.
     private static String compact(ExactInteger block, ExactDecimal fraction) {
-        try { return new Payload(64, block, fraction).token(); }
+        try { return new Payload(new byte[64], block, fraction).token(); }
         catch (IOException impossible) { throw new AssertionError(impossible); }
     }
 
@@ -239,8 +240,10 @@ public final class CoordinateText {
         try (var input = new DataInputStream(new ByteArrayInputStream(bytes, 0, payload))) {
             var block = ExactInteger.readFrom(input);
             var fraction = ExactDecimal.readFrom(input);
+            // decode(byte[]) returned a separate array. Reuse the retired ASCII
+            // input for canonical serialization, keeping the original bytes intact.
             if (input.read() != -1 || fraction.signum() < 0 || fraction.compareTo(ExactDecimal.ONE) >= 0
-                    || !new Payload(payload, block, fraction).matches(bytes, payload))
+                    || !new Payload(body, block, fraction).matches(bytes, payload))
                 throw new IOException("Invalid coordinate encoding");
             return new Axis(block, fraction);
         }

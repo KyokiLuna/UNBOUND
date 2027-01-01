@@ -748,6 +748,10 @@ proof artifacts, generated storage keys, before/after state and failed trials.
   rejection of alternate binary and Base64 encodings even with valid
   checksums. Keep the 70,000-digit clipboard allocation regression under
   32 MiB on the third copy and paste without changing the wire format.
+  For [D117](docs/phase5-coordinate-alignment.md#d117-compact-paste-scratch)
+  tighten the third paste to less than 14,000,000 allocated bytes.
+  Keep decoded bytes independent of verification scratch. Reject
+  alternate encodings even when the canonical serialization is shorter.
   For [D114](docs/phase5-coordinate-alignment.md#d114-exact-paste-ranges)
   also require paste under 15 MiB on pass three. Reject changed
   high bytes even when low bytes, checksum and binary contents match.

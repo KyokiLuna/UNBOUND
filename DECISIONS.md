@@ -121,6 +121,7 @@
 | D114 | [Decode compact clipboard ranges](docs/phase5-coordinate-alignment.md#d114-exact-paste-ranges) directly from the original selection. | Provisional (2027-01-01). Reject non-ASCII before byte conversion. Preserve literal and compact canonical checks and exact field boundaries. |
 | D115 | [Fence staged region records](docs/phase5-performance-priorities.md#d115-region-durability) before eviction or column publication. | Provisional correction (2027-01-01). Require complete blocking writes and a present indexed prefix. Retain dirty membership on failure. No storage format, ownership or timing exemptions. |
 | D116 | [Replay the packaged coordinate parser](docs/phase5-coordinate-alignment.md#d116-packaged-coordinate-reader) against the complete signed and checkerboard archive. | Provisional evidence (2027-01-01). Reject changed Y and coherent but mispaired scaled walks. An older archive can test compatibility only. |
+| D117 | [Reuse one axis’s retired decoder input](docs/phase5-coordinate-alignment.md#d117-compact-paste-scratch) for the canonical byte check. | Provisional (2027-01-01). Keep decoded bytes independent. No shared buffer, checksum shortcut or wire change. |
 
 ## Open questions
 

@@ -3883,3 +3883,11 @@ The six shipped default preset selections now embed logical dimensions and use t
 - **D55 at 2bdd2f0.** M1, P5.1, P5.2, P5.8 and the aggregate were
   refused before launch. See D116 admission. Do not combine the
   previous archive with current code as proof of a fresh game run.
+
+- **P5.2 / P5.13 D117.** A 14 MiB check still passed the old
+  14,550,336-byte paste. At 14,000,000 bytes it failed with
+  14,550,256 allocated on the third paste. See
+  `build/gates/phase5/research/2d95fd2/paste/{red,control,green}.log`.
+  Do not confuse the units or reuse the decoded bytes as scratch.
+  Comparing against overwritten input would lose the independent
+  check on noncanonical encodings with valid checksums.

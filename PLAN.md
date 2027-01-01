@@ -185,6 +185,10 @@ against the active island group on both sides. If an edge reveals stale
 direct sources, recheck its section before native propagation. Keep the
 lower atmosphere independent and preserve the excluded roof.
 
+For [D117](docs/phase5-coordinate-alignment.md#d117-compact-paste-scratch) reuse only
+the retired ASCII buffer of the same axis. Keep decoded bytes separate
+through the full canonical comparison and recheck native readback.
+
 For [D116](docs/phase5-coordinate-alignment.md#d116-packaged-coordinate-reader)
 check the signed and checkerboard archive against the packaged parser.
 Pair every Nether selection with its own source, including exact Y.

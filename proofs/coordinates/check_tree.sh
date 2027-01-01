@@ -14,7 +14,7 @@ export LEAN_PATH="$work:${LEAN_PATH:?set LEAN_PATH to the replay objects}"
 "$lean" -j1 -o "$work/TowerReduction.olean" TowerReduction.lean
 "$lean" -j1 TreeGrid.lean 2>&1 | tee "$work/linked.log"
 if grep -Eq 'sorryAx|warning:|error:' "$work/linked.log"; then exit 1; fi
-for theorem in Unbound.ConditionalGrid.{reducedTree,treeAlignment,alternateAlignment,scaledPage,scaledPageWithResidual,gridCannotIdentify,small} JointReview.{common,boundary}; do
+for theorem in Unbound.ConditionalGrid.{reducedTree,treeAlignment,treeDivisor,alternateAlignment,scaledPage,scaledPageWithResidual,gridCannotIdentify,small} JointReview.{common,boundary}; do
     grep -Fxq "'$theorem' depends on axioms: [propext, Classical.choice, Quot.sound]" "$work/linked.log"
 done
 if "$lean" -j1 "$control" > "$work/control.log" 2>&1; then

@@ -1439,3 +1439,56 @@ The client peak sample was 1,638,384 KiB. The server logged 10,037 ms
 behind on startup. This private software-rendered test used a 30 FPS cap.
 It cannot supply the hardware playtest or performance result. Other
 platforms, independent live players and the human review remain open.
+
+## D107 binary tower threshold
+
+The January 1 brief asks whether we can bound the height independently
+of the grid shortcut. [Theorem 2 and Lemma 3 on page 3 of the December
+19 paper](https://hexagonmath.org/pdf/2612.04253v1#page=3) concern the
+sequence beginning at two. The evaluator begins at one. The independent
+[Lean proof](../proofs/coordinates/TowerThreshold.lean) imports only
+the project's two Std-based arithmetic modules. It uses no definitions
+or proof objects from the December 19 supplement. That supplement and
+the paper's other results are outside this audit.
+
+For a modulus m ≥ 2, fold nonzero powers of two modulo m by identifying
+opposite signs. The first ⌊m/2⌋ + 1 powers either contain zero or two
+powers in the same one of ⌊m/2⌋ bins. In the latter case multiplying
+both powers by their intervening factor repeats the same sign change.
+This gives an exponent a ≤ ⌊m/2⌋ and period 2q with 1 ≤ q ≤ ⌊m/2⌋.
+Induct on k for moduli below 2^(k+1), tracking half the tower modulo m.
+The base modulus is one. The previous halves agree modulo q, so the
+previous full towers less one agree modulo 2q. The growth bound puts
+both exponents past a. Apply the certified period and double the
+result. The proof uses no assumption that two is invertible modulo m.
+
+The resulting `stableHeight` proves agreement at evaluator heights
+i+1 and j+1 when i and j are at least m.log2, for every positive m.
+This is a sufficient threshold. It does not compute the residue.
+For Lemma 3, if the difference between two successive chosen exponents
+divides the later difference, telescoping equal exponent steps shows
+the same divisibility after exponentiation. At the initial zero term
+this reduces to divisibility of powers. Thus a repeated residue persists
+from its **second** occurrence. This argument is separate from the
+Lean threshold proof. The finite suite evaluates b0 through b4 directly
+and b5 by modular exponentiation for m = 1 through 63. The modulo-31
+sequence begins 2, 4, 16, 2, 2, disproving persistence from the first
+occurrence. The evaluator still uses its existing height and budget.
+
+Evidence relative to `build/gates/phase5/research/0b6a863/tree/`.
+The initial proof failed at both modulus-one simplifications. Using
+the explicit remainder lemma closed them. In `standalone419.log` and
+`standalone436.log` both compilers checked indexTranslation without
+axioms and stableHeight with propext, Classical.choice and Quot.sound.
+All six finite tests passed. Both runs rejected zero phase. The
+December 17 archive SHA-256 matched the pinned digest above. Using
+the previously rebuilt objects with the same Lean 4.19.0 and Mathlib
+revision, `linked.log` checked treeDivisor with the same three axioms,
+gridCannotIdentify and the separate small cases, and rejected the
+changed precision boundary. The new treeDivisor theorem combines
+the earlier tower-family result and the pinned Friedman game bridge
+with reduction by a divisor. It does not depend on stableHeight.
+
+No new equality, absolute owner, continuous numerical entry or migration
+follows from these results. In particular the linked proof still orders
+TREE(3) and TREE(4) strictly despite their common local phases.

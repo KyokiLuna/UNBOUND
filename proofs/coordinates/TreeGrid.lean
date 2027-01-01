@@ -25,6 +25,14 @@ theorem treeAlignment (n : Nat) (hn : 3 ≤ n) :
   obtain ⟨w, hw, h⟩ := TREEn.friedman n hn
   exact fromHeight _ w (Nat.le_trans (Nat.le_add_right _ 3) hw) h
 
+-- Apply only to the modulus after lifting through every denominator.
+theorem treeDivisor (n m : Nat) (hn : 3 ≤ n) (hm : m ∣ 3145728) :
+    FriedmanOrderBridge.TREE n % m = 1048575 % m := by
+  obtain ⟨w, hw, h⟩ := TREEn.friedman n hn
+  have bound := TowerResidues.grow 250
+  have size : 4 ≤ w - 3 := by omega
+  rw [h, sameTower, ← Nat.mod_mod_of_dvd _ hm, candidate _ size]
+
 theorem alternateAlignment (n : Nat) (hn : 3 ≤ n) :
     aligned (FriedmanOrderBridge.TREE n : Int) := by
   obtain ⟨w, hw, h⟩ := AllTreeArithmetic.orderIdentity n hn
@@ -86,6 +94,7 @@ theorem reducedTree {t m k : Nat} (n : Nat) (hn : 3 ≤ n) (chain : TowerReducti
 
 #print axioms reducedTree
 #print axioms treeAlignment
+#print axioms treeDivisor
 #print axioms alternateAlignment
 #print axioms scaledPage
 #print axioms scaledPageWithResidual

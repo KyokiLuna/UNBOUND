@@ -13,6 +13,23 @@ GRIDS = {
 
 
 class ConditionalGridTest(unittest.TestCase):
+    def test_binary_height_origin_and_repeated_residues(self):
+        heights = [1]
+        for _ in range(5):
+            heights.append(2 ** heights[-1])
+        b = heights[1:]
+        self.assertEqual(b[:4], [2, 4, 16, 65536])
+        # b5 can be reduced directly by using the exact exponent b4.
+        for modulus in range(1, 64):
+            residues = [v % modulus for v in b] + [pow(2, b[4], modulus)]
+            bound = modulus.bit_length() - 1
+            self.assertEqual(len(set(residues[bound:])), 1, modulus)
+            for j, value in enumerate(residues):
+                if value in residues[:j]:
+                    self.assertEqual(set(residues[j:]), {value}, (modulus, j))
+        self.assertEqual([v % 31 for v in b], [2, 4, 16, 2, 2])
+        self.assertNotEqual(heights[1] % 3, b[1] % 3, "one height too low")
+
     def test_direct_towers_and_threshold(self):
         # Materialize through b4 independently. b5 cannot be expanded this way.
         b = [2]

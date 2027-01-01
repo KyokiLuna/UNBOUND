@@ -3656,3 +3656,8 @@ The six shipped default preset selections now embed logical dimensions and use t
   under `build/gates/phase5/`. The serial profiles diagnose cost and
   cannot replace peer isolation or the matrix. Retry the paired run
   when admission permits. Keep the original heaps and system margin.
+- **P5.10 binary threshold.** Lean 4.19 left two modulus-one
+  simplifications open in `research/0b6a863/tree/first-proof.log`.
+  The printed axiom list then included sorryAx. The explicit
+  Nat.mod_one rewrites passed both standalone checks. Always require
+  the compiler exit code and exact axiom list.

@@ -179,6 +179,7 @@ the entire gate and D43 review. Keep raw results, versions, seeds, coordinates,
 proof artifacts, generated storage keys, before/after state and failed trials.
 
 **P5.10 — arithmetic and proof evidence**
+n- [D107](docs/phase5-coordinate-alignment.md#d107-binary-tower-threshold) requires both indexTranslation and stableHeight in the standalone check and treeDivisor in the linked replay. Retain the modulo-31 counterexample, the zero-phase and changed-boundary controls and gridCannotIdentify.
 
 - Test ordinary, arbitrary-precision, paged, compact exponential and named
   inputs, including googolplex, TREE(3) and each new supported magnitude.

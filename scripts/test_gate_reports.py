@@ -416,6 +416,71 @@ Path(props['unboundPerfLaunchFile']).write_text(json.dumps(dict(
     def test_signed_boundary_walk_needs_both_lifetimes(self):
         self.check_dimension_lifetimes(self.root / 'build' / 'gametest', 'logicalSignedBoundaryTravel')
 
+    def signed_writer(self, runtime):
+        crossing = runtime / 'world/dimensions/unbound_test/crossing'
+        crossing.mkdir(parents=True)
+        for index in range(8):
+            for suffix, space, scale in (('coordinates', 'unbound_test:crossing', 8),
+                                         ('nether', 'unbound:the_nether', 1)):
+                x = (index + 1) * scale
+                (crossing / f'Crossing{index}.{suffix}').write_text(
+                    f'/execute in {space} run unbound tp "{x}" "80" "-{x}"\n"{x}"\n"80"\n"-{x}"')
+        return crossing
+
+    def test_signed_writer_copies_are_frozen_before_the_reader(self):
+        runtime = self.root / 'build/gametest'
+        method = 'logicalSignedBoundaryTravel'
+        def launch(phase, only):
+            (runtime / 'junit.xml').write_text(xml(method))
+            if phase == 'write':
+                self.signed_writer(runtime)
+            else:
+                self.assertTrue((self.reports / 'Crossing7.nether').is_file())
+            return 0, set()
+
+        with patch.object(run_gametest, 'RUN', str(runtime)), patch.object(run_gametest, 'gradle', side_effect=launch), \
+                patch.dict(os.environ, {'UNBOUND_GAMETEST_REPORTS': str(self.reports)}, clear=True), \
+                contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(0, run_gametest.main(['--only', method]))
+            self.assertEqual(checks.PASS, checks.gametest_passed([method]))
+            target = self.reports / 'Crossing7.nether'
+            text = target.read_text()
+            for bad in [text[:-1], text.replace('unbound:the_nether', 'unbound_test:crossing'),
+                        text.replace('80', '81'), (self.reports / 'Crossing6.nether').read_text()]:
+                target.write_text(bad)
+                self.assertEqual(checks.FAIL, checks.gametest_passed([method]))
+            target.unlink()
+            self.assertEqual(checks.FAIL, checks.gametest_passed([method]))
+            target.write_text(text)
+            (self.reports / 'GAMETEST_JUNIT_WRITE.xml').unlink()
+            self.assertEqual(checks.FAIL, checks.gametest_passed([method]))
+
+    def test_signed_receipt_missing_or_replaced_by_reader_fails(self):
+        method = 'logicalSignedBoundaryTravel'
+        for defect in ('missing', 'replaced', 'stale'):
+            runtime = self.root / defect
+            runtime.mkdir()
+            reports = self.reports / defect
+            reports.mkdir()
+            if defect == 'stale':
+                (reports / 'Crossing3.coordinates').write_text('previous run')
+            def launch(phase, only):
+                (runtime / 'junit.xml').write_text(xml(method))
+                if phase == 'write':
+                    path = self.signed_writer(runtime)
+                    if defect == 'missing':
+                        (path / 'Crossing0.nether').unlink()
+                else:
+                    path = runtime / 'world/dimensions/unbound_test/crossing/Crossing0.coordinates'
+                    path.write_text(path.read_text().replace('"8"', '"9"'))
+                return 0, set()
+
+            with self.subTest(defect=defect), patch.object(run_gametest, 'RUN', str(runtime)), \
+                    patch.object(run_gametest, 'gradle', side_effect=launch), \
+                    patch.dict(os.environ, {'UNBOUND_GAMETEST_REPORTS': str(reports)}, clear=True), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(1, run_gametest.main(['--only', method]))
+
     def test_automatic_dimensions_require_both_actual_server_lifetimes(self):
         run = self.root / 'build' / 'gametest'
         for name in ('logicalAutomaticNoiseFull', 'logicalAutomaticParentFull', 'logicalAutomaticShortFull', 'logicalCheckerboardFull', 'logicalTaggedCheckerboardFull', 'logicalAutomaticFlatFull'):
@@ -426,6 +491,8 @@ Path(props['unboundPerfLaunchFile']).write_text(json.dumps(dict(
             def launch(phase, only):
                 self.assertEqual(only, name)
                 (run / 'junit.xml').write_text(xml('serverBootsAndRunsTests', name))
+                if phase == 'write' and name == 'logicalSignedBoundaryTravel':
+                    self.signed_writer(run)
                 return 0, {name} if missing == phase else set()
 
             reports = self.reports / name / str(missing)

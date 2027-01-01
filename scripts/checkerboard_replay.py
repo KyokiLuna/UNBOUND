@@ -3,7 +3,7 @@ import argparse
 import gzip
 import hashlib
 import shutil
-import xml.etree.ElementTree as ET
+import coordinate_receipts
 import io
 from pathlib import Path
 import struct
@@ -64,11 +64,7 @@ def check_selections(reports, name):
         fixed = None
         for step, filename in enumerate(files):
             path = reports / filename
-            lines = path.read_text(encoding='utf-8').split('\n')
-            if (len(lines) != 4 or any(len(a) < 3 or a[0] != '"' or a[-1] != '"' or '"' in a[1:-1]
-                                       for a in lines[1:]) or
-                    lines[0] != f'/execute in {space} run unbound tp ' + ' '.join(lines[1:])):
-                raise ValueError(f'{path}: missing or inconsistent coordinate selection')
+            lines = coordinate_receipts.selection(path, space)
             if fixed is None:
                 fixed = lines[2:]
             distance = min(step, 8 - step)
@@ -78,11 +74,7 @@ def check_selections(reports, name):
 
 
 def require(reports, method):
-    for filename in ('GAMETEST_JUNIT_WRITE.xml', 'GAMETEST_JUNIT.xml'):
-        cases = [case for case in ET.parse(reports / filename).iter('testcase')
-                 if case.get('name', '').lower().split('.')[-1] == method]
-        if len(cases) != 1 or any(cases[0].find(tag) is not None for tag in ('failure', 'error', 'skipped')):
-            raise ValueError(f'{filename} requires exactly one passing {method}')
+    coordinate_receipts.require_lifetimes(reports, method)
     name = FIXTURES[method]
     check_selections(reports, name)
     reopened = reports / f'{name}-reopened.gz'

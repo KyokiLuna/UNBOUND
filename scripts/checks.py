@@ -294,6 +294,7 @@ def gametest_count(args):
 
 def gametest_passed(args):
     import checkerboard_replay
+    import coordinate_receipts
     if gametest_run_failed():
         return out(FAIL, "this runGametest invocation failed (see its GAMETEST_RUN.log)")
     reports = os.environ.get("UNBOUND_GAMETEST_REPORTS")
@@ -309,9 +310,12 @@ def gametest_passed(args):
             missing.append(name)
         elif any(c[2] != "pass" for c in match):
             code = FAIL
-        elif want in checkerboard_replay.FIXTURES:
+        elif want == coordinate_receipts.SIGNED.lower() or want in checkerboard_replay.FIXTURES:
             try:
-                checkerboard_replay.require(Path(reports), want)
+                if want == coordinate_receipts.SIGNED.lower():
+                    coordinate_receipts.require_signed(Path(reports))
+                else:
+                    checkerboard_replay.require(Path(reports), want)
             except (OSError, ValueError, EOFError, zlib.error, ET.ParseError) as error:
                 return out(FAIL, f"invalid {name} restart evidence: {error}")
     if missing and code == PASS:

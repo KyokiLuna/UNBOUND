@@ -16,6 +16,7 @@ import tempfile
 import xml.etree.ElementTree as ET
 
 import checkerboard_replay
+import coordinate_receipts
 from extension_inventory import NETHER_FILE
 from gen_perf import atomic_json, freeze_java_launch
 from memory_reserve import ReserveError, require_memory_reserve
@@ -228,6 +229,7 @@ def main(argv=None):
     reports = Path(reports)
     reports.mkdir(parents=True, exist_ok=True)
     if (list(reports.glob('*.xml')) or list(reports.glob('*-reopened.gz')) or (reports / NETHER_FILE).exists()
+            or any(reports.glob('Crossing*.coordinates')) or any(reports.glob('Crossing*.nether'))
             or any(reports.glob('*board-saved.gz'))
             or any(reports.glob('*board-*.coordinates')) or any(reports.glob('*board-*.nether'))):
         print(f"FAIL: refusing to reuse a GameTest archive: {reports}")
@@ -269,6 +271,12 @@ def main(argv=None):
         if rc != 0 or not valid:
             print(f"FAIL: {phase}-phase run failed")
             return 1
+        if coordinate_receipts.SIGNED in restart_cases:
+            try:
+                coordinate_receipts.signed_lifetime(world, reports, phase)
+            except (OSError, ValueError) as error:
+                print(f'FAIL: {phase} signed selections: {error}')
+                return 1
         if phase == 'write' and (world / NETHER_FILE).exists():
             print('FAIL: translated Nether inventory present before verification')
             return 1

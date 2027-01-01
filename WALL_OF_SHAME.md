@@ -3922,3 +3922,6 @@ The six shipped default preset selections now embed logical dimensions and use t
   A name-only hook search also matched a generated bridge.
   Require the actual signature. Never treat a cleared layer or
   previously exposed bytes as known dark from the class alone.
+- **D120 admission on 0ea8371.** [Six D55 refusals](docs/phase5-performance-priorities.md#d120-admission-on-0ea8371).
+  The serializer hook and in-process store reopen cannot establish
+  full server shutdown or the matched RSS and generation requirements.

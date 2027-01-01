@@ -4883,3 +4883,13 @@ missing-region detection. packaged-coordinates-lwu1aij3 matched
 Keep provisionally for the isolated cost and ownership results.
 Fresh writer and reader games, actual frequency, D34, D57 and
 the ordinary Gradle package still need verification.
+
+### D120 admission on 0ea8371
+
+`build/gates/phase5/research/0ea8371/verification/` contains the
+production and test source digest check and D55 logs. M1, P5.1,
+P5.6, P5.9, P5.8 and full Phase 5 stopped before launch with
+about 5 GiB after slab. M2, M4, M5, M6, M7 and M8 each passed.
+M4 exercised the ordinary pre-existing JAR. P5.10–13 still report
+one TODO each and D43 remains pending. Do not infer a current
+vanilla result from the serialization fixture.

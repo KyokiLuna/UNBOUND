@@ -3781,3 +3781,10 @@ The six shipped default preset selections now embed logical dimensions and use t
   `research/b6fd3e2/refusals/red.log`. Preserve typed causes across
   the coordinate boundary. Do not parse exception text or replace
   an unresolved phase with zero, even for modulus one.
+- **P5.8, 57d066b, placement streams.** The initial harness lacked
+  registry bootstrap. After bootstrap, mapMulti preserved streams and
+  draws yet saved zero bytes across both workloads and JVMs. Both
+  custom p95s increased. Keep flatMap. See `research/57d066b/stats.log`.
+- **D55, 57d066b.** M1, P5.4–5, P5.8 and full Phase 5 were refused
+  before launch. See `research/57d066b/`. Resume with the original
+  estimates when capacity is available. No stale JAR can qualify.

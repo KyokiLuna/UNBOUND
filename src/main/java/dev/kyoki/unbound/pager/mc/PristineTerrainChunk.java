@@ -62,7 +62,8 @@ public final class PristineTerrainChunk {
 
     public static Candidate fresh(ServerWorld world, WorldChunk chunk, ProtoChunk source) {
         if (!REGENERATION_NEIGHBORS_ISOLATED) return null;
-        if (!(world.getChunkManager().getChunkGenerator() instanceof LogicalChunkGenerator logical) || !logical.pristineRegenerationProven()) return null;
+        if (!(world.getChunkManager().getChunkGenerator() instanceof LogicalChunkGenerator logical)
+                || !logical.pristineRegenerationProven(source)) return null;
         LiveFrame live = FrameRegistry.existing(RebaseEngine.dimensionDir(world.getServer(), world.getRegistryKey()));
         if (live == null) return null;
         var generator = PristineVoidChunk.generator(live);

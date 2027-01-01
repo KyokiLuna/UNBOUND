@@ -9,6 +9,8 @@ import net.minecraft.world.chunk.PalettedContainer;
 public interface GenerationPaletteAccess<T> {
     /** Only for unpublished sections whose packed storage is exclusively owned by this builder. */
     void unbound$compactOwned();
+    /** Caller holds the container lock. Null unless the native storage proves one value. */
+    T unbound$singularValue(PalettedContainer.PaletteProvider provider);
     PalettedContainer<T> unbound$independentCopy();
     boolean unbound$countLocal(PalettedContainer.Counter<T> counter);
     /** Take a one-pass read of the current local palette. A false return requires ordinary section reads. */

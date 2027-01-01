@@ -11,6 +11,7 @@ import net.minecraft.util.collection.IndexedIterable;
 import net.minecraft.util.thread.LockHelper;
 import net.minecraft.world.chunk.PalettedContainer;
 import net.minecraft.world.chunk.ReadableContainer;
+import net.minecraft.world.chunk.SingularPalette;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -71,6 +72,12 @@ public abstract class GenerationPaletteMixin<T> implements GenerationPaletteAcce
     private static PalettedContainer<?> unbound$compactDecoded(PalettedContainer<?> decoded) {
         ((GenerationPaletteAccess<?>)decoded).unbound$compactOwned();
         return decoded;
+    }
+
+    @Override public T unbound$singularValue(PalettedContainer.PaletteProvider provider) {
+        var captured = data;
+        return paletteProvider == provider && captured.palette().getClass() == SingularPalette.class
+                && NativePaletteEncoding.supports(provider, captured) ? captured.palette().get(0) : null;
     }
 
     @Override public void unbound$compactOwned() {

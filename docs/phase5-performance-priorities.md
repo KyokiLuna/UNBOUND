@@ -2040,3 +2040,132 @@ was 1,920 MiB and D55 recorded a minimum 5,926 MiB after slab.
 ```
 GATE 5: PASS (1 pass, 0 fail, 0 todo) | human gate: PENDING
 ```
+
+## Repeated section palettes
+
+The largest identifiable UNBOUND allocation source in both D76 arena
+profiles was PristineTerrainChunk.snapshot. That capture runs when a
+fresh FULL chunk is constructed, before ordinary gameplay edits. The
+immutable comparison, entity guard and second comparison at the actual
+write still need to see all fields. Delaying the capture until the first
+save could classify an edited chunk as regenerable. Reusing a mutable
+NBT compound across sections could also invalidate later comparisons.
+
+D77 instead targets the two per-section encodeStart calls in the mapped
+1.20.1 ChunkSerializer.serialize. PalettedContainer.createCodec encodes
+the palette entries and optional packed data. A native SingularPalette
+with native empty storage has exactly one entry. On a miss, slice under
+the container lock captures that entry in an independent container.
+Release the lock before encoding. Store one private successful template
+for each of blocks and biomes in a local shared only by that serializer
+invocation. Require identical codec and value objects on a hit. This
+retains neither chunks nor registries across calls. No disk format or
+generator revision changes.
+
+Only the one-element native shapes qualify. Unknown shapes, mixed
+palettes, custom containers and errors retain the original codec path.
+NbtCompound.write uses key iteration order. The general copy constructor
+can resize the map and reorder those keys. Use the default maps from
+the native NbtOps builder and compare nested key order before reusing
+the private template. Copy every mutable list and compound on a hit.
+The test mutates the first two outputs and the live source during a
+separate codec call. All later payloads must still match.
+
+### Dry native band and save ownership
+
+At ae8e255 the existing Phase 4 dry terrain case could no longer reach
+the snapshot. It uses the native height range and a fixed undecorated
+biome. The production generator excluded every profile except the End,
+including NATIVE, which has no extension terrain. D78 checks the
+actual bound height, native raw callback graph, stone and air inputs,
+sea level, absence of carvers, features, aquifers, population and
+veins. Superflat and paged profiles remain excluded. Check starts
+and references on the actual source and keep every existing pre-access,
+version, frame, entity and exact NBT check. In particular, this does
+not authorize elision of extended Overworld terrain.
+
+Evidence is in `build/gates/phase5/restart/requirements/connections/palette-ae8e255/`.
+The unchanged eight-position selection failed in `restart/`. In
+`dry-restart/` the first candidate [31, 37] qualified. The selected
+void and ordinary terrain cases and boot ran in both processes on
+1,920 MiB heaps. The ordinary terrain case verified absence of a
+pristine record, regenerated the same content after frame retirement
+with the edited neighbor loaded first, changed the target, and reopened
+both records in a second JVM. The diamond block, named chest and
+inventory, and emerald block survived. Each checked section matched
+independent native block and biome codec calls. The void edit persisted
+and reverting it removed the record. D55 recorded 6,336 MiB minimum
+after slab. These selected cases precede the combined P5.6 replay.
+
+All 88 tests in 17 suites in `dry-xml/` passed without skips. In
+`dry.log` the 64 × 24 uniform air section batch allocated 5,755,392
+bytes with the original codec and 1,209,856 with D77, down 79.0%.
+The control uses the same existing palette packing optimizations.
+This is a thread allocation test. It does not measure process RSS.
+
+### Packaged D77 comparison
+
+Reuse the previous D76 candidate `package-8u1p8093/` as the control.
+The new candidate `package-12m3l5g7/` has SHA-256
+`9b14d9d59ad75f039bc13d1fb747ad3081a76f6fdc75859555dd05e2ecc0c2f2`.
+The manifests report the parent commits 4e94aa7 and ae8e255.
+The same private software-rendered Sodium/Iris replay, AMD terrain
+compute and JFR settings ran in fresh directories. The check in
+`save-checked.log` matched launch arguments after replacing the
+directory, dependency hashes, extracted review entries, exit position
+and all 20 gateways. In each world both live observations matched
+the UUID saved in level.dat with the scan and kill flags clear.
+
+| Measurement | D76 control | D77 and D78 |
+|---|---:|---:|
+| First spawn preparation in ms | 98,430 | 97,523 |
+| Restart preparation in ms | 89,346 | 84,111 |
+| First live dragon in ms | 5,857.551 | 5,325.253 |
+| First longest gap in ms | 552.437 | 533.816 |
+| Restored dragon in ms | 2,946.625 | 3,064.797 |
+| Return longest gap in ms | 220.363 | 233.913 |
+| Client peak RSS in KiB | 2,378,588 | 2,366,816 |
+| Process tree peak RSS in KiB | 2,408,380 | 2,396,716 |
+| D55 minimum after slab in MiB | 5,155 | 4,922 |
+| Fresh snapshot sample count | 117 | 48 |
+| Fresh snapshot allocation weight in bytes | 565,267,320 | 125,111,048 |
+| Other chunk serialization allocation weight in bytes | 425,992,040 | 147,653,248 |
+| Total server allocation weight in bytes | 1,419,366,432 | 741,574,432 |
+
+`Weight.java` looks for snapshot anywhere on the server stack so a
+new helper cannot hide its samples. Use the same D76 event boundaries
+in `ready-weight.log` and `singular-weight.log`, covering seven and
+six seconds respectively. Fresh snapshot weight fell 77.9% in this
+pair. The largest remaining nearest UNBOUND caller was the canonical
+copy at 214,867,128 bytes. Actual sampled client peak fell 11.5 MiB.
+Return took 118 ms longer and the restart still warned of a 2,517 ms
+backlog. Preserve these tradeoffs. A single profiled comparison with
+D76 cannot establish the D34, D53 or D57 result against vanilla.
+
+### Expanded dimension gate
+
+P5.6 now requires both save cases in both processes, plus the palette,
+dry source and pristine terrain unit suites. D55 rejected the initial
+unit job before launch (`expanded-admission.log`). With one Gradle
+worker, 896 MiB Gradle heap and 320 MiB test heap, the full 20 required
+suites passed 140 tests with no skips (`expanded-xml/`). The isolated
+air batch repeated at 5,755,456 versus 1,209,856 bytes. All 127 Python
+tests passed in `python.log`.
+
+`build/gates/phase5/run-82n1ch3n/` used the isolated 1,920 MiB
+gameplay heap. The executed XML contains six writer cases and 28
+verifier cases including boot, with both pristine cases in both files.
+Both dimensions matched 1,000 fresh FULL pairs and all three 1,024-cell
+occupied checks. The two translated Nether inventories matched all 91
+vanilla assignments. The writer and verifier logged delays of 2,046 and
+2,538 ms. Minimum passing D55 sample after slab was 5,376 MiB.
+
+```
+GATE 5: PASS (1 pass, 0 fail, 0 todo) | human gate: PENDING
+```
+
+`build/gates/phase5/packaged-storage-z5m0z8ew/verified.json` records
+the separate storage-only replay. The packaged candidate reopened
+all 36 records from 5.7.8 twice, preserved the original 91 and copied
+93 file hashes and detected the withheld End region. Full performance
+and integrated phase acceptance remain open.

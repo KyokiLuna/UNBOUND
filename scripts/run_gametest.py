@@ -244,7 +244,8 @@ def main(argv=None):
     selected = set((args.only or '').split(','))
     restart_cases = selected & {'logicalCompactCoordinateFull', 'logicalCompactTallPresetFull', 'logicalAutomaticNoiseFull', 'logicalAutomaticParentFull',
                                 'logicalAutomaticShortFull', 'logicalCheckerboardFull', 'logicalTaggedCheckerboardFull', 'logicalAutomaticFlatFull',
-                                'genRegisteredExtensionPatchFull', 'genMineshaftLootContinuity'}
+                                'genRegisteredExtensionPatchFull', 'genMineshaftLootContinuity',
+                                'pristineTerrainRegeneratesBesideEdits', 'pristineVoidElisionKeepsEdits'}
     for phase, filename in (('write', 'GAMETEST_JUNIT_WRITE.xml'), ('verify', 'GAMETEST_JUNIT.xml')):
         report.unlink(missing_ok=True)  # A missing report must never reuse an earlier lifetime's XML.
         kwargs = dict(runtime=runtime, report=report) if isolated else {}

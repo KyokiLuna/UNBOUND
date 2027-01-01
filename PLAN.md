@@ -299,6 +299,10 @@ release work is authorized by this addition.
    Check [arena readiness](docs/phase5-performance-priorities.md#end-arena-readiness)
    without waiting on chunk futures. Verify the same dragon ticks after
    leaving the arena, moving the frame away and returning.
+   Measure [section palette encoding](docs/phase5-performance-priorities.md#repeated-section-palettes)
+   in fresh snapshots and ordinary saves. Keep each serialized section
+   independently mutable. Check dry native terrain and void regeneration
+   beside persisted edits across eviction and a second JVM.
    Build per-world plans from the actual modified registries and generator.
    Compare against the [vanilla registration baseline](docs/phase5-worldgen.md#vanilla-registration-baseline).
    Trace selector branches separately from direct biome assignments and

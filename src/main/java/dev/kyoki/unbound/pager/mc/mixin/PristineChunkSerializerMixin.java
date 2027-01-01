@@ -3,13 +3,20 @@ package dev.kyoki.unbound.pager.mc.mixin;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
+import com.llamalad7.mixinextras.sugar.Share;
+import com.llamalad7.mixinextras.sugar.ref.LocalRef;
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.DataResult;
+import com.mojang.serialization.DynamicOps;
 import dev.kyoki.unbound.pager.mc.PristineTerrainChunk;
 import dev.kyoki.unbound.worldgen.GenerationSerialization;
 import dev.kyoki.unbound.worldgen.GenerationLightSerialization;
 import dev.kyoki.unbound.worldgen.LogicalChunkGenerator;
 import dev.kyoki.unbound.worldgen.GenerationContext;
 import dev.kyoki.unbound.worldgen.GenerationStructureClone;
+import dev.kyoki.unbound.worldgen.SectionPaletteNbt;
 import net.minecraft.nbt.NbtCompound;
+import net.minecraft.nbt.NbtElement;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.structure.StructureContext;
 import net.minecraft.structure.StructureStart;
@@ -25,6 +32,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
+import org.spongepowered.asm.mixin.injection.Slice;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(ChunkSerializer.class)
@@ -46,6 +54,18 @@ public abstract class PristineChunkSerializerMixin {
     @Redirect(method = "readStructureStarts", at = @At(value = "INVOKE", target = "Lnet/minecraft/structure/StructureStart;fromNbt(Lnet/minecraft/structure/StructureContext;Lnet/minecraft/nbt/NbtCompound;J)Lnet/minecraft/structure/StructureStart;"))
     private static StructureStart unbound$nativeRead(StructureContext registries, NbtCompound nbt, long seed) {
         return GenerationStructureClone.read(registries, nbt, seed);
+    }
+
+    @WrapOperation(method = "serialize", slice = @Slice(from = @At(value = "INVOKE",
+            target = "Lnet/minecraft/world/chunk/ChunkSection;getBlockStateContainer()Lnet/minecraft/world/chunk/PalettedContainer;")),
+            at = @At(value = "INVOKE", remap = false,
+                    target = "Lcom/mojang/serialization/Codec;encodeStart(Lcom/mojang/serialization/DynamicOps;Ljava/lang/Object;)Lcom/mojang/serialization/DataResult;"),
+            require = 2, allow = 2)
+    private static DataResult<NbtElement> unbound$sectionPalette(Codec<?> codec, DynamicOps<NbtElement> ops,
+            Object input, Operation<DataResult<NbtElement>> original,
+            @Share("unbound$palettes") LocalRef<SectionPaletteNbt> palettes) {
+        if (palettes.get() == null) palettes.set(new SectionPaletteNbt());
+        return palettes.get().encode(codec, ops, input, original);
     }
 
     // The first compound is the chunk root. The second is the current section.

@@ -3084,3 +3084,26 @@ The six shipped default preset selections now embed logical dimensions and use t
   checking one edge covers the portal discovery square. See the
   [paired replay](docs/phase5-performance-priorities.md#end-arena-readiness)
   and `connections/dragon-4e94aa7/{parser-red.log,red.xml}`.
+
+- **2026-12-31 · P5.8 / P5.6 · Singular section NBT.** The native
+  pass-through failed three tests in `connections/palette-ae8e255/red.xml`.
+  A first template implementation saved allocations but changed byte 33
+  in an encoded state with properties. See `green-xml/` in the same
+  directory, which contains one failure despite its name. NbtCompound.copy
+  can reorder keys when rebuilding small maps. Require byte equality,
+  independent nested results and the native order check in the
+  [palette replay](docs/phase5-performance-priorities.md#repeated-section-palettes).
+
+- **2026-12-31 · P5.6 · Dry native regeneration.** In
+  `connections/palette-ae8e255/restart/GAMETEST_JUNIT_WRITE.xml` the
+  ordinary terrain case failed all eight fixed coordinates before
+  serialization. The End-only guard introduced at 76ec55a also
+  excluded unextended dry native terrain. Never bypass the classifier
+  or change coordinates to get a passing fixture. Require the same
+  regeneration and neighboring edit assertions on both sides of
+  restart. The separate void writer passed in this failed batch.
+
+- **2026-12-31 · P5.6 · Test admission.** D55 declined the expanded
+  suite before launch (`connections/palette-ae8e255/expanded-admission.log`).
+  One worker with 896 MiB Gradle and 320 MiB test heaps ran the same
+  20 suites. Keep the 2 GiB reserve and 1 GiB burst headroom intact.

@@ -475,7 +475,9 @@ Path(props['unboundPerfLaunchFile']).write_text(json.dumps(dict(
 
     def test_phase5_keeps_extension_and_mineshaft_controls(self):
         command = next(cmd for cid, _, cmd in gate.gate_defs.PHASES[5] if cid == 'P5.6')
-        for method in ('genRegisteredExtensionOreFull', 'genRegisteredExtensionPatchFull', 'genMineshaftLootContinuity'):
+        for method in ('genRegisteredExtensionOreFull', 'genRegisteredExtensionPatchFull', 'genMineshaftLootContinuity',
+                       'pristineTerrainRegeneratesBesideEdits', 'pristineVoidElisionKeepsEdits',
+                       'SectionPaletteNbtTest', 'DryTerrainRegenerationTest', 'PristineTerrainChunkTest'):
             self.assertIn(method, command.split())
 
     def test_phase5_includes_d35_before_the_matrix(self):

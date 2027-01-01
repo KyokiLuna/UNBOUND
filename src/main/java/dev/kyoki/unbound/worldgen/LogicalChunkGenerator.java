@@ -158,6 +158,7 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
     private final NoiseChunkGenerator vanilla;
     private final Map<Long, LogicalNoise.Tile> tiles = new LinkedHashMap<>(16, 0.75f, true);
     private volatile ServerWorld world;
+    private volatile boolean dryNativeBand;
     private volatile Bound bound;
     private volatile Placements placements;
     private volatile Features features;
@@ -301,6 +302,7 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
         if (this.world != null && this.world != world) throw new IllegalStateException("Generator shared by different live worlds");
         this.world = world;
         initializeSampling(world.getRegistryManager().getWrapperOrThrow(RegistryKeys.NOISE_PARAMETERS), world.getSeed());
+        dryNativeBand = dryNativeBand(world);
         if (authoredExtensionBiomes()) extensionOres = new ExtensionOreGeneration(world, this);
         PristineVoidChunk.registerGenerator(RebaseEngine.of(world.getServer()).frameOf(world),
                 WORLDGEN_VERSION, world.getBottomY(), world.getTopY(), stratum);
@@ -314,6 +316,7 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
         this.atlas = new GenerationAtlas(seed, space, ATLAS_SEED_VERSION, coordinateIdentity);
         this.verticalTerrain = new VerticalTerrain(seed, space, 1, coordinateIdentity);
         this.samplingIdentity = new Object();
+        this.dryNativeBand = false;
         this.capturedFrameContext = null;
         this.extensionOres = null;
         this.features = null;
@@ -371,8 +374,28 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
                         generationBand.getBottomY(), generationBand.getTopY());
     }
     public VerticalTerrain verticalTerrain() { return verticalTerrain; }
-    /** The new extension policy deliberately has no live pristine-elision proof yet. */
-    public boolean pristineRegenerationProven() { return verticalProfile == VerticalTerrain.Profile.END; }
+    /** Extended terrain has no live pristine-elision proof. Only an unprojected, dry source
+     * with no decoration or population can join the existing End path. */
+    boolean dryNativeBand(HeightLimitView view) {
+        if (verticalProfile != VerticalTerrain.Profile.NATIVE || superflat != null || pagedSections
+                || view.getBottomY() != generationBand.getBottomY() || view.getTopY() != generationBand.getTopY()
+                || getBiomeSource().getClass() != FixedBiomeSource.class) return false;
+        var noise = settings.value();
+        if (!noise.mobGenerationDisabled() || noise.hasAquifers() || noise.oreVeins()
+                || noise.defaultFluid() != Blocks.AIR.getDefaultState() || noise.defaultBlock() != Blocks.STONE.getDefaultState()
+                || noise.seaLevel() > view.getBottomY()) return false;
+        var biome = ((FixedBiomeSource)getBiomeSource()).getBiomeForNoiseGen(0, 0, 0).value();
+        var generation = biome.getGenerationSettings();
+        if (!generation.getFeatures().isEmpty()) return false;
+        for (var step : GenerationStep.Carver.values())
+            if (generation.getCarversForStep(step).iterator().hasNext()) return false;
+        return NativeStructureMetadata.supportsRawBiomePalettes(noise, List.of(biome));
+    }
+
+    public boolean pristineRegenerationProven(Chunk source) {
+        return verticalProfile == VerticalTerrain.Profile.END
+                || dryNativeBand && source.getStructureStarts().isEmpty() && !source.hasStructureReferences();
+    }
     public HeightLimitView generationBand() { return generationBand; }
     public boolean hasSkyLight() {
         ServerWorld boundWorld = world;

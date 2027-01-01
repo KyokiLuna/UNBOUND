@@ -14,18 +14,25 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
+import net.minecraft.block.Block;
+import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
 import net.minecraft.block.entity.BlockEntity;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.NbtList;
+import net.minecraft.nbt.NbtOps;
+import net.minecraft.registry.RegistryKeys;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.test.GameTest;
 import net.minecraft.test.TestContext;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.ChunkPos;
 import net.minecraft.util.math.Direction;
+import net.minecraft.world.ChunkSerializer;
 import net.minecraft.world.LightType;
+import net.minecraft.world.biome.BiomeKeys;
+import net.minecraft.world.chunk.PalettedContainer;
 
 /**
  * A real nonvoid terrain record is elided, regenerated beside saved edits, then edited and reopened in another JVM.
@@ -94,6 +101,7 @@ public final class PristineTerrainGameTest implements FabricGameTest {
             steps.add(once(() -> {
                 context.assertTrue(GeneratedEntitySnapshot.capture(world, target[0].x, target[0].z).isEmpty(), "pristine terrain candidate contains loaded entities");
                 reference[0] = GenerationGameTest.generated(world, target[0].x, target[0].z);
+                assertPaletteNbt(context, world, target[0]);
                 save(world, target[0]);
                 assertRecord(context, world, target[0], false, "fresh pristine ordinary terrain");
                 neighborEdit[0] = room(world, new ChunkPos(target[0].x + 1, target[0].z));
@@ -184,6 +192,33 @@ public final class PristineTerrainGameTest implements FabricGameTest {
         BlockEntity chest = world.getBlockEntity(neighbor.up(2));
         context.assertTrue(chest != null && chest.createNbt().equals(fixture.getCompound("neighborChest")), "neighbor chest contents/name changed during regeneration or restart");
         if (targetEdited) context.assertTrue(world.getBlockState(target).isOf(Blocks.EMERALD_BLOCK), "edited formerly pristine target did not persist");
+        assertPaletteNbt(context, world, new ChunkPos(target));
+        assertPaletteNbt(context, world, new ChunkPos(neighbor));
+    }
+
+    /** Compare the actual chunk serializer with independent codec calls for each live section. */
+    private static void assertPaletteNbt(TestContext context, ServerWorld world, ChunkPos pos) {
+        var chunk = world.getChunk(pos.x, pos.z);
+        var serialized = ChunkSerializer.serialize(world, chunk).getList("sections", 10);
+        var blocks = PalettedContainer.createPalettedContainerCodec(Block.STATE_IDS, BlockState.CODEC,
+                PalettedContainer.PaletteProvider.BLOCK_STATE, Blocks.AIR.getDefaultState());
+        var registry = world.getRegistryManager().get(RegistryKeys.BIOME);
+        var biomes = PalettedContainer.createReadableContainerCodec(registry.getIndexedEntries(), registry.createEntryCodec(),
+                PalettedContainer.PaletteProvider.BIOME, registry.entryOf(BiomeKeys.PLAINS));
+        boolean[] seen = new boolean[chunk.getSectionArray().length];
+        for (int i = 0; i < serialized.size(); i++) {
+            var tag = serialized.getCompound(i);
+            int index = chunk.sectionCoordToIndex(tag.getByte("Y"));
+            if (index < 0 || index >= seen.length) continue; // Extra light layers.
+            context.assertTrue(!seen[index], "duplicate serialized section " + index);
+            seen[index] = true;
+            var section = chunk.getSection(index);
+            context.assertTrue(blocks.encodeStart(NbtOps.INSTANCE, section.getBlockStateContainer()).result().orElseThrow()
+                    .equals(tag.get("block_states")), "block palette changed at " + pos + " section " + index);
+            context.assertTrue(biomes.encodeStart(NbtOps.INSTANCE, section.getBiomeContainer()).result().orElseThrow()
+                    .equals(tag.get("biomes")), "biome palette changed at " + pos + " section " + index);
+        }
+        for (int i = 0; i < seen.length; i++) context.assertTrue(seen[i], "missing serialized section " + i);
     }
 
     private static void save(ServerWorld world, ChunkPos... chunks) {

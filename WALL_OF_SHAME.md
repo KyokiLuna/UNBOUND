@@ -4009,3 +4009,8 @@ The six shipped default preset selections now embed logical dimensions and use t
   skipped many presence tests but missed the CPU target and worsened
   mixed p95 by 18.38%. The first wrapper missed Fabric's prefix.
   Keep A1, the shadow assertions and raw fields. No production change.
+- **P5.8 and full Phase 5, 31b4114.** After all [five focused
+  gameplay retries](docs/phase5-coverage.md#d122-remaining-focused-gameplay-at-31b4114)
+  D55 declined full and paired launches before execution. The D35
+  stress backlog reached 23,808 ms. Do not infer TPS or parity from
+  a passing portal check or lower either admission estimate.

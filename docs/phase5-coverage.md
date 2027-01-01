@@ -264,3 +264,44 @@ readers left the edited file manifest unchanged. The controls establish
 the [finite fixture](phase5-coordinate-alignment.md) only. They do
 not establish independent numerical entry to TREE(3) or arbitrary
 expression equality.
+
+### D122 remaining focused gameplay at 31b4114
+
+On January 1 the same production artifact and unchanged gameplay
+sources ran under a 3,584 MiB D55 budget per gate. The standalone
+server used four active processors and a 1,920 MiB heap. Each row
+has a separate restart and a focused runner pass. See
+`build/gates/phase5/research/31b4114/replays/` for supervisor logs,
+commands and JAR identity. The following directories are relative
+to `build/gates/phase5/`. Counts are from the filtered XML including
+the harness boot in each process. A single boot is not gameplay coverage.
+
+| Gate | Run / filtered reports | Write / verify cases | Largest catch-up warning ms |
+|---|---|---:|---:|
+| P5.3 spawn, lodestones, maps, compass, POIs and vehicle login | run-f8yn7_i_ / gametest-nnk8ld8c | 2 / 6 | 3,736 |
+| P5.4 portal scaling, travel, gateway and ignition | run-edlnjvev / gametest-2dqlqeju | 2 / 9 | 2,276 |
+| P5.5 void and mixed-chart recall | run-j1ocb5cq / gametest-ospf4n52 | 1 / 3 | 2,537 |
+| P5.7 simulation catch-up, pending events, ticks and postprocessing | run-n16kk331 / gametest-aueuk04h | 1 / 7 | 13,246 |
+
+The gate summary for each was
+`GATE 5: PASS (1 pass, 0 fail, 0 todo) | human gate: PENDING`.
+The warnings describe stress fixtures. They do not measure steady
+play, slider input, D57 presentation, or a complete phase run.
+
+P5.9 also passed individually in `run-2jnk4z6l/P5_9.log` with
+`d35-rxtge6tx/` as its disposable root. All nine required lifetimes
+completed. Signed-distance walking ran once. The sub-ULP residual,
+Normal sky islands and Amplified sky islands each passed a write
+and verification. The warm and cold googolplex portal fixtures
+ran separately. The largest backlog warning was 23,808 ms. The
+portal cases exercise their selected coordinates. They cannot prove
+independent numerical entry to a named magnitude.
+
+All five supervised invocations exited zero, the lowest passing
+sample was 7,486 MiB after slab and the production digest remained
+unchanged. The subsequent full invocation required 12,058,624 KiB
+after slab and found 8,874,048. The two-server comparison needed
+10,485,760 and found 8,868,928. Both were refused before launch
+(complete.log and paired.log). No combined verdict or new paired
+performance measurements were generated. Preserve the existing
+phase result and both historical failures and focused passes.

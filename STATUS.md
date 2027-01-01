@@ -15,7 +15,7 @@ P5.8 FAIL. [D121](docs/phase5-performance-priorities.md#d121-generating-dark-sky
 | 2 Pager | PASS, 15/0/0 | n/a | gates/results/phase2.json |
 | 3 Frame/rebase | recorded PASS, 16/0/0; limits below | ACCEPTED | acceptance/phase3.md |
 | 4 Logical generation | PASS, 16/0/0 | n/a | gates/results/phase4.json; build/gates/phase4/run-ceq_2hc6/ |
-| 5 Gameplay | D122 P5.1, P5.2 and P5.6 passed individually. [D109](docs/phase5-performance-priorities.md#d109-affected-gameplay-on-68b50a9) P5.3, P5.7 and P5.9, D108 P5.4–5 await fresh runs. P5.8 FAIL, P5.10–13 TODO. | PENDING new review | acceptance/phase5-d34.md |
+| 5 Gameplay | D122 [P5.1–7 and P5.9](docs/phase5-coverage.md#d122-remaining-focused-gameplay-at-31b4114) passed individually, including all nine D35 lifetimes. D55 refused the full rerun. P5.8 FAIL, P5.10–13 TODO. | PENDING new review | acceptance/phase5-d34.md |
 | 6 Seamless client | paused after initial horizontal retained translation | PENDING | P6.1–P6.5 in GATES.md |
 | 7 Multiplayer | not started | pending | stop before this phase |
 | 8 Soak/release | not started | pending | — |

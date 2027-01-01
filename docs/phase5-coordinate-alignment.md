@@ -1988,3 +1988,52 @@ manifest remained unchanged (reader-fresh.log and reader-old.log).
 The published 5.7.8 storage pass does not imply clipboard support
 in that release. The current Gradle build, rendered client and
 remaining P5.13 evidence are outstanding.
+
+### D116 packaged coordinate reader
+
+P5.1, P5.11–13. Two checkerboard fixtures accepted a consistent but
+wrong Nether Y in the Python audit. Each independently kept the same
+height over its return walk. The corrected audit also requires identical
+canonical Y selections between the source and destination. This detects
+a uniform shift even when the command agrees with its quoted arguments.
+The new regression failed for both boards at −80.125 versus −80.25 and
+passed after the change, including the valid control.
+
+Use the following from the repository root with a built JAR and complete
+P5.1 report directory. Keep the build, server and X11 evidence separately.
+
+```sh
+python3 scripts/memory_reserve.py --peak-mib 1024 -- python3 scripts/packaged_coordinate_replay.py "$JAR" "$REPORTS"
+```
+
+The driver requires the signed and both checkerboard cases exactly once
+in each lifetime. It checks the complete source and reopened columns,
+hashes 58 inputs, and compiles a standalone reader against the chosen
+JAR. Reader classes verify their code sources. Compare all 52 archived
+commands with parsed arguments, independently pasted axes, canonical
+re-exports, scaled destinations and inverse travel. Reject 208 clipped
+commands and axes through paste, plus the 156 clipped axes through
+three-argument parse. In a disposable negative control swap scaled
+steps 1 and 2 and their return partners 7 and 6. This preserves the
+walk shape. Require the exact first forward-scale mismatch, then
+recheck input digests before writing verified.json.
+
+**Compatibility run.** D115 diagnostic JAR
+`d08fa495d385d26220ce6b1e047e53f004fa3503b0d01492dff410ffab27ecb3`
+and earlier `run-x_yzwsnp/gametest-_2ndioks` reports passed. See
+`build/gates/phase5/packaged-coordinates-qbtppd1s/` and
+`build/gates/phase5/research/89878b6/writer/package/` for selected-reader,
+negative-recheck and all-py logs. Missing, mismatched altitude, skipped,
+duplicate, damaged gzip, clipped, truncated XML and duplicated route
+copies all failed. The Python suite passed 156 tests. The earlier
+body-only compression trial also passed 52 focused spatial tests. That
+performance experiment was rejected.
+
+After restoring the D115 production sources, checked their hashes and
+ran the private native clipboard replay using the same earlier receipts.
+See `build/gates/phase5/research/419f410/barrier/package/x11-previous.log`.
+One suite passed with 1,088 diagonal reads, 256 scaled chart reads,
+48 reopened edits and a 1,217,289-character command. This checks an
+older archive. It cannot certify fresh matching server lifetimes,
+rendered input, numerical entry into a named chart or general equality.
+P5.13 stays open.

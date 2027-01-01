@@ -185,6 +185,11 @@ against the active island group on both sides. If an edge reveals stale
 direct sources, recheck its section before native propagation. Keep the
 lower atmosphere independent and preserve the excluded roof.
 
+For [D116](docs/phase5-coordinate-alignment.md#d116-packaged-coordinate-reader)
+check the signed and checkerboard archive against the packaged parser.
+Pair every Nether selection with its own source, including exact Y.
+Keep fresh server and independent clipboard checks distinct.
+
 For [D115](docs/phase5-performance-priorities.md#d115-region-durability) retain the dirty index
 until its live log covers the indexed prefix and synchronization succeeds. Preserve the
 published column through failed staging. Keep the same owner format and eviction budget.

@@ -3875,3 +3875,8 @@ The six shipped default preset selections now embed logical dimensions and use t
   both body-only schedules. Sharing through metadata and halos missed
   both live medians. Keep the original writer. Separate sync stalls
   from encoding before attributing wall time to compression.
+- **D116 checkerboard Y at 7aada37.** A return walk with all Nether
+  selections shifted together passed both structural audits. See
+  `build/gates/phase5/research/89878b6/writer/red-archive.log`.
+  Compare source and scaled heights and keep a separate packaged
+  scaling check. Two internally consistent walks can still disagree.

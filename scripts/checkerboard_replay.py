@@ -59,12 +59,17 @@ def archive(world, reports):
 def check_selections(reports, name):
     # The two walks visit five poses each. This guards archive completeness
     # and order. Java and the independent clipboard reader check the values.
+    altitude = None
     for space, files in selection_groups(name):
         visits = {}
         fixed = None
         for step, filename in enumerate(files):
             path = reports / filename
             lines = coordinate_receipts.selection(path, space)
+            if altitude is None:
+                altitude = lines[2]
+            elif altitude != lines[2]:
+                raise ValueError(f'{path}: Nether scaling changed Y')
             if fixed is None:
                 fixed = lines[2:]
             distance = min(step, 8 - step)

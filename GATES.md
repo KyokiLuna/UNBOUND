@@ -685,6 +685,12 @@ proof artifacts, generated storage keys, before/after state and failed trials.
 
 **P5.13 — lossless copy and paste**
 
+- [D116](docs/phase5-coordinate-alignment.md#d116-packaged-coordinate-reader).
+  Run `python3 scripts/packaged_coordinate_replay.py JAR REPORTS`
+  under D55 on the selected JAR and matching P5.1 restart evidence.
+  Check 52 selections, 208 clipped fields, 156 clipped arguments, both routes through
+  portal scaling, exact Y and a shape-preserving route swap. Keep
+  the independent native clipboard and movement requirements.
 - Check [finite product selections](docs/phase5-coordinate-alignment.md#product-selections-through-x11)
   from the native clipboard. Read the previous edit via pasted XYZ, write
   via independently pasted axes and verify the final four owners after

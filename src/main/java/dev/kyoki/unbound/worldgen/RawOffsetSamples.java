@@ -138,7 +138,11 @@ public final class RawOffsetSamples {
             int index = (int)hash & (keys.length - 1);
             if (occupied[index] && keys[index] == noise && xs[index] == xb && ys[index] == yb && zs[index] == zb)
                 return values[index];
+            var requested = active;
             double result = nativeSample.sample(noise, x, y, z);
+            // A reentrant sampler may have filled this slot for another frame.
+            // Return our value without publishing it under that frame.
+            if (owner != requested) return result;
             keys[index] = noise; xs[index] = xb; ys[index] = yb; zs[index] = zb; values[index] = result; occupied[index] = true;
             return result;
         }

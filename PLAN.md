@@ -185,6 +185,9 @@ against the active island group on both sides. If an edge reveals stale
 direct sources, recheck its section before native propagation. Keep the
 lower atmosphere independent and preserve the excluded roof.
 
+For D112 [guard native noise publication](docs/phase5-performance-priorities.md#d112-raw-noise-ownership)
+when an in-flight callback switches frame owners. Keep per-worker storage bounded.
+
 For D111 preserve [distinct reduction refusals](docs/phase5-coordinate-alignment.md#d111-explicit-reduction-refusals)
 through the coordinate parser. Leave clipboard grammar, query charging and storage identity unchanged.
 

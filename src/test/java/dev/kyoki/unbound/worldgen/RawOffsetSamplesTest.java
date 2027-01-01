@@ -19,6 +19,58 @@ import net.minecraft.world.gen.noise.NoiseParametersKeys;
 import org.junit.jupiter.api.Test;
 
 class RawOffsetSamplesTest {
+    @Test void reentrantRawMissCannotPublishAnOuterValueIntoTheNestedFrame() throws Exception {
+        var sampling = new WorldgenSampling(71);
+        var source = noise(sampling);
+        var frame = FrameState.zero(WorldgenSampling.SPACE);
+        var a = sampling.logical.context(frame);
+        var b = sampling.logical.context(frame.movedPages(-1));
+        var local = worker();
+        var previous = local.get();
+        var failure = new IllegalStateException("outer sampler failed");
+        for (boolean fail : new boolean[]{false, true}) {
+            var outer = new AtomicInteger();
+            var inner = new AtomicInteger();
+            var cache = new RawOffsetSamples.WorkerCache(553, (noise, x, y, z) -> {
+                // Model a synchronous sampler callback. Identical raw keys, distinguishable results.
+                if (GenerationContext.current() == b) {
+                    inner.incrementAndGet();
+                    return -0.0;
+                }
+                assertSame(a, GenerationContext.current());
+                if (outer.incrementAndGet() == 1) {
+                    b.run(() -> assertBits(-0.0, scopedSample(local.get(), b, noise)));
+                    assertSame(a, GenerationContext.current());
+                    if (fail) throw failure;
+                }
+                return 1.0;
+            });
+            local.set(cache);
+            try {
+                if (fail) assertSame(failure, assertThrows(IllegalStateException.class,
+                        () -> a.run(() -> scopedSample(cache, a, source))));
+                else a.run(() -> assertBits(1.0, scopedSample(cache, a, source)));
+                // No intervening A read may discard a misattributed entry before B observes it.
+                b.run(() -> assertBits(-0.0, scopedSample(cache, b, source)));
+                a.run(() -> {
+                    assertBits(1.0, scopedSample(cache, a, source));
+                    assertBits(1.0, scopedSample(cache, a, source));
+                });
+                assertEquals(2, outer.get());
+                assertEquals(1, inner.get(), "the nested frame must retain its own completed sample");
+                assertEquals(553, cache.retainedBytes());
+                assertNull(GenerationContext.current());
+            } finally { local.set(previous); }
+        }
+    }
+
+    private static double scopedSample(RawOffsetSamples.WorkerCache cache, GenerationContext context,
+                                       DensityFunction.Noise source) {
+        var previous = cache.enter(context);
+        try { return source.sample(-17.25, -0.0, 31.5); }
+        finally { cache.leave(previous); }
+    }
+
     @Test void installedNativeOffsetHooksReuseExactTranslatedSamplesOnlyInsideRawLeafScope() throws Exception {
         var sampling = new WorldgenSampling(71);
         var source = noise(sampling);

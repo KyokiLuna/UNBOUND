@@ -454,6 +454,10 @@ proof artifacts, generated storage keys, before/after state and failed trials.
   and random state in Minecraft. Preserve host conflicts and the
   original witness eligibility checks. Require the 312,464-column
   rejection fixture to allocate under 100 bytes per query on pass three.
+  In P5.6 require RawOffsetSamplesTest for [reentrant native misses](docs/phase5-performance-priorities.md#d112-raw-noise-ownership).
+  Exercise identical raw keys in two nested frames, successful and failed
+  outer callbacks, immediate inner reuse, worker isolation, signed zero
+  and unchanged retained size. Keep inactive native lookups uncached.
   In P5.6 exercise [nested ore writes](docs/phase5-performance-priorities.md#nested-host-lifetime).
   A failed inner write must restore the winning outer rule, preserve the
   original observed state for custom predicates and release the final guard.

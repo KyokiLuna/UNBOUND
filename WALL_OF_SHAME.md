@@ -3788,3 +3788,18 @@ The six shipped default preset selections now embed logical dimensions and use t
 - **D55, 57d066b.** M1, P5.4–5, P5.8 and full Phase 5 were refused
   before launch. See `research/57d066b/`. Resume with the original
   estimates when capacity is available. No stale JAR can qualify.
+- **P5.6 / P5.12, D112.** Returning from a nested raw noise callback
+  restored the active frame while the slot table still belonged to
+  the inner frame. The outer 1.0 replaced the inner negative zero.
+  See `research/a03a3a3/noise/{red,green}.log` and gate-red.log.
+  Guard publication after the callback. A sequential A/B/A replay
+  never exercised this transition. Keep RawOffsetSamplesTest in P5.6.
+- **P5.8, a03a3a3.** Treating the first raw sampler frame as a
+  logical memo miss misattributes all 2,846 matching checkerboard
+  samples. See roots.log, strata.log and control/write.log under
+  `research/a03a3a3/noise/`. Separate startup, native control worlds
+  and actual terrain requests before changing memo capacity.
+- **Standalone compilation, D112.** The first unit launcher omitted
+  the test-only source root src/perf/java, losing ParityRuntimeControl.
+  See `research/a03a3a3/noise/package/all-direct.log`. Mirror both
+  test source roots from build.gradle and keep both out of the mod.

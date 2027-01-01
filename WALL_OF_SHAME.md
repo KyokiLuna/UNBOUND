@@ -3344,3 +3344,19 @@ The six shipped default preset selections now embed logical dimensions and use t
   clipboard JVM still had idle IO workers (`metadata-travel.log`).
   No combined server ran. Wait for process exit, including worker
   timeout, and check available memory after slab before further jobs.
+- **2027-01-01 · P5.6 / P5.8 / P5.10 · D88 position seeds.**
+  In `connections/writes-c22fc23/` the direct 1,024-seed sweep
+  allocated 20,055,888 bytes (`red.log`). Retaining only base
+  residues and width still allocated 4,983,080 bytes
+  (`budget-red.log`). Avoid repeated general reduction and digest
+  construction on every cache miss. Keep the position digest separate
+  from the field digest and keep full addition at marker boundaries.
+  `selector-red.log` exposed missing P5.6 seed coverage. The initial
+  trace reader split the timestamp into the filename (`before:23:54.io`).
+  Use the corrected `before.io` and `after.io` for source attribution.
+  The signed replay retained 2,096 and 2,428 ms of startup backlog.
+  Do not infer TPS, RAM parity or complete P5.1 from it.
+  A second regression through the installed biome hook confirmed
+  18,422,720 bytes for 1,024 selected cells at c22fc23
+  (`biome-red.log`). Keep the independent eight-corner oracle and
+  both allocation limits. The new test passed in `biome-green.log`.

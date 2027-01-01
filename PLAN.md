@@ -172,6 +172,12 @@ For D57 compare to the December 22 8/8 playtest build. Target stable
 Profile frame delivery and generation together. Test Zig batches on
 bounded terrain data with the exact Java reference before integration.
 
+For P5.6 compare the [captured position seed](docs/phase5-performance-priorities.md#shutdown-io-and-numeric-position-seeds)
+against the direct encoder across signed carries, page shifts, policy
+changes and cache eviction. Retain fixed pre-change outputs and check
+the actual biome consumer. Attribute shutdown writes to their owners
+before changing any persistence path.
+
 For P5.1 exercise [late entity tracking](docs/phase5-performance-priorities.md#parked-entity-tracking)
 during parked travel and dimension returns. Require both holder and entity
 drain, including delayed reads and durable writes in the original frame.

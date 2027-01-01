@@ -639,3 +639,60 @@ GATE 5: PASS (1 pass, 0 fail, 0 todo) | human gate: PENDING
 Minimum memory after slab was 3,638 MiB in the travel run. The writer
 logged 25,695 ms behind, the verifier 2,797 ms. Full Phase 5, matched
 performance and human approval remain outstanding.
+
+### Signed position seed fields
+
+D88 preserves both legacy and numeric position streams. An axis
+captures the exact numeric field only if both extreme signed int
+offsets keep the same nonzero sign, wide encoding and magnitude bit
+length. The absolute value is monotone on this interval. All interior
+values therefore have the same sign and width. For base b, offset d
+and either existing modulus m, the magnitude residue equals
+`(|b| mod m + sign(b) * d) mod m`. The offset has smaller magnitude
+than either modulus, so a single addition or subtraction of m suffices.
+The worker hashes the original domain, sign, bit-length digest and
+the same fixed-width residues. The field digest is separate from the
+in-progress position digest. Workers share only immutable captured
+inputs and the previously bounded 512-entry field cache.
+
+Any change of width or marker takes the ordinary exact path. Named
+charts retain their established serialization. Position seeds never
+authorize ownership or establish mathematical equality. The local
+TREE(3) cases leave its numerical alignment and continuous entry open.
+
+In `build/gates/phase5/restart/requirements/connections/writes-c22fc23/`,
+`comparison.log` compares c22fc23 with the D88 classes in separate
+processes. Fourteen bases under both policies with 640 offsets each
+produced identical bytes for 35,840 routing fields and 17,920 seeds.
+The bases include 10^5000 materialized and compact, a divided
+googolplex expression, a local named chart, and multiples of both
+field moduli and their predecessors. Both output files have SHA-256
+`18e076a2669fa8182ec30666d1328f4723a03f03683d044a43d3250ba2762a58`.
+Five original extreme-offset outputs are pinned in
+`GenerationSeedPolicyTest`. See the [allocation comparison](phase5-performance-priorities.md#shutdown-io-and-numeric-position-seeds).
+
+The new Gradle build ran `logicalSignedBoundaryTravel` on a fresh
+writer and verifier (`signed/write.xml`, `signed/verify.xml`).
+D55 supervised each JVM directly at 1,312 MiB with no concurrent
+launcher. The heap was 512 MiB, direct buffer, metadata and code
+pools were 64, 128 and 64 MiB, and 544 MiB remained budgeted for
+other native use. Minimum available after slab was 3,641 and 3,832
+MiB respectively. The console still reported 2,096 and 2,428 ms
+of backlog around startup. This is one restart selector only.
+
+All eight signed routes completed 49 writer and 97 reader steps
+each. Both signs of 10^4120 opened compactly on the reader after
+materialized writes. The test compares light, terrain, biome keys,
+column occupancy, copied player positions and native tick order,
+including the lamp and vehicle checks. All eight terrain and eight
+coordinate receipts also matched the earlier D86 writer byte for byte
+(`world-match.log`). A private X11 replay using this new writer
+matched all 32 selections and the 80 overlapping-page selections
+(`native.log`). This does not cover multiplayer or numerical entry
+into a named chart.
+
+The production JAR SHA-256 is
+`aaec933aa86bb93ebc7da88493262e9406a2f4ccd73c7d98657b0f9312d14a58`.
+In `packaged-storage-v5e8zt70/` two new readers retrieved all 36
+records per restart from published 5.7.8 and caught the missing-region
+control. All 91 original and 93 copied file hashes were unchanged.

@@ -2801,3 +2801,58 @@ each owner, the login position, the frame and a prior block edit
 These six checks cover a subset of P5.1. D55 declined a full combined
 replay at the 1,856 MiB budget (`metadata-travel.log`). The last full
 P5.1 result predates this change.
+
+### Shutdown I/O and numeric position seeds
+
+D88 evidence is under `build/gates/phase5/restart/requirements/connections/writes-c22fc23/`.
+The D87 JFR recordings separate the vanilla GameTest Overworld from
+the three logical worlds. After the respective "Saving worlds" lines,
+`before.io` and `after.io` show 930 and 1,309 native samples in vanilla
+RegionFile chunk and header writes. UNBOUND RegionLog.append had 23
+and 33. The slow vanilla region file events totalled 3.424 and 9.815 s.
+The recorded UNBOUND region forces totalled 0.312 and 0.398 s. These
+events omit short calls and can overlap across workers. They do not
+add up to the server wait or establish a cause for all of its growth.
+The GameTest Overworld remained a bounded FlatChunkGenerator with
+synchronous writes enabled. No durability policy or spawn settings
+were changed. This setup cannot establish production primary enrollment
+or a performance comparison against a vanilla peer.
+
+During generation the decimal allocation profile in
+`owners-b495dc7/after/decimal.log` includes repeated position field
+construction for biome jitter. Three axes with 1,024 distinct offsets
+each exceed the existing 512 entries per axis. Compare every output
+with the uncached position encoder. The third sweep on a signed
+googolplex frame with page offset −1 gave these calling-thread results.
+
+| Measurement | Allocated bytes | Elapsed ms |
+|---|---:|---:|
+| Original in `red.log` | 20,055,888 | 32.57 |
+| Reused base residues in `budget-red.log` | 4,983,080 | 11.54 |
+| Separate worker field hash and single correction in `budget-green.log` | 1,517,864 | 8.56 |
+
+The regression enforces less than 3 MiB for the third sweep. The
+single times are diagnostics. No FPS, generation wall time, live RAM
+or disk comparison follows from this test. Keep P5.8 open.
+
+The installed Minecraft BiomeAccess replay uses a compact numeric
+generator in a signed googolplex frame at page offset 3. For each of
+1,024 positions, compute all eight corners using the direct atlas
+encoder outside the measurement. Call the installed getBiome hook and
+check the actual source-cell selection exactly once per request.
+Both implementations selected every expected cell on all three sweeps.
+On sweep three c22fc23 allocated 18,422,720 bytes in 25.31 ms
+(`biome-red.log`). D88 allocated 1,733,480 bytes in 7.08 ms
+(`biome-green.log`). The test requires less than 8 MiB. Both processes
+used the same G1, 320 MiB heap, selectors, fixtures and worker classpath.
+The old process loaded ExactInteger and GenerationSeed compiled from
+c22fc23 ahead of the new build. This exercises the biome hook with
+a recording source. It excludes full chunk generation and rendering.
+
+The 101-suite standalone JUnit run passed all 576 tests in `broad.log`
+using the Gradle test worker classpath. The additional installed
+consumer test above ran in a subsequent ten-test biome suite.
+All 135 Python checks passed in `python.log`. P5.6 now requires the
+seed, atlas and biome suites. The standard gate still requires all
+its other tests and the full live server replay. See the
+[signed restart and field comparison](phase5-coordinate-alignment.md#signed-position-seed-fields).

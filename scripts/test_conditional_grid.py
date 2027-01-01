@@ -13,6 +13,40 @@ GRIDS = {
 
 
 class ConditionalGridTest(unittest.TestCase):
+    def test_signed_phase_counterexamples(self):
+        # A bounded search. Include both sides of each lifted cell face.
+        for width in (16, 256, 512, 3 * 512, 2048, 8 * 3 * 512):
+            witnesses = {}
+            for d in (2, 8):
+                modulus = d * width
+                values = {p - n for p in range(18) for n in range(18)}
+                values.update(sign * modulus + step for sign in (-1, 1) for step in (-1, 0, 1))
+                for a in sorted(values, key=lambda v: (abs(v), v)):
+                    for r in range(32):
+                        exact = Fraction(a, d) + Fraction(r, 32)
+                        cell, phase = divmod(exact, width)
+                        block, tail = divmod(phase, 1)
+                        local = 32 * (a % modulus) + d * r
+                        carry, units = divmod(local, 32 * modulus)
+                        self.assertEqual(cell, a // modulus + carry)
+                        self.assertEqual((block, tail), divmod(Fraction(units, 32 * d), 1))
+                        self.assertTrue(0 <= block < width and 0 <= tail < 1)
+                        if width == 1536:
+                            self.assertEqual(divmod(block, 512), (int(exact // 512) % 3, int(exact // 1) % 512))
+                        wrong = {
+                            'truncate': int(exact) % width,
+                            'no lift': ((a % width) * 32 + d * r) // (32 * d) % width,
+                            'no carry': a // d % width,
+                        }
+                        for rule, result in wrong.items():
+                            if result != block:
+                                witnesses.setdefault(rule, (a, d, r, block, result))
+            self.assertEqual(witnesses, {
+                'truncate': (-1, 2, 0, width - 1, 0),
+                'no lift': (-1, 2, 0, width - 1, width // 2 - 1),
+                'no carry': (-1, 2, 16, 0, width - 1),
+            })
+
     def test_binary_height_origin_and_repeated_residues(self):
         heights = [1]
         for _ in range(5):

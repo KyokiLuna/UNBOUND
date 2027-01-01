@@ -180,6 +180,11 @@ proof artifacts, generated storage keys, before/after state and failed trials.
 
 **P5.10 — arithmetic and proof evidence**
 
+- Run the [signed portal controls](docs/phase5-coordinate-alignment.md#signed-portal-counterexamples-at-8f016a6).
+  Require counterexamples to truncation, omitted lifts and dropped
+  carries at all six widths. Check the raw and adjusted half-block
+  phases separately. Require both orders of quarter-step motion and
+  scaling, the inverse, unchanged Y and signed numerical phases.
 - [D107](docs/phase5-coordinate-alignment.md#d107-binary-tower-threshold)
   requires both indexTranslation and stableHeight in the standalone
   check and treeDivisor in the linked replay. Retain the modulo-31
@@ -682,6 +687,10 @@ proof artifacts, generated storage keys, before/after state and failed trials.
   boundaries. Check 272 scaled and unscaled poses against independent
   floors, fractions and routing keys. Retain separate native movement
   and receipt requirements.
+  Also require all 64 synthetic named chart poses and 256 independent
+  clipboard reads in `scaledChartSelections`. Continue both sides of
+  portal scaling from the returned axes. Keep this chart test separate
+  from numerical entry and receipt-backed travel.
   For [D106](docs/phase5-coordinate-alignment.md#d106-frozen-server-selections),
   require all 16 signed writer receipts before the verifier starts.
   Reject replacement during reload, stale evidence, absent or duplicate

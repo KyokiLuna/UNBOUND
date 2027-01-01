@@ -1595,3 +1595,72 @@ P5.10–13 open. Recheck the remaining gameplay gates, matched
 performance, complete Phase 5 and the fresh D43 review. To revert
 the optimization independently, restore GridResidues.java from
 d368ab0. The proof, tests and command grammar need no rollback.
+
+## Signed portal counterexamples at 8f016a6
+
+D3 and D6 of the January 1 brief. Reproduce via
+`scripts/test_conditional_grid.py`, `GridResidueTest` and the isolated
+clipboard runner. See `build/gates/phase5/research/8f016a6/portal/` for
+inputs, logs and the rejected first fixture. Production storage,
+parser grammar and coordinate evaluation stay at 842fa04.
+
+For widths 16, 256, 512, 1,536, 2,048 and 12,288, independently
+divide the exact rational `a/d + r/32` into cell, local block and
+fraction. Enumerate d in {2, 8}, r from 0 to 31 and a from −17 to 17
+plus both signed lifted faces ±dw and their immediate neighbors. In
+each of 15,744 cases, first reduce a modulo dw, add the residual in
+units of 1/(32d), carry into the coarse cell and compare all parts.
+Check the three 512-block subcells of 1,536 explicitly. This search
+is bounded. See `bounded.log` for the seven Python checks.
+
+The first disagreements at each width w are reproducible with
+one negative numerator. With a = −1, d = 2 and r = 0 the correct
+block is w−1. Truncation returns zero and a reduction modulo w before
+division gives w/2−1. With r = 16 the result wraps to zero. Dropping
+the carry leaves w−1. The Java regressions use a finite portal input
+of −4 and a named expression with the same local phase.
+
+The first Java control assumed that T/2 alone represented the same
+phase as −1/2 on every width. At 1,536 it returned 511.5. The test was
+wrong. See `direct.log`. D108 shows T+1 divisible by 2^20, so 3(T+1)
+is divisible by all six doubled widths. Therefore 3T/2 + 1 works for
+this local comparison. Keep the raw T/2 result as a separate assertion.
+The corrected Java 17 run passed all 20 grid and portal tests. The
+named and finite values still have separate absolute owners.
+
+For each sign, trace ±T by quarter steps from zero to −1, then +1,
+then back to zero. Compare scaling each pose to moving by 1/32 per
+step after scaling X and Z. Keep Y in quarter steps. Check Y identity
+through scaling, inverse travel, command paste and 576 axis phases
+against the expanded finite analogue 2^65538−1. These are synthetic
+positions in the original chart. The trace supplies neither an
+independent numerical predecessor nor vehicle or player transit
+through a live portal.
+
+### Private clipboard and hardware checks
+
+The same trace continued from the actual pasted axes on **both** sides
+of scaling. For each of 64 poses a private X11 reader recovered XYZ and
+the three axes. Each of the 256 selections had to survive both parsers
+and fail after clipping. The X phase was checked independently in
+thirty-seconds from the signed residue modulo 128. Separately, all 52
+selections from `run-89xrvgiw/gametest-6vs4wzsr` matched, and the
+existing 48 edits reopened across 24 owners. Keep this new synthetic
+trace distinct from the 52 server-backed selections.
+
+The initial wrapper lacked Xvfb on PATH. D55 refused the Gradle retry.
+The separate Java 17 runner used the current test classpath and the
+repository's private Xvfb and xclip tools without a Gradle process.
+See `direct.sh`, `standalone.py` and `isolated.log`. No desktop
+selection or player save was touched. The default Gradle suite passed
+1,255 tests in 234 reports without skips, including 10,000 boundaries
+with 628 corners and zero field or surface differences. A separate
+Java 17 replay passed all five physical GPU checks for terrain and the
+four base-noise profiles on AMD RADV VANGOGH. Python discovery passed
+155 tests. See `java-count.log`, `regular/`, `gpu.log` and `python.log`.
+
+P5.10, P5.11, P5.12 and P5.13 remain without complete executable gates.
+Each returned `GATE 5: FAIL (0 pass, 0 fail, 1 todo) | human gate: PENDING`.
+D55 refused P5.8 before launch, with 7,512 MiB after the slab deduction
+and 11,776 required for the server and client job. See `matched.log`.
+No new matched timings, frame rate or aggregate phase result.

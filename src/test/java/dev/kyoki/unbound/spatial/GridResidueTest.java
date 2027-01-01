@@ -178,6 +178,55 @@ class GridResidueTest {
         assertThrows(IllegalArgumentException.class, () -> GridMath.numericalPhase(half, tiny.negate(), 16));
     }
 
+    @Test void negativeHalfAndItsCarryRejectAllThreeBoundaryMutants() {
+        var half = ExactDecimal.parse("0.5");
+        var finite = PortalScaling.toNether(GameplayPosition.blocks(WORLD, ExactInteger.of(-4),
+                ExactInteger.ZERO, ExactInteger.ZERO), new SpaceId("unbound:the_nether"));
+        var raw = ExactInteger.parse("TREE(3)/2");
+        assertEquals(new GridMath.Phase(511, half), GridMath.numericalPhase(raw, 1536));
+        // 3(T+1) is divisible by every 2w below, including the mixed widths.
+        var named = raw.multiply(ExactInteger.of(3)).add(ExactInteger.ONE);
+        for (int width : new int[]{16, 256, 512, 1536, 2048, 12288}) {
+            // 3T/2 + 1 and -1/2 agree locally. Their owners remain distinct.
+            var expected = new GridMath.Phase(width - 1, half);
+            assertEquals(expected, GridMath.numericalPhase(finite.x().absoluteBlock(), finite.x().fraction(), width));
+            assertEquals(expected, GridMath.numericalPhase(named, width));
+            assertEquals(new GridMath.Phase(0, ExactDecimal.ZERO), GridMath.numericalPhase(named, half, width));
+        }
+    }
+
+    @Test void quarterStepsCommuteWithPortalScalingInBothDirections() {
+        var nether = new SpaceId("unbound:the_nether");
+        var anchor = ExactInteger.parse("TREE(3)");
+        var finite = BigInteger.ONE.shiftLeft(65538).subtract(BigInteger.ONE);
+        for (int sign : new int[]{1, -1}) {
+            var signed = sign > 0 ? anchor : anchor.negate();
+            var source = GameplayPosition.blocks(WORLD, signed, signed, signed.negate());
+            var scaled = PortalScaling.toNether(source, nether);
+            var previous = new PhysicalPosition(0, 0, 0);
+            var moved = scaled;
+            for (int q : new int[]{-1, -2, -3, -4, -3, -2, -1, 0, 1, 2, 3, 4, 3, 2, 1, 0}) {
+                var before = source.offset(new PhysicalPosition(q / 4.0, q / 4.0, -q / 4.0));
+                var destination = PortalScaling.toNether(before, nether);
+                assertSame(before.y(), destination.y());
+                var next = new PhysicalPosition(q / 32.0, q / 4.0, -q / 32.0);
+                moved = moved.movedByNativeDisplacement(previous, next);
+                previous = next;
+                assertEquals(destination, moved);
+                moved = CoordinateText.paste(CoordinateText.command(moved), scaled, -1);
+                assertEquals(destination, moved);
+                assertEquals(before, PortalScaling.toOverworld(moved, WORLD));
+                var numerator = finite.multiply(BigInteger.valueOf(4L * sign)).add(BigInteger.valueOf(q));
+                for (int width : new int[]{16, 256, 512, 1536, 2048, 12288}) {
+                    checkPhase(numerator, moved.x().absoluteBlock(), moved.x().fraction(), width);
+                    checkPhase(numerator.negate(), moved.z().absoluteBlock(), moved.z().fraction(), width);
+                    checkPhase(numerator.shiftLeft(3), moved.y().absoluteBlock(), moved.y().fraction(), width);
+                }
+            }
+            assertEquals(scaled, moved);
+        }
+    }
+
     private static void checkPhase(BigInteger numerator, ExactInteger block, ExactDecimal residual, int width) {
         var units = BigInteger.valueOf(32);
         var part = numerator.mod(units);

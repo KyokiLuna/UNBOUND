@@ -3691,3 +3691,15 @@ The six shipped default preset selections now embed logical dimensions and use t
   Full tile materialization added 1,777 samples for one owner. Reject
   both for the current read order. Keep the caller drain and cancellation
   propagation. Removing either deliberately failed the worker tests.
+- **P5.10–11 portal fixture at 8f016a6.** The −1/2 phase control
+  using T/2 failed at 1,536. Its true local phase is 511.5. See
+  `research/8f016a6/portal/direct.log`. A proof of dyadic alignment
+  cannot omit the factor of three. Retain this control and use
+  3T/2 + 1 for the common phase, with no change to saved addresses.
+- **P5.13 / P5.8 admission at 8f016a6.** The clipboard wrapper lacked
+  Xvfb on PATH and D55 refused the full Gradle retry. See
+  `research/8f016a6/portal/{clipboard,private,isolated}.log`. Use the
+  existing private tool directory and standalone Java runner for this
+  diagnostic. D55 also refused P5.8 before launch (`matched.log`).
+  Even the paired headless minimum needs 10,240 MiB after slab.
+  Preserve the comparison settings and await sufficient headroom.

@@ -21,6 +21,7 @@ import dev.kyoki.unbound.spatial.ExactDecimal;
 import dev.kyoki.unbound.spatial.ExactInteger;
 import dev.kyoki.unbound.spatial.GameplayPosition;
 import dev.kyoki.unbound.spatial.GenerationStructureCell;
+import dev.kyoki.unbound.spatial.GridMath;
 import dev.kyoki.unbound.spatial.LogicalAnvilAddress;
 import dev.kyoki.unbound.spatial.LogicalAxis;
 import dev.kyoki.unbound.spatial.LogicalChunkKey;
@@ -113,6 +114,7 @@ class IsolatedClipboardTest {
                 assertEquals(point, commandPoint(space, String.join(" ", axes)));
             }
             signedCrossings(window, clipboard);
+            scaledChartSelections(window, clipboard);
             signedOwnerEdges(window, clipboard, pages.resolve("signed-owners"));
             endBoardEdges(window, clipboard);
             endCenterEdges(window, clipboard);
@@ -285,6 +287,42 @@ class IsolatedClipboardTest {
         }
         assertEquals(8, route);
         System.out.println("Independent X11 signed diagonal traces 8, positions 272, readbacks 1088");
+    }
+
+    // Synthetic local traversal on a named chart. No absolute owner is inferred.
+    private static void scaledChartSelections(long window, Clipboard clipboard) throws Exception {
+        var world = new SpaceId("unbound:overworld");
+        var nether = new SpaceId("unbound:the_nether");
+        var tree = ExactInteger.parse("TREE(3)");
+        int poses = 0;
+        for (int sign : new int[]{1, -1}) {
+            var anchor = sign > 0 ? tree : tree.negate();
+            var start = GameplayPosition.blocks(world, anchor, anchor, anchor.negate());
+            var source = start;
+            var scaled = PortalScaling.toNether(start, nether);
+            var prev = new PhysicalPosition(0, 0, 0);
+            var prevScaled = prev;
+            for (int q : new int[]{-1, -2, -3, -4, -3, -2, -1, 0, 1, 2, 3, 4, 3, 2, 1, 0}) {
+                var next = new PhysicalPosition(q / 4.0, q / 4.0, -q / 4.0);
+                var nextScaled = new PhysicalPosition(q / 32.0, q / 4.0, -q / 32.0);
+                source = checkSource(window, clipboard, start.offset(next),
+                        source.movedByNativeDisplacement(prev, next), null);
+                scaled = checkSource(window, clipboard, PortalScaling.toNether(source, nether),
+                        scaled.movedByNativeDisplacement(prevScaled, nextScaled), null);
+                assertEquals(source, PortalScaling.toOverworld(scaled, world));
+                // Signed anchor is -sign modulo 128. Work in 1/32 block units.
+                int units = Math.floorMod(q - 4 * sign, 16 * 32);
+                var phase = GridMath.numericalPhase(scaled.x().absoluteBlock(), scaled.x().fraction(), 16);
+                assertEquals(units / 32, phase.block());
+                assertEquals(ExactDecimal.of(units % 32), phase.fraction().multiplySmall(32));
+                prev = next;
+                prevScaled = nextScaled;
+                poses += 2;
+            }
+            assertEquals(start, source);
+        }
+        assertEquals(64, poses);
+        System.out.println("Independent X11 scaled chart positions " + poses + ", readbacks " + poses * 4);
     }
 
     // Independent finite oracle. Arithmetic shifts implement floor even on the

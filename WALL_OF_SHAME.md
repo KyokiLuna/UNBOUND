@@ -3742,3 +3742,8 @@ The six shipped default preset selections now embed logical dimensions and use t
   the very first coordinate. See `research/fbdc0ff/products/x11/mutated.log`.
   Keep the expanded oracle independent of the parser. A round trip
   relative only to its own source would not detect this mutation.
+- **P5.4 and P5.5 on 68b50a9.** The D55 compact gameplay job needs
+  6,656 MiB after slab. Both invocations were refused before launch
+  (see `research/68b50a9/gameplay/P5.4.log` and `P5.5.log`).
+  Keep the same estimate for a later run with sufficient RAM. The
+  signed portal subset in P5.9 cannot replace either check.

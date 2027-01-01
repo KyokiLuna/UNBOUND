@@ -1751,3 +1751,27 @@ Python discovery passed 155 cases (products/python.log). Individual
 P5.10 through P5.13 reports in products/todo-P5.*.log each returned
 `GATE 5: FAIL (0 pass, 0 fail, 1 todo) | human gate: PENDING`.
 Do not wire these diagnostic subsets as complete gate commands.
+
+### Signed server replay on 68b50a9
+
+P5.1 `run-x_yzwsnp/gametest-_2ndioks` completed 97 steps on each
+of eight finite signed routes in each process. Both reopened 32,512
+cell checkerboard captures matched their originals. Before running
+the independent reader, freeze hashes for exactly 52 coordinate
+and Nether files. Use direct.sh in `research/68b50a9/gameplay/`
+with a 1,536 MiB D55 job. All 52 server comparisons passed and
+all input hashes were unchanged afterwards (frozen.sha256,
+unchanged.txt and clip.log). This run repeats the 48 product reads
+on a private X server with the new P5.1 evidence. The finite routes
+and symbolic chart regressions remain separate from independent
+entry into TREE(3).
+
+The published 5.7.8 and D109 production JARs also passed the existing
+storage replay in `packaged-storage-us1wcl1x/`. Use the pinned release
+and [intermediary classpath](phase5-worldgen.md#published-578-storage-replay).
+Both candidate restarts read all 36 records. All 91 original and
+93 copied files remained intact and the withheld region was detected.
+Signed slab checks agreed on 48 records in each direction, using
+separate disposable stores. See cross.log and verified.json.
+This is a storage result. General migration and terrain equivalence
+remain open.

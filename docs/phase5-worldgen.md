@@ -3394,3 +3394,10 @@ classify this entry as authored-only, require source provenance and
 tests below and above that band, including a separate inline
 datapack feature that cannot qualify just by having the same type.
 Keep anonymous placement compatibility open pending that evidence.
+
+The follow-up P5.1 at 68b50a9 in `run-x_yzwsnp/` passed
+logicalAutomaticFlatFull. The reef writer generated a fresh column
+and saved its edit and player. The reader verified the exact frame,
+native login and persisted data, including the delayed torch and
+light assertions. This resolves the authored layer check on D109.
+The off-band and independent inline placement controls remain open.

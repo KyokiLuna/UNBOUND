@@ -3839,3 +3839,27 @@ and M1.log under the C3 light archive. The earlier direct offline build
 is independent. There is no new aggregate gate or vanilla comparison.
 Keep P5.1, P5.3 and P5.7 reruns on this build outstanding alongside
 the remaining regression, compatibility, performance and review work.
+
+### D109 affected gameplay on 68b50a9
+
+P5.1, P5.3 and P5.7 now have fresh writer and verifier evidence
+for D109. Each used the same 3,584 MiB supervised compact gameplay
+profile. All paths below are under `build/gates/phase5/`. Commands,
+aggregate stdout per check and package digests are under
+`research/68b50a9/gameplay/`. The candidate hash is unchanged.
+
+| Individual check | Run | Evidence | Maximum backlog warning |
+|---|---|---|---:|
+| P5.1 | run-x_yzwsnp | Exact and vanilla teleports, paste isolation, recovery, signed traversal, both reopened checkerboards | 25,231 ms |
+| P5.2 | run-5hl_4y_0 | HUD, clipboard and exact parsing suites | No server |
+| P5.3 | run-t86fyblg | Spawn, anchors, recovery compass, vehicle return and POI cleanup | 3,444 ms |
+| P5.7 | run-qc4sbo67 | Furnace, crops, catch-up, piston event, neighbor ticks and pending post-processing | 12,014 ms |
+
+Each invocation printed
+`GATE 5: PASS (1 pass, 0 fail, 0 todo) | human gate: PENDING`.
+The slowest P5.6 and P5.9 warnings remain separate. These backlogs
+do not measure steady gameplay. The unchanged 3,584 MiB job estimates
+for P5.4 and P5.5 each required 6,656 MiB available after slab and
+were refused before launch. Preserve both logs. Rerun those checks
+when admitted and repeat the full phase independently. The current
+build has no matched P5.8 result or human review.

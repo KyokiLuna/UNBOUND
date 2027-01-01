@@ -5188,3 +5188,13 @@ These are disposable storage fixtures. Existing worlds were untouched.
 Keep the validated reader. Its benefit is limited to page readers.
 The next resource comparison still needs an actual matched vanilla
 workload and the separate client route.
+
+### D122 matched admission
+
+D55 admitted the focused gameplay checks and the private clipboard
+replay. It refused the full P5.8 budget of 8,704 MiB plus reserve
+before any server or client opened. It also refused the 7,168 MiB
+Amplified contiguous 8/5 server comparison at 10,345,928 KiB after
+slab, below the required 10,485,760 KiB. See `resume-1535/P5.8.log`
+and `resume-1535/pair.log`. Retain the prior matched failures until
+a full replacement comparison is measured on the combined build.

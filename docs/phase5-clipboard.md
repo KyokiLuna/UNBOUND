@@ -1,0 +1,109 @@
+# P5.13 evidence map
+
+This is a source audit at f711985 for [P5.13](../GATES.md).
+The check remains TODO. Each row needs a successful run for the selected build.
+Do not pool old archives, partial diagnostic runs or synthetic chart visits.
+
+## Coordinate copy paths
+
+The production keyboard writes in `src/main/java/dev/kyoki/unbound/` are listed below.
+
+| Input | Position captured | Writer and consumer |
+|---|---|---|
+| Inspector Copy axis and Copy XYZ | Inspector's exact HUD position at open and selected axis at click | `CoordinateInspectorScreen.copyExact` → `CoordinateClipboard.copy` → quoted axis or command. Paste replaces only the selected axis or all XYZ. |
+| F3+C | Bound player origin plus the player's physical position at keypress | `KeyboardMixin` → `UnboundClient.copyLogicalPosition` → the same XYZ writer. Verify through native keyboard readback and paste. |
+| F3+I and Shift+F3+I | Logical frame plus the selected block or fractional entity position before the NBT reply | `InspectionClipboard.copy` → `CoordinateText.inspect` → `CoordinateClipboard.publish`. Paste takes only the position. The command dispatcher separately checks the native action. |
+
+All three use the client keyboard writer and immediate readback. An independent
+process must also read the native selection. Save axis exports a file.
+HUD previews and paths are never valid substitutes. Recheck the inventory
+when adding a keyboard hook, clickable copy action or direct clipboard write.
+
+## Evidence required together
+
+The table names source assertions and the artifacts to inspect. A listed
+test method alone makes no claim about an executed build.
+
+| Requirement | Fixture and decisive assertion | Evidence |
+|---|---|---|
+| Signed integers, exact negative sub-block floors, fractions, symbols, sparse decimals and invalid previews | CoordinateTextTest, CoordinatePasteTest and CoordinateClipboardTest compare exact positions and reject clipped prefixes even if the remaining digits are valid. Check exact grammar, trailing input, paths, previews and incomplete actions. | P5.2 Gradle test XML and X11 readbacks |
+| D104, D114, D117 encoding and allocation | CoordinatePasteTest checks independent signed envelopes for all three Base64 tails, tiny residuals, altered high bytes, alternative padding and encodings with valid checksums. On the third 70,000-digit pass require combined allocation under 32 MiB, writer under 8 MiB and paste under 14,000,000 B (also under 15 MiB). ExactDecimalTest covers signed translations, endpoint sharing, comparisons, canonical bytes and malformed runs. | P5.2 XML with allocation counter enabled |
+| Native boundaries and retained text after write failure | IsolatedClipboardTest.exportBoundary checks 65,535, 65,536 and 65,537 bytes. largeSelections checks axis and XYZ over 256 KiB and 1 MiB. changedHighBytes checks all six retained mutations against both parsers. Require independent xclip, identical readback and clipped input rejection. | Fresh private-display test XML and console |
+| D106 signed and checkerboard restart inputs | coordinate_receipts.signed_lifetime freezes 16 files before reload. require_signed and checkerboard_replay.require check one passing method per lifetime, dimensions, unchanged Y, route uniqueness, quarter-step return and both saved/reopened column comparisons. | Same P5.1 archive with two XMLs, four column captures and 52 selections |
+| D116 packaged parser | PackagedCoordinateReplay checks class origin, commands, separate axes, exact Y and scaling both ways. packaged_coordinate_replay.py requires 52 selections, 208 rejected clipped fields, 156 rejected clipped arguments and failure on a shape-preserving route swap. | inputs.json, read.log, negative.log and verified.json for the selected JAR |
+| Signed boundary copies, placement and structures | signedCrossings compares eight signed poses and their scaled counterparts with server selections. signedOwner checks floors, fractions, sectors, section, region, slot, slab, digest and cell origins at spacings 17, 27, 34 and 4,096. diagonalPaste resumes from parsed axes for 272 poses and 1,088 reads. | 16 signed receipt markers and diagonal count in X11 XML |
+| Reopened checkerboards | reopenedBoard and boardOwner check the writer pose and eight steps for each of two boards, in source and Nether space. readSource checks independent and receipt-based XYZ and axes, including clipped input. Verify west borrow, Y, slot, slab and routing. | 36 board receipt markers from the same archive |
+| End center, vertical edges and named charts | endCenterEdges checks X and Z at −1,024 and +1,040 with distant low-word matches (96 poses). endBoardEdges checks quarter steps at both vertical edges, section, region, three translated frames and grid cell (60 poses). scaledChartSelections checks 64 named poses and 256 reads. pageEdges checks 80 selections across signed chunk and 256-block page carries. | X11 case markers. P5.11 separately requires live movement, persistence and independent numerical entry. |
+| Equivalent products and signed owner persistence | productSelections reads previous edits through XYZ, writes via axes and reopens four owners. signedOwnerEdges checks 48 slots, 192 reads, 24 owners and bodies, exact edited commands and no neighbor or unscoped leakage. | X11 owner markers and separate packaged_storage_replay.py cross-version summary |
+| Lifecycle and asynchronous publication | CoordinateClipboardTest, ClipboardLifetimeTest, ClientHudTest, HudStreamsTest, HudPageTransportTest and PasteSessionTest check selection capture, cancellation, failures, owner retirement, resumed tokens, connection isolation and delayed credit. PagedValueStoreTest covers durable reopen and failed read retry. | P5.2 XML and X11 placementDuringCopy |
+| Inspection ownership and data | InspectionClipboardTest, InspectionArgumentTest, InspectionCoordinateTest, inspectFilteredData and exactInspectionDispatch check both native parsers, control characters, whitespace, formatting, escapes, Unicode and syntax refusal. ClipboardReplay.verifyEntity checks distinct server and client tags and strips UUID, Pos and Dimension. InspectionDelays.finish checks counts and retired checks final bytes. | P5.1 and P5.2 plus rendered reply, write, miss, removed, reused-id, block and block-entity markers in order before shutdown |
+| Paste transport under interruption | CoordinateUploadTest and PasteSessionTest check credits, replay, malformed pages, timeout, revocation and cancellation. CoordinatePasteReplay.runReplay and runIsolation check two live uploads, permission loss, same-pose invalidation, stale START, uninterrupted peer and exact retry destinations. teleportCommandDispatch exercises real command execution. | P5.1 coordinatePasteTravel, coordinatePasteIsolation and teleportCommandDispatch, plus P5.2 XML |
+| Confirm, cancel, restart and dimension changes | ClipboardReplay checks actual inspector, keyboard, server and HUD, retention across disconnect, three views over two corrections, delayed START, CREDIT and DECODE with one terminal reply each via PasteDelays.finished, End arrival, restart F3+C and Overworld return. | clipboard/rendered.py valid_result, launch.json, rendered.log and clipboard-result.txt with three ordered integrated saves and clean exit |
+
+## Frozen private replay
+
+Run `python3 scripts/clipboard/run.py --receipts REPORTS` from the
+checkout. The launcher requests 4,096 MiB under D55. Use the same
+P5.1 directory as the packaged coordinate reader. The private X11
+process validates a snapshot of all 58 inputs before launching Gradle.
+Each of the three Java receipt variables points to that snapshot.
+An absent file fails before the clipboard opens.
+
+Keep `inputs.json`, `server/`, `gradle.log` and `xml/` in the new
+`build/gates/phase5/native-clipboard-*/` directory. The test must
+print the digest of the fresh manifest, which includes a random run
+identifier, source hashes and archive hashes. Require one passing
+method, all 52 receipt markers in order, current fixture counts and
+unchanged inputs before writing `verified.json`. The digest ties a
+report to this launch. It cannot establish which JAR wrote an old
+archive. Retain the matching P5.1 launch and packaging evidence.
+
+At f711985, D55 initially declined both the Python controls and
+the X11 diagnostic. Keep `build/gates/phase5/research/f711985/continuation/x11/`
+for the refusals and the previous XML. That XML had 52 true markers
+and still failed the new run identifier check.
+
+### D122 replay results
+
+The D122 run used the [two P5.1 server lifetimes](phase5-coverage.md#p51-restart-on-d122)
+in `run-oaxudd7z/gametest-owglj904`. All paths below are relative to
+`build/gates/phase5/`. The packaged reader and private X11 reader used
+the same archive. The former loaded the remapped Gradle JAR. The latter
+rebuilt named classes with a test-only source set.
+
+- `packaged-coordinates-t3gzht8p` matched 52 selections, rejected 208
+  clipped fields, 156 clipped arguments and the route swap.
+- `native-clipboard-_mkcdytq` matched 16 signed and 36 checkerboard
+  selections in order. Each board matched 32,512 independently checked
+  cells and both saved column captures were unchanged after restart.
+  The private reader rejected six non-ASCII mutations, checked the
+  three lengths around 65,536 and read 1,217,185 characters for the
+  largest axis and 1,217,289 for XYZ. It reopened 48 edited selections
+  across 24 signed owners. The run marker matches the SHA-256 of
+  inputs.json. See verified.json and the one-case Gradle XML.
+- `research/f711985/continuation/resume-1535/clip-python.log` records
+  three Python controls including absent inputs, report substitution,
+  archive changes and interruption after XML publication. The guard
+  recorded a minimum 8,490 MiB after slab during the X11 run.
+
+The Xvfb process reported already occupied display sockets and an AMD
+device query warning. Its selected socket passed the private process
+ownership check. The test used GLFW without a rendering context.
+It supplies no hardware rendering verdict. Recheck the standalone
+synthetic mode separately.
+
+## Remaining acceptance work
+
+Keep the ordinary X11 diagnostic for independent synthetic checks.
+Missing server inputs cannot earn receipt credit. Use a fresh isolated
+display and a fresh XML destination. Reject mixed, missing, repeated,
+out-of-order, skipped or changed evidence. Compare selected source and
+artifact hashes across all processes before combining results. A named
+test run and a remapped packaged run exercise different code paths.
+The standalone Brigadier string reader cannot establish server dispatch.
+
+There is no complete build-bound aggregate yet. Real multi-client input,
+platform limits beyond the tested X11 cases, new server lifetimes,
+current packaged and rendered replays and affected performance remain
+open. The private 30 FPS rendered diagnostic cannot satisfy D57 or
+replace the separate D43 review.

@@ -185,6 +185,19 @@ against the active island group on both sides. If an edge reveals stale
 direct sources, recheck its section before native propagation. Keep the
 lower atmosphere independent and preserve the excluded roof.
 
+Use the [P5.10–12 coverage map](docs/phase5-coverage.md) to separate
+proofs, movement and persistent ownership from each other. Require
+live world creation and restart on the same measured candidate.
+
+For [P5.13](docs/phase5-clipboard.md) track every copy path through
+readback, parsing and real gameplay. Replay a single frozen P5.1 archive
+through private X11 and the selected packaged reader. Retain the rendered
+client, restart and server dispatch checks separately.
+
+For [D122](docs/phase5-performance-priorities.md#d122-continuation-reads)
+reuse the verified successor in paged coordinate reads. Require identical
+cycle detection, terminal errors, HUD cleanup and cross-version reopens.
+
 For [D121](docs/phase5-performance-priorities.md#d121-generating-dark-sky)
 start each dark extension SKY section with its own initialized zero layer.
 Allocate bytes only on demand. Keep both halos and native column enabling.

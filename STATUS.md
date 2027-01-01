@@ -4,7 +4,7 @@
 Kyoki accepted Phase 5 again on 2026-12-01 after playing the packaged Iris/Sodium prerelease.
 At 842dfc9 P5.1–7 and P5.9 passed. `vanilla-parity-z5j2lxof/` stopped after 3,062 generation pairs on loss of peer isolation. See [earlier evidence](docs/phase5-resume.md).
 P5.8 at 03153ca: `vanilla-parity-8f7uc293/` 3200 pairs validated, 7/16 timing misses, 16/16 over RSS. Vanilla reload heap failure. Matching write waits passed `reload-pair-7jcbsmpy/` and 59 Python tests.
-P5.8 FAIL. [D121](docs/phase5-performance-priorities.md#d121-generating-dark-sky) saved 516 KiB per deep column in isolation. [D55](docs/phase5-performance-priorities.md#d121-admission-on-4e37064) refused the full comparison. [Performance history](docs/phase5-checkpoints.md#performance)
+P5.8 FAIL. [D121](docs/phase5-performance-priorities.md#d121-generating-dark-sky) saved 516 KiB per deep column in isolation. [D55](docs/phase5-performance-priorities.md#d122-matched-admission) refused the full and server-only comparisons. [Performance history](docs/phase5-checkpoints.md#performance)
 [v2 steering](docs/UNBOUND-v2-Steering.md) is recorded for later under [D51](PLAN.md#v2-architecture-directive-d51). The proposed limits audit and travel stats tests have not started.
 ## Phase table
 
@@ -24,11 +24,14 @@ P5.8 FAIL. [D121](docs/phase5-performance-priorities.md#d121-generating-dark-sky
 
 | Check | Latest focused evidence | Still open |
 |---|---|---|
+| P5.1 focused PASS | [D122](docs/phase5-coverage.md#p51-restart-on-d122) 10 writer and 20 verifier cases, 1,168 signed movement steps. Both teleport command paths passed. | Largest batch backlog 25,482 ms. Measure active-play TPS separately. |
+| P5.2 focused PASS | [D122](docs/phase5-performance-priorities.md#d122-build-and-cross-reopen) fixed both reader retries. 1,284 ordinary and five separate GPU tests passed. 129-page caller allocation fell 33.59%. | Full gameplay, matched D34 and D57. |
+| P5.6 server rerun pending | [D122 coverage](docs/phase5-coverage.md#d122-coverage-replay) passed seven lighting and seam methods with real allocation samples. | Verify both lifetimes and Nether plans in `run-6pdiq410`. |
 | P5.8 FAIL | [Configured deep SKY](docs/phase5-performance-priorities.md#d121-configured-deep-sky) passed 88 lighting and 43 packaged cases. Process RSS results mixed. Two fresh readers passed. | Matched vanilla matrix, CPU, disk, strictly lower p95 RSS, 8/8 client route and hardware. |
 | P5.10 TODO | [Arithmetic and movement](docs/phase5-checkpoints.md#arithmetic-and-movement) includes finite references and D118 signed Nether scaling. | General equality proofs, independent predecessor and identity across representations. |
 | P5.11 TODO | [Gameplay and restart](docs/phase5-checkpoints.md#gameplay-and-restart) covers selected travel, ownership and restart cases. | Continuous numerical entry, persistent edits and independent player envelopes across the matrix. |
 | P5.12 TODO | [D119](docs/phase5-worldgen.md#d119-active-dimension-types) rejects stale types. D121 covers deep extension SKY. | Presets, custom generators, dynamic dimensions, safe migration and affected performance. |
-| P5.13 TODO | [Packaged replay](docs/phase5-coordinate-alignment.md#d116-packaged-coordinate-reader) matched 52 selections and refused 364 clipped inputs. | All copy surfaces and platform clipboard cases including large fractions, reconnect and restart. |
+| P5.13 TODO | [D122 private and packaged replays](docs/phase5-clipboard.md#d122-replay-results) matched 52 selections from the same P5.1 archive. Packaged reader rejected 364 clipped inputs. | Rendered inspection, reconnect, network and platform matrix on the same build. |
 
 See [enrollment and clipboard history](docs/phase5-checkpoints.md#enrollment-and-clipboard) and [earlier gameplay results](docs/phase5-checkpoints.md#gameplay-and-restart).
 Historical prerelease approval covers an earlier build. The fresh paused D43 review is pending.

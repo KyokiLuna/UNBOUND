@@ -145,7 +145,7 @@ logical positions across borders, preserving natural cliffs (`D21`); vertical be
 | ID | Check | How / threshold |
 |---|---|---|
 | P5.1 | `/unbound tp <x> <y> <z>` accepts exact scalable integers (finite magnitudes through 10^100 plus symbolic bit indices beyond Java limits); player arrives at exactly that logical position and moves exactly within named charts; interrupted travel and occupied rebases retain durable exact recovery; the compact paged fixture and the fresh Normal tall preset preserve native movement and edits at googolplex across restart. Explicit remainder queries preserve verified numerical phases and reject fractional quotients. Reopening storage must validate frame and dimension ownership and preserve unrelated files. Check delayed entity reads, late tracking after demotion, native removal and exactly-once save through parked travel | `junit-passed ExactIntegerTest GridResidueTest RegionColdStoreTest CompactConversionTest StrongholdRingTest GenerationFrameProjectionTest GameplayPositionTest CanonicalTickMetadataTest CatchUpTimingTest CanonicalPageSimulationTest OldFrameWritesTest ParkedEntityTrackingTest FrameOwnershipTest FramePersistenceTest DimensionRoutingTest DensityOwnershipTest NestedDimensionTest StorageReopenTest AutomaticDimensionTest RuntimeWindowTest CheckerboardGenerationTest SingleBiomeEditorTest SuperflatPresetTest AutomaticFlatTest` + `gametest-passed bigTeleportExact teleportCommandDispatch coordinatePasteTravel coordinatePasteIsolation exactInspectionDispatch vanillaVerticalTeleport logicalTravelRecoveryAtomic nearbyTravelSavesOnlyPlayerSnapshot logicalPlayerResidualSurvivesOccupiedRebase logicalNamedChartWalkingProgression logicalSignedBoundaryTravel logicalCompactCoordinateFull logicalCompactTallPresetFull logicalAutomaticNoiseFull logicalAutomaticParentFull logicalAutomaticShortFull logicalCheckerboardFull logicalTaggedCheckerboardFull logicalAutomaticFlatFull` |
-| P5.2 | Logical position reaches the client HUD/F3 exactly (packet round trip, no `double`). Require independent connection streams, world-scoped dimension mode, stale completion rejection across connections, corrections and respawns, isolated temporary page cleanup, exact clipboard recovery, retries after view retirement and one credit per page across worker changes | `junit-passed LogicalHudPacketTest HudPageTransportTest HudPageReceiverWorkerTest HudStreamsTest ClientHudTest DimensionModeTest CoordinateClipboardTest ClipboardLifetimeTest InspectionClipboardTest InspectionArgumentTest InspectionCoordinateTest PasteSessionTest CoordinateUploadTest CoordinateTextTest CoordinatePasteTest ExactDecimalTest DebugCoordinateTextTest` |
+| P5.2 | Logical position reaches the client HUD/F3 exactly (packet round trip, no `double`). Require independent connection streams, world-scoped dimension mode, stale completion rejection across connections, corrections and respawns, isolated temporary page cleanup, fail-closed continuation reads, exact clipboard recovery, retries after view retirement and one credit per page across worker changes | `junit-passed LogicalHudPacketTest PagedValueStoreTest HudPageTransportTest HudPageReceiverWorkerTest HudStreamsTest ClientHudTest DimensionModeTest CoordinateClipboardTest ClipboardLifetimeTest InspectionClipboardTest InspectionArgumentTest InspectionCoordinateTest PasteSessionTest CoordinateUploadTest CoordinateTextTest CoordinatePasteTest ExactDecimalTest DebugCoordinateTextTest` and `junit-methods` on [all five page reader cases](docs/phase5-performance-priorities.md#d122-continuation-reads) |
 | P5.3 | New Overworld spawn prefers dry, exposed ground near logical Y60; respawn, beds, lodestones, ordinary/recovery compasses and maps store/resolve logical positions at 10^12. D45 maps isolate ground, island and holder views across restart. Copied-datafix login vehicles and derived POI caches follow their frame | `gametest-passed logicalInitialSpawnPrefersOpenSurface logicalAnchorsWrite logicalAnchorsFarAway logicalRecoveryCompassAfterRemoteDeathAndRespawn legacyPlayerReturnedVehicleUsesCurrentFrame poiRemoteFramePurgeClearsDerivedCaches` |
 | P5.4 | Portal scaling exact: Nether ↔ Overworld ×8/÷8 on exact scalable integers round-trips for 100,000 random positions; native survival ignition (both items/orientations, unsupported side clicks, invalid frames, far positions), scheduled fire spread, exact safe symbolic arrival, rerouting around a local Nether lava spill and falling blocks, dragon arena, gateways and generic entity transit work | `junit-passed PortalScalingTest EndArenaReadinessTest` + `gametest-passed portalSearchPreload logicalPortalIgnition logicalScheduledFireSpread logicalPortalTravel logicalNetherScaleAtSymbolicDistance logicalEndFightLifecycle logicalEndGateways entityTransitWrite entityTransitVerify` |
 | P5.5 | Vanilla void kill is disabled in UNBOUND dimensions, unstick works mid-fall, and recall activates after the configured fall time. A native grounded tick records both ordinary and named safe spots, and recall returns to an exact safe spot in the current chart. Travel criteria evaluate finite distance bounds across charts. | `junit-passed RecallLocationIndexTest LogicalProximityTest ExactPredicateRangesTest` + `gametest-passed voidPolicy namedChartSafeGroundAndRecall` |
@@ -177,6 +177,8 @@ All four checks below are mandatory. TODO counts as failure. Prior reports
 predate this scope. Revalidate performance on the final code, then require
 the entire gate and D43 review. Keep raw results, versions, seeds, coordinates,
 proof artifacts, generated storage keys, before/after state and failed trials.
+Use the [P5.10–12 fixture and evidence map](docs/phase5-coverage.md)
+and the [P5.13 inventory](docs/phase5-clipboard.md) to track each claim.
 
 **P5.10 — arithmetic and proof evidence**
 
@@ -323,6 +325,9 @@ proof artifacts, generated storage keys, before/after state and failed trials.
 
 **P5.12 — creation, generation and migration**
 
+- In P5.6 require the [seven lighting and seam methods](docs/phase5-coverage.md#stale-lighting-reports-and-counters)
+  in the corresponding Gradle reports. Require a measured mixed-seam
+  allocation. Fail if the JVM cannot supply valid counter samples.
 - Require [D109](docs/phase5-performance-priorities.md#c3-island-light-at-fbdc0ff) in
   CanonicalWindowLightingTest. Close and reopen a cross-edge island
   shaft on all four faces at positive and negative physical floors.
@@ -712,6 +717,9 @@ proof artifacts, generated storage keys, before/after state and failed trials.
 
 **P5.13 — lossless copy and paste**
 
+- Use the [copy path and evidence map](docs/phase5-clipboard.md) to
+  check coverage. Require all 52 real selections from one P5.1 archive
+  in a fresh private replay. Keep the independent synthetic checks.
 - [D116](docs/phase5-coordinate-alignment.md#d116-packaged-coordinate-reader).
   Run `python3 scripts/packaged_coordinate_replay.py JAR REPORTS`
   under D55 on the selected JAR and matching P5.1 restart evidence.

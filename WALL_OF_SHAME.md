@@ -3948,3 +3948,26 @@ The six shipped default preset selections now embed logical dimensions and use t
   three of four candidate JVMs showed higher p95 RSS than their
   paired controls despite lower live heap. Do not claim a client
   win or promote any VM setting from this fixture.
+- **P5.2 / P5.8 / P5.13 D122 at f711985.** Static inspection found
+  a retry could expose a page after a failed lookahead. Do not reset
+  the offset and leave the reader live when verification fails.
+  [The candidate and regression cases](docs/phase5-performance-priorities.md#d122-continuation-reads)
+  passed on the [admitted retry](docs/phase5-performance-priorities.md#d122-measured-continuation-reads). D55 first refused the Java and Python
+  runs. Retain those refusals separately.
+- **D122 / P5.2 method coverage.** The archived Gradle XML has
+  only the three pre-D122 storage tests. Requiring the class alone
+  would miss both retry regressions. Preserve this [negative
+  control](docs/phase5-performance-priorities.md#d122-continuation-reads)
+  which the method check rejected. Fresh P5.2 passed.
+- **D106 / P5.13 private X11.** Without the three receipt directories
+  the ordinary diagnostic can pass using generated positions alone.
+  An older XML with 52 true markers also lacks a current run identifier.
+  Keep both out of restart acceptance. D55 declined the [frozen replay
+  and controls](docs/phase5-clipboard.md#frozen-private-replay) before
+  the [admitted D122 run](docs/phase5-clipboard.md#d122-replay-results)
+  rejected the old XML and verified the new selections.
+- **P5.6 / P5.12 evidence at f711985.** The old passing lighting
+  reports omit five required tests. Mixed seam allocation could also
+  return early if counters were unavailable. Preserve the [old XML
+  and admission logs](docs/phase5-coverage.md#stale-lighting-reports-and-counters).
+  D55 initially refused the local checks. See the [fresh controls](docs/phase5-coverage.md#d122-coverage-replay) for the seven omissions and new samples.

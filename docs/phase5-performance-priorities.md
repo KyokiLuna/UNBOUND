@@ -5198,3 +5198,200 @@ Amplified contiguous 8/5 server comparison at 10,345,928 KiB after
 slab, below the required 10,485,760 KiB. See `resume-1535/P5.8.log`
 and `resume-1535/pair.log`. Retain the prior matched failures until
 a full replacement comparison is measured on the combined build.
+
+### D122 Amplified control
+
+On 2027-01-01 at 6df44f5 the paired runner lacked memory. Run
+UNBOUND then vanilla separately on the same 8/5 contiguous route.
+See `build/gates/phase5/research/6df44f5/generation/` for intent,
+host, commands, manifests, JVM inputs, four sets of ordered ACKs,
+requests.tsv, summary.log and cost.csv. No changes to the benchmark.
+Each server used Java 17.0.21.1, eight processors, the same G1 flags,
+a 3 GiB heap, seed zero, 16 warmups and 200 measured FULL requests.
+The two fresh reload JVMs made zero generation stage calls.
+UNBOUND used 4,064 blocks, compact numeric ownership and format 4.
+Vanilla used 384 blocks without the production mod. The UNBOUND
+write recorded 228 GPU terrain columns and up to three private workers.
+
+| Sequential observation | Median / p95 / mean / max ms | CPU ns | p95 RSS bytes | I/O bytes | High water through last ACK KiB |
+|---|---:|---:|---:|---:|---:|
+| Vanilla | 55.098 / 108.665 / 62.096 / 260.441 | 23340000000 | 1130942464 | 10407936 | 1105264 |
+| UNBOUND | 107.580 / 297.258 / 134.552 / 399.919 | 70230000000 | 1065738240 | 5521408 | 1040124 |
+| Vanilla reload | 0.990 / 2.052 / 3.832 / 184.483 | — | — | — | 912472 |
+| UNBOUND reload | 28.850 / 220.338 / 66.697 / 444.197 | — | — | — | 924648 |
+
+The generation median gap was +52.482 ms, p95 +188.593 and
+mean +72.456. CPU was 46.89 s higher. Sampled p95 RSS was
+65,204,224 bytes lower and I/O was 4,886,528 bytes lower.
+This fixed-order diagnostic has no alternating peer, client,
+presentation or D57 data. It cannot certify D34 or attribute any
+difference to D122. The prior matched failures still stand.
+
+| Private / public noise calls | Count | In slowest ten | Median / p95 / mean ms | CPU seconds |
+|---|---:|---:|---:|---:|
+| 1 / 1 | 142 | 0 | 99.795 / 159.126 / 106.981 | 37.75 |
+| 2 / 1 | 18 | 0 | 135.262 / 195.562 / 140.070 | 4.70 |
+| 3 / 1 | 26 | 0 | 169.300 / 207.058 / 172.485 | 7.33 |
+| 7 / 3 | 14 | 10 | 340.258 / 399.919 / 336.664 | 20.45 |
+
+Keep both targets. The common shape consumed 53.8% of CPU and
+the largest shape 29.1%. The ten slowest writes were ordinals
+1, 2, 4, 3, 0, 24, 64, 144, 44 and 124. The slow reloads at
+3, 2, 1, 44, 4 and 144 also occurred among those ten despite
+zero new generation. Separate lighting and deserialization from
+noise before changing worker scheduling or cache sizes.
+
+### D54 Zig SKY source trial
+
+P5.8 and P5.12, 2027-01-01. This isolates the mixed branch of
+SkyIslandLight.propagate after cutoff construction. The untouched
+fully open shortcut clears a whole section. The mixed branch must
+preserve any earlier light below the cutoff and emit updates in Z,
+X, descending Y order. Transfer only physical section data after
+the owner, dimensions and group have been resolved in Java. Use a
+single 23,552-byte direct buffer per worker for 256 cutoffs, 1,024
+neighbor cutoffs, 2,048 initial bytes and up to 4,096 ordered records.
+Each call copies the cutoffs and existing light in, then the light
+back, and reconstructs packed queue entries. Reuse the backing
+arrays. The fixture includes the copies, JNI boundary and queue
+writes. It excludes group discovery, lazy layer materialization,
+queue growth and subsequent propagation. No game hooks or saved
+data changed.
+
+At 6df44f5, see `build/gates/phase5/research/6df44f5/sky/` for
+intent.txt, first-source and light-8IhBwFWy. The binding and scan
+use Zig 0.17.1 ReleaseSafe, without a second native language.
+Use Temurin 17.0.21.1 and the named Minecraft 1.20.1 classes for
+ChunkNibbleArray.set, BlockPos.asLong and class_8531.method_51578.
+Check every nibble and the complete ordered queue on 4,096 sections
+at signed section bases −2,048 through 2,032. They matched across
+6,684,061 events including entirely full queues. Reject missing,
+heap, short and misaligned buffers. Exercise the Java fallback outside
+the physical test range. A swapped west/east pair failed section zero.
+
+Four Java and four Zig processes in ABBA BAAB order used two active
+processors, Serial GC and a 128 MiB heap. Each row is a median of
+four JVM statistics in ms per 256 sections. Every scene has 32 warmup
+and 32 measured batches per fork. Paired input signatures include
+warmups. The workload is synthetic and hardware speed varied between forks.
+
+| Initial exchange | Median elapsed Java → Zig | p95 elapsed Java → Zig | Median thread CPU Java → Zig |
+|---|---:|---:|---:|
+| Mixed cutoffs | 9.113 → 8.593 | 9.344 → 8.818 | 9.091 → 8.577 |
+| Mostly open | 7.197 → 3.203 | 8.137 → 3.317 | 7.170 → 3.195 |
+| Fully blocked | 0.114 → 0.154 | 0.172 → 0.209 | 0.115 → 0.153 |
+| Full queue | 17.156 → 16.539 | 17.466 → 16.667 | 17.110 → 16.487 |
+
+The first exchange returned five booleans in each packed event.
+Mixed CPU fell 5.66%, below the preregistered 10% requirement.
+Blocked sections regressed. Both had zero median measured caller
+allocation. Median sampled process p95 RSS was 129,339,392 versus
+129,816,576 bytes. The first Java and last Zig mixed batches took
+roughly half the time of their other three forks. Reject this version
+for integration. Test the packing separately and profile actual usage.
+
+### D122 attribution on the same coordinates
+
+See `build/gates/phase5/research/6df44f5/profile/`.
+The Java 17 replay in unbound-profile-xhnyzxo2 added JFR profile
+recording, NMT summary and GC logs to the sequential control.
+The two JVMs completed all 432 grants including warmups with identical
+coordinates and source manifests, 228 GPU columns on write and zero
+generation calls on reload. Check each profiling path independently.
+Strict per-request noise counts did **not** match. At 100 and 199
+the private count changed from two to three. At 103 and 139 it
+changed from three to two. The 1/1 and 7/3 request sets matched.
+Keep both failed summary checks. The attribution pass checked the
+actual counts and kept each request in its observed group. It cannot
+supply a paired comparison or isolate the cost of JFR.
+
+| JFR measurement | Write | Reload |
+|---|---:|---:|
+| Median / p95 / mean ms | 108.459 / 279.750 / 134.006 | 32.249 / 248.206 / 73.691 |
+| Total elapsed difference vs plain | −0.406% | +10.487% |
+| Execution samples inside measured grant windows | 3,015 | 1,138 |
+| OreFeature / VerticalTerrainGeneration | 1,440 / 586 | 0 / 0 |
+| GenerationLightBatch / ChunkSkyLightProvider | 128 / 82 | 999 / 693 |
+| LightStorage / ChunkSerializer.deserialize | 84 / 0 | 611 / 44 |
+| SkyIslandLight.propagate | 12 | 0 |
+| Sampled allocation weight B | 9,947,216,416 | 3,155,310,744 |
+| Collections / pause sum ms | 91 / 295.349 | 137 / 395.934 |
+| Committed JVM / heap KiB before histogram | 975,329 / 669,696 | 835,077 / 536,576 |
+| Live class histogram bytes after collection | 418,145,128 | 365,952,024 |
+
+Each stack family counts once per execution sample. Families overlap.
+The time windows include acknowledgement work. Heap totals include
+arrays with shared or unknown ownership. The profiler's write p95
+RSS of 1,309,806,592 bytes exceeds the plain run and belongs only
+to this diagnostic. Do not equate committed or live bytes with RSS.
+
+For 1/1 versus 7/3 writes, OreFeature was present on 717/1,491
+and 407/812 samples respectively. On reload at those same addresses,
+GenerationLightBatch accounted for 448/548 and 317/333 samples.
+The new Zig experiment covers initial source emission, a small part
+of generation. It cannot address the main observed reload cost.
+Investigate the repeating LightStorage.getLightSection and
+ChunkSkyLightProvider.method_51531 calls before proposing a live change.
+
+### D54 packed SKY events
+
+Use the same thresholds, bytes and JNI boundary. Replace Java
+repacking of each event with the original flags in the upper bits
+of the existing 32-bit result. In the named 1.20.1 class_8531
+method_51578 the level is 15 and direction bits start at ordinal
+plus four. UP is absent from these sources. The new reader rejected
+the old exchange at mask 1. The west/east mutant failed at mask 8.
+The new pair matched all 32 direction inputs plus all 4,096 original
+sections and 6,684,061 events. Costs again include transfer, JNI and
+ordered queue writes. See `sky/packed-intent.txt`, flags-old.log and
+light-iIubZib8 under the [first trial](#d54-zig-sky-source-trial).
+Use [the diagnostic](../scripts/lighting/README.md) to reproduce.
+
+| Packed exchange | Median elapsed Java → Zig ms | p95 elapsed Java → Zig ms | Thread CPU Java → Zig ms |
+|---|---:|---:|---:|
+| Mixed | 9.233 → 3.634 | 9.586 → 3.779 | 9.202 → 3.619 |
+| Mostly open | 7.159 → 2.532 | 7.549 → 2.747 | 7.135 → 2.521 |
+| Fully blocked | 0.117 → 0.162 | 0.188 → 0.255 | 0.118 → 0.161 |
+| Full queue | 17.116 → 5.890 | 17.361 → 6.318 | 17.068 → 5.865 |
+
+Median of the four sampled process p95s was 129,808,384 versus
+127,186,944 bytes. Median caller allocation was zero on each side.
+Mixed CPU fell 60.7% and p95 fell 60.6%. Even the fastest Java fork
+had higher mixed CPU than all four Zig forks. Blocked CPU rose 36.6%.
+Keep this diagnostic. Test a no-source bypass before considering
+integration. Require exact observer order, layer materialization,
+fallback, supported hardware, packaging and real-world replays.
+Do not install a version-specific JNI path on this evidence.
+
+### D122 reload lookup stacks
+
+In `profile/lookups.log` there were 454/1,138 reload execution
+samples with LightStorage.getLightSection. Of these, 222 went
+through hasSection on the sky increase path and 83 through get
+on the same propagation method. The 1.20.1 ChunkSkyLightProvider
+method_51531 checks section presence and then reads the nibble.
+Both go through a light section lookup. A growth in the number
+of cache entries did poorly in the [earlier Nether experiment](../WALL_OF_SHAME.md).
+Measure an exact, single-section read with native domain guards and
+unchanged callback ordering before introducing another cache.
+
+### D54 rejected admission scan
+
+Only in the isolated experiment, check whether at least one own
+floor is at or below the current top before copying anything to Zig.
+Keep all JNI and queue checks. The original entered JNI for a fully
+blocked section (sky/bypass-red.log). The new version avoided the
+transfer and preserved the last direct cell even when it was the only
+one. The first mutant also altered the last source's queue, stopping
+before the intended direction control. Hold those two adjacent cutoffs
+equal in that fixture only. The separate mutant failed mask 8 again.
+
+In light-ut3H4QlI the 4,096 sections and 6,684,061 events still matched.
+Mixed CPU fell from 9.196 to 3.628 ms per batch. Blocked CPU rose
+from 0.114 to 0.275 ms and p95 elapsed from 0.132 to 0.315 ms
+including the extra pass over 256 floors. Reject and remove this
+admission scan. Preserve bypass-source and light-ZjoosBJH beside
+the complete run. The checked-in diagnostic retains the packed
+version. Only test a future minimum while gathering the already
+required group cutoffs. The 1,138-sample reload profile gives the
+increase path priority.

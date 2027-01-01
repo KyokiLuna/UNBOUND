@@ -162,8 +162,8 @@ generation group must use strictly less p95 resident memory than its
 vanilla peer. Track allocation separately. Keep all other D34 and D52
 requirements in GATES.md.
 
-Under D54, profile the largest RAM, CPU, GPU and disk costs. Prefer
-Zig for native experiments. Replay large batches against Java, verify
+Under D54, profile the largest RAM, CPU, GPU and disk costs. Use only
+Zig for new native code and JNI bindings. Replay large batches against Java, verify
 exact results, and include copying and call overhead. Establish actual
 gameplay gains and compatibility before shipping native changes.
 

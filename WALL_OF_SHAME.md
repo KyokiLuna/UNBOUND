@@ -3971,3 +3971,32 @@ The six shipped default preset selections now embed logical dimensions and use t
   return early if counters were unavailable. Preserve the [old XML
   and admission logs](docs/phase5-coverage.md#stale-lighting-reports-and-counters).
   D55 initially refused the local checks. See the [fresh controls](docs/phase5-coverage.md#d122-coverage-replay) for the seven omissions and new samples.
+- **P5.8 / 6df44f5.** D55 refused paired admission. In the
+  [sequential Amplified control](docs/phase5-performance-priorities.md#d122-amplified-control)
+  p95 and mean generation gaps exceeded 60 ms and CPU was 3.01×
+  vanilla. All ten slowest generations had seven private and three
+  public noise calls. Reload also stalled with zero generation.
+  Do not count lower solo RSS as parity or blame all delays on noise.
+- **P5.12 / P5.13 rendered package selection.** A package and its own
+  manifest could agree after substitution of the wrong build. Seven
+  [negative cases](docs/phase5-clipboard.md#replay-provenance) escaped
+  the original launcher. Keep the independent production digest check,
+  commit and dependency controls. Do not infer a complete clean rebuild.
+- **D54 / P5.8 Zig SKY exchange.** The initial five-flag handoff
+  matched 6,684,061 events but saved only 5.66% mixed CPU versus
+  the required 10%. Blocked sections were slower and median sampled
+  process p95 RSS was higher. See [the first trial](docs/phase5-performance-priorities.md#d54-zig-sky-source-trial).
+  Do not ship this exchange or extrapolate mostly open sections to FPS.
+- **D122 attribution at 6df44f5.** The summary compared JFR output
+  paths as JVM policy and the strict retry found four differences in
+  per-request noise counts. See [the profile](docs/phase5-performance-priorities.md#d122-attribution-on-the-same-coordinates).
+  Validate each path and keep both controls. An intermediate inspector
+  also had a syntax error. No rerun of the game or matching credit.
+- **D54 packed SKY.** The revised exchange still cost 36.6% more
+  CPU on blocked sections. [Keep the experiment isolated](docs/phase5-performance-priorities.md#d54-packed-sky-events).
+  The source routine did not appear in reload execution samples.
+- **P5.8 extra SKY admission scan.** Avoiding JNI on blocked sections
+  by scanning all 256 floors again took more CPU than the transfer
+  in this workload. See [the rejected bypass](docs/phase5-performance-priorities.md#d54-rejected-admission-scan).
+  Preserve the first east/west control failure on the new last-cell
+  fixture. The isolated direction control then failed at mask 8.

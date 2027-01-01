@@ -3931,3 +3931,6 @@ The six shipped default preset selections now embed logical dimensions and use t
   Do not replace explicit darkness with a missing native layer.
   A real split column-enable batch can turn it bright. The new
   fixture cannot establish the frequency or RSS gain on D34.
+- **D121 admission on 4e37064.** [Eight D55 refusals](docs/phase5-performance-priorities.md#d121-admission-on-4e37064).
+  Keep the compact diagnostic archive separate from the ordinary
+  Gradle build and rerun the refused jobs with sufficient memory.

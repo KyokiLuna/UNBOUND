@@ -4976,3 +4976,12 @@ the missing-region control. Neither replay establishes continuous
 TREE entry, the full clipboard path or worldgen compatibility.
 Keep this local allocation reduction provisionally. Check published
 SKY canonicalization separately before changing it.
+
+### D121 admission on 4e37064
+
+`build/gates/phase5/research/4e37064/verification/` records the
+source and test hash match. D55 refused M1, P5.1, P5.3, P5.6–9
+and full Phase 5 before launch at about 4.9 GiB after slab.
+M2 and M4–8 passed individually (M4 on the existing Gradle JAR).
+P5.10–13 each returned one TODO. D34, D57, fresh gameplay,
+the ordinary package and D43 remain open.

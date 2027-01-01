@@ -25,17 +25,20 @@ import net.minecraft.registry.SimpleRegistry;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.ChunkPos;
 import net.minecraft.util.math.ChunkSectionPos;
+import net.minecraft.util.math.Direction;
 import net.minecraft.world.BlockView;
 import net.minecraft.world.HeightLimitView;
 import net.minecraft.world.LightType;
 import net.minecraft.world.biome.Biome;
 import net.minecraft.world.biome.BiomeKeys;
 import net.minecraft.world.chunk.ChunkProvider;
+import net.minecraft.world.chunk.ChunkNibbleArray;
 import net.minecraft.world.chunk.ChunkStatus;
 import net.minecraft.world.chunk.ProtoChunk;
 import net.minecraft.world.chunk.UpgradeData;
 import net.minecraft.world.chunk.light.LightSourceView;
 import net.minecraft.world.chunk.light.LightingProvider;
+import net.minecraft.world.chunk.light.ChunkSkyLightProvider;
 import org.junit.jupiter.api.Test;
 
 class CanonicalWindowLightingTest {
@@ -289,6 +292,120 @@ class CanonicalWindowLightingTest {
             for (int y = 0; y < 16; y++) assertEquals(0, sky.getLightLevel(edge.up(y)));
             assertEquals(15, sky.getLightLevel(edge.down()));
         }
+    }
+
+    @Test void importedIslandShaftCannotReseedThroughAClosedRoofAtTheChunkEdge() {
+        for (int floor : new int[]{320, -192}) {
+            checkIslandShaft(floor, Direction.WEST, true);
+            checkIslandShaft(floor, Direction.EAST, false);
+            checkIslandShaft(floor, Direction.NORTH, false);
+            checkIslandShaft(floor, Direction.SOUTH, true);
+        }
+    }
+
+    private static void checkIslandShaft(int floor, Direction face, boolean reloadTarget) {
+        var geometry = chunks(biomes(), floor - 256, 512);
+        var domain = CanonicalSkyDomain.Domain.skyIslands(floor - 256, floor - 256);
+        int dx = face.getOffsetX(), dz = face.getOffsetZ();
+        var roof = new BlockPos(dx == 0 ? 8 : dx < 0 ? 0 : 15, floor + 32, dz == 0 ? 8 : dz < 0 ? 0 : 15);
+        for (var chunk : geometry.values()) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++)
+            chunk.setBlockState(new BlockPos(chunk.getPos().getStartX() + x, roof.getY(),
+                    chunk.getPos().getStartZ() + z), Blocks.STONE.getDefaultState(), false);
+        var target = geometry.get(0L);
+        var recipient = reloadTarget ? target : geometry.get(ChunkPos.toLong(dx, dz));
+        target.setBlockState(roof, Blocks.AIR.getDefaultState(), false);
+        var before = domainSolve(geometry, domain);
+        var edge = roof.down(24);
+        assertEquals(15, before.get(LightType.SKY).getLightLevel(edge));
+        target.setBlockState(roof, Blocks.STONE.getDefaultState(), false);
+        var actual = domainSolve(geometry, domain);
+        var sky = actual.get(LightType.SKY);
+        assertEquals(0, sky.getLightLevel(edge));
+        var gap = ChunkSectionPos.from(0, (floor >> 4) + 1, 0);
+        var dark = sky.getLightSection(gap).copy();
+        // Restore the previously open shaft while the neighboring column is current.
+        for (int y = floor; y <= roof.getY(); y += 16) {
+            var pos = ChunkSectionPos.from(0, y >> 4, 0);
+            actual.enqueueSectionData(LightType.SKY, pos, before.get(LightType.SKY).getLightSection(pos).copy());
+        }
+        publish(actual);
+        assertEquals(15, sky.getLightLevel(edge));
+        assertEquals(0, sky.getLightLevel(edge.offset(face)));
+        GenerationLightRestore.reconcileEdgesOnLightThread(actual, recipient);
+        publish(actual);
+        assertEquals(0, sky.getLightLevel(edge), "stale direct shaft at " + floor);
+        assertEquals(0, sky.getLightLevel(edge.offset(face)), "stale cross-edge light at " + floor);
+        assertEquals(15, sky.getLightLevel(roof.up()));
+        assertEquals(15, sky.getLightLevel(edge.down(9)));
+        for (int y = 0; y <= 32; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++)
+            assertEquals(0, sky.getLightLevel(new BlockPos(x, floor + y, z)), "under the closed roof");
+        nativeEdit(geometry, actual, roof, Blocks.AIR.getDefaultState());
+        assertEquals(15, sky.getLightLevel(edge));
+        // Leave the group bottom bright. An upward sweep alone stops before the gap.
+        actual.enqueueSectionData(LightType.SKY, gap, dark);
+        GenerationLightRestore.reconcileEdgesOnLightThread(actual, recipient);
+        publish(actual);
+        assertEquals(15, sky.getLightLevel(edge.up(16)), "reopened shaft at " + floor);
+        assertEquals(14, sky.getLightLevel(edge.up(16).offset(face)));
+        assertSourceSky(before, actual, floor - 1, floor + 34);
+    }
+
+    @Test void matchingDarkImportsMustRestoreDirectIslandSourcesOnBothSides() {
+        var geometry = chunks(biomes(), 64, 512);
+        var actual = domainSolve(geometry, CanonicalSkyDomain.Domain.skyIslands(64, 64));
+        var sky = actual.get(LightType.SKY);
+        for (int x : new int[]{-1, 0})
+            actual.enqueueSectionData(LightType.SKY, ChunkSectionPos.from(x, 21, 0), new ChunkNibbleArray());
+        publish(actual);
+        var at = new BlockPos.Mutable();
+        for (int x : new int[]{-1, 0}) assertEquals(0, sky.getLightLevel(at.set(x, 340, 8)));
+        GenerationLightRestore.reconcileEdgesOnLightThread(actual, geometry.get(0L));
+        publish(actual);
+        for (int x = -16; x < 16; x++) for (int z = 0; z < 16; z++) for (int y = 336; y < 352; y++)
+            assertEquals(15, sky.getLightLevel(at.set(x, y, z)));
+    }
+
+    @Test void matchingBrightImportsAreNotDirectUnderAnExcludedIslandRoof() {
+        var geometry = chunks(biomes(), 64, 384);
+        var target = geometry.get(0L);
+        var neighbor = geometry.get(ChunkPos.toLong(-1, 0));
+        int[] excluded = new int[256];
+        java.util.Arrays.fill(excluded, Integer.MIN_VALUE);
+        excluded[15 + 8 * 16] = 464;
+        ((SkyIslandLight.Tracked)neighbor.getChunkSkyLight()).unbound$excludedIslandRoof(excluded);
+        var lighting = domainSolve(geometry, CanonicalSkyDomain.Domain.skyIslands(64, 64));
+        var sky = (ChunkSkyLightProvider)lighting.get(LightType.SKY);
+        var bright = GenerationLightSerialization.publishedSky(sky, target.getPos(), 40);
+        assertTrue(bright.uniform(15));
+        var own = target.getChunkSkyLight();
+        var west = neighbor.getChunkSkyLight();
+        assertTrue(GenerationLightRestore.stableUniformFace(bright, bright, own, west, 288, Direction.WEST));
+        assertFalse(GenerationLightRestore.stableUniformFace(bright, bright, own, west, 416, Direction.WEST));
+        assertFalse(GenerationLightRestore.stableUniformFace(bright, bright, west, own, 416, Direction.EAST));
+        ((SkyIslandLight.Tracked)neighbor.getChunkSkyLight()).unbound$islandSky(null);
+        assertFalse(GenerationLightRestore.stableUniformFace(bright, bright, own, west, 288, Direction.WEST),
+                "a missing profile cannot certify the group below either");
+    }
+
+    @Test void brightImportsBelowAClippedIslandRoofRecheckTheInterior() {
+        var geometry = chunks(biomes(), 64, 384);
+        for (var chunk : geometry.values()) {
+            int[] excluded = new int[256];
+            java.util.Arrays.fill(excluded, 464);
+            ((SkyIslandLight.Tracked)chunk.getChunkSkyLight()).unbound$excludedIslandRoof(excluded);
+        }
+        var actual = domainSolve(geometry, CanonicalSkyDomain.Domain.skyIslands(64, 64));
+        var sky = actual.get(LightType.SKY);
+        for (int x : new int[]{-1, 0})
+            actual.enqueueSectionData(LightType.SKY, ChunkSectionPos.from(x, 26, 0), new ChunkNibbleArray(15));
+        publish(actual);
+        var at = new BlockPos.Mutable();
+        assertEquals(15, sky.getLightLevel(at.set(0, 420, 8)));
+        GenerationLightRestore.reconcileProjectedBlockLight(actual, geometry.get(0L));
+        publish(actual);
+        for (int x = -16; x < 16; x++) for (int z = 0; z < 16; z++) for (int y = 416; y < 432; y++)
+            assertEquals(0, sky.getLightLevel(at.set(x, y, z)));
+        assertEquals(15, sky.getLightLevel(at.set(0, 319, 8)));
     }
 
     @Test void logicalIslandGroupsHaveDaylightAndRespectNativeRoofEdits() {

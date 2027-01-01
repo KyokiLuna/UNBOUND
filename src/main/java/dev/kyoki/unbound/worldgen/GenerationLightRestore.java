@@ -8,6 +8,7 @@ import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
 import net.minecraft.server.world.ServerLightingProvider;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.ChunkPos;
 import net.minecraft.util.math.ChunkSectionPos;
 import net.minecraft.util.math.Direction;
 import net.minecraft.world.EmptyBlockView;
@@ -29,6 +30,7 @@ import net.minecraft.world.chunk.light.LightSourceView;
 import net.minecraft.world.chunk.light.ChunkSkyLightProvider;
 import net.minecraft.world.chunk.light.SkyLightStorage;
 import dev.kyoki.unbound.pager.mc.CanonicalSkyDomain;
+import dev.kyoki.unbound.pager.mc.SkyIslandLight;
 
 /** Revalidate imported light through the native solver and the currently installed geometry. */
 public final class GenerationLightRestore {
@@ -209,10 +211,15 @@ public final class GenerationLightRestore {
                 ? provider : null;
         var position = new BlockPos.Mutable();
         var source = new BlockPos.Mutable();
+        var domain = CanonicalSkyDomain.of(nativeSky);
+        var ownSky = ownGeometry.getChunkSkyLight();
         int skyEdges = 0;
         for (int section = bounds.bottom(); section < bounds.top(); section++) {
             if (!CanonicalSkyDomain.allowsSection(sky, ChunkSectionPos.from(chunk, section).asLong())) continue;
             boolean skyReady = sky.getStatus(ChunkSectionPos.from(chunk, section).asLong()) != LightStorage.Status.EMPTY;
+            boolean island = domain != null && domain.island(section * 16);
+            boolean ownIsland = island && domain.equals(CanonicalSkyDomain.of(ownSky));
+            boolean checkedOwn = false;
             GenerationLightSerialization.PublishedSky ownField = null;
             for (Direction face : FACES) {
                 var neighbor = new net.minecraft.util.math.ChunkPos(chunk.x + face.getOffsetX(), chunk.z + face.getOffsetZ());
@@ -227,8 +234,11 @@ public final class GenerationLightRestore {
                 if (nativeSky != null && ownField == null)
                     ownField = GenerationLightSerialization.publishedSky(nativeSky, chunk, section);
                 var neighborField = nativeSky == null ? null : GenerationLightSerialization.publishedSky(nativeSky, neighbor, section);
-                if (ownField != null && stableUniformFace(ownField, neighborField, ownGeometry.getChunkSkyLight(),
-                        neighborGeometry.getChunkSkyLight(), section * 16, face)) continue;
+                var neighborSky = neighborGeometry.getChunkSkyLight();
+                boolean neighborIsland = island && domain.equals(CanonicalSkyDomain.of(neighborSky));
+                if (ownField != null && (!island || ownIsland && neighborIsland)
+                        && stableUniformFace(ownField, neighborField, ownSky, neighborSky, section * 16, face)) continue;
+                boolean checkedNeighbor = false;
                 for (int y = 0; y < 16; y++) for (int along = 0; along < 16; along++) {
                     int x = face == Direction.WEST ? 0 : face == Direction.EAST ? 15 : along;
                     int z = face == Direction.NORTH ? 0 : face == Direction.SOUTH ? 15 : along;
@@ -237,19 +247,30 @@ public final class GenerationLightRestore {
                     int outgoing = ownField == null ? sky.getLightLevel(position) : ownField.get(x, y, z);
                     int incoming = neighborField == null ? sky.getLightLevel(source)
                             : neighborField.get(source.getX() & 15, y, source.getZ() & 15);
-                    boolean directOwn = directSky(ownGeometry, position, outgoing);
-                    boolean directNeighbor = directSky(neighborGeometry, source, incoming);
+                    boolean directOwn = (island ? ownIsland : outgoing == 15) && directSky(ownSky, position);
+                    boolean directNeighbor = (island ? neighborIsland : incoming == 15) && directSky(neighborSky, source);
+                    // One stale direct cell invalidates the source classification of
+                    // the import. Propagation from a corrected face cannot supply 15
+                    // to other direct cells inside the same section.
+                    if (ownIsland && !checkedOwn && directOwn != (outgoing == 15)) {
+                        skyEdges += repairIslandSources(nativeSky, chunk, section, ownSky, ownField);
+                        checkedOwn = true;
+                    }
+                    if (neighborIsland && !checkedNeighbor && directNeighbor != (incoming == 15)) {
+                        skyEdges += repairIslandSources(nativeSky, neighbor, section, neighborSky, neighborField);
+                        checkedNeighbor = true;
+                    }
                     // Imported indirect light is not a source. Native decreases must run before
                     // surviving direct columns refill it through the actual neighboring geometry.
                     if (outgoing > 0 && !directOwn) { sky.checkBlock(position); skyEdges++; }
                     if (incoming > 0 && !directNeighbor) { sky.checkBlock(source); skyEdges++; }
-                    if (incoming > outgoing + 1 && directNeighbor) {
+                    if (incoming == 15 && incoming > outgoing + 1 && directNeighbor) {
                         // A real direct source may have effective15 above a raw stale array. The
                         // native source flag publishes that valid source before its directional increase.
                         long flags = ChunkLightProvider.class_8531.method_51579(incoming, false, face.getOpposite()) | SOURCE_FLAG;
                         sky.method_51566(source.asLong(), flags); skyEdges++;
                     }
-                    if (outgoing > incoming + 1 && directOwn) {
+                    if (outgoing == 15 && outgoing > incoming + 1 && directOwn) {
                         long flags = ChunkLightProvider.class_8531.method_51579(outgoing, false, face) | SOURCE_FLAG;
                         sky.method_51566(position.asLong(), flags); skyEdges++;
                     }
@@ -372,20 +393,54 @@ public final class GenerationLightRestore {
 
     static boolean stableUniformFace(GenerationLightSerialization.PublishedSky own, GenerationLightSerialization.PublishedSky neighbor,
             ChunkSkyLight ownSky, ChunkSkyLight neighborSky, int bottomY, Direction face) {
-        // Zero/zero queues nothing. Equal full light is stable only if neither side's 15 is indirect.
-        if (own.uniform(0) && neighbor.uniform(0)) return true;
-        if (!own.uniform(15) || !neighbor.uniform(15)) return false;
+        boolean dark = own.uniform(0) && neighbor.uniform(0);
+        if (dark) {
+            var domain = CanonicalSkyDomain.of(ownSky);
+            if (domain == null || !domain.island(bottomY)) return true;
+        } else if (!own.uniform(15) || !neighbor.uniform(15)) return false;
         for (int along = 0; along < 16; along++) {
             int x = face == Direction.WEST ? 0 : face == Direction.EAST ? 15 : along;
             int z = face == Direction.NORTH ? 0 : face == Direction.SOUTH ? 15 : along;
-            if (bottomY < ownSky.get(x, z) || bottomY < neighborSky.get(
-                    (x + face.getOffsetX()) & 15, (z + face.getOffsetZ()) & 15)) return false;
+            int here = skyFloor(ownSky, x, bottomY, z);
+            int there = skyFloor(neighborSky, (x + face.getOffsetX()) & 15, bottomY, (z + face.getOffsetZ()) & 15);
+            if (here == Integer.MAX_VALUE || there == Integer.MAX_VALUE) return false;
+            if (dark ? bottomY + 15 >= Math.min(here, there) : bottomY < Math.max(here, there)) return false;
         }
         return true;
     }
 
-    private static boolean directSky(LightSourceView geometry, BlockPos position, int value) {
-        return value == 15 && position.getY() >= geometry.getChunkSkyLight().get(position.getX() & 15, position.getZ() & 15);
+    private static boolean directSky(ChunkSkyLight geometry, BlockPos position) {
+        return position.getY() >= skyFloor(geometry,
+                position.getX() & 15, position.getY(), position.getZ() & 15);
+    }
+
+    private static int repairIslandSources(ChunkSkyLightProvider sky, ChunkPos chunk,
+            int section, ChunkSkyLight geometry, GenerationLightSerialization.PublishedSky field) {
+        var domain = CanonicalSkyDomain.of(geometry);
+        int bottom = section * 16;
+        if (domain == null || !domain.island(bottom)) return 0;
+        var pos = new BlockPos.Mutable();
+        int queued = 0;
+        for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
+            int floor = SkyIslandLight.floor(geometry, domain, x, bottom, z, Integer.MAX_VALUE);
+            if (floor == Integer.MAX_VALUE) continue;
+            for (int y = 0; y < 16; y++) {
+                boolean direct = bottom + y >= floor;
+                if (direct == (field.get(x, y, z) == 15)) continue;
+                pos.set(chunk.getStartX() + x, bottom + y, chunk.getStartZ() + z);
+                if (direct) sky.method_51566(pos.asLong(), ChunkLightProvider.class_8531.method_51573(15, false));
+                else sky.checkBlock(pos);
+                queued++;
+            }
+        }
+        return queued;
+    }
+
+    private static int skyFloor(ChunkSkyLight sky, int x, int y, int z) {
+        // A native cutoff only describes the lower atmosphere. Each island group
+        // has its own roof, including the saved guard above a clipped window.
+        var domain = CanonicalSkyDomain.of(sky);
+        return domain == null ? sky.get(x, z) : SkyIslandLight.floor(sky, domain, x, y, z, Integer.MAX_VALUE);
     }
 
     private static LightSourceView initializedGeometry(ChunkLightProvider<?, ?> light, net.minecraft.util.math.ChunkPos column, Bounds bounds) {

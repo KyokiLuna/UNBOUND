@@ -180,6 +180,11 @@ entry. Require equal byte budgets, failed-write recovery and real restart tests
 before changing residency. The proposed papers guide experiments. They do not
 replace any gate. The live moving window remains behind D43.
 
+For D109 reconcile [imported SKY](docs/phase5-performance-priorities.md#c3-island-light-at-fbdc0ff)
+against the active island group on both sides. If an edge reveals stale
+direct sources, recheck its section before native propagation. Keep the
+lower atmosphere independent and preserve the excluded roof.
+
 For D108 use the [charged divisor shortcut](docs/phase5-coordinate-alignment.md#d108-java-17-divisor-trial)
 only for explicit TREE reductions. Preserve the entire lifted width and refusal boundary.
 

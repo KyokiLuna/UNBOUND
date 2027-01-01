@@ -3665,3 +3665,167 @@ and `broken.log`. The normal Gradle run passed all 26 tests across
 OreBandGeometryTest, OreBandWorkTest, OreContributionTest and
 OreWritesTest, zero skipped. This covers an owner raising cancellation,
 not forced termination of the pool. See `focused.log` and archived XML.
+
+## C3 island light at fbdc0ff
+
+D109, January 1. Investigate reuse on imported horizontal SKY faces
+before adding a skip. Reject even one false prediction against native
+light after changing a roof. See `build/gates/phase5/research/fbdc0ff/light/`
+for the hypotheses, test commands, pre-change binaries, Java 17 fixtures,
+decompiled provider sources, raw failures, samples and emitted classes.
+
+The earlier 0b6a863 Amplified contiguous 8/5 solo control, seed 0,
+has 16 warmups and 200 requests in each of two JVMs. In the reload
+recording, 400 of 973 execution samples include getLightSection.
+Only 40 include GenerationLightRestore and four include CanonicalLighting.
+Estimated allocation beneath restore was 144,067,904 bytes. In the write
+recording 754 of 3,007 samples include OreFeature.generateVeinPart,
+with 3,584,981,696 weighted bytes. These inclusive JFR counts overlap.
+They motivate inspecting ore allocation next. They do not attribute
+elapsed time to a particular hook. See Origin.java, reload.log and write.log.
+
+**Failed control.** The original equal-bright shortcut accepted an
+excluded roof at Y 464 above a window ending at 448. On a mixed west
+edge the engine still returned 15 under a closed shaft at group floor
+320, against native 0. See red.log and two-red.log. Reading the right
+cutoff cured closure but left 5 when reopening required 15 (first.log).
+Activating missing sources just on the face passed the shaft tests but
+left interior cells at 0 in a pair of dark imports (dark.log). Indirect
+propagation loses intensity and cannot replace a direct source.
+
+**Correction.** Keep the existing exact-owner, saved-light, geometry,
+provider and publication guards. Work on installed arrays before the
+native update. At a layered island use each column's current group
+profile, including its excluded upper roof. For a uniform bright pair
+both bottom rows must be direct. For a dark pair both top rows must be
+below the cutoff. A missing profile cannot certify either shortcut.
+Check each mixed face against the same profile. When the face proves
+a mismatch, compare all 4,096 cells of that section on the affected
+side. Queue stale 15s for native checks and missing direct sources for
+native all-direction increases with the source flag (method_51573).
+The provider processes decreases before increases. No new persistent
+state, cache, BLOCK rule, ownership change or format conversion.
+
+CanonicalWindowLightingTest now closes and reopens a shaft on every
+horizontal face at group floors 320 and −192, varying the receiving
+side. Compare the reopened volume to a separately solved open world,
+including indirect 14 across the edge and the unaffected atmosphere.
+Two 8,192-cell checks restore adjacent stale dark sections through the
+saved route and remove adjacent stale bright sections under an excluded
+roof through the projected route. Withhold a profile to deny permission.
+See axes.log, body.log and final.log (52 focused cases). This tests
+mismatches visible at a face. It does not detect arbitrary corruption
+confined to the interior or prove all first-tick invalidations.
+
+**Rejected cache.** Compare the intermediate face-only correction A
+with B, a 32-int face cutoff cache. Four fresh 512 MiB JVMs in ABBA
+order, 3×3 chunks at Y 64–575, open, solid and striped roofs at 352,
+60 warmups and 100 observations per scene per JVM. All queued 0, 0
+and 3,072 checks respectively. Median open allocation rose from 26,520
+to 26,664 bytes. Open medians in ms were A 0.455/0.449 and B
+0.295/0.579. Striped medians fell from 3.764/3.853 to 3.683/3.632,
+but p95 rose from 5.077/4.787 to 5.250/4.900. Retire B. See
+cache.py, measure/SkyMeter.java, meter.sh, cost0–3.log and metrics.log.
+These are settled synthetic scenes on a superseded implementation.
+
+The original fbdc0ff class (cost5) and the final D109 repair (cost4)
+also ran separately with the same scene protocol. One JVM each,
+original then corrected values below, despite reverse launch order.
+
+| Scene | Median elapsed ms | p95 ms | Median CPU ms | Median allocated B |
+|---|---:|---:|---:|---:|
+| Open | 0.252 → 0.907 | 0.551 → 1.327 | 0.253 → 0.902 | 23,424 → 26,520 |
+| Solid | 0.231 → 0.330 | 0.327 → 0.596 | 0.231 → 0.328 | 23,424 → 26,520 |
+| Stripes | 4.149 → 4.718 | 5.082 → 5.871 | 4.118 → 4.683 | 1,099,344 → 1,176,408 |
+
+See more.log. Counts still agree at 0/0/3,072. This pair measures
+settled rechecks and shows higher cost in every scene. Keep the
+correctness fix and investigate its cost separately. Do not restore
+the false skip or count this as a performance improvement. No elapsed
+FULL, rendered frame, steady RSS or disk claim follows from this trial.
+
+The D55 4,096 MiB offline build (build.sh, build.log) passed 1,264
+cases in 236 reports with zero skips, errors or failures (count.log,
+regular/). All five hardware cases used the AMD Custom GPU 0405,
+RADV VANGOGH. The 10,000 field comparisons including 628 corners
+had zero maximum field and reconstructed surface disagreement.
+The archived production JAR has SHA-256
+`39e7898cfec35b3ea203efef74abc775644c51ee8ee0d7062093339ceaef9e2d`.
+Use fbdc0ff plus source.patch, SHA-256
+`becf8d5ecd7e0468d2014b4553d9042012d711d96bf6ef05c47d442dc13b7565`.
+M2 and M4–8 each returned
+`GATE 5: PASS (1 pass, 0 fail, 0 todo) | human gate: PENDING`.
+
+### Ore host allocation in the January control
+
+Use `research/fbdc0ff/ore/` under the Phase 5 archive. The predeclared
+threshold for a hook trial was more than one quarter of sampled vein
+allocation in both the ordinary 1/1 and expensive 7/3 shapes. Run
+DirectCosts.java on the unchanged
+`research/0b6a863/generation/unbound-profile-s36374ip/write/`
+flight recording with Java 17 and a 256 MiB heap under D55. Match the
+10,502,419,280 total and 3,584,981,696 vein weighted bytes before
+interpreting the breakdown. Classify LocalRefImpl at the transformed
+OreFeature line 161 separately from Object[] with the section-write
+wrapper as the allocating frame. The inclusive version (costs.log)
+attributed one extra 222,520-byte sample to the 7/3 wrapper. Use
+direct.log for the narrower claim.
+
+| Private/public | Requests | All weighted bytes | Vein bytes | Local holders | Wrapper arrays | Combined / vein |
+|---|---:|---:|---:|---:|---:|---:|
+| 1/1 | 142 | 6,078,003,880 | 2,105,128,248 | 345,886,720 | 253,787,848 | 28.5% |
+| 7/3 | 14 | 2,111,237,352 | 688,727,688 | 92,979,192 | 169,552,624 | 38.1% |
+
+Prioritize measuring the two local captures and forwarding array over
+porting the entire vein algorithm. Preserve host revalidation, chaining
+of third-party operations, callback order, native randomness and nested
+exception cleanup. This is an allocation hypothesis for one Amplified
+route. These are samples of churn, not retained bytes or a measured
+speedup. No production ore code changed in D109.
+
+### D109 gameplay evidence
+
+Use gameplay.sh with D55 peak 3,584 MiB for the compact isolated
+GameTest configuration (1,920 MiB game heap, separate 512 MiB Gradle
+export, one worker, four active processors). It keeps the full selected
+assertions and the standard D55 system reserve. It is independent of
+the matched performance settings.
+
+P5.9 passed all nine server lifetimes in `run-1w3nvqmq/` and
+`d35-_x_0o4ob/`. Both signs near and far retained exact 8:1 and 1:8
+portal travel. The sub-ULP residual survived the fresh login, return
+and save. Both Normal and Amplified Y 2,048 tests checked projected
+terrain shadow, roof removal, BLOCK, zombie targeting and pathfinding.
+The fresh processes checked player position, roof, emitter and light.
+Both prepared and cold googolplex walks passed. The largest warning
+was 20,947 ms (418 ticks) on the cold walk. These servers exercise
+gameplay through production classes. The stale nibble injections are
+separate Java tests. The focused runner printed
+
+`GATE 5: PASS (1 pass, 0 fail, 0 todo) | human gate: PENDING`
+
+P5.6 in `run-1ja0p530/` with the same launch profile returned the
+same single-check summary. Nether and End each generated 1,000 fresh
+FULL pairs. Both 32×32 occupied snapshots matched after a shift and
+return (baseline plus two comparisons per dimension). Both Nether
+plans matched all 91 vanilla assignments. The remap check and selected
+Java and GameTest checks passed, including saved
+beacons, native population, private terrain and extension ores.
+The highest observed server warning was 31,254 ms. Keep the
+[unkeyed placement warning](phase5-worldgen.md#d109-flat-reef-inventory-warning)
+and P5.12 open. These are correctness checks. Neither the stability
+target nor the performance comparison is satisfied by these timings.
+
+### Rejected neighbor reuse
+
+D109a changed only four temporary neighbor ChunkPos lookups from once
+per section to once per scan. See next.txt and hoist.py. In cost6–9.log
+(ABBA, same fresh JVM meter as above), A was the D109 correction and
+B reused addresses. The counts remained 0/0/3,072. Open and solid
+allocation fell 26,520 → 23,576 B, meeting the 2,500 B forecast.
+However open median CPU in ms increased 0.501 → 0.673 and
+0.340 → 0.369, and p95 elapsed increased 0.984 → 1.011 and
+0.402 → 0.427. Striped median CPU increased in both comparisons too.
+Reject B under the preregistered rule. No production or save change.
+Full raw CPU, elapsed, scan and allocation samples in the four logs,
+medians and elapsed tails in hoist-metrics.log.

@@ -3703,3 +3703,33 @@ The six shipped default preset selections now embed logical dimensions and use t
   diagnostic. D55 also refused P5.8 before launch (`matched.log`).
   Even the paired headless minimum needs 10,240 MiB after slab.
   Preserve the comparison settings and await sufficient headroom.
+- **P5.6 / P5.9 / P5.12 D109 island SKY.** Equal imports can be
+  equally stale. Reusing the ground cutoff left 15 below a closed
+  shaft. Fixing the cutoff alone left 5 in an open shaft. Edge
+  activation alone left an interior at 0. See
+  `research/fbdc0ff/light/{red,two-red,first,dark}.log`. Require
+  both faces, both directions of roof edits, the excluded upper
+  guard and full section assertions before extending any skip.
+  A separate 32-int face cache cost another 144 B and lost both
+  striped p95 comparisons (metrics.log). Revisit only after a
+  repeated real consumer improvement without the extra allocation.
+- **P5.8 D109 settled SKY cost.** The first final/control pair
+  slowed all three 3×3 scenes. Open median went from 0.252 to
+  0.907 ms and allocated 3,096 B more. See
+  `research/fbdc0ff/light/more.log`. Keep the correction. A faster
+  implementation must beat the corrected control, retain all source
+  checks and pass native consumers again.
+- **P5.8 D109a.** Per-scan ChunkPos reuse saved 2,944 B for
+  open and solid SKY but lost both open CPU and p95 comparisons.
+  See `research/fbdc0ff/light/hoist-metrics.log`. Keep D109 without
+  this change. Require reproducibly lower CPU on the same open and
+  striped scenes before retrying. P5.9 separately logged up to
+  20,947 ms behind in the cold googolplex walk at
+  `d35-_x_0o4ob/logicalPortalWalkingAtColdGoogolplex/single-console.log`.
+  A passing gameplay replay cannot certify sustained tick performance.
+- **P5.6 / P5.12 D109.** Both boots in `run-1ja0p530/` reported an
+  inline fill layer without a stable placement key in the flat reef.
+  Preserve native delayed layers. Require source and off-band
+  controls before claiming general support for inline placements.
+  Gameplay checks passed with a worst backlog warning of 31,254 ms.
+  Do not use this compact replay as the matched performance result.

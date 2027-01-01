@@ -303,6 +303,12 @@ proof artifacts, generated storage keys, before/after state and failed trials.
 
 **P5.12 — creation, generation and migration**
 
+- Require [D109](docs/phase5-performance-priorities.md#c3-island-light-at-fbdc0ff) in
+  CanonicalWindowLightingTest. Close and reopen a cross-edge island
+  shaft on all four faces at positive and negative physical floors.
+  Reject a missing profile as proof of direct light. Restore both
+  adjacent dark imports and bright imports below an excluded roof.
+  Check both interiors and the independent lower atmosphere.
 - Inventory every vanilla preset and dimension including Overworld, Nether
   and End. Run fresh creation, entry, movement, save and reopen on integrated
   and dedicated servers. Repeat with datapack-defined worlds and dimensions,

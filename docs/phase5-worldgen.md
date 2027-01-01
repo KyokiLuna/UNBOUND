@@ -3372,3 +3372,25 @@ and remapped classes and all 1,030 retained entries. The resulting
 - A fresh Gradle build, official M4 on that output and live Phase 5
   replays remain outstanding. Keep this diagnostic separate from a
   review or release artifact.
+
+### D109 flat reef inventory warning
+
+Both P5.6 boots in `run-1ja0p530/gametest-g6vnr6nq-launch/`
+reported a missing stable placement key for step 10, inline
+`minecraft:fill_layer` in `unbound_test:valley/reef`. The fixture
+declares granite ×2, sandstone and torch, with features and lakes
+disabled. SuperflatTerrain constructs the native settings on a private
+copy. Non-motion-blocking flat layers become inline fill features.
+ExtensionOreGeneration.discover rejects this unkeyed non-ore entry
+for extension and ExtensionInventory records the rejection. The
+missing placement identifier does not identify a missing dimension.
+
+The existing P5.1 logicalAutomaticFlatFull contract requires the
+source band [−128,64), granite at −128, sandstone at −126, delayed
+torch and BLOCK 14 at −125, air at −124 and the cavern biome after
+restart. P5.6 alone does not run that fixture. Keep the native
+source band and do not manufacture a repeated torch layer. To
+classify this entry as authored-only, require source provenance and
+tests below and above that band, including a separate inline
+datapack feature that cannot qualify just by having the same type.
+Keep anonymous placement compatibility open pending that evidence.

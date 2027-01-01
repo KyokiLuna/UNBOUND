@@ -3900,3 +3900,6 @@ The six shipped default preset selections now embed logical dimensions and use t
   repetition did not reproduce it. Keep both
   [measurements](docs/phase5-coordinate-alignment.md#d118-ordered-nether-division).
   Recheck under live gameplay before drawing latency conclusions.
+- **D118 admission on 199d2fd.** [Seven D55 refusals](docs/phase5-performance-priorities.md#d118-admission-on-199d2fd)
+  before launch. Preserve the old restart writer. Require additional
+  headroom before running its verifier and the normal full gate.

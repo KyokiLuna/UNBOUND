@@ -4749,3 +4749,20 @@ slab deduction 5,334–5,361 MiB remained. The largest job needs
 11,776 MiB including system and burst reserves. M2 and M4–M8
 passed independently, M4 against the existing Gradle artifact.
 P5.10–13 each returned one TODO. No new vanilla or D43 result.
+
+### D118 admission on 199d2fd
+
+See [ordered Nether division](phase5-coordinate-alignment.md#d118-ordered-nether-division)
+and `build/gates/phase5/research/7240d8e/nether/final.log`. The
+final 512 MiB launcher included both P5.4 Java suites and passed
+87 tests without skips or aborts. This overlaps the earlier 84.
+The 87 tests in package/hud.log are a separate, also overlapping
+selection. The 516 production source digests matched at 199d2fd.
+
+`build/gates/phase5/research/199d2fd/verification/` records D55
+refusals before M1, P5.1, P5.2, P5.4, P5.5, P5.8 and full Phase 5.
+Available memory after slab was about 5.1 GiB. The complete job
+needs 11.5 GiB with reserves. M2 and M4–M8 passed separately.
+M4 checked the old Gradle artifact. P5.10–13 each returned a TODO.
+Keep fresh live transfers, restart, D34/D57, full gate and D43
+pending. No current matched vanilla baseline or client measurement.

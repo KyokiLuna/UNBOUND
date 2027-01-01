@@ -3668,3 +3668,18 @@ The six shipped default preset selections now embed logical dimensions and use t
   and `JUnit-uncharged.log`. Reject the direct return. Preserve exact
   charges and the period cache across different terms. The charged
   variant passed the test. Cold parser latency remains inconclusive.
+- **P5.8 A2 heap log at 842fa04.** The native array profiler's last
+  partial output buffer overlapped timestamped Java output once per
+  lifetime. The strict line reader refused a truncated class name.
+  See `research/d368ab0/first-owners/referrers.log` and `counts.log`.
+  Removing the complete interleaved server lines restored every tag.
+  Use a dedicated output file or flush while holding the probe barrier
+  for future runs. Do not drop broken records or treat first reference
+  as exclusive ownership.
+- **P5.8 C1 at 842fa04.** D55 refused the 3 GiB heap capture before
+  launch with 7,922 MiB usable and 8,192 required. Preserve
+  `research/842fa04/snapshot/capture.log`. The independent 2 GiB
+  inventory cannot replace a matched run. Even choosing the smaller
+  sparse or existing encoding on each four-bit private body would save
+  only 1.50 MiB before metadata. See `compare.log`. Revisit if a new
+  route shows materially greater retention. Keep mutable storage intact.

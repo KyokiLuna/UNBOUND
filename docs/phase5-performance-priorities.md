@@ -3500,3 +3500,120 @@ representation. Trace vein and lighting dependencies separately.
 First retainers, per-stage waits, GC CPU, GPU transfers, sustained
 play, frame presentation, thermal repeats and the remaining profiles
 and distances still need evidence. P5.8 and D57 remain open.
+
+## First referrers at 842fa04
+
+A2 continued on the charged TREE build. Check whether the earlier
+66.79 MiB of 256-word packed arrays still dominate, and identify what
+would remain even after a perfect reduction in this category. The
+diagnostic lives in `build/gates/phase5/research/d368ab0/first-owners/`.
+The folder names the parent used during preparation. The four actual
+`profile.json` receipts identify 842fa04. The remapped artifact hash
+is recorded in [D108](phase5-coordinate-alignment.md#charged-candidate-replays).
+No instrumentation entered the shipped JAR.
+
+Zig 0.17.1 and JVMTI counted 16 fixture arrays occupying 449,664 bytes.
+At the last FULL request in each lifetime the separate GameTest overlay
+forced a collection, tagged each nonempty long or byte array on first
+reference, then attributed the body to the immediate referrer class.
+A shared body counts once. First reference cannot prove exclusive
+ownership or distinguish a live section from a snapshot of the same
+type. `fixture.sh`, `solo.py`, `summary.py`, `referrers.py`, `audit.log`
+and `counts.log` retain the procedure and results. The initial line
+reader failed on interleaved Java logging. The follow-up removes only
+timestamped server log entries and requires exactly one parsed row per
+original tag. No input log was edited.
+
+| Nonempty array bytes | Vanilla write | UNBOUND write | Vanilla reload | UNBOUND reload |
+|---|---:|---:|---:|---:|
+| PackedIntegerArray, length 256 | 6,654,336 | 24,623,520 | 6,990,768 | 2,064 |
+| PackedIntegerArray, other | 3,303,528 | 5,719,864 | 3,784,712 | 4,237,680 |
+| SectionWordStorage, all | 0 | 14,204,440 | 0 | 20,794,144 |
+| ChunkNibbleArray, length 2,048 | 4,910,256 | 11,329,296 | 4,945,344 | 23,094,096 |
+| All first referrers including the above | 71,536,408 | 154,185,560 | 69,238,568 | 139,248,136 |
+
+UNBOUND retained 78.82 MiB more byte and long arrays during generation
+and 66.77 MiB more after reload. The packed 256-word plus dictionary
+gap during generation was 30.68 MiB. After reload lighting alone
+accounted for a 17.31 MiB gap. The previous packed-array figure would
+overstate the present opportunity. The next C1 trial should inventory
+actual section word distributions and classify snapshot versus live
+ownership before trying a new encoding. For C3 verify predictions in
+shadow mode before skipping any light solve. Investigate resident heap,
+GC variation and native buffers outside these categories independently.
+
+### Separate uninstrumented replays
+
+The A2 launches used one process at a time, as in the January control.
+Each of eight lifetimes completed all 216 requests with the same fixed
+seed, targets and settings. The two heap-walk processes per implementation
+used fresh disposable worlds and their own reloads. Keep their timing
+separate. The plain observations below come from `unbound-plain-_r463j5t`
+and `vanilla-plain-lv2tu8fx`. The plain UNBOUND run again recorded
+228 GPU terrain columns and up to three private workers. The 142
+one-private/one-public requests accounted for 31.13 CPU seconds. All
+ten slowest requests belonged to the fourteen 7/3 requests, consuming
+21.97 CPU seconds together. See `solo-cost.csv`.
+
+| Solo observation | Median / p95 / mean / max ms | CPU ns | p95 RSS bytes | I/O bytes | High water through final ACK KiB |
+|---|---|---:|---:|---:|---:|
+| Vanilla | 52.514 / 106.204 / 58.978 / 259.994 | 27300000000 | 1085509632 | 11706368 | 1060124 |
+| UNBOUND | 106.380 / 280.484 / 132.874 / 493.755 | 64410000000 | 1003687936 | 5976064 | 1082592 |
+| Vanilla reload | 0.993 / 4.485 / 4.271 / 171.888 | — | — | — | 812696 |
+| UNBOUND reload | 30.525 / 223.250 / 66.251 / 325.387 | — | — | — | 878092 |
+
+The median difference was 53.866 ms. The p95 and mean differences
+were 174.280 and 73.896 ms. CPU was 37.11 seconds higher. I/O was
+lower. Process p95 RSS was 78.03 MiB lower here, while high water
+was higher. The previous solo launches had the opposite p95 outcome.
+Do not average them or attribute this reversal to coordinate parsing.
+Keep D53 open pending the matched matrix. These servers cannot measure
+the player's first presented frame or stable FPS.
+
+### Gameplay follow-up on 842fa04
+
+The same charged production implementation passed P5.3 in
+`run-xy8xi7tq/`, P5.7 in `run-rnz_jlvq/` and P5.6 in `run-5dpr14qx/`.
+Each isolated server used D55 with a 4,608 MiB peak estimate. The
+respective highest backlog warnings were 4,136 ms, 13,648 ms and
+2,918 ms. Each dimension produced 1,000 fresh FULL pairs and completed
+two 1,024-cell checksum passes. Both translated Nether plans matched
+all 91 assignments and each other. These observations supplement the
+[other individual D108 checks](phase5-coordinate-alignment.md#charged-candidate-replays).
+Each invocation printed
+
+`GATE 5: PASS (1 pass, 0 fail, 0 todo) | human gate: PENDING`
+
+No current aggregate receipt exists. P5.8 and the pending P5.10–13
+commands still prevent Phase 5 completion. Keep the fresh D43 review
+and acceptance record pending.
+
+### C1 sparse private sections at 842fa04
+
+The question was how much of A2's excess could be removed by changing
+four-bit snapshot bodies alone. The 3 GiB probe was refused by D55.
+A separate inventory with a 2 GiB heap and 4,608 MiB whole-job estimate
+completed 16 warmups and 200 targets each on write and reload, using
+the Amplified 8/5 seed-zero route. Discard timing and process comparisons
+from this job. See `build/gates/phase5/research/842fa04/snapshot/`,
+including `inventory.py`, `inventory-only-_ehp15e6`, `SnapshotRead.java`,
+`snapshots.c`, `sparse.py` and `compare.log`.
+
+After the last write-side FULL request, a collection and JVMTI walk found
+346 retained snapshots with 8,304 sections. Exclude 5,251 singular, 160
+five-bit and 63 six-bit bodies. Of 2,830 four-bit references, ten were
+aliases. The 2,820 unique arrays comprised 1,792 dense and 1,028 dictionary
+bodies. Read them without forcing the dictionary to expand. The independent
+decoder matched all 721,920 words and 11,550,720 palette indices. Thirteen
+synthetic cases passed and a missing exception was detected. Reload had
+zero retained snapshots at this barrier and gives no savings estimate.
+
+Store a modal word plus four 64-bit masks and exceptions in position order,
+or one word for the 104 uniform bodies. With 16 bytes per array and free
+dispatch metadata this beats 2,359 bodies, costs more for 455 and ties six.
+Always using it takes 2,864,872 bytes against 4,282,816 today. Taking the
+smaller encoding for each body takes 2,712,296 bytes. That optimistic
+1,570,520-byte reduction is under 2% of the separate A2 array gap in scale.
+Reject promotion on this route. Sharing with live sections could further
+reduce real savings. No live mutation, packet, eviction or process benefit
+has been established. Keep D81 intact and test C2 sampler reuse separately.

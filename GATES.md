@@ -378,7 +378,14 @@ proof artifacts, generated storage keys, before/after state and failed trials.
   Run `python3 scripts/crash_fuzz.py --compact --jobs 1 --cases 1000`
   on Linux through the memory guard. Require compact writer and verifier
   receipts, real process kills and damaged tails with zero failures.
-  Preserve P2.3 and its separate legacy result.
+  Preserve P2.3 and its separate legacy result. For both runs require
+  [D103](docs/phase5-performance-priorities.md#d103-crash-outcomes)
+  per-case writer exits and acknowledgements. Require SIGKILL during
+  an operation and after an acknowledgement. A clean DONE must follow
+  all 80 operations with exit zero. Reject out-of-order messages,
+  unconfirmed kills, invalid tail targets and malformed verifier replies.
+  Run `python3 -m unittest discover -s scripts -p test_crash_fuzz.py`
+  under the guard. Never pool runs from different drivers.
   Compare saved edits beside reconstructed FULL terrain, features, climate,
   lighting and portal anchors after two real restarts in each runtime.
   Run the [automatic noise profiles](docs/phase5-worldgen.md#automatic-noise-enrollment)

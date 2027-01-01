@@ -172,6 +172,13 @@ For D57 compare to the December 22 8/8 playtest build. Target stable
 Profile frame delivery and generation together. Test Zig batches on
 bounded terrain data with the exact Java reference before integration.
 
+For D103 verify [crash outcomes](docs/phase5-performance-priorities.md#d103-crash-outcomes)
+for both pager layouts. Record the writer exit status, last acknowledged
+write and unresolved operation before recovery. Require separate evidence
+for Linux kills during writes, kills after acknowledgements and damage
+above the committed floor. Keep completed writers and interrupted runs
+separate from confirmed crash coverage.
+
 For D102 reduce [compact region lookup](docs/phase5-performance-priorities.md#d102-compact-region-lookups)
 costs during terrain probes and reload. Check numeric owners, existing
 collisions, empty buckets and legacy routes across cache turnover and

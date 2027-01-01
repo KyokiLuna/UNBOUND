@@ -13,7 +13,8 @@ Limits (stated, not hidden): SIGKILL preserves the kernel page cache, so it cann
 never flushed to disk after a power loss; the synthetic tail damage stands in for that. Appended-and-fsynced
 records are never damaged because fsync is the durability contract.
 """
-import argparse, json, os, random, shutil, subprocess, sys, tempfile, time
+import argparse, json, os, random, re, shutil, signal, subprocess, sys, tempfile, threading, time
+from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -24,56 +25,101 @@ WORKER = "dev.kyoki.unbound.pager.crash.CrashWorker"
 VERIFY = "dev.kyoki.unbound.pager.crash.CrashVerify"
 OPS = 80
 
+def observe_worker(proc, rnd, compact, directory, info):
+    """Accept only acknowledged operations and observed deaths before DONE."""
+    stop = rnd.randint(1, OPS * 2 + 12) if rnd.random() < 0.92 else None
+    last_ack, inflight, path, floor = -1, -1, None, -1
+    requested = done = False
+    lines = 0
+    expired = threading.Event()
+
+    def interrupt():
+        expired.set()
+        proc.kill()
+
+    deadline = threading.Timer(120, interrupt)
+    deadline.daemon = True
+    deadline.start()
+    try:
+        for raw in proc.stdout:
+            line = raw.rstrip("\r\n")
+            if done:
+                raise ValueError("worker output after DONE")
+            if compact and "identity" not in info:
+                if line != "IDENTITY compact_numeric":
+                    raise ValueError("missing compact writer identity")
+                info["identity"] = "compact_numeric"
+                continue
+            if line == "DONE":
+                if inflight != -1 or last_ack != OPS - 1:
+                    raise ValueError("premature DONE")
+                done = True
+                continue
+            lines += 1
+            if line.startswith("B "):
+                _, index, body = line.split(" ", 2)
+                filename, floor_text = body.rsplit(" ", 1)
+                if inflight != -1 or int(index) != last_ack + 1 or int(index) >= OPS:
+                    raise ValueError("out-of-sequence write")
+                inflight, floor = int(index), int(floor_text)
+                if floor == -1 and filename == "-":
+                    path = None
+                else:
+                    path = Path(filename)
+                    if floor < 0 or path.suffix != ".ubr" or not path.resolve().is_relative_to(directory):
+                        raise ValueError("invalid region tail target")
+            elif inflight >= 0 and line == f"A {inflight}":
+                last_ack, inflight, path, floor = inflight, -1, None, -1
+            else:
+                raise ValueError("unexpected worker transcript")
+            if lines == stop:
+                end = time.perf_counter() + rnd.random() * 0.004
+                while time.perf_counter() < end:
+                    pass
+                proc.kill()
+                requested = True
+                break
+            if inflight == -1:
+                proc.stdin.write("go\n")
+                proc.stdin.flush()
+    except (ValueError, OSError, RuntimeError) as error:
+        info["error"] = str(error)
+        proc.kill()
+    finally:
+        try:
+            proc.stdin.close()
+        except OSError:
+            pass
+        proc.stdout.close()
+        rc = proc.wait()
+        deadline.cancel()
+        deadline.join()
+        err = proc.stderr.read()
+        proc.stderr.close()
+    info.update(worker_rc=rc, last_ack=last_ack, inflight=inflight)
+    if expired.is_set():
+        info["error"] = "worker timeout"
+    elif "error" not in info:
+        if requested and rc == -signal.SIGKILL:
+            info["killed"] = True
+        elif requested or rc != 0 or not done:
+            info["error"] = f"unconfirmed worker exit rc={rc} done={done} requested={requested}: {err[-500:]}"
+    return path, floor
+
+
 def run_case(i, base_seed, workdir, compact=False):
     seed = base_seed + i
     rnd = random.Random(seed)
     d = os.path.join(workdir, f"case-{i}")
-    shutil.rmtree(d, ignore_errors=True)
-    os.makedirs(d)
+    os.mkdir(d)
     info = {"case": i, "seed": seed, "killed": False, "damaged": "none"}
     flags = [*FLAGS, "-Dunbound.crash.compact=" + str(compact).lower()]
     proc = subprocess.Popen([JAVA, *flags, "-cp", CP, WORKER, d, str(seed), str(OPS)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1)
-    kill_after = rnd.randint(1, OPS * 2 + 12) if rnd.random() < 0.92 else None   # None = let it finish
-    lines = 0
-    last_ack, inflight, inflight_path, floor = -1, -1, None, -1
-    done = False
-    t0 = time.time()
-    for line in proc.stdout:
-        parts = line.split()
-        if not parts:
-            continue
-        if parts[0] == "IDENTITY":
-            info["identity"] = parts[1]
-            continue
-        lines += 1
-        if parts[0] == "B":
-            inflight, inflight_path, floor = int(parts[1]), parts[2], int(parts[3])
-        elif parts[0] == "A":
-            last_ack, inflight = int(parts[1]), -1
-            if not (kill_after is not None and lines >= kill_after):
-                proc.stdin.write("go\n"); proc.stdin.flush()   # lock-step: the worker never runs ahead of what we have seen
-        elif parts[0] == "DONE":
-            done = True
-        if kill_after is not None and lines >= kill_after:
-            spin = rnd.random() * 0.004
-            end = time.perf_counter() + spin
-            while time.perf_counter() < end:
-                pass
-            proc.kill()                                           # SIGKILL
-            info["killed"] = True
-            break
-        if time.time() - t0 > 120:
-            proc.kill(); info["error"] = "worker timeout"; break
-    try: proc.stdin.close()
-    except OSError: pass
-    proc.stdout.close()
-    rc = proc.wait()
-    err = proc.stderr.read(); proc.stderr.close()
-    if not info["killed"] and rc != 0 and not done:
-        info["error"] = f"worker failed rc={rc}: {err[-500:]}"
+    inflight_path, floor = observe_worker(proc, rnd, compact, Path(d).resolve(), info)
+    if "error" in info:
+        info["kept"] = d
         return info
-    if done:
-        inflight = -1
+    last_ack, inflight = info["last_ack"], info["inflight"]
     # The op may have finished writing before its ACK line was read; that is a legal "new" outcome.
     if inflight >= 0 and inflight_path and floor >= 0 and os.path.exists(inflight_path):
         size = os.path.getsize(inflight_path)
@@ -90,53 +136,77 @@ def run_case(i, base_seed, workdir, compact=False):
                     f.seek(0, 2); f.write(bytes(rnd.getrandbits(8) for _ in range(rnd.randint(1, 200)))); mode.append("garbage")
             info["damaged"] = "+".join(mode) or "none"
     v = subprocess.run([JAVA, *flags, "-cp", CP, VERIFY, d, str(seed), str(last_ack), str(inflight)], capture_output=True, text=True, timeout=300)
-    info["verify"] = v.stdout.strip().splitlines()[0] if v.stdout.strip() else v.stderr.strip()[:300]
-    info["ok"] = v.returncode == 0 and info["verify"].startswith("OK")
-    if compact:
-        info["ok"] = (info["ok"] and info.get("identity") == "compact_numeric"
-                      and info["verify"].endswith(" identity=compact_numeric"))
-    info["inflight"] = inflight
+    reply = v.stdout.strip()
+    info["verify"] = (reply or v.stderr.strip())[:300]
+    identity = "compact_numeric" if compact else "legacy"
+    receipt = re.fullmatch(r"OK newer=([01]) regions=[1-9][0-9]* identity=" + identity, reply)
+    info["ok"] = (v.returncode == 0 and receipt is not None
+                  and (inflight >= 0 or receipt[1] == "0"))
     if info["ok"]:
         shutil.rmtree(d, ignore_errors=True)
     else:
         info["kept"] = d
     return info
 
+
+def coverage_errors(summary):
+    """A short diagnostic can be clean. Both full schedules need real fault coverage."""
+    if summary["cases"] < 1000:
+        return []
+    required = {
+        "Linux process signals": summary["platform"] == "linux",
+        "SIGKILL during an operation": summary["killed_mid_operation"] > 0,
+        "SIGKILL after an acknowledgement": summary["killed"] > summary["killed_mid_operation"],
+        "damaged tail": summary["tail_damaged"] > 0,
+    }
+    return [name for name, present in required.items() if not present]
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--cases", type=int, default=1000)
     ap.add_argument("--seed", type=int, default=20261028)
-    ap.add_argument("--jobs", type=int, default=max(2, min(6, (os.cpu_count() or 2))))
+    ap.add_argument("--jobs", type=int, default=1)
     ap.add_argument("--no-build", action="store_true")
     ap.add_argument("--compact", action="store_true", help="separate compact owner and signed slab recovery run")
     a = ap.parse_args()
+    if a.cases < 1 or a.jobs < 1:
+        ap.error("cases and jobs must be positive")
     if not a.no_build:
         r = subprocess.run(["./gradlew", "-q", "testClasses"], cwd=ROOT, capture_output=True, text=True)
         if r.returncode != 0:
             print(r.stdout[-2000:], r.stderr[-2000:]); print("FAIL: could not build classes"); return 1
     workdir = tempfile.mkdtemp(prefix="unbound-crashfuzz-", dir=os.path.join(ROOT, "build")) if os.path.isdir(os.path.join(ROOT, "build")) else tempfile.mkdtemp(prefix="unbound-crashfuzz-")
     t0 = time.time()
-    with ThreadPoolExecutor(a.jobs) as ex:
-        results = list(ex.map(lambda i: run_case(i, a.seed, workdir, a.compact), range(a.cases)))
+    print(f"Recovery evidence {workdir}", flush=True)
+    results = []
+    with open(os.path.join(workdir, "cases.jsonl"), "x", buffering=1) as evidence, ThreadPoolExecutor(a.jobs) as ex:
+        for record in ex.map(lambda i: run_case(i, a.seed, workdir, a.compact), range(a.cases)):
+            results.append(record)
+            print(json.dumps(record), file=evidence)
     bad = [r for r in results if not r.get("ok")]
     killed = sum(r["killed"] for r in results)
-    inflight = sum(1 for r in results if r.get("inflight", -1) >= 0)
+    inflight = sum(1 for r in results if r["killed"] and r["inflight"] >= 0)
     damaged = sum(1 for r in results if r["damaged"] != "none")
-    newer = sum(1 for r in results if "newer=" in r.get("verify", "") and "newer=0" not in r.get("verify", ""))
+    newer = sum(1 for r in results if r.get("ok") and r["verify"].startswith("OK newer=1 "))
     summary = {"cases": a.cases, "failures": len(bad), "killed": killed, "killed_mid_operation": inflight, "tail_damaged": damaged,
                "recovered_to_new_value": newer, "seconds": round(time.time() - t0, 1), "platform": sys.platform}
     os.makedirs(os.path.join(ROOT, "gates/results"), exist_ok=True)
     result_name = "crash_fuzz_compact.json" if a.compact else "crash_fuzz.json"
+    summary["seed"] = a.seed
+    summary["coverage_errors"] = coverage_errors(summary)
+    summary["receipts"] = os.path.relpath(os.path.join(workdir, "cases.jsonl"), ROOT)
     if a.compact:
         summary["identity"] = "compact_numeric"
     with open(os.path.join(ROOT, "gates/results", result_name), "w") as f:
         json.dump({"summary": summary, "failures": bad[:20]}, f, indent=1)
     for r in bad[:5]:
         print("FAILED CASE", json.dumps(r))
-    if not bad:
-        shutil.rmtree(workdir, ignore_errors=True)
-    print(("PASS" if not bad else "FAIL") + f": {json.dumps(summary)}")
-    return 1 if bad else 0
+    # Keep the per-case transcript even after a complete run. Successful
+    # case stores have already been removed by their verifier.
+    passed = not bad and not summary["coverage_errors"]
+    print(("PASS" if passed else "FAIL") + f": {json.dumps(summary)}")
+    return 0 if passed else 1
 
 if __name__ == "__main__":
     sys.exit(main())

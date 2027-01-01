@@ -3323,8 +3323,9 @@ compact cases and eight legacy controls. These overlap the full seed
 schedule. In `compact1000/` the 72 MiB writer and verifier ran one at
 a time. The supervisor stopped this launch on its extra safety margin
 during case 639. All **639 completed cases** from seed 20261028 to
-20261666 passed, with 559 kills, 258 in-flight operations and 198
-damaged tails. Sixteen verifiers recovered the complete newer value.
+20261666 passed their data checks, with 559 reported kill requests,
+258 in-flight operations and 198 damaged tails. D103 found two of those
+requests followed DONE. This run did not record writer exit statuses. Sixteen verifiers recovered the complete newer value.
 See `compact1000.log`, `compact1000/cases.jsonl` and `interrupted.log`.
 The independent receipt check returned 2 for incomplete coverage.
 Preserve the interrupted directory. The first unverified seed is
@@ -3341,3 +3342,34 @@ interpreted heap. This includes all 4,030 signed combinations. The
 counts overlap. M2 and M5–M8 passed individually and `selector.log`
 verified the additional P5.1 suite requirement. The full Python suite,
 uninterrupted compact crash run and normal Gradle replays remain open.
+
+## D103 crash outcomes
+
+Evidence under `build/gates/phase5/restart/requirements/connections/recovery-f588c16/`.
+The old driver counted a kill as soon as it called the process API.
+A writer sends B before each operation and A after completing it, then
+waits for the driver. After 80 acknowledged writes it closes the pager
+and sends DONE. The old line sampler also selected line 161, by which
+time the writer had already closed. This affected seeds 20261270 and
+20261283 in D102. Only 557 of the 559 requests selected an operation.
+No writer exit statuses survived, so the number of confirmed deaths
+cannot be reconstructed. Keep the original receipts and driver under
+`routes-dc2fcc8/` and restart the corrected schedule at 20261028.
+
+The driver now samples the same schedule but only interrupts on B or A.
+A selected kill requires a SIGKILL exit. A timeout always fails. A clean
+completion requires every acknowledgement, DONE and exit zero. The
+driver records each case before advancing to the next in serial mode.
+Never damage bytes below the append floor or follow a reported path
+outside that case. The verifier must report exactly one success for the
+expected layout and may only report a newer value for an outstanding
+write. Full runs require Linux, both kill positions and actual tail
+damage. Synthetic tail damage cannot simulate loss of the kernel cache.
+
+The old driver failed 13 assertions in five tests in `red.log`.
+The first five passed in `green.log`. With the additional real process
+control and extra verifier output, six of seven passed in `control.log`.
+The verifier had accepted a valid first line followed by FAIL. The
+current driver checks the complete response, and a new eighth test
+requires meaningful fault coverage. D55 declined the eight-test replay
+in `confirm-resumed.log`. The repaired driver still needs validation.

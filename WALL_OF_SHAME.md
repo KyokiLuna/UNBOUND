@@ -3620,3 +3620,10 @@ The six shipped default preset selections now embed logical dimensions and use t
   Do not count the unfinished case or add the overlapping scout cases
   to the completed count. A 32 MiB scout was also refused at admission
   in `scout-declined.log` and `scout-32.log`.
+- D103, 2027-01-01, P5.8 and P5.11–12. The D102 driver counted two
+  requests after DONE and recorded no writer exit codes. See the
+  [recovery audit](docs/phase5-performance-priorities.md#d103-crash-outcomes).
+  The original driver failed 13 assertions in five controls (`red.log`).
+  The first repair accepted extra verifier output (`control.log`).
+  Never count a kill request alone, accept just the first output line
+  or combine D102 cases with the corrected run.

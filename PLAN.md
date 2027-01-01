@@ -225,6 +225,9 @@ release work is authorized by this addition.
    Retire it even when the next inspection misses. Check block state,
    block entity identity or entity binding again at publication. Preserve
    the sampled coordinates if the same entity moves before the reply.
+   [Delay native inspection replies and writes](docs/phase5-resume.md#p513-rendered-inspection-ownership)
+   in the disposable client. Count every attempted native write, including
+   a stale write immediately overwritten by a newer one.
    Bound formatting to one active request and one waiting request.
    Cancel an inspector copy when the screen is removed, including when
    confirmation can reopen the same instance. Admit the corrected view's

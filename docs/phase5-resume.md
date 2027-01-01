@@ -2671,3 +2671,69 @@ and `p52.log` under `isolation-5e4d560/`.
 ```
 GATE 5: PASS (1 pass, 0 fail, 0 todo) | human gate: PENDING
 ```
+
+### P5.13 rendered inspection ownership
+
+Run the private packaged clipboard procedure under [delayed play
+messages](#p513-delayed-play-messages). The diagnostic helper alone
+installs the extra delay mixins. In the mapped 1.20.1 client,
+DataQueryHandler.handleQueryResponse (method_1404) checks the transaction
+before invoking the callback. Hold that invocation or the formatted
+task submitted to the client executor. Release the actual callback or
+task on the render thread. Keep the production selector, formatter,
+view checks, write and readback. Count native writer calls, including
+any transient stale write. Capture the retained native text as well.
+
+| Case | Trigger before release | Expected writes |
+|---|---|---:|
+| Reply | Shift+F3+I replaces the server query on the same stand | 1 local |
+| Write | Shift+F3+I queues behind the held server write | 1 local |
+| Miss | F3+I on empty space while the old write waits | 0 |
+| Removed | Server discards the stand and client loses the binding | 0 |
+| Reused ID | Client binds another stand with the same ID and position | 0 |
+| Block | Server replaces the selected stone bricks with a barrel | 0 |
+| Block entity | Client replaces the barrel object under the identical block state | 0 |
+
+The last four cases distinguish real server changes from deliberate
+client-side object substitutions. Both replacement fixtures operate only
+in the disposable test world. Restore the floor before the original
+inspection paste and cancellation checks. No native writes may occur in
+the last five cases. The preceding exact local entity command must remain
+available for Paste. Both successful local copies must parse with the
+sampled fractional position and local tag, excluding UUID, Pos and Dimension.
+
+The independent hidden GLFW test uses a separate xclip reader. In
+`build/gates/phase5/restart/requirements/connections/inspections-e0b32b0/extended.log`,
+three signed positions passed as full commands and as three individually
+copied arguments joined for the command parser. The compact sparse input
+with a negative million-place fraction used 594 characters for XYZ.
+All three 65,535–65,537 byte commands passed. Larger Z copies contained
+279,304 and 1,217,185 characters. Their XYZ commands contained 279,408
+and 1,217,289. Both consumers rejected cuts at 256 KiB and 1 MiB.
+These sizes are test points. The native platform maximum is unknown.
+
+The four-case development run `package-jbefpxf9/` and the complete
+seven-case run `package-aewxlwdw/` both passed with production SHA-256
+`b93ea7337bdbb959a27a8b99d13dd07578203d7036d874a6c069e296c02f15e8`.
+The latter used helper
+`d101ae3de2d2d9de1d7d99628233b6dc682a2a2f5dcd79a47166c4edf106df28`.
+See `rendered.log`, `clipboard-result.txt`, `launch.json` and the
+`replace.log` supervisor output. Three integrated lifetimes retained
+70,164 characters on the first restart and 70,162 after End restart.
+The delayed START, credit and decoded destination were rejected and
+the return verified. Peak client RSS was 1,644,196 KiB. D55 minimum
+after slab was 4,990 MiB. Setup logged 11,995 ms of backlog.
+
+The diagnostic runs in the bundled test dimensions. It still reports
+bounded vanilla controllers on startup and explicit migration required
+on reopen. This is separate from automatic primary creation. Keep P5.12
+open. Missing local textures, offline authentication and narrator errors
+remain. This replay covers Linux X11 and an integrated connection.
+Other platform limits, live independent multiplayer clients, the full
+P5.13 gate and integrated performance remain open.
+
+P5.2 now requires the display, parser and paste suites separately.
+Under `inspections-e0b32b0/`, `focus-xml/` has 70 passing tests in
+16 classes, no skips. See `p52.log` and `final-python.log` for the
+individual gate and 129 passing Python checks. The report reader matches
+complete class names, so the display suite cannot mask an absent parser.

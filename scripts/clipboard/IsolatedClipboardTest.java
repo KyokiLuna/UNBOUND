@@ -57,7 +57,10 @@ class IsolatedClipboardTest {
             assertThrows(IllegalArgumentException.class, () -> CoordinateText.paste(clipped, base, 1));
             var huge = CoordinateText.parse(space, "TREE(3)-1", "-10^(10^100)+1", "4." + "12".repeat(2200));
             assertTrue(CoordinateText.command(huge).length() > 65536);
-            for (var point : new GameplayPosition[]{shortPoint, huge}) {
+            var sparse = CoordinateText.parse(space, "-1e-1000000", "2^(2147483648)+37", "-13/3");
+            assertTrue(CoordinateText.command(sparse).length() < 2048);
+            for (var point : new GameplayPosition[]{shortPoint, huge, sparse}) {
+                var axes = new String[3];
                 for (int axis = -1; axis <= 2; axis++) {
                     String expected = axis == -1 ? CoordinateText.command(point) : CoordinateText.quotedAxis(point, axis);
                     int length = CoordinateClipboard.SHARED.copy(point, axis, Runnable::run, Runnable::run,
@@ -71,18 +74,25 @@ class IsolatedClipboardTest {
                             axis == 0 ? point.x() : base.x(), axis == 1 ? point.y() : base.y(),
                             axis == 2 ? point.z() : base.z());
                     assertEquals(destination, parsed);
-                    if (axis >= 0) {
+                    if (axis == -1) {
+                        assertEquals(point, commandPoint(space, arguments(space, actual)));
+                    } else {
+                        axes[axis] = actual;
                         for (int cut : new int[]{1, actual.length() - 1, 255, 256, 65535, 65536, 65537}) {
                             if (cut >= actual.length()) continue;
                             int selected = axis;
                             String partial = actual.substring(0, cut);
                             assertThrows(IllegalArgumentException.class, () -> CoordinateText.paste(partial, base, selected));
+                            assertThrows(CommandSyntaxException.class,
+                                    () -> StringArgumentType.string().parse(new StringReader(partial)));
                         }
                     }
                     System.out.println("Independent X11 clipboard axis " + axis + " characters " + length);
                 }
+                assertEquals(point, commandPoint(space, String.join(" ", axes)));
             }
             exportBoundary(window, clipboard, base);
+            largeSelections(window, clipboard, base);
             placementDuringCopy(window, clipboard, pages, shortPoint, huge);
             inspectFilteredData(window, clipboard, base, shortPoint, huge);
         } finally {
@@ -106,14 +116,46 @@ class IsolatedClipboardTest {
             assertEquals(CoordinateText.command(expected), actual);
             assertEquals(length, actual.getBytes(StandardCharsets.UTF_8).length);
             assertEquals(expected, CoordinateText.paste(actual, base, 0));
-            String prefix = "/execute in " + space.value() + " run unbound tp ";
-            assertTrue(actual.startsWith(prefix));
-            String arguments = actual.substring(prefix.length());
+            String arguments = arguments(space, actual);
             assertEquals(expected, commandPoint(space, arguments));
             String clipped = actual.substring(0, length - 1);
             assertThrows(IllegalArgumentException.class, () -> CoordinateText.paste(clipped, base, 0));
-            assertThrows(CommandSyntaxException.class, () -> commandPoint(space, clipped.substring(prefix.length())));
+            assertThrows(CommandSyntaxException.class, () -> commandPoint(space, arguments(space, clipped)));
             System.out.println("Independent X11 command and parser round trip at " + length + " bytes");
+        }
+    }
+
+    private static String arguments(SpaceId space, String command) {
+        String prefix = "/execute in " + space.value() + " run unbound tp ";
+        assertTrue(command.startsWith(prefix));
+        return command.substring(prefix.length());
+    }
+
+    // Exercise large real selections with coordinate data, independently of the writer's own GLFW readback.
+    private static void largeSelections(long window, Clipboard clipboard, GameplayPosition base) throws Exception {
+        var space = base.space();
+        String prefix = CoordinateText.quotedAxis(base, 0) + " " + CoordinateText.quotedAxis(base, 1) + " ";
+        for (int threshold : new int[]{256 * 1024, 1024 * 1024}) {
+            var expected = CoordinateText.parse(space, "-TREE(3)/8-1", "-13/3", "4." + "12".repeat(threshold / 30));
+            for (int axis : new int[]{2, CoordinateClipboard.XYZ}) {
+                int written = CoordinateClipboard.SHARED.copy(expected, axis, Runnable::run, Runnable::run,
+                        () -> true, text -> clipboard.setClipboard(window, text),
+                        () -> clipboard.getClipboard(window, null)).join();
+                assertTrue(written > threshold, "Increase the alternating decimal fixture");
+                String actual = readSelection();
+                assertEquals(written, actual.length());
+                boolean single = axis == 2;
+                assertEquals(single ? CoordinateText.quotedAxis(expected, 2) : CoordinateText.command(expected), actual);
+                var destination = single ? new GameplayPosition(space, base.x(), base.y(), expected.z()) : expected;
+                assertEquals(destination, CoordinateText.paste(actual, base, axis));
+                String args = single ? prefix + actual : arguments(space, actual);
+                assertEquals(destination, commandPoint(space, args));
+                String partial = actual.substring(0, threshold);
+                assertThrows(IllegalArgumentException.class, () -> CoordinateText.paste(partial, base, axis));
+                assertThrows(CommandSyntaxException.class, () -> commandPoint(space,
+                        single ? prefix + partial : arguments(space, partial)));
+                System.out.println("Independent X11 large selection axis " + axis + " characters " + written);
+            }
         }
     }
 

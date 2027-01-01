@@ -13,6 +13,8 @@ class ClipboardReplayTest(unittest.TestCase):
     boot = 'Starting integrated minecraft server version 1.20.1\nUnboundReview joined the game\n'
     saved = 'Stopping server\nThreadedAnvilChunkStorage: All dimensions are saved\n'
 
+    inspections = tuple(f'UNBOUND_CLIPBOARD retired inspection {case}\n'
+                        for case in ('reply', 'write', 'miss', 'removed', 'reused-id', 'block', 'block-entity'))
     corrections = ('UNBOUND_CLIPBOARD same-pose correction 1 acknowledged\n'
                    'UNBOUND_CLIPBOARD same-pose correction 2 acknowledged\n')
     delays = tuple(f'UNBOUND_CLIPBOARD delayed {stage} rejected on new view\n'
@@ -22,9 +24,19 @@ class ClipboardReplayTest(unittest.TestCase):
     returned = 'UNBOUND_CLIPBOARD Overworld return verified\n'
 
     def console(self, receipt):
-        return (self.boot + self.saved + self.boot + self.corrections + ''.join(self.delays) + self.end + self.saved
+        return (self.boot + ''.join(self.inspections) + self.saved + self.boot + self.corrections + ''.join(self.delays) + self.end + self.saved
                 + self.boot + self.reopened + self.returned + '[Render thread/INFO] UNBOUND_CLIPBOARD '
                 + receipt + '\n' + self.saved)
+
+    def test_requires_actual_inspection_races_before_first_shutdown(self):
+        log = self.console(self.receipt)
+        self.assertTrue(valid_result(self.receipt, log))
+        for marker in self.inspections:
+            self.assertFalse(valid_result(self.receipt, log.replace(marker, '')))
+            self.assertFalse(valid_result(self.receipt, log.replace(marker, marker * 2)))
+            self.assertFalse(valid_result(self.receipt, log.replace(marker, '').replace(self.end, marker + self.end)))
+        reversed_order = log.replace(''.join(self.inspections), ''.join(reversed(self.inspections)))
+        self.assertFalse(valid_result(self.receipt, reversed_order))
 
     def test_requires_repeated_corrections_and_cross_dimension_reopen(self):
         original = self.console(self.receipt)

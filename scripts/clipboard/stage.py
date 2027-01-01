@@ -45,7 +45,7 @@ def build_helper(work, mods):
     deps = (BASE / 'clipboard-classpath.txt').read_text().split(os.pathsep)
     classes = ROOT / 'build/classes/java/review'
     descriptor = json.loads((REVIEW / 'fabric.mod.json').read_text())
-    # Keep profiler accessors out. The sole diagnostic mixin targets UNBOUND's own unmapped class.
+    # Keep profiler accessors out. Only the private replay installs the delay probes.
     name = 'unbound_clipboard.mixins.json'
     descriptor['mixins'] = [name]
     with zipfile.ZipFile(work / 'named.jar', 'x') as jar:

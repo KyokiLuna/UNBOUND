@@ -3,6 +3,6 @@
   "minVersion": "0.8",
   "package": "dev.kyoki.unbound.review.delay",
   "compatibilityLevel": "JAVA_17",
-  "client": ["PasteDeliveryMixin"],
+  "client": ["PasteDeliveryMixin", "InspectionDeliveryMixin", "InspectionReplyMixin"],
   "injectors": { "defaultRequire": 1 }
 }

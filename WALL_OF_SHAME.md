@@ -3122,3 +3122,17 @@ The six shipped default preset selections now embed logical dimensions and use t
   lower peak RSS. Neither restart recording sampled Baselines.capture
   or matches. Avoid attributing the delay to snapshot comparison from
   the isolation test. See `connections/baseline-b0360ce/*-restart.log`.
+
+- **2026-12-31 · P5.13 · Inspection replay evidence.** In
+  `connections/inspections-e0b32b0/`, `red.log` and `replacement-red.log`
+  show that the previous verifier could accept a missing race. The
+  first seven-case check rejected valid output because a substring
+  count included the block-entity line in the block count
+  (`replacement-python.log`). Match complete log suffixes, require
+  each exactly once and verify ordering before the first shutdown.
+
+- **2026-12-31 · P5.2 · JUnit class collision.** A report containing
+  only DebugCoordinateTextTest satisfied a request for CoordinateTextTest.
+  The two missing-selector regressions are in
+  `connections/inspections-e0b32b0/gates-red.log`. Compare complete
+  simple or qualified names. Keep display, text and paste suites explicit.

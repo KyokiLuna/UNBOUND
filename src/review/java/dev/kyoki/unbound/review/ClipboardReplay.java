@@ -20,6 +20,8 @@ import java.io.IOException;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import net.minecraft.block.Blocks;
+import net.minecraft.block.entity.BarrelBlockEntity;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.BackupPromptScreen;
 import net.minecraft.client.gui.screen.ConfirmScreen;
@@ -63,6 +65,13 @@ final class ClipboardReplay {
     private CompletableFuture<UUID> stand;
     private CompletableFuture<Void> removal;
     private GameplayPosition inspected;
+    private InspectionDelays inspection;
+    private String retained;
+    private int entityId;
+    private ArmorStandEntity localStand;
+    private BarrelBlockEntity barrel;
+    private CompletableFuture<Void> floorUpdate;
+    private static final String WAITING = "waiting for latest inspection";
 
     ClipboardReplay(GameplayPosition initial, BlockPos floor, String folder) {
         this.initial = initial;
@@ -143,6 +152,50 @@ final class ClipboardReplay {
                 "Native identity or coordinates leaked into summon");
     }
 
+    private boolean lookingAtStand(MinecraftClient game) {
+        return game.crosshairTarget instanceof EntityHitResult hit && hit.getEntity().getUuid().equals(stand.join());
+    }
+
+    private void holdInspection(MinecraftClient game, InspectionDelays.Hold hold) throws IOException {
+        require(lookingAtStand(game), "Lost inspection target");
+        inspection = new InspectionDelays(hold);
+        press(game, "F3+i");
+    }
+
+    private void retired(MinecraftClient game, String reason, int selections, int publications, int writes) {
+        inspection.finish(selections, publications, writes);
+        require(retained.equals(game.keyboard.getClipboard()), "Stale inspection changed clipboard on " + reason);
+        Unbound.LOGGER.info("UNBOUND_CLIPBOARD retired inspection {}", reason);
+    }
+
+    // Reuse the removed fixture's network ID locally. No second entity is spawned on the server.
+    private ArmorStandEntity bindLocalStand(MinecraftClient game) {
+        var entity = new ArmorStandEntity(game.world, floor.getX() + 0.53125,
+                floor.getY() + 1.0625, floor.getZ() - 1.625);
+        entity.setNoGravity(true);
+        entity.setId(entityId);
+        game.world.addEntity(entityId, entity);
+        require(game.world.getEntityById(entityId) == entity, "Client entity binding failed");
+        return entity;
+    }
+
+    private boolean lookingAtFloor(MinecraftClient game) {
+        return game.crosshairTarget instanceof BlockHitResult hit && hit.getType() == HitResult.Type.BLOCK
+                && floor.equals(hit.getBlockPos());
+    }
+
+    private void changeFloor(MinecraftClient game, boolean installBarrel) {
+        var server = game.getServer();
+        var player = game.player.getUuid();
+        floorUpdate = server.submit(() -> {
+            var world = server.getPlayerManager().getPlayer(player).getServerWorld();
+            var before = installBarrel ? Blocks.STONE_BRICKS : Blocks.BARREL;
+            var after = installBarrel ? Blocks.BARREL : Blocks.STONE_BRICKS;
+            require(world.getBlockState(floor).isOf(before)
+                    && world.setBlockState(floor, after.getDefaultState()), "Test floor changed unexpectedly");
+        });
+    }
+
     private void disconnect(MinecraftClient game) {
         oldConnection = game.getNetworkHandler();
         var server = game.getServer();
@@ -207,8 +260,7 @@ final class ClipboardReplay {
                     game.player.setPitch(90);
                 }
                 case 2 -> {
-                    if (!(game.crosshairTarget instanceof BlockHitResult hit) || hit.getType() != HitResult.Type.BLOCK
-                            || !floor.equals(hit.getBlockPos())) return;
+                    if (!lookingAtFloor(game)) return;
                     press(game, "F3+i");
                 }
                 case 3 -> {
@@ -243,6 +295,63 @@ final class ClipboardReplay {
                     var value = game.keyboard.getClipboard();
                     if (value.equals("waiting for local inspection")) return;
                     verifyEntity(value, inspected, LOCAL);
+                    game.keyboard.setClipboard(WAITING);
+                    holdInspection(game, InspectionDelays.Hold.REPLY);
+                    stage = 61;
+                    return;
+                }
+                // Keep the same target and pose. Only the newer local request owns the clipboard.
+                case 61, 63 -> {
+                    if (!inspection.ready()) return;
+                    require(lookingAtStand(game) && WAITING.equals(game.keyboard.getClipboard()),
+                            "Inspection escaped before release");
+                    press(game, "Shift_L+F3+i");
+                }
+                case 62 -> {
+                    if (inspection.writes == 0) return;
+                    retained = game.keyboard.getClipboard();
+                    verifyEntity(retained, inspected, LOCAL);
+                    inspection.release();
+                    retired(game, "reply", 2, 1, 1);
+                    game.keyboard.setClipboard(WAITING);
+                    holdInspection(game, InspectionDelays.Hold.WRITE);
+                }
+                case 64 -> {
+                    if (inspection.publications < 2) return;
+                    require(inspection.writes == 0 && WAITING.equals(game.keyboard.getClipboard()),
+                            "New write bypassed the occupied formatter");
+                    inspection.release();
+                }
+                case 65 -> {
+                    if (inspection.writes == 0) return;
+                    retained = game.keyboard.getClipboard();
+                    verifyEntity(retained, inspected, LOCAL);
+                    retired(game, "write", 2, 2, 1);
+                    holdInspection(game, InspectionDelays.Hold.WRITE);
+                }
+                case 66 -> {
+                    if (!inspection.ready()) return;
+                    game.player.setPitch(-70);
+                }
+                case 67 -> {
+                    if (game.crosshairTarget == null || game.crosshairTarget.getType() != HitResult.Type.MISS) return;
+                    press(game, "F3+i");
+                }
+                case 68 -> {
+                    if (inspection.selections < 2) return;
+                    require(game.crosshairTarget != null && game.crosshairTarget.getType() == HitResult.Type.MISS,
+                            "Expected to inspect empty space");
+                    inspection.release();
+                    retired(game, "miss", 2, 1, 0);
+                    game.player.setPitch(0);
+                }
+                case 69 -> {
+                    if (!lookingAtStand(game)) return;
+                    entityId = ((EntityHitResult)game.crosshairTarget).getEntity().getId();
+                    holdInspection(game, InspectionDelays.Hold.REPLY);
+                }
+                case 70 -> {
+                    if (!inspection.ready()) return;
                     var server = game.getServer();
                     removal = server.submit(() -> {
                         var world = server.getPlayerManager().getPlayerList().get(0).getServerWorld();
@@ -252,11 +361,72 @@ final class ClipboardReplay {
                         entity.discard();
                     });
                 }
-                case 8 -> {
+                case 71 -> {
                     if (!removal.isDone()) return;
                     removal.join();
-                    press(game, "i");
+                    if (game.world.getEntityById(entityId) != null) return;
+                    inspection.release();
+                    retired(game, "removed", 1, 0, 0);
+                    localStand = bindLocalStand(game);
                 }
+                case 72 -> {
+                    if (!(game.crosshairTarget instanceof EntityHitResult hit) || hit.getEntity() != localStand) return;
+                    inspection = new InspectionDelays(InspectionDelays.Hold.WRITE);
+                    press(game, "Shift_L+F3+i");
+                }
+                case 73 -> {
+                    if (!inspection.ready()) return;
+                    var replacement = bindLocalStand(game);
+                    require(localStand.isRemoved() && replacement != localStand, "Same-ID replacement failed");
+                    inspection.release();
+                    retired(game, "reused-id", 1, 1, 0);
+                    replacement.discard();
+                    game.player.setPitch(90);
+                }
+                case 74 -> {
+                    if (!lookingAtFloor(game)) return;
+                    require(game.world.getBlockState(floor).isOf(Blocks.STONE_BRICKS), "Missing stone floor");
+                    inspection = new InspectionDelays(InspectionDelays.Hold.WRITE);
+                    press(game, "F3+i");
+                }
+                case 75 -> {
+                    if (!inspection.ready()) return;
+                    changeFloor(game, true);
+                }
+                case 76 -> {
+                    if (!floorUpdate.isDone()) return;
+                    floorUpdate.join();
+                    if (!lookingAtFloor(game) || !game.world.getBlockState(floor).isOf(Blocks.BARREL)
+                            || !(game.world.getBlockEntity(floor) instanceof BarrelBlockEntity current)) return;
+                    inspection.release();
+                    retired(game, "block", 1, 1, 0);
+                    barrel = current;
+                    inspection = new InspectionDelays(InspectionDelays.Hold.REPLY);
+                    press(game, "F3+i");
+                }
+                case 77 -> {
+                    if (!inspection.ready()) return;
+                    var state = game.world.getBlockState(floor);
+                    require(state.isOf(Blocks.BARREL) && game.world.getBlockEntity(floor) == barrel,
+                            "Server update replaced the test barrel early");
+                    var replacement = new BarrelBlockEntity(floor, state);
+                    game.world.addBlockEntity(replacement);
+                    require(game.world.getBlockState(floor) == state && game.world.getBlockEntity(floor) == replacement
+                            && barrel.isRemoved(), "Same-state replacement failed");
+                    inspection.release();
+                    retired(game, "block-entity", 1, 0, 0);
+                    changeFloor(game, false);
+                }
+                case 78 -> {
+                    if (!floorUpdate.isDone()) return;
+                    floorUpdate.join();
+                    if (!game.world.getBlockState(floor).isOf(Blocks.STONE_BRICKS)) return;
+                    require(game.world.getBlockEntity(floor) == null, "Barrel survived floor restore");
+                    game.player.setPitch(0);
+                    stage = 8;
+                    return;
+                }
+                case 8 -> press(game, "i");
                 case 9 -> {
                     if (!(screen instanceof CoordinateInspectorScreen)) return;
                     click(screen, "Paste");
@@ -595,6 +765,7 @@ final class ClipboardReplay {
 
     private void finish(MinecraftClient game, String result) {
         stopped = true;
+        InspectionDelays.clear();
         PasteDelays.clear();
         Unbound.LOGGER.info("UNBOUND_CLIPBOARD {}", result);
         try { AtomicFiles.write(game.runDirectory.toPath().resolve("clipboard-result.txt"), result + "\n"); }

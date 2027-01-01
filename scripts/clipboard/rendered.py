@@ -48,15 +48,18 @@ def valid_result(report, console):
     stop = 'Stopping server'
     saved = 'ThreadedAnvilChunkStorage: All dimensions are saved'
     result = 'UNBOUND_CLIPBOARD ' + line
+    inspections = [f'UNBOUND_CLIPBOARD retired inspection {case}' for case in ('reply', 'write', 'miss', 'removed', 'reused-id', 'block', 'block-entity')]
     corrections = [f'UNBOUND_CLIPBOARD same-pose correction {n} acknowledged' for n in (1, 2)]
     delays = [f'UNBOUND_CLIPBOARD delayed {stage} rejected on new view' for stage in ('START', 'CREDIT', 'DECODE')]
     end = 'UNBOUND_CLIPBOARD exact End paste verified'
     reopened = 'UNBOUND_CLIPBOARD exact End restart verified'
     returned = 'UNBOUND_CLIPBOARD Overworld return verified'
-    lifecycle = [start, join, stop, saved, start, join, *corrections, *delays, end, stop, saved,
+    lifecycle = [start, join, *inspections, stop, saved, start, join, *corrections, *delays, end, stop, saved,
                  start, join, reopened, returned, result, stop, saved]
-    entries = iter(console.splitlines())
+    lines = console.splitlines()
+    entries = iter(lines)
     return (all(console.count(marker) == 3 for marker in (start, join, stop))
+            and all(sum(entry.endswith(marker) for entry in lines) == 1 for marker in inspections)
             and all(console.count(marker) == 1 for marker in (*corrections, *delays, end, reopened, returned, result))
             and all(any(entry.endswith(marker) for entry in entries) for marker in lifecycle)
             and not any(error in console for error in ('Exception in thread "', 'Caught exception in thread ',

@@ -246,8 +246,10 @@ def junit_count(args):
 
 def junit_passed(args):
     code = PASS
+    # A display suite such as DebugCoordinateTextTest cannot prove CoordinateTextTest ran.
+    results = list(junit_cases("build/test-results/test"))
     for name in args:
-        cases = [c for c in junit_cases("build/test-results/test") if c[0].endswith(name)]
+        cases = [c for c in results if c[0] == name or c[0].rsplit(".", 1)[-1] == name]
         if not cases:
             return out(TODO, f"test class {name} not present")
         if any(c[2] != "pass" for c in cases):

@@ -408,12 +408,32 @@ Path(props['unboundPerfLaunchFile']).write_text(json.dumps(dict(
         self.assertIn('logicalTaggedCheckerboardFull', command.split())
         self.assertIn('logicalAutomaticFlatFull', command.split())
 
+    def test_display_suite_cannot_substitute_for_coordinate_parser(self):
+        reports = self.root / 'build' / 'test-results' / 'test'
+        reports.mkdir(parents=True)
+        display = 'dev.kyoki.unbound.client.DebugCoordinateTextTest'
+        parser = 'dev.kyoki.unbound.spatial.CoordinateTextTest'
+        def write(name, status=''):
+            (reports / f'TEST-{name}.xml').write_text(
+                f'<testsuite><testcase classname="{name}" name="copy">{status}</testcase></testsuite>')
+        with patch.object(checks, 'ROOT', str(self.root)), contextlib.redirect_stdout(io.StringIO()):
+            write(display)
+            self.assertEqual(checks.TODO, checks.junit_passed(['CoordinateTextTest']))
+            write(parser)
+            self.assertEqual(checks.PASS, checks.junit_passed(['CoordinateTextTest', 'DebugCoordinateTextTest']))
+            self.assertEqual(checks.PASS, checks.junit_passed([parser]))
+            write(display, '<failure/>')
+            self.assertEqual(checks.PASS, checks.junit_passed(['CoordinateTextTest']))
+            self.assertEqual(checks.FAIL, checks.junit_passed(['CoordinateTextTest', 'DebugCoordinateTextTest']))
+            write(parser, '<skipped/>')
+            self.assertEqual(checks.FAIL, checks.junit_passed(['CoordinateTextTest']))
+
     def test_phase5_hud_gate_requires_connected_stream_and_clipboard_consumers(self):
         command = next(cmd for cid, _, cmd in gate.gate_defs.PHASES[5] if cid == 'P5.2')
         for suite in ('LogicalHudPacketTest', 'HudPageTransportTest', 'HudPageReceiverWorkerTest',
                       'HudStreamsTest', 'ClientHudTest', 'DimensionModeTest', 'CoordinateClipboardTest', 'ClipboardLifetimeTest',
                       'InspectionClipboardTest', 'InspectionArgumentTest', 'InspectionCoordinateTest', 'PasteSessionTest',
-                      'CoordinateUploadTest'):
+                      'CoordinateUploadTest', 'CoordinateTextTest', 'CoordinatePasteTest', 'DebugCoordinateTextTest'):
             self.assertIn(suite, command.split())
 
     def test_nether_plan_is_required_from_the_current_verify_world(self):

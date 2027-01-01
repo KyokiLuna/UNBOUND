@@ -48,7 +48,9 @@ public final class RegionColdStore implements ColdBacking {
         int absentBucketProbes;
         RouteHint(Route route) { super(route); }
     }
-    private final Set<Path> dirty = new HashSet<>();
+    // Dirty logs stay resident until sync succeeds. The index distinguishes a
+    // deleted last record from a live body that went missing before the fence.
+    private final Set<RegionLog> dirty = new HashSet<>();
     private boolean closed;
 
     /** The legacy identity remains the complete existing routing path. Compact routes also own an exact key. */
@@ -97,7 +99,7 @@ public final class RegionColdStore implements ColdBacking {
         var log = region(address.region(), true);
         boolean sync = config.durability() == PagerConfig.Durability.SYNC;
         log.put(slot(address), payload, worldgenVersion, sync);
-        if (!sync) dirty.add(log.path);
+        if (!sync) dirty.add(log);
     }
 
     @Override public synchronized void writeUnpublished(LogicalChunkKey key, byte[] payload, int worldgenVersion) throws IOException {
@@ -109,26 +111,22 @@ public final class RegionColdStore implements ColdBacking {
         } else {
             log.put(slot(address), payload, worldgenVersion, false);
         }
-        dirty.add(log.path);
+        dirty.add(log);
     }
 
     @Override public synchronized void delete(LogicalChunkKey key) throws IOException {
         requireOpen();
         var address = key.regionAddress();
         var log = region(address.region(), false);
-        if (log == null) return;
+        if (log == null || !log.has(slot(address))) return;
         boolean sync = config.durability() == PagerConfig.Durability.SYNC;
         log.delete(slot(address), sync);
-        if (!sync) dirty.add(log.path);
+        if (!sync) dirty.add(log);
     }
 
     @Override public synchronized void sync() throws IOException {
         requireOpen();
-        for (Path p : dirty) {
-            if (!Files.exists(p)) continue;
-            try (var ch = FileChannel.open(p, StandardOpenOption.WRITE)) { ch.force(true); }
-            RegionLog.fsyncDir(p.getParent());
-        }
+        for (RegionLog log : dirty) log.sync();
         dirty.clear();
     }
 
@@ -246,7 +244,7 @@ public final class RegionColdStore implements ColdBacking {
             evicted = oldest.getKey();
             // BATCH writes cannot make the index cache unbounded. Durability precedes
             // eviction; a failed sync leaves the old index and dirty set available to retry.
-            if (dirty.contains(oldest.getValue().path)) sync();
+            if (dirty.contains(oldest.getValue())) sync();
         }
 
         RegionLog log;

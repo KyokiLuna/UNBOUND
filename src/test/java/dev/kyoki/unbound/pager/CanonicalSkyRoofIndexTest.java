@@ -176,6 +176,51 @@ class CanonicalSkyRoofIndexTest {
         }
     }
 
+    @Test void withheldStagedBodyCannotPublishTheNewColumnHead() throws Exception {
+        var config = new PagerConfig(0, 32, PagerConfig.Durability.SYNC, 4, CoordinateIdentity.COMPACT_NUMERIC);
+        var path = directory.resolve("pager");
+        var section = key(ExactInteger.of(-3));
+        var coordinates = new PagedValueStore(directory.resolve("coordinates"));
+        var cold = new RegionColdStore(path, config);
+        class Recording implements ColdBacking {
+            Path first;
+            @Override public Optional<StoredChunk> read(LogicalChunkKey key) throws IOException { return cold.read(key); }
+            @Override public boolean contains(LogicalChunkKey key) throws IOException { return cold.contains(key); }
+            @Override public void write(LogicalChunkKey key, byte[] payload, int version) throws IOException {
+                cold.write(key, payload, version);
+            }
+            @Override public void writeUnpublished(LogicalChunkKey key, byte[] payload, int version) throws IOException {
+                cold.writeUnpublished(key, payload, version);
+                if (first == null) first = cold.regionPath(key);
+            }
+            @Override public void delete(LogicalChunkKey key) throws IOException { cold.delete(key); }
+            @Override public void sync() throws IOException { cold.sync(); }
+            @Override public void close() throws IOException { cold.close(); }
+        }
+        var backing = new Recording();
+        try (var store = new SectionStore(new Pager(backing, config), coordinates, config.coordinateIdentity())) {
+            var roofs = index(store);
+            roofs.replaceBody(section, new byte[]{1}, new byte[]{2}, new byte[256]);
+            roofs.flush();
+            backing.first = null;
+            roofs.replaceBody(section, new byte[]{11}, new byte[]{12}, new byte[256]);
+            assertNotNull(backing.first);
+            var held = directory.resolve("withheld");
+            Files.move(backing.first, held);
+            try {
+                assertThrows(UncheckedIOException.class, roofs::flush);
+            } finally {
+                Files.move(held, backing.first);
+            }
+            assertArrayEquals(new byte[]{1}, index(store).readBody(section).orElseThrow().payload());
+            roofs.flush();
+        }
+        try (var store = new SectionStore(new Pager(new RegionColdStore(path, config), config),
+                coordinates, config.coordinateIdentity())) {
+            assertArrayEquals(new byte[]{11}, index(store).readBody(section).orElseThrow().payload());
+        }
+    }
+
     @Test void unpublishedRecordsMustSyncBeforeTheColumnHeadCanChange() throws Exception {
         var config = new PagerConfig(1L << 20, 16, PagerConfig.Durability.SYNC, 4);
         var cold = new RegionColdStore(directory.resolve("pager"), config);

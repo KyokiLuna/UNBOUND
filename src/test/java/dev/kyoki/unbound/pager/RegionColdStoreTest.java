@@ -19,6 +19,28 @@ import org.junit.jupiter.api.io.TempDir;
 class RegionColdStoreTest {
     @TempDir Path dir;
 
+    @Test void regionRecordsMustSurviveShortWritesAndFailOnNoProgress() throws IOException {
+        class ShortWriter implements java.nio.channels.WritableByteChannel {
+            final java.io.ByteArrayOutputStream sink = new java.io.ByteArrayOutputStream();
+            int limit = 3;
+            @Override public int write(java.nio.ByteBuffer buf) {
+                int count = Math.min(limit, buf.remaining());
+                for (int i = 0; i < count; i++) sink.write(buf.get());
+                return count;
+            }
+            @Override public void close() {}
+            @Override public boolean isOpen() { return true; }
+        }
+        var writer = new ShortWriter();
+        byte[] record = new byte[1025];
+        new Random(7).nextBytes(record);
+        RegionLog.writeFully(writer, record);
+        assertArrayEquals(record, writer.sink.toByteArray());
+        writer.limit = 0;
+        assertThrows(IOException.class, () -> RegionLog.writeFully(writer, record));
+        assertEquals(record.length, writer.sink.size());
+    }
+
     @Test void shuffledRequestsPreserveSlotsAndReuseAllFourCompactPaths() throws IOException {
         var bean = (com.sun.management.ThreadMXBean)java.lang.management.ManagementFactory.getThreadMXBean();
         assertTrue(bean.isThreadAllocatedMemoryEnabled());
@@ -363,6 +385,78 @@ class RegionColdStoreTest {
             for (var e : expected.entrySet()) {
                 assertArrayEquals(e.getValue(), store.read(e.getKey()).orElseThrow().payload());
                 assertTrue(store.openRegionCount() <= cfg.openRegionLimit());
+            }
+        }
+    }
+
+    @Test void missingDirtyBodyBlocksEvictionUntilRestored() throws IOException {
+        for (var identity : CoordinateIdentity.values()) {
+            var cfg = new PagerConfig(0, 1, PagerConfig.Durability.BATCH, 11, identity);
+            var first = key(-33, 31);
+            if (identity == CoordinateIdentity.COMPACT_NUMERIC)
+                first = first.inStorageSlab(ExactInteger.parse("-10^(10^100)-1"));
+            var second = key(64, 0);
+            Path root = dir.resolve(identity.name());
+            try (var store = new RegionColdStore(root, cfg)) {
+                store.write(first, new byte[]{41}, 11);
+                Path path = store.regionPath(first), backup = root.resolve("held");
+                Files.move(path, backup);
+                try {
+                    assertThrows(IOException.class, () -> store.write(second, new byte[]{42}, 11));
+                    assertThrows(IOException.class, store::sync, "failed eviction must keep its dirty region");
+                    assertEquals(1, store.openRegionCount());
+                    assertEquals(0, regionFiles(root));
+                } finally {
+                    Files.move(backup, path);
+                }
+                store.write(second, new byte[]{42}, 11);
+                store.sync();
+            }
+            try (var store = new RegionColdStore(root, cfg)) {
+                assertArrayEquals(new byte[]{41}, store.read(first).orElseThrow().payload());
+                assertArrayEquals(new byte[]{42}, store.read(second).orElseThrow().payload());
+            }
+        }
+    }
+
+    @Test void truncatedUnpublishedAppendCannotPassTheDurabilityFence() throws IOException {
+        for (var mode : PagerConfig.Durability.values()) {
+            var cfg = new PagerConfig(0, 1, mode, 11, CoordinateIdentity.COMPACT_NUMERIC);
+            var k = key(-1, -32).inStorageSlab(ExactInteger.of(-1));
+            var root = dir.resolve(mode.name());
+            try (var store = new RegionColdStore(root, cfg)) {
+                store.write(k, new byte[]{1}, 11);
+                store.sync();
+                var path = store.regionPath(k);
+                long original = Files.size(path);
+                store.writeUnpublished(k, new byte[]{2}, 11);
+                var full = Files.readAllBytes(path);
+                assertTrue(full.length > original);
+                try (var channel = java.nio.channels.FileChannel.open(path, StandardOpenOption.WRITE)) {
+                    channel.truncate(original);
+                }
+                try {
+                    assertThrows(IOException.class, () -> store.writeUnpublished(k, new byte[]{3}, 11),
+                            "never append across a missing record");
+                    assertEquals(original, Files.size(path));
+                    assertThrows(IOException.class, store::sync, "a valid old prefix cannot confirm the staged append");
+                    assertThrows(IOException.class, store::sync);
+                } finally {
+                    Files.write(path, full);
+                }
+                store.sync();
+            }
+            try (var store = new RegionColdStore(root, cfg)) {
+                assertArrayEquals(new byte[]{2}, store.read(k).orElseThrow().payload());
+                store.writeUnpublished(k, new byte[]{3}, 11);
+                store.delete(k);
+                store.sync();
+                assertFalse(Files.exists(store.regionPath(k)));
+                store.writeUnpublished(k, new byte[]{4}, 11);
+                store.sync();
+            }
+            try (var store = new RegionColdStore(root, cfg)) {
+                assertArrayEquals(new byte[]{4}, store.read(k).orElseThrow().payload());
             }
         }
     }

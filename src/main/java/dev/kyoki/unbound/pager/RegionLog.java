@@ -3,6 +3,7 @@ package dev.kyoki.unbound.pager;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
+import java.nio.channels.WritableByteChannel;
 import java.nio.file.*;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -221,6 +222,21 @@ final class RegionLog {
         append(slot, DELETE, 0, new byte[0], sync);
     }
 
+    void sync() throws IOException {
+        if (exists) {
+            try (var ch = FileChannel.open(path, StandardOpenOption.WRITE)) {
+                requirePrefix(ch.size());
+                ch.force(true);
+            }
+        }
+        fsyncDir(path.getParent());
+    }
+
+    private void requirePrefix(long size) throws IOException {
+        if (size < validEnd) throw new IOException("Region log shorter than indexed prefix: "
+                + path + " (" + size + " < " + validEnd + ")");
+    }
+
     private void append(int slot, int kind, int version, byte[] payload, boolean sync) throws IOException {
         append(slot, kind, version, payload, sync, sync);
     }
@@ -230,10 +246,11 @@ final class RegionLog {
         if (!exists) { createWith(record, slot, kind, version, payload, syncReplacement); return; }
         if (salvaged) { rewriteCompacted(syncReplacement); }
         try (var ch = FileChannel.open(path, StandardOpenOption.READ, StandardOpenOption.WRITE)) {
-            if (ch.size() > validEnd) { ch.truncate(validEnd); } // drop a torn tail before appending behind it
+            long size = ch.size();
+            requirePrefix(size);
+            if (size > validEnd) { ch.truncate(validEnd); } // drop a torn tail before appending behind it
             ch.position(validEnd);
-            ByteBuffer buf = ByteBuffer.wrap(record);
-            while (buf.hasRemaining()) ch.write(buf);
+            writeFully(ch, record);
             if (syncAppend) ch.force(false);
         }
         long recordStart = validEnd;
@@ -251,8 +268,8 @@ final class RegionLog {
         Path tmp = tmpPath(path);
         byte[] header = header();
         try (var ch = FileChannel.open(tmp, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE)) {
-            ch.write(ByteBuffer.wrap(header));
-            ch.write(ByteBuffer.wrap(record));
+            writeFully(ch, header);
+            writeFully(ch, record);
             if (sync) ch.force(true);
         }
         Files.move(tmp, path, StandardCopyOption.ATOMIC_MOVE);
@@ -269,12 +286,12 @@ final class RegionLog {
         var newIndex = new HashMap<Integer, Entry>();
         long pos = HEADER_BYTES;
         try (var out = FileChannel.open(tmp, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE)) {
-            out.write(ByteBuffer.wrap(header()));
+            writeFully(out, header());
             for (var slot : index.keySet().stream().sorted().toList()) {
                 var e = index.get(slot);
                 var chunk = read(slot).orElseThrow();
                 byte[] rec = encode(slot, PUT, e.version, chunk.payload());
-                out.write(ByteBuffer.wrap(rec));
+                writeFully(out, rec);
                 newIndex.put(slot, new Entry(pos + RECORD_HEADER_BYTES, e.payloadLength, e.version));
                 pos += rec.length;
             }
@@ -288,6 +305,14 @@ final class RegionLog {
     }
 
     // ---- helpers ----
+
+    /** Blocking files only. Never publish a partial record or spin on a stalled write. */
+    static void writeFully(WritableByteChannel channel, byte[] bytes) throws IOException {
+        var buffer = ByteBuffer.wrap(bytes);
+        while (buffer.hasRemaining()) {
+            if (channel.write(buffer) <= 0) throw new IOException("Region log write made no progress");
+        }
+    }
 
     private byte[] header() {
         var b = ByteBuffer.allocate(HEADER_BYTES);

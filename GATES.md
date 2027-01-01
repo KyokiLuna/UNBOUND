@@ -421,6 +421,11 @@ proof artifacts, generated storage keys, before/after state and failed trials.
   require fresh admission after misses, collision isolation even for
   equal key hashes in one bucket, explicit errors for malformed buckets,
   numeric alias reuse, unchanged legacy paths and dirty eviction recovery.
+  Under [D115](docs/phase5-performance-priorities.md#d115-region-durability)
+  withhold a dirty region at eviction and truncate a staged append before
+  sync. Require refusal on repeated attempts, no gap on append, no early
+  column publication, successful restoration, retry and reopen. Cover
+  last-entry deletion and recreation, partial writes and zero progress.
   Require under 2,048 allocated bytes per absent probe and under 1,024
   per resident or shuffled probe on the warmed 4,096-query scans.
   Run `python3 scripts/crash_fuzz.py --compact --jobs 1 --cases 1000`

@@ -4413,3 +4413,146 @@ M4 checks the previous Gradle JAR. The separate D114 diagnostic
 JAR passed the three package checks independently. Each P5.10–13
 selection emitted
 `GATE 5: FAIL (0 pass, 0 fail, 1 todo) | human gate: PENDING`.
+
+## D115 region durability
+
+P5.1, P5.11–12 and E2, from 419f410. Evidence under
+`build/gates/phase5/research/419f410/barrier/`. See `intent.txt`,
+`prefix.diff`, `complete.diff`, `check.sh`, `red.log`, `redAppend.log`,
+`shortRed.log`, `green.log` and `green2.log`. Reject any change that
+allows an early column switch or eviction, writes beyond a missing
+prefix, forgets a failed sync or blocks a legitimate last-entry deletion.
+
+**Reproduction.** With one resident region, removing the dirty body let
+the incoming write evict the original. Truncating a staged append back
+to its last complete version passed sync and allowed an append across
+the gap. With a real compact SectionStore, a withheld body caused the
+roof flush to report failure, yet a new index read 11 instead of the
+previously committed 1 after the file was restored. A separate extraction
+of the single-write creation operation on a blocking channel accepting
+three bytes per call emitted only 3 of 1,025 bytes. This last injection
+models a short write in a test channel.
+
+**Order and recovery.** The single writer checks a full exact compact
+owner including the storage slab. Reservation writes and forces a
+checksummed temporary descriptor, renames it atomically and requests
+directory sync. An owner may exist before its body. Creation and
+compaction write every byte to a temporary body before replacement.
+Appends require the scanned prefix, discard only an excess tail and
+finish the record before updating the index. Zero progress raises an
+I/O error. SYNC forces ordinary writes before return. Unpublished SYNC
+appends and BATCH writes can still be pending until the barrier. A final
+deletion records the intentional absence in the index.
+
+Dirty membership follows the resident log. The barrier opens every
+expected live file without creation, checks the indexed length on that
+handle and forces it. Directory sync also covers final deletion.
+Only a fully successful pass clears membership. Eviction cannot drop a
+dirty index on failure. Staged column records must clear the barrier
+before publication. Restoring the withheld bytes allowed retry and
+reopen with value 11. Both layouts exercised failed eviction, both
+durability modes exercised truncated compact records, retry, deletion and
+recreation. Seven Java 17 suites passed 82/82 with no skips or aborts,
+including the existing compact collision, orphan, allocation, salvage,
+warm budget and section tests. No additional resident index budget.
+
+The check covers presence and length. It cannot detect equal-length
+external replacement or certify ownership against external tampering
+while an index is live. Directory force remains best effort. Process
+kills cannot prove power-loss ordering. Preserve the existing crash
+oracle, both normal-build campaigns and the original partial run.
+
+**Packaging.** Direct Java 17 compilation and isolated Tiny Remapper
+comparison using the D114 procedure. See `package/{classes,named,remap,pack,checks}.log`.
+The diagnostic JAR SHA-256 is
+`d08fa495d385d26220ce6b1e047e53f004fa3503b0d01492dff410ffab27ecb3`.
+Only the nine selected families differed from the pinned remap, plus
+the two D111 exception classes within those families. The overlay keeps
+the original unrelated classes, including four known compiler differences.
+Clean JAR, palette and density checks passed. See `package/storage.log`,
+`build/gates/phase5/packaged-storage-8sbz1whm/` and `package/product.log`.
+Two 36-record reopens, unchanged hashes for 91 originals and 93 copy
+files, 48 signed records in each direction and withheld-region detection
+passed. Product replay checked 40 compact and two legacy owners, eight
+edited logs, two reopens and stale rejection. Ordinary Gradle build and
+the full gameplay gate remain required.
+
+**Fresh-process recovery scout.** `barrier/scout.sh` compiled the three
+crash fixtures against the fresh 516-source build and ran a private
+copy of the unchanged driver in a disposable root. See `scout.log`,
+`scout/{sources,classes}.sha`, `scout/gates/results/` and both new
+`scout/build/unbound-crashfuzz-*/cases.jsonl` files. Java 17, Serial GC,
+256 MiB heap, two processors, D55 960 MiB. Seeds 20261667–20261698,
+80 operations, one job. Compact and legacy each passed 32/32, with
+13 kills in flight, 15 after acknowledgement, four clean exits and
+one complete newer value. Tail damage hit ten compact and nine legacy
+cases. This independent scout leaves the [two complete D103 campaigns](#two-complete-recovery-runs-at-0b6a863)
+and partial D102 results separate. Repeat 1,000 cases per layout on the
+normal build of the selected candidate.
+
+### Six teleport save waits
+
+P5.1 and P5.8 A1. See `build/gates/phase5/research/419f410/drain/`,
+including intent.txt, probe.py, make.py, io/, split.py, attribution.log
+and each single.{json,log,tsv,verified.json} under the run directory.
+On separate disposable servers run the exact command fixture
+`bigTeleportExact`, 704 MiB heap, four active processors, 2/2 distances
+inside the fixture, 2,560 MiB D55. Four finite destinations including
+the ordinary return, then a symbolic binary power and the TREE chart.
+Six rebases, no seventh return. The first offline split expected seven
+and refused the logs. Corrected after checking the fixture and UUIDs.
+All four runs passed, including placement and saved player position.
+
+| Run | Wall s | CPU s | p95 RSS bytes | Peak RSS bytes | Read bytes | Write bytes |
+|---|---:|---:|---:|---:|---:|---:|
+| plain-run, 419f410 | 111.701 | 297.639 | 1078743040 | 1080262656 | 138297344 | 119255040 |
+| timing, stage clocks | 99.141 | 274.392 | 1057742848 | 1064763392 | 123092992 | 118448128 |
+| repaired-run, D115 | 108.371 | 287.332 | 1036959744 | 1075675136 | 87592960 | 127639552 |
+| producer-run, D115 plus write counters | 103.480 | 264.555 | 998043648 | 1053765632 | 147972096 | 102367232 |
+
+On the first instrumented run 33.116 of 42.592 rebase seconds elapsed
+between submission of the old-frame write barrier and observing readiness.
+Only 0.219 s remained after readiness, including both final save passes.
+On the second, 42.227 of 49.975 seconds elapsed in that interval. The
+six waits were 10.812, 2.515, 14.156, 7.372, 2.582 and 4.790 s. Server
+thread CPU advanced 39.628 s in the accelerated tick loop. The global
+storage counters observed 3,388 completed appends, with 36.071 s in
+data force and 3.234 s in payload encoding. No metadata or directory
+force completed between these markers. Counter deltas include operations
+straddling the sampling boundaries and can include other dimensions.
+Times overlap and are inclusive. These independent runs show substantial
+variance, including lower whole-process elapsed with probes enabled.
+They do not resolve instrumentation overhead, normal TPS, client frames,
+overall speedup or matched vanilla parity. Keep both synchronous final
+saves and all durable-write acknowledgements.
+
+### Synchronous append replay after D115
+
+P5.8 A1 and E2, under `barrier/dsync/`. Test whether Java 17 DSYNC
+can lower durable append latency without increasing CPU or write bytes.
+See intent.txt for the 10% and tail thresholds. The first fixture
+passed a bare filename without a parent. Creation failed before timing.
+`absolute/` keeps that correction separate. Its run.sh, variant.diff,
+Replay.java, individual raw logs and replay.log reproduce the comparison.
+D55 896 MiB, two processors, Serial GC, 160 MiB heap. Take the first 257
+PUT payloads in sorted region path and record order from the repaired
+server. Create one record, time 256 distinct sequential slot appends
+including open, size check, write and close. Reopen and compare all
+payloads, then compare the entire file. Sixteen separate JVMs in
+ABBA BAAB order twice. A is the compiled D115 log. B opens synchronous
+appends with DSYNC in place of force(false), keeping creation unchanged.
+
+| Median of eight forks | A | B |
+|---|---:|---:|
+| Batch ms | 1035.46 | 1038.82 |
+| Append median ms | 3.755 | 3.777 |
+| Append p95 ms | 5.714 | 5.805 |
+| Caller allocation B | 500296 | 510536 |
+
+All 16 logs matched byte for byte (283,213 bytes). Each arm used 0.98
+process CPU seconds and charged 10,649,600 write bytes across the timed
+batches. B lost when A led and won when B led. See analysis.log and
+summary.py. Reject DSYNC. No production switch. This screen checks
+regular file writes and reopens only. The next question is which of
+the queued saves carry unique edits or simulation state. Prove exact
+reconstructibility and restart equivalence before eliding any write.

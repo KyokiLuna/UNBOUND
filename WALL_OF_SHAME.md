@@ -3845,3 +3845,15 @@ The six shipped default preset selections now embed logical dimensions and use t
   P5.8 and full Phase 5. See cache/admission under the same root.
   Retry unchanged budgets with capacity. Keep the new signed
   writer separate until its own reader runs.
+
+- **D115 missing dirty logs, 419f410.** See
+  `build/gates/phase5/research/419f410/barrier/{red,redAppend,shortRed}.log`.
+  Skipping a missing path allowed eviction and exposed the staged value
+  after a failed flush. Forcing a shorter prefix passed too. Never infer
+  an intentional deletion from file absence or assume one write consumed
+  a complete record. Preserve the live index and retry after restoration.
+- **P5.8 DSYNC after D115.** The first fixture lacked a parent directory.
+  The corrected 16-fork append replay under `barrier/dsync/absolute/`
+  matched bytes but missed the latency and ordering thresholds. Median
+  batch time rose from 1035.46 to 1038.82 ms and p95 append time rose.
+  Keep force(false). Never substitute asynchronous acknowledgement.

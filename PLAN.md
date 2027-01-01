@@ -185,6 +185,10 @@ against the active island group on both sides. If an edge reveals stale
 direct sources, recheck its section before native propagation. Keep the
 lower atmosphere independent and preserve the excluded roof.
 
+For [D115](docs/phase5-performance-priorities.md#d115-region-durability) retain the dirty index
+until its live log covers the indexed prefix and synchronization succeeds. Preserve the
+published column through failed staging. Keep the same owner format and eviction budget.
+
 For [D114](docs/phase5-coordinate-alignment.md#d114-exact-paste-ranges) preserve the exact clipboard
 grammar while limiting transient copies. Keep both parser and independent native readback controls.
 

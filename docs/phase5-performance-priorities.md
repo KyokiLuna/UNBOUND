@@ -4335,3 +4335,81 @@ under the signed fixture save (1,904 ms), board save (1,106 ms)
 and MinecraftServer.shutdown (23,343 ms). The last one began at
 12:25:04.807 local, after the reported lag. None demonstrates
 that changing the durable write contract would fix the backlog.
+
+### Ore section cache screen at b8a7d1b
+
+The profiled D114 writer logged a 21,778 ms backlog at 12:24:32.
+Separate the prior board, its save and the beginning of the signed
+batch. See Window.java and window.log under c86192c/ranges.
+Second-resolution bin boundaries are approximate. Assign each
+sample once with priority to native OreFeature, other extension
+ore frames, lighting, terrain, rebase, fixture and remaining work.
+For 12:23:56 through 12:24:24 exclusive, 1,260 of 3,344 CPU
+samples included other extension ore frames. In the eight seconds
+from 12:24:24 to the warning there were only 431 CPU samples
+total, 155 in vertical terrain. The warning does not localize
+the backlog. Of 867 native vein CPU samples across the longer
+interval ending at 12:24:47, 176 started at OreWrites.bucket.
+Object array allocation weights in native vein stacks included
+260,562,072 bytes at the previously screened forwarding hook
+and 90,879,096 in Long2ObjectOpenHashMap construction inside
+ChunkSectionCache. The latter is independent of host forwarding.
+
+P5.8 and P5.12. Inspect the Yarn 1.20.1 sources for OreFeature
+and ChunkSectionCache. Native code creates one cache per vein part.
+It locks on first access, caches the last section, and iterates
+the map values on close. UNBOUND private OreChunk views implement
+no-op locks. General native and modded sections need not do so.
+
+Screen changing only the map's expected size from default to four.
+No game installation edits. Compile both cache classes from the
+same decompiled source and use separate disposable copies of the
+merged development archive. Verify the bytes and assert the loaded
+capacities 32 and 8 respectively. See
+`build/gates/phase5/research/b8a7d1b/cache/` for intent.txt,
+CacheMeter.java, cased.sh, A3, B3, B4 and A4 logs, and order.py.
+Java 17, 336 MiB heap and four processors, D55 1,536 MiB.
+Native size-16 iron generation over instrumented section views
+with a deterministic stone and granite pattern. Rotate center
+and signed corner attempts, reseed every batch, 40 warm-up and
+40 measured batches of 1,000 per scene per process. Compare
+successes, individual read and write counts, ordered access and
+lock checksums, next random value, per-section lock balance and
+a separate unlock trace. The counters do not mutate a real palette.
+
+Eighty measured batches per arm per scene. Per 1,000 attempts,
+the following are pooled medians and wall p95, in milliseconds
+for timings. See score.log.
+
+| Scene | Allocated bytes default → smaller | CPU default → smaller | p95 default → smaller |
+|---|---:|---:|---:|
+| Center | 3,442,520 → 4,055,552 | 3.844 → 4.459 | 11.236 → 10.667 |
+| Corner | 3,580,400 → 4,320,688 | 4.438 → 5.120 | 11.904 → 17.096 |
+
+Access checksums, counts and draws matched across all forks.
+Mean unique locks were 1 and 6.80025 per vein. Every attempt
+released all sections. Corner release order checksums differed
+in 80 of 80 matched batches, ruling out a general replacement.
+Even the no-op private case misses the allocation and CPU
+conditions. Allocation varied between smaller-cache forks.
+B4 alone used 3,183,232 center and 3,485,020 corner bytes,
+while B3 used 4,065,460 and 4,338,072. Do not infer that the
+map itself allocated more from these whole-call measurements.
+Reject the trial. No cache changes or modified game classes ship.
+
+### D114 gate admission on b8a7d1b
+
+See `research/b8a7d1b/cache/admission/`. D55 refused M1,
+P5.1, P5.2, P5.4, P5.5, P5.8 and full Phase 5 before launch.
+The available amount after slab was 5,749–5,773 MiB. The
+minimums were 7,168 MiB for M1, 6,656 MiB for the four
+individual gameplay gates and 11,776 MiB for the paired
+and complete runs. No official result was generated. Retain
+D34, D57 and the separate D43 requirements.
+
+M2 and M4–M8 each emitted
+`GATE 5: PASS (1 pass, 0 fail, 0 todo) | human gate: PENDING`.
+M4 checks the previous Gradle JAR. The separate D114 diagnostic
+JAR passed the three package checks independently. Each P5.10–13
+selection emitted
+`GATE 5: FAIL (0 pass, 0 fail, 1 todo) | human gate: PENDING`.

@@ -3834,3 +3834,14 @@ The six shipped default preset selections now embed logical dimensions and use t
   and the frozen receipts. Retry the same verifier at 2,816 MiB
   when 5,888 MiB after slab is available. Do not borrow the prior
   52 selections to certify this run.
+- **P5.8 / P5.12, b8a7d1b.** Smaller section cache rejected.
+  The first compile lacked JetBrains annotations. The first
+  loose-class trial loaded the original table (32 rather than 8).
+  In isolated archives, the smaller table changed every corner
+  release trace and missed both CPU thresholds. Never infer the
+  loaded class from javac success. See A1.log, B1.log and score.log
+  under `research/b8a7d1b/cache/`. No archive shipped.
+- **D55 at b8a7d1b.** Admission refused M1, P5.1–2, P5.4–5,
+  P5.8 and full Phase 5. See cache/admission under the same root.
+  Retry unchanged budgets with capacity. Keep the new signed
+  writer separate until its own reader runs.

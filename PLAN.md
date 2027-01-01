@@ -172,6 +172,10 @@ For D57 compare to the December 22 8/8 playtest build. Target stable
 Profile frame delivery and generation together. Test Zig batches on
 bounded terrain data with the exact Java reference before integration.
 
+For D106 freeze the [signed selections](docs/phase5-coordinate-alignment.md#d106-frozen-server-selections)
+from all eight routes before the verifier starts. Use only the archived
+writer and reader files from that gate invocation in the X11 comparison.
+
 For D105 combine [scaled anchor phases and independent player fractions](docs/phase5-coordinate-alignment.md#d105-player-fractions-at-scaled-anchors).
 Check both signs and exact carries after successive movement and paste.
 Verify the extra fraction does not enlarge the modulus needed from the

@@ -3372,4 +3372,54 @@ control and extra verifier output, six of seven passed in `control.log`.
 The verifier had accepted a valid first line followed by FAIL. The
 current driver checks the complete response, and a new eighth test
 requires meaningful fault coverage. D55 declined the eight-test replay
-in `confirm-resumed.log`. The repaired driver still needs validation.
+in `confirm-resumed.log`. This admission refusal left the repaired driver unvalidated at f588c16.
+
+### Two complete recovery runs at 0b6a863
+
+The original interrupted D102 transcript stays separate. Both D103 runs
+started at seed 20261028, with 80 operations per seed. The normal build
+at de3e00d supplied the classes. Only test scripts changed through 0b6a863.
+The driver and compiled spatial, pager and crash fixture digests matched
+before, between and after the runs. Evidence is under
+`build/gates/phase5/restart/requirements/connections/resume-de3e00d/`.
+Use `recovery-inputs.sha256`, `controls.log`, `compact1000.log`,
+`legacy1000.log`, both archived JSON summaries and `independent-1000.log`.
+Java 17 ran with Serial GC, two active processors, 24 MiB reserved code
+cache, 256 MiB per JVM and exit on OOM. Run each command separately
+through D55 with a 640 MiB peak after building testClasses. No concurrent
+JVMs. The block below omits the supervisor.
+
+```sh
+python3 scripts/crash_fuzz.py --no-build --jobs 1 --cases 1000 --compact
+python3 scripts/crash_fuzz.py --no-build --jobs 1 --cases 1000
+```
+
+| Layout | Passed | Killed during write | Killed after ACK | Clean exit | Damaged tails | Complete newer values | Seconds |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Compact | 1000 | 417 | 449 | 134 | 320 | 23 | 1069.2 |
+| Legacy | 1000 | 417 | 449 | 134 | 315 | 24 | 911.8 |
+
+The separate audit regenerated each selected protocol event from the
+seed. All ordinals, exits, ACKs, outstanding slots, damage eligibility,
+layout replies and counts matched. Seeds 20261270 and 20261283 finished
+cleanly on both layouts. The compact writer also identifies its layout.
+Each verifier reopened the store, checked every slot against the complete
+acknowledged model or the one allowed outstanding operation, wrote and
+flushed a new marker, closed and reopened to read it. Receipt hashes
+under `build/` are
+
+- `unbound-crashfuzz-fsen_a4h/cases.jsonl` — `d57a07f89d7fab73296fb33e5c5b6192039e2b7463302a825438d1d346166880`
+- `unbound-crashfuzz-78jecvtl/cases.jsonl` — `fd07e5342dec0cca7c43df830809de3ce7fe081f65ddc3914a2ff6ceae2bd8ce`
+
+In SYNC mode the compact store checks the full owner and reserves a
+new descriptor by forcing a temporary file, renaming it atomically and
+attempting a directory sync. First body creation similarly forces the
+header and first record before rename. Append truncates a rejected tail,
+writes the complete checksummed record, forces the channel, then updates
+the index. Last-slot deletion removes the file and requests a directory
+sync. Even seeds write through. Odd seeds flush the warm tier before
+each ACK. A process kill preserves kernel caches. Directory sync is best
+effort, and these tests do not inject a cut at each filesystem operation,
+loss of parent directory updates, short writes or power loss. Keep those
+failure modes separate from the two process-recovery results. No policy
+or storage interpretation changed.

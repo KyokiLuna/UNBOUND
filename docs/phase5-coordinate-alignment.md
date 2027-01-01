@@ -1278,7 +1278,7 @@ recovery, compatibility with every generator or general equivalence.
 
 ## D104 clipboard to storage
 
-**Unverified candidate.** The D102 third pass in
+The D102 third pass in
 `build/gates/phase5/restart/requirements/connections/routes-dc2fcc8/final.log`
 allocated 9,111,496 bytes for the 1,219,082-character command and
 16,988,656 for paste. The old writer cloned the full binary payload
@@ -1308,11 +1308,11 @@ open. No live crossing or mathematical equivalence follows from this test.
 
 D55 refused both targeted compiler jobs and the private display replay.
 See `recovery-f588c16/{old-writer-admission,new-writer-admission,x11-resumed}.log`
-under the same connections directory. No D104 timing or pass is recorded.
+under the same connections directory. See the subsequent [replay](#replay-at-de3e00d).
 
 ## D105 player fractions at scaled anchors
 
-**Pending verification.** The earlier [affine result](#replay-result-on-2026-12-22)
+The earlier [affine result](#replay-result-on-2026-12-22)
 addresses the anchor itself. A gameplay axis also retains an independent
 sub-block displacement. For example, for the tower family above the
 positive half-anchor has phase 15½ in a 16-block chunk. A displacement
@@ -1367,6 +1367,75 @@ movement, or safe migration of legacy charts.
 
 D55 refused `finite.log`, `replay.log` and `standalone.log` before
 launch under `build/gates/phase5/restart/requirements/connections/residual-d6665da/`.
-Repeat the standalone checks in both toolchains, the linked 4.19.0
-check with the rebuilt closure, the focused Java suite and the full
-gates. No new proof or test has passed yet.
+The [resumed run](#replay-at-de3e00d) below supersedes these admission results.
+
+### Replay at de3e00d
+
+Evidence under `build/gates/phase5/restart/requirements/connections/resume-de3e00d/`.
+The archived v1 supplement hash still matched. The two standalone Lean
+runs passed with 4.19.0 and 4.36.0, including the incorrect zero phase
+and five finite checks (`lean419.log`, `lean436.log`). The linked 4.19.0
+run used the earlier rebuilt objects. It checked `affineWithResidual`
+with propext and Quot.sound and `scaledPageWithResidual` with those
+axioms plus Classical.choice. The altered precision boundary was
+rejected at the expected type mismatch (`linked.log`). This extends the
+local arithmetic proof. It supplies no mechanism to decide independent
+equality or move an existing chart.
+
+All 41 focused Java checks passed. Gradle ran 1,255 regular tests with
+zero skips and failures including the AMD physical GPU checks, with
+13 compiler warnings. The 10,000-boundary terrain scan included 628
+corners. See `replay.log`, `gradle.log` and `totals.log`. The third
+1,219,082-character copy allocated 6,978,328 bytes in the writer and
+16,988,576 on paste, taking 43,247,236 ns together. The writer used
+23.4% fewer bytes than the earlier focused D102 observation. The runs
+used different JVM profiles. No paired latency or process RSS claim
+follows. The production JAR SHA-256 is
+`7659405094003b0ae14cdb0f68deef48ed4505b27891f5b5983183394e86ced2`.
+In `build/gates/phase5/packaged-storage-sat1_9e1/` both reopens
+matched 36 records, all 91 original and 93 copied file hashes stayed
+unchanged and the missing End region was detected. Each JAR read all
+48 signed records from the other version's standalone store.
+
+### D106 frozen server selections
+
+The original archive retained the checkerboard files but left
+`Crossing0` through `Crossing7` in the disposable world. A matching
+XML report alone could pass without any original signed selections.
+The negative controls failed four times in `receipts-red.log`.
+The new archive requires exclusive creation of all 16 files before
+the second JVM starts and checks the same bytes after it exits.
+The gate checks both XML lifetimes, route uniqueness, the exact XYZ
+envelope and axis agreement, dimension names and unchanged Y. It
+leaves numerical interpretation to the server and independent X11
+reader. Set all three selection directories to the same fresh
+GameTest report directory. Both controls passed in `receipts-green.log`
+and all 153 Python tests passed in `python.log`.
+
+At `0b6a863` the standalone P5.1 replay passed both lifetimes in
+`build/gates/phase5/run-2ccch9so/gametest-gdvc5ger/` using the normal
+3 GiB server heap. Ten writer and twenty verifier cases ran, including
+boot checks. The eight signed routes each reported 49 writer steps and
+97 verifier steps. All signed copies survived verification. The archive
+held 16 signed and 36 checkerboard files. The writer logged backlogs
+of 2,982, 18,218 and 14,182 ms, and the reader logged 2,518 ms.
+This pass establishes no sustained TPS or load-time result.
+
+`private.log` in `resume-de3e00d/` matched all 52 selections from that
+archive. The independent display replay also completed all 192 reads
+across 48 signed slots, then reloaded all 48 edits across 24 owners.
+P5.2 and M2, M4–M8 passed individually. These checks used the production
+sources at de3e00d. The archive update changed only Python checks.
+
+The first packaged launch `package-rndt19x7/` exited at step zero because
+xdotool was missing from PATH. The existing executable and libxdo under
+`build/gates/phase5/restart/requirements/debug-copy/usr/` were added to
+PATH and LD_LIBRARY_PATH respectively for a new disposable package.
+In `package-9jvgtrqn/` the same production JAR passed three integrated
+lifetimes, all seven inspection races, both same-pose corrections,
+delayed START, credit and decode, End restart and Overworld return.
+The independent X replacement preserved all 70,094 characters of Z.
+The client peak sample was 1,638,384 KiB. The server logged 10,037 ms
+behind on startup. This private software-rendered test used a 30 FPS cap.
+It cannot supply the hardware playtest or performance result. Other
+platforms, independent live players and the human review remain open.

@@ -3639,3 +3639,15 @@ The six shipped default preset selections now embed logical dimensions and use t
   D55 refused Python, Java and standalone Lean before launch. The
   previous linked proof log contains no residual theorem. Do not use
   either result for persisted ownership or numerical entry.
+- D106, 2027-01-01, P5.1, P5.11 and P5.13. The GameTest gate could
+  lose the original signed clipboard files after passing both XML
+  records. See [frozen selections](docs/phase5-coordinate-alignment.md#d106-frozen-server-selections).
+  The controlled run accepted a missing, replaced and stale file and
+  failed to preserve an original before verification. Do not source
+  the signed X11 comparison from an unrelated or mutable world.
+- D106 packaged replay. In `package-rndt19x7/` the client exited zero
+  while step zero reported a missing xdotool. Require the report and
+  ordered lifecycle evidence even for a clean exit. The [fresh package](docs/phase5-coordinate-alignment.md#d106-frozen-server-selections)
+  passed with the existing helper and library on the child paths.
+  The 10,037 ms integrated startup backlog and the P5.1 writer's
+  18,218 ms backlog remain performance concerns.

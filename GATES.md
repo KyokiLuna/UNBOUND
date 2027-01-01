@@ -670,6 +670,12 @@ proof artifacts, generated storage keys, before/after state and failed trials.
   boundaries. Check 272 scaled and unscaled poses against independent
   floors, fractions and routing keys. Retain separate native movement
   and receipt requirements.
+  For [D106](docs/phase5-coordinate-alignment.md#d106-frozen-server-selections),
+  require all 16 signed writer receipts before the verifier starts.
+  Reject replacement during reload, stale evidence, absent or duplicate
+  routes, malformed axes, inconsistent Y or wrong dimensions. Require
+  the signed test exactly once in each lifetime. Feed the same archive
+  to X11 for the signed and both checkerboard tests.
   Compare 32 more [scaled selections](docs/phase5-coordinate-alignment.md#signed-scaled-selections)
   with the saved writer and independent compact-side offsets. Require
   rejection of alternate binary and Base64 encodings even with valid

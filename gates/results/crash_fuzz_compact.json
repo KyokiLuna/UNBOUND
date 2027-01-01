@@ -1,0 +1,17 @@
+{
+ "summary": {
+  "cases": 1000,
+  "failures": 0,
+  "killed": 866,
+  "killed_mid_operation": 417,
+  "tail_damaged": 320,
+  "recovered_to_new_value": 23,
+  "seconds": 1069.2,
+  "platform": "linux",
+  "seed": 20261028,
+  "coverage_errors": [],
+  "receipts": "build/unbound-crashfuzz-fsen_a4h/cases.jsonl",
+  "identity": "compact_numeric"
+ },
+ "failures": []
+}

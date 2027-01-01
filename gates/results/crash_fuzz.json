@@ -2,12 +2,15 @@
  "summary": {
   "cases": 1000,
   "failures": 0,
-  "killed": 871,
+  "killed": 866,
   "killed_mid_operation": 417,
-  "tail_damaged": 305,
-  "recovered_to_new_value": 23,
-  "seconds": 903.0,
-  "platform": "linux"
+  "tail_damaged": 315,
+  "recovered_to_new_value": 24,
+  "seconds": 911.8,
+  "platform": "linux",
+  "seed": 20261028,
+  "coverage_errors": [],
+  "receipts": "build/unbound-crashfuzz-78jecvtl/cases.jsonl"
  },
  "failures": []
 }

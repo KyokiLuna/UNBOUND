@@ -1,5 +1,6 @@
 package dev.kyoki.unbound.worldgen;
 
+import dev.kyoki.unbound.pager.mc.InitializedDarkSky;
 import dev.kyoki.unbound.pager.mc.NbtPayload;
 import dev.kyoki.unbound.worldgen.mixin.LightByteArrayAccess;
 import java.io.DataOutput;
@@ -38,6 +39,12 @@ public final class GenerationLightSerialization {
      * Keep the raw value here. Canonicalization still resolves effective sky later.
      */
     public static boolean writeUniform(NbtCompound section, String key, ChunkNibbleArray layer) {
+        // Explicit black SKY must be serialized, unlike vanilla's missing zero layer.
+        // Asking for the backing bytes here would also expand the live column.
+        if (layer instanceof InitializedDarkSky dark && dark.isCompactDark()) {
+            section.put(key, new UniformTag(DARK_BYTES));
+            return true;
+        }
         if (layer.getClass() != ChunkNibbleArray.class || !layer.isArrayUninitialized() || layer.isUninitialized())
             return false;
         if (layer.isUninitialized(15)) section.put(key, new UniformTag(FULL_BYTES));

@@ -11,6 +11,11 @@ import net.minecraft.world.chunk.ChunkNibbleArray;
 public final class InitializedDarkSky extends ChunkNibbleArray {
     private boolean explicit = true;
 
+    /** Only the untouched representation guarantees zero without inspecting mutable bytes. */
+    public boolean isCompactDark() {
+        return explicit && bytes == null;
+    }
+
     @Override public boolean isUninitialized() {
         return !explicit && super.isUninitialized();
     }
@@ -24,7 +29,7 @@ public final class InitializedDarkSky extends ChunkNibbleArray {
     }
 
     @Override public ChunkNibbleArray copy() {
-        return explicit && bytes == null ? new InitializedDarkSky() : super.copy();
+        return isCompactDark() ? new InitializedDarkSky() : super.copy();
     }
 
     @Override public void clear(int value) {

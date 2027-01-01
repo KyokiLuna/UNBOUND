@@ -4780,3 +4780,106 @@ policy checks, with 4,663 MiB minimum after slab. Overlaps the distinct
 complete gate before launch, with 5,158–5,173 MiB after slab. M2 and
 M4–M8 passed separately. M4 checks the existing ordinary artifact.
 P5.10–13 each returned one TODO. No new gameplay, D34 or D57 result.
+
+## D120 saving dark sky
+
+P5.6, P5.8 A2 and P5.12. The earlier first-referrer walk found
+about 17 MiB excess in 2,048-byte light arrays after reload. It
+does not identify how many are due to this path. The experiment
+targets saving sections outside the upper SKY domain.
+
+In Yarn 1.20.1 build 10 SkyLightStorage.createSection gets an
+InitializedDarkSky from CanonicalSkyDomainStorageMixin outside
+the domain. It must report initialized so native column enabling
+cannot supply 15. ChunkSerializer.java:250–251 therefore asks
+for its raw byte array. ChunkNibbleArray.asByteArray allocates
+and retains 2,048 bytes and the NBT tag takes the same array.
+This happens before canonicalization can replace a sky tag.
+
+For the final InitializedDarkSky class alone, an explicit layer
+with null backing still represents untouched zero. Write the
+existing private dark UniformTag in the serializer hook. Preserve
+the explicit 2,048 zeros and detach on mutation or escape. Once
+a caller takes the bytes or writes a nibble, the native path
+applies even if all values happen to be zero. After clear use
+vanilla semantics. No changes to the solver, column scheduling,
+height, packet or save format. LightData.java:60–66 already takes
+a copy before requesting bytes.
+
+### Controls and resource measurement
+
+`build/gates/phase5/research/1572d16/dark/` contains intent.txt,
+env.txt, check.sh, first.patch, consumer.patch and red.log.
+The original 1,024 fresh saves allocated 2,252,800 bytes. An edit
+to a raw tag changed the live layer from 0 to 12. The candidate
+allocated 139,264 bytes including initial map entries and the
+live layer remained dark. The consumer suite passed 35 tests
+including CanonicalWindowStorageTest. Check one edited byte in
+a four-section column after close, frame reset and reopen. Verify
+live edits after capture cannot alter the queued dark snapshot.
+LightData was written to a native packet buffer and read back.
+The initialized mask, exact bytes and live copy behavior matched.
+
+**Isolated performance.** DarkMeter.java, bench.sh, cost.py,
+A1–4, B1–4, analyze.py and stats.log. A is D119, B replaces
+only the two changed classes and nested classes. Four Java 17
+processes per arm in ABBA BAAB order, 384 MiB heap, four active
+processors, D55 1,408 MiB. Per process discard 32 rounds and time
+40 rotating batches per input, 8,192 rows per batch. Time only
+the SKY decision and raw write. Reuse prefilled section maps.
+Replace the dark layers before each batch. Keep bright and
+edited layers across rounds. Verify every tag's size, first and
+last byte, expansion counts, 256 pager encodes and decodes per
+input and matching compressed hashes across all forks. Require
+over 90% lower allocation and faster first writes, at most 10%
+higher median CPU on each control. Values below are medians
+across forks of per-fork batch metrics.
+
+| Input | Allocation B | Median CPU ms | Median elapsed ms | p95 elapsed ms |
+|---|---:|---:|---:|---:|
+| Fresh dark | 17,104,896 → 196,608 | 2.342 → 0.414 | 2.370 → 0.414 | 6.924 → 0.473 |
+| Full sky | 196,608 → 196,608 | 0.500 → 0.423 | 0.499 → 0.421 | 0.690 → 0.483 |
+| Edited | 196,608 → 196,608 | 0.666 → 0.593 | 0.669 → 0.592 | 0.879 → 0.729 |
+
+After collection the median used heap fell from 50,341,768 to
+33,368,572 bytes. Median process p95 RSS fell from 441,460,736
+to 109,811,712 bytes. Median peak RSS went from 445,849,600 to
+112,660,480 bytes. The test deliberately generates hundreds of
+thousands of new dark layers, retaining one batch. Allocation
+pressure and JVM heap expansion amplify the RSS difference.
+Controls share these processes. No standalone speed claim for
+already edited or bright layers. No estimate of in-game heap,
+process RSS, disk throughput, FPS or generation latency follows.
+
+### Packaged and lighting controls
+
+All 86 wider cases passed in wider.log, including lighting
+publication, restored edges, complete bands, sparse Amplified
+SKY and canonical windows. As for D119, package/stage.sh
+verified all 516 main sources with the two expected changes.
+Remap and clean JAR, palette and density checks passed. SHA-256
+`682d8bc1484d605e819edd9798c99b94529923ee54fb672a0fa0f6bde1477f5e`.
+The Fabric intermediary launcher loaded the class from this
+diagnostic JAR. See package/intermediary/{compile.sh,run.sh,
+verify.py,verify.log,isolated,previous}. The same 22 tests
+passed on D120 and failed in four places on D119. The latter
+expanded the live packet source, exposed saved bytes to live
+edits and vice versa, and exceeded the allocation threshold.
+
+Separately, package/typed/HookTest.java invoked the actual
+transformed ChunkSerializer SKY callback on 256 layers. A
+name-only lookup in package/hook/ matched the generated bridge
+too and failed before invocation. Match the layer, Operation
+and NbtCompound signature. Both JARs wrote 192 exact tags,
+omitting only the 64 cleared zero layers. The candidate kept
+64 of 64 untouched dark sources compact against zero on D119.
+This calls the hook directly with the native omission predicate.
+It does not create a ServerWorld or exercise a full chunk save.
+
+Under `build/gates/phase5/`, packaged-storage-fiinsuol passed
+the 5.7.8 reader and signed reverse checks, two reopens and
+missing-region detection. packaged-coordinates-lwu1aij3 matched
+52 earlier positions, rejecting clipped fields and arguments.
+Keep provisionally for the isolated cost and ownership results.
+Fresh writer and reader games, actual frequency, D34, D57 and
+the ordinary Gradle package still need verification.

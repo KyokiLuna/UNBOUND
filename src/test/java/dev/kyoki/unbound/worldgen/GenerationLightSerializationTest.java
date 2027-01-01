@@ -3,7 +3,12 @@ package dev.kyoki.unbound.worldgen;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.mojang.serialization.Lifecycle;
+import dev.kyoki.unbound.frame.FrameRegistry;
 import dev.kyoki.unbound.pager.mc.CanonicalSkyDomain;
+import dev.kyoki.unbound.pager.mc.UnboundStorage;
+import io.netty.buffer.Unpooled;
+import java.nio.file.Path;
+import java.util.BitSet;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
 import net.minecraft.block.entity.BlockEntity;
@@ -11,6 +16,9 @@ import net.minecraft.nbt.NbtByte;
 import net.minecraft.nbt.NbtByteArray;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtElement;
+import net.minecraft.nbt.NbtList;
+import net.minecraft.network.PacketByteBuf;
+import net.minecraft.network.packet.s2c.play.LightData;
 import net.minecraft.registry.Registry;
 import net.minecraft.registry.RegistryKeys;
 import net.minecraft.registry.SimpleRegistry;
@@ -34,6 +42,7 @@ import net.minecraft.world.chunk.light.LightSourceView;
 import net.minecraft.world.chunk.light.LightingProvider;
 import net.minecraft.world.chunk.light.SkyLightStorage;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 class GenerationLightSerializationTest {
     private static CountingSkyStorage limitedSky() {
@@ -187,6 +196,104 @@ class GenerationLightSerializationTest {
         }
     }
 
+    // ChunkSerializer.serialize, including the raw write after the mixin declines.
+    private static void saveSky(NbtCompound section, ChunkNibbleArray layer) {
+        if (!layer.isUninitialized() && !GenerationLightSerialization.writeUniform(section, "SkyLight", layer))
+            section.putByteArray("SkyLight", layer.asByteArray());
+    }
+
+    @Test void savingInitializedDarkSectionsDoesNotExpandTheLiveRows() {
+        var storage = limitedSky();
+        var rows = new ChunkNibbleArray[1024];
+        var tags = new NbtCompound[rows.length];
+        for (int i = 0; i < rows.length; i++) {
+            rows[i] = storage.create(ChunkSectionPos.asLong(i >> 6, -2 - i % 64, -5));
+            tags[i] = new NbtCompound();
+        }
+        var bean = (com.sun.management.ThreadMXBean) java.lang.management.ManagementFactory.getThreadMXBean();
+        assertTrue(bean.isThreadAllocatedMemoryEnabled());
+        for (int pass = 0; pass < 128; pass++) saveSky(new NbtCompound(), rows[0].copy());
+        long before = bean.getCurrentThreadAllocatedBytes();
+        for (int i = 0; i < rows.length; i++) saveSky(tags[i], rows[i]);
+        long allocation = bean.getCurrentThreadAllocatedBytes() - before;
+        System.out.println("UNBOUND_SAVE_DARK bytes=" + allocation);
+        assertTrue(allocation < 256L * rows.length, "dark saves allocated " + allocation);
+        byte[] zero = new byte[ChunkNibbleArray.BYTES_LENGTH];
+        for (int i = 0; i < rows.length; i++) {
+            assertFalse(rows[i].isUninitialized());
+            assertEquals(rows[i].getClass(), rows[i].copy().getClass(), "saved live layer expanded");
+            assertTrue(GenerationLightSerialization.isUniformLightTag(tags[i].get("SkyLight")));
+            assertArrayEquals(zero, tags[i].getByteArray("SkyLight"));
+        }
+    }
+
+    @Test void initializedSkySavesOwnTheirBytesAcrossLiveAndQueuedChanges() {
+        var storage = limitedSky();
+        var row = storage.create(ChunkSectionPos.asLong(1, -8, 2));
+        var first = new NbtCompound();
+        var second = new NbtCompound();
+        saveSky(first, row);
+        saveSky(second, row);
+        first.getByteArray("SkyLight")[0] = 12;
+        assertEquals(0, row.get(0, 0, 0));
+        byte[] exposed = row.asByteArray();
+        assertFalse(GenerationLightSerialization.writeUniform(new NbtCompound(), "SkyLight", row));
+        exposed[0] = 7;
+        assertEquals(0, second.getByteArray("SkyLight")[0]);
+        var changed = new NbtCompound();
+        saveSky(changed, row);
+        assertEquals(7, changed.getByteArray("SkyLight")[0]);
+        var copy = storage.create(ChunkSectionPos.asLong(2, -8, 2)).copy();
+        copy.set(0, 0, 0, 11);
+        assertFalse(GenerationLightSerialization.writeUniform(new NbtCompound(), "SkyLight", copy));
+        copy.clear(15);
+        var bright = new NbtCompound();
+        saveSky(bright, copy);
+        assertEquals((byte)0xff, bright.getByteArray("SkyLight")[0]);
+        copy.clear(0);
+        var omitted = new NbtCompound();
+        saveSky(omitted, copy);
+        assertFalse(omitted.contains("SkyLight"));
+    }
+
+    @Test void queuedDarkSkySurvivesAPagerReopenBesideEditedLight(@TempDir Path root) throws Exception {
+        var storage = limitedSky();
+        var pos = new ChunkPos(-2, 3);
+        var path = root.resolve("dimensions/unbound/sky/region");
+        var column = new NbtCompound();
+        column.putInt("xPos", pos.x);
+        column.putInt("zPos", pos.z);
+        column.putString("Status", "minecraft:light");
+        column.putBoolean("isLightOn", true);
+        var sections = new NbtList();
+        column.put("sections", sections);
+        for (int y = -8; y < -4; y++) {
+            var row = storage.create(ChunkSectionPos.asLong(pos.x, y, pos.z));
+            var section = new NbtCompound();
+            section.putByte("Y", (byte)y);
+            saveSky(section, row);
+            row.set(0, 0, 0, 13);
+            sections.add(section);
+        }
+        sections.getCompound(1).getByteArray("SkyLight")[2047] = 5;
+        try {
+            try (var writer = UnboundStorage.forDirectory(path, true).orElseThrow()) {
+                writer.write(pos, column);
+            }
+            FrameRegistry.reset();
+            try (var reader = UnboundStorage.forDirectory(path, true).orElseThrow()) {
+                var saved = reader.read(pos).getList("sections", NbtElement.COMPOUND_TYPE);
+                assertEquals(4, saved.size());
+                for (int i = 0; i < saved.size(); i++) {
+                    var bytes = new byte[2048];
+                    if (i == 1) bytes[2047] = 5;
+                    assertEquals(i - 8, saved.getCompound(i).getByte("Y"));
+                    assertArrayEquals(bytes, saved.getCompound(i).getByteArray("SkyLight"));
+                }
+            }
+        } finally { FrameRegistry.reset(); }
+    }
+
     @Test void fullSkySavesAvoidPerSectionByteArraysOnRepeatedPasses() {
         var source = new ChunkNibbleArray(15);
         var section = new NbtCompound();
@@ -311,6 +418,30 @@ class GenerationLightSerializationTest {
         ((dev.kyoki.unbound.pager.mc.CanonicalSkyDomain.Tracked)(Object)storage).unbound$skyDomain(
                 dev.kyoki.unbound.pager.mc.CanonicalSkyDomain.Domain.amplified(0, 64));
         assertSerializedMatchesNative(chunk, lighting, sky, storage);
+        var darkPos = ChunkSectionPos.from(chunk.getPos(), 8);
+        sky.setSectionStatus(darkPos, false);
+        while (sky.hasUpdates()) sky.doLightUpdates();
+        var live = sky.getLightSection(darkPos);
+        var saved = new NbtCompound();
+        saveSky(saved, live);
+        var mask = new BitSet();
+        mask.set(8 - lighting.getBottomY());
+        var packet = new LightData(chunk.getPos(), lighting, mask, new BitSet());
+        var buffer = new PacketByteBuf(Unpooled.buffer());
+        try {
+            packet.write(buffer);
+            var decoded = new LightData(buffer, chunk.getPos().x, chunk.getPos().z);
+            assertEquals(0, buffer.readableBytes());
+            assertEquals(mask, decoded.getInitedSky());
+            assertTrue(decoded.getUninitedSky().isEmpty());
+            assertEquals(1, decoded.getSkyNibbles().size());
+            assertArrayEquals(new byte[2048], decoded.getSkyNibbles().get(0));
+            packet.getSkyNibbles().get(0)[0] = 7;
+            assertEquals(0, live.get(0, 0, 0));
+            assertEquals(0, saved.getByteArray("SkyLight")[0]);
+            assertEquals(live.getClass(), live.copy().getClass());
+        } finally { buffer.release(); }
+        sky.setSectionStatus(darkPos, true);
         sky.setSectionStatus(ChunkSectionPos.from(chunk.getPos(), 0), true);
         sky.setSectionStatus(ChunkSectionPos.from(chunk.getPos(), 3), true);
         while (sky.hasUpdates()) sky.doLightUpdates();

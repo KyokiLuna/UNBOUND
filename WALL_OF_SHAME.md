@@ -3914,3 +3914,11 @@ The six shipped default preset selections now embed logical dimensions and use t
 - **D119 admission on d3da559.** [Five D55 refusals](docs/phase5-performance-priorities.md#d119-admission-on-d3da559).
   Keep the production-mapped test launch separate from a real world
   boot, packaged gameplay and the full performance comparison.
+- **D120 / P5.6, P5.8 and P5.12.** On D119, saving 1,024
+  untouched initialized dark sections allocated 2,252,800 bytes.
+  The raw NBT array aliased the live layer. A tag edit changed
+  the live value to 12, and a live edit wrote 13 to the reopened
+  column. See [the packaged controls](docs/phase5-performance-priorities.md#packaged-and-lighting-controls).
+  A name-only hook search also matched a generated bridge.
+  Require the actual signature. Never treat a cleared layer or
+  previously exposed bytes as known dark from the class alone.

@@ -763,3 +763,35 @@ relative to the divided origin. Check the pasted value, section key
 and hash, exact region, local slots and compact filename digest.
 Equality is checked before routing. These are arithmetic and parser
 checks with known offsets, independent of the live server movement.
+
+### Reopened checkerboard selections
+
+D91 uses the [reopened checkerboard walk](phase5-worldgen.md#reopened-checkerboard-columns).
+The fresh reader saves commands and three quoted axes at each quarter
+step in the original dimension and with Nether scaling. Recover each
+position from zero and reject the last-character cuts in both formats.
+
+Set `UNBOUND_BOARD_RECEIPTS` and `UNBOUND_TAGGED_BOARD_RECEIPTS` to the
+respective reader directories ending in `dimensions/unbound_test/valley/board`
+and `dimensions/unbound_test/valley/tagged_board` for the private X11
+diagnostic. Retain `UNBOUND_SIGNED_RECEIPTS` for the eight earlier routes.
+Without each directory the corresponding independent cases still run,
+but no server comparison is possible for that fixture.
+
+For P = 10^(10^100), independently construct the scaled magnitude
+125 × 10^(10^100−3). Keep Y = P + 80 and scale Z = −P + 131,080 to
+−P/8 + 16,385. The eight X offsets in quarters become thirty-seconds.
+Send both the independent pose and the pose parsed from the server
+command through the clipboard worker, GLFW and an independent xclip
+reader. Compare both parsers, quoted axes and complete commands.
+This exercises a local return at known coordinates. It does not prove
+numerical entry into an arbitrary symbolic chart or physical portal transit.
+
+In `connections/veins-1c9e0b7/final-x11.log`, all 48 positions had
+server receipts. The 32 new positions came from the two D91 reader
+archives. The other 16 came from the D89 signed writer. For each,
+two inputs × four clipboard actions gave 384 native readbacks, with
+each last-character cut rejected. The isolated Xvfb test used a
+160 MiB heap and retained 4,046 MiB minimum available after slab.
+Neither the system clipboard nor a visible Minecraft client was used.
+This covers only the Linux X11 path.

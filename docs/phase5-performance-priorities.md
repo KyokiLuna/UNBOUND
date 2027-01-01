@@ -3002,3 +3002,81 @@ The standalone Gradle-classpath replay passed 592 Java cases in
 19,997,696 bytes on pass three. All 139 Python cases passed in
 `python-final.log`. These results do not include a new paired vanilla
 performance matrix or the complete multi-world GameTest selector.
+
+### Mixed terrain seams
+
+D91 follows the D90 checkerboard writer. Between the BoardAtlas login
+and save markers, JFR attributed 125,416,288 sampled bytes to axis
+records and 116,246,488 to arrays at the single-contributor return
+of `VerticalTerrain.computeAxes`. The total for that interval was
+4,127,630,288 bytes. A blended X still constructed descriptors for
+interior Y and Z. The previous aligned tables also missed off-grid
+climate queries.
+
+Split each bounded total by Euclidean division before shifting the low
+border into its left neighbor. This avoids overflowing an int at either
+extreme. In the first contributor's local frame the blend begins strictly
+above 1,048,576 − 2,048. Subtract one tile for the second contributor.
+The weight table holds 4,096 doubles (32 KiB payload). The two endpoints
+use one sample each. Keep X, Y, Z iteration and weight multiplication
+order. Seed keys, the interior fast path and the GPU interface stay
+unchanged. No world data enters the table.
+
+Evidence is in `build/gates/phase5/restart/requirements/connections/veins-1c9e0b7/`.
+In `red.log` the new 4,096-point test measured 631 bytes per point.
+In `green.log` all 12 tests passed with 262,144 bytes for the same
+points, or 64 bytes each. The independent material test checks 12,291
+raw results over three axes including endpoints. In separate Java 17
+processes `Compare.java` wrote identical 9,130,176-byte streams for
+1c9e0b7 and D91. Compare raw density, material, material-only and
+climate bits on signed seams at offsets from −2 to +2 tiles, integer
+extremes and both signs of 2^(10^100), including gapped grid seeds and
+both identity policies. Both files have SHA-256
+`267db7b30fdd0194a4f62cf490297dad62499c550b9583debcf4b4b76c78fef3`.
+
+In `warm.log`, use two JVMs per version in candidate, baseline,
+baseline, candidate order with Serial GC, 192 MiB heaps and two
+active processors. Each alternates grid and block samples in batches
+of 32,768 points, with 28 warmups and 30 measured batches per mode
+per JVM. Compare the 60 elapsed times per mode and version. All sums
+agreed within each mode.
+
+| Mixed seam workload | Old bytes/point | New bytes/point | Old median ms | New median ms |
+|---|---:|---:|---:|---:|
+| Eight-block grid | 400 | 64 | 16.605 | 17.124 |
+| Every block | 631 | 64 | 17.283 | 17.052 |
+
+Grid time rose 3.1% while per-block time fell 1.3%. This allocation
+change still needs timing work. These are local measurements without
+a vanilla process, RSS comparison, rendering or disk workload.
+
+The candidate passed 594 cases from 103 suites in one JUnit worker
+(`broad.log`) and 140 Python tests (`python-final.log`). This was a
+focused class list. The packaged 5.7.8 storage replay used candidate
+`ac422431cb8d841bb90f47cc6586d021a1009de41a007421e9734596524c741c`
+and preserved 91 original and 93 copied files across two reader
+restarts, matched 36 records per restart and detected the missing
+End region (`storage.log`). Storage only.
+
+The JFR candidate was refused at D55 admission (`record-refused/`).
+In a separate process-level diagnostic the direct checkerboard writer
+ran on 480 MiB heap, 64 MiB direct buffers, 128 MiB metadata and 48 MiB
+code. It finished in 88.37 s with 303.52 CPU seconds, 870,088 KiB peak
+RSS and 525,488/99,456 input/output block counts (`candidate/write.time`).
+These are child usage counters, not device transfer bytes. Login to
+writer marker took about 14 seconds. Startup backlog was 2,551 ms.
+The heap, code cap and profiling settings differ from D90.
+
+The [tagged dimension](phase5-worldgen.md#d91-seam-and-clipboard-replay)
+writer used a different heap and direct buffer budget. The additional
+child counters in `candidate/verify.time`, `tagged/write.time` and
+`tagged/verify.time` are diagnostic only.
+
+| Process | Elapsed s | CPU s | Peak RSS KiB | Input / output blocks |
+|---|---:|---:|---:|---:|
+| Direct reader | 45.45 | 179.32 | 725,108 | 319,096 / 58,784 |
+| Tagged writer | 88.66 | 325.36 | 875,048 | 460,656 / 100,200 |
+| Tagged reader | 45.80 | 186.19 | 723,280 | 279,712 / 54,872 |
+
+No paired client measurements were collected in D91. D34, D53 and
+D57 remain open.

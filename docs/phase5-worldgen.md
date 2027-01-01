@@ -2956,3 +2956,31 @@ uses the optional reference path above. All three real report
 pairs passed individually in `archive.log`. The independent
 server launches used the standalone 512 MiB profiles. This is
 partial P5.1 and P5.6 evidence. The full combined gate is open.
+
+### D91 seam and clipboard replay
+
+In `build/gates/phase5/restart/requirements/connections/veins-1c9e0b7/`
+two fresh GPU-enabled writers and two separate reader JVMs completed
+the same fixtures after the [seam change](phase5-performance-priorities.md#mixed-terrain-seams).
+The direct and tagged writers used 480 and 464 MiB heaps respectively,
+64 and 32 MiB direct buffers. Both readers used 416 MiB heaps and
+32 MiB direct buffers. All had 128 MiB metadata and 48 MiB code limits.
+Each writer saved the edit and player, each reader passed all eight
+quarter steps after login. Minimum available RAM after slab across
+the four processes was 3,469 MiB. Each process reported a startup
+backlog, ranging from 40 to 51 ticks.
+
+| D91 compared with D90 | Reopened bytes | States | Biome cells | SHA-256 |
+|---|---:|---:|---:|---|
+| Direct | 11,282,864 | 35 | 32,512 | `5ce82764341d7106e31db737dd846ad6c8ae040b74d8c13fcd129cf65d0bcefc` |
+| Tagged | 11,282,679 | 30 | 32,512 | `5d2041e5bc2ca639a321b47d8508314105f18495f07d85a3e47cbdc1e287fa02` |
+
+Both comparisons were byte-identical to their respective D90 readers
+(`board.log`, `tagged_board.log`). The independent biome calculation
+passed on both. The P5.1 archive reader now retains the 16 server
+selection files per fixture beside the XML and observation. It rejects
+stale writer evidence, incomplete or misplaced commands, missing axes,
+and inconsistent return visits. Both selectors passed the archived
+checks in `archive.log`. See [X11 evidence](phase5-coordinate-alignment.md#reopened-checkerboard-selections)
+for the separate numeric checks. This is targeted coverage of two
+dimensions, with the full enrollment and compatibility matrix still open.

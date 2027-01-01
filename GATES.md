@@ -341,6 +341,11 @@ proof artifacts, generated storage keys, before/after state and failed trials.
   lighting and portal anchors after two real restarts in each runtime.
   Run the [automatic noise profiles](docs/phase5-worldgen.md#automatic-noise-enrollment)
   through storage, travel, edits, actual FULL generation and relog.
+  For [mixed terrain seams](docs/phase5-performance-priorities.md#mixed-terrain-seams)
+  check all 4,097 offsets per axis including both single-contributor
+  endpoints against a separate two-tile blend. Require under 96 allocated
+  bytes per warmed point across sample, material and climate together on
+  a JVM with allocation counting. Preserve raw output bits and seed grids.
   For [ore floor queries](docs/phase5-performance-priorities.md#native-ore-floor-queries)
   check every native size against the rectangle, threshold, scan order
   and random state in Minecraft. Preserve host conflicts and the
@@ -534,6 +539,11 @@ proof artifacts, generated storage keys, before/after state and failed trials.
   65,536-character export threshold. Verify compact text for immense inputs.
   Also read actual axis and XYZ selections over 256 KiB and 1 MiB with
   an independent X11 process. Require both parsers to reject clipped text.
+  For both [reopened checkerboards](docs/phase5-coordinate-alignment.md#reopened-checkerboard-selections)
+  capture each of the eight quarter steps before and after Nether
+  scaling. Replay both the independently generated position and the
+  actual server receipt through X11, command parsing and single-axis
+  paste. Reject every clipped selection. Require all receipts for credit.
   Compare all 32 [signed selections](docs/phase5-coordinate-alignment.md#signed-x11-selections)
   from the compact reader with P5.1 writer receipts. Require the same
   exact fractions through both the axis and whole-command paths.

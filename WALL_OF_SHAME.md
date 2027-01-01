@@ -3400,3 +3400,32 @@ The six shipped default preset selections now embed logical dimensions and use t
   Do not infer biome coverage from the method name. Require the
   archived reader data and check both lifetime reports and every
   expected cell. Negative cases passed in `python-final.log`.
+- **2027-01-01 · P5.8 / P5.12 · D91 mixed terrain seams.**
+  In `connections/veins-1c9e0b7/red.log` the original sampler used
+  631 bytes per mixed point. Removing axis objects reached 64 bytes.
+  The first short timing control disabled escape analysis and one
+  candidate JVM was slow throughout (`seams.log`). Median grid and
+  block times rose from 16.67/17.55 ms to 24.38/24.40 ms. A longer
+  repeat accidentally used 116,768 points and stopped before the fourth
+  JVM at D55 admission (`steady.log`). A disk usage walk over historical
+  test files increased slab usage and was stopped. Avoid recursive
+  scans and keep interrupted runs separate. A complete 32,768-point
+  run with normal optimization and longer warmup (`warm.log`) still
+  lost 3.1% on grid time. Preserve the allocation improvement while
+  profiling grid traversal separately. No vanilla parity result.
+- **2027-01-01 · P5.1 / P5.13 · D91 selection archives.**
+  The prior report path ignored stale selections and discarded the
+  reader's command and axis files (`veins-1c9e0b7/receipt-red.log`).
+  Keep the files with the correct dimension and lifetime. Require
+  complete commands, matching axes and five distinct poses in the
+  eight-step return. Check actual positions separately on X11.
+  Archive shape alone cannot prove exact numerical values.
+- **2027-01-01 · P5.8 · D91 server diagnostics.**
+  D55 refused the JFR process and first reader before either launched
+  (`veins-1c9e0b7/record-refused/`, `reader-refused/`). The direct
+  writer retained 64 MiB direct buffers where the JFR configuration
+  used 32. Its 1,232 MiB estimate allowed 512 MiB additional overhead,
+  32 MiB less than the standard isolated profile. It peaked at
+  870,088 KiB and maintained at least 3,469 MiB available after slab.
+  Derive future estimates from the emitted flags with all 544 MiB of
+  overhead. Do not credit this as a matched parity run.

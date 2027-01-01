@@ -172,6 +172,12 @@ For D57 compare to the December 22 8/8 playtest build. Target stable
 Profile frame delivery and generation together. Test Zig batches on
 bounded terrain data with the exact Java reference before integration.
 
+For D91 remove temporary [terrain seam geometry](docs/phase5-performance-priorities.md#mixed-terrain-seams)
+from the three sampling paths. Preserve signed offsets, seed ownership,
+floating-point order and grid bounds. Reuse both checkerboard fixtures
+to test persistence, movement and the fractional clipboard path through
+Nether scaling. Keep these measurements separate from vanilla parity.
+
 For D90 profile the [ore floor query](docs/phase5-performance-priorities.md#native-ore-floor-queries)
 separately from native vein writes. Keep height access and random draws
 in the native loop. Only immutable stock inputs can use a derived search

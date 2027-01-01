@@ -3325,3 +3325,22 @@ The six shipped default preset selections now embed logical dimensions and use t
   ownership can be drawn from a failed path string allocation.
   The 896 MiB retry in `run-rr893dbx/` passed P5.1 but logged
   25,695 ms of writer backlog. Keep TPS and whole-game RAM open.
+- **2027-01-01 · P5.1 / P5.8 / P5.10–12 · Terrain windows.**
+  In `connections/owners-b495dc7/red.log` the warmed 1,024-pair batch
+  allocated 19,883,928 bytes rebuilding exact bases. Do not recreate
+  frame arithmetic for each neighboring feature. The selector control
+  in `selector-red.log` caught the missing regression suite. D55
+  declined the first 1,760 MiB halo test (`halo-red.log`). A smaller
+  256 MiB test heap exposed a direct projection of −2,147,483,585
+  instead of 2,147,483,567 at the upper physical edge
+  (`edges-red-xml/`). Bound the physical margin before adding 64.
+  In the two writer diagnostics, compact tall total allocation sample
+  weight increased and shutdown waited 27,412 ms after the change.
+  Do not extrapolate the focused allocation win to TPS or parity.
+- **2027-01-01 · P5.1 / P5.13 · Isolated replay setup.**
+  The first X11 launcher lacked Xvfb on PATH (`owners-b495dc7/x11.log`).
+  Use the existing private tools in `requirements/paste/usr/bin/`.
+  The full P5.1 preflight declined admission while the standalone
+  clipboard JVM still had idle IO workers (`metadata-travel.log`).
+  No combined server ran. Wait for process exit, including worker
+  timeout, and check available memory after slab before further jobs.

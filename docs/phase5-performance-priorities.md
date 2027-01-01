@@ -2732,3 +2732,72 @@ the complete job is 1,856 MiB. The prior 768 MiB run measured 99,101
 KiB of used metaspace during shutdown and a code cache high of 50,161
 KiB. The reserve and other native allowances are unchanged. All 135
 Python checks passed in `metadata-python.log`.
+
+### Frame-local terrain projection
+
+D87 (P5.1, P5.8, P5.10–12) follows the compact travel writer profile.
+Evidence below is relative to
+`build/gates/phase5/restart/requirements/connections/owners-b495dc7/`.
+The generation context retains the exact horizontal origin in chunks
+and the exact vertical origin in blocks, including the page offset.
+Extension ore ownership still uses exact additions. Each context
+projects both native faces once, taking Superflat faces from its
+authored band. Only comparisons within a physical window use the
+clipped faces. Clipping to the integer domain followed by clipping to
+a contained interval gives the same result as clipping directly to that
+interval. Neither operation contributes to a persistent key or seed.
+Workers retain the captured context through frame replacement.
+
+`GenerationFrameProjectionTest` compares delayed and current queries
+against direct projection and the simulation origin's chunk keys.
+It exercises four dimension profiles, signed sectors, negative and
+positive page offsets, materialized and compact powers, googolplex
+and local TREE(3) chart arithmetic. The latter says nothing about
+numerical entry or general expression equality. Superflat has a
+separate three-page comparison. The third pass over 1,024 paired
+window and owner lookups fell from 19,883,928 to 1,139,608 allocated
+bytes on the calling thread (`red.log`, `green.log`). The allocation
+test requires less than 2 MiB. It excludes frame construction.
+
+For a game diagnostic, repeat the P5.1 writer with the same three
+selectors, 768 MiB heap, JFR profile settings and 64-frame stacks in
+two new saves. Both writers passed the executed-report and console
+checks. Compare `before/` and `after/`, using each player's login
+through the fresh FULL receipt with one-second log resolution.
+The decimal column counts allocation sample weight whose recorded
+Minecraft or UNBOUND stack includes DecimalPower within the first
+620 characters. Total weights include all sampled stacks. Units are
+decimal MB, rounded to the nearest MB.
+
+| World | Total before | Total after | Decimal before | Decimal after | Elapsed seconds before / after |
+|---|---:|---:|---:|---:|---:|
+| Checkerboard | 6309 | 5228 | 1213 | 408 | 15 / 16 |
+| Compact tall | 1118 | 1191 | 350 | 272 | 3 / 4 |
+| Tagged checkerboard | 6532 | 5776 | 1351 | 402 | 13 / 13 |
+
+Sampled writer peak RSS fell from 1,293,324 to 1,238,300 KiB.
+The shutdown wait in VersionedChunkStorage.completeAll grew from
+19,930 to 27,412 ms. Heap pressure remained high in both writers.
+These single runs cannot establish a timing improvement, live heap
+savings or a matched vanilla comparison. Keep D34 open. Separate the
+shutdown queue from active generation in follow-up profiling. Other
+observed costs include ore target iteration, exact owner hashing and
+biome jitter seeds.
+
+The final build passed 558 tests across 99 Java suites with no skips
+(`broad-xml/`) and 135 Python checks (`python.log`). P5.2 passed
+separately in `run-8tjk2k86/`. The production JAR has SHA-256
+`94cf2ab066ed0ac88ec6e41e88379ffcbe132b48b6e14e5e47194f2678f9b8b4`.
+The two readers in `packaged-storage-7e4cqqx_/` matched all 36 records
+per restart from published 5.7.8, preserved 91 original and 93 copy
+file hashes, and detected a missing region. This covers storage only.
+
+For live compatibility, separate fresh server JVMs reopened copies
+of the original and optimized three-world saves. Both readers passed
+`logicalCheckerboardFull`, `logicalCompactTallPresetFull` and
+`logicalTaggedCheckerboardFull`. The checks independently recover
+each owner, the login position, the frame and a prior block edit
+(`read-before/`, `read-after/`). Both 768 MiB readers exited cleanly.
+These six checks cover a subset of P5.1. D55 declined a full combined
+replay at the 1,856 MiB budget (`metadata-travel.log`). The last full
+P5.1 result predates this change.

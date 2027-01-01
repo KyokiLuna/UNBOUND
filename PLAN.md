@@ -298,6 +298,11 @@ release work is authorized by this addition.
    Reject substituted links even when two saves have identical policies.
 6. **World generation with enrollment (D48, D56, P5.12).** Follow the
    [world-generation plan and coverage matrix](docs/phase5-worldgen.md).
+   Capture the [terrain band and horizontal chunk origin](docs/phase5-performance-priorities.md#frame-local-terrain-projection)
+   with each generation frame. Check delayed generation against the
+   original owner after a new frame is selected. Compare native and
+   authored flat bands with direct exact projection and reopen saves
+   written before the optimization.
    Check [primary save creation](docs/phase5-worldgen.md#primary-save-creation)
    across the startup metadata write. Keep the creation check independent
    of generator eligibility, spawn, portal and dragon controller ownership.

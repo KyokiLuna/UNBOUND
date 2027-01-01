@@ -940,6 +940,16 @@ public class GameplayPortalGameTest implements FabricGameTest {
             c.assertTrue(state(end).isZero(),"fight fixture starts at logical origin chart");
             fight[0] = end.getEnderDragonFight();
             c.assertTrue(fight[0]!=null,"native custom-End fight installed");
+            var properties = server.getSaveProperties();
+            var original = properties.getDragonFight();
+            try {
+                properties.setDragonFight(EnderDragonFight.Data.DEFAULT);
+                end.save(null, false, false);
+                c.assertTrue(properties.getDragonFight() == EnderDragonFight.Data.DEFAULT,
+                        "saving the bundled fight must leave the native End's level.dat entry alone");
+            } finally {
+                properties.setDragonFight(original);
+            }
             var manager = server.getPlayerManager();
             distances[0] = manager.getViewDistance(); distances[1] = manager.getSimulationDistance();
             configured[0] = true;

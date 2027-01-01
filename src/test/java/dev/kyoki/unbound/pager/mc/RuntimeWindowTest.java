@@ -187,56 +187,65 @@ class RuntimeWindowTest {
     }
 
     @Test void nativeNetherRequiresItsOwnLogicalPrimaryAndNeverClaimsOldRegions() throws Exception {
+        checkNativePair(World.NETHER, DimensionTypes.THE_NETHER);
+    }
+
+    @Test void nativeEndRequiresItsOwnLogicalPrimaryAndNeverClaimsOldRegions() throws Exception {
+        checkNativePair(World.END, DimensionTypes.THE_END);
+    }
+
+    private void checkNativePair(RegistryKey<World> dimension, RegistryKey<DimensionType> type) throws Exception {
         var manager = load(3.25);
         var types = manager.get(RegistryKeys.DIMENSION_TYPE);
         var storage = LevelStorage.create(root.resolve("saves"));
         var primary = noise(types, DimensionTypes.OVERWORLD);
-        var nether = noise(types, DimensionTypes.THE_NETHER);
+        var endpoint = noise(types, type);
         String owner;
         try (var session = storage.createSession("pair")) {
             var props = properties();
             session.backupLevelDataFile(manager, props);
             assertInstanceOf(LogicalChunkGenerator.class, primary(session, props, primary, manager).chunkGenerator());
-            var actual = CanonicalStorageBootstrap.openWorld(session, props, World.NETHER, nether, manager);
+            var actual = CanonicalStorageBootstrap.openWorld(session, props, dimension, endpoint, manager);
             assertInstanceOf(LogicalChunkGenerator.class, actual.chunkGenerator());
-            assertEquals(8.0, actual.dimensionTypeEntry().value().coordinateScale());
-            assertTrue(actual.dimensionTypeEntry().value().ultrawarm());
+            assertEquals(dimension == World.NETHER ? 8.0 : 1.0, actual.dimensionTypeEntry().value().coordinateScale());
+            assertEquals(dimension == World.NETHER, actual.dimensionTypeEntry().value().ultrawarm());
+            assertSame(types.get(type), ((RuntimeWindows.Origin)(Object)actual.dimensionTypeEntry().value()).unbound$windowSource());
             assertEquals(2 * FrameConstants.Y_WINDOW_HALF_BLOCKS, actual.dimensionTypeEntry().value().height());
-            var dir = session.getWorldDirectory(World.NETHER);
+            var dir = session.getWorldDirectory(dimension);
             owner = Files.readString(dir.resolve(UnboundDimensions.OWNER));
-            assertTrue(owner.startsWith("minecraft:the_nether\nnoise_v1 "));
-            assertTrue(owner.contains("source_v1 minecraft:the_nether\n"));
+            assertTrue(owner.startsWith(dimension.getValue() + "\nnoise_v1 "));
+            assertTrue(owner.contains("source_v1 " + type.getValue() + "\n"));
             for (String kind : List.of("region", "entities", "poi")) {
                 try (var store = UnboundStorage.forDirectory(dir.resolve(kind), true).orElseThrow()) {
-                    assertEquals("minecraft:the_nether", store.captureFrame().space().value());
+                    assertEquals(dimension.getValue().toString(), store.captureFrame().space().value());
                 }
             }
         }
         try (var session = storage.createSession("unrelated")) {
-            assertSame(nether, CanonicalStorageBootstrap.openWorld(session, properties(), World.NETHER, nether, manager));
-            assertFalse(Files.exists(session.getWorldDirectory(World.NETHER).resolve(UnboundDimensions.OWNER)));
+            assertSame(endpoint, CanonicalStorageBootstrap.openWorld(session, properties(), dimension, endpoint, manager));
+            assertFalse(Files.exists(session.getWorldDirectory(dimension).resolve(UnboundDimensions.OWNER)));
         }
         close();
         try (var session = storage.createSession("pair")) {
             var existing = properties();
             existing.setInitialized(true);
             assertThrows(IllegalStateException.class, () ->
-                    CanonicalStorageBootstrap.openWorld(session, existing, World.NETHER, nether, manager));
+                    CanonicalStorageBootstrap.openWorld(session, existing, dimension, endpoint, manager));
             assertInstanceOf(LogicalChunkGenerator.class, primary(session, existing, primary, manager).chunkGenerator());
             assertThrows(IllegalStateException.class, () ->
-                    CanonicalStorageBootstrap.openWorld(session, properties(), World.NETHER, nether, manager));
+                    CanonicalStorageBootstrap.openWorld(session, properties(), dimension, endpoint, manager));
             assertInstanceOf(LogicalChunkGenerator.class,
-                    CanonicalStorageBootstrap.openWorld(session, existing, World.NETHER, nether, manager).chunkGenerator());
-            assertEquals(owner, Files.readString(session.getWorldDirectory(World.NETHER).resolve(UnboundDimensions.OWNER)));
+                    CanonicalStorageBootstrap.openWorld(session, existing, dimension, endpoint, manager).chunkGenerator());
+            assertEquals(owner, Files.readString(session.getWorldDirectory(dimension).resolve(UnboundDimensions.OWNER)));
         }
         close();
         try (var session = storage.createSession("existing")) {
             var props = properties();
             session.backupLevelDataFile(manager, props);
             assertInstanceOf(LogicalChunkGenerator.class, primary(session, props, primary, manager).chunkGenerator());
-            var dir = session.getWorldDirectory(World.NETHER);
+            var dir = session.getWorldDirectory(dimension);
             var file = Files.writeString(Files.createDirectories(dir.resolve("region")).resolve("r.0.0.mca"), "existing");
-            assertSame(nether, CanonicalStorageBootstrap.openWorld(session, props, World.NETHER, nether, manager));
+            assertSame(endpoint, CanonicalStorageBootstrap.openWorld(session, props, dimension, endpoint, manager));
             assertEquals("existing", Files.readString(file));
             assertFalse(Files.exists(dir.resolve(UnboundDimensions.OWNER)));
         }

@@ -3054,3 +3054,12 @@ The six shipped default preset selections now embed logical dimensions and use t
   and both travel directions. The first mock receipt reused the runtime
   Overworld type on its Nether line (`pair-fixture-red.log`). Require the
   exact rendered Nether registration separately from the settings key.
+
+- **2026-12-31 · P5.12 · Native End ownership.** The native End remained
+  bounded after the primary enrolled in `connections/end-ebd07e2/red.xml`.
+  Vanilla checks the original type key at construction and sends every
+  attached fight to the same level.dat field during save. Expanding the
+  type alone would lose the controller and leave its save slot exposed
+  to the bundled arena. Require a [distinct gateway order](docs/phase5-worldgen.md#native-end-arena)
+  after a dormant restart. The older receipt parser failed the expanded
+  two-lifetime fixture (`receipt-red.log`).

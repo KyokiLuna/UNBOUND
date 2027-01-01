@@ -49,7 +49,8 @@ public final class LogicalEndReturn {
 
     public static void begin(ServerPlayerEntity player) {
         if (PENDING.containsKey(player.getUuid())) return;
-        var overworld = player.getServer().getWorld(PortalTravel.OVERWORLD);
+        var overworld = player.getServer().getWorld(player.getServerWorld().getRegistryKey() == World.END
+                ? World.OVERWORLD : PortalTravel.OVERWORLD);
         if (overworld == null) throw new IllegalStateException("Logical End return has no Overworld");
         PENDING.put(player.getUuid(), new Pending(player));
         ServerPlayerEntity previous = NATIVE_BEGIN.get();

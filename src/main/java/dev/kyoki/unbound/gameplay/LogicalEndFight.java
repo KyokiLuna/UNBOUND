@@ -1,6 +1,7 @@
 package dev.kyoki.unbound.gameplay;
 
 import dev.kyoki.unbound.frame.RebaseEngine;
+import dev.kyoki.unbound.pager.mc.RuntimeWindows;
 import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.List;
@@ -10,11 +11,14 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerWorldEvents;
 import net.minecraft.entity.boss.dragon.EnderDragonFight;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtOps;
+import net.minecraft.registry.RegistryKeys;
 import net.minecraft.server.world.ChunkTicketType;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.Unit;
 import net.minecraft.util.math.ChunkPos;
 import net.minecraft.world.PersistentState;
+import net.minecraft.world.World;
+import net.minecraft.world.dimension.DimensionTypes;
 
 /** Vanilla's finite dragon arena belongs to the logical origin chart, with dimension-local durable fight data. */
 public final class LogicalEndFight {
@@ -23,13 +27,28 @@ public final class LogicalEndFight {
     public static void register() {
         ServerWorldEvents.LOAD.register((server,world) -> { if (isEnd(world)) begin(world); });
         ServerTickEvents.START_WORLD_TICK.register(world -> { if (isEnd(world)) begin(world); });
-        ServerTickEvents.END_WORLD_TICK.register(world -> { if (isEnd(world)) capture(world); });
+        ServerTickEvents.END_WORLD_TICK.register(world -> { if (world.getRegistryKey() == PortalTravel.END) capture(world); });
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> { for (ServerWorld world : server.getWorlds()) if (isEnd(world)) capture(world); });
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> STATES.clear());
     }
-    private static boolean isEnd(ServerWorld world) { return world.getRegistryKey().equals(PortalTravel.END); }
+    private static boolean isEnd(ServerWorld world) {
+        if (world.getRegistryKey() == PortalTravel.END) return true;
+        if (world.getRegistryKey() != World.END || !RebaseEngine.isUnbound(world)) return false;
+        // Preserve the native constructor's type predicate across the runtime window.
+        if (world.getDimensionEntry().matchesKey(DimensionTypes.THE_END)) return true;
+        var source = ((RuntimeWindows.Origin)(Object)world.getDimension()).unbound$windowSource();
+        return source != null && source == world.getRegistryManager().get(RegistryKeys.DIMENSION_TYPE).get(DimensionTypes.THE_END);
+    }
     private static FightState state(ServerWorld world) {
-        return STATES.computeIfAbsent(world,w -> w.getPersistentStateManager().getOrCreate(FightState::read,FightState::new,"unbound_dragon_fight"));
+        return STATES.computeIfAbsent(world, w -> {
+            if (w.getRegistryKey() != World.END)
+                return w.getPersistentStateManager().getOrCreate(FightState::read,FightState::new,"unbound_dragon_fight");
+            // level.dat is the only durable owner of the native fight.
+            var result = new FightState();
+            result.data = snapshot(w.getServer().getSaveProperties().getDragonFight());
+            result.fight = w.getEnderDragonFight();
+            return result;
+        });
     }
     private static void begin(ServerWorld world) {
         var frame = RebaseEngine.of(world.getServer()).frameOf(world);
@@ -50,17 +69,33 @@ public final class LogicalEndFight {
     private static void capture(ServerWorld world) {
         FightState state = state(world);
         if (state.fight == null) return;
-        EnderDragonFight.Data nativeData = state.fight.toData();
-        // Vanilla exposes its mutable gateway list from toData; compare detached snapshots for dirty tracking.
-        EnderDragonFight.Data current = new EnderDragonFight.Data(nativeData.needsStateScanning(),nativeData.dragonKilled(),
-                nativeData.previouslyKilled(),nativeData.isRespawning(),nativeData.dragonUUID(),nativeData.exitPortalLocation(),
-                nativeData.gateways().map(List::copyOf));
-        if (!current.equals(state.data)) { state.data = current; state.markDirty(); }
+        var current = snapshot(state.fight.toData());
+        if (world.getRegistryKey() == World.END) world.getServer().getSaveProperties().setDragonFight(current);
+        else state.update(current);
     }
+
+    /** Called just before vanilla flushes the world's persistent states. */
+    public static EnderDragonFight.Data saveLevel(ServerWorld world, EnderDragonFight.Data data) {
+        if (!isEnd(world)) return data;
+        var current = snapshot(data);
+        if (world.getRegistryKey() == World.END) return current;
+        state(world).update(current);
+        return null; // The bundled arena must never replace the native level.dat record.
+    }
+
+    private static EnderDragonFight.Data snapshot(EnderDragonFight.Data data) {
+        // Vanilla exposes a mutable gateway list from toData.
+        return new EnderDragonFight.Data(data.needsStateScanning(), data.dragonKilled(), data.previouslyKilled(),
+                data.isRespawning(), data.dragonUUID(), data.exitPortalLocation(), data.gateways().map(List::copyOf));
+    }
+
     private static final class FightState extends PersistentState {
         EnderDragonFight.Data data = EnderDragonFight.Data.DEFAULT;
         EnderDragonFight fight;
         FightState() { markDirty(); }
+        void update(EnderDragonFight.Data current) {
+            if (!current.equals(data)) { data = current; markDirty(); }
+        }
         static FightState read(NbtCompound nbt) {
             FightState state = new FightState();
             state.data = EnderDragonFight.Data.CODEC.parse(NbtOps.INSTANCE,nbt).getOrThrow(false,message -> {});

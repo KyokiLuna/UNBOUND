@@ -74,10 +74,16 @@ class ClipboardReplayTest(unittest.TestCase):
 class PrimaryReplayTest(unittest.TestCase):
     def test_primary_requires_two_enrollments_and_remote_edit_after_restart(self):
         from clipboard.rendered import valid_primary
-        receipt = 'PASS primary spawn, remote edit, exact restart, Nether round trip and return'
+        receipt = 'PASS primary spawn, remote edit, exact restart, Nether round trip, End fight, credits and return'
         start = 'Starting integrated minecraft server version 1.20.1\n'
         owner = 'UNBOUND enrolled minecraft:overworld with noise_v1 11 minecraft:overworld multi_overworld unbound:window_v1/minecraft/overworld\n'
         nether = "UNBOUND enrolled minecraft:the_nether with noise_v1 11 minecraft:nether multi_nether unbound:window_v1/minecraft/the_nether\n"
+        end = 'UNBOUND enrolled minecraft:the_end with noise_v1 11 minecraft:end end unbound:window_v1/minecraft/the_end\n'
+        away = 'UNBOUND_PRIMARY native End detached\n'
+        reopened = 'UNBOUND_PRIMARY native End dormant restart verified\n'
+        arena = 'UNBOUND_PRIMARY native End entry verified\n'
+        credits = 'UNBOUND_PRIMARY native credits closed\n'
+        returned = 'UNBOUND_PRIMARY native End return verified\n'
         enter = 'UNBOUND_PRIMARY native Nether entry verified\n'
         back = 'UNBOUND_PRIMARY native Nether return verified\n'
         join = 'UnboundReview joined the game\n'
@@ -85,10 +91,16 @@ class PrimaryReplayTest(unittest.TestCase):
         edit = 'UNBOUND_PRIMARY remote edit rendered\n'
         restart = 'UNBOUND_PRIMARY remote restart verified\n'
         saved = ClipboardReplayTest.saved
-        log = (start + owner + nether + join + spawn + edit + saved + start + owner + nether + join + restart + enter + back
+        log = (start + owner + nether + end + join + spawn + away + edit + saved
+               + start + owner + end + nether + join + restart + reopened + enter + back + arena + credits + returned
                + 'UNBOUND_PRIMARY ' + receipt + '\n' + saved)
         self.assertTrue(valid_primary(receipt, log))
-        for marker in (owner, nether, start, join, spawn, edit, restart, enter, back, saved):
+        self.assertFalse(valid_primary(receipt, log.replace(end, '', 1).replace(end, end + end)))
+        self.assertFalse(valid_primary(receipt, log.replace(end, '', 1).replace(join, join + end, 1)))
+        self.assertFalse(valid_primary(receipt, log.replace('minecraft:end end', 'minecraft:end wrong')))
+        self.assertFalse(valid_primary(receipt, log + 'UNBOUND dimension minecraft:the_end remains bounded'))
+        for marker in (owner, nether, end, start, join, spawn, away, edit, restart, reopened, enter, back,
+                       arena, credits, returned, saved):
             self.assertFalse(valid_primary(receipt, log.replace(marker, '', 1)))
         self.assertFalse(valid_primary(receipt, log.replace(edit, '').replace(restart, restart + edit)))
         self.assertFalse(valid_primary(receipt, log.replace('minecraft:overworld', 'unbound:overworld')))

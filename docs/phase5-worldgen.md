@@ -2777,3 +2777,81 @@ the native-key integrated replay. Minimum D55 sample after slab was
 ```
 GATE 5: PASS (1 pass, 0 fail, 0 todo) | human gate: PENDING
 ```
+
+## Native End arena
+
+D74 applies the primary session and properties check to the short
+native End as well as the Nether. The runtime type keeps the authored
+type object as its source. For `minecraft:the_end` the dragon controller
+requires either the actual End type key or that exact registry object
+as its source. End-like terrain or visual effects alone confer no
+authority. Vanilla's constructor checks the key before creating its
+controller. The replacement window has a different key.
+
+The native controller lives at logical zero. While moving away, clear
+its players and DRAGON ticket, detach the controller and publish a copy
+of the gateway order to the save properties. Preserve the in-memory
+controller on same-session returns. After a dormant restart, instantiate
+it from level.dat only when the origin becomes active. The bundled
+`unbound:the_end` controller keeps its dimension-local
+`unbound_dragon_fight` record. Route the write in `ServerWorld.saveLevel`
+before the persistent-state flush. Leave unrelated worlds alone.
+The vanilla `EnderDragonFight.toData()` snapshot sets `isRespawning`
+to false. A saved gateway list proves neither mid-ritual recovery nor
+live dragon continuity. Previously mixed records have no reliable
+provenance and are never automatically rewritten as a repair.
+
+The two native endpoints retain their registry keys. The player enters
+at (100, 49, 0) over obsidian. The credits branch resolves the matching
+Overworld and waits for the client's respawn request. Non-player entry
+keeps native platform creation. This requires separate entity tests.
+
+Evidence under `build/gates/phase5/restart/requirements/connections/end-ebd07e2/`
+includes the failing stock-height enrollment (`red.xml`), 56 passing
+focused Java cases (`green-xml/`) and 127 Python tests (`python.log`).
+The paired fixtures check all three stores, source identity, unrelated
+sessions, different properties, owner reopen and untouched native
+regions. The expanded receipt check requires both native secondary
+worlds in each lifetime, independently of registration order.
+
+`build/gates/phase5/package-ez2iy28g/` ran the production JAR with
+SHA-256 `c98592e4b7478f274740f5cee682a849935dc7029785bbbd4a3137222c98d2ab`
+and a separate test driver on a private Sodium/Iris display. The driver
+swapped the first two native gateway indices in the disposable world
+before moving the empty End to the frame containing
+(-1000000000037, 49, 1000000000019). Both lifetimes checked the dormant
+frame and the order in save properties. The second also recovered the
+Overworld edit and exact spectator pose, completed linked Nether travel
+both ways, entered the restored origin arena, checked the gateway order
+and platform, closed the actual credits screen and verified a new player
+instance with the same UUID at the original global spawn. This exercises
+`moveToWorld` directly. It leaves actual block collision, remote beds,
+non-player arrival, custom controllers and crash recovery open.
+
+The guard's lowest passing sample after slab was 6,069 MiB. Sampled
+peak client RSS was 2,276,368 KiB. Spawn preparation took 93,410 and
+81,503 ms. The second lifetime logged 2,202 ms behind on login and
+20,906 ms behind during End entry. The End rebase finished at 18:07:02,
+the advancement arrived at 18:07:03 and the dragon legacy scan started
+at 18:07:07. The backlog warning followed at 18:07:23. Profile that
+interval independently before attributing the delay. The usual offline
+authentication, icon, pack and narrator errors remained. See
+`arena.log`, `rendered.log` and `primary-result.txt`. This was a capped
+correctness run without a vanilla peer. P5.8 and P5.12 stay open.
+
+After shutdown a separate read of both compressed NBT gateway arrays
+found the native order beginning `1, 6` in level.dat and the bundled
+order beginning `6, 1` in its persistent state. The remaining 18 entries
+matched, both were complete permutations and DIM1 had no duplicate
+fight record. See `gateways.log`. This covers one observed save order.
+
+P5.4 passed in `run-5nj23fy9/`. Its filtered reports contain one writer
+and seven verifier methods plus both boots. The bundled fight fixture
+saved its world while checking that the native save properties retained
+the sentinel record. The two entity transit errors were injected after
+passenger admission and after persistence proof. The lowest guard sample
+after slab was 6,703 MiB. See `gate.log` for this individual check.
+
+```
+GATE 5: PASS (1 pass, 0 fail, 0 todo) | human gate: PENDING
+```

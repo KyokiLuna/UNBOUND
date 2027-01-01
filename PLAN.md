@@ -289,6 +289,10 @@ release work is authorized by this addition.
    Pair [native Nether storage and portals](docs/phase5-worldgen.md#native-nether-pair)
    only with the logical primary accepted in that save. Keep independent
    ownership for the legacy bundled graph and all other dimensions.
+   Bind the [native End arena](docs/phase5-worldgen.md#native-end-arena)
+   to the same save and the original End type. Keep the controller at
+   logical zero and preserve its gateway order when the physical frame
+   moves. Route native credits back through the player's logical home.
    Build per-world plans from the actual modified registries and generator.
    Compare against the [vanilla registration baseline](docs/phase5-worldgen.md#vanilla-registration-baseline).
    Trace selector branches separately from direct biome assignments and

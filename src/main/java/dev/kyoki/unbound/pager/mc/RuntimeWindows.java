@@ -57,8 +57,6 @@ public final class RuntimeWindows {
 
     static DimensionOptions resolve(RegistryKey<World> dimension, DimensionOptions authored, Registry<DimensionType> types) {
         if (types == null) return authored;
-        // The dragon controller requires its own hand-off before swapping the End type.
-        if (dimension == World.END) return authored;
         var entry = authored.dimensionTypeEntry();
         var source = entry.value();
         if (source.height() == 2 * HALF && source.minY() == -HALF) return authored;

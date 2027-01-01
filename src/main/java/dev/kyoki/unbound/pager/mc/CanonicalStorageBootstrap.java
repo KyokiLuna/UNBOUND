@@ -74,8 +74,8 @@ public final class CanonicalStorageBootstrap {
             }
             String reason = "existing data requires explicit migration";
             if (!Files.notExists(directory.resolve(UnboundDimensions.OWNER)) || UnboundDimensions.fresh(directory, dimension.getValue(), creation)) {
-                // A short native Nether can join only the same live save's enrolled primary.
-                boolean unpaired = dimension == World.NETHER && !logicalPrimary;
+                // A short native endpoint can join only the same live save's enrolled primary.
+                boolean unpaired = (dimension == World.NETHER || dimension == World.END) && !logicalPrimary;
                 var window = unpaired ? options : RuntimeWindows.resolve(dimension, options, types);
                 var candidate = DimensionAdapter.select(dimension, options, window, manager);
                 if (candidate.generator() != null) {
@@ -92,7 +92,7 @@ public final class CanonicalStorageBootstrap {
                 }
                 reason = dimension == World.OVERWORLD && dev.kyoki.unbound.gameplay.UnboundPresets.isBootstrap(authored)
                         ? "bundled startup generator requires primary hand-off"
-                        : unpaired ? "native Nether requires a logical primary in this save" : candidate.reason();
+                        : unpaired ? "native " + dimension.getValue() + " requires a logical primary in this save" : candidate.reason();
             }
             bind(directory, dimension, options, authored, "", creation);
             Unbound.LOGGER.warn("UNBOUND dimension {} remains bounded ({}): {}", dimension.getValue(),

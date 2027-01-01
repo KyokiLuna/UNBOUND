@@ -52,19 +52,24 @@ public final class PortalTravel {
         // generator alone does not specify a portal graph.
         if (!(entity.getWorld() instanceof ServerWorld source) || !RebaseEngine.isUnbound(source)) return false;
         RegistryKey<World> from = source.getRegistryKey(), request = requested.getRegistryKey();
-        boolean primaryPair = from == World.OVERWORLD && request == World.NETHER
+        boolean netherPair = from == World.OVERWORLD && request == World.NETHER
                 || from == World.NETHER && request == World.OVERWORLD;
+        boolean endPair = from == World.OVERWORLD && request == World.END
+                || from == World.END && request == World.OVERWORLD;
+        boolean primaryPair = netherPair || endPair;
         RegistryKey<World> destination;
         if (primaryPair) {
             if (requested != source.getServer().getWorld(request) || !RebaseEngine.isUnbound(requested)) {
                 fail(entity, "The corresponding native portal world has no logical frame.");
                 return true;
             }
-            var surface = from == World.OVERWORLD ? source : requested;
-            var nether = from == World.NETHER ? source : requested;
-            if (surface.getDimension().coordinateScale() * 8 != nether.getDimension().coordinateScale()) {
-                fail(entity, "The native dimension scales require a different exact portal mapping.");
-                return true;
+            if (netherPair) {
+                var surface = from == World.OVERWORLD ? source : requested;
+                var nether = from == World.NETHER ? source : requested;
+                if (surface.getDimension().coordinateScale() * 8 != nether.getDimension().coordinateScale()) {
+                    fail(entity, "The native dimension scales require a different exact portal mapping.");
+                    return true;
+                }
             }
             destination = request;
         } else if (request.equals(World.NETHER)) destination = from.equals(NETHER) ? OVERWORLD : NETHER;
@@ -83,10 +88,11 @@ public final class PortalTravel {
         GameplayPosition at = entity instanceof ServerPlayerEntity player
                 ? PlayerPositionAuthority.capture(player, frame) : frame.capture(entity.getX(), entity.getY(), entity.getZ());
         GameplayPosition priorEntry = entity instanceof ServerPlayerEntity player ? GameplayAnchors.travel(player).netherEntry() : null;
-        boolean enteringEnd = destination.equals(END), leavingEnd = from.equals(END);
+        boolean enteringEnd = LogicalDimensionPredicates.matches(World.END, destination);
+        boolean leavingEnd = LogicalDimensionPredicates.matches(World.END, from);
         GameplayPosition target;
         GameplayAnchors.Anchor endReturn = null;
-        if (enteringEnd) target = GameplayPosition.blocks(new SpaceId(END.getValue().toString()),BigInteger.valueOf(100),BigInteger.valueOf(49),BigInteger.ZERO);
+        if (enteringEnd) target = GameplayPosition.blocks(new SpaceId(destination.getValue().toString()),BigInteger.valueOf(100),BigInteger.valueOf(49),BigInteger.ZERO);
         else if (leavingEnd) {
             GameplayAnchors.Anchor home = entity instanceof ServerPlayerEntity player ? GameplayAnchors.home(player) : null;
             endReturn = home == null ? GameplayAnchors.worldSpawn(world) : home;
@@ -133,7 +139,10 @@ public final class PortalTravel {
 
             PhysicalPosition physical = selected.project(logicalTarget);
             Vec3d position = new Vec3d(physical.x(), physical.y(), physical.z());
-            if (enteringEnd) makeEndPlatform(destinationWorld, BlockPos.ofFloored(position));
+            // Native Entity.moveToWorld builds its own platform for World.END. Player
+            // travel uses the exact teleport path and needs the platform here.
+            if (enteringEnd && (destination != World.END || entity instanceof ServerPlayerEntity))
+                makeEndPlatform(destinationWorld, BlockPos.ofFloored(position));
             var arrival = new TeleportTarget(position, Vec3d.ZERO, enteringEnd ? 90 : yaw, enteringEnd ? 0 : pitch);
             return CompletableFuture.completedFuture(new Exit(selected, new NetherPortalExit.Arrival(logicalTarget, arrival)));
         }, server).whenCompleteAsync((exit, failure) -> {

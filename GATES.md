@@ -252,6 +252,13 @@ proof artifacts, generated storage keys, before/after state and failed trials.
   before and after restart, unrelated saves and properties, existing
   native regions, unsupported scales, cold portal creation, walking and
   actual entity transfer independently of prepared player travel.
+  Require the [native End arena](docs/phase5-worldgen.md#native-end-arena)
+  to detach away from zero and survive restart with distinct gateway
+  state. Verify isolation from the bundled End in both save orders.
+  Check the platform, credits acknowledgement, replacement player,
+  spawn and remote home. Exercise real portal collisions, non-player
+  transfers, dragon death, resummoning and recovery separately. Preserve
+  untouched native regions and custom dimension types without a fight.
   Require [Single Biome editing](docs/phase5-worldgen.md#single-biome-creation-screen)
   to display the played biome, keep datapack choices and preserve the
   selected biome through registry merge, save and restart. Re-create a

@@ -2205,3 +2205,50 @@ passed M4 and the packaged 5.7.8 storage replay in
 36 records each. The missing-region control failed as expected. All 91
 original and 93 copy file hashes were unchanged. P2.4 passed separately.
 A packaged client comparison and final matched performance rerun remain open.
+
+### Packaged D79 comparison
+
+Compare the previous D77/D78 package `package-12m3l5g7/` with e0b32b0
+in `package-1xtmaccc/`. Both used the same private X11 Sodium/Iris
+diagnostic, AMD terrain compute, JFR profile and 1,600 MiB Java heap.
+The extra diagnostic process-tree cutoff was 3,072 then 2,688 MiB.
+Neither run hit it. See `connections/baseline-b0360ce/save-checked.log`
+for matched normalized arguments, dependency hashes, extracted review
+entries, exit at (0, 61, 0) and the order of all 20 gateways. Each
+world's two live dragon IDs matched its own saved UUID. Both worlds
+retained the remote edit, traveled through the Nether and returned
+from the End twice. Both clients exited normally.
+
+| Measurement | D77/D78 | D79 |
+|---|---:|---:|
+| First spawn preparation in ms | 97,523 | 100,447 |
+| Restart preparation in ms | 84,111 | 88,628 |
+| Restart backlog warning in ms | 2,517 | 7,096 |
+| First live dragon in ms | 5,325.253 | 5,367.822 |
+| First longest gap in ms | 533.816 | 595.498 |
+| Restored dragon in ms | 3,064.797 | 2,697.898 |
+| Return longest gap in ms | 233.913 | 318.238 |
+| Client peak RSS in KiB | 2,366,816 | 2,181,016 |
+| Process tree peak RSS in KiB | 2,396,716 | 2,215,660 |
+| D55 minimum after slab in MiB | 4,922 | 4,595 |
+| First entry server allocation sample weight in bytes | 741,574,432 | 589,692,400 |
+| Of which Baselines.capture | 224,852,576 | 16,010,752 |
+| Of which PristineTerrainChunk.snapshot | 125,111,048 | 191,254,840 |
+
+In `singular-profile.log` and `frozen-profile.log`, both first-entry
+windows cover six seconds at console resolution. Capture samples fell
+from 71 to 16. The preceding native serialization increased in sample
+weight. No matching samples appeared in either recording. Peak client
+RSS fell 181.4 MiB in this pair. Loads and both maximum tick gaps got
+worse. The second run also logged a 2,776 ms backlog near Nether return.
+
+In `singular-restart.log` and `frozen-restart.log`, the windows from the
+second preparation completion through remote restart verification span
+9 and 11 seconds. Neither contains any capture or match samples. GC
+pauses totaled 2,136 and 1,116 ms respectively. SectionPaletteNbt.encode
+was the nearest UNBOUND caller for 1,386,731,168 and 797,581,752 bytes
+of sampled weight. NativePaletteEncoding.Scratch.encode appeared in
+115 of 284 then 64 of 181 server CPU samples under the leading call
+path. This identifies a recurring cost without explaining the timing
+difference. Separate palette work from queue delays under repeated
+runs before attributing the regression. D34, D53 and D57 remain open.

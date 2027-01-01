@@ -3115,3 +3115,10 @@ The six shipped default preset selections now embed logical dimensions and use t
   subclass comparing equal before capture even though its copy returned
   itself. Keep identity lookup and eviction together. Require known
   ownership on both sides of the comparison or write the complete record.
+
+- **2026-12-31 · P5.8 · D79 packaged replay.** In `package-1xtmaccc/`
+  both spawn preparations and both maximum End tick gaps regressed
+  against `package-12m3l5g7/`. Restart backlog reached 7,096 ms despite
+  lower peak RSS. Neither restart recording sampled Baselines.capture
+  or matches. Avoid attributing the delay to snapshot comparison from
+  the isolation test. See `connections/baseline-b0360ce/*-restart.log`.

@@ -122,14 +122,11 @@ public final class FeatureIsolation {
     }
 
     /** Stock OreFeature only needs one sufficiently high column in its native search rectangle. */
-    public static boolean hasOreFloorWitness(StructureWorldAccess world, Heightmap.Type type,
-            FeatureContext<OreFeatureConfig> placement, int minX, int minY, int minZ, int extent) {
-        return world instanceof IsolatedRegion region && type == Heightmap.Type.OCEAN_FLOOR_WG
-                && region.hasOreFloorWitness(placement, minX, minY, minZ, extent);
-    }
-
-    public static Integer completedOreFloor(StructureWorldAccess world, Heightmap.Type type, int x, int z) {
+    public static Integer oreFloor(StructureWorldAccess world, Heightmap.Type type,
+            FeatureContext<OreFeatureConfig> placement, int x, int z) {
         if (!(world instanceof IsolatedRegion region) || type != Heightmap.Type.OCEAN_FLOOR_WG) return null;
+        Integer witness = region.oreFloorWitness(placement, x, z);
+        if (witness != null) return witness;
         var snapshot = region.unopenedTerrain(x >> 4, z >> 4);
         return snapshot == null ? null : snapshot.primedTopY(type, x, z);
     }
@@ -138,6 +135,19 @@ public final class FeatureIsolation {
         if (!(world instanceof IsolatedRegion region)) return null;
         var snapshot = region.unopenedTerrain(at.getX() >> 4, at.getZ() >> 4);
         return snapshot == null ? null : snapshot.blockState(at);
+    }
+
+    // OreFeature.generate in Yarn 1.20.1 uses ceil(size/8) plus a
+    // padding of ceil((size/8 + 1)/2). Both inputs are exact binary
+    // fractions for every codec size. Only the first column may borrow
+    // an in-bounds witness. Other calls retain their own native result.
+    private static int orePadding(int size) { return (size + 23) / 16; }
+    static int oreRadius(int size) { return (size + 7) / 8 + orePadding(size); }
+    static int oreMinimum(BlockPos origin, int size) { return origin.getY() - 2 - orePadding(size); }
+    static boolean firstOreColumn(BlockPos origin, int size, int x, int z) {
+        if (size < 0 || size > 64 || origin.getClass() != BlockPos.class) return false;
+        int radius = oreRadius(size);
+        return (long)origin.getX() - radius == x && (long)origin.getZ() - radius == z;
     }
 
     static boolean cachedOreFloorWitness(Map<Long, ProtoChunk> chunks, int centerX, int centerZ,
@@ -820,18 +830,22 @@ public final class FeatureIsolation {
             return chunks.containsKey(key) ? null : source.cachedSnapshot(key);
         }
 
-        boolean hasOreFloorWitness(FeatureContext<OreFeatureConfig> placement, int minX, int minY, int minZ, int extent) {
+        Integer oreFloorWitness(FeatureContext<OreFeatureConfig> placement, int x, int z) {
             if (!stablePopulationBiomes || GenerationContext.current() != source.context()
-                    || placement.getClass() != FeatureContext.class || placement.getGenerator() != generator || placement.getWorld() != this
-                    || extent < 0 || (long)minX + extent > Integer.MAX_VALUE || (long)minZ + extent > Integer.MAX_VALUE)
-                return false;
+                    || placement.getClass() != FeatureContext.class || placement.getGenerator() != generator
+                    || placement.getWorld() != this || placement.getConfig().getClass() != OreFeatureConfig.class)
+                return null;
+            var origin = placement.getOrigin();
             int size = placement.getConfig().size;
-            if (placement.getConfig().getClass() != OreFeatureConfig.class || size < 0 || size > 64) return false;
-            int startX = minX >> 4, startZ = minZ >> 4;
-            if (chunks.containsKey(ChunkPos.toLong(startX, startZ))) return false;
-            int maxX = minX + extent, maxZ = minZ + extent;
-            if (!isChunkLoaded(startX, startZ) || !isChunkLoaded(maxX >> 4, maxZ >> 4)) return false;
-            return cachedOreFloorWitness(chunks, centerX, centerZ, placement.getOrigin(), minX, minY, minZ, maxX, maxZ);
+            if (!firstOreColumn(origin, size, x, z)) return null;
+            int startX = x >> 4, startZ = z >> 4;
+            if (chunks.containsKey(ChunkPos.toLong(startX, startZ))) return null;
+            int radius = oreRadius(size);
+            int maxX = x + 2 * radius, maxZ = z + 2 * radius;
+            if (maxX < x || maxZ < z || !isChunkLoaded(startX, startZ) || !isChunkLoaded(maxX >> 4, maxZ >> 4))
+                return null;
+            int minY = oreMinimum(origin, size);
+            return cachedOreFloorWitness(chunks, centerX, centerZ, origin, x, minY, z, maxX, maxZ) ? minY : null;
         }
 
         @Override public Chunk getChunk(int x, int z) { return getChunk(x, z, ChunkStatus.EMPTY, true); }

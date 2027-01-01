@@ -33,6 +33,88 @@ import net.minecraft.world.gen.feature.util.FeatureContext;
 import org.junit.jupiter.api.Test;
 
 class GenerationWritesNativeFeatureTest {
+    @Test void rejectedOreSearchKeepsTheNativeRectangleAndThreeRandomDrawsWithoutPerColumnCaptures() {
+        WorldgenSampling.registries();
+        class Floor implements InvocationHandler {
+            int firstX, firstZ, width, count;
+            @Override public Object invoke(Object proxy, java.lang.reflect.Method method, Object[] args) {
+                if (!method.getName().equals("getTopY") || args.length != 3 || args[0] != Heightmap.Type.OCEAN_FLOOR_WG
+                        || (int)args[1] != firstX + count / width || (int)args[2] != firstZ + count % width)
+                    throw new AssertionError("unexpected native column at " + count);
+                count++;
+                return -64;
+            }
+        }
+        var floor = new Floor();
+        var world = (StructureWorldAccess)Proxy.newProxyInstance(StructureWorldAccess.class.getClassLoader(),
+                new Class<?>[]{StructureWorldAccess.class}, floor);
+        var feature = new OreFeature(OreFeatureConfig.CODEC);
+        var bean = (com.sun.management.ThreadMXBean)java.lang.management.ManagementFactory.getThreadMXBean();
+        assertTrue(bean.isThreadAllocatedMemoryEnabled());
+        for (int pass = 0; pass < 3; pass++) {
+            long allocated = 0, calls = 0;
+            for (int size = 0; size <= 64; size++) {
+                int radius = FeatureIsolation.oreRadius(size);
+                var config = new OreFeatureConfig(new BlockMatchRuleTest(Blocks.STONE), Blocks.IRON_ORE.getDefaultState(), size);
+                for (int sign : new int[]{1, -1}) {
+                    var origin = new BlockPos(19 * sign, 48, -37 * sign);
+                    floor.firstX = origin.getX() - radius;
+                    floor.firstZ = origin.getZ() - radius;
+                    floor.width = radius * 2 + 1;
+                    var random = Random.create(42);
+                    var expected = Random.create(42);
+                    var placement = new FeatureContext<>(Optional.empty(), world, null, random, origin, config);
+                    for (int n = 0; n < 8; n++) {
+                        floor.count = 0;
+                        long before = bean.getCurrentThreadAllocatedBytes();
+                        boolean placed = feature.generate(placement);
+                        allocated += bean.getCurrentThreadAllocatedBytes() - before;
+                        assertFalse(placed);
+                        assertEquals(floor.width * floor.width, floor.count);
+                        calls += floor.count;
+                        expected.nextFloat();
+                        expected.nextInt(3);
+                        expected.nextInt(3);
+                        assertEquals(expected.nextLong(), random.nextLong());
+                    }
+                }
+            }
+            System.out.println("UNBOUND_ORE_HEIGHT calls=" + calls + " bytes=" + allocated);
+            if (pass == 2) assertTrue(allocated < calls * 100, "allocated " + allocated + " bytes over " + calls + " columns");
+        }
+    }
+
+    @Test void inferredFirstColumnAndMinimumMatchActualNativeVeinArgumentsForEveryCodecSize() {
+        WorldgenSampling.registries();
+        var world = (StructureWorldAccess)Proxy.newProxyInstance(StructureWorldAccess.class.getClassLoader(),
+                new Class<?>[]{StructureWorldAccess.class}, (proxy, method, args) -> {
+                    if (method.getName().equals("getTopY") && args.length == 3) return 256;
+                    throw new AssertionError("unexpected native dependency " + method);
+                });
+        for (var origin : List.of(new BlockPos(23, 70, -13), new BlockPos(-17, -43, 47))) {
+            var probe = new OreFeature(OreFeatureConfig.CODEC) {
+                @Override protected boolean generateVeinPart(StructureWorldAccess region, Random random, OreFeatureConfig config,
+                        double x1, double x2, double z1, double z2, double y1, double y2,
+                        int x, int y, int z, int horizontal, int vertical) {
+                    int size = config.size;
+                    assertTrue(FeatureIsolation.firstOreColumn(origin, size, x, z));
+                    assertFalse(FeatureIsolation.firstOreColumn(origin, size, x, z + 1));
+                    assertFalse(FeatureIsolation.firstOreColumn(origin, size, x + 1, z));
+                    assertFalse(FeatureIsolation.firstOreColumn(origin.mutableCopy(), size, x, z));
+                    assertEquals(FeatureIsolation.oreMinimum(origin, size), y);
+                    assertEquals(2 * FeatureIsolation.oreRadius(size), horizontal);
+                    return true;
+                }
+            };
+            for (int size = 0; size <= 64; size++) {
+                var config = new OreFeatureConfig(new BlockMatchRuleTest(Blocks.STONE), Blocks.IRON_ORE.getDefaultState(), size);
+                assertTrue(probe.generate(new FeatureContext<>(Optional.empty(), world, null, Random.create(42), origin, config)));
+            }
+            assertFalse(FeatureIsolation.firstOreColumn(origin, -1, 0, 0));
+            assertFalse(FeatureIsolation.firstOreColumn(origin, 65, 0, 0));
+        }
+    }
+
     @Test void aCachedFloorWitnessAvoidsAHeightOnlyNeighborWithoutChangingNativeOre() {
         var ordinary = stockOreAtChunkEdge(false);
         var accelerated = stockOreAtChunkEdge(true);

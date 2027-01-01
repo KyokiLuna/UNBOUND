@@ -62,16 +62,16 @@ public final class DimensionAdapter {
         boolean fixed = source.getClass() == FixedBiomeSource.class;
         var checker = LogicalCheckerboardSource.snapshot(source, true);
         String preset = "";
-        if (fixed && (surface || nether)) {
+        if (fixed && (surface || nether || amplified)) {
             var biome = ((FixedBiomeSource)source).getBiomeForNoiseGen(0, 0, 0);
             if (biome.getKey().isEmpty() || biome.matchesKey(BiomeKeys.THE_VOID))
                 return Selection.unsupported("unregistered or void fixed biome");
             biomePolicy = "fixed_v1 " + biome.getKey().orElseThrow().getValue();
-        } else if (checker != null && (surface || nether)) {
+        } else if (checker != null && (surface || nether || amplified)) {
             biomePolicy = checker.policy();
             source = checker; // Generate from the very same snapshot recorded in the storage owner.
         } else if (source instanceof net.minecraft.world.biome.source.CheckerboardBiomeSource) {
-            return Selection.unsupported("checkerboard needs a nonempty resolved list of registered non-void biomes and non-island surface or Nether terrain");
+            return Selection.unsupported("checkerboard needs a nonempty resolved list of registered non-void biomes and compatible surface or Nether terrain");
         } else if (source.getClass() == MultiNoiseBiomeSource.class && !end
                 && ((MultiNoiseBiomeSource)source).matchesInstance(nether
                         ? MultiNoiseBiomeSourceParameterLists.NETHER : MultiNoiseBiomeSourceParameterLists.OVERWORLD)) {
@@ -82,13 +82,18 @@ public final class DimensionAdapter {
         } else {
             return Selection.unsupported("no compatible adapter for this noise and biome source combination");
         }
+        boolean islands = amplified && (fixed || checker != null);
+        var generator = new LogicalChunkGenerator(source, settings, dimension, preset, false,
+                CoordinateIdentity.COMPACT_NUMERIC, fixed, true, checker != null, java.util.Optional.empty(), islands);
+        var error = generator.islandBiomeError();
+        if (error != null) return Selection.unsupported(error);
+        if (islands) biomePolicy = "island_biomes_v1 " + biomePolicy;
         var typeData = DimensionType.CODEC.encodeStart(JsonOps.INSTANCE, type).result();
         if (typeData.isEmpty()) return Selection.unsupported("dimension type cannot be persisted");
         var policy = "noise_v1 " + LogicalChunkGenerator.WORLDGEN_VERSION + " "
                 + settings.getKey().orElseThrow().getValue() + " " + biomePolicy + " "
                 + options.dimensionTypeEntry().getKey().map(k -> k.getValue().toString()).orElse("inline")
                 + "\n" + typeData.get() + "\n";
-        return new Selection(new LogicalChunkGenerator(source, settings, dimension, preset, false,
-                CoordinateIdentity.COMPACT_NUMERIC, fixed, true, checker != null), policy, "compatible noise and biome source");
+        return new Selection(generator, policy, "compatible noise and biome source");
     }
 }

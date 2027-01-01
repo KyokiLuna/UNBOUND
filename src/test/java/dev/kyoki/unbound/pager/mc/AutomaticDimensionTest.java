@@ -150,6 +150,57 @@ class AutomaticDimensionTest {
                 ((NoiseChunkGenerator)plains.chunkGenerator()).getSettings()));
     }
 
+    @Test void amplifiedIslandsBindTheAuthoredSourceBeforeStorage() throws IOException {
+        var dir = DimensionType.getSaveDirectory(valley, root);
+        var biomes = registries.getWrapperOrThrow(RegistryKeys.BIOME);
+        var grove = biomes.getOrThrow(BiomeKeys.GROVE);
+        var taiga = biomes.getOrThrow(BiomeKeys.TAIGA);
+        var settings = registries.getWrapperOrThrow(RegistryKeys.CHUNK_GENERATOR_SETTINGS)
+                .getOrThrow(ChunkGeneratorSettings.AMPLIFIED);
+        var type = type("overworld");
+        var board = new DimensionOptions(type, new NoiseChunkGenerator(
+                new CheckerboardBiomeSource(RegistryEntryList.of(grove, taiga, grove), 1), settings));
+        var fixed = new DimensionOptions(type, new NoiseChunkGenerator(new FixedBiomeSource(taiga), settings));
+        var desert = biomes.getOrThrow(BiomeKeys.DESERT);
+        for (var source : java.util.List.of(new FixedBiomeSource(desert),
+                new CheckerboardBiomeSource(RegistryEntryList.of(grove, desert), 1))) {
+            var unsupported = new DimensionOptions(type, new NoiseChunkGenerator(source, settings));
+            var selection = dev.kyoki.unbound.worldgen.DimensionAdapter.select(valley, unsupported, unsupported, null);
+            assertNull(selection.generator());
+            assertTrue(selection.reason().contains("minecraft:desert"), selection::reason);
+        }
+        var single = dev.kyoki.unbound.worldgen.DimensionAdapter.select(valley, fixed, fixed, null);
+        assertNotNull(single.generator(), single::reason);
+        assertTrue(single.policy().contains("island_biomes_v1 fixed_v1 minecraft:taiga"));
+        assertInstanceOf(LogicalChunkGenerator.class,
+                CanonicalStorageBootstrap.beforeEntityStorage(dir, valley, board));
+        var owner = dir.resolve(UnboundDimensions.OWNER);
+        var policy = Files.readString(owner);
+        assertTrue(policy.contains("island_biomes_v1 checkerboard_v1 1 minecraft:grove minecraft:taiga minecraft:grove"));
+        var pos = new ChunkPos(-2, 8);
+        try (var store = UnboundStorage.forDirectory(dir.resolve("region"), true).orElseThrow()) {
+            var edit = new NbtCompound();
+            edit.putInt("xPos", pos.x);
+            edit.putInt("zPos", pos.z);
+            edit.putInt("marker", 57);
+            store.write(pos, edit);
+        }
+        stop();
+        var reordered = new DimensionOptions(type, new NoiseChunkGenerator(
+                new CheckerboardBiomeSource(RegistryEntryList.of(taiga, grove, grove), 1), settings));
+        for (var changed : java.util.List.of(reordered, fixed)) {
+            assertThrows(IllegalStateException.class, () ->
+                    CanonicalStorageBootstrap.beforeEntityStorage(dir, valley, changed));
+            assertEquals(policy, Files.readString(owner));
+            assertNull(FrameRegistry.existing(dir));
+        }
+        assertInstanceOf(LogicalChunkGenerator.class,
+                CanonicalStorageBootstrap.beforeEntityStorage(dir, valley, board));
+        try (var store = UnboundStorage.forDirectory(dir.resolve("region"), true).orElseThrow()) {
+            assertEquals(57, store.read(pos).getInt("marker"));
+        }
+    }
+
     @Test void alternatingBiomesPreserveOrderRepetitionsAndScaleAcrossReopen() throws IOException {
         var dir = DimensionType.getSaveDirectory(valley, root);
         var authored = alternating(3, false);

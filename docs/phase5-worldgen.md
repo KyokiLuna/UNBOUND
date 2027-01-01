@@ -693,7 +693,7 @@ and the terrain salt both use the actual dimension key on this new path.
 | Authored settings | Source with a recognized adapter |
 |---|---|
 | Overworld or Large Biomes | Overworld multi-noise list, registered non-void fixed biome, direct checkerboard or tagged checkerboard |
-| Amplified | Overworld multi-noise list |
+| Amplified | Overworld multi-noise list or [supported fixed and checkerboard palettes](#d96-amplified-biome-sources) |
 | Nether | Nether multi-noise list, registered non-void fixed biome, direct checkerboard or tagged checkerboard |
 | End | Native End biome source through the existing logical End wrapper |
 
@@ -894,8 +894,8 @@ owner records both under `checkerboard_v1`. Changing either prevents
 reopening the region. The logical generator codec uses
 `checkerboard_generation: quart_v1` only for the new behavior. Omission
 keeps old logical saves on their previous path. Inline or void entries,
-subclasses, Amplified and End checkerboards still need
-adapters. A stable ID alone cannot certify unchanged registry contents.
+subclasses, unsupported Amplified palettes and End checkerboards
+still need adapters. A stable ID alone cannot certify unchanged registry contents.
 
 Minecraft 1.20.1 `CheckerboardBiomeSource.getBiome` shifts signed quart
 coordinates by the scale plus two using Java's integer shift rules.
@@ -3052,3 +3052,78 @@ The earlier `fixture.log` includes ten passing StrongholdAdapterTest
 cases and the failed tagless bootstrap comparison. P5.6 now also
 requires genNativeRingDemand on a server with installed tags. See
 [the measurements](phase5-performance-priorities.md#native-ring-searches).
+
+## D96 Amplified biome sources
+
+Automatic enrollment now recognizes an Amplified fixed source or an
+ordered checkerboard if every resolved key has an island rule. The
+current rules cover plains, forest, birch forest, taiga, grove, meadow
+and mushroom fields. The owner prefixes the fixed or board identity
+with `island_biomes_v1`. The explicit logical codec requires
+`island_biomes: authored_v1` together with one compatible fixed or
+checkerboard version. Existing multi-noise profiles and unmarked
+logical saves retain their terrain policy. Tag pinning remains on the
+automatic path.
+
+The captured source supplies the biome for the actual block column,
+including anchors outside the target chunk. Shape, layer and underground
+noise retain their existing inputs. Choose the biome before the podzol
+decision. This lets surface queries, ore geometry and decoration use
+the same source as the runtime and stored biome. The BIOMES-only path
+can skip constructing the island chart for authored palettes.
+
+A missing surface or vegetation rule rejects the entire selection
+with the first unsupported key. A fresh automatic world then stays
+bounded with the bootstrap warning. A key match cannot establish that a
+pack preserved the behavior behind that key. Custom surface rules,
+unsupported keys, End boards and migration from bounded storage remain
+open. Repeat the new cases through FULL generation, lighting, spawning,
+multiplayer and restart before closing P5.12.
+
+### Empty island groups
+
+The upper terrain table covers the inclusive square from 0 through 15
+on X and Z. For one vertical group, each endpoint of each horizontal
+candidate range is monotone. If the endpoint values differ across the
+square, use ordinary point sampling. Otherwise the candidate set is
+constant. Clamping the center of each ellipse to the square minimizes
+both squared terms of its distance. Use the original square root and
+1.36 cutoff, including the optional second satellite. If every lobe
+misses, all 256 point samples would return the existing air column.
+The group then needs only a shared empty marker. The separate decoration
+halo still samples its own anchors.
+
+Evidence in `build/gates/phase5/restart/requirements/connections/islands-bf1ae3f/`:
+
+- `red.log` reproduced both enrollment and codec failures. In
+  `tables.log` all 36 cases passed. Reordering a board or changing to
+  fixed rejected the reopen. The unchanged owner recovered edit 57.
+  At scale 30, the native masked shift uses single quart cells. A
+  non-aligned 32 by 32 halo matched the independent cell calculation.
+  Opposing googolplex sector terms cancel in the scale-zero board
+  oracle. Four pairs of translated 80-block columns matched all 81,920
+  block states, including mycelium, snow, podzol and fixed mushroom
+  decoration. These are overlapping frames with known positions.
+  Continuous numerical entry still needs the P5.11 movement evidence.
+- Direct points matched the table in 128 charts at signed offsets,
+  including partial groups, empty, mixed and filled terrain and cuts
+  inside the square. In `before.log` the 1,024 empty probes allocated
+  1,114,112 bytes. The new implementation passed the 256 KiB ceiling.
+- `Profile.java`, `before.log` and `after.log` compare the same 128
+  ordinary compact-identity charts at seed 154. Each scans 1,712 blocks
+  from Y 320, testing each section for land and reading a 4 by 4 biome
+  grid. The first pass warms the code. Over the next five passes,
+  median time went from 104.054 to 85.963 ms and thread allocation
+  from 8,631,024 to 7,862,464 bytes. Both saw 383 occupied sections
+  and checksum 5027483186983703151. This reproduces the old section
+  loop through the column API, excluding the new section early exit.
+  It measures neither full chunk latency nor process RSS.
+
+The Gradle build in `compact.log` produced SHA-256
+`05ed2aaf4dee30ccfcc4ee1aaa4f9f237de0465a67eaa3ce28ba4bbbacd1a9b1`.
+The packaged reader reopened the 36 prerelease records twice, detected
+the missing region and preserved 91 original and 93 copy file hashes
+(`packaged-storage-ax8eujhq`). All 142 Python cases and the individual
+M2 and M4–M8 checks passed. The extra 24-suite mixed run exhausted a
+208 MiB G1 heap. The diagnostic 256 MiB Serial GC rerun was stopped
+after 194 s in a distant stronghold fixture. Both are incomplete.

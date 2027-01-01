@@ -3506,3 +3506,22 @@ The six shipped default preset selections now embed logical dimensions and use t
   D55 declined `pack.log`, `remap.log` and `single.log` before launch.
   The pinned Gradle launcher can avoid its extra daemon with an empty
   command-line org.gradle.jvmargs and explicit client JVM bounds.
+- **2027-01-01 · P5.8 / P5.12 · D96 Amplified sources.**
+  In `connections/islands-bf1ae3f/red.log` the adapter gave a generic
+  rejection and the checkerboard codec refused compatible islands.
+  Enabling the palette alone would still leave soil, trees and mushrooms
+  on the stock biome. Require a versioned choice for the whole column.
+  Unsupported entries such as desert remain bounded with a warning on
+  fresh automatic selection. Existing owner mismatches must fail.
+  In `before.log` open sky allocated 1,114,112 bytes for 1,024 tables.
+  Never infer empty land from corners or a candidate list for just one
+  point. Check the entire square. D55 declined `admission.log` before
+  launch. The subsequent single-processor jobs kept the reserve intact.
+- **2027-01-01 · P5.8 / P5.10 · D96 mixed heap.**
+  `islands-bf1ae3f/affected.log` failed on a 208 MiB G1 heap with 24
+  classes. The exact failing allocation was not captured. In
+  `serial.log` the 256 MiB Serial GC diagnostic reached the last class
+  but was manually stopped amid repeated full collections. Samples
+  show radix trimming during subtraction and projection, and general
+  subtraction in the signed corner oracle. Keep all 24 classes in the
+  replay. Smaller groups and D95's 22 classes do not cover this load.

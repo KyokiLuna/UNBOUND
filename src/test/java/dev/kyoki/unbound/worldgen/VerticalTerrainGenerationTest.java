@@ -1,13 +1,18 @@
 package dev.kyoki.unbound.worldgen;
 
 import static org.junit.jupiter.api.Assertions.*;
+import com.google.gson.JsonParser;
+import com.mojang.serialization.JsonOps;
 import dev.kyoki.unbound.frame.FrameState;
+import dev.kyoki.unbound.spatial.ExactInteger;
 import dev.kyoki.unbound.spatial.SimulationOrigin;
 import dev.kyoki.unbound.spatial.SkyIslands;
 import dev.kyoki.unbound.spatial.SpaceId;
 import java.math.BigInteger;
 import net.minecraft.block.Blocks;
 import net.minecraft.registry.RegistryKeys;
+import net.minecraft.registry.RegistryOps;
+import net.minecraft.world.biome.BiomeKeys;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.ChunkPos;
 import net.minecraft.world.HeightLimitView;
@@ -100,6 +105,148 @@ class VerticalTerrainGenerationTest {
             assertEquals(biome == SkyIslands.Biome.TAIGA ? net.minecraft.world.biome.BiomeKeys.TAIGA
                     : net.minecraft.world.biome.BiomeKeys.MUSHROOM_FIELDS, stored.getKey().orElseThrow());
             assertEquals(stored.getKey(), VerticalTerrainGeneration.extensionBiome(context, surface.getX(), quartY * 4, surface.getZ(), biomes()).getKey());
+        }
+    }
+
+    @Test void upperTableMatchesPointSamplingEvenAcrossCandidateBoundaries() {
+        var space = new SpaceId("unbound:overworld");
+        var p = ExactInteger.parse("10^(10^100)");
+        int empty = 0, occupied = 0, mixed = 0;
+        for (int i = 0; i < 128; i++) {
+            // Include unaligned chart starts and the +/-448 candidate cut inside a chunk.
+            var x = p.add(ExactInteger.of(i % 5 == 0 ? 441 : (i - 64) * 16));
+            var z = p.negate().add(ExactInteger.of((i * 47 % 101 - 48) * 16));
+            var y = ExactInteger.of(320 + (i & 15) * 16);
+            var direct = SkyIslands.at(154, space, x, y, z);
+            var table = new VerticalTerrainGeneration.UpperColumns(SkyIslands.at(154, space, x, y, z), 1712);
+            for (int dy = direct.groupBottom(0); dy < 1712; dy += 256) {
+                int land = 0;
+                for (int dz = 0; dz < 16; dz++) for (int dx = 0; dx < 16; dx++) {
+                    var expected = direct.column(dx, dy, dz);
+                    assertEquals(expected, table.column(dx, dy, dz));
+                    if (expected.bottom() <= expected.surface()) land++;
+                }
+                if (land == 0) empty++;
+                else if (land == 256) occupied++;
+                else mixed++;
+            }
+        }
+        assertTrue(empty > 0 && occupied > 0 && mixed > 0);
+    }
+
+    @Test void emptySkyNeedsNoDenseColumnTable() {
+        var space = new SpaceId("unbound:overworld");
+        var sky = SkyIslands.at(154, space, ExactInteger.ZERO, ExactInteger.of(320), ExactInteger.ZERO);
+        var bean = assertInstanceOf(com.sun.management.ThreadMXBean.class, java.lang.management.ManagementFactory.getThreadMXBean());
+        assertTrue(bean.isThreadAllocatedMemoryEnabled());
+        var id = Thread.currentThread().getId();
+        for (int pass = 0; pass < 3; pass++) {
+            int empty = 0;
+            long start = bean.getThreadAllocatedBytes(id);
+            for (int i = 0; i < 1024; i++) {
+                var upper = new VerticalTerrainGeneration.UpperColumns(sky, 256);
+                var c = upper.column(i & 15, (i >> 4) & 255, (i >> 8) & 15);
+                if (c.bottom() > c.surface()) empty++;
+            }
+            long bytes = bean.getThreadAllocatedBytes(id) - start;
+            assertEquals(1024, empty);
+            if (pass == 2) assertTrue(bytes < 256 * 1024, "open atmosphere allocated " + bytes);
+        }
+    }
+
+    @Test void authoredIslandsRequireACompatibleVersionAndKeepSurfacesAcrossFrames() {
+        var lookup = WorldgenSampling.registries();
+        var ops = RegistryOps.of(JsonOps.INSTANCE, lookup);
+        var codec = LogicalChunkGenerator.CODEC;
+        var json = JsonParser.parseString("""
+                {"biome_source":{"type":"minecraft:checkerboard","scale":0,
+                "biomes":["minecraft:mushroom_fields","minecraft:grove","minecraft:taiga"]},
+                "logical_dimension":"foreign:alternating","checkerboard_generation":"quart_v1",
+                "settings":"minecraft:amplified","feature_merge":"ore_hosts_v1","coordinate_identity":"compact_numeric"}
+                """).getAsJsonObject();
+        assertTrue(codec.parse(ops, json).error().isPresent());
+        json.addProperty("island_biomes", "unknown");
+        assertTrue(codec.parse(ops, json).error().isPresent());
+        json.addProperty("island_biomes", "authored_v1");
+        var board = codec.parse(ops, json).getOrThrow(false, fail -> {});
+        json.addProperty("settings", "minecraft:overworld");
+        assertTrue(codec.parse(ops, json).error().isPresent());
+        json.addProperty("settings", "minecraft:amplified");
+        // Vanilla scale 30 shifts quart coordinates by 32 (masked to zero).
+        // Sample a non-aligned origin and both sides of the decoration halo.
+        json.getAsJsonObject("biome_source").addProperty("scale", 30);
+        var fine = codec.parse(ops, json).result().orElseThrow();
+        fine.initializeSampling(lookup.getWrapperOrThrow(RegistryKeys.NOISE_PARAMETERS), 154);
+        var origin = SimulationOrigin.zero(new SpaceId("foreign:alternating"));
+        var context = fine.context(new FrameState(origin, ExactInteger.ONE));
+        var anchor = surface(context, SkyIslands.Biome.MUSHROOM_FIELDS);
+        int x0 = anchor.getX() - 3, z0 = anchor.getZ() - 5;
+        var chart = VerticalTerrainGeneration.skyIslands(context, x0, anchor.getY(), z0);
+        var pattern = java.util.List.of(SkyIslands.Biome.MUSHROOM_FIELDS, SkyIslands.Biome.GROVE, SkyIslands.Biome.TAIGA);
+        var seen = java.util.EnumSet.noneOf(SkyIslands.Biome.class);
+        for (int dz = -8; dz < 24; dz++) for (int dx = -8; dx < 24; dx++) {
+            var c = chart.column(dx, 0, dz);
+            if (c.bottom() > c.surface()) continue;
+            int index = Math.floorMod(Math.floorDiv(x0 + dx, 4) + Math.floorDiv(z0 + dz, 4), 3);
+            assertEquals(pattern.get(index), c.biome());
+            seen.add(c.biome());
+        }
+        assertEquals(3, seen.size());
+        json.remove("checkerboard_generation");
+        assertTrue(codec.parse(ops, json).error().isPresent());
+        json.add("biome_source", JsonParser.parseString("""
+                {"type":"minecraft:fixed","biome":"minecraft:desert"}
+                """));
+        json.addProperty("extension_generation", "fixed_v1");
+        assertTrue(codec.parse(ops, json).error().isPresent());
+        json.getAsJsonObject("biome_source").addProperty("biome", "minecraft:mushroom_fields");
+        var fixed = codec.parse(ops, json).getOrThrow(false, fail -> {});
+        var space = new SpaceId("foreign:alternating");
+        var p = ExactInteger.parse("10^(10^100)");
+        var keys = java.util.List.of(BiomeKeys.MUSHROOM_FIELDS, BiomeKeys.GROVE, BiomeKeys.TAIGA);
+        for (var selected : java.util.List.of(board, fixed)) {
+            var encoded = codec.encodeStart(ops, selected).result().orElseThrow();
+            assertEquals("authored_v1", encoded.getAsJsonObject().get("island_biomes").getAsString());
+            var generator = codec.parse(ops, encoded).result().orElseThrow();
+            generator.initializeSampling(lookup.getWrapperOrThrow(RegistryKeys.NOISE_PARAMETERS), 154);
+            var a = generator.context(new FrameState(new SimulationOrigin(space, p, p.negate().add(ExactInteger.ONE)), ExactInteger.ONE));
+            var b = generator.context(new FrameState(new SimulationOrigin(space, p.add(ExactInteger.ONE), p.negate()), ExactInteger.ONE, 1));
+            for (var biome : selected == fixed ? java.util.List.of(SkyIslands.Biome.MUSHROOM_FIELDS)
+                    : java.util.List.of(SkyIslands.Biome.MUSHROOM_FIELDS, SkyIslands.Biome.GROVE, SkyIslands.Biome.TAIGA)) {
+                var center = surface(a, biome);
+                var pos = new ChunkPos(center);
+                var key = selected == fixed ? BiomeKeys.MUSHROOM_FIELDS : keys.get(Math.floorMod(pos.x + pos.z + 8192, 3));
+                assertEquals(biome.name().toLowerCase(java.util.Locale.ROOT), key.getValue().getPath());
+                var expected = switch (biome) {
+                    case MUSHROOM_FIELDS -> Blocks.MYCELIUM;
+                    case GROVE -> Blocks.SNOW_BLOCK;
+                    case TAIGA -> Blocks.PODZOL;
+                    default -> throw new AssertionError(biome);
+                };
+                int x = center.getX(), y = center.getY(), z = center.getZ();
+                int bottom = (y & -16) - 32;
+                var left = chunk(pos.x, pos.z, bottom, 80);
+                var right = chunk(pos.x - 8192, pos.z + 8192, bottom - 256, 80);
+                apply(a, left);
+                apply(b, right);
+                var registry = biomes();
+                var only = chunk(pos.x, pos.z, bottom, 80);
+                VerticalTerrainGeneration.populateBiomes(a, only, registry, null);
+                var ore = new VerticalTerrainGeneration.OreGeometry(a, registry, pos.getStartX(), bottom, pos.getStartZ(), bottom + 80);
+                assertTrue(ore.biome(x, y, z).matchesKey(key));
+                assertTrue(ore.block(x, y, z).isOf(expected));
+                assertTrue(VerticalTerrainGeneration.extensionBiome(a, x, y, z, registry).matchesKey(key));
+                assertTrue(VerticalTerrainGeneration.column(a, x, z, left, null).getState(y).isOf(expected));
+                assertTrue(left.getBlockState(center).isOf(expected));
+                for (int i = 0; i < 5; i++) {
+                    for (var c : java.util.List.of(left, right, only))
+                        assertTrue(c.getSection(i).getBiome(2, 1, 2).matchesKey(key));
+                    for (int dy = 0; dy < 16; dy++) for (int dz = 0; dz < 16; dz++) for (int dx = 0; dx < 16; dx++)
+                        assertEquals(left.getSection(i).getBlockState(dx, dy, dz), right.getSection(i).getBlockState(dx, dy, dz));
+                }
+                if (selected == fixed) assertTrue(java.util.Arrays.stream(left.getSectionArray())
+                        .anyMatch(section -> section.hasAny(state -> state.isOf(Blocks.MUSHROOM_STEM))));
+            }
         }
     }
 

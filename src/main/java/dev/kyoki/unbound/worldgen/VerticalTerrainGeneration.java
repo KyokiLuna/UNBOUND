@@ -245,7 +245,7 @@ public final class VerticalTerrainGeneration {
         boolean usesMaterial = !generator.authoredExtensionBiomes() && (window.terrain(bottom) && !window.skyIslands(bottom)
                 || window.terrain(top) && !window.skyIslands(top));
         var field = usesMaterial ? new MaterialField(context.extensionTerrain(x0, bottom, z0), chunk.getHeight()) : null;
-        var upper = upper(context, window, x0, bottom, z0, chunk.getTopY());
+        var upper = generator.authoredExtensionBiomes() ? null : upper(context, window, x0, bottom, z0, chunk.getTopY());
         for (int section = 0; section < chunk.getSectionArray().length; section++)
             populateBiomes(context, window, field, upper, chunk.getSection(section), biomes, sampler, x0, bottom + section * 16, z0, bottom);
     }
@@ -319,7 +319,10 @@ public final class VerticalTerrainGeneration {
         var frame = context.frame();
         var origin = new SimulationOrigin(new SpaceId(context.generator().logicalDimension().toString()),
                 frame.origin().sectorX(), frame.origin().sectorZ());
-        return SkyIslands.map(context.worldSeed(), origin, frame.verticalOrigin(), x, y, z, context.coordinateIdentity());
+        var generator = context.generator();
+        return SkyIslands.map(context.worldSeed(), origin, frame.verticalOrigin(), x, y, z, context.coordinateIdentity(),
+                generator.authoredIslands() ? (dx, dz) -> islandBiome(generator.authoredBiome(context,
+                        (x + dx) >> 2, (z + dz) >> 2)) : null);
     }
 
     private static UpperColumns upper(GenerationContext context, VerticalTerrain.Window window, int x, int bottom, int z, int top) {
@@ -339,8 +342,17 @@ public final class VerticalTerrainGeneration {
         };
     }
 
+    private static final java.util.Map<net.minecraft.registry.RegistryKey<Biome>, SkyIslands.Biome> ISLAND_BIOMES =
+            Arrays.stream(SkyIslands.Biome.values()).collect(java.util.stream.Collectors.toUnmodifiableMap(
+                    VerticalTerrainGeneration::upperBiome, biome -> biome));
+
+    static SkyIslands.Biome islandBiome(RegistryEntry<Biome> entry) {
+        return ISLAND_BIOMES.get(entry.getKey().orElseThrow());
+    }
+
     /** One height range per horizontal column and logical island group. */
     static final class UpperColumns {
+        private static final SkyIslands.Column[] EMPTY_GROUP = new SkyIslands.Column[0];
         private final SkyIslands.Context islands;
         private final int firstGroup;
         private final SkyIslands.Column[][] columns;
@@ -352,10 +364,16 @@ public final class VerticalTerrainGeneration {
             columns = new SkyIslands.Column[1 + (height - 1 - firstGroup) / SkyIslands.CELL_BLOCKS][];
         }
 
-        SkyIslands.Column column(int x, int y, int z) {
+        private SkyIslands.Column[] group(int y) {
             int slot = (y - firstGroup) / SkyIslands.CELL_BLOCKS;
             var group = columns[slot];
-            if (group == null) columns[slot] = group = new SkyIslands.Column[256];
+            if (group == null) columns[slot] = group = islands.excludesChunk(y) ? EMPTY_GROUP : new SkyIslands.Column[256];
+            return group;
+        }
+
+        SkyIslands.Column column(int x, int y, int z) {
+            var group = group(y);
+            if (group == EMPTY_GROUP) return SkyIslands.AIR;
             int index = z * 16 + x;
             var result = group[index];
             if (result == null) group[index] = result = islands.column(x, y, z);
@@ -363,6 +381,7 @@ public final class VerticalTerrainGeneration {
         }
 
         private boolean airOnly(int y) {
+            if (group(y) == EMPTY_GROUP) return true;
             for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
                 var c = column(x, y, z);
                 if (c.bottom() <= c.surface() && c.bottom() < y + 16 && c.surface() >= y) return false;

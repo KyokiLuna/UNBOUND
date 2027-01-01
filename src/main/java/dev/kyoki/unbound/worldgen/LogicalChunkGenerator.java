@@ -120,21 +120,26 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
             version("extension_generation", "fixed_v1").forGetter(generator -> generator.fixedExtensions),
             version("feature_merge", "ore_hosts_v1").forGetter(generator -> generator.checkOreHosts),
             version("checkerboard_generation", "quart_v1").forGetter(generator -> generator.checkerboardExtensions),
-            SuperflatTerrain.CODEC.forGetter(generator -> Optional.ofNullable(generator.superflat))
+            SuperflatTerrain.CODEC.forGetter(generator -> Optional.ofNullable(generator.superflat)),
+            version("island_biomes", "authored_v1").forGetter(LogicalChunkGenerator::authoredIslands)
     ).apply(instance, LogicalChunkGenerator::new)).flatXmap(generator -> {
         if (generator.superflat != null && (!generator.preset.equals("flat") || generator.fixedExtensions
                 || generator.checkerboardExtensions || generator.fixedExtensionBiome == null
                 || !generator.settings.matchesKey(SuperflatTerrain.FLAT)
                 || !generator.fixedExtensionBiome.equals(generator.superflat.nativeGenerator.getConfig().getBiome())))
             return DataResult.error(() -> "Superflat layers need a matching flat preset, biome and settings");
+        var islandError = generator.islandBiomeError();
+        if (islandError != null) return DataResult.error(() -> islandError);
+        boolean compatible = generator.verticalProfile == VerticalTerrain.Profile.OVERWORLD
+                || generator.verticalProfile == VerticalTerrain.Profile.NETHER || generator.authoredIslands;
         if (generator.checkerboardExtensions && (generator.checkerboard() == null || generator.fixedExtensions
-                || generator.verticalProfile != VerticalTerrain.Profile.OVERWORLD && generator.verticalProfile != VerticalTerrain.Profile.NETHER
+                || !compatible
                 || generator.preset.equals("flat") || generator.preset.equals("debug_all_block_states")))
-            return DataResult.error(() -> "quart_v1 needs a direct checkerboard and compatible non-island terrain");
+            return DataResult.error(() -> "quart_v1 needs a direct checkerboard and compatible terrain");
         if (generator.fixedExtensions && (generator.fixedExtensionBiome == null
-                || generator.verticalProfile != VerticalTerrain.Profile.OVERWORLD && generator.verticalProfile != VerticalTerrain.Profile.NETHER
+                || !compatible
                 || generator.preset.equals("flat") || generator.preset.equals("debug_all_block_states")))
-            return DataResult.error(() -> "fixed_v1 needs a vanilla fixed biome source and compatible non-island terrain");
+            return DataResult.error(() -> "fixed_v1 needs a vanilla fixed biome source and compatible terrain");
         return DataResult.success(generator);
     }, DataResult::success).codec();
 
@@ -149,6 +154,7 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
     private final SuperflatTerrain superflat;
     private final boolean fixedExtensions;
     private final boolean checkerboardExtensions;
+    private final boolean authoredIslands;
     private final boolean checkOreHosts;
     private final RegistryEntry<Biome> fixedExtensionBiome;
     private final Stratum stratum;
@@ -199,13 +205,20 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
                           String preset, boolean pagedSections, CoordinateIdentity coordinateIdentity, boolean fixedExtensions,
                           boolean checkOreHosts, boolean checkerboardExtensions, Optional<SuperflatTerrain> flat) {
         this(source, settings, logicalDimension, preset, pagedSections, coordinateIdentity, fixedExtensions,
-                checkOreHosts, checkerboardExtensions, flat, false, NetherExtensions.LEGACY);
+                checkOreHosts, checkerboardExtensions, flat, false);
+    }
+
+    LogicalChunkGenerator(BiomeSource source, RegistryEntry<ChunkGeneratorSettings> settings, Identifier logicalDimension,
+                          String preset, boolean pagedSections, CoordinateIdentity coordinateIdentity, boolean fixedExtensions,
+                          boolean checkOreHosts, boolean checkerboardExtensions, Optional<SuperflatTerrain> flat, boolean authoredIslands) {
+        this(source, settings, logicalDimension, preset, pagedSections, coordinateIdentity, fixedExtensions,
+                checkOreHosts, checkerboardExtensions, flat, authoredIslands, false, NetherExtensions.LEGACY);
     }
 
     private LogicalChunkGenerator(BiomeSource source, RegistryEntry<ChunkGeneratorSettings> settings, Identifier logicalDimension,
                           String preset, boolean pagedSections, CoordinateIdentity coordinateIdentity, boolean fixedExtensions,
                           boolean checkOreHosts, boolean checkerboardExtensions, Optional<SuperflatTerrain> flat,
-                          boolean packagedV11Density, NetherExtensions extensions) {
+                          boolean authoredIslands, boolean packagedV11Density, NetherExtensions extensions) {
         super(logicalBiomes(source, checkerboardExtensions), flat.isPresent() ? flat.get()::features
                 : biome -> preset.equals("flat") || preset.equals("debug_all_block_states")
                 ? new net.minecraft.world.biome.GenerationSettings.Builder().build() : biome.value().getGenerationSettings());
@@ -215,6 +228,7 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
         this.superflat = flat.orElse(null);
         this.fixedExtensions = fixedExtensions;
         this.checkerboardExtensions = checkerboardExtensions;
+        this.authoredIslands = authoredIslands;
         this.checkOreHosts = checkOreHosts;
         this.fixedExtensionBiome = (fixedExtensions || superflat != null) && source.getClass() == FixedBiomeSource.class
                 ? ((FixedBiomeSource)source).getBiomeForNoiseGen(0, 0, 0) : null;
@@ -281,7 +295,7 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
             throw new IllegalArgumentException("Nether extensions require current Nether generation");
         if (packagedV11Density == requested && extensions == revision) return this;
         return new LogicalChunkGenerator(serializedBiomeSource(), settings, logicalDimension, preset, pagedSections,
-                coordinateIdentity, fixedExtensions, checkOreHosts, checkerboardExtensions, Optional.ofNullable(superflat), requested, revision);
+                coordinateIdentity, fixedExtensions, checkOreHosts, checkerboardExtensions, Optional.ofNullable(superflat), authoredIslands, requested, revision);
     }
 
     boolean packagedV11Density() { return packagedV11Density; }
@@ -339,6 +353,23 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
     LogicalCheckerboardSource checkerboard() {
         return getBiomeSource() instanceof LogicalCheckerboardSource source ? source : null;
     }
+    boolean authoredIslands() { return authoredIslands; }
+
+    String islandBiomeError() {
+        if (!authoredIslands) return null;
+        if (verticalProfile != VerticalTerrain.Profile.AMPLIFIED || superflat != null
+                || fixedExtensions == checkerboardExtensions
+                || (fixedExtensions ? fixedExtensionBiome == null : checkerboard() == null))
+            return "authored_v1 needs Amplified terrain with a fixed or checkerboard source";
+        var entries = fixedExtensions ? List.of(fixedExtensionBiome) : checkerboard().distinctBiomes();
+        for (var biome : entries) {
+            if (biome.getKey().isEmpty()) return "Island biome has no registered key";
+            if (VerticalTerrainGeneration.islandBiome(biome) == null)
+                return "No island surface and decoration adapter for " + biome.getKey().orElseThrow().getValue();
+        }
+        return null;
+    }
+
     boolean authoredExtensionBiomes() { return fixedExtensionBiome != null || checkerboardExtensions; }
 
     /** The placement key used for seeding is absent for an inline ore. */

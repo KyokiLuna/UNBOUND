@@ -630,7 +630,7 @@ Path(props['unboundPerfLaunchFile']).write_text(json.dumps(dict(
     def test_production_density_guard_requires_remapped_classes_and_access(self):
         command = next(cmd for cid, _, cmd in gate.gate_defs.PHASES[5] if cid == 'P5.6')
         for name in ('density-remap', 'NativeChartSamplingTest', 'GenerationSeedPolicyTest', 'GenerationAtlasTest', 'PositionSeedKernelTest', 'BiomeJitterSeedsTest', 'PackagedDensityTest', 'GenerationQuartCacheTest', 'FountainSearchTest', 'DimensionGenerationProfileTest', 'VanillaFeatureInventoryTest', 'BoundedPatchTest',
-                     'PrivatePatchTest', 'HugeFungusTest', 'GenerationWritesNativeFeatureTest', 'OreWritesTest', 'OreBandWorkTest', 'OreContributionTest', 'NetherDeltasTest', 'TwistingVinesTest', 'VerticalTerrainTest', 'VerticalTerrainInterpolationTest',
+                     'PrivatePatchTest', 'HugeFungusTest', 'GenerationWritesNativeFeatureTest', 'OreWritesTest', 'OreBandWorkTest', 'OreContributionTest', 'NetherDeltasTest', 'TwistingVinesTest', 'VerticalTerrainTest', 'VerticalTerrainInterpolationTest', 'VerticalTerrainGenerationTest', 'SkyIslandsTest',
                      'CanonicalWindowStorageTest', 'GenerationLightSerializationTest',
                      'CanonicalLightingTest', 'CanonicalWindowLightingTest', 'CanonicalSavedLightTest'):
             self.assertIn(name, command.split())

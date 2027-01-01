@@ -479,7 +479,10 @@ release work is authorized by this addition.
    [automatic noise adapter](docs/phase5-worldgen.md#automatic-noise-enrollment)
    through both P5.1 lifetimes. Preserve ordered and repeated biome entries
    in [checkerboards](docs/phase5-worldgen.md#checkerboard-biome-sources)
-   across frame changes, generation stages and restart. For automatic
+   across frame changes, generation stages and restart. Carry authored
+   Amplified biomes through [island surfaces and decoration](docs/phase5-worldgen.md#d96-amplified-biome-sources)
+   as well as palettes, feature owners and queries. Require a compatible
+   surface and decoration rule for every resolved entry. For automatic
    tag sources, resolve after pack loading and pin the tag ID and ordered
    members to the save. Detect changes on reload and refuse a mismatched
    reopen. For

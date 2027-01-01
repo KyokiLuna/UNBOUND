@@ -1,0 +1,116 @@
+"""Audit the two reopened checkerboard columns from CompactCoordinateGameTest."""
+import argparse
+import gzip
+import hashlib
+import shutil
+import xml.etree.ElementTree as ET
+import io
+from pathlib import Path
+import struct
+
+# Both scale-zero fixtures have these three cells in this order. The player
+# crosses X=10^(10^100), at Z=-10^(10^100)+one sector+8. Evaluate the
+# signed phases independently without constructing either absolute address.
+BIOMES = (b'minecraft:nether_wastes', b'minecraft:crimson_forest', b'minecraft:soul_sand_valley')
+PERIOD = 16 * len(BIOMES)
+POWER = pow(10, 10**100, PERIOD)
+SECTOR = 131072
+HEADER = struct.Struct('>iiii')
+LENGTH = struct.Struct('>H')
+BLOCK = struct.Struct('>IB')
+
+
+FIXTURES = {'logicalcheckerboardfull': 'board', 'logicaltaggedcheckerboardfull': 'tagged_board'}
+
+
+def observations(world):
+    for name in FIXTURES.values():
+        yield name, world / 'dimensions/unbound_test/valley' / name / 'checkerboard-reopened.gz'
+
+
+def archive(world, reports):
+    for name, source in observations(world):
+        if source.is_file():
+            shutil.copyfile(source, reports / f'{name}-reopened.gz')
+
+
+def require(reports, method):
+    for filename in ('GAMETEST_JUNIT_WRITE.xml', 'GAMETEST_JUNIT.xml'):
+        cases = [case for case in ET.parse(reports / filename).iter('testcase')
+                 if case.get('name', '').lower().split('.')[-1] == method]
+        if len(cases) != 1 or any(cases[0].find(tag) is not None for tag in ('failure', 'error', 'skipped')):
+            raise ValueError(f'{filename} requires exactly one passing {method}')
+    check(reports / f'{FIXTURES[method]}-reopened.gz')
+
+
+def check(path):
+    with gzip.open(path, 'rb') as source, io.BufferedReader(source, 131072) as stream:
+        check_columns(stream, path)
+
+
+def check_columns(stream, path):
+    states = cells = 0
+    digest = hashlib.sha256()
+
+    def take(size):
+        data = stream.read(size)
+        if len(data) != size:
+            raise ValueError(f'{path}: truncated record at {stream.tell()}')
+        digest.update(data)
+        return data
+
+    for x0 in (-16, 0):
+        if HEADER.unpack(take(HEADER.size)) != (x0, 0, -2032, 2032):
+            raise ValueError(f'{path}: unexpected chunk or window for X={x0}')
+        for y in range(-2032, 2032):
+            for z in range(16):
+                for x in range(x0, x0 + 16):
+                    state, _ = BLOCK.unpack(take(BLOCK.size))
+                    if state > states:
+                        raise ValueError(f'{path}: skipped palette index at {(x, y, z)}')
+                    if state == states:
+                        states += 1
+                    if (x | y | z) & 3:
+                        continue
+                    index = (POWER + x) // 16 + (-POWER + SECTOR + z) // 16
+                    expected = BIOMES[index % len(BIOMES)]
+                    length, = LENGTH.unpack(take(LENGTH.size))
+                    actual = take(length)
+                    if actual != expected:
+                        raise ValueError(f'{path}: biome at {(x, y, z)} is {actual!r}, expected {expected!r}')
+                    cells += 1
+    for _ in range(states):
+        length, = LENGTH.unpack(take(LENGTH.size))
+        if not take(length):
+            raise ValueError(f'{path}: empty block palette entry')
+    if stream.read(1):
+        raise ValueError(f'{path}: trailing column data')
+    print(path, 'cells', cells, 'states', states, 'bytes', stream.tell(), 'sha256', digest.hexdigest())
+
+
+def compare(candidate, reference):
+    offset = 0
+    with gzip.open(candidate, 'rb') as current, gzip.open(reference, 'rb') as previous:
+        while True:
+            a, b = current.read(65536), previous.read(65536)
+            if a != b:
+                first = next((i for i, pair in enumerate(zip(a, b)) if pair[0] != pair[1]), min(len(a), len(b)))
+                raise ValueError(f'column data differs at decompressed byte {offset + first}')
+            if not a:
+                break
+            offset += len(a)
+    print('Both reopened columns match exactly.')
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('candidate', type=Path)
+    parser.add_argument('--reference', type=Path, help='same fixture and seed, prior build')
+    args = parser.parse_args()
+    check(args.candidate)
+    if args.reference:
+        compare(args.candidate, args.reference)
+
+
+if __name__ == '__main__':
+    main()

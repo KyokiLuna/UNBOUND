@@ -8,6 +8,8 @@ import subprocess
 import sys
 import xml.etree.ElementTree as ET
 import zipfile
+import zlib
+from pathlib import Path
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SPATIAL = os.path.join(ROOT, "src/main/java/dev/kyoki/unbound/spatial")
@@ -291,6 +293,7 @@ def gametest_count(args):
 
 
 def gametest_passed(args):
+    import checkerboard_replay
     if gametest_run_failed():
         return out(FAIL, "this runGametest invocation failed (see its GAMETEST_RUN.log)")
     reports = os.environ.get("UNBOUND_GAMETEST_REPORTS")
@@ -306,6 +309,11 @@ def gametest_passed(args):
             missing.append(name)
         elif any(c[2] != "pass" for c in match):
             code = FAIL
+        elif want in checkerboard_replay.FIXTURES:
+            try:
+                checkerboard_replay.require(Path(reports), want)
+            except (OSError, ValueError, EOFError, zlib.error, ET.ParseError) as error:
+                return out(FAIL, f"invalid {name} restart evidence: {error}")
     if missing and code == PASS:
         return out(TODO, f"GameTests not present: {missing}")
     return out(code, f"{', '.join(args)}" + (f" (absent: {missing})" if missing else ""))

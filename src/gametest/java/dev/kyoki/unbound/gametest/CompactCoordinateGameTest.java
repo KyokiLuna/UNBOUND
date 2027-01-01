@@ -9,7 +9,10 @@ import dev.kyoki.unbound.frame.RebaseEngine;
 import dev.kyoki.unbound.gameplay.TeleportService;
 import dev.kyoki.unbound.gameplay.TravelChunkRequests;
 import dev.kyoki.unbound.pager.mc.CanonicalIoAccess;
+import dev.kyoki.unbound.spatial.CoordinateText;
+import dev.kyoki.unbound.spatial.ExactDecimal;
 import dev.kyoki.unbound.spatial.ExactInteger;
+import dev.kyoki.unbound.spatial.LogicalSectionKey;
 import dev.kyoki.unbound.spatial.FrameConstants;
 import dev.kyoki.unbound.spatial.GameplayPosition;
 import java.nio.file.Path;
@@ -318,9 +321,42 @@ public final class CompactCoordinateGameTest implements FabricGameTest {
                         context.assertTrue(state(world).equals(expectedFrame) && player.getX() == 0
                                         && world.getBlockState(EDIT).isOf(editBlock()),
                                 "normal login, player position, and the edited block retain the same logical owner");
+                        if (isBoard(world.getRegistryKey().getValue())) {
+                            walkBackAcrossBoard();
+                            CheckerboardReplay.capture(world, marker, westChunk.join(), eastChunk.join());
+                        }
                         System.out.println("UNBOUND_COMPACT_NUMERIC_FULL_READER: " + world.getRegistryKey().getValue()
                                 + " exact frame, native relog and persisted edit");
                     }));
+        }
+
+        private void walkBackAcrossBoard() {
+            // Only the writer prepared this corridor. Check both owners again
+            // on the saved player, without teleporting or repairing the path.
+            var origin = GameplayPosition.blocks(east.space(), ExactInteger.ZERO, ExactInteger.ZERO, ExactInteger.ZERO);
+            for (int i = 1; i <= 8; i++) {
+                player.move(MovementType.SELF, new Vec3d(i <= 4 ? -.25 : .25, 0, 0));
+                int stepsWest = i <= 4 ? i : 8 - i;
+                var actual = TeleportService.position(player);
+                var expected = stepsWest == 0 ? east : west;
+                var fraction = ExactDecimal.of(Math.floorMod(-stepsWest, 4)).divideSmall(4);
+                context.assertTrue(state(world).equals(expectedFrame) && !engine(world).busy(world)
+                                && player.getX() == -stepsWest * .25 && player.getY() == 80 && player.getZ() == 8
+                                && actual.space().equals(expected.space())
+                                && actual.x().absoluteBlock().equals(expected.x().absoluteBlock())
+                                && actual.x().fraction().equals(fraction) && actual.y().equals(expected.y())
+                                && actual.z().equals(expected.z())
+                                && LogicalSectionKey.containing(actual).equals(LogicalSectionKey.containing(expected)),
+                        "wrong reopened checkerboard position at step " + i);
+                var restored = origin;
+                for (int axis = 0; axis < 3; axis++)
+                    restored = CoordinateText.paste(CoordinateText.quotedAxis(actual, axis), restored, axis);
+                context.assertTrue(actual.equals(restored)
+                                && actual.equals(CoordinateText.paste(CoordinateText.command(actual), origin, -1)),
+                        "lost checkerboard clipboard data at step " + i);
+            }
+            context.assertTrue(TeleportService.position(player).equals(east) && world.getBlockState(EDIT).isOf(editBlock()),
+                    "checkerboard return lost its exact address or edit");
         }
 
         private net.minecraft.block.Block editBlock() {

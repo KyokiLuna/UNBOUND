@@ -220,7 +220,12 @@ release work is authorized by this addition.
    on actual worlds, with persistent state, interdimensional transfers and
    independent multiplayer envelopes. In the [signed finite replay](docs/phase5-coordinate-alignment.md#signed-finite-crossings),
    keep the materialized writer independent from the reader's parsed
-   expressions. Test a decimal alias in the live pager and bound the
+   expressions. Compare [persisted tick order and effects](docs/phase5-coordinate-alignment.md#signed-restart-consumers)
+   in each corner across frames, including timer execution, terrain,
+   light, biomes and exact copies of the fractional login position.
+   Exercise repeated local steps with sparse and rational residuals
+   while recording allocations separately from matched gameplay.
+   Test a decimal alias in the live pager and bound the
    intermediate work of exact conversions. Exercise [small shifts of periodic
    pages](docs/phase5-coordinate-alignment.md#periodic-stronghold-pages)
    in stronghold placement, inverse lookup and translated charts. Check

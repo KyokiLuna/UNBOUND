@@ -2630,3 +2630,105 @@ generation context and section palette encoding under matched load.
 These unequal windows, software rendering, incomplete local assets,
 30 FPS cap and single runs cannot establish sustained tick or frame
 stability, causality, or P5.8 parity. D34, D53 and D57 remain open.
+
+### D86 saved ticks and local movement
+
+See the [signed restart replay](phase5-coordinate-alignment.md#signed-restart-consumers)
+for the correctness failure. Measurement files are under
+`build/gates/phase5/restart/requirements/connections/deadlines-14a34f6/`.
+The metadata pass originally built three formatted keys per retained
+entry and counted unassigned entries with a full extra lookup pass.
+Use the registry name and three physical integers directly. Every retained
+entry must be consumed once. The difference in list and map sizes then
+gives the number of new orders. Missing entries still fail closed.
+The existing map and stamp data remain local to serialization.
+
+CanonicalTickMetadataTest measured eight repetitions on 4,096 assigned
+ticks after four warmups. Mean allocation per annotation fell from
+1,925,416 to 844,072 bytes in the focused runs. The combined test
+measured 844,093. These numbers cover metadata on an existing NBT list.
+New stamps increase the saved payload for affected slabs. Check the
+total compressed I/O and allocation against the matched baseline.
+
+In GameplayPosition, a movement along one axis can preserve the other
+immutable axes without recomputing their sparse digits or rational
+fractions. Exact local moves within one block also keep the original
+sector and skip grid division. Negative steps use the exact floor before
+the grid split. The cases below move by a quarter block across a sector
+edge and back 256 times, with 1/3 on Y and 10^−1000000 on Z. The copies
+use the production XYZ and single-axis codecs. The last case checks a
+local offset at an already represented magnitude.
+
+| Starting X boundary | Prior bytes for 512 steps | New bytes for 512 steps |
+|---|---:|---:|
+| 2^63 | 6,662,144 | 2,310,144 |
+| −2^4096 | 6,944,408 | 2,591,736 |
+| 10^4120 | 6,846,464 | 2,494,464 |
+| −10^(10^100) | 6,856,704 | 2,504,704 |
+
+See `motion-red-xml/` and `broad-xml/`. The diagnostic durations include
+warm-up effects and different suite ordering. Reuse of the untouched
+axes and exact return are mandatory. The 256 MiB worker passed all 389
+tests across 70 suites, zero skips, with at least 4,029 MiB available
+after slab. The initial remapped JAR before scheduler isolation has SHA-256
+`fb88df5a66e5a51802b82f2b1cc7cfdeae918f7677613b899ab29abab5df92df`.
+This is local performance evidence. The strict P5.8 metrics remain open.
+
+### Bounded restart server
+
+`uncapped.log` records D55 refusal for a 2,336 MiB tree. The separate
+896 MiB gameplay option requires both the explicit 896 heap and
+`UNBOUND_GAMETEST_NATIVE_LIMITS=896`. Keep the original value 1
+specific to 512 MiB. Both options cap direct buffers at 128 MiB,
+metaspace at 256 MiB and code cache at 96 MiB. Allow another 544 MiB
+for other native memory, plus 160 MiB in the outer supervisor budget
+for the restart driver. The 320 MiB single-worker exporter exits before
+the server launches. D55 retains 2 GiB plus 1 GiB of headroom.
+`native-red.log` records the previously unrecognized larger option.
+All 132 Python checks passed with the explicit limits, wrong-heap
+rejections and benchmark conflict checks. Neither option changes
+the vanilla comparison.
+
+### Generation and gameplay timer isolation
+
+After [separating the two queues](phase5-coordinate-alignment.md#independent-block-and-fluid-queues),
+the expanded P5.7 passed in `run-0wy1e648/` on 512 MiB heaps. D55
+observed a minimum of 4,233 MiB available after slab. Backlog warnings
+were 2,095 ms in the writer and 13,169 ms in verification. The latter
+includes both new generation controls. The previous four-test run used
+a different heap and workload. Do not compare those warnings as paired
+measurements.
+
+The final combined selection in `deadlines-14a34f6/g1-broad-xml/`
+passed 449 Java tests across 83 suites including HUD and clipboard,
+with no skipped cases. The 320 MiB G1 worker and 256 MiB Gradle daemon
+ran sequential test classes under the 1,824 MiB job guard. The minimum
+after slab was 4,082 MiB. The worker recorded 844,093 bytes per queue
+annotation and 2,228,224 to 2,506,752 bytes per 512 movement steps.
+Keep the earlier same-configuration comparison for percentages.
+P5.2 passed in `run-dql22cdn/`. The corrected JAR has SHA-256
+`528e16dd8d6162db9da2b1f08340a27460893110b80dd7b84e9a671d3bd3f664`.
+In `packaged-storage-_jh45fqa/`, both fresh readers of published 5.7.8
+storage matched all 36 records and detected the missing-region control.
+All 91 original and 93 copied files retained their hashes. This checks
+region, entity and POI payload storage only.
+
+The 512 MiB full P5.1 attempt in `run-iclkentf/` exhausted its heap
+in the writer. For the isolated retry, explicitly set both
+`UNBOUND_GAMETEST_HEAP_MIB` and `UNBOUND_GAMETEST_NATIVE_LIMITS` to
+768. Direct buffers, metaspace and the code cache use limits of
+64, 192 and 64 MiB. The command and preflight derive from the same
+table. Keep 544 MiB for other native costs and 160 MiB for the driver
+for a total of 1,792 MiB. The original 512 and 896 profiles retain
+their pools. All 134 Python tests passed in `tight-python.log`,
+including mismatched heaps and conflicting arguments. Benchmark JVM
+options are unchanged.
+
+The 768 MiB attempt in `run-zeepkped/` also exhausted Java heap.
+A final option `UNBOUND_GAMETEST_NATIVE_LIMITS=896-tight` requires
+`UNBOUND_GAMETEST_HEAP_MIB=896`. With 64 MiB direct, 128 MiB
+metaspace and 64 MiB code cache, the server budget is 1,696 MiB and
+the complete job is 1,856 MiB. The prior 768 MiB run measured 99,101
+KiB of used metaspace during shutdown and a code cache high of 50,161
+KiB. The reserve and other native allowances are unchanged. All 135
+Python checks passed in `metadata-python.log`.

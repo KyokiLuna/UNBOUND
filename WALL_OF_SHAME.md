@@ -3254,3 +3254,74 @@ The six shipped default preset selections now embed logical dimensions and use t
   logged 23,931 ms behind at 22:41:40. The verifier logged 2,903 ms.
   The small shift allocation win does not establish a TPS improvement.
   Measure the separate matched gameplay route before drawing conclusions.
+- **2026-12-31 · P5.1 / P5.11 · Lost cross-chunk tie order.** See
+  `build/gates/phase5/restart/requirements/connections/deadlines-14a34f6/`.
+  D55 refused the initial 768 MiB server (`identity-red.log`). With
+  640 MiB the earlier writer's four Crossing0 corner edits were all
+  due at 10,000,015 with orders 0, 1, 2, 3. The verifier restored the
+  deadline but every order became −1 (`identity-small/GAMETEST_JUNIT.xml`).
+  Checking only queue membership or polling one chunk cannot detect this.
+- **2026-12-31 · P5.12 · Underground sample.** The extended writer
+  in `effects/GAMETEST_JUNIT_WRITE.xml` found only air in four adjacent
+  sections at physical Y48–63 in the −2^63 frame. The volume alone cannot distinguish a cave
+  from missing extension terrain. Keep the sections and check the
+  independent column sample across the remaining vertical range.
+- **2026-12-31 · P5.8 · Tick metadata.** `cost-red-xml/` recorded
+  1,925,416 allocated bytes per repeated annotation of 4,096 active
+  updates. Avoid three formatted coordinate strings and repeated lookup
+  passes for each assigned tick. This probe excludes NBT creation,
+  compression and disk writes.
+- **2026-12-31 · P5.11 · First order restoration failed.** In
+  `deadlines-14a34f6/columns/`, new work reused restored order at
+  Crossing0. The writer recorded 4–7 for the lamps. The compressed
+  records in `columns-nbt.log` included 30 lamp saves with simulation
+  clocks and 19 without. None had order stamps. Do not assume a
+  simulation tag is available at a separate return injection. Follow
+  actual first-wins queue admission and preserve stamps on resave.
+- **2026-12-31 · P5.8 / P5.10 · Rebuilt stationary axes.** A 512-step
+  X-only loop with rational Y and sparse Z allocated 6,662,144 to
+  6,944,408 bytes and replaced unchanged axis objects. See
+  `deadlines-14a34f6/motion-red-xml/` and `selector-red.log`.
+- **2026-12-31 · P5.8 · Restart budget and backlog.** D55 refused
+  the 2,336 MiB launch in `deadlines-14a34f6/uncapped.log`.
+  `native-red.log` shows the larger explicit profile still budgeted
+  2,176 MiB for the child before the 896 MiB caps were implemented.
+  With caps the P5.1 writer in `run-qgoww42b/` still reached 24,998 ms
+  behind. P5.7 peaked at 3,071 ms in `run-o3zjg93f/`. Do not attribute
+  an accumulated backlog to the last route in the log or treat these
+  isolated runs as a matched TPS measurement.
+- **2026-12-31 · P5.7 / P5.12 · Mixed scheduler metadata.**
+  `deadlines-14a34f6/generation/GAMETEST_JUNIT.xml` failed the original
+  P4.1 neighbor test. Scheduling an ordinary block update caused both
+  generated water records to acquire a deadline of 63 and orders −2, −1
+  in one recipient only. Both copies still had the correct five-tick
+  delay. Keep the full NBT comparison. For slabs, inspect each scheduler
+  separately even though vanilla serializes the pair together.
+  `pending-selector-red.log` also demonstrated that the earlier P5.7
+  selector missed these checks. Keep both generation controls in P5.7.
+  The repaired verifier in `split-launch/` logged 13,357 ms behind.
+- **2026-12-31 · P5.8 · Combined test worker pressure.**
+  Stopped the isolated serial-GC run in `deadlines-14a34f6/split-broad.log`
+  while the horizontal magnitude fuzz test was running. The 256 MiB
+  worker reached 546 full collections taking 171.531 seconds and
+  98.58% old-generation occupancy (`serial-gc.txt`, `serial-threads.txt`).
+  No pass from partial output. This is a test JVM, not a gameplay profile.
+- **2026-12-31 · P5.1 / P5.8 · 512 MiB combined travel.** The
+  writer in `run-iclkentf/gametest-hiwsvc74-launch/write-console.log`
+  exhausted the Java heap around Crossing0. The first trace includes
+  NbtCompound.write, NbtPayload.encode and UnboundStorage.writeCaptured.
+  This identifies the failed allocation, not the largest live owner.
+  The focused signed replay and P5.7 fit this heap separately.
+  No complete writer report. See `deadlines-14a34f6/tight-red.log`
+  for the missing 768 MiB native-pool option before the retry.
+- **2026-12-31 · P5.1 / P5.8 · 768 MiB combined travel.**
+  In `run-zeepkped/` the writer completed the signed routes, then
+  exhausted the Java heap on IO-Worker-9 in RegionFile.writeChunk.
+  The runner caught the console exception despite writer XML. Backlog
+  reached 27,523 ms. Keep the runtime failure check. Metaspace used
+  99,101 KiB during shutdown and the code cache peaked at 50,161 KiB
+  (`768-gc.txt`, `768-code.txt`). The narrower metadata option initially
+  failed its budget test in `metadata-red.log`. No conclusion on live
+  ownership can be drawn from a failed path string allocation.
+  The 896 MiB retry in `run-rr893dbx/` passed P5.1 but logged
+  25,695 ms of writer backlog. Keep TPS and whole-game RAM open.

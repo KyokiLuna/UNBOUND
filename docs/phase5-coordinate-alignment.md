@@ -461,3 +461,163 @@ behind and the verifier 2,903 ms. This is a correctness replay only.
 ```
 GATE 5: PASS (1 pass, 0 fail, 0 todo) | human gate: PENDING
 ```
+
+## Signed restart consumers
+
+The D86 artifacts are under
+`build/gates/phase5/restart/requirements/connections/deadlines-14a34f6/`.
+In `identity-small/GAMETEST_JUNIT.xml` the first four edits retained
+their deadline of 10,000,015. Their sub-tick orders collapsed from
+0, 1, 2, 3 to four copies of −1. The native world scheduler compares
+priority and order across ready chunk queues. Position and deadline
+alone cannot preserve that comparison.
+
+### Native lifecycle
+
+In the pinned 1.20.1 sources, WorldAccess creates an OrderedTick with
+the world's next order. ChunkTickScheduler.scheduleTick calls queueTick
+only when its type and position are new. WorldTickScheduler installs
+a consumer at registration and removes it at detach. Native serialization
+writes a relative delay and priority. Native activation otherwise starts
+at minus the pending list length **in each chunk**. The existing section
+format preserves assigned deadlines and order. The format 4 slab path
+was missing those stamps.
+
+Use the accepted enqueue branch on installed schedulers, excluding
+initial generation callbacks. Retain the flag across detach and reload.
+Read the scheduler pair that vanilla serializes, including through a
+read-only WrapperProtoChunk. Keep the existing section path and
+unstamped legacy activation. At addChunkTickSchedulers on the server
+thread, advance the world's next order beyond both the saved assignments
+and unpacked queues. Never lower that counter. Standalone metadata tests
+also cover fluids, rejected duplicates, detached work, negative pending
+orders, missing entries and overflow. This does not establish a global
+order for new work submitted **before** a later chunk is admitted,
+or reconstruct historic order numbers absent from older saves.
+
+The first attempt relied on a simulation tag at a separate return hook.
+In `columns-nbt.log`, 30 sampled lamp saves had a clock and 19 did not.
+No sampled record had order stamps. After tracking actual admission,
+`assigned-nbt.log` contained 54 sampled two-update records with both
+stamps per update, including 18 without a clock. These are counts of
+compressed records including successive saves, not unique positions.
+
+### Focused replay
+
+The `assigned/` writer and fresh verifier passed on 640 MiB heaps.
+The minimum observed after slab was 4,263 MiB. The writer reported
+2,009 ms behind, the verifier 2,602 ms. These accelerated runs cannot
+establish sustained tick rate. The later read-only wrapper and local
+movement changes require a separate integrated replay.
+
+Each of the eight routes writes four exact queue receipts independent
+of the pager. In addition, four lit unpowered lamps receive staggered
+deadlines just before departure. The writer retires the last window too.
+The reader checks initial block state and membership, waits for actual
+native chunk readiness and checks the off state and removal by the next
+eligible pass. It rearms the four lamps with later order values and
+observes the transition on the exact game tick. This checks visible
+effects and queue state, without counting idempotent callbacks.
+
+The writer records one full command and three quoted axis tokens per
+route. The new JVM reconstructs the fractional login position from zero
+through both paste paths, including materialized-to-compact decimal
+aliases. All 32 final-character truncations must be rejected. This
+isolates the parser and persisted gameplay position. OS readback and
+live multiplayer remain separate gates.
+
+In the seed-zero datapack world, four full sections per route contribute
+131,072 states and both light levels. The reader compares their exact
+bytes, including the registry and property palette, and checks all 2,048
+biome cells against the expected biome and generator. The first negative
+sample was entirely air. A second check compares each aligned corner
+column with the generator outside the fixture band, 15,872 positions per
+route. All four upper samples remained void. The lower samples had
+12,286, 12,278, 11,392 and 13,374 non-air blocks in both lifetimes.
+These two consumers share the terrain field. This is evidence for the
+enrolled Superflat generator and the saved windows, leaving independent
+regeneration, other dimensions, crash and multiplayer coverage open.
+
+### Integrated restart checks
+
+P5.1 passed in `build/gates/phase5/run-qgoww42b/`, including command
+travel, occupied returns, interruption recovery and the eight signed
+routes. Both server lifetimes completed the signed test. Together they
+checked 1,168 movement steps, the deadlines and orders of 32 edits,
+32 restored lamp transitions and 32 fresh transitions. P5.7 passed in
+`run-o3zjg93f/` for furnace and crop catch-up, unloaded simulation
+after restart and pending piston events. Each isolated command reported
+
+```
+GATE 5: PASS (1 pass, 0 fail, 0 todo) | human gate: PENDING
+```
+
+The 896 MiB heaps had explicit native limits. The guard observed at
+least 3,809 MiB and 4,303 MiB respectively after slab. The worst
+backlogs were 24,998 ms and 3,071 ms. See the console logs and the
+[bounded profile](phase5-performance-priorities.md#bounded-restart-server).
+
+### Signed X11 selections
+
+For P5.13, point `UNBOUND_SIGNED_RECEIPTS` at the P5.1 writer's
+disposable `runtime/world/dimensions/unbound_test/crossing/` directory
+before running `python3 scripts/clipboard/run.py`. It reads only the
+eight numbered coordinate receipts. Without the directory it still
+replays the compact forms, without the cross-process comparison.
+
+In `deadlines-14a34f6/x11.log` all eight lines report writer receipts
+present, from `run-qgoww42b/gametest-1ebm638s-launch/`. The hidden
+GLFW window wrote the full command and all three quoted axes for each
+compact position. A separate xclip process read each native selection.
+The paste path and Brigadier arguments recovered the exact login pose
+including the quarter block. Both rejected all 32 final-character
+cuts. The same run covered independent selections through 1,217,289
+characters, superseded writes and inspection data. This used the
+private-display wrapper with a 256 MiB Gradle heap, 256 MiB test heap
+and one worker. The observed minimum after slab was 4,030 MiB.
+Native tests on other platforms and multiplayer remain open.
+
+### Independent block and fluid queues
+
+The initial integrated checks above preceded a failure in
+`generation/GAMETEST_JUNIT.xml`. P4.1's pending-neighbor control
+schedules ordinary block work in only one of two worlds. The generated
+water queues had the same two five-tick delays in both worlds, but
+one serialized list also carried a deadline of 63 and orders −2, −1.
+The slab writer had checked whether **either** scheduler had accepted
+gameplay work before marking both. Check each scheduler separately
+on slabs. Keep both for canonical section assembly.
+
+The original two generation controls passed unchanged in
+`split/GAMETEST_JUNIT.xml` alongside the eight signed restart routes.
+Both writer and verifier executed the signed routes. Only the verifier
+ran the generation controls. The 512 MiB server replays retained at
+least 4,162 MiB after slab and reached 13,357 ms behind in verification.
+The two independently created worlds in `run-qgoww42b/` and
+`split-launch/` matched byte for byte on all eight terrain and eight
+coordinate files (`split-compare.log`). This covers the sampled
+seed-zero windows across two builds. It does not establish equivalence
+of arbitrary generator implementations or unsampled regions.
+
+P5.7 previously omitted both generation controls
+(`pending-selector-red.log`). Require them alongside catch-up and
+piston tests. All 133 Python checks passed in `split-python.log`.
+
+### Corrected travel replay
+
+With separate block and fluid capture, P5.1 passed in `run-rr893dbx/`
+on both 896 MiB servers with the reduced metadata pool. Archived
+reports contained 10 writer and 20 verifier entries including the
+boot control in each. The expected players-restored fault exercised
+journal recovery. All eight signed routes ran in both lifetimes.
+The terrain and coordinate receipts also matched the earlier X11
+source across all eight routes (`final-compare.log`). P5.2 and the
+expanded P5.7 passed separately. Each isolated gate reported
+
+```
+GATE 5: PASS (1 pass, 0 fail, 0 todo) | human gate: PENDING
+```
+
+Minimum memory after slab was 3,638 MiB in the travel run. The writer
+logged 25,695 ms behind, the verifier 2,797 ms. Full Phase 5, matched
+performance and human approval remain outstanding.

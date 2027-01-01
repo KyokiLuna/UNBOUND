@@ -3776,3 +3776,8 @@ The six shipped default preset selections now embed logical dimensions and use t
   sampled allocation. See `research/2151601/hosts/server/order-result.log`.
   Keep the existing wrapper. Do not promote this helper based on
   the synthetic result or the first server pair.
+- **P5.10 and P5.13, D111.** Before the change, domain, unsupported
+  and budget failures all had the same Java type. See
+  `research/b6fd3e2/refusals/red.log`. Preserve typed causes across
+  the coordinate boundary. Do not parse exception text or replace
+  an unresolved phase with zero, even for modulus one.

@@ -201,6 +201,11 @@ proof artifacts, generated storage keys, before/after state and failed trials.
   behavior at the 262,144-unit work boundary. Use GridResidueTest, the
   Java 17 probe and teleportCommandDispatch. Keep command latency separate
   from P5.8 terrain measurements.
+  For [D111](docs/phase5-coordinate-alignment.md#d111-explicit-reduction-refusals) distinguish
+  invalid syntax, invalid domain, unsupported arguments and exhausted
+  query resources in GridResidueTest. Check all three axes, repeated
+  failures, unchanged clipboard grammar and successful recovery. Require
+  teleportCommandDispatch to reject these without moving or queuing travel.
 
 - Test ordinary, arbitrary-precision, paged, compact exponential and named
   inputs, including googolplex, TREE(3) and each new supported magnitude.

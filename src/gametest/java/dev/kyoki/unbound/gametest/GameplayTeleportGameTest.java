@@ -319,7 +319,9 @@ public class GameplayTeleportGameTest implements FabricGameTest {
                         && reduced.equals(TeleportService.position(player)) && !TeleportService.hasPending(player),
                         "a chart half cannot be reduced as a whole block");
                 for (String invalid : new String[]{"TREE(3)%0", "TREE(3)%-1", "TREE(3)/2%1",
-                        "factorial(TREE(3))%16", "(TREE(3)+TREE(4)-TREE(3)+(0%(2^261893)))%1048576"}) {
+                        "tower(3)%1", "tower(3,TREE(3))%1", "factorial(TREE(3))%16",
+                        "TREE(3)%(2^2147483648)", "(TREE(3)+TREE(4)-TREE(3)+(0%(2^261893)))%1048576",
+                        "TREE(3)%(2^2147483648)"}) {
                     c.assertTrue(commands.executeWithPrefix(operator, "/unbound tp \"" + invalid + "\" 80 0") == 0
                             && reduced.equals(TeleportService.position(player)) && !TeleportService.hasPending(player),
                             "invalid, unsupported or over-budget reduction must leave travel untouched " + invalid);

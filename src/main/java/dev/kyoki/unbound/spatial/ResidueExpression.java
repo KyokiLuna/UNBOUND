@@ -93,7 +93,7 @@ final class ResidueExpression {
 
     private static ExactInteger numerical(String argument) {
         var n = ExactInteger.parse(argument);
-        if (n.isNamed()) throw new ArithmeticException("Unresolved numerical argument in residue expression");
+        if (n.isNamed()) throw new GridResidues.Unsupported("Unresolved numerical argument in residue expression");
         return n;
     }
 }

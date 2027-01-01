@@ -15,6 +15,16 @@ import static java.math.BigInteger.ZERO;
  * All caches and work accounting belong to a single query.
  */
 final class GridResidues {
+    // Keep the existing ArithmeticException boundary for commands and coordinate
+    // decoding. A refusal says nothing about the mathematical validity of the input.
+    static final class Unsupported extends ArithmeticException {
+        Unsupported(String detail) { super(detail); }
+    }
+
+    static final class Exhausted extends ArithmeticException {
+        Exhausted(String detail) { super(detail); }
+    }
+
     private static final BigInteger THREE = BigInteger.valueOf(3);
     private static final BigInteger TREE_GRID = BigInteger.valueOf(3L << 20);
     private static final BigInteger TREE_PHASE = BigInteger.valueOf((1L << 20) - 1);
@@ -25,16 +35,17 @@ final class GridResidues {
     private int remaining = WORK;
 
     private void spend(int units) {
-        if (units > remaining) throw new ArithmeticException("Unresolved grid residue: work budget exhausted");
+        if (units > remaining) throw new Exhausted("Unresolved grid residue: work budget exhausted");
         remaining -= units;
     }
 
     BigInteger width(ExactInteger value) {
-        if (value.isNamed() || value.signum() <= 0)
+        if (value.isNamed()) throw new Unsupported("Expected a positive numerical grid width");
+        if (value.signum() <= 0)
             throw new ArithmeticException("Expected a positive numerical grid width");
         // Only a modulus is materialized. Decline work before expanding a sparse width.
         if (value.bitLength().compareTo(BigInteger.valueOf(remaining)) > 0)
-            throw new ArithmeticException("Unresolved grid residue: modulus exceeds working memory budget");
+            throw new Exhausted("Unresolved grid residue: modulus exceeds working memory budget");
         var m = value.toBigIntegerExact();
         spend(m.bitLength());
         return m;
@@ -67,14 +78,15 @@ final class GridResidues {
         // At most WORK reductions. The remaining height must still force the
         // capped exponent to reach its threshold even for the smallest base.
         if (COMMON_HEIGHT_FLOOR.subtract(BigInteger.valueOf(WORK)).compareTo(BigInteger.valueOf(m.bitLength())) < 0)
-            throw new ArithmeticException("Unproven tower stabilization at requested width");
+            throw new Unsupported("Unproven tower stabilization at requested width");
         return tower(ExactInteger.of(base), ExactInteger.of(COMMON_HEIGHT_FLOOR), m);
     }
 
     /** Height zero is one. Track the actual small exponent separately until
      * it is large enough that all non-unit prime-power factors vanish. */
     BigInteger tower(ExactInteger base, ExactInteger height, BigInteger m) {
-        if (base.isNamed() || height.isNamed() || base.signum() <= 0 || height.signum() < 0)
+        if (base.isNamed() || height.isNamed()) throw new Unsupported("Expected a positive tower base and nonnegative numerical height");
+        if (base.signum() <= 0 || height.signum() < 0)
             throw new ArithmeticException("Expected a positive tower base and nonnegative numerical height");
         if (base.equals(ExactInteger.ONE)) return ONE.mod(m);
         var chain = new ArrayList<BigInteger>();
@@ -112,7 +124,8 @@ final class GridResidues {
     }
 
     BigInteger power(BigInteger base, ExactInteger exponent, BigInteger m) {
-        if (exponent.isNamed() || exponent.signum() < 0)
+        if (exponent.isNamed()) throw new Unsupported("Expected a nonnegative numerical exponent");
+        if (exponent.signum() < 0)
             throw new ArithmeticException("Expected a nonnegative numerical exponent");
         if (exponent.isDense()) return base.modPow(exponent.toBigIntegerExact(), m);
         var period = period(m);
@@ -128,7 +141,7 @@ final class GridResidues {
         // by any further power of the same base. No coprimality assumption.
         var start = BigInteger.valueOf(threshold);
         if (!base.modPow(start, m).equals(base.modPow(start.add(period), m)))
-            throw new ArithmeticException("Unresolved grid residue: power period failed verification");
+            throw new Unsupported("Unresolved grid residue: power period failed verification");
         return residue.add(period.multiply(start));
     }
 
@@ -155,7 +168,8 @@ final class GridResidues {
     }
 
     BigInteger factorial(ExactInteger n, BigInteger m) {
-        if (n.isNamed() || n.signum() < 0) throw new ArithmeticException("Expected a nonnegative factorial argument");
+        if (n.isNamed()) throw new Unsupported("Expected a nonnegative factorial argument");
+        if (n.signum() < 0) throw new ArithmeticException("Expected a nonnegative factorial argument");
         if (n.compareTo(m) >= 0 || m.equals(ONE)) return ZERO;
         var result = ONE;
         for (int i = 2; n.compareTo(BigInteger.valueOf(i)) >= 0; i++) {

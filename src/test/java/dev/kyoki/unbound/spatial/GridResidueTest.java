@@ -7,6 +7,42 @@ import static org.junit.jupiter.api.Assertions.*;
 class GridResidueTest {
     private static final SpaceId WORLD = new SpaceId("unbound:overworld");
 
+    @Test void reductionRefusalsRemainDistinctThroughAllThreeAxes() {
+        var base = CoordinateText.parse(WORLD, "-0.125", "80.75", "1/3");
+        String saved = CoordinateText.command(base);
+        var domain = rejected("TREE(3)/2%1", base);
+        var unsupported = rejected("tower(3,TREE(3))%1", base);
+        var exhausted = rejected("TREE(3)%(2^2147483648)", base);
+        assertEquals(ArithmeticException.class, domain.getClass());
+        assertInstanceOf(GridResidues.Unsupported.class, unsupported);
+        assertInstanceOf(GridResidues.Exhausted.class, exhausted);
+        assertThrows(NumberFormatException.class, () -> ExactInteger.parse("tower(3)%1"));
+        for (String invalid : new String[]{"TREE(3)%0", "tower(2,-1)%1", "factorial(-1)%16", "(TREE(3)/2+1)%1"})
+            assertEquals(domain.getClass(), rejected(invalid, base).getClass(), invalid);
+        for (String unknown : new String[]{"tower(3,8)%TREE(3)", "factorial(TREE(3))%16", "tower(TREE(3),2)%1"})
+            assertEquals(unsupported.getClass(), rejected(unknown, base).getClass(), unknown);
+        for (int i = 0; i < 3; i++) {
+            assertEquals(exhausted.getClass(), rejected("(TREE(3)+(0%(2^261893)))%1048576", base).getClass());
+            assertEquals(ExactInteger.ZERO, ExactInteger.parse("tower(3,4)%1"));
+            assertEquals(ExactInteger.of(15), ExactInteger.parse("TREE(3)%16"));
+            assertEquals(base, CoordinateText.paste(saved, base, -1));
+        }
+    }
+
+    private static ArithmeticException rejected(String expression, GameplayPosition base) {
+        var failure = assertThrows(ArithmeticException.class, () -> ExactInteger.parse(expression), expression);
+        for (int axis = 0; axis < 3; axis++) {
+            String[] args = {"-0.125", "80.75", "1/3"};
+            args[axis] = expression;
+            var rejected = assertThrows(IllegalArgumentException.class,
+                    () -> CoordinateText.parse(WORLD, args[0], args[1], args[2]), expression);
+            assertInstanceOf(failure.getClass(), rejected.getCause(), expression);
+            int selection = axis;
+            assertThrows(IllegalArgumentException.class, () -> CoordinateText.paste(expression, base, selection));
+        }
+        return failure;
+    }
+
     @Test void certifiedWidthsUseTheWholeLiftAndPreserveCompoundWorkCharges() {
         var finite = BigInteger.ONE.shiftLeft(65538).subtract(BigInteger.ONE);
         for (int k = 0; k <= 20; k++) for (int p : new int[]{1, 3}) {

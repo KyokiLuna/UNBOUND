@@ -115,6 +115,7 @@
 | D108 | Retain the [charged divisor shortcut](docs/phase5-coordinate-alignment.md#d108-java-17-divisor-trial) in GridResidues.tree. | Provisional implementation (2027-01-01) | Require the lifted width to divide 3 × 2^20. Reuse and charge the same period chain. No ownership, migration or general tower change. |
 | D109 | Revalidate [imported island SKY](docs/phase5-performance-priorities.md#c3-island-light-at-fbdc0ff) against both current roof profiles. | Provisional implementation (2027-01-01) | On a visible mismatch recheck direct sources throughout the affected section. Keep the native update order. Reject the face cache and any broader skip until separately validated. |
 | D110 | Identify [deferred Superflat layers](docs/phase5-worldgen.md#d110-delayed-flat-layers) in the explicit inventory only. | Provisional implementation (2027-01-01). Check native layer order and entry identity. Keep raw discovery warnings and preserve biome-owned rejections. No new extension recipes or storage changes. |
+| D111 | Separate [unsupported queries and exhausted work](docs/phase5-coordinate-alignment.md#d111-explicit-reduction-refusals) inside the explicit grid evaluator. | Provisional implementation (2027-01-01). Preserve command error handling, charge boundaries and owner semantics. A refusal cannot authorize movement. |
 
 ## Open questions
 

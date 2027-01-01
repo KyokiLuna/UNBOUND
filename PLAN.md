@@ -185,6 +185,9 @@ against the active island group on both sides. If an edge reveals stale
 direct sources, recheck its section before native propagation. Keep the
 lower atmosphere independent and preserve the excluded roof.
 
+For D111 preserve [distinct reduction refusals](docs/phase5-coordinate-alignment.md#d111-explicit-reduction-refusals)
+through the coordinate parser. Leave clipboard grammar, query charging and storage identity unchanged.
+
 For D108 use the [charged divisor shortcut](docs/phase5-coordinate-alignment.md#d108-java-17-divisor-trial)
 only for explicit TREE reductions. Preserve the entire lifted width and refusal boundary.
 

@@ -1775,3 +1775,46 @@ Signed slab checks agreed on 48 records in each direction, using
 separate disposable stores. See cross.log and verified.json.
 This is a storage result. General migration and terrain equivalence
 remain open.
+
+### D111 explicit reduction refusals
+
+Steering D5, P5.1 and P5.10–13. The grid evaluator used the same
+ArithmeticException for a fractional whole-block quotient, an
+unsupported symbolic height and an exhausted query. Recovering the
+reason required interpreting prose. Keep successful values exact and
+the current public grammar. In the explicit numerical evaluator keep
+syntax errors as NumberFormatException and ordinary domain errors as
+ArithmeticException. Use package-private ArithmeticException subtypes
+for unsupported evaluation and exhausted work or width. Retain the
+original exception messages and command boundary. CoordinateText
+preserves the cause. The client must never recover by substituting
+zero or a shortened location.
+
+A missing proof, an unchecked symbolic argument and an exceeded
+budget provide no answer about equality or cell ownership. The
+classification concerns the first refusal encountered during an
+explicit query. It does not decide the domain of an arbitrary mixed
+expression. The general integer parser, its storage representation,
+charged reductions and the supported magnitude families stay fixed.
+Pasted clipboard tokens still require the writer grammar. They cannot
+become a way to evaluate user expressions. A valid exact zero from
+a modulus-one reduction remains distinct from an unresolved value.
+
+In `build/gates/phase5/research/b6fd3e2/refusals/` the unchanged
+classes failed only reductionRefusalsRemainDistinctThroughAllThreeAxes
+in red.log. The new subtypes passed all 26 cases in GridResidueTest,
+CoordinateTextTest and CoordinatePasteTest (green.log). The fixtures
+include a fractional quotient under modulus one, a missing tower
+argument, symbolic heights, named widths, signed fractional base,
+oversized width, repeated exhaustion and a successful query after
+each refusal. Each rejected expression is tried on all axes and as
+an untrusted clipboard token.
+
+Using the D110 development classes with the D111 replacements,
+`gameplay/reports/GAMETEST_JUNIT.xml` validated teleportCommandDispatch,
+coordinatePasteIsolation, coordinatePasteTravel and exactInspectionDispatch
+in one fresh Java 17 server (896 MiB heap, D55 2688 MiB). Repeated
+failed requests must leave player position unchanged and travel idle.
+The paste fixtures separately exercise transfer authorization and
+stale views. This run provides no new OS clipboard, restart, independent
+TREE entry, fixed-rank inverse operations or packaged performance evidence.

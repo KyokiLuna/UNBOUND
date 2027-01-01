@@ -3,7 +3,9 @@ package dev.kyoki.unbound.worldgen;
 import static org.junit.jupiter.api.Assertions.*;
 
 import dev.kyoki.unbound.frame.FrameState;
+import dev.kyoki.unbound.spatial.CoordinateIdentity;
 import dev.kyoki.unbound.spatial.ExactInteger;
+import dev.kyoki.unbound.spatial.GenerationAtlas;
 import dev.kyoki.unbound.spatial.SimulationOrigin;
 import java.util.Arrays;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -243,6 +245,53 @@ class BiomeJitterSeedsTest {
         assertTrue(changedSelections.get() > 0, "fixture must distinguish the logical hook from an unmodified vanilla corner selector");
     }
 
+    @Test void installedCompactBiomeAccessMatchesEveryUncachedCornerAfterEviction() {
+        var sampling = new WorldgenSampling(71);
+        var space = WorldgenSampling.SPACE;
+        var identity = CoordinateIdentity.COMPACT_NUMERIC;
+        var generator = new LogicalChunkGenerator(sampling.biomes, sampling.settings,
+                sampling.logical.logicalDimension(), "", false, identity, false, false, false);
+        generator.initializeSampling(sampling.lookup.getWrapperOrThrow(RegistryKeys.NOISE_PARAMETERS), sampling.seed);
+        var n = ExactInteger.parse("10^(10^100)");
+        var frame = new FrameState(new SimulationOrigin(space, n.shiftRight(17), n.negate().shiftRight(17)),
+                n.negate().shiftRight(11), 3);
+        var context = generator.context(frame);
+        var atlas = new GenerationAtlas(sampling.seed, space, LogicalChunkGenerator.ATLAS_SEED_VERSION, identity);
+        BiomeJitterSeeds.SeedSource direct = (ignored, source, x, y, z) ->
+                atlas.seed(frame.origin(), frame.verticalOrigin(), source, 0x42494f4d4546555aL, x * 4, y * 4, z * 4);
+        long seed = BiomeAccess.hashSeed(sampling.seed);
+        var points = new BlockPos[1024];
+        var expected = new int[points.length][];
+        for (int i = 0; i < points.length; i++) {
+            points[i] = new BlockPos(i * 4 + (i & 3), i * 4 - 2048 + (i >> 2 & 3), -4 * i + (i >> 4 & 3));
+            expected[i] = referenceCorner(context, seed, points[i], direct);
+        }
+        var observed = new int[points.length][3];
+        var count = new int[1];
+        var plains = sampling.lookup.getWrapperOrThrow(RegistryKeys.BIOME).getOrThrow(BiomeKeys.PLAINS);
+        var access = new BiomeAccess((x, y, z) -> {
+            int[] selected = observed[count[0]++];
+            selected[0] = x; selected[1] = y; selected[2] = z;
+            return plains;
+        }, seed);
+        var bean = (com.sun.management.ThreadMXBean)java.lang.management.ManagementFactory.getThreadMXBean();
+        assertTrue(bean.isThreadAllocatedMemoryEnabled());
+        context.run(() -> {
+            for (int pass = 0; pass < 3; pass++) {
+                count[0] = 0;
+                long initial = bean.getCurrentThreadAllocatedBytes();
+                long start = System.nanoTime();
+                for (var point : points) access.getBiome(point);
+                long elapsed = System.nanoTime() - start;
+                long bytes = bean.getCurrentThreadAllocatedBytes() - initial;
+                System.out.println("UNBOUND_BIOME_FIELDS requests=1024 bytes=" + bytes + " nanos=" + elapsed);
+                assertEquals(points.length, count[0]);
+                for (int i = 0; i < points.length; i++) assertArrayEquals(expected[i], observed[i]);
+                if (pass == 2) assertTrue(bytes < 8L * 1024 * 1024, "allocated " + bytes);
+            }
+        });
+    }
+
     @Test void privateStorageRetainsItsGenerationContextWhileNativeGeneratorsRejectForeignScopes() {
         var sampling = new WorldgenSampling(71);
         var context = sampling.logical.context(FrameState.zero(WorldgenSampling.SPACE).movedPages(-1));
@@ -267,6 +316,11 @@ class BiomeJitterSeedsTest {
 
     /** Native getBiome's eight-corner choice with the accepted logical seed substitution and sum order. */
     private static int[] referenceCorner(GenerationContext context, long sourceSeed, BlockPos pos) {
+        return referenceCorner(context, sourceSeed, pos, BiomeJitterSeedsTest::exact);
+    }
+
+    private static int[] referenceCorner(GenerationContext context, long sourceSeed, BlockPos pos,
+                                         BiomeJitterSeeds.SeedSource seeds) {
         int x = pos.getX() - 2, y = pos.getY() - 2, z = pos.getZ() - 2;
         int bx = x >> 2, by = y >> 2, bz = z >> 2;
         double dx = (x & 3) / 4.0, dy = (y & 3) / 4.0, dz = (z & 3) / 4.0;
@@ -279,7 +333,7 @@ class BiomeJitterSeedsTest {
             if (context == null) {
                 mixed = sourceSeed;
                 for (int coordinate : new int[]{cx, cy, cz, cx, cy, cz}) mixed = SeedMixer.mixSeed(mixed, coordinate);
-            } else mixed = exact(context, sourceSeed, cx, cy, cz);
+            } else mixed = seeds.seed(context, sourceSeed, cx, cy, cz);
             double a = fuzz(mixed);
             mixed = SeedMixer.mixSeed(mixed, sourceSeed);
             double b = fuzz(mixed);

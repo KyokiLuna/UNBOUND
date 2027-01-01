@@ -408,7 +408,7 @@ public final class GenerationLightRestore {
                 return new Bounds(target.getPos(), bottom, top, false, false);
             var generator = context.generator();
             int lo = target.getBottomY(), hi = target.getTopY();
-            var terrain = generator.terrainWindow(context.frame(), lo, hi);
+            var terrain = context.terrainWindow(lo, hi);
             // The native feature source can be taller than the density band (Nether).
             // Exclude both that source and the extra light section projected on each side.
             var source = generator.nativeStratum().physicalBand(context.frame().verticalOrigin(), lo - 16, hi + 16)

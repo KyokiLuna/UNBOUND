@@ -1,7 +1,6 @@
 package dev.kyoki.unbound.worldgen;
 
 import dev.kyoki.unbound.spatial.ExactInteger;
-import dev.kyoki.unbound.spatial.FrameConstants;
 import dev.kyoki.unbound.spatial.GridMath;
 import dev.kyoki.unbound.spatial.GenerationAtlas;
 import dev.kyoki.unbound.spatial.VerticalTerrain;
@@ -210,12 +209,10 @@ final class ExtensionOreGeneration {
         return modifier.getPositions(context, random, pos);
     }
 
-    private record Owner(ExactInteger x, ExactInteger y, ExactInteger z) { }
-    private static Owner owner(GenerationContext context, int x, ExactInteger y, int z) {
-        var origin = context.frame().origin();
-        var scale = ExactInteger.of(FrameConstants.SECTOR_BLOCKS / 16);
-        return new Owner(origin.sectorX().multiply(scale).add(ExactInteger.of(x)), y,
-                origin.sectorZ().multiply(scale).add(ExactInteger.of(z)));
+    record Owner(ExactInteger x, ExactInteger y, ExactInteger z) { }
+    static Owner owner(GenerationContext context, int x, ExactInteger y, int z) {
+        var origin = context.chunkOrigin();
+        return new Owner(origin.x().add(ExactInteger.of(x)), y, origin.z().add(ExactInteger.of(z)));
     }
 
     static int firstBand(int aligned, int height, int claimBottom) {
@@ -226,7 +223,7 @@ final class ExtensionOreGeneration {
     void apply(GenerationContext context, Chunk target, VerticalTerrain.Window window) {
         if (recipes.isEmpty()) return;
         int bottom = target.getBottomY(), top = target.getTopY();
-        ExactInteger y0 = context.frame().originYBlocks();
+        ExactInteger y0 = context.originYBlocks();
         int remainder = Math.floorMod(bandOffset(y0, sourceBottom, sourceHeight) + bottom, sourceHeight);
         // A visible plant may depend on a hidden floor or an unseen part of its strand.
         int claimBottom = vines ? bottom - (NetherVines.LENGTH - 1) : checkSupport ? bottom - 1 : bottom;
@@ -240,7 +237,7 @@ final class ExtensionOreGeneration {
             int min = Math.max(claimBottom, band - below), max = Math.min(top, band + sourceHeight + SECTION_HALO);
             if (min >= max || !window.terrain(min) && !window.terrain(max - 1)) continue;
             // The native-only band's placement stage has already executed.
-            var originBand = generator.terrainWindow(context.frame(), band, band + sourceHeight);
+            var originBand = context.terrainWindow(band, band + sourceHeight);
             if (!originBand.terrain(band) && !originBand.terrain(band + sourceHeight - 1)) continue;
             // No earlier band can touch an entire section above its last writable halo row.
             // A host confined to that halo must be checked after earlier writes instead.
@@ -439,7 +436,7 @@ final class ExtensionOreGeneration {
             var chart = context.address().address();
             chartX = Math.floorMod(chart.localX() + realX, GenerationAtlas.TILE_BLOCKS);
             chartZ = Math.floorMod(chart.localZ() + realZ, GenerationAtlas.TILE_BLOCKS);
-            window = generator.terrainWindow(context.frame(), realY + bottom, realY + top);
+            window = context.terrainWindow(realY + bottom, realY + top);
             this.random = new Xoroshiro128PlusPlusRandom(seed);
             this.actualBiomes = new BiomeAccess((x, y, z) -> geometry((x << 2) - realX, (z << 2) - realZ)
                     .biome(x << 2, y << 2, z << 2), BiomeAccess.hashSeed(world.getSeed()));

@@ -161,13 +161,40 @@ public final class VerticalTerrain {
     public static Window window(Profile profile, VerticalOrigin vertical, int bottom, int top, int sourceBottom, int sourceTop) {
         if (bottom >= top) throw new IllegalArgumentException("Empty terrain window");
         ExactInteger origin = vertical.originBlock();
-        int nativeBottom = clipped(ExactInteger.of(sourceBottom).subtract(origin), bottom - 64, top + 64);
-        int nativeTop = clipped(ExactInteger.of(sourceTop).subtract(origin), bottom - 64, top + 64);
+        int lo = haloBottom(bottom), hi = haloTop(top);
+        int nativeBottom = clipped(ExactInteger.of(sourceBottom).subtract(origin), lo, hi);
+        int nativeTop = clipped(ExactInteger.of(sourceTop).subtract(origin), lo, hi);
         return new Window(profile, nativeBottom, nativeTop);
     }
 
+    private static int haloBottom(int bottom) { return Math.max(bottom, Integer.MIN_VALUE + 64) - 64; }
+    private static int haloTop(int top) { return Math.min(top, Integer.MAX_VALUE - 64) + 64; }
+
     private static int clipped(ExactInteger value, int bottom, int top) {
         return value.max(ExactInteger.of(bottom)).min(ExactInteger.of(top)).intValueExact();
+    }
+
+    /**
+     * Project the two source faces once for this frame. The first clip contains
+     * every physical query interval, so clipping again to a window and its
+     * 64-block halo is identical to clipping the exact difference directly.
+     * These endpoints are only for terrain selection, never storage or seeding.
+     */
+    public static final class ProjectedBand {
+        private final Profile profile;
+        private final int lower, upper;
+
+        public ProjectedBand(Profile profile, ExactInteger origin, int sourceBottom, int sourceTop) {
+            this.profile = profile;
+            lower = clipped(ExactInteger.of(sourceBottom).subtract(origin), Integer.MIN_VALUE, Integer.MAX_VALUE);
+            upper = clipped(ExactInteger.of(sourceTop).subtract(origin), Integer.MIN_VALUE, Integer.MAX_VALUE);
+        }
+
+        public Window window(int bottom, int top) {
+            if (bottom >= top) throw new IllegalArgumentException("Empty terrain window");
+            int lo = haloBottom(bottom), hi = haloTop(top);
+            return new Window(profile, Math.max(lo, Math.min(hi, lower)), Math.max(lo, Math.min(hi, upper)));
+        }
     }
 
     public record Window(Profile profile, int nativeBottom, int nativeTop) {

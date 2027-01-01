@@ -30,19 +30,19 @@ public final class CanonicalLighting {
     private CanonicalLighting() { }
 
     public static boolean needsProjection(GenerationContext context, HeightLimitView physicalWindow) {
-        return context.frame().originYBlocks().signum() != 0
+        return context.originYBlocks().signum() != 0
                 && context.generator().nativeStratum().physicalBand(context.frame().verticalOrigin(), physicalWindow.getBottomY(), physicalWindow.getTopY()).isPresent();
     }
 
     public static boolean extensionTerrain(GenerationContext context, HeightLimitView window) {
-        var profile = context.generator().terrainWindow(context.frame(), window.getBottomY(), window.getTopY());
+        var profile = context.terrainWindow(window.getBottomY(), window.getTopY());
         return profile.terrain(window.getBottomY()) || profile.terrain(window.getTopY() - 1);
     }
 
     public static boolean layeredSky(GenerationContext context, HeightLimitView view) {
         var profile = context.generator().verticalProfile();
         if (!profile.hasSkyIslands()) return false;
-        var window = context.generator().terrainWindow(context.frame(), view.getBottomY(), view.getTopY());
+        var window = context.terrainWindow(view.getBottomY(), view.getTopY());
         return window.skyIslands(view.getTopY() - 1);
     }
 
@@ -109,8 +109,7 @@ public final class CanonicalLighting {
         }
         if (!nativeCompleteBand(lighting, context, chunk)) return;
         if (domain == null || domain.geometryTop() == Integer.MAX_VALUE) return;
-        var terrain = context.generator().terrainWindow(context.frame(),
-                chunk.getBottomY(), chunk.getTopY());
+        var terrain = context.terrainWindow(chunk.getBottomY(), chunk.getTopY());
         if (!terrain.terrain(domain.geometryTop()) || terrain.below(domain.geometryTop())) return;
         var band = context.generator().generationBand();
         final int bottom = Math.subtractExact(band.getBottomY(), context.yOffset()) / 16;
@@ -141,7 +140,7 @@ public final class CanonicalLighting {
 
     /** Start extension caves dark. The subsequent BLOCK reconciliation seeds actual emitters. */
     public static void prepareExtensions(LightingProvider lighting, GenerationContext context, Chunk target) {
-        var window = context.generator().terrainWindow(context.frame(), target.getBottomY(), target.getTopY());
+        var window = context.terrainWindow(target.getBottomY(), target.getTopY());
         var nativeBand = context.generator().nativeStratum().physicalBand(context.frame().verticalOrigin(), target.getBottomY(), target.getTopY());
         boolean all = nativeBand.isEmpty();
         boolean hasSkyLight = context.generator().hasSkyLight();
@@ -328,7 +327,7 @@ public final class CanonicalLighting {
         public ChunkNibbleArray upperGuard(GenerationContext context, Chunk target) {
             var guard = new ChunkNibbleArray(new byte[ChunkNibbleArray.BYTES_LENGTH]);
             if (!context.generator().hasSkyLight()) return guard;
-            var window = context.generator().terrainWindow(context.frame(), target.getTopY() + 16, target.getTopY() + 32);
+            var window = context.terrainWindow(target.getTopY() + 16, target.getTopY() + 32);
             int offset = context.yOffset();
             for (int y = 0; y < 16; y++) {
                 int physical = target.getTopY() + 16 + y, sourceY = Math.addExact(physical, offset);

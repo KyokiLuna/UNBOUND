@@ -60,7 +60,7 @@ public final class CanonicalSkyDomain {
                 || !(world.getChunkManager().getChunkGenerator() instanceof LogicalChunkGenerator generator)) return false;
         GenerationContext active = GenerationContext.current();
         GenerationContext context = active != null && active.generator() == generator ? active : generator.context();
-        var terrain = generator.terrainWindow(context.frame(), chunk.getBottomY(), chunk.getTopY());
+        var terrain = context.terrainWindow(chunk.getBottomY(), chunk.getTopY());
         Domain domain = terrain.skyIslands(chunk.getTopY() - 1) ? Domain.skyIslands(terrain.nativeBottom(), terrain.nativeTop())
                 : Domain.overworld(generator.verticalProfile() == VerticalTerrain.Profile.NATIVE
                         ? chunk.getBottomY() : terrain.nativeBottom());

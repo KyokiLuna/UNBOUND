@@ -10,6 +10,7 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
 import dev.kyoki.unbound.frame.FrameState;
 import dev.kyoki.unbound.frame.RebaseEngine;
 import dev.kyoki.unbound.spatial.CoordinateIdentity;
+import dev.kyoki.unbound.spatial.ExactInteger;
 import dev.kyoki.unbound.spatial.GenerationProjection;
 import dev.kyoki.unbound.spatial.FrameConstants;
 import dev.kyoki.unbound.spatial.Stratum;
@@ -368,6 +369,12 @@ public final class LogicalChunkGenerator extends ChunkGenerator {
     GenerationShapeConfig sourceShape() {
         return superflat != null && superflat.source != null ? superflat.source : settings.value().generationShapeConfig();
     }
+    VerticalTerrain.ProjectedBand projectTerrain(ExactInteger origin) {
+        return new VerticalTerrain.ProjectedBand(verticalProfile, origin,
+                superflat == null ? verticalProfile.nativeBottom() : generationBand.getBottomY(),
+                superflat == null ? verticalProfile.nativeTop() : generationBand.getTopY());
+    }
+
     public VerticalTerrain.Window terrainWindow(FrameState frame, int bottom, int top) {
         return superflat == null ? VerticalTerrain.window(verticalProfile, frame.verticalOrigin(), bottom, top)
                 : VerticalTerrain.window(verticalProfile, frame.verticalOrigin(), bottom, top,

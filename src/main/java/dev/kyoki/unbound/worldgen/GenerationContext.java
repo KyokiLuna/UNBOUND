@@ -5,6 +5,8 @@ import dev.kyoki.unbound.spatial.CheckerboardGrid;
 import dev.kyoki.unbound.spatial.CoordinateIdentity;
 import dev.kyoki.unbound.spatial.GenerationAtlas;
 import dev.kyoki.unbound.spatial.FrameConstants;
+import dev.kyoki.unbound.spatial.LogicalChunkKey;
+import dev.kyoki.unbound.spatial.PhysicalChunkPosition;
 import dev.kyoki.unbound.spatial.VerticalTerrain;
 import dev.kyoki.unbound.spatial.SimulationOrigin;
 import dev.kyoki.unbound.spatial.SpaceId;
@@ -22,6 +24,9 @@ public final class GenerationContext {
     private final long worldSeed;
     private final Object samplingIdentity;
     private final FrameState frame;
+    private final LogicalChunkKey chunkOrigin;
+    private final ExactInteger originY;
+    private final VerticalTerrain.ProjectedBand terrainBand;
     private final GenerationAtlas.Context address;
     private final VerticalTerrain.FrameMapping extensionTerrain;
     private final GenerationAtlas.PositionSeeds physicalSeeds;
@@ -39,11 +44,14 @@ public final class GenerationContext {
         this.worldSeed = generator.worldSeed();
         this.samplingIdentity = generator.samplingIdentity();
         this.frame = frame;
+        this.chunkOrigin = frame.origin().chunkKey(new PhysicalChunkPosition(0, 0));
+        this.originY = frame.originYBlocks();
+        this.terrainBand = generator.projectTerrain(originY);
         var terrainOrigin = new SimulationOrigin(new SpaceId(generator.logicalDimension().toString()), frame.origin().sectorX(), frame.origin().sectorZ());
         this.address = atlas.map(terrainOrigin, frame.verticalOrigin(), 0, 0);
         this.extensionTerrain = generator.verticalTerrain().frameMapping(address.address());
         this.physicalSeeds = atlas.positionSeeds(terrainOrigin, frame.verticalOrigin());
-        this.canonicalSeeds = frame.originYBlocks().signum() == 0 ? physicalSeeds : atlas.positionSeeds(terrainOrigin, ExactInteger.ZERO);
+        this.canonicalSeeds = originY.signum() == 0 ? physicalSeeds : atlas.positionSeeds(terrainOrigin, ExactInteger.ZERO);
         this.structureGrid = new GenerationStructureCell.Grid(frame.origin());
         var source = generator.checkerboard();
         this.checkerboard = source == null ? null : source.grid(frame.origin());
@@ -65,6 +73,9 @@ public final class GenerationContext {
     Object samplingIdentity() { return samplingIdentity; }
     public LogicalChunkGenerator generator() { return generator; }
     public GenerationAtlas.Context address() { return address; }
+    LogicalChunkKey chunkOrigin() { return chunkOrigin; }
+    ExactInteger originYBlocks() { return originY; }
+    public VerticalTerrain.Window terrainWindow(int bottom, int top) { return terrainBand.window(bottom, top); }
     VerticalTerrain.Context extensionTerrain(int x, int y, int z) { return extensionTerrain.map(x, y, z); }
     CheckerboardGrid checkerboard() { return checkerboard; }
     public GenerationStructureCell.Grid structureGrid() { return structureGrid; }

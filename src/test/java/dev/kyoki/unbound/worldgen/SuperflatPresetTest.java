@@ -191,6 +191,8 @@ class SuperflatPresetTest {
         for (int page : new int[]{-1, 0, 1}) {
             var shifted = logical.context(new FrameState(origin, ExactInteger.ZERO, page));
             var window = HeightLimitView.create(-512, 1024);
+            assertEquals(logical.terrainWindow(shifted.frame(), window.getBottomY(), window.getTopY()),
+                    shifted.terrainWindow(window.getBottomY(), window.getTopY()));
             var column = shifted.call(() -> logical.getColumnSample(-48, 144, window, null));
             int bottom = -64 - page * 256;
             assertTrue(column.getState(bottom).isOf(Blocks.GRANITE));

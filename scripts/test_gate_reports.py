@@ -434,9 +434,15 @@ Path(props['unboundPerfLaunchFile']).write_text(json.dumps(dict(
                     contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(0 if missing is None else 1, run_gametest.main(['--only', name]))
 
+    def test_phase5_catchup_requires_pending_generation_controls(self):
+        command = next(cmd for cid, _, cmd in gate.gate_defs.PHASES[5] if cid == 'P5.7')
+        for method in ('genPendingNeighborTicksRetainDelay', 'genSavedPendingPostProcessing',
+                       'catchUpAfterReload', 'pendingPistonEventFollowsLogicalWindow'):
+            self.assertIn(method, command.split())
+
     def test_phase5_recovery_requires_frame_and_dimension_ownership(self):
         command = next(cmd for cid, _, cmd in gate.gate_defs.PHASES[5] if cid == 'P5.1')
-        for suite in ('GridResidueTest', 'CompactConversionTest', 'StrongholdRingTest', 'OldFrameWritesTest', 'ParkedEntityTrackingTest', 'FrameOwnershipTest', 'FramePersistenceTest', 'DimensionRoutingTest', 'DensityOwnershipTest', 'NestedDimensionTest', 'StorageReopenTest', 'AutomaticDimensionTest', 'RuntimeWindowTest', 'CheckerboardGenerationTest', 'SingleBiomeEditorTest', 'SuperflatPresetTest', 'AutomaticFlatTest'):
+        for suite in ('GridResidueTest', 'CompactConversionTest', 'StrongholdRingTest', 'GameplayPositionTest', 'CanonicalTickMetadataTest', 'CatchUpTimingTest', 'CanonicalPageSimulationTest', 'OldFrameWritesTest', 'ParkedEntityTrackingTest', 'FrameOwnershipTest', 'FramePersistenceTest', 'DimensionRoutingTest', 'DensityOwnershipTest', 'NestedDimensionTest', 'StorageReopenTest', 'AutomaticDimensionTest', 'RuntimeWindowTest', 'CheckerboardGenerationTest', 'SingleBiomeEditorTest', 'SuperflatPresetTest', 'AutomaticFlatTest'):
             self.assertIn(suite, command.split())
         self.assertIn('logicalTravelRecoveryAtomic', command.split())
         self.assertIn('logicalSignedBoundaryTravel', command.split())

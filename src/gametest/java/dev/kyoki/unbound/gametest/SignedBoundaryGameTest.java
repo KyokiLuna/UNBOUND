@@ -21,6 +21,7 @@ import java.util.concurrent.CompletableFuture;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
 import net.minecraft.block.Block;
 import net.minecraft.block.Blocks;
+import net.minecraft.block.RedstoneLampBlock;
 import net.minecraft.entity.vehicle.BoatEntity;
 import net.minecraft.network.PacketByteBuf;
 import net.minecraft.network.packet.c2s.play.VehicleMoveC2SPacket;
@@ -32,9 +33,12 @@ import net.minecraft.test.GameTest;
 import net.minecraft.test.TestContext;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.ChunkPos;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.GameMode;
 import net.minecraft.world.biome.BiomeKeys;
+import net.minecraft.world.tick.ChunkTickScheduler;
+import net.minecraft.world.tick.OrderedTick;
 
 /** Finite, independently materialized coordinates. A frame selects the lab, never the crossing. */
 public final class SignedBoundaryGameTest implements FabricGameTest {
@@ -59,6 +63,7 @@ public final class SignedBoundaryGameTest implements FabricGameTest {
             calm(world.getServer());
             return true;
         });
+        var initial = state(world);
         int index = 0;
         for (var edge : List.of(
                 new Boundary("2^63", BigInteger.ONE.shiftLeft(63), 0, Blocks.IRON_BLOCK, Blocks.GOLD_BLOCK),
@@ -72,6 +77,17 @@ public final class SignedBoundaryGameTest implements FabricGameTest {
                 route.append(steps);
             }
         }
+        // Retire the last window too. Otherwise its short deadlines could run in
+        // the writer while unrelated GameTests are finishing in other worlds.
+        steps.add(lazy(() -> {
+            var exit = engine(world).requestUnoccupied(world, initial);
+            return List.of(() -> {
+                if (!exit.isDone()) DimensionTicketProbe.pumpNativeTick(world, exit::isDone);
+                if (!exit.isDone()) return false;
+                c.assertTrue(exit.join().ok() && state(world).equals(initial), "retire final signed route");
+                return true;
+            });
+        }));
         steps.add(() -> {
             if (!verify) AtomicFiles.write(marker, Long.toString(ProcessHandle.current().pid()));
             return true;
@@ -98,6 +114,12 @@ public final class SignedBoundaryGameTest implements FabricGameTest {
         final Block edit;
         final int start;
         final FrameState frame;
+        final List<BlockPos> edits = new ArrayList<>();
+        final SignedBoundaryEvidence evidence;
+        final long[] ready = {-1, -1, -1, -1};
+        long due;
+        long lastOrder;
+        long observing = -1;
         CompletableFuture<RebaseEngine.Result> selection;
         ServerPlayerEntity player;
         long joined;
@@ -110,6 +132,7 @@ public final class SignedBoundaryGameTest implements FabricGameTest {
             this.world = world;
             this.name = name;
             this.verify = verify;
+            evidence = new SignedBoundaryEvidence(c, RebaseEngine.dimensionDir(world.getServer(), world.getRegistryKey()), name);
             this.base = sign > 0 ? edge.magnitude : edge.magnitude.negate();
             this.start = sign * edge.bias - 1;
             this.edit = sign > 0 ? edge.positive : edge.negative;
@@ -133,6 +156,7 @@ public final class SignedBoundaryGameTest implements FabricGameTest {
                 for (int x : new int[]{-1, 0}) for (int z : new int[]{-1, 0}) {
                     // Different Y for each corner detects exchanged columns on restart.
                     var pos = new BlockPos(x, 5 + (x + 1) * 2 + z + 1, z);
+                    edits.add(pos);
                     var chunk = world.getChunk(x, z);
                     // Nonempty Superflat extends its authored biome downward. Above the band is void.
                     var biome = base.signum() > 0 ? BiomeKeys.THE_VOID : BiomeKeys.PLAINS;
@@ -144,6 +168,7 @@ public final class SignedBoundaryGameTest implements FabricGameTest {
                     if (verify) {
                         c.assertTrue(world.getBlockState(pos).isOf(edit), "wrong persisted owner at " + name + " " + pos);
                         c.assertTrue(world.getBlockTickScheduler().isQueued(pos, edit), "lost block tick at " + name + " " + pos);
+                        lamp(pos.up(12), true);
                     } else {
                         c.assertTrue(!world.getBlockState(pos).isOf(edit), "unexpected existing edit at " + name);
                         if (base.signum() > 0) c.assertTrue(world.getBlockState(pos).isAir(), "occupied upper void");
@@ -164,12 +189,30 @@ public final class SignedBoundaryGameTest implements FabricGameTest {
                 joined = c.getTick();
             }));
             script.add(until(() -> c.getTick() > joined && player.getServerWorld() == world && !TeleportService.hasPending(player)));
-            script.add(once(() -> {
+            script.add(() -> {
                 player.changeGameMode(GameMode.SURVIVAL);
                 player.setNoGravity(true);
                 check(verify ? 1 : 0, 0, 0);
-                if (verify) advance(0, -1, 0);
-            }));
+                if (verify) {
+                    var login = TeleportService.position(player);
+                    advance(0, -1, 0);
+                    evidence.paste(login, GameplayPosition.blocks(login.space(), BigInteger.ZERO, BigInteger.ZERO, BigInteger.ZERO));
+                    var times = AtomicFiles.read(evidence.file("lamps")).split(" ");
+                    due = Long.parseLong(times[0]);
+                    lastOrder = Long.parseLong(times[1]);
+                }
+                return true;
+            });
+            if (verify) {
+                script.add(this::observeLamps);
+                script.add(once(() -> {
+                    long previous = lastOrder;
+                    armLamps();
+                    c.assertTrue(queued(edits.get(0).up(12), Blocks.REDSTONE_LAMP).subTickOrder() > previous,
+                            "new work reused restored order at " + name);
+                }));
+                script.add(this::observeLamps);
+            }
             // Quarter-block endpoints give an exact, independent oracle including negative floors.
             for (int axis : new int[]{0, 2, 1}) {
                 int[] distance = {0};
@@ -189,8 +232,24 @@ public final class SignedBoundaryGameTest implements FabricGameTest {
                 if (!verify) {
                     advance(0, 1, 1);
                     TeleportService.persistPlayer(player, TeleportService.position(player));
+                    evidence.copy(TeleportService.position(player));
+                    armLamps();
+                    AtomicFiles.write(evidence.file("lamps"), due + " " + lastOrder);
                 }
                 c.assertTrue(steps == (verify ? 97 : 49), "incomplete signed movement at " + name);
+                evidence.terrain(world, base.signum() > 0, verify);
+                var receipt = evidence.file("ticks");
+                var actual = new StringBuilder();
+                for (var pos : edits) {
+                    var tick = queued(pos, edit);
+                    actual.append(pos.asLong()).append(" ").append(tick.triggerTick()).append(" ")
+                            .append(tick.priority()).append(" ").append(tick.subTickOrder()).append("\n");
+                }
+                if (verify) {
+                    var expected = AtomicFiles.read(receipt);
+                    c.assertTrue(expected.contentEquals(actual), "wrong restored tick identity at " + name
+                            + " expected " + expected + " actual " + actual);
+                } else AtomicFiles.write(receipt, actual.toString());
                 disconnect(world.getServer(), player);
                 world.save(null, true, false);
                 ((PhysicalCache)world).unbound$flushPhysical();
@@ -198,6 +257,57 @@ public final class SignedBoundaryGameTest implements FabricGameTest {
                         + " compact=" + frame.usesCompactDecimal());
                 return true;
             });
+        }
+
+        void armLamps() {
+            due = world.getTime() + 16;
+            for (int i = 0; i < edits.size(); i++) {
+                var pos = edits.get(i).up(12);
+                world.setBlockState(pos, Blocks.REDSTONE_LAMP.getDefaultState().with(RedstoneLampBlock.LIT, true),
+                        Block.NOTIFY_LISTENERS | Block.FORCE_STATE);
+                world.scheduleBlockTick(pos, Blocks.REDSTONE_LAMP, 16 + i);
+                var tick = queued(pos, Blocks.REDSTONE_LAMP);
+                c.assertTrue(tick.triggerTick() == due + i, "wrong initial deadline " + name + " " + pos);
+                lastOrder = tick.subTickOrder();
+                lamp(pos, true);
+            }
+        }
+
+        void lamp(BlockPos pos, boolean lit) {
+            var block = world.getBlockState(pos);
+            boolean pending = world.getBlockTickScheduler().isQueued(pos, Blocks.REDSTONE_LAMP);
+            c.assertTrue(block.isOf(Blocks.REDSTONE_LAMP) && block.get(RedstoneLampBlock.LIT) == lit && pending == lit,
+                    name + " " + pos + " at " + world.getTime() + " expected lit=" + lit + " got " + block + " queued=" + pending);
+        }
+
+        // TestManager runs after all worlds. A holder can become ready after this
+        // tick's scheduler pass. By the next pass an overdue lamp must be off.
+        boolean observeLamps() {
+            long now = world.getTime();
+            if (observing < 0) observing = now;
+            boolean done = true;
+            for (int i = 0; i < edits.size(); i++) {
+                var pos = edits.get(i).up(12);
+                long key = ChunkPos.toLong(pos);
+                boolean active = world.isChunkLoaded(key) && world.getChunkManager().isTickingFutureReady(key);
+                if (active && ready[i] < 0) ready[i] = now;
+                if (ready[i] >= 0) c.assertTrue(active, "lost ticking corner " + name + " " + pos);
+                if (now < due + i) {
+                    lamp(pos, true);
+                    done = false;
+                } else if (ready[i] < 0 || now == ready[i]) done = false;
+                else lamp(pos, false);
+            }
+            if (!done && now - Math.max(due, observing) > 400) throw new AssertionError("lamp activation timeout " + name);
+            return done;
+        }
+
+        OrderedTick<Block> queued(BlockPos pos, Block type) {
+            var chunk = world.getChunk(pos.getX() >> 4, pos.getZ() >> 4);
+            var scheduler = (ChunkTickScheduler<Block>)chunk.getBlockTickScheduler();
+            var matches = scheduler.getQueueAsStream().filter(t -> t.type() == type && t.pos().equals(pos)).toList();
+            c.assertTrue(matches.size() == 1, "wrong active queue at " + name + " " + pos + " " + matches);
+            return matches.get(0);
         }
 
         /** Submit real serverbound vehicle packets from the last accepted position.

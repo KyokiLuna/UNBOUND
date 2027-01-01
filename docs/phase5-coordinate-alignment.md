@@ -1664,3 +1664,90 @@ Each returned `GATE 5: FAIL (0 pass, 0 fail, 1 todo) | human gate: PENDING`.
 D55 refused P5.8 before launch, with 7,512 MiB after the slab deduction
 and 11,776 required for the server and client job. See `matched.log`.
 No new matched timings, frame rate or aggregate phase result.
+
+## D2 finite product owners on D109
+
+Question for P5.10 and P5.11. Can a game save use the same compact
+region after edits through independently constructed equal coordinates,
+even when unrelated owners have the same lookup hash? Require exactly
+eight changed logs across two stores, immutable descriptors, both
+legacy paths readable and two fresh read-only reopens. Reject any
+other changed file, alias, new owner, wrong build or stale edit.
+
+For the tested powers, 100 = 10², 2 × 5 = 10 and 2 × 2060 = 4120.
+The ordinary integer laws (aᵐ)ⁿ = aᵐⁿ and aⁿbⁿ = (ab)ⁿ for natural
+exponents prove this family equal. Parse `10^4120`, `100^2060` and
+`2^4120*5^4120` separately. Construct 5^4120 with BigInteger then
+shift left 4,120 bits. Compare to the decimal digit 1 followed by
+4,120 zeros. Require the first and fourth representations to remain
+compact decimal and paged respectively. For each sign and each offset
+±1 let V be the signed result after displacement. Check the exact
+X chunk 32V + 31, Z chunk −32V and slab V independently.
+
+Run from the repository root with the D109 production JAR and Java 17.
+
+```sh
+base=build/gates/phase5/research/fbdc0ff
+python3 scripts/memory_reserve.py --peak-mib 768 -- python3 scripts/product_owner_replay.py \
+  "$base/light/minecraft-unbound-0.0.1-phase5.7.8.jar" "$base/products"
+```
+
+At `products/products-_lq5bsf3/` the production JAR SHA-256 was
+`39e7898cfec35b3ea203efef74abc775644c51ee8ee0d7062093339ceaef9e2d`.
+The fixture and driver hashes are in verified.json. The wrapper
+used a single open log per store, synchronous durability, worldgen
+version 11 and five fresh processes with 192 MiB heaps. Each process
+checked its code source. Both default and forced digest routing
+preserved all 20 owners apiece. For each target, the controls were
+a Java region hash twin (X + 1 and Z − 31 in regions), the adjacent
+slab, another dimension and a one-exponent change on X alone. Retain
+the same local slot. Charge each store separately. Use the packaged
+storage classes directly without launching a game.
+
+The first process wrote through 10^4120. A verifier before the edit
+failed specifically at payload 15 (stale.log), with an unchanged
+file manifest. A third process read through all spellings, edited
+through the factored form, evicted and reread through each alias.
+Only four bodies changed per compact store. Neither legacy spelling
+changed. Two independent verifier processes matched 40 compact
+records plus two distinct legacy payloads with unchanged manifests.
+The earlier `products-kjnjefvu/` run changed X, Z and slab together
+in the exponent control. Keep its weaker observation separate.
+
+This covers the stated finite equality, slot arithmetic and storage
+ownership under ordinary closure. It supplies no general comparison
+algorithm for symbolic sums, no TREE predecessor, no crash proof,
+no terrain, player movement or legacy migration. Keep the current
+identity policies, P5.10 and P5.11 open. The fixture is diagnostic
+and is outside the production JAR and the aggregate gate.
+
+### Product selections through X11
+
+P5.13 uses the same V, with X = 512V + 496 + 7/8, Y = 2048V + 1/2
+and Z = −512V + 1/4. For each of the three expressions, reopen a
+separate temporary test store shared across the three passes. Copy
+the four signed and displaced positions through CoordinateClipboard,
+the GLFW clipboard on private Xvfb and an independent X11 reader.
+Compare every fraction to an expanded oracle. Parse the actual XYZ
+via paste and command arguments. Use that command to read the previous
+version. Reconstruct the same key from three standalone axis selections
+and edit through that key. Reject every clipped selection in both
+parsers. Finally reopen through the independent oracle and require
+version three in all four records and exactly four owners and bodies.
+
+On D109 (42d174c) with the new test, the mutant adding 497 instead
+of 496 failed at the first comparison, X block 131057 versus 131056.
+The correct test passed all 48 new readbacks across 12 poses. See
+`products/x11/{mutated,real}.log`, direct.sh, standalone.py,
+SelectionTest.java and intent.txt. D55 peak 1,536 MiB, Java 17
+with 384 MiB heap. The full private suite also matched all 52 earlier
+server selections from `run-89xrvgiw/gametest-6vs4wzsr`, 1,088 signed
+diagonal readbacks, 256 scaled chart readbacks and selections up
+to 1,217,289 characters. The new poses use a synthetic store reopened
+within this process. They are separate from the multi-JVM package
+check and from live F3 actions, multiplayer or automatic migration.
+
+Python discovery passed 155 cases (products/python.log). Individual
+P5.10 through P5.13 reports in products/todo-P5.*.log each returned
+`GATE 5: FAIL (0 pass, 0 fail, 1 todo) | human gate: PENDING`.
+Do not wire these diagnostic subsets as complete gate commands.

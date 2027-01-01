@@ -3829,3 +3829,13 @@ However open median CPU in ms increased 0.501 → 0.673 and
 Reject B under the preregistered rule. No production or save change.
 Full raw CPU, elapsed, scan and allocation samples in the four logs,
 medians and elapsed tails in hoist-metrics.log.
+
+### D109 admission after gameplay
+
+At 42d174c, D55 refused the 8,704 MiB matched P5.8 job before launch
+with 6,772 MiB available after slab against 11,776 MiB required.
+It also refused the separate 4,096 MiB M1 gate retry. See matched.log
+and M1.log under the C3 light archive. The earlier direct offline build
+is independent. There is no new aggregate gate or vanilla comparison.
+Keep P5.1, P5.3 and P5.7 reruns on this build outstanding alongside
+the remaining regression, compatibility, performance and review work.

@@ -190,6 +190,11 @@ proof artifacts, generated storage keys, before/after state and failed trials.
   check and treeDivisor in the linked replay. Retain the modulo-31
   counterexample, the zero-phase and changed-boundary controls and
   gridCannotIdentify.
+- [Finite products](docs/phase5-coordinate-alignment.md#d2-finite-product-owners-on-d109)
+  require equal owners across three product spellings and an independent
+  binary expansion. Exercise signed unit displacements, forced digest
+  and key hash collisions, changed exponent, slab and dimension, eviction,
+  stale edits, two fresh reopens and separate legacy spellings.
 - [D108](docs/phase5-coordinate-alignment.md#d108-java-17-divisor-trial)
   requires all 42 divisors, nine larger dyadic controls, lifted width
   fallback, both signed traversals, integer-only rejections, and identical
@@ -655,6 +660,10 @@ proof artifacts, generated storage keys, before/after state and failed trials.
 
 **P5.13 — lossless copy and paste**
 
+- Check [finite product selections](docs/phase5-coordinate-alignment.md#product-selections-through-x11)
+  from the native clipboard. Read the previous edit via pasted XYZ, write
+  via independently pasted axes and verify the final four owners after
+  reopening. Each changed fraction, clipped selection or split must fail.
 - Inventory every copy path, including the inspector, keyboard shortcuts
   and coordinate text actions. Capture actual clipboard text and feed it
   through the real coordinate parser and command consumer. Check each axis

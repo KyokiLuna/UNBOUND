@@ -3733,3 +3733,12 @@ The six shipped default preset selections now embed logical dimensions and use t
   controls before claiming general support for inline placements.
   Gameplay checks passed with a worst backlog warning of 31,254 ms.
   Do not use this compact replay as the matched performance result.
+- **P5.8 and M1 admission on 42d174c.** D55 declined both after
+  gameplay. See `research/fbdc0ff/light/{matched,M1}.log`. Keep the
+  completed offline build, earlier performance failures and these
+  nonstarts separate. Retry with the same budgets when available.
+- **P5.13 finite products.** Changing the source X constant by
+  one in the isolated fixture gave 131057 instead of 131056 on
+  the very first coordinate. See `research/fbdc0ff/products/x11/mutated.log`.
+  Keep the expanded oracle independent of the parser. A round trip
+  relative only to its own source would not detect this mutation.

@@ -113,6 +113,7 @@ class IsolatedClipboardTest {
                 }
                 assertEquals(point, commandPoint(space, String.join(" ", axes)));
             }
+            productSelections(window, clipboard, pages.resolve("product-owners"));
             signedCrossings(window, clipboard);
             scaledChartSelections(window, clipboard);
             signedOwnerEdges(window, clipboard, pages.resolve("signed-owners"));
@@ -128,6 +129,63 @@ class IsolatedClipboardTest {
         } finally {
             glfwTerminate();
         }
+    }
+
+    // D2. The oracle uses expanded decimal digits. The writer uses only the
+    // coordinate parser and its X11 round trips to select each saved record.
+    private static void productSelections(long window, Clipboard clipboard, Path root) throws Exception {
+        var space = new SpaceId("fixture:home");
+        var config = new PagerConfig(0, 1, PagerConfig.Durability.SYNC, 11, CoordinateIdentity.COMPACT_NUMERIC);
+        var magnitude = new BigInteger("1" + "0".repeat(4120));
+        var keys = new java.util.ArrayList<LogicalChunkKey>();
+        var forms = new String[]{"10^4120", "100^2060", "2^4120*5^4120"};
+        int poses = 0;
+        for (int pass = 0; pass < forms.length; pass++) {
+            try (var store = new RegionColdStore(root, config)) {
+                int index = 0;
+                for (int sign : new int[]{-1, 1}) for (int delta : new int[]{-1, 1}) {
+                    var v = magnitude.multiply(BigInteger.valueOf(sign)).add(BigInteger.valueOf(delta));
+                    var expected = new GameplayPosition(space,
+                            LogicalAxis.ofBlock(v.shiftLeft(9).add(BigInteger.valueOf(496)), ExactDecimal.parse("0.875")),
+                            LogicalVerticalAxis.ofBlock(v.shiftLeft(11), ExactDecimal.parse("0.5")),
+                            LogicalAxis.ofBlock(v.negate().shiftLeft(9), ExactDecimal.parse("0.25")));
+                    String expr = "(" + sign + "*(" + forms[pass] + ")" + (delta > 0 ? "+1" : "-1") + ")";
+                    var source = CoordinateText.parse(space, expr + "*512+496", expr + "*2048", expr + "*(-512)")
+                            .offset(new PhysicalPosition(.875, .5, .25));
+                    var selection = readSource(window, clipboard, expected, source, null);
+                    var command = commandPoint(space, arguments(space, selection.command()));
+                    var axes = selection.axes();
+                    var read = LogicalSectionKey.containing(command).column().inStorageSlab(command.y().sector());
+                    var write = LogicalSectionKey.containing(axes).column().inStorageSlab(axes.y().sector());
+                    var key = new LogicalChunkKey(space, v.shiftLeft(5).add(BigInteger.valueOf(31)),
+                            v.negate().shiftLeft(5)).inStorageSlab(ExactInteger.of(v));
+                    assertEquals(key, read);
+                    assertEquals(key, write);
+                    if (pass == 0) {
+                        keys.add(key);
+                        assertTrue(store.read(read).isEmpty());
+                    } else {
+                        assertEquals(new StoredChunk(new byte[]{(byte) index, (byte) pass}, 11),
+                                store.read(read).orElseThrow());
+                    }
+                    store.write(write, new byte[]{(byte) index, (byte) (pass + 1)}, 11);
+                    index++;
+                    poses++;
+                }
+            }
+        }
+        assertEquals(12, poses);
+        assertEquals(4, keys.size());
+        try (var store = new RegionColdStore(root, config)) {
+            for (int i = 0; i < keys.size(); i++)
+                assertEquals(new StoredChunk(new byte[]{(byte) i, 3}, 11), store.read(keys.get(i)).orElseThrow());
+        }
+        for (var suffix : new String[]{".owner", ".ubr"}) {
+            try (var files = Files.walk(root)) {
+                assertEquals(4L, files.filter(Files::isRegularFile).filter(p -> p.toString().endsWith(suffix)).count());
+            }
+        }
+        System.out.println("Independent X11 product positions " + poses + ", readbacks " + poses * 4 + ", owners 4");
     }
 
     // Same owners and opposite slots as PackagedStorageReplay. Sparse residuals

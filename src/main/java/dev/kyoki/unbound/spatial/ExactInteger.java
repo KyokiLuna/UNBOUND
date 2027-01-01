@@ -33,6 +33,7 @@ public final class ExactInteger extends Number implements Comparable<ExactIntege
     public static final ExactInteger ONE = new ExactInteger(BigInteger.ONE);
     public static final ExactInteger TWO = new ExactInteger(BigInteger.TWO);
     public static final ExactInteger TEN = new ExactInteger(BigInteger.TEN);
+    private static final ExactInteger PAGE_WIDTH = of(PAGE_BITS);
     private final BigInteger dense;
     private final Node tree;
     private final TreeAddress named;
@@ -187,7 +188,15 @@ public final class ExactInteger extends Number implements Comparable<ExactIntege
         }
         if(dense!=null&&other.dense!=null)return of(dense.add(other.dense));
         if (tree != null && smallOffset(other.dense)) {
-            var adjusted = addOffset(tree, sign > 0 ? other.dense : other.dense.negate());
+            var offset = sign > 0 ? other.dense : other.dense.negate();
+            if (offset.signum() < 0) {
+                // A bounded borrow from 2^k is the k-bit complement of |offset| - 1.
+                // A radix magnitude exceeds the dense cutoff, so the result keeps its sign.
+                var k = tree.length.subtract(ONE);
+                if (tree.lowest().equals(k))
+                    return fromNode(sign, extendOffset(k, offset.negate().subtract(BigInteger.ONE), true));
+            }
+            var adjusted = addOffset(tree, offset);
             if (adjusted.carry == 0) return fromNode(sign, adjusted.value);
         } else if (other.tree != null && smallOffset(dense)) {
             return other.add(this);
@@ -225,7 +234,7 @@ public final class ExactInteger extends Number implements Comparable<ExactIntege
 
     /** Patch the low limb and follow only the actual carry or borrow. Untouched subtrees stay shared. */
     private static Add addOffset(Node node, BigInteger offset) {
-        if (node.length.compareTo(of(PAGE_BITS)) <= 0) {
+        if (node.length.compareTo(PAGE_WIDTH) <= 0) {
             int width = node.length.intValueExact();
             BigInteger value = collect(node).add(offset);
             BigInteger mask = BigInteger.ONE.shiftLeft(width).subtract(BigInteger.ONE);
@@ -248,12 +257,27 @@ public final class ExactInteger extends Number implements Comparable<ExactIntege
     /** Pad a small value inside a canonical dyadic span with uniform high limbs. */
     private static Node extendOffset(ExactInteger length, BigInteger value, boolean complement) {
         if (value.signum() == 0) return fill(length, complement);
-        if (length.compareTo(of(PAGE_BITS)) <= 0) {
+        if (length.compareTo(PAGE_WIDTH) <= 0) {
             BigInteger bits = complement ? BigInteger.ONE.shiftLeft(length.intValueExact()).subtract(BigInteger.ONE).xor(value) : value;
             return leaf(length, bits);
         }
         ExactInteger low = splitLength(length);
-        return branch(extendOffset(low, value, complement), fill(length.subtract(low), complement));
+        return offsetBranch(length, offsetPage(low, value, complement), fill(length.subtract(low), complement));
+    }
+
+    /** Every low child is a power-of-two span. Its two halves have the same width. */
+    private static Node offsetPage(ExactInteger length, BigInteger value, boolean complement) {
+        if (length.compareTo(PAGE_WIDTH) <= 0) return extendOffset(length, value, complement);
+        var half = length.shiftRight(ONE);
+        return offsetBranch(length, offsetPage(half, value, complement), fill(half, complement));
+    }
+
+    private static Node offsetBranch(ExactInteger length, Node low, Node high) {
+        // A nonzero bounded limb changes at least one bit of the low page.
+        // The uniform high child therefore cannot merge with it.
+        var node = intern(3, length, null, low, high);
+        if (high.kind == 1) node.bits = node.length;
+        return node;
     }
     public ExactInteger subtract(ExactInteger other){return add(other.negate());}
     private static ExactInteger subtractMagnitude(ExactInteger a,ExactInteger b) {
@@ -309,7 +333,7 @@ public final class ExactInteger extends Number implements Comparable<ExactIntege
         if (known != null) return known;
         BigInteger incoming = BigInteger.valueOf(carry);
         Add result;
-        if (source.length.compareTo(of(PAGE_BITS)) <= 0) {
+        if (source.length.compareTo(PAGE_WIDTH) <= 0) {
             int width = source.length.intValueExact();
             BigInteger product = collect(source).multiply(factor).add(incoming);
             var mask = BigInteger.ONE.shiftLeft(width).subtract(BigInteger.ONE);
@@ -574,7 +598,7 @@ public final class ExactInteger extends Number implements Comparable<ExactIntege
         if(sign<0)return !negate().subtract(ONE).testBit(bit);
         if(sign==0||bit.compareTo(bitLength())>=0)return false;
         if (decimal == null) return bit(magnitude(),bit);
-        var first = bitLength().subtract(of(PAGE_BITS)).max(ZERO);
+        var first = bitLength().subtract(PAGE_WIDTH).max(ZERO);
         if (bit.compareTo(first) >= 0) return decimalHead().bits().testBit(bit.subtract(first).intValueExact());
         var slice = decimal.tryBitSlice(bit.toBigIntegerExact(), 1, FINITE_ARITHMETIC_BITS);
         if (slice.isPresent()) return slice.get().signum() != 0;
@@ -1051,16 +1075,35 @@ public final class ExactInteger extends Number implements Comparable<ExactIntege
         int kind=in.readUnsignedByte();if(kind==4){Node n=seen.get(readFrom(in,false));if(n==null)throw new IOException("Forward or missing radix reference");return n;}
         ExactInteger id=next[0];next[0]=next[0].add(ONE);ExactInteger length=readFrom(in,false);if(length.sign<=0)throw new IOException("Nonpositive radix span");Node node;
         if(kind==0||kind==1)node=fill(length,kind==1);
-        else if(kind==2){int n=in.readUnsignedByte();if(n==0||n>PAGE_BITS/8+1||length.compareTo(of(PAGE_BITS))>0)throw new IOException("Invalid bit page");byte[] bytes=new byte[n];in.readFully(bytes);BigInteger b=new BigInteger(bytes);if(b.signum()<0||b.bitLength()>length.intValueExact()||!java.util.Arrays.equals(bytes,b.toByteArray()))throw new IOException("Invalid unsigned bit page");node=leaf(length,b);if(node.kind!=2)throw new IOException("Redundant bit page");}
-        else if(kind==3){Node low=readNode(in,seen,canonical,next),high=readNode(in,seen,canonical,next);if(!low.length.equals(splitLength(length))||!high.length.equals(length.subtract(low.length))||length.compareTo(of(PAGE_BITS))<=0)throw new IOException("Invalid radix split");node=branch(low,high);if(node.kind!=3)throw new IOException("Redundant radix branch");}
+        else if(kind==2){int n=in.readUnsignedByte();if(n==0||n>PAGE_BITS/8+1||length.compareTo(PAGE_WIDTH)>0)throw new IOException("Invalid bit page");byte[] bytes=new byte[n];in.readFully(bytes);BigInteger b=new BigInteger(bytes);if(b.signum()<0||b.bitLength()>length.intValueExact()||!java.util.Arrays.equals(bytes,b.toByteArray()))throw new IOException("Invalid unsigned bit page");node=leaf(length,b);if(node.kind!=2)throw new IOException("Redundant bit page");}
+        else if(kind==3){Node low=readNode(in,seen,canonical,next),high=readNode(in,seen,canonical,next);if(!low.length.equals(splitLength(length))||!high.length.equals(length.subtract(low.length))||length.compareTo(PAGE_WIDTH)<=0)throw new IOException("Invalid radix split");node=branch(low,high);if(node.kind!=3)throw new IOException("Redundant radix branch");}
         else throw new IOException("Unknown radix node");
         if(canonical.putIfAbsent(node,id)!=null)throw new IOException("Duplicate radix definition must use a backward reference");
         seen.put(id,node);return node;
     }
     private Node magnitude(){return dense!=null?fromDense(dense.abs(),of(dense.abs().bitLength())):tree;}
-    private static ExactInteger fromNode(int sign,Node node){ExactInteger bits=node.bits();if(bits.sign==0)return ZERO;if(!bits.equals(node.length))node=range(node,ZERO,bits);if(bits.compareTo(of(DENSE_BITS))<=0){BigInteger n=collect(node);return of(sign<0?n.negate():n);}return new ExactInteger(sign,node);}
-    private static Node fromDense(BigInteger value,ExactInteger length){if(length.sign==0)return fill(ZERO,false);if(value.signum()==0)return fill(length,false);if(length.compareTo(of(PAGE_BITS))<=0)return leaf(length,value);ExactInteger lowLength=splitLength(length);int shift=lowLength.intValueExact();BigInteger mask=BigInteger.ONE.shiftLeft(shift).subtract(BigInteger.ONE);return branch(fromDense(value.and(mask),lowLength),fromDense(value.shiftRight(shift),length.subtract(lowLength)));}
-    private static Node point(ExactInteger length,ExactInteger index){if(length.compareTo(of(PAGE_BITS))<=0)return leaf(length,BigInteger.ONE.shiftLeft(index.intValueExact()));ExactInteger low=splitLength(length),high=length.subtract(low);return index.compareTo(low)<0?branch(point(low,index),fill(high,false)):branch(fill(low,false),point(high,index.subtract(low)));}
+    private static ExactInteger fromNode(int sign, Node node) {
+        var bits = node.bits();
+        if (bits.sign == 0) return ZERO;
+        node = trimHighZeros(node, bits);
+        if (bits.compareTo(of(DENSE_BITS)) <= 0) {
+            var n = collect(node);
+            return of(sign < 0 ? n.negate() : n);
+        }
+        return new ExactInteger(sign, node);
+    }
+
+    /** Keep the nonzero prefix of a magnitude in little-endian order. If any high
+     * bit survives, the canonical split is unchanged. Otherwise discard that half. */
+    private static Node trimHighZeros(Node node, ExactInteger bits) {
+        if (bits.equals(node.length)) return node;
+        if (node.kind == 2) return leaf(bits, node.leaf);
+        if (bits.compareTo(node.low.length) <= 0) return trimHighZeros(node.low, bits);
+        return branch(node.low, trimHighZeros(node.high, bits.subtract(node.low.length)));
+    }
+
+    private static Node fromDense(BigInteger value,ExactInteger length){if(length.sign==0)return fill(ZERO,false);if(value.signum()==0)return fill(length,false);if(length.compareTo(PAGE_WIDTH)<=0)return leaf(length,value);ExactInteger lowLength=splitLength(length);int shift=lowLength.intValueExact();BigInteger mask=BigInteger.ONE.shiftLeft(shift).subtract(BigInteger.ONE);return branch(fromDense(value.and(mask),lowLength),fromDense(value.shiftRight(shift),length.subtract(lowLength)));}
+    private static Node point(ExactInteger length,ExactInteger index){if(length.compareTo(PAGE_WIDTH)<=0)return leaf(length,BigInteger.ONE.shiftLeft(index.intValueExact()));ExactInteger low=splitLength(length),high=length.subtract(low);return index.compareTo(low)<0?branch(point(low,index),fill(high,false)):branch(fill(low,false),point(high,index.subtract(low)));}
     /** Canonical dyadic spans preserve aligned pages when local offsets shift a huge value. */
     private static ExactInteger splitLength(ExactInteger length) {
         if (length.dense != null) {
@@ -1071,7 +1114,7 @@ public final class ExactInteger extends Number implements Comparable<ExactIntege
     }
     private static Node fill(ExactInteger length,boolean ones){return intern(ones?1:0,length,null,null,null);}
     private static Node leaf(ExactInteger length,BigInteger value){if(value.signum()==0)return fill(length,false);if(value.bitLength()==length.intValueExact()&&value.bitCount()==length.intValueExact())return fill(length,true);return intern(2,length,value,null,null);}
-    private static Node branch(Node low,Node high){ExactInteger length=low.length.add(high.length);if(low.kind<=1&&low.kind==high.kind)return fill(length,low.kind==1);if(length.compareTo(of(PAGE_BITS))<=0)return leaf(length,collect(low).or(collect(high).shiftLeft(low.length.intValueExact())));return intern(3,length,null,low,high);}
+    private static Node branch(Node low,Node high){ExactInteger length=low.length.add(high.length);if(low.kind<=1&&low.kind==high.kind)return fill(length,low.kind==1);if(length.compareTo(PAGE_WIDTH)<=0)return leaf(length,collect(low).or(collect(high).shiftLeft(low.length.intValueExact())));return intern(3,length,null,low,high);}
     /** Padding a canonical span at its high end never shifts a low page.
      * If the root split grows, the old span fits entirely below the new split. */
     private static Node resize(Node n, ExactInteger length) {
@@ -1099,7 +1142,7 @@ public final class ExactInteger extends Number implements Comparable<ExactIntege
             result=range(source.high,start.subtract(source.low.length),length,cache);
         else if(inside&&source.kind==3&&end.compareTo(source.low.length)<=0)
             result=range(source.low,start,length,cache);
-        else if(length.compareTo(of(PAGE_BITS))<=0)result=leaf(length,extract(source,start,length.intValueExact()));
+        else if(length.compareTo(PAGE_WIDTH)<=0)result=leaf(length,extract(source,start,length.intValueExact()));
         else {ExactInteger half=splitLength(length);result=branch(range(source,start,half,cache),range(source,start.add(half),length.subtract(half),cache));}
         cache.put(key,result);return result;
     }
@@ -1132,31 +1175,44 @@ public final class ExactInteger extends Number implements Comparable<ExactIntege
         else if(carry==0&&b.kind==0)result=new Add(a,0);
         else if(carry==1&&a.kind==1)result=new Add(b,1);
         else if(carry==1&&b.kind==1)result=new Add(a,1);
-        else if(a.length.compareTo(of(PAGE_BITS))<=0){int bits=a.length.intValueExact();BigInteger n=collect(a).add(collect(b)).add(BigInteger.valueOf(carry));result=new Add(leaf(a.length,n.and(BigInteger.ONE.shiftLeft(bits).subtract(BigInteger.ONE))),n.testBit(bits)?1:0);}
+        else if(a.length.compareTo(PAGE_WIDTH)<=0){int bits=a.length.intValueExact();BigInteger n=collect(a).add(collect(b)).add(BigInteger.valueOf(carry));result=new Add(leaf(a.length,n.and(BigInteger.ONE.shiftLeft(bits).subtract(BigInteger.ONE))),n.testBit(bits)?1:0);}
         else if(a.kind<=1&&b.kind<=1){int sum=a.kind+b.kind;Node n;if(sum==0)n=carry==0?fill(a.length,false):point(a.length,ZERO);else if(sum==1)n=fill(a.length,carry==0);else n=carry==1?fill(a.length,true):complement(point(a.length,ZERO));result=new Add(n,sum==2||sum==1&&carry==1?1:0);}
         else {Add lo=addNodes(low(a),low(b),carry,cache),hi=addNodes(high(a),high(b),lo.carry,cache);result=new Add(branch(lo.value,hi.value),hi.carry);}cache.put(key,result);return result;}
     private record SmallDivision(Node value,int remainder){}
     private record SmallKey(Node node,int remainder){}
     private static SmallDivision divideSmall(Node n,int remainder,int divisor,Map<SmallKey,SmallDivision> cache){SmallKey key=new SmallKey(n,remainder);SmallDivision known=cache.get(key);if(known!=null)return known;SmallDivision result;
         if(n.kind==0&&remainder==0)result=new SmallDivision(n,0);
-        else if(n.length.compareTo(of(PAGE_BITS))<=0){BigInteger value=BigInteger.valueOf(remainder).shiftLeft(n.length.intValueExact()).add(collect(n));BigInteger[] qr=value.divideAndRemainder(BigInteger.valueOf(divisor));result=new SmallDivision(leaf(n.length,qr[0]),qr[1].intValueExact());}
+        else if(n.length.compareTo(PAGE_WIDTH)<=0){BigInteger value=BigInteger.valueOf(remainder).shiftLeft(n.length.intValueExact()).add(collect(n));BigInteger[] qr=value.divideAndRemainder(BigInteger.valueOf(divisor));result=new SmallDivision(leaf(n.length,qr[0]),qr[1].intValueExact());}
         else {SmallDivision hi=divideSmall(high(n),remainder,divisor,cache),lo=divideSmall(low(n),hi.remainder,divisor,cache);result=new SmallDivision(branch(lo.value,hi.value),lo.remainder);}cache.put(key,result);return result;}
     private record Division(Node value,ExactInteger remainder){}
     private record DivisionKey(Node node,ExactInteger remainder){}
     private static Division divideNode(Node n,ExactInteger remainder,ExactInteger divisor,Map<DivisionKey,Division> cache){DivisionKey key=new DivisionKey(n,remainder);Division known=cache.get(key);if(known!=null)return known;Division result;
         if(n.kind==0&&remainder.sign==0)result=new Division(n,ZERO);
-        else if(n.length.compareTo(of(PAGE_BITS))<=0){BigInteger q=BigInteger.ZERO;ExactInteger r=remainder;for(int i=n.length.intValueExact()-1;i>=0;i--){r=r.shiftLeft(1);if(bit(n,of(i)))r=r.add(ONE);if(r.compareTo(divisor)>=0){r=r.subtract(divisor);q=q.setBit(i);}}result=new Division(leaf(n.length,q),r);}
+        else if(n.length.compareTo(PAGE_WIDTH)<=0){BigInteger q=BigInteger.ZERO;ExactInteger r=remainder;for(int i=n.length.intValueExact()-1;i>=0;i--){r=r.shiftLeft(1);if(bit(n,of(i)))r=r.add(ONE);if(r.compareTo(divisor)>=0){r=r.subtract(divisor);q=q.setBit(i);}}result=new Division(leaf(n.length,q),r);}
         else {Division hi=divideNode(high(n),remainder,divisor,cache),lo=divideNode(low(n),hi.remainder,divisor,cache);result=new Division(branch(lo.value,hi.value),lo.remainder);}cache.put(key,result);return result;}
     private static final ReferenceQueue<Node> COLLECTED_NODES=new ReferenceQueue<>();
     private static final Map<NodeKey,NodeReference> NODES=new HashMap<>();
+    // A single dense width can label thousands of distinct pages. Never hold either
+    // end strongly. Only the synchronized interner uses this table.
+    private static final Map<ExactInteger, WeakReference<ExactInteger>> WIDTHS = new java.util.WeakHashMap<>();
     private static synchronized Node intern(int kind,ExactInteger length,BigInteger leaf,Node low,Node high) {
         try {
             NodeReference collected;
             while((collected=(NodeReference)COLLECTED_NODES.poll())!=null)NODES.remove(collected.key,collected);
-            NodeKey key=new NodeKey(kind,length,leaf,low,high);
+            WeakReference<ExactInteger> width = length.dense == null ? null : WIDTHS.get(length);
+            var canonical = width == null ? null : width.get();
+            if (canonical != null) {
+                length = canonical;
+            } else {
+                width = new WeakReference<>(length);
+                if (length.dense != null) WIDTHS.put(length, width);
+            }
+            NodeKey key=new NodeKey(kind,length,width,leaf,low,high);
             NodeReference reference=NODES.get(key);Node existing=reference==null?null:reference.get();
             if(existing!=null)return existing;
-            Node created=new Node(kind,length,leaf,low,high);NODES.put(key,new NodeReference(created,key));return created;
+            Node created=new Node(kind,length,leaf,low,high,key);
+            NODES.put(key,created.reference);
+            return created;
         } finally {
             // A temporary lookup key is weak too. Keep its arguments alive until the
             // live canonical node has been recovered or constructed and owns them.
@@ -1167,13 +1223,21 @@ public final class ExactInteger extends Number implements Comparable<ExactIntege
         final NodeKey key;
         NodeReference(Node node,NodeKey key){super(node,COLLECTED_NODES);this.key=key;}
     }
+    // Same five-field hash as Objects.hash without an array and two boxed child IDs per lookup.
+    private static int pageHash(int kind, ExactInteger length, BigInteger leaf, int low, int high) {
+        int h = 31 * (31 + kind) + length.hashCode();
+        h = 31 * h + Objects.hashCode(leaf);
+        return 31 * (31 * h + low) + high;
+    }
+
     private static final class NodeKey {
         final int kind;final WeakReference<ExactInteger> length;final BigInteger leaf;
         final WeakReference<Node> low,high;final int hash;
-        NodeKey(int kind,ExactInteger length,BigInteger leaf,Node low,Node high){
-            this.kind=kind;this.length=new WeakReference<>(length);this.leaf=leaf;
-            this.low=low==null?null:new WeakReference<>(low);this.high=high==null?null:new WeakReference<>(high);
-            hash=Objects.hash(kind,length,leaf,System.identityHashCode(low),System.identityHashCode(high));
+        NodeKey(int kind,ExactInteger length,WeakReference<ExactInteger> width,BigInteger leaf,Node low,Node high){
+            this.kind=kind;this.length=width;this.leaf=leaf;
+            this.low=low==null?null:low.reference;
+            this.high=high==null?null:high.reference;
+            hash=pageHash(kind,length,leaf,System.identityHashCode(low),System.identityHashCode(high));
         }
         @Override public int hashCode(){return hash;}
         @Override public boolean equals(Object other){
@@ -1191,7 +1255,18 @@ public final class ExactInteger extends Number implements Comparable<ExactIntege
         final int kind;final ExactInteger length;final BigInteger leaf;final Node low,high;private final int hash;private volatile ExactInteger bits,lowest,zeroBits,lowestZero;private volatile byte[] digest;
         final boolean usesCompactDecimal;
         private volatile long cachedWord;
-        Node(int kind,ExactInteger length,BigInteger leaf,Node low,Node high){this.kind=kind;this.length=length;this.leaf=leaf;this.low=low;this.high=high;hash=Objects.hash(kind,length,leaf,low,high);usesCompactDecimal=length.usesCompactDecimal()||(kind==3&&(low.usesCompactDecimal||high.usesCompactDecimal));}
+        final NodeReference reference;
+        Node(int kind, ExactInteger length, BigInteger leaf, Node low, Node high, NodeKey key) {
+            this.kind = kind;
+            this.length = length;
+            this.leaf = leaf;
+            this.low = low;
+            this.high = high;
+            hash = pageHash(kind, length, leaf, Objects.hashCode(low), Objects.hashCode(high));
+            usesCompactDecimal = length.usesCompactDecimal()
+                    || kind == 3 && (low.usesCompactDecimal || high.usesCompactDecimal);
+            reference = new NodeReference(this, key);
+        }
         int lowWord() {
             long encoded = cachedWord;
             if (encoded == 0) {

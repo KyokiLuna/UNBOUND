@@ -274,7 +274,9 @@ release work is authorized by this addition.
    intermediate work of exact conversions. Exercise [small shifts of periodic
    pages](docs/phase5-coordinate-alignment.md#periodic-stronghold-pages)
    in stronghold placement, inverse lookup and translated charts. Check
-   signed carries against independent dense integers. Tie each failure to an exact expression,
+   signed carries against independent dense integers. Compare
+   [signed cancellation and repeated projection](docs/phase5-coordinate-alignment.md#signed-high-cancellation)
+   in the arithmetic oracle and in native stronghold sampling. Tie each failure to an exact expression,
    seed, ownership transition, world version and replay. Audit every copy
    action and parser consumer. Require lossless copy and paste, including
    sub-block components, with no dependency on truncated presentation text.

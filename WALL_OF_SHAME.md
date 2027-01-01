@@ -3525,3 +3525,17 @@ The six shipped default preset selections now embed logical dimensions and use t
   show radix trimming during subtraction and projection, and general
   subtraction in the signed corner oracle. Keep all 24 classes in the
   replay. Smaller groups and D95's 22 classes do not cover this load.
+- **2027-01-01 · P5.8 / P5.10 / P5.11 · D97 corner projections.**
+  In `connections/trim-bf1ae3f/`, `red.log` through `pages.log`
+  missed the 8 MiB allocation bound. Trimming, sharing projected bases
+  and avoiding repeated splits each helped. `hash.log` passed the
+  focused tests but `affected.log` still exhausted 208 MiB after a
+  full GC retained 205 MiB. `larger.log` passed with a 256 MiB heap.
+  Do not infer live heap improvement from allocation totals. Compare
+  `live.log` and `shared.log` with the 224 candidates still reachable.
+  `width-red.log` caught duplicate widths. Retain weak ownership of
+  both widths and child lookups. The new `weak.log` passed all 170
+  cases at 208 MiB. D55 declined `admission.log` and
+  `build-declined.log` before either job started.
+  D55 also declined `land-declined.log`. The one-processor rerun with
+  88 MiB metadata and 24 MiB code cache passed in `land.log`.

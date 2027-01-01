@@ -963,3 +963,117 @@ In `packaged-storage-ci51ch57/` it read all 36 published 5.7.8
 records twice, detected the missing region and preserved all 91
 original and 93 copied file hashes. All 142 Python tests passed.
 M2 and M4 through M8 passed individually.
+
+## Signed high cancellation
+
+D97 follows samples from the extended D96 mixed run. The validator
+subtracts the length q of a stronghold face from a candidate index.
+Trimming the leading zeros of the answer took the general range path.
+A second sample found trimming during repeated chunk projection from
+a distant sector in a preferred-biome search.
+
+For a canonical branch of width n and low width L, L is a power of two
+and L < n ≤ 2L. If its last set bit lies below L, only the low child
+matters. Otherwise the surviving width is still in (L, 2L], so keep
+the entire low child and trim the high child. An exact shorter leaf
+keeps its unsigned payload and passes through the usual fill check.
+The all-zero case returns zero before descent. This rule cannot trim
+an arbitrary slice. Nonzero starts still use the range operation.
+
+For a radix magnitude with a single set bit k and a positive small
+borrow b, 2^k − b is the k-bit complement of b − 1. The small offset
+fits the low page and the original magnitude exceeds the dense cutoff.
+The result cannot change sign. The low child of an extended offset
+always has power-of-two length, hence two equal halves until the
+bounded leaf. A nonzero bounded limb and uniform high fill cannot
+merge across this split. Precompute the page width and reproduce the
+existing five-field hash with integer arithmetic. Keep weak references
+and check full keys on every hit.
+
+A generation worker can reuse the exact X and Z chunk bases only for
+the identical immutable SimulationOrigin. The one-entry hint is weak.
+A different origin or a collected entry recomputes both products.
+The ordinary dense path bypasses the hint. This reuses no mutable
+world, biome result or reduced coordinate. The physical halo and
+cross-space checks still guard the conversion.
+
+Evidence in `build/gates/phase5/restart/requirements/connections/trim-bf1ae3f/`:
+
+- The two new signed controls check 78 cancellation and 56 borrow
+  cases against independent integers, canonical bytes and recovery or
+  inverse operations. They include both sides of the dense cutoff.
+- `red.log` recorded 1,726,448 bytes to subtract q from 2q − 1 and
+  35,062,888 bytes for 16 corner queries at signed 2^(10^100) chunk
+  offsets. The intermediate `green.log`, `borrow.log` and `pages.log`
+  each missed the 8 MiB projection limit. In `hash.log` subtraction
+  used 990,288 bytes and the same queries used 6,335,232 bytes.
+  Across twelve combinations of face and adjacent ring, `ProbeTrim`
+  compared subtraction with the independently formed preceding index.
+  These are single-thread allocation totals. They do not establish
+  server RSS, gameplay frame rate or continuous numerical entry.
+
+### Live page metadata
+
+The first 24-class replay after trimming still ran out of heap on G1
+at 208 MiB (`affected.log`). A full collection retained 205 MiB.
+The same 24 suites passed all 170 cases on G1 at 256 MiB in 60.087 s
+(`larger.log`). This larger run did not resolve the 208 MiB failure.
+
+To measure the live data, `Live.java` builds all 224 local candidates
+in the signed diagonal test, holds the ring object and list through
+two collections and interner drains, then takes a live heap histogram.
+The initial `live.log` included 406,023 plain WeakReference objects,
+125,984 ExactInteger objects and 124,573 radix nodes. Most of the
+widths repeat across the nodes. The lookup keys allocated fresh weak
+references for children which already had registered weak references.
+
+Reuse the child's registered weak reference. The parent still owns the
+child strongly for its entire lifetime. The lookup metadata cannot
+keep the child alive. A queued removal still uses the exact key and
+reference pair. Intern ordinary dense widths using weak keys and weak
+values under the existing lock. This excludes composite and symbolic
+widths so an equality decision cannot change their encoding.
+`width-red.log` failed the shared-width assertion. `width.log` checks
+distinct low children, shared high child and width, both round trips,
+790,544 bytes per measured subtraction and 5,002,984 bytes per 16
+lookups. After the change `shared.log` measured 27,048,384 total live
+bytes versus 59,726,456 in the initial standalone process. The histogram
+includes JVM infrastructure and differences in collection timing.
+
+### Final D97 validation
+
+The original 208 MiB G1 mixed load passed all 170 cases in the
+24 classes in `affected.txt` with the candidate classes first on
+the classpath (`weak.log`, 53.742 s). This preserves the complete
+stronghold corner enumeration and both native adapters. No tests
+were removed to fit.
+
+Gradle built the remapped JAR and both test source sets in one JVM
+(`compact.log`). SHA-256
+`b7e23e9b64680d9fc47dbb75b47658c9d936f2da1fc2b88995d0d98a639c8023`.
+All 104 cases from 13 further compiled suites passed in `land.log`
+with a 208 MiB G1 heap. The magnitude fuzz suite checks three million
+axis samples and one million frame projections over five ordinary
+and arbitrary-precision magnitude groups, both signs. Across 10,000
+production terrain boundaries including 628 corners, maximum field
+and reconstructed surface disagreements were both zero. The run
+also covers vertical generation, translated Amplified islands, native
+sparse lighting and lighting serialization.
+
+The private X11 replay (`final-x11.log`) passed 1,088 synthetic reads
+and 416 reads against 52 prior receipt sets. No visible client or new
+server receipt was involved. The packaged reader in
+`packaged-storage-x6h8vp0j/` reopened all 36 prerelease records twice,
+preserved 91 original and 93 copied file hashes, and detected the
+missing region. All 142 Python tests and individual M2 and M4–M8
+checks passed. These results cover isolated cases. The installed-tag
+server test, live movement and clipboard matrix, unproven symbolic
+identities, dimension compatibility and matched vanilla comparison
+remain open.
+
+The Gradle classpath replay in `final.log` repeated all 170 cases at
+208 MiB G1 in 50.026 s, with zero skips and failures. The guard's
+minimum passing sample after slab was 3,320 MiB. Across the 16
+queries the worker allocated 5,003,360 bytes. Face subtraction used
+746,208 bytes. The 1,219,082-character command round trip still
+allocated 39,543,568 bytes in the third measurement.

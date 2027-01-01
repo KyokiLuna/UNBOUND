@@ -30,6 +30,42 @@ class ExactIntegerTest {
         }
     }
 
+    @Test void localBorrowsFromSingleBitMagnitudesPreserveBothSigns() throws Exception {
+        for (int bit : new int[]{4096, 4097, 4352, 8191, 8192, 8193, 16384}) {
+            var high = BigInteger.ONE.shiftLeft(bit);
+            for (var gap : java.util.List.of(BigInteger.ONE, BigInteger.valueOf(23),
+                    BigInteger.ONE.shiftLeft(63), BigInteger.ONE.shiftLeft(64).subtract(BigInteger.ONE))) {
+                for (int sign : new int[]{-1, 1}) {
+                    var source = ExactInteger.of(sign < 0 ? high.negate() : high);
+                    var offset = ExactInteger.of(sign < 0 ? gap : gap.negate());
+                    var result = source.add(offset);
+                    var expected = sign < 0 ? gap.subtract(high) : high.subtract(gap);
+                    assertEquals(expected, result.toBigIntegerExact());
+                    assertArrayEquals(encoded(ExactInteger.of(expected)), encoded(result));
+                    assertEquals(source, result.subtract(offset));
+                }
+            }
+        }
+    }
+
+    @Test void highCancellationPreservesSignedPageAndRootBoundaries() throws Exception {
+        var high = BigInteger.ONE.shiftLeft(32771).add(BigInteger.ONE.shiftLeft(32768));
+        var x = ExactInteger.of(high);
+        for (int bits : new int[]{1, 255, 256, 257, 4095, 4096, 4097, 8191, 8192, 8193, 16384, 16385, 32769}) {
+            var top = BigInteger.ONE.shiftLeft(bits - 1);
+            for (var residual : java.util.List.of(top, top.shiftLeft(1).subtract(BigInteger.ONE),
+                    top.add(top.divide(BigInteger.valueOf(3))))) {
+                var y = ExactInteger.of(high.subtract(residual));
+                for (var expected : java.util.List.of(residual, residual.negate())) {
+                    var actual = expected.signum() > 0 ? x.subtract(y) : y.subtract(x);
+                    assertEquals(expected, actual.toBigIntegerExact());
+                    assertArrayEquals(encoded(ExactInteger.of(expected)), encoded(actual));
+                    assertEquals(actual, roundTrip(actual));
+                }
+            }
+        }
+    }
+
     @Test void radixArithmeticAgreesWithIndependentDenseOracleAcrossTheFastPath() throws Exception {
         BigInteger a=BigInteger.ONE.shiftLeft(5003).add(new BigInteger("123456789012345678901234567890"));
         BigInteger b=BigInteger.ONE.shiftLeft(4207).subtract(BigInteger.valueOf(79));
@@ -119,6 +155,43 @@ class ExactIntegerTest {
         Class<?> key=java.util.Arrays.stream(ExactInteger.class.getDeclaredClasses()).filter(type->type.getSimpleName().equals("NodeKey")).findFirst().orElseThrow();
         for(String field:new String[]{"length","low","high"})
             assertEquals(java.lang.ref.WeakReference.class,key.getDeclaredField(field).getType(),"interner metadata must not retain a coordinate DAG between collections");
+    }
+
+    @Test void differentPagesWithTheSameDenseWidthShareOnlyWeakLookupMetadata() throws Exception {
+        var high = BigInteger.ONE.shiftLeft(8192);
+        var a = ExactInteger.of(high.add(BigInteger.ONE));
+        var b = ExactInteger.of(high.add(BigInteger.TWO));
+        var tree = ExactInteger.class.getDeclaredField("tree");
+        tree.setAccessible(true);
+        var left = tree.get(a);
+        var right = tree.get(b);
+        assertNotSame(left, right);
+        var width = left.getClass().getDeclaredField("length");
+        width.setAccessible(true);
+        assertSame(width.get(left), width.get(right));
+        var nodes = ExactInteger.class.getDeclaredField("NODES");
+        nodes.setAccessible(true);
+        synchronized (ExactInteger.class) {
+            var table = (java.util.Map<?, ?>) nodes.get(null);
+            Object first = null, second = null;
+            for (var entry : table.entrySet()) {
+                var node = ((java.lang.ref.WeakReference<?>) entry.getValue()).get();
+                if (node == left) first = entry.getKey();
+                if (node == right) second = entry.getKey();
+            }
+            assertNotNull(first);
+            assertNotNull(second);
+            for (var field : java.util.List.of("length", "high", "low")) {
+                var part = first.getClass().getDeclaredField(field);
+                part.setAccessible(true);
+                var ref = assertInstanceOf(java.lang.ref.WeakReference.class, part.get(first));
+                assertNotNull(ref.get());
+                if (field.equals("low")) assertNotSame(ref, part.get(second));
+                else assertSame(ref, part.get(second));
+            }
+        }
+        assertEquals(high.add(BigInteger.ONE), roundTrip(a).toBigIntegerExact());
+        assertEquals(high.add(BigInteger.TWO), roundTrip(b).toBigIntegerExact());
     }
 
     @Test void enormousOperandsWithABoundedQuotientDoNotScanEveryLogicalBit() {

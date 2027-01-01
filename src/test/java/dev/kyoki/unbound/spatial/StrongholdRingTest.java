@@ -106,6 +106,32 @@ class StrongholdRingTest {
         }
     }
 
+    @Test void repeatedCornerQueriesReuseOnlyTheCurrentOriginsExactChunkBases() {
+        var p = ExactInteger.pow2(ExactInteger.TEN.pow(100));
+        var sector = p.floorDivRem(FrameConstants.SECTOR_CHUNKS)[0];
+        var first = new SimulationOrigin(SPACE, sector, sector.negate());
+        var second = first.shifted(FrameConstants.SECTOR_BLOCKS, -FrameConstants.SECTOR_BLOCKS);
+        var bean = assertInstanceOf(com.sun.management.ThreadMXBean.class, ManagementFactory.getThreadMXBean());
+        assertTrue(bean.isThreadAllocatedMemoryEnabled());
+        var pos = GenerationChunkPosition.query(-23, 47);
+        var expected = new LogicalChunkKey(SPACE, p.subtract(ExactInteger.of(23)), p.negate().add(ExactInteger.of(47)));
+        assertEquals(expected, pos.logical(first));
+        assertEquals(pos, GenerationChunkPosition.project(first, expected));
+        var other = new SimulationOrigin(new SpaceId("foreign:other"), sector, sector.negate());
+        assertNotEquals(expected, pos.logical(other));
+        assertThrows(IllegalArgumentException.class, () -> GenerationChunkPosition.project(other, expected));
+        var neighbor = new GenerationChunkPosition(-23 - FrameConstants.SECTOR_CHUNKS, 47 + FrameConstants.SECTOR_CHUNKS);
+        assertEquals(expected, neighbor.logical(second));
+        assertEquals(expected, pos.logical(first));
+        long start = bean.getCurrentThreadAllocatedBytes();
+        LogicalChunkKey key = null;
+        for (int i = 0; i < 16; i++) key = GenerationChunkPosition.query(i - 38, 62 - i).logical(first);
+        long bytes = bean.getCurrentThreadAllocatedBytes() - start;
+        assertEquals(expected, key);
+        System.out.println("UNBOUND_CORNER_COLUMNS bytes=" + bytes);
+        assertTrue(bytes < 8L * 1024 * 1024, "repeated sector projection allocated " + bytes);
+    }
+
     @Test void periodicFaceBasesKeepSharedPagesDuringSmallShifts() {
         var ring = ExactInteger.pow2(ExactInteger.TEN.pow(100)).floorDivRem(192)[0];
         var q = ring.add(ExactInteger.of(3));
@@ -119,6 +145,13 @@ class StrongholdRingTest {
         var sum = q.add(q);
         long sumBytes = bean.getThreadAllocatedBytes(id) - sumStart;
         assertEquals(sum, twice);
+        var last = twice.subtract(ExactInteger.ONE);
+        long trimStart = bean.getThreadAllocatedBytes(id);
+        var offset = last.subtract(q);
+        long trimBytes = bean.getThreadAllocatedBytes(id) - trimStart;
+        assertEquals(q.subtract(ExactInteger.ONE), offset);
+        System.out.println("UNBOUND_FACE_TRIM bytes=" + trimBytes);
+        assertTrue(trimBytes < 1536L * 1024, "periodic face subtraction allocated " + trimBytes);
         System.out.println("UNBOUND_FACE_SUM bytes=" + sumBytes);
         assertTrue(sumBytes < 4L * 1024 * 1024, "periodic face addition allocated " + sumBytes);
         System.out.println("UNBOUND_FACE_SHIFT bytes=" + bytes);

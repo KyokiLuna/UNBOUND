@@ -192,6 +192,12 @@ proof artifacts, generated storage keys, before/after state and failed trials.
   compare signed sums and serialized bytes with independent finite
   integers across page and root changes. Require the huge periodic
   face sum below 4 MiB of allocation alongside the D85 shift check.
+- For [signed high cancellation](docs/phase5-coordinate-alignment.md#signed-high-cancellation)
+  require signed dense, paged and radix-split controls, canonical bytes,
+  inverse arithmetic, changed-frame and wrong-dimension cases. Keep
+  periodic face subtraction below 1,536 KiB and 16 projected columns
+  below 8 MiB of allocation. Retain the full signed corner and native
+  stronghold oracles.
 - Independently verify the relevant mathematics and formal proofs in the
   [17 December 2026 paper](https://hexagonmath.org/2612.03285v1) before
   using any derived alignment. Record pinned sources, toolchain, definitions,

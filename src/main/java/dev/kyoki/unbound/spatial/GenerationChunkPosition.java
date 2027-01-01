@@ -1,6 +1,6 @@
 package dev.kyoki.unbound.spatial;
 
-
+import java.lang.ref.WeakReference;
 
 /** A bounded private generation query, including native source neighbors; never a live chunk address. */
 public record GenerationChunkPosition(int x, int z) {
@@ -24,15 +24,34 @@ public record GenerationChunkPosition(int x, int z) {
         return new GenerationChunkPosition(x, z);
     }
 
+    // One weak hint per worker. Never retain a retired frame or share by a reduced
+    // coordinate. A collected hint costs only an exact recomputation.
+    private record Bases(SimulationOrigin origin, ExactInteger x, ExactInteger z) { }
+    private static final ThreadLocal<WeakReference<Bases>> LAST = new ThreadLocal<>();
+
+    private static Bases bases(SimulationOrigin origin) {
+        var ref = LAST.get();
+        var previous = ref == null ? null : ref.get();
+        if (previous != null && previous.origin == origin) return previous;
+        var next = new Bases(origin, origin.sectorX().multiply(SECTOR_CHUNKS), origin.sectorZ().multiply(SECTOR_CHUNKS));
+        LAST.set(new WeakReference<>(next));
+        return next;
+    }
+
     public LogicalChunkKey logical(SimulationOrigin origin) {
+        if (!origin.sectorX().isDense() || !origin.sectorZ().isDense()) {
+            var base = bases(origin);
+            return new LogicalChunkKey(origin.space(), base.x.add(ExactInteger.of(x)), base.z.add(ExactInteger.of(z)));
+        }
         return new LogicalChunkKey(origin.space(), origin.sectorX().multiply(SECTOR_CHUNKS).add(ExactInteger.of(x)),
                 origin.sectorZ().multiply(SECTOR_CHUNKS).add(ExactInteger.of(z)));
     }
 
     public static GenerationChunkPosition project(SimulationOrigin origin, LogicalChunkKey position) {
         if (!origin.space().equals(position.space())) throw new IllegalArgumentException("Cross-space private generation sample");
-        ExactInteger x = position.x().subtract(origin.sectorX().multiply(SECTOR_CHUNKS));
-        ExactInteger z = position.z().subtract(origin.sectorZ().multiply(SECTOR_CHUNKS));
+        var base = origin.sectorX().isDense() && origin.sectorZ().isDense() ? null : bases(origin);
+        ExactInteger x = position.x().subtract(base == null ? origin.sectorX().multiply(SECTOR_CHUNKS) : base.x);
+        ExactInteger z = position.z().subtract(base == null ? origin.sectorZ().multiply(SECTOR_CHUNKS) : base.z);
         ExactInteger minimum = ExactInteger.of(-CANDIDATE_LIMIT), maximum = ExactInteger.of(CANDIDATE_LIMIT);
         if (x.compareTo(minimum) < 0 || x.compareTo(maximum) >= 0 || z.compareTo(minimum) < 0 || z.compareTo(maximum) >= 0)
             throw new IllegalArgumentException("Candidate is outside its bounded private generation neighborhood");

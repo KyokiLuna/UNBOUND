@@ -89,6 +89,7 @@
 | D82 | Drain native entity tracking while players are parked. | Provisional implementation (2026-12-31) | Progress native unload callbacks after two empty holder ticks. Require idle chunk storage and no players before hiding residual tracked columns via the entity manager. Preserve reads, saves, the two quiet ticks, final flushes, rollback and the 60-second deadline. |
 | D83 | Prepare [portal POI columns](docs/phase5-performance-priorities.md#native-portal-preload) over multiple ticks. | Provisional implementation (2026-12-31) | Share a server budget, fence both frames and release EMPTY tickets on completion, failure or stop. Preserve native selection and count linked return latency separately from tick backlog. |
 | D84 | Use bounded exact conversion during [signed finite crossings](docs/phase5-coordinate-alignment.md#signed-finite-crossings). | Provisional implementation (2026-12-31) | Evaluate the affine decimal numerator directly only when a conservative bound fits the existing arithmetic budget. Preserve the paged fallback, serialized representation, numeric identity and proof obligations. |
+| D85 | Preserve page alignment during [small shifts of paged coordinates](docs/phase5-coordinate-alignment.md#periodic-stronghold-pages). | Provisional implementation (2026-12-31) | Shift the magnitude by carrying a positive power of two through aligned pages when the factor fits a signed int. Keep the existing exact range algorithm for larger shifts. Require the stronghold oracle and allocation regression in P5.1. |
 
 ## Open questions
 

@@ -3240,3 +3240,17 @@ The six shipped default preset selections now embed logical dimensions and use t
   P5.1 writer in `run-s2qvfkfc/gametest-jr2ml8k5-launch/write-console.log`
   logged 27,605 ms behind at 22:25:35. The accelerated GameTest run
   cannot attribute this to a single check or prove stable gameplay.
+- **2026-12-31 · P5.1 / P5.8 / P5.10 · Periodic face bases.** At
+  937bb43 the 256 MiB worker passed the seven stronghold tests alone.
+  Three of nine thread samples caught the one-bit shift in chart creation.
+  The new isolated regression measured 375,756,384 bytes allocated for
+  that shift. See `restart/requirements/connections/rings-937bb43/`
+  (`strong-red-xml/` passed, `sample-*.txt`, `shift-red-xml/` and
+  `selector-red.log`). Do not realign every page for a small carry.
+  Cumulative allocation does not measure peak live heap or establish
+  which individual call exhausted the earlier combined worker.
+- **2026-12-31 · P5.8 · D85 backlog.** The combined P5.1 writer
+  in `run-r53ywv61/gametest-872a2wr7-launch/write-console.log`
+  logged 23,931 ms behind at 22:41:40. The verifier logged 2,903 ms.
+  The small shift allocation win does not establish a TPS improvement.
+  Measure the separate matched gameplay route before drawing conclusions.

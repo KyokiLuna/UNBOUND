@@ -408,3 +408,56 @@ GATE 5: PASS (1 pass, 0 fail, 0 todo) | human gate: PENDING
 The D84 JAR also reopened all 36 published 5.7.8 storage records twice
 in `packaged-storage-n35u4gaa/`, rejected a missing region and preserved
 all 91 original and 93 copied file hashes. M4, M5 and M6 passed individually.
+
+## Periodic stronghold pages
+
+D85 addresses a real consumer of paged arithmetic. For a diagonal chart
+near `2^(10^100)`, the ring index is the floor of that power divided
+by 192. Its repeating binary quotient shares subtrees. Creating the
+third face base by shifting `q = ring + 3` left one bit used to split
+unaligned intervals all the way down the tree. The isolated baseline
+allocated 375,756,384 bytes for this operation. The complete diagonal
+test alone passed in 19.931 seconds under sampling on a 256 MiB heap.
+
+For a positive shift s through 30, the factor F = 2^s fits the existing
+positive signed integer multiplier. Extend the magnitude from b bits to
+b + s with high zeros. For a page of width w and value x, emit the low
+w bits of F x + carry and propagate the quotient by 2^w. Since x < 2^w
+and the incoming carry is less than F, so is the outgoing carry. The
+extra s bits absorb the last carry. Shared pages with equal incoming
+carries reuse their results. Restore the original sign. Larger shifts
+still use the exact range path. There is no change to storage or seeds.
+
+The new checks compare both signs of 40 paged inputs at seven shift
+counts against BigInteger, including the 30/31 transition, and reverse
+the shifts. The periodic face regression checks independent doubling
+and caps cumulative allocation at 16 MiB for the measured shift. The
+existing exhaustive rational oracle, inverse queries at all corners
+and translated charts remain required in StrongholdRingTest.
+
+In `build/gates/phase5/restart/requirements/connections/rings-937bb43/`,
+`broad-xml/` records 371 passes across 67 suites, with zero skips, on
+the original 256 MiB worker heap. The diagonal case took 14.689 seconds.
+Sampling and suite order differed from the isolated run. Allocation for
+the one-bit shift was 10,390,328 bytes, down 97.2% in this comparison.
+D55 recorded a minimum 4,309 MiB available after slab. All 131 Python
+checks passed. M4, M5, M6 and M8 passed individually. The remapped JAR
+`f5284f93d4be6cee94e1cc59668e49e1f045ff049655ba0a9b24a24759089d85`
+reopened 36 published records twice, detected a missing region and
+preserved all 91 original and 93 copy hashes in `packaged-storage-jt936apk/`.
+These results leave peak gameplay memory, matched performance and
+general numerical continuity open.
+
+The expanded P5.1 gate passed in `run-r53ywv61/`. The writer and
+verifier archived 10 and 20 selected cases including boot, with
+signed boundary travel on both, and command dispatch, occupied
+rebase and interrupted travel recovery on the verifier. Both saved
+all dimensions before shutdown. The single-worker Gradle exporter
+retired before each 896 MiB server. D55 budgeted 2,336 MiB including
+1,280 MiB for non-heap use and 160 MiB for supervision. Minimum
+availability after slab was 4,013 MiB. The writer logged 23,931 ms
+behind and the verifier 2,903 ms. This is a correctness replay only.
+
+```
+GATE 5: PASS (1 pass, 0 fail, 0 todo) | human gate: PENDING
+```

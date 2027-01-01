@@ -2,6 +2,7 @@ package dev.kyoki.unbound.spatial;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.lang.management.ManagementFactory;
 import java.math.BigInteger;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -101,6 +102,43 @@ class StrongholdRingTest {
                 BigInteger x=radius,z=secondary;
                 for(int turn=0;turn<((i/(k+3)+rotation)&3);turn++){BigInteger old=x;x=z.negate();z=old;}
                 assertEquals(new LogicalChunkKey(SPACE,x,z),rings.candidate(ring,index));
+            }
+        }
+    }
+
+    @Test void periodicFaceBasesKeepSharedPagesDuringSmallShifts() {
+        var ring = ExactInteger.pow2(ExactInteger.TEN.pow(100)).floorDivRem(192)[0];
+        var q = ring.add(ExactInteger.of(3));
+        var bean = assertInstanceOf(com.sun.management.ThreadMXBean.class, ManagementFactory.getThreadMXBean());
+        assertTrue(bean.isThreadAllocatedMemoryEnabled());
+        long id = Thread.currentThread().getId();
+        long before = bean.getThreadAllocatedBytes(id);
+        var twice = q.shiftLeft(1);
+        long bytes = bean.getThreadAllocatedBytes(id) - before;
+        assertEquals(q.add(q), twice);
+        System.out.println("UNBOUND_FACE_SHIFT bytes=" + bytes);
+        assertTrue(bytes < 16L * 1024 * 1024, "periodic face shift allocated " + bytes);
+        var rings = new LogicalStrongholdRings(19, SPACE, List.of());
+        assertEquals(twice.add(twice), rings.count(ring));
+        assertEquals(twice.negate(), q.negate().shiftLeft(1));
+    }
+
+    @Test void signedPageShiftsMatchIndependentDenseResultsAcrossCarryWidths() {
+        var random = new java.util.Random(741);
+        for (int bits : new int[]{4097, 8191, 8192, 8193, 65537}) {
+            var top = BigInteger.ONE.shiftLeft(bits - 1);
+            for (var n : List.of(top, top.add(BigInteger.ONE), top.shiftLeft(1).subtract(BigInteger.ONE),
+                    new BigInteger(bits, random).or(top))) {
+                for (var signed : List.of(n, n.negate())) {
+                    var value = ExactInteger.of(signed);
+                    for (int shift : new int[]{0, 1, 2, 9, 17, 30, 31}) {
+                        var expected = ExactInteger.of(signed.shiftLeft(shift));
+                        var actual = value.shiftLeft(shift);
+                        assertEquals(expected, actual);
+                        assertEquals(expected.hashCode(), actual.hashCode());
+                        assertEquals(value, actual.shiftRight(shift));
+                    }
+                }
             }
         }
     }

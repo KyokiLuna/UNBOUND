@@ -483,6 +483,14 @@ public final class ExactInteger extends Number implements Comparable<ExactIntege
             return radix().shiftLeft(count);
         }
         if(dense!=null&&count.compareTo(of(DENSE_BITS))<=0&&bitLength().add(count).compareTo(of(DENSE_BITS))<=0)return of(dense.shiftLeft(count.intValueExact()));
+        // Moving a periodic quotient by one bit misaligns every dyadic span.
+        // Keep the input pages aligned and move the bits with a bounded carry.
+        // 2^30 is the largest power that fits multiplySmall's positive int factor.
+        if (tree != null && count.compareTo(of(Integer.SIZE - 2)) <= 0) {
+            var width = tree.length.add(count);
+            var factor = BigInteger.ONE.shiftLeft(count.intValueExact());
+            return fromNode(sign, multiplySmall(resize(tree, width), 0, factor, new HashMap<>()).value());
+        }
         return fromNode(sign,range(magnitude(),count.negate(),bitLength().add(count)));
     }
     public ExactInteger shiftRight(int count){return shiftRight(of(count));}

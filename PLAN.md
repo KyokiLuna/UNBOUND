@@ -221,7 +221,10 @@ release work is authorized by this addition.
    independent multiplayer envelopes. In the [signed finite replay](docs/phase5-coordinate-alignment.md#signed-finite-crossings),
    keep the materialized writer independent from the reader's parsed
    expressions. Test a decimal alias in the live pager and bound the
-   intermediate work of exact conversions. Tie each failure to an exact expression,
+   intermediate work of exact conversions. Exercise [small shifts of periodic
+   pages](docs/phase5-coordinate-alignment.md#periodic-stronghold-pages)
+   in stronghold placement, inverse lookup and translated charts. Check
+   signed carries against independent dense integers. Tie each failure to an exact expression,
    seed, ownership transition, world version and replay. Audit every copy
    action and parser consumer. Require lossless copy and paste, including
    sub-block components, with no dependency on truncated presentation text.

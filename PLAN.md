@@ -229,6 +229,10 @@ release work is authorized by this addition.
    expressions. Compare [persisted tick order and effects](docs/phase5-coordinate-alignment.md#signed-restart-consumers)
    in each corner across frames, including timer execution, terrain,
    light, biomes and exact copies of the fractional login position.
+   Check both [Nether scaling directions](docs/phase5-coordinate-alignment.md#signed-scaled-selections)
+   at every signed step. Verify scaled copies independently after restart.
+   Compare both vertical spans of the enrolled flat fixture, including
+   stored and generated biome cells. Keep portal traversal as a separate check.
    Exercise repeated local steps with sparse and rational residuals
    while recording allocations separately from matched gameplay.
    Test a decimal alias in the live pager and bound the

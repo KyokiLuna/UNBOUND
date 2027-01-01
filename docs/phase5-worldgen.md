@@ -2855,3 +2855,30 @@ after slab was 6,703 MiB. See `gate.log` for this individual check.
 ```
 GATE 5: PASS (1 pass, 0 fail, 0 todo) | human gate: PENDING
 ```
+
+### Signed flat columns and light
+
+D89 extends the [signed crossings](phase5-coordinate-alignment.md#signed-scaled-selections)
+in `unbound_test:crossing`, a datapack dimension with a stone layer,
+a plains biome and no configured structures, lakes or feature pass.
+The writer records the complete block states and sky and block light
+at the northwest corner of each of four chunks, outside [−48, 48).
+Compare the region above and below the walking fixture again after
+restart. Palette names and properties allow comparison across processes.
+Keep the older section and occupancy data independent. Compare air
+occupancy to the generator column, and stored and generated quart
+biomes to the expected void or plains key.
+
+In the positive void the opaque walking platform covers [s−1, s+3]
+in both horizontal axes. At (0,0) below it the shortest side path to
+direct sky is min(2−s, s+4) blocks. Vanilla 1.20.1
+`ChunkLightProvider.getOpacity` charges at least one per lateral step.
+`SkyLightStorage` reads the next stored section's bottom row through
+an empty gap. Require sky 12 under the centered platform and 13 under
+the shifted one, 15 at every other sampled void position and no block
+light there. Keep the original full sky check above the platform.
+
+The GameTest primary Overworld reports existing data requiring
+explicit migration. These fixture results cover the separately
+enrolled flat dimension only. Fresh primary creation, arbitrary
+custom generators and safe migration retain their own requirements.

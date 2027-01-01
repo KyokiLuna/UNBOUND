@@ -2856,3 +2856,48 @@ All 135 Python checks passed in `python.log`. P5.6 now requires the
 seed, atlas and biome suites. The standard gate still requires all
 its other tests and the full live server replay. See the
 [signed restart and field comparison](phase5-coordinate-alignment.md#signed-position-seed-fields).
+
+### Large coordinate copies
+
+D89 covers P5.8 and P5.13. The test combines a local named origin,
+a negative third and 70,000 alternating decimal digits into one
+1,219,082-character command. Measure thread allocations from the
+start of formatting through the end of paste, including the result,
+with equality checked outside the interval. The regression requires
+less than 48 MiB on the third pass and checks every restored position.
+
+In `build/gates/phase5/restart/requirements/connections/copied-eb3b261/`
+the focused G1 runs with a 320 MiB heap recorded these third passes.
+
+| Version | Write bytes | Paste bytes | Total bytes |
+|---|---:|---:|---:|
+| eb3b261 in `red.log` | 13,385,840 | 54,220,544 | 67,606,384 |
+| Binary comparison in `first.log` | 12,471,888 | 39,045,128 | 51,517,016 |
+| Tail check in `thirds.log` | 12,471,712 | 36,607,184 | 49,078,896 |
+
+The writer computes CRC32C directly on its private buffer. The strict
+URL decoder validates the alphabet. Reject padding and re-encode the
+partial final quantum to catch ignored low bits. Full triples have a
+unique spelling. Compare the parsed components serialized once against
+the input payload, require the writer's literal or compact choice and
+reject trailing data. Tests include recomputed checksums for redundant
+encodings, noncanonical true flags and unreduced fractions.
+
+For a second comparison, run four independent JVMs in baseline,
+candidate, candidate, baseline order. Use the same 320 MiB G1 heap,
+two active processors, command and JVM classpath, with the eb3b261
+CoordinateText classes first for the baseline. Check each result
+against the original position and the baseline command bytes. Drop
+eight warmups per process, keeping 16 observations per process.
+`CopyBatch.java`, `batch.sh`, `batch.txt` and `batch.log` record this
+local comparison. CPU and allocation cover the calling thread only.
+
+| 32 measured copies and pastes per version | Median wall | p95 wall | Median CPU | Median bytes |
+|---|---:|---:|---:|---:|
+| eb3b261 | 63.29 ms | 89.00 ms | 62.26 ms | 67,606,056 |
+| D89 | 50.02 ms | 50.80 ms | 49.10 ms | 49,078,736 |
+
+This workload used 27.4% fewer allocated bytes and 21.0% less median
+elapsed time. It excludes native selection latency and measures no
+whole-client RSS, generation or frame times. See [independent X11
+readback and server restarts](phase5-coordinate-alignment.md#signed-scaled-selections).

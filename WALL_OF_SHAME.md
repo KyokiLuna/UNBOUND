@@ -3360,3 +3360,16 @@ The six shipped default preset selections now embed logical dimensions and use t
   18,422,720 bytes for 1,024 selected cells at c22fc23
   (`biome-red.log`). Keep the independent eight-corner oracle and
   both allocation limits. The new test passed in `biome-green.log`.
+- **2027-01-01 · P5.8 / P5.13 · D89 clipboard verification.**
+  In `connections/copied-eb3b261/` the 1,219,082-character command
+  allocated 67,606,384 bytes at eb3b261 (`red.log`). Avoid cloning
+  the payload for CRC and encoding the entire value twice during
+  paste. The first change still allocated 51,517,016 bytes
+  (`first.log`). Verify the Base64 tail independently of the
+  canonical binary comparison. A valid checksum alone admits aliases.
+- **2027-01-01 · P5.11 / P5.12 · Shadow under the walking fixture.**
+  The new column test expected full sky below the opaque 5×5 platform
+  at (0,0) in the positive void. Crossing0 failed at Y = −2032
+  (`copied-eb3b261/void-light-red/write.log`). This was an error
+  in my expected light model. Check lateral attenuation from the nearest
+  unblocked column and keep the full sky check outside the shadow.

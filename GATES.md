@@ -231,6 +231,11 @@ proof artifacts, generated storage keys, before/after state and failed trials.
   beyond the restored queues. Compare full block states, sky and block
   light, biome cells and generator column occupancy. Recover all three
   copied axes and XYZ from the other process, rejecting clipped forms.
+  Check the divided and multiplied horizontal floors, residuals, unchanged
+  Y and inverse maps at every step against integer quarter counts. In
+  PortalScalingTest require thirds across signed edges and independently
+  constructed googolplex eighths on both sides of region edges. Check
+  real portal and dimension transfers independently.
   Reopen materialized decimal coordinates through their compact
   expression. Keep this evidence separate from numerical TREE entry
   and from the real platform clipboard checks in P5.13.
@@ -312,6 +317,9 @@ proof artifacts, generated storage keys, before/after state and failed trials.
   Check the authored floor, deferred torch layer, light and biome
   across a distant chunk edge, including the edit and native relog.
   Reject changes to the recorded generator before reopening any store.
+  In the signed flat replay compare full states and both light channels
+  down the four sampled columns outside the edited band. Check stored
+  and generated biome identity in every sampled quart on both runs.
 - Exercise incompatible generators and require an explicit diagnosis.
   Record unsupported cases as failures. Check existing saves for unintended
   changes. On disposable copies verify opt-in migration, interrupted conversion,
@@ -518,6 +526,11 @@ proof artifacts, generated storage keys, before/after state and failed trials.
   Compare all 32 [signed selections](docs/phase5-coordinate-alignment.md#signed-x11-selections)
   from the compact reader with P5.1 writer receipts. Require the same
   exact fractions through both the axis and whole-command paths.
+  Compare 32 more [scaled selections](docs/phase5-coordinate-alignment.md#signed-scaled-selections)
+  with the saved writer and independent compact-side offsets. Require
+  rejection of alternate binary and Base64 encodings even with valid
+  checksums. Keep the 70,000-digit clipboard allocation regression under
+  48 MiB on the third copy and paste without changing the wire format.
   Exercise both sides of X/Z chunk edges at a vertical sector carry
   on both signs, including compact powers and local TREE(3) offsets.
   Check each parsed position in overlapping 256-block pages against

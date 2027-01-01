@@ -562,7 +562,8 @@ backlogs were 24,998 ms and 3,071 ms. See the console logs and the
 For P5.13, point `UNBOUND_SIGNED_RECEIPTS` at the P5.1 writer's
 disposable `runtime/world/dimensions/unbound_test/crossing/` directory
 before running `python3 scripts/clipboard/run.py`. It reads only the
-eight numbered coordinate receipts. Without the directory it still
+eight numbered coordinate receipts and, since D89, the eight corresponding
+scaled receipts. Without the directory it still
 replays the compact forms, without the cross-process comparison.
 
 In `deadlines-14a34f6/x11.log` all eight lines report writer receipts
@@ -696,3 +697,69 @@ The production JAR SHA-256 is
 In `packaged-storage-v5e8zt70/` two new readers retrieved all 36
 records per restart from published 5.7.8 and caught the missing-region
 control. All 91 original and 93 copied file hashes were unchanged.
+
+### Signed scaled selections
+
+D89 adds two independent oracles for P5.10 and P5.11. In
+`PortalScalingTest` select X at exactly one third above a signed
+integer and Z at two thirds above its opposite. Hold Y at five
+sevenths above the same integer. Test offsets −9 through 9 at
+2^63, 2^4096, 10^4120 and 2^65538. Use materialized integer
+numerators, Euclidean remainders and denominators 24 and 3
+to check the compact implementation, including both inverses and
+whole-command paste.
+
+In `logicalSignedBoundaryTravel`, read the real player's position
+at login and at every checked movement step. For each horizontal
+axis independently form q = 4 × expected floor + residual quarters.
+Division by eight must have floor ⌊q/32⌋ with residual (q mod 32)/32.
+Multiplication by eight must give exactly 2q. Require unchanged Y
+and both inverses. Store the original and divided commands and
+their quoted axes under separate names. Read them on fresh login,
+reject clipped text and recombine the three axes from zero.
+
+For the [private X11 replay](#signed-x11-selections), divide each
+aligned compact magnitude by eight before applying the small binary
+offsets. This avoids reusing the server's sector split. The command
+parser and paste consumer must recover the original and scaled
+selections. The scaled destination is a test label. Native dimension
+transfer, multiplayer, general proof of independent equality and
+continuous entry into TREE(3) remain separate obligations.
+
+In `build/gates/phase5/restart/requirements/connections/copied-eb3b261/`
+the 15 focused tests passed in `thirds.log`. The disposable
+`signed/write.xml` and `signed/verify.xml` runs passed across all eight
+routes with 49 writer and 97 verifier steps each, 1,168 total.
+The verifier used compact decimal frames for both signed 10^4120
+routes. Each lifetime checked [126,976 column samples](phase5-worldgen.md#signed-flat-columns-and-light),
+including 31,744 biome comparisons. All eight original terrain
+and all eight original coordinate files matched the D88 writer
+byte for byte in `world-match.log`. These selected 512 MiB heap runs
+retained 3,784 and 3,718 MiB after slab at the lowest samples.
+Startup backlog was 2,049 and 2,738 ms. D55 stayed enabled. The
+combined P5.1 replay and TPS gate still require separate runs.
+
+All 16 comparisons in `native.log` used the new server writer's
+receipts, covering 32 original and 32 scaled selections, including
+rejection of every final-character cut. All 80 page-edge selections
+also passed. The JUnit launcher ran the clipboard suite directly
+on private Xvfb with a 256 MiB heap. Minimum available memory after
+slab was 4,230 MiB. This covers Linux X11 only.
+
+The remapped JAR has SHA-256
+`a48157945493073f4bea10673c83eff8ea20b478601698b8f4ddf04258f9c0a9`.
+In `build/gates/phase5/packaged-storage-a64rzxxp/` two new readers
+each recovered 36 records from the published 5.7.8 writer. All 91
+source and 93 copied file hashes stayed unchanged. The missing-region
+control was detected. This replay exercises storage only.
+
+All 581 tests across 101 selected Java suites passed in `broad.log`
+on the Gradle worker classpath. All 135 Python checks passed in
+`python.log`. A subsequent 29-test focused replay in `eighths.log`
+included an additional googolplex case. For e = 10^100, compare
+the scaled 10^e with 125 × 10^(e−3) under both signs. Move by
+quarter-block offsets around the inputs mapping to −512, 0 and 512
+relative to the divided origin. Check the pasted value, section key
+and hash, exact region, local slots and compact filename digest.
+Equality is checked before routing. These are arithmetic and parser
+checks with known offsets, independent of the live server movement.

@@ -207,3 +207,60 @@ includes filtered methods. Both reports, the console logs and
 The selected Gradle JAR subsequently matched the 52 frozen selections
 and rejected 208 clipped fields and 156 clipped arguments. The swapped
 Nether control failed as required. See `packaged-coordinates-t3gzht8p`.
+
+### P5.6 restart on D122
+
+The isolated 1,920 MiB server profile passed under the 3,584 MiB
+supervisor budget. The two process logs and filtered XML are in
+`build/gates/phase5/run-6pdiq410/` under `gametest-zehdnynk-launch`
+and `gametest-zehdnynk`. The writer executed seven cases and the
+verifier executed 29. The focused runner reported
+`GATE 5: PASS (1 pass, 0 fail, 0 todo) | human gate: PENDING`.
+
+- Nether and End each reached 1,000 fresh FULL pairs. In each dimension
+  the occupied 32×32 comparison reached all 1,024 cells at baseline,
+  after the shift and after return. The highest backlog warning was
+  28,127 ms. This stress workload cannot establish active gameplay TPS.
+- The same looted minecart UUID survived the two sector changes and
+  independent restart. The verifier counted 152 pieces, 22 crossings,
+  294 rails, 955 supports, 393 webs and seven spawners.
+- Both translated Nether inventories matched all 91 assignments and
+  each other. Each frame queued 149 springs. The checkerboard queued
+  194, with two natural outlets and two flowing locations observed.
+- P5_6.log records the remap check and each of the seven required
+  lighting and seam methods. This leaves the broader D56 compatibility
+  inventory and real pack, migration and performance checks open.
+
+### P5.12 integrated primary on D122
+
+On 2027-01-01 in `build/gates/phase5/package-2bjek3ti/` the production
+JAR matched [the D122 remap](phase5-performance-priorities.md#d122-build-and-cross-reopen).
+The private offline client ran Fabric API 0.92.12, Sodium 0.5.13
+and Iris 1.7.6 at view 2, simulation 5, 854×540, software rendering
+and 30 FPS cap. Both integrated boots enrolled the primary Overworld,
+Nether and End with noise_v1, version 11. Each reported its own window.
+Both saves completed, with exit 0. See launch.json, rendered.log and
+primary-result.txt, and the guard transcript in
+`research/f711985/continuation/resume-1535/primary.log`.
+
+The fixture verified primary spawn, a rendered edit, remote restart
+and the dormant End. It traversed both directions through the Nether,
+closed credits, unloaded the live dragon and verified the same UUID
+on the second End visit and return. The two dragon windows had 95
+and 66 ticks with maximum gaps of 544,404 and 251,481 µs. The server
+also logged a 2,029 ms backlog. Peak sampled client high water was
+2,046,664 KiB. D55 recorded 7,598 MiB minimum after slab. The menu
+reported missing local assets. This route supplies no D57 frame
+comparison, exhaustive generator coverage or D43 review.
+
+### P5.10 and P5.11 finite product owners on D122
+
+`research/f711985/continuation/resume-1535/products-1wzlsisu/verified.json`
+binds the product replay, source and D122 JAR. Java 17 matched 40 compact
+records across normal and forced collision stores and two separate
+legacy records. The stale verifier failed at payload 15 as required.
+Only eight region bodies changed after editing. Two independent
+readers left the edited file manifest unchanged. The controls establish
+the [finite fixture](phase5-coordinate-alignment.md) only. They do
+not establish independent numerical entry to TREE(3) or arbitrary
+expression equality.

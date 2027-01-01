@@ -4237,3 +4237,46 @@ VANGOGH) for Normal, Amplified, Nether and End. Regular unit tests
 include the four new regression cases across D110–112 and ore guards.
 This run does not stand in for slowTest, Gradle build, aggregate
 GameTests, the paired performance campaign or a rendered playtest.
+
+### Vertical corner reuse on D112
+
+P5.8. After separating bounded startup work, Field.evaluate and
+Field.point appeared in the terrain stacks. Test whether carrying
+four corners forward or backward by one cell reduces lookup cost.
+Use the unchanged D112 Field against an isolated source replacement.
+Reject below 5% less median thread CPU in either ordered direction,
+higher median allocation or more than 5% scattered p95 regression.
+
+Evidence under `build/gates/phase5/research/a03a3a3/noise/field/`
+includes intent.txt, candidate.py, both sources, FieldMeter.java,
+bench.sh, read.py, split.py, all eight logs and their binary streams.
+Java 17, four processors, 512 MiB heap, D55 1,680 MiB per JVM.
+Each measured round rotated four 7,128-position Nether traversals
+through nine overlapping owners, alternating aligned and shifted
+coordinates. Each process also ran OreBandGeometryTest and
+VerticalTerrainInterpolationTest. Each aligned sweep saw 7,046
+solid blocks. Across all eight JVMs the 912,384 ordered block IDs
+per process matched byte for byte, SHA-256
+`0af5402e7c2fdc8a5fb279ff71ebcd3aaaa517349384aa8e0c34a4d3f7d8991c`.
+
+The first ABBA used 32 warm-up and 32 measured rounds. A1 rose from
+around 3.5 to 12.7 ms inside round 48. Its median was sensitive to
+which side of the transition included the middle observations.
+The apparent pooled 8.179 to 3.780 ms descending win did not survive
+a reversed BAAB with 160 warm-up rounds and the same 32 measured
+rounds. The cause of that initial transition remains unassigned.
+
+Results from steady/stats.log, milliseconds over 64 sweeps per arm
+and order. Both arms allocated a median 125,744 bytes throughout.
+
+| Order | CPU median base | Trial | Wall p95 base | Trial |
+|---|---:|---:|---:|---:|
+| Interleaved | 3.501 | 3.556 | 4.023 | 4.073 |
+| Up | 3.496 | 3.506 | 3.860 | 3.988 |
+| Down | 3.493 | 3.525 | 3.752 | 4.042 |
+| Stride seven | 3.519 | 3.584 | 4.048 | 4.011 |
+
+Reject. Neither ordered direction met the CPU threshold. Keep
+the original point lookups and the diagnostic JAR intact. This
+trial answers a field access question only. It provides no FULL,
+vanilla RSS or presentation measurement.

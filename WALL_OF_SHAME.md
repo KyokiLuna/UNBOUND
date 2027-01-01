@@ -3803,3 +3803,8 @@ The six shipped default preset selections now embed logical dimensions and use t
   the test-only source root src/perf/java, losing ParityRuntimeControl.
   See `research/a03a3a3/noise/package/all-direct.log`. Mirror both
   test source roots from build.gradle and keep both out of the mod.
+- **P5.8, D112 vertical corner reuse.** A short ABBA crossed a
+  latency transition. A longer BAAB eliminated the apparent gain,
+  with slower CPU in both directions and identical median allocation.
+  Keep the old lookup. See `research/a03a3a3/noise/field/steady/`.
+  Inspect per-round samples before relying on pooled medians.

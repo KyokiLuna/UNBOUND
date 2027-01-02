@@ -4118,3 +4118,13 @@ The six shipped default preset selections now embed logical dimensions and use t
   Do not select the best fork or add isolated percentages to vanilla
   results. D55 declined assembly, P5.8 and the full gate. The archived
   generation comparison still exceeds CPU, RAM and timing limits.
+
+- 2027-01-01 P5.6 / P5.8 [D131 private ore targets](docs/phase5-performance-priorities.md#d131-private-ore-targets).
+  Both allocation screens passed, but public CPU rose 3.04% and 1.48%,
+  with p95 up 9.08% on repeat. Mutable list p95 also rose in both.
+  Do not generalize to more worlds without independent compatibility
+  and whole-process comparisons. The private shortcut replaces the
+  iterator call, so mods intercepting that exact operation need a
+  composition test. D55 refused assembly and the FULL server trial.
+  D55 also declined M1, P5.6, P5.8 and the full gate before launch.
+  See research/ed97946/shared/assembly.log and recheck/live.log.

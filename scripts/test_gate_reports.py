@@ -655,6 +655,10 @@ Path(props['unboundPerfLaunchFile']).write_text(json.dumps(dict(
                 'clippedSkyHostSearchMatchesIndependentColumnExtents',
                 'overlappingPrivateOwnersReuseTheSameCorners',
                 'privateColumnsMatchAcrossSignedSeamsHalosAndDistantBiomeReads'],
+            'worldgen.GenerationWritesNativeFeatureTest': [
+                'nativePrivateVeinsMatchPublicTargetsOnNestedFailureAndRetry',
+                'privateVeinsKeepCustomIteratorCallbacks',
+                'resetAfterEarlyHitAndIndependentNestedIteration'],
             'worldgen.GenerationLightQueueTest': [
                 'drainDoesNotCopyShrinkingLightQueues',
                 'expansionChargesTheNewWorkOnlyAndReleasesItOnClear',

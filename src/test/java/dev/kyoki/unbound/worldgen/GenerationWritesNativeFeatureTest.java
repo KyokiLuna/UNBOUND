@@ -2,6 +2,7 @@ package dev.kyoki.unbound.worldgen;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import com.google.common.collect.ImmutableList;
 import com.mojang.serialization.Lifecycle;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Proxy;
@@ -33,6 +34,105 @@ import net.minecraft.world.gen.feature.util.FeatureContext;
 import org.junit.jupiter.api.Test;
 
 class GenerationWritesNativeFeatureTest {
+    @Test void nativePrivateVeinsMatchPublicTargetsOnNestedFailureAndRetry() {
+        var ore = Blocks.IRON_ORE.getDefaultState();
+        var registry = biomes();
+        var feature = new OreFeature(OreFeatureConfig.CODEC);
+        for (boolean pair : new boolean[]{false, true}) {
+            var control = stoneChunk(registry, 0, 0);
+            var privateChunk = stoneChunk(registry, 0, 0);
+            var expected = Random.create(8731);
+            var actual = Random.create(8731);
+            var nestedRule = new BlockMatchRuleTest(pair ? Blocks.DIRT : Blocks.STONE) {
+                boolean first = true;
+                @Override public boolean test(BlockState state, Random random) {
+                    if (first) {
+                        first = false;
+                        var failure = new IllegalStateException("nested target");
+                        var nested = new BlockMatchRuleTest(pair ? Blocks.DIRT : Blocks.STONE) {
+                            @Override public boolean test(BlockState nestedState, Random ignored) { throw failure; }
+                        };
+                        var context = new FeatureContext<>(Optional.empty(), privateWorld(stoneChunk(registry, 0, 0)),
+                                null, Random.create(42), new BlockPos(8, 8, 8), new OreFeatureConfig(nested, ore, 16));
+                        assertSame(failure, assertThrows(IllegalStateException.class, () -> feature.generate(context)));
+                    }
+                    return super.test(state, random);
+                }
+            };
+            var rule = OreFeatureConfig.createTarget(nestedRule, ore);
+            var second = OreFeatureConfig.createTarget(new BlockMatchRuleTest(Blocks.STONE), ore);
+            var targets = pair ? ImmutableList.of(rule, second)
+                    : ImmutableList.of(rule);
+            var config = new OreFeatureConfig(targets, 16, 0.35f);
+            var pos = new BlockPos(8, 8, 8);
+            var placement = new FeatureContext<>(Optional.empty(), privateWorld(privateChunk), null, actual, pos, config);
+            var reference = new FeatureContext<>(Optional.empty(), placementWorld(control, false), null, expected, pos, config);
+            for (int i = 0; i < 24; i++) {
+                boolean placed = feature.generate(placement);
+                assertEquals(feature.generate(reference), placed);
+                if (i == 0) assertTrue(placed);
+                assertEquals(expected.nextLong(), actual.nextLong());
+            }
+            assertFalse(nestedRule.first);
+            for (int i = 0; i < 4096; i++)
+                assertSame(control.getSection(0).getBlockState(i & 15, i >> 8, i >> 4 & 15),
+                        privateChunk.getSection(0).getBlockState(i & 15, i >> 8, i >> 4 & 15));
+        }
+    }
+
+    private static StructureWorldAccess privateWorld(ProtoChunk chunk) {
+        return (StructureWorldAccess) Proxy.newProxyInstance(StructureWorldAccess.class.getClassLoader(),
+                new Class<?>[]{StructureWorldAccess.class, PrivatePatchRegion.class},
+                Proxy.getInvocationHandler(placementWorld(chunk, false)));
+    }
+
+    @Test void privateVeinsKeepCustomIteratorCallbacks() {
+        var registry = biomes();
+        var chunk = stoneChunk(registry, 0, 0);
+        var ore = Blocks.IRON_ORE.getDefaultState();
+        var rule = OreFeatureConfig.createTarget(new BlockMatchRuleTest(Blocks.STONE), ore);
+        var targets = new java.util.AbstractList<OreFeatureConfig.Target>() {
+            int iterations;
+            @Override public int size() { return 1; }
+            @Override public OreFeatureConfig.Target get(int index) { throw new AssertionError("bypassed iterator"); }
+            @Override public java.util.Iterator<OreFeatureConfig.Target> iterator() {
+                iterations++;
+                return List.of(rule).iterator();
+            }
+        };
+        var config = new OreFeatureConfig(targets, 16);
+        var context = new FeatureContext<>(Optional.empty(), privateWorld(chunk), null, Random.create(42),
+                new BlockPos(8, 8, 8), config);
+        assertTrue(new OreFeature(OreFeatureConfig.CODEC).generate(context));
+        assertTrue(targets.iterations > 1);
+    }
+
+    @Test void resetAfterEarlyHitAndIndependentNestedIteration() {
+        WorldgenSampling.registries();
+        var a = OreFeatureConfig.createTarget(new BlockMatchRuleTest(Blocks.STONE), Blocks.IRON_ORE.getDefaultState());
+        var b = OreFeatureConfig.createTarget(new BlockMatchRuleTest(Blocks.DIRT), Blocks.GOLD_ORE.getDefaultState());
+        var pair = ImmutableList.of(a, b);
+        var outer = OreTargetCursor.start(pair);
+        assertSame(a, outer.next());
+        var nested = OreTargetCursor.start(pair);
+        assertNotSame(nested, outer);
+        assertSame(a, nested.next());
+        assertSame(b, outer.next());
+        assertFalse(outer.hasNext());
+        assertThrows(java.util.NoSuchElementException.class, outer::next);
+        assertSame(nested, nested.reset());
+        assertSame(a, nested.next());
+        assertSame(b, nested.next());
+        assertNull(OreTargetCursor.start(List.of(a)));
+        assertNull(OreTargetCursor.start(new java.util.ArrayList<>(pair)));
+        assertNull(OreTargetCursor.start(ImmutableList.of(a, b, a)));
+        assertNull(OreTargetCursor.start(ImmutableList.of()));
+        var one = OreTargetCursor.start(ImmutableList.of(a));
+        assertSame(a, one.next());
+        assertFalse(one.hasNext());
+        assertSame(a, one.reset().next());
+    }
+
     @Test void rejectedOreSearchKeepsTheNativeRectangleAndThreeRandomDrawsWithoutPerColumnCaptures() {
         WorldgenSampling.registries();
         class Floor implements InvocationHandler {

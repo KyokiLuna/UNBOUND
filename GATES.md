@@ -339,6 +339,11 @@ and the [P5.13 inventory](docs/phase5-clipboard.md) to track each claim.
 
 **P5.12 — creation, generation and migration**
 
+- In P5.6 require all three [D131](docs/phase5-performance-priorities.md#d131-private-ore-targets)
+  target checks in GenerationWritesNativeFeatureTest. Keep the native
+  and private section states, success and next random draw identical
+  through nested failure. Test reset after early success, independent
+  cursors, exhaustion and custom iterator callbacks.
 - In P5.6 require the three [D128](docs/phase5-performance-priorities.md#d128-pending-light-sections)
   pending section checks in GenerationLightColumnsTest. Check signed
   traversal order, selective removal, fallback, replacement, cancellation,

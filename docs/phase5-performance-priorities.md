@@ -6254,3 +6254,86 @@ tests failed before implementation and all 178 script tests passed
 afterwards. D55 declined P5.8 and the full Phase 5 gate. M2 and M5–8 passed
 individually. Repeat full paired timing,
 RSS, CPU, I/O and the hardware route before making a gameplay claim.
+
+### D131 private ore targets
+
+Revisit the 200 measured Amplified writer windows at 5dfae94 after
+[D130](#d130-generation-headroom). With one private and one public
+noise call, OreFeature appeared in 730 of 1,532 execution samples.
+For seven private and three public calls the ratio was 423 of 871.
+Of those ore samples 383 and 208 respectively included the private
+ExtensionOreGeneration stack. Another 342 and 212 were attributed
+to FeatureIsolation. The two Guava iterator classes on the extension
+ore stacks carried 391,080,848 and 166,865,392 bytes of JFR sample
+weight respectively. Neither figure measures live memory. The prior
+host forwarding helpers failed their reverse-order comparisons.
+Leave recorders, target predicates and section writes alone.
+
+Local evidence under `build/gates/phase5/research/ed97946/shared/`
+includes Groups.java, Sites.java, groups.log, sites.log, intent.txt,
+TargetMeter.java, A1–4 and B1–4 logs, compare.py, compare.log,
+commands.txt and the separate recheck directory. The original
+`5dfae94/restore/` holds the profile and request boundaries.
+
+In 1.20.1 OreFeature.generateVeinPart obtains a new iterator from
+config.targets after each valid block read. It consumes targets in
+order until the first successful write or exhaustion. No iterator
+is passed to a predicate, another method or the section. Test a
+cursor owned by the vein invocation via MixinExtras @Share. Reset
+on each loop entry including after partial consumption. Only accept
+the two observed exact Guava list classes at length one or two,
+with reference identity on reuse, for stock OreFeature in a
+PrivatePatchRegion. Keep the original iterator for every other
+list, world or feature subtype. No retained world or thread cache.
+No JNI transition for Java references. Mods wrapping the same
+iterator operation still need explicit compatibility tests.
+
+Adapt D114's instrumented section test. Each process runs 60 warmup
+and 40 measured batches of 1,000 veins per scene through the native
+generator. Use four processors, a 448 MiB heap and deterministic seeds.
+Record reads, writes, successes, per-section lock balance, ordered
+access and release fingerprints and the next random draw. The meter
+counts writes without modifying palettes. Compare against actual
+palette changes separately. Take the median of four process results
+per arm, with within-process median caller allocation and CPU and
+nearest-rank p95 elapsed time. Require at least 5% lower private
+allocation for each immutable scene, at most 5% higher fallback
+allocation, and at most 5% CPU and 10% p95 regressions in each scene.
+
+The first eight JVMs ran ABBA BAAB. Then make the target reference
+private, check identity through owns(), compile both main variants
+from source, and run BAAB ABBA. Both comparisons passed. All 3,840
+measured batches across the two comparisons matched the controls'
+fingerprints and counts. These 3.84 million measured attempts include
+both implementations, the public fallback and mutable controls.
+
+| Scene | First allocation | First CPU | First p95 | Recheck allocation | Recheck CPU | Recheck p95 |
+|---|---:|---:|---:|---:|---:|---:|
+| One target, center | −19.34% | −0.02% | −2.21% | −27.78% | −5.72% | −21.73% |
+| One target, corner | −18.50% | −0.41% | −13.49% | −26.57% | −3.94% | −16.07% |
+| Two targets, center | −22.01% | −1.07% | −13.31% | −30.06% | −8.65% | −21.73% |
+| Two targets, corner | −21.13% | −0.73% | −16.38% | −28.83% | −5.94% | −4.19% |
+| Mutable pair, center | −9.28% | −1.82% | +4.90% | −17.92% | −8.75% | +3.66% |
+| Public singleton, corner | −9.01% | +3.04% | +1.18% | −17.51% | +1.48% | +9.08% |
+
+Whole-call allocation also changed on the fallback paths. Do not
+attribute the whole difference to iterator removal. Public CPU rose
+in both orders and the second public p95 approached the screening
+limit. Confirm on mixed real workloads before widening eligibility.
+Keep the release gates open. Actual retained RAM, save traffic, FPS,
+generation latency and tick time cannot be inferred from these batches.
+
+GenerationWritesNativeFeatureTest exercises the actual transformed
+OreFeature and a pair of 4,096-block sections per list length.
+A nested predicate throws before the outer target iteration completes.
+Check 24 placements per list length, both resulting sections and the
+random stream after each attempt. A foreign list throws on indexed
+access and requires repeated calls to its iterator. Also require
+partial iteration, exhaustion and independent cursors. The report
+test rejected missing P5.6 methods before the gate was updated.
+All 178 script tests passed. The final compiled development overlay
+passed all 126 tests across 19 classes. See missing.log, suite.log
+and recheck/finaltests.log. Standalone javac logged missing API
+Guardian annotation warnings. M2 and M5–8 passed individually.
+D55 declined Gradle assembly, the fresh FULL server, M1, P5.6,
+P5.8 and the full gate. No remapped JAR or integrated result yet.

@@ -135,6 +135,7 @@
 | D128 | [Reuse pending light entries](docs/phase5-performance-priorities.md#d128-pending-light-sections) inside the native writer sweep. | Provisional (2027-01-01) | Keep the synchronized queue, underlying table, order, ownership and removal semantics. Require sharded storage and the original map. Measure small updates and reloads independently. |
 | D129 | [Check mixed scheduled priorities at signed boundaries](docs/phase5-coverage.md#d129-signed-scheduler-records). | Required (2027-01-01) | All-normal queues cannot detect lost priority. Preserve those ties, add non-default work, archive both observations and require all 74 replay inputs. |
 | D130 | [Report generation headroom and clustered overruns](docs/phase5-performance-priorities.md#d130-generation-headroom). | Diagnostic (2027-01-01) | Keep group percentiles independent of per-request gaps. Retain existing lighting after blocked, open or striped regressions. |
+| D131 | [Reuse one target cursor inside a private vein](docs/phase5-performance-priorities.md#d131-private-ore-targets). | Provisional (2027-01-01) | Only exact immutable one- and two-target lists in stock OreFeature on PrivatePatchRegion. Require independent nested calls, native order, public fallback and mixed-workload profiling. |
 
 ## Open questions
 

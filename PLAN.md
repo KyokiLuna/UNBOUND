@@ -210,6 +210,11 @@ through the selected packaged reader and then private X11. Use the
 to detect changes between stages. Retain the rendered client, restart
 and server dispatch checks separately.
 
+For [D131](docs/phase5-performance-priorities.md#d131-private-ore-targets)
+keep target iteration local to one native vein on private ore bands.
+Recheck the public path and mods intercepting the iterator before
+widening the optimization. Verify FULL terrain and restart together.
+
 For [D130](docs/phase5-performance-priorities.md#d130-generation-headroom)
 profile the common generation path for total CPU and the busiest neighbor
 requests for p95. Track runs of slower requests separately from tick work

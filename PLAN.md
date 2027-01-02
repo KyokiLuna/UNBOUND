@@ -176,6 +176,13 @@ against Java, verify exact results and measure the entire path including
 setup, transfers, calls, fallback and cleanup. Establish actual gameplay
 gains and compatibility before shipping native changes.
 
+[D133](docs/phase5-performance-priorities.md#d133-zig-vein-batches)
+extends D54 to whole stages when profiling supports a broader change.
+For generation and lighting, consider moving interdependent loops and
+their scratch data together. Compare end-to-end costs before choosing
+the boundary. Leave logical coordinates exact in Java and keep world
+mutation, randomness and mod callbacks under their existing owners.
+
 #### Interactive performance (D57)
 
 For D57 compare to the December 22 8/8 playtest build. Target stable

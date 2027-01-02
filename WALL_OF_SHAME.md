@@ -4135,3 +4135,11 @@ The six shipped default preset selections now embed logical dimensions and use t
   failed. Verify referenced names with the matching mappings before
   comparing files. The 896 MiB server passed P5.6 with up to 40,034
   ms of batch backlog. Do not treat this as smooth active play.
+- 2027-01-01 P5.6 / P5.8 [D133 Zig batch](docs/phase5-performance-priorities.md#d133-zig-vein-batches).
+  A shadowed Zig identifier blocked compilation. Renamed the helper.
+  The first direct-buffer pass allowed a shifted range and called the
+  wrong world-level methods. Use full native-order buffers, preserve
+  custom iteration and retain the section cache. The corrected tests
+  passed. Versus reusable Java geometry, size 8 p95 regressed in two
+  JVMs. Do not assign combined allocation savings to native code.
+  D55 refused the Gradle and fresh server trials. Keep this disabled.

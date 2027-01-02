@@ -18,7 +18,7 @@ sampling at seams or GPU sampling. See docs/phase5-performance-priorities.md.
 ## Private ore placement
 
 ```bash
-python3 scripts/memory_reserve.py --peak-mib 1536 -- scripts/terrain/build-veins.sh
+python3 scripts/memory_reserve.py --peak-mib 2048 -- scripts/terrain/build-veins.sh
 python3 scripts/memory_reserve.py --peak-mib 4608 -- ./gradlew --offline --no-daemon --max-workers=1 \
     -I scripts/terrain/vein-check.gradle test --tests '*VeinTrialTest' --tests '*Ore*Test'
 ```
@@ -40,9 +40,18 @@ counts, route, warmups and sample counts.
 The hook admits only the stock ore feature and config on the private
 extension region. It never changes public world generation or unrelated
 features. The private region models a height-limited sparse block overlay
-with no-op section locks. Only there can reads and writes route directly
+with no-op section locks. Use the native section cache to route reads and writes
 through the region. The Java caller retains object identity, random
-state, tag and exposure checks. Native code receives bounded sphere data
+state, tag and exposure checks. Zig receives endpoints and radii
 and returns a first-visit sequence synchronously, retaining no pointers.
 Because placement consumes a variable number of random draws, do not
 prepare the next vein until the current placement has finished.
+
+The D133 library includes the JNI entry point in Zig for Linux x86_64.
+A worker lends a direct buffer in native byte order. Keep it writable,
+aligned and at full extent. The first 512 bytes hold radii. The rest
+holds 16-bit local offsets. Oversized output returns the full count,
+then the caller grows storage and retries with the original radii.
+The diagnostic also compares ordered section writes, exposure, custom
+target lists, next draws and nested failure recovery against Minecraft.
+The host recorder keeps the regular generator. See the [trial record](../../docs/phase5-performance-priorities.md#d133-zig-vein-batches).

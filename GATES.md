@@ -339,12 +339,17 @@ and the [P5.13 inventory](docs/phase5-clipboard.md) to track each claim.
 
 **P5.12 — creation, generation and migration**
 
+- For the optional [D133 vein path](scripts/terrain/README.md#private-ore-placement),
+  check capacity recovery without redrawing, ordered visits and edits,
+  native exposure, custom iteration and nested failures. Require real
+  private execution, restart and matched performance before deployment.
+
 - In P5.6 require all three [D131](docs/phase5-performance-priorities.md#d131-private-ore-targets)
   target checks in GenerationWritesNativeFeatureTest. Keep the native
   and private section states, success and next random draw identical
   through nested failure. Test reset after early success, independent
   cursors, exhaustion and custom iterator callbacks.
-[D132 gameplay evidence](docs/phase5-coverage.md#p56-restart-on-d131)
+  [D132 gameplay evidence](docs/phase5-coverage.md#p56-restart-on-d131)
   covers restart on the private cursor build. Keep resource checks open.
 - In P5.6 require the three [D128](docs/phase5-performance-priorities.md#d128-pending-light-sections)
   pending section checks in GenerationLightColumnsTest. Check signed

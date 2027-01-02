@@ -6387,3 +6387,102 @@ binary was `4b8e2ba91136b8d6a4586e9f802ee71ee5179acf3522dec3347338e3b95dc910`
 and sources `013bb1e2231700a12f2648c90920c593a050ea7aa0687253639cab39874eca32`.
 The [focused P5.6 restart](phase5-coverage.md#p56-restart-on-d131)
 also passed. Run the whole matrix separately for performance.
+
+### D133 Zig vein batches
+
+Kyoki authorized larger Zig replacements on 2027-01-01. Aim the
+boundary at the largest useful unit of deterministic work. For private
+ore a placement must finish before the next one consumes randomness.
+Use one native call per vein and repeat only the numerical pass when
+storage grows. Keep this trial outside production and off by default.
+
+On Linux x86_64 the Zig library now includes the JNI entry point.
+The Java worker draws radii in stock order and lends a direct native
+order buffer synchronously. The first 512 bytes hold up to 64 radii.
+Zig interpolates all three centers with the float-rounded fraction,
+prunes contained spheres and visits clipped points in Minecraft order.
+Keep the original BitSet index formula even for coincident indices.
+Write a 15-bit local offset per point in a 16-bit slot after the header.
+The initial 1,024 bytes accommodate 256 points. Count any excess and
+retry against exact capacity using the same radii. A 16,384-bit visited
+set bounds the output to 33,280 bytes including the header. A worker
+retains its largest buffer. Growth and nesting can temporarily hold more
+until Java reclaims old direct buffers. Zig borrows no live world object
+and retains no address. The bounds apply only to a stock local placement.
+
+Use Minecraft's ChunkSectionCache for reads, placement and lock release.
+World-level writes on the private overlay can dispatch other feature
+logic. Do not bypass custom iterators. Keep a separate buffer during
+nested placement and preserve exceptions. Leave host recording on the
+regular path. Third-party injection composition still needs validation
+before any production use.
+
+See `build/gates/phase5/research/560d894/zig/`. Tested Zig 0.17.1
+ReleaseSafe. The rebuilt local library SHA-256 was
+`4c8cef8c6efee8b2bfeaeb6ce4ad88cdeb15b739c185aa451ba26c4766b16517`.
+The new tests first failed on the missing entry point, then rejected
+invalid buffer state and direct world calls. The revised trial passed
+four tests. The independently invoked named suite passed all 44 tests,
+including these four. See original.log, oracle.log, revised-oracle.log
+and named.log. Compare the actual Minecraft generator on 8,320 clipped
+and signed placements of sizes 0 through 64, then 576 paired placements
+in real sections across three exposure settings and two list kinds.
+Require the same ordered writes, successes, next draws and final content.
+Exercise lock release and continued outer placement after a nested throw.
+
+VeinMeter.java calls generateVeinPart or the opt-in placement inside a
+controlled proxy region with instrumented sections. It alternates a
+center and signed corner. Each JVM alternates the two sides per batch.
+Reverse the starting order for the middle two of four JVMs. Warm up 60
+batches per side and size, then measure 40 of 1,000 attempts for each.
+All 960 measured batches matched placement counts, reads and writes,
+an ordered access fingerprint and the next random draw. See forward1,
+reverse1, reverse2, forward2 and results.log. Compare medians of the
+four JVM medians and the median of the four nearest-rank p95s.
+
+| Size / exposure chance | Caller allocation | Caller CPU | Median batch | p95 batch |
+|---|---:|---:|---:|---:|
+| 8 / 0 | −46.87% | −19.47% | −19.44% | −20.16% |
+| 16 / 0.5 | −49.49% | −24.21% | −24.29% | −24.36% |
+| 32 / 1 | −43.55% | −24.45% | −24.95% | −23.79% |
+
+This combines the effect of changing placement code and geometry.
+The proxy records operations without persisting edits. The measured
+calls include staging, native calls, checks and cache close. They
+exclude worker and library startup, generator dispatch, persistent
+world state and the rest of chunk generation. Caller allocations
+exclude direct storage. These numbers cannot establish RSS or FPS.
+
+#### Isolating the Zig contribution
+
+Repeat with ArrayTrial.java in geometry/ using the same placement
+loop, target handling, section views and order. The Java control uses
+reusable heap arrays for 64 spheres, visited bits and 16,384 packed
+offsets. Its three applicable oracle tests passed. The same four-JVM
+schedule added another 960,000 measured attempts, all matched. Compare
+the entire Zig handoff against this Java-only geometry implementation.
+See geometry/control.log and geometry/results.log.
+
+| Size | Caller allocation | Caller CPU | Median batch | p95 batch |
+|---|---:|---:|---:|---:|
+| 8 | unchanged | −1.69% | −1.93% | −5.30% |
+| 16 | unchanged | −5.35% | −5.26% | −0.35% |
+| 32 | unchanged | −3.38% | −3.71% | −2.85% |
+
+Each size saved median CPU in every JVM. The p95 was inconsistent.
+At size 8 in reverse1 it rose from 1.730 to 1.970 ms. This limits
+the case for a native switch. The first table's allocation savings
+are reproducible with Java scratch arrays and the same placement
+loop. Neither table establishes peak memory savings.
+
+After adding explicit capacity-growth and rejection assertions, all
+44 focused cases passed again under -Xcheck:jni with no JNI warning.
+See final-code.log and final-jni.log. The direct javac run warned
+about absent API status annotation metadata. D55 declined the separate
+Gradle suite and the requested development server before launch. See
+zig-gradle.log and live.log. The D132 server used Java. Keep the
+Zig game, registry, restart, compatibility and cost checks open.
+
+M2 and M4–M8 passed individually. M4 inspected the existing D132
+archive. D55 declined M1, P5.8 and the full Phase 5 command before
+launch. The review remains pending.

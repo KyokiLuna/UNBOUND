@@ -81,7 +81,10 @@ PHASES = {
          f" && {C} junit-methods dev.kyoki.unbound.gameplay.PagedValueStoreTest"
          " valueBeyondOldOneMiBFieldLimitStreamsAcrossDurableReopen changedOrTruncatedContinuationFailsInsteadOfReturningAnotherValue"
          " referenceIsNotPublishedWhenWriterFails cycleDetectionStopsAtTheSamePageAndCannotBeBypassedByRetrying"
-         " failedLookaheadNeverReleasesTheUncheckedPageToABulkReader"),
+         " failedLookaheadNeverReleasesTheUncheckedPageToABulkReader"
+         f" && {C} junit-methods dev.kyoki.unbound.client.ClipboardLifetimeTest"
+         " cancelledAndSupersededCopiesSkipQueuedFormatting"
+         " queuedWorkerDoesNotReadClientStateAndRechecksAfterFormatting"),
         ("P5.3", "Initial spawn safety and spawn/respawn/lodestone/map anchors at 10^12", f"{C} gametest-passed logicalInitialSpawnPrefersOpenSurface logicalAnchorsWrite logicalAnchorsFarAway logicalRecoveryCompassAfterRemoteDeathAndRespawn legacyPlayerReturnedVehicleUsesCurrentFrame poiRemoteFramePurgeClearsDerivedCaches"),
         ("P5.4", "Portal scaling exact, native travel and fire", f"{C} junit-passed PortalScalingTest EndArenaReadinessTest && {C} gametest-passed portalSearchPreload logicalPortalIgnition logicalScheduledFireSpread logicalPortalTravel logicalNetherScaleAtSymbolicDistance logicalEndFightLifecycle logicalEndGateways entityTransitWrite entityTransitVerify"),
         ("P5.5", "Void policy and mixed-chart recall", f"{C} junit-passed RecallLocationIndexTest LogicalProximityTest ExactPredicateRangesTest && {C} gametest-passed voidPolicy namedChartSafeGroundAndRecall"),

@@ -812,6 +812,30 @@ class IsolatedClipboardTest {
             assertTrue(attempt.isCompletedExceptionally());
             assertEquals("intervening text", readSelection());
             System.out.println("Independent X11 clipboard unchanged after a missed inspection");
+            var workers = new ArrayDeque<Runnable>();
+            var formatted = new java.util.concurrent.atomic.AtomicBoolean();
+            var retired = writer.publish(writer.query(), () -> {
+                formatted.set(true);
+                return CoordinateText.inspect(target, "setblock ~ ~ ~ minecraft:stone");
+            }, workers::add, queued::add, () -> true, text -> clipboard.setClipboard(window, text),
+                    () -> clipboard.getClipboard(window, null));
+            var manual = writer.copy(target, CoordinateClipboard.XYZ, workers::add, queued::add,
+                    () -> hud.position() != null, text -> clipboard.setClipboard(window, text),
+                    () -> clipboard.getClipboard(window, null));
+            workers.remove().run();
+            queued.remove().run();
+            assertFalse(formatted.get());
+            assertTrue(retired.isCompletedExceptionally());
+            assertEquals("intervening text", readSelection());
+            workers.remove().run();
+            queued.remove().run();
+            assertTrue(manual.join() > 65536);
+            String replacement = readSelection();
+            assertEquals(CoordinateText.command(target), replacement);
+            assertEquals(target, CoordinateText.paste(replacement, previous, 0));
+            assertTrue(workers.isEmpty() && queued.isEmpty());
+            System.out.println("Independent X11 skipped retired formatter and verified exact replacement");
+            clipboard.setClipboard(window, "intervening text");
             var block = writer.publish(writer.query(),
                     () -> CoordinateText.inspect(previous, "setblock ~ ~ ~ minecraft:stone"),
                     Runnable::run, queued::add, () -> true, text -> clipboard.setClipboard(window, text),

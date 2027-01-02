@@ -194,6 +194,8 @@ server workload before widening the private ore path.
 
 #### Interactive performance (D57)
 
+[D139](docs/phase5-clipboard.md#d139-queued-copy-cancellation) skips canceled selections before formatting. Keep view checks on the client and verify native readback.
+
 For D57 compare to the December 22 8/8 playtest build. Target stable
 60 FPS and 30–50% less generation time within 4 GiB peak client RSS.
 Profile frame delivery and generation together. Use the [D127 tick

@@ -606,6 +606,12 @@ Path(props['unboundPerfLaunchFile']).write_text(json.dumps(dict(
                       'CoordinateUploadTest', 'CoordinateTextTest', 'CoordinatePasteTest', 'ExactDecimalTest', 'DebugCoordinateTextTest'):
             self.assertIn(suite, command.split())
 
+    def test_phase5_hud_requires_retired_copy_and_thread_ownership_checks(self):
+        command = next(cmd for cid, _, cmd in gate.gate_defs.PHASES[5] if cid == 'P5.2')
+        self.assertIn('&& python3 scripts/checks.py junit-methods dev.kyoki.unbound.client.ClipboardLifetimeTest'
+                      ' cancelledAndSupersededCopiesSkipQueuedFormatting'
+                      ' queuedWorkerDoesNotReadClientStateAndRechecksAfterFormatting', command)
+
     def test_phase5_paged_reader_requires_both_retry_methods_in_one_complete_report(self):
         suite = 'dev.kyoki.unbound.gameplay.PagedValueStoreTest'
         methods = ['valueBeyondOldOneMiBFieldLimitStreamsAcrossDurableReopen',

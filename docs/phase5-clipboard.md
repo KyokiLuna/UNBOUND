@@ -205,3 +205,65 @@ replay-provenance-green.log, all-python-final.log (165 tests) and the
 subsequent primary run. The staged helper digest is checked against
 the original manifest. This does not prove it came from a clean build
 or validate every dependency on the classpath.
+
+### D139 queued copy cancellation
+
+A canceled direct copy or superseded inspection could still serialize
+an obsolete selection on the worker. D139 reads only cancellation and
+the volatile inspection ticket there. Even a skipped task returns to
+the serial client queue. Recheck ownership and cancellation before
+writing and verify exact native readback as before. A running formatter
+can still finish if cancellation arrives after it starts. Stale view
+checks stay on the client. No wire encoding changed.
+
+See `build/gates/phase5/research/d12eb46/clipboard/`. The two new
+checks reproduced the problem in failure.log and redgate.log.
+All 94 P5.2 tests passed directly. The gate lacked Gradle XML and
+the first 192 MiB compiler ran out of heap. Preserve gradunit.log.
+Run testClasses with 384 MiB heap separately, then Gradle test with
+a 224 MiB daemon and one 288 MiB worker under explicit native caps
+and a 1,536 MiB D55 job budget. See commands.txt, second.gradle,
+classes.log, separate.log and current/. The 18 fresh reports contained
+94 successes and zero failures or skips. Minimum RAM after slab was
+3,789 MiB. Existing mapping and deprecation warnings remain.
+Both new lifetime tests passed in the same report.
+
+ClipboardCost.java measured the worker runnable only. Six warmups,
+20 measured iterations per mode per JVM in before / fixed / fixed /
+before order. Use a signed TREE(3) offset, negative rational and a
+70,000-digit fractional tail. Check no canceled publication, empty
+queues and exact live paste. Median worker allocation in summary.log
+fell from 6,978,312 bytes to zero after direct cancellation and from
+8,197,680 to zero after inspection replacement. Successful copies
+allocated 6,978,312 bytes both ways. This excludes admission, client
+work and readback. It cannot determine gameplay RSS.
+
+The private X11 diagnostic replayed a snapshot of all 74 original
+[D129 inputs](phase5-coverage.md#d129-signed-scheduler-records).
+All 52 selections and 14 controls passed with development classes.
+The new case kept intervening clipboard text, skipped the obsolete
+inspection and read the 70,260-character replacement via xclip.
+See native.log and x/standalone.py, input.json and console.log.
+Busy display sockets and a failed AMD probe preceded successful
+private display ownership checks. The separate packaged parser
+read the same historical archive and rejected 208 clipped fields,
+156 clipped arguments and the route swap. See
+packaged-coordinates-hopk92m9. The D125 combined run remains open.
+
+The remapped binary SHA-256 was
+`b7b740fc79ad1ab84f601e23da2973561000201f218e847efdc4f258516229e4`.
+Sources SHA-256 was
+`f0aca63c66f6637c6aed108929bd17f3766aa1d3926132cc4898a0c991313782`.
+Both archives passed integrity checks. Raw class bytes differed after
+remapping. Compare both clipboard classes with javap -p -c -s after
+normalizing constant pool references. The instructions matched, as
+did the source file. See code.sh, check.py and checked.log. Another
+60 measured calls with only the harness and production JAR reproduced
+the zero-allocation worker results and verified the 20 successful
+commands. See jarcopy.log and jarconfirm.log.
+
+All 186 Python tests passed. P5.2, M2 and M4–M8 passed individually
+against the updated checkout. M4 and density-remap checked the new
+binary. D55 declined the combined clipboard server, M1, P5.8 and
+full Phase 5 before launch. Keep fresh rendered and network validation
+and the D43 review open.

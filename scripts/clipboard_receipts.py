@@ -32,6 +32,7 @@ REQUIRED = (
     'Independent X11 command and parser round trip at 65536 bytes',
     'Independent X11 command and parser round trip at 65537 bytes',
     'Independent X11 clipboard unchanged after a missed inspection',
+    'Independent X11 skipped retired formatter and verified exact replacement',
 )
 
 

@@ -16,6 +16,50 @@ class ClipboardLifetimeTest {
     private final GameplayPosition point =
             CoordinateText.parse(new SpaceId("test:world"), "-0.125", "10^(10^100)+2", "13/3");
 
+    @Test void cancelledAndSupersededCopiesSkipQueuedFormatting() {
+        for (boolean inspection : new boolean[]{false, true}) {
+            var formatted = new AtomicBoolean();
+            var queried = new AtomicBoolean();
+            var ticket = inspection ? clipboard.query() : null;
+            var old = clipboard.publish(ticket, () -> {
+                formatted.set(true);
+                return CoordinateText.command(point);
+            }, worker::add, client::add, () -> { queried.set(true); return true; }, writes::add, writes::getLast);
+            if (!inspection) assertTrue(old.cancel(false));
+            // A manual copy also retires an inspection that has not started formatting yet.
+            var fresh = clipboard.copy(point, 2, worker::add, client::add, () -> true, writes::add, writes::getLast);
+            assertEquals(1, worker.size());
+            worker.remove().run();
+            assertFalse(formatted.get());
+            client.remove().run();
+            assertTrue(old.isCompletedExceptionally());
+            assertFalse(queried.get());
+            assertTrue(writes.isEmpty());
+            worker.remove().run();
+            client.remove().run();
+            assertEquals(CoordinateText.quotedAxis(point, 2), writes.remove());
+            assertTrue(fresh.join() > 0);
+            assertTrue(writes.isEmpty() && worker.isEmpty() && client.isEmpty());
+        }
+    }
+
+    @Test void queuedWorkerDoesNotReadClientStateAndRechecksAfterFormatting() {
+        var live = new AtomicBoolean(true);
+        var checks = new ArrayDeque<Boolean>();
+        var old = clipboard.publish(clipboard.query(), () -> {
+            live.set(false);
+            return CoordinateText.command(point);
+        }, worker::add, client::add, () -> {
+            checks.add(live.get());
+            return live.get();
+        }, writes::add, writes::getLast);
+        worker.remove().run();
+        assertTrue(checks.isEmpty());
+        client.remove().run();
+        assertFalse(checks.remove());
+        assertTrue(checks.isEmpty() && old.isCompletedExceptionally() && writes.isEmpty());
+    }
+
     @Test void removalCancelsAFormattedCopyEvenIfTheInspectorReopensBeforePublication() {
         var old = clipboard.copy(point, 0, worker::add, client::add, () -> true, writes::add, writes::getLast);
         worker.remove().run();

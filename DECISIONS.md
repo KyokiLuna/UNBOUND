@@ -143,6 +143,7 @@
 | D136 | [Compare actual Java and Zig terrain](docs/phase5-performance-priorities.md#d136-matched-ore-evidence) through save and restart. | Diagnostic (2027-01-01) | Require matching normalized FULL chunks and ordered placements with confirmed native execution. Keep Zig opt-in pending process costs and wider compatibility. |
 | D137 | [Separate vein process costs](docs/phase5-performance-priorities.md#d137-vein-process-costs) across stock Java, reusable arrays and Zig. | Diagnostic, deployment rejected (2027-01-01) | Keep the broader Zig scope. Both trials increased p95 RSS despite lower caller allocation. Require actual resident memory evidence. |
 | D138 | [Attribute resident heap pages](docs/phase5-performance-priorities.md#d138-heap-residency) separately from heap used after collection. | Diagnostic (2027-01-01) | The D137 gap reproduced in heap residency. Changing the shared GC policy changes the tradeoff. Retain the rejection pending matched gameplay measurements. |
+| D139 | [Skip retired coordinate formatting](docs/phase5-clipboard.md#d139-queued-copy-cancellation). | Implemented (2027-01-01) | The worker checks cancellation and the volatile inspection ticket. Keep ownership checks and exact native readback on the client. |
 
 ## Open questions
 

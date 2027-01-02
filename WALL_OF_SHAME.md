@@ -4181,3 +4181,10 @@ The six shipped default preset selections now embed logical dimensions and use t
   research/d12eb46/heap/. Cross-check all post-GC commitments with
   the VM logs. Use Rss for resident pages. Low-memory G1 held down
   the heap but sharply increased collection frequency. No D34 credit.
+- 2027-01-01 P5.2 / P5.13 [D139](docs/phase5-clipboard.md#d139-queued-copy-cancellation).
+  Cancellation protected native writes but still serialized discarded
+  positions. Check before formatting and again on the client. The first
+  gate lacked XML and a combined compile with 192 MiB exhausted heap.
+  Separate compilation from Gradle test. Raw byte comparison also failed
+  on remapped class pool indices. Verify instructions and execute the
+  packaged classes. See research/d12eb46/clipboard/ for these failures.

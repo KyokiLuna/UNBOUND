@@ -777,6 +777,8 @@ and the [P5.13 inventory](docs/phase5-clipboard.md) to track each claim.
 
 **P5.13 — lossless copy and paste**
 
+- Require [D139](docs/phase5-clipboard.md#d139-queued-copy-cancellation) in P5.2. Cancel a direct copy or supersede an inspection before the worker starts. Neither may run the formatter. Retain client ownership checks after formatting. Verify the untouched selection and exact replacement over 65,536 characters through independent X11.
+
 - Use the [copy path and evidence map](docs/phase5-clipboard.md) to
   check coverage. Require all 52 real selections from one P5.1 archive
   in a fresh private replay. Keep the independent synthetic checks.

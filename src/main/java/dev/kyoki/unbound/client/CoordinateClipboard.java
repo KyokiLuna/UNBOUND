@@ -16,8 +16,13 @@ final class CoordinateClipboard {
     private Request active, waiting;
 
     private record Request(BooleanSupplier ticket, Supplier<String> format, Executor worker, Executor client,
-            BooleanSupplier current, Consumer<String> write, Supplier<String> read, CompletableFuture<Integer> result) {
+            BooleanSupplier current, Consumer<String> write, Supplier<String> read, CompletableFuture<Integer> result)
+            implements Supplier<String> {
         boolean superseded() { return ticket != null && !ticket.getAsBoolean(); }
+        boolean retired() { return result.isCancelled() || superseded(); }
+        // Only the future and the volatile query ticket are worker-safe. Keep the client
+        // handoff even when skipping a large format so queued copies advance in order.
+        @Override public String get() { return retired() ? null : format.get(); }
         // Only checked on client-thread admission. Direct owners test screen and HUD identity.
         boolean liveDirect() { return ticket == null && !result.isCancelled() && current.getAsBoolean(); }
     }
@@ -73,9 +78,9 @@ final class CoordinateClipboard {
 
     private void start(Request request) {
         try {
-            CompletableFuture.supplyAsync(request.format, request.worker)
+            CompletableFuture.supplyAsync(request, request.worker)
                     .thenApplyAsync(text -> {
-                        if (request.result.isCancelled() || request.superseded() || !request.current.getAsBoolean())
+                        if (text == null || request.retired() || !request.current.getAsBoolean())
                             throw new IllegalStateException("Coordinate view closed");
                         request.write.accept(text);
                         if (!text.equals(request.read.get())) throw new IllegalStateException("Clipboard verification failed");

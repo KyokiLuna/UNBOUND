@@ -45,7 +45,7 @@ test method alone makes no claim about an executed build.
 Run `python3 scripts/clipboard/run.py --receipts REPORTS` from the
 checkout. The launcher requests 4,096 MiB under D55. Use the same
 P5.1 directory as the packaged coordinate reader. The private X11
-process validates a snapshot of all 58 inputs before launching Gradle.
+process validates a snapshot of all 74 inputs before launching Gradle.
 Each of the three Java receipt variables points to that snapshot.
 An absent file fails before the clipboard opens.
 
@@ -113,7 +113,9 @@ The first job runs M4, P5.1 and P5.2. It checks the effective classpath
 before each Java process starts. The writer and verifier each record
 the frozen launch inputs, command and console. Check the build before
 and after each process. Bind the verifier to the writer, then bind the
-58 replay inputs and gate logs to both launches in `server.json`.
+74 replay inputs and gate logs to both launches in `server.json`.
+[D129](phase5-coverage.md#d129-signed-scheduler-records) adds 16 scheduler
+records to the original 58 inputs. The 52 clipboard selections stay the same.
 The packaged reader uses the remapped JAR. The named clipboard test
 uses a new private X11 server and a copy of the replay inputs. Require
 the same server record and unchanged packaged output files when running

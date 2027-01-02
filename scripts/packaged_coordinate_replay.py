@@ -17,7 +17,7 @@ SUCCESS = 'Matched 52 selections and rejected 208 clipped fields and 156 clipped
 
 def inputs(reports):
     names = {'GAMETEST_JUNIT_WRITE.xml', 'GAMETEST_JUNIT.xml'}
-    names.update(f'Crossing{i}.{suffix}' for i in range(8) for suffix in receipts.SPACES)
+    names.update(f'Crossing{i}.{suffix}' for i in range(8) for suffix in (*receipts.SPACES, *receipts.TICK_SUFFIXES))
     for name in board.FIXTURES.values():
         names.update([f'{name}-saved.gz', f'{name}-reopened.gz'])
         for _, files in board.selection_groups(name):

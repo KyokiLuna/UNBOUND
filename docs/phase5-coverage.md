@@ -359,3 +359,78 @@ and rechecked 40 compact and two legacy records on two further JVM starts.
 This covers the tested finite product aliases only. General equivalence,
 continuous entry at exceptional magnitudes and complete registry coverage
 remain open.
+
+### D129 signed scheduler records
+
+The four scheduled edits at each signed boundary previously all used
+NORMAL priority. A reader that defaulted every priority to NORMAL
+could match the writer. Keep that four-way tie. Four blocks above
+each edit, add a second edit with the same 10,000,000-tick delay.
+Schedule EXTREMELY_LOW, HIGH, EXTREMELY_HIGH and LOW in that order.
+Inspect the actual native queues after movement. Preserve the separate
+short lamp deadlines, fresh work ordering and ticking eligibility checks.
+
+The signed fixture records the route, physical BlockPos key, deadline,
+priority and insertion order in both JVMs. The verifier writes its own
+observation before comparing against the writer. Each process checks
+that the live blocks belong to the route and that the native queue
+contains exactly one matching tick at each edit. The external checker
+derives all eight physical keys independently from the four corners,
+requires one deadline and strictly increasing insertion orders in the
+original submission sequence, then compares both files byte for byte.
+This checks persisted queue contents. It does not wait ten million ticks
+or establish the execution sequence of the far-future edits.
+
+Freeze the writer with the original 16 signed selections before the
+second launch. Reject early reader files, missing outputs and changes
+to the writer. Include both sets of eight files in packaged and X11
+input hashes. Older 58-file archives retain their historical scope
+only. Do not manufacture scheduler records for them. The negative
+controls also mutate the same field in *both* files. Equal copies of
+a bad priority, packed address, deadline within a tie, duplicate order,
+route header or truncated queue must still fail.
+
+Local runs are in `build/gates/phase5/research/8d37b11/continuity/`.
+See red.log, red-ticks.log, runner.py, commands.txt and tick.sha256.
+The initial negative fixture lacked its temporary runtime directory.
+The corrected test failed on the missing tick records. The old runner
+also accepted early and changed tick observations. The control in
+`game/` used the D128 runtime and the original four edits. Its two
+checkerboards matched after restart and all eight signed routes passed.
+The separate `ticks/` run uses the same production classes, a rebuilt
+test mod and a new disposable save. Each launch uses one 896 MiB JVM
+and four active processors, with 2,688 MiB allowed under D55.
+The old launch directory supplies templates only. Compare each world
+to its own writer. No common seed between the two runs is assumed.
+
+The writer and verifier each ran logicalSignedBoundaryTravel,
+logicalCheckerboardFull and logicalTaggedCheckerboardFull. All eight
+routes retained their eight real queued edits, including 32 non-default
+priorities across the matrix. The 392 writer and 776 reader steps
+include the independently calculated decimal boundary at Crossing4
+and Crossing5, whose readers used the compact encoding. Each checkerboard
+matched its own 2,080,768 block and light samples and 32,512 independent
+biome cells after restart. The verifier made eight more quarter steps
+in each checkerboard. See tick-write.log, tick-verify.log and the
+74 files under ticks/reports. The writer backlog reached 22,438 ms
+and the reader backlog reached 2,235 ms. Do not convert these batch
+warnings into gameplay TPS. The server saves and exits succeeded.
+
+The D128 JAR with SHA-256
+`a9c0e74159ca70aace01942e70adde5fc499314271939d43b66b5be50453585c`
+passed `build/gates/phase5/packaged-coordinates-866uwsc8/` on that archive.
+All 52 selections matched. The reader rejected 208 clipped fields,
+156 clipped arguments and the shape-preserving scaled route swap.
+No P5.10 general equivalence claim follows. P5.11, P5.12 and P5.13
+still require the full consumer matrix and current combined gates.
+
+The standalone X11 run in x11/ checked the packaged report and all
+74 inputs before running on a private snapshot. All 52 selections
+and 13 additional controls passed. Busy X sockets and a failed AMD
+probe preceded a successful display ownership check and clipboard
+run. See x11.log, x11/console.log, methods.log and final-python.log.
+The three named GameTest checks and all 176 Python tests passed,
+as did M2 and M4–8 individually. D55 declined M1, the combined
+clipboard server stage, P5.8 and the full gate before launch.
+This is supplemental evidence without a D125 combined verdict,
+hardware measurements or performance parity.

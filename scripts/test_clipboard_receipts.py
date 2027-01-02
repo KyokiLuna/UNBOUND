@@ -52,6 +52,9 @@ class NativeReplayTest(unittest.TestCase):
         for name in ('GAMETEST_JUNIT_WRITE.xml', 'GAMETEST_JUNIT.xml', 'board-saved.gz',
                      'board-reopened.gz', 'tagged_board-saved.gz', 'tagged_board-reopened.gz'):
             (reports / name).touch()
+        for index in range(8):
+            for suffix in ('ticks', 'reopened-ticks'):
+                (reports / f'Crossing{index}.{suffix}').touch()
         source = self.root / 'source'
         source.touch()
 
@@ -71,10 +74,11 @@ class NativeReplayTest(unittest.TestCase):
 
         with patch.object(replay.signed, 'require_signed') as signed, patch.object(replay.board, 'require') as board, \
                 patch.object(replay, 'sources', side_effect=lambda: {'source': replay.digest(source)}):
-            for i, where in enumerate(('server', 'copy', 'source', 'interrupted', 'unchanged')):
+            for i, where in enumerate(('server', 'copy', 'ticks', 'reopened', 'source', 'interrupted', 'unchanged')):
                 work = self.root / str(i)
                 work.mkdir()
                 change = {'server': reports / 'Crossing0.nether', 'copy': work / 'server/board-0.coordinates',
+                          'ticks': reports / 'Crossing2.ticks', 'reopened': work / 'server/Crossing6.reopened-ticks',
                           'source': source, 'interrupted': None, 'unchanged': None}[where]
                 if where != 'unchanged':
                     with self.assertRaises(InterruptedError if where == 'interrupted' else RuntimeError):

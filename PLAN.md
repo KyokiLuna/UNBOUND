@@ -210,6 +210,12 @@ through the selected packaged reader and then private X11. Use the
 to detect changes between stages. Retain the rendered client, restart
 and server dispatch checks separately.
 
+For [D129](docs/phase5-coverage.md#d129-signed-scheduler-records)
+keep both equal and mixed priority work at the same deadline in
+the signed travel fixture. Archive native queue observations before
+and after restart. Bind them to the same coordinate replay as the
+player's pasted position.
+
 For [D128](docs/phase5-performance-priorities.md#d128-pending-light-sections)
 reuse entries during the server's pending light sweep. Measure parked
 and installed rows separately, then check mixed live reloads against

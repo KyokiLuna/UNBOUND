@@ -39,6 +39,7 @@ import net.minecraft.world.GameMode;
 import net.minecraft.world.biome.BiomeKeys;
 import net.minecraft.world.tick.ChunkTickScheduler;
 import net.minecraft.world.tick.OrderedTick;
+import net.minecraft.world.tick.TickPriority;
 
 /** Finite, independently materialized coordinates. A frame selects the lab, never the crossing. */
 public final class SignedBoundaryGameTest implements FabricGameTest {
@@ -106,6 +107,9 @@ public final class SignedBoundaryGameTest implements FabricGameTest {
     }
 
     private static final class Route {
+        // Schedule in deliberately different order from priority. Keep the original four-way tie.
+        private static final List<TickPriority> PRIORITIES = List.of(
+                TickPriority.EXTREMELY_LOW, TickPriority.HIGH, TickPriority.EXTREMELY_HIGH, TickPriority.LOW);
         final TestContext c;
         final ServerWorld world;
         final BigInteger base;
@@ -177,6 +181,15 @@ public final class SignedBoundaryGameTest implements FabricGameTest {
                         c.assertTrue(world.getBlockTickScheduler().isQueued(pos, edit), "missing scheduled edit at " + name);
                     }
                 }
+                for (int i = 0; i < edits.size(); i++) {
+                    var pos = edits.get(i).up(4);
+                    if (!verify) {
+                        world.setBlockState(pos, edit.getDefaultState());
+                        world.scheduleBlockTick(pos, edit, 10_000_000, PRIORITIES.get(i));
+                    }
+                    c.assertTrue(world.getBlockState(pos).isOf(edit) && world.getBlockTickScheduler().isQueued(pos, edit),
+                            "missing priority edit at " + name + " " + pos);
+                }
                 if (!verify) {
                     for (int x = start - 1; x <= start + 3; x++) for (int z = start - 1; z <= start + 3; z++) {
                         world.setBlockState(new BlockPos(x, start - 1, z), Blocks.STONE.getDefaultState());
@@ -239,13 +252,23 @@ public final class SignedBoundaryGameTest implements FabricGameTest {
                 c.assertTrue(steps == (verify ? 97 : 49), "incomplete signed movement at " + name);
                 evidence.terrain(world, base.signum() > 0, start, verify);
                 var receipt = evidence.file("ticks");
-                var actual = new StringBuilder();
-                for (var pos : edits) {
+                var actual = new StringBuilder(name).append("\n");
+                long deadline = queued(edits.get(0), edit).triggerTick();
+                long previous = Long.MIN_VALUE;
+                for (int i = 0; i < 2 * edits.size(); i++) {
+                    int corner = i % edits.size();
+                    boolean tie = i < edits.size();
+                    var pos = edits.get(corner).up(tie ? 0 : 4);
                     var tick = queued(pos, edit);
+                    c.assertTrue(tick.triggerTick() == deadline && tick.subTickOrder() > previous
+                                    && tick.priority() == (tie ? TickPriority.NORMAL : PRIORITIES.get(corner)),
+                            "wrong deadline, insertion order or priority at " + name + " " + pos);
+                    previous = tick.subTickOrder();
                     actual.append(pos.asLong()).append(" ").append(tick.triggerTick()).append(" ")
                             .append(tick.priority()).append(" ").append(tick.subTickOrder()).append("\n");
                 }
                 if (verify) {
+                    AtomicFiles.write(evidence.file("reopened-ticks"), actual.toString());
                     var expected = AtomicFiles.read(receipt);
                     c.assertTrue(expected.contentEquals(actual), "wrong restored tick identity at " + name
                             + " expected " + expected + " actual " + actual);

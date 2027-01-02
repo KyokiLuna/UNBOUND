@@ -4097,3 +4097,14 @@ The six shipped default preset selections now embed logical dimensions and use t
   Its p95 still rose by 100 ns. D55 declined the follow-up JFR,
   M1, P5.6, P5.8 and full gate. Do not extrapolate the parked
   queue result to steady FPS, reload speed or retained RAM.
+- **P5.1 / P5.11 [D129](docs/phase5-coverage.md#d129-signed-scheduler-records).**
+  Four NORMAL edits alone could not expose a reset to the default
+  priority. Original archive checks ignored premature and replaced tick
+  data. The first negative fixture also omitted its temporary runtime
+  directory. See red.log and red-ticks.log. Do not accept a passing
+  XML or matching text alone. Check actual non-default priorities and
+  physical owners in both lifetimes. The synthetic writer backlog reached
+  22,438 ms. Keep the independent gameplay timing gate open.
+  D55 declined M1, the combined clipboard server stage, P5.8 and
+  the full gate. The private X11 diagnostic logged listener conflicts
+  and a failed AMD probe. No combined or hardware credit.

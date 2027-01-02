@@ -2008,7 +2008,8 @@ python3 scripts/memory_reserve.py --peak-mib 1024 -- python3 scripts/packaged_co
 
 The driver requires the signed and both checkerboard cases exactly once
 in each lifetime. It checks the complete source and reopened columns,
-hashes 58 inputs, and compiles a standalone reader against the chosen
+hashes 74 inputs including the [D129 scheduler records](phase5-coverage.md#d129-signed-scheduler-records),
+and compiles a standalone reader against the chosen
 JAR. Reader classes verify their code sources. Compare all 52 archived
 commands with parsed arguments, independently pasted axes, canonical
 re-exports, scaled destinations and inverse travel. Reject 208 clipped

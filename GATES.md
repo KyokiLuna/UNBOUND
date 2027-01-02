@@ -297,7 +297,14 @@ and the [P5.13 inventory](docs/phase5-clipboard.md) to track each claim.
   Compare native travel, floor contact, flight, mounted packet moves,
   block edits, pending ticks and fractional login against independent
   integers. Require the original trigger time, priority and tie order
-  across all four corner chunks. Observe unpowered lamps switch off
+  across all four corner chunks. Under [D129](docs/phase5-coverage.md#d129-signed-scheduler-records)
+  preserve all four NORMAL ties and four additional priorities per
+  route at the same deadline. Require eight independent writer and
+  eight reopened records with matching addresses, deadlines, priorities
+  and insertion order. Reject preexisting reader output, changes to
+  the writer, duplicate orders and substitution of a default priority.
+  Include all 16 records in the P5.13 input hashes.
+  Observe unpowered lamps switch off
   after restart, with old work due by the first full eligible scheduler
   pass and fresh work on its exact deadline. Require new order values
   beyond the restored queues. Compare full block states, sky and block

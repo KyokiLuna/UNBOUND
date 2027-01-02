@@ -1,9 +1,8 @@
 """Retain the registered patch writer's raw placement plans and writes across both servers."""
 import json
 import shutil
-import xml.etree.ElementTree as ET
 
-from coordinate_receipts import require_lifetimes
+from coordinate_receipts import executed, require_lifetimes
 from density_copy import digest, distinct_fields
 import extension_inventory
 
@@ -43,12 +42,10 @@ def snapshot(reports):
 def lifetime(world, reports, phase, writer):
     """Detect the executed case even on the unfiltered run. Freeze bytes before restarting."""
     filename = WRITE if phase == 'write' else VERIFY
-    cases = [case for case in ET.parse(reports / filename).iter('testcase')
-             if case.get('name', '').lower().split('.')[-1] == METHOD.lower()]
     folder = reports / ARCHIVE
-    if not cases and writer is None and not folder.exists() and not any(world.glob('extension-*')):
-        return None
-    if len(cases) != 1:
+    if not executed(reports / filename, METHOD):
+        if writer is None and not folder.exists() and not any(world.glob('extension-*')):
+            return None
         raise ValueError(f'{filename} requires exactly one {METHOD}')
     source = fingerprints(world)
     if phase == 'write':

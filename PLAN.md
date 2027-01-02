@@ -407,6 +407,8 @@ of the stabilization argument. Keep residue equality out of ownership.
 For D106 freeze the [signed selections](docs/phase5-coordinate-alignment.md#d106-frozen-server-selections)
 from all eight routes before the verifier starts. Use only the archived
 writer and reader files from that gate invocation in the X11 comparison.
+[Calculate the 52 expected commands and their axes independently](docs/phase5-clipboard.md#d160-independent-restart-positions)
+from each signed login pose and both reopened checkerboard walks.
 
 For D105 combine [scaled anchor phases and independent player fractions](docs/phase5-coordinate-alignment.md#d105-player-fractions-at-scaled-anchors).
 Check both signs and exact carries after successive movement and paste.

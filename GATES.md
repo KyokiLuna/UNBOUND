@@ -948,7 +948,10 @@ and the [P5.13 inventory](docs/phase5-clipboard.md) to track each claim.
   For [D106](docs/phase5-coordinate-alignment.md#d106-frozen-server-selections),
   require all 16 signed writer receipts before the verifier starts.
   Reject replacement during reload, stale evidence, absent or duplicate
-  routes, malformed axes, inconsistent Y or wrong dimensions. Require
+  routes, malformed axes, inconsistent Y or wrong dimensions.
+  Require [exact independent writer bytes](docs/phase5-clipboard.md#d160-independent-restart-positions)
+  for all 52 commands and 156 axes. Reject consistently altered copies,
+  sign swaps and reordered Nether steps even with intact return walks. Require
   the signed test exactly once in each lifetime. Feed the same archive
   to X11 for the signed and both checkerboard tests.
   Compare 32 more [scaled selections](docs/phase5-coordinate-alignment.md#signed-scaled-selections)

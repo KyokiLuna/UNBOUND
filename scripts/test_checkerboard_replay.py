@@ -49,4 +49,9 @@ class CheckerboardReplayTest(unittest.TestCase):
                     board.check_selections(reports, name)
                 for path in reports.glob(f'{name}-*.nether'):
                     path.write_text(path.read_text().replace('-80.25', '-80.125'))
+                with self.assertRaisesRegex(ValueError, 'position'):
+                    board.check_selections(reports, name)
+                for _, files in board.selection_groups(name):
+                    for step, filename in enumerate(files):
+                        (reports / filename).write_bytes(board.expected_selection(name, step, filename.split('.')[-1]))
                 board.check_selections(reports, name)

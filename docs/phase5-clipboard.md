@@ -429,3 +429,52 @@ Nether destination all failed. The 91 focused tests in focused.log
 include synthetic lifecycle and file mutation controls. No rendered
 game or current remap was exercised. D55 refused clipboardClasspath,
 M1, full script discovery, P5.8 and Phase 5. P5.13 is still TODO.
+
+### D160 independent restart positions
+
+Generate the exact expected bytes for P5.1 before accepting the signed
+and checkerboard selections. Two internally consistent copies of a wrong
+axis can otherwise pass a shape check. Keep the Java parser, live
+movement and X11 requirements. This check covers 52 fixture positions
+only. It does not establish general equality or continuous entry from an
+arbitrary coordinate.
+
+For each sign at 2^63, 2^4096, 10^4120 and 2^65538 − 1, start one
+block below the signed edge. The last writer move adds 1/4 block to X.
+Use Python integers in units of 1/32 block. Divide only X and Z by
+eight for the Nether record. Encode the writer's literal, dense or
+shared radix representation from these independently computed values.
+For a radix value, split the magnitude into dyadic bit spans and identify
+shared subtrees by their width and exact bits. This finite writer is
+independent of the Java implementation and does not expand any named
+chart.
+
+On the direct and tagged checkerboards let G = 10^(10^100). The
+writer starts at (G, G + 80, −G + 131072 + 8). Derive the offsets for
+four quarter steps west and four back to the east. Use
+G/8 = 125 × 10^(10^100 − 3) for scaled horizontal components.
+Apply signed floor division to the local offset before encoding the
+positive fractional remainder. Require the canonical decimal runs,
+CRC32C, unpadded URL-safe Base64, destination and quotes on each axis.
+Check the command and all three individual selections byte for byte.
+
+The runner also detects the executed signed case from the filtered
+XML when no method list is supplied. Require exactly one success
+in each lifetime if either ran. Freeze the writer before restart.
+
+Evidence in `build/gates/phase5/research/5ff8082/signed/` on January 2.
+The prior reader accepted five corruptions in red.log, including
+exchanged signs, a wrong fraction and a clipped compact token.
+boardRed.log accepted both swaps of the Nether return walk.
+unfilteredRed.log showed four failures including the missing writer
+capture. See defects.log, boardAfter.log and integration.log after
+repair. Nine coordinate and board tests, ten focused GameTest runner
+tests and four private clipboard reader tests passed separately.
+
+The archived d12eb46 writer and reader matched 52 commands and 156
+axes, 144 compact and 12 literal, totaling 99,433 bytes. Both complete
+reopened column captures matched the saved bytes with 32,512 biome
+cells each. See archive.log. The earlier D154 input file matched all
+208 fields in order in renderer.log. This comparison used files only.
+Rebuild and repeat the full server, packaged, X11 and rendered chain
+before acceptance.

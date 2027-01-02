@@ -56,9 +56,24 @@ def archive(world, reports):
             shutil.copyfile(source, reports / filename)
 
 
+def expected_selection(name, step, suffix):
+    """Rebuild the board writer and both directions of the reopened walk."""
+    scaled = suffix == 'nether'
+    space = 'unbound:the_nether' if scaled else 'unbound_test:valley/' + name
+    scale = 8 if scaled else 1
+    west = min(step, 8 - step)
+    axis = coordinate_receipts.googolplex_axis
+    return coordinate_receipts.selection_bytes(space, (
+        axis(1, -8 * west // scale, scaled),
+        axis(1, 80 * 32, False),
+        axis(-1, (SECTOR + 8) * 32 // scale, scaled),
+    ))
+
+
 def check_selections(reports, name):
     # The two walks visit five poses each. This guards archive completeness
-    # and order. Java and the independent clipboard reader check the values.
+    # and order before checking the exact position independently of Java.
+    captures = []
     altitude = None
     for space, files in selection_groups(name):
         visits = {}
@@ -66,6 +81,7 @@ def check_selections(reports, name):
         for step, filename in enumerate(files):
             path = reports / filename
             lines = coordinate_receipts.selection(path, space)
+            captures.append((filename, step, '\n'.join(lines).encode('utf-8')))
             if altitude is None:
                 altitude = lines[2]
             elif altitude != lines[2]:
@@ -76,6 +92,9 @@ def check_selections(reports, name):
             if (fixed != lines[2:] or visits.setdefault(distance, lines[1]) != lines[1]
                     or len(set(visits.values())) != len(visits)):
                 raise ValueError(f'{path}: inconsistent quarter-step return')
+    for filename, step, payload in captures:
+        if payload != expected_selection(name, step, filename.split('.')[-1]):
+            raise ValueError(f'{filename}: wrong position or noncanonical selection')
 
 
 def require(reports, method):

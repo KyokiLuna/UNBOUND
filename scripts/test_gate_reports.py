@@ -13,6 +13,7 @@ import zipfile
 from unittest.mock import call, patch
 
 import checks
+import coordinate_receipts
 import gate
 import gen_perf
 import memory_reserve
@@ -514,17 +515,38 @@ Path(props['unboundPerfLaunchFile']).write_text(json.dumps(dict(
                     ['NORMAL'] * 4 + ['EXTREMELY_LOW', 'HIGH', 'EXTREMELY_HIGH', 'LOW'])):
                 rows.append(f'{key} {10000000 + index} {priority} {index * 12 + i}')
             (crossing / f'Crossing{index}.ticks').write_text('\n'.join(rows) + '\n')
-            for suffix, space, scale in (('coordinates', 'unbound_test:crossing', 8),
-                                         ('nether', 'unbound:the_nether', 1)):
-                x = (index + 1) * scale
-                (crossing / f'Crossing{index}.{suffix}').write_text(
-                    f'/execute in {space} run unbound tp "{x}" "80" "-{x}"\n"{x}"\n"80"\n"-{x}"')
+        for name, payload in coordinate_receipts.expected_signed().items():
+            (crossing / name).write_bytes(payload)
         return crossing
 
     def signed_reader(self, runtime):
         path = runtime / 'world/dimensions/unbound_test/crossing'
         for index in range(8):
             (path / f'Crossing{index}.reopened-ticks').write_bytes((path / f'Crossing{index}.ticks').read_bytes())
+
+    def test_unfiltered_signed_capture_requires_both_servers(self):
+        name = coordinate_receipts.SIGNED
+        for mode in ('both', 'write', 'verify', 'duplicate'):
+            with self.subTest(mode=mode):
+                runtime = self.root / f'runtime-{mode}'
+                runtime.mkdir()
+                reports = self.root / f'reports-{mode}'
+                def launch(phase, only):
+                    self.assertIsNone(only)
+                    executed = mode in ('both', 'duplicate', phase)
+                    cases = [name] * (2 if mode == 'duplicate' else 1) if executed else []
+                    (runtime / 'junit.xml').write_text(xml('other', *cases))
+                    if phase == 'write' and executed:
+                        self.signed_writer(runtime)
+                    if phase == 'verify' and mode in ('both', 'duplicate'):
+                        self.signed_reader(runtime)
+                    return 0, set()
+                with patch.object(run_gametest, 'RUN', str(runtime)), patch.object(run_gametest, 'gradle', side_effect=launch), \
+                        patch.dict(os.environ, {'UNBOUND_GAMETEST_REPORTS': str(reports)}, clear=True), \
+                        contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(0 if mode == 'both' else 1, run_gametest.main([]))
+                    if mode == 'both':
+                        self.assertEqual(checks.PASS, checks.gametest_passed([name]))
 
     def test_signed_tick_records_reject_missing_stale_and_mutated_queues(self):
         runtime = self.root / 'tick-fixture'
@@ -578,7 +600,7 @@ Path(props['unboundPerfLaunchFile']).write_text(json.dumps(dict(
             target = self.reports / 'Crossing7.nether'
             text = target.read_text()
             for bad in [text[:-1], text.replace('unbound:the_nether', 'unbound_test:crossing'),
-                        text.replace('80', '81'), (self.reports / 'Crossing6.nether').read_text()]:
+                        text.replace(text.splitlines()[2], '"81"'), (self.reports / 'Crossing6.nether').read_text()]:
                 target.write_text(bad)
                 self.assertEqual(checks.FAIL, checks.gametest_passed([method]))
             target.unlink()
@@ -611,7 +633,7 @@ Path(props['unboundPerfLaunchFile']).write_text(json.dumps(dict(
                 elif defect != 'early-ticks':
                     self.signed_reader(runtime)
                     path = runtime / 'world/dimensions/unbound_test/crossing/Crossing0.coordinates'
-                    path.write_text(path.read_text().replace('"8"', '"9"'))
+                    path.write_text(path.read_text().replace('.25"', '.75"'))
                 return 0, set()
 
             with self.subTest(defect=defect), patch.object(run_gametest, 'RUN', str(runtime)), \
@@ -850,11 +872,9 @@ Path(props['unboundPerfLaunchFile']).write_text(json.dumps(dict(
                     (path / 'checkerboard-saved.gz').write_bytes(b'overwritten')
                     (path / 'checkerboard-reopened.gz').write_bytes(gzip.compress(dimension.encode()))
                 for step in ([0] if phase == 'write' else range(1, 9)):
-                    for suffix, space in [('coordinates', 'unbound_test:valley/' + dimension),
-                                          ('nether', 'unbound:the_nether')]:
-                        x = -min(step, 8 - step)
-                        (path / f'{dimension}-{step}.{suffix}').write_text(
-                            f'/execute in {space} run unbound tp "{x}" "80" "8"\n"{x}"\n"80"\n"8"')
+                    for suffix in ('coordinates', 'nether'):
+                        (path / f'{dimension}-{step}.{suffix}').write_bytes(
+                            checkerboard_replay.expected_selection(dimension, step, suffix))
             return 0, set()
 
         with patch.object(run_gametest, 'RUN', str(runtime)), patch.object(run_gametest, 'gradle', side_effect=launch), \
@@ -884,7 +904,7 @@ Path(props['unboundPerfLaunchFile']).write_text(json.dumps(dict(
                 self.assertTrue(receipt.exists())
                 original = receipt.read_text()
                 for invalid in [original[:-1], original.replace('the_nether', 'overworld'),
-                                original.replace('"-3"', '"-1"'), original + '\n"9"']:
+                                (self.reports / 'tagged_board-1.nether').read_text(), original + '\n"9"']:
                     receipt.write_text(invalid)
                     self.assertEqual(checks.FAIL, checks.gametest_passed(cases))
                 receipt.unlink()

@@ -262,7 +262,7 @@ def main(argv=None):
         return 1
     report = runtime / 'junit.xml'
     selected = set((args.only or '').split(','))
-    restart_cases = selected & {'logicalSignedBoundaryTravel', 'logicalCompactCoordinateFull', 'logicalCompactTallPresetFull', 'logicalAutomaticNoiseFull', 'logicalAutomaticParentFull',
+    restart_cases = selected & {coordinate_receipts.SIGNED, 'logicalCompactCoordinateFull', 'logicalCompactTallPresetFull', 'logicalAutomaticNoiseFull', 'logicalAutomaticParentFull',
                                 'logicalAutomaticShortFull', 'logicalCheckerboardFull', 'logicalTaggedCheckerboardFull', 'logicalAutomaticFlatFull',
                                 extension_replay.METHOD, 'genMineshaftLootContinuity',
                                 'pristineTerrainRegeneratesBesideEdits', 'pristineVoidElisionKeepsEdits'}
@@ -286,12 +286,11 @@ def main(argv=None):
         except (OSError, ValueError, KeyError, TypeError, ET.ParseError) as error:
             print(f'FAIL: {phase} extension evidence: {error}')
             return 1
-        if coordinate_receipts.SIGNED in restart_cases:
-            try:
-                coordinate_receipts.signed_lifetime(world, reports, phase)
-            except (OSError, ValueError) as error:
-                print(f'FAIL: {phase} signed evidence: {error}')
-                return 1
+        try:
+            coordinate_receipts.signed_lifetime(world, reports, phase)
+        except (OSError, ValueError, ET.ParseError) as error:
+            print(f'FAIL: {phase} signed evidence: {error}')
+            return 1
         if phase == 'write' and (world / NETHER_FILE).exists():
             print('FAIL: translated Nether inventory present before verification')
             return 1

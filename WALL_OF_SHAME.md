@@ -4366,3 +4366,15 @@ The six shipped default preset selections now embed logical dimensions and use t
   and badWrite.log. Rebuild matching endpoints before any queue or
   performance claim. The standalone memory callbacks cannot prove
   correct critical-region behavior inside a JVM.
+- **P5.1 / P5.13 D160 consistent coordinate corruption.** The
+  gate accepted altered fractions, exchanged signed pairs, clipped
+  and padded tokens, and swaps on both legs of a Nether walk. The
+  unfiltered runner also omitted signed captures. See red.log,
+  boardRed.log and unfilteredRed.log in
+  build/gates/phase5/research/5ff8082/signed/. Compare actual bytes
+  to the logical destination independently of the pasted command.
+  The first 32 MiB address-space cap could not map Python math.
+  The isolated 64 MiB jobs used a 44 MiB address and 24 MiB data cap.
+  A mutation that changed Y too failed at the earlier scale check.
+  Use the actual compact X and Z to isolate the horizontal check.
+  D55 declined the combined scripts, meta, P5.1, P5.8 and full gate.

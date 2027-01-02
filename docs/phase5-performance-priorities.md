@@ -7654,3 +7654,32 @@ previous JAR. D55 refused M1, full script discovery, P5.8 and
 Phase 5 before launch. The standalone reproduction shell passed
 syntax checking. The two recorded series used separate supervised
 JVMs with an additional 104 MiB resident-memory stop per process.
+
+### D156 disconnecting the span decoder
+
+**Rejected.** The D155 queue delegated raw requests but the wrapper
+was still present between waves. In the new trial, the original
+GenerationLightQueue handles ordinary writes and reads. The first
+compact batch attaches a decoder to the existing queue, keeping any
+raw prefix. The final flag read or an explicit clear restores the
+original queue. A decoder cannot be attached twice. Only the
+single-threaded probe used this ownership transfer.
+
+Evidence in build/gates/phase5/research/3118667/queue/. The unused
+writer check failed in red.log. In wave.log every signed event and
+storage count matched D155. The two ABBA BAAB series in
+waveTrialStats.log and waveConfirmStats.log used the same workloads,
+24 MiB JVM and statistics as D155. Active median CPU fell by 36–45%
+relative to expanding Zig output. Both comparisons missed the 5%
+p95 limit on the blocked control, which rose 47.89% and 72.97%.
+Blocked CPU rose 4.29% and 4.49%. This synthetic control still calls
+the kernel. In rawStats.log, measuring only 32,768 ordinary pairs,
+median CPU changed +1.27% before a mixed sweep and −5.27% after one.
+These results do not isolate a cause for the tail.
+
+Keep wave.patch and decoder.manifest separate from retained.log.
+The retained D155 diagnostic now checks six bad batch geometries
+and all 43 stop positions in a 42-word sequence. These include
+a clear with a pending flag, a complete drain and raw reuse after
+each stop. Its 3,239,663 source events and 148,722 retained words
+matched the prior diagnostic under checked JNI. No production decoder.

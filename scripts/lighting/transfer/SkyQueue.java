@@ -2,6 +2,7 @@ import dev.kyoki.unbound.worldgen.GenerationLightQueue;
 import dev.kyoki.unbound.worldgen.SkySpanQueue;
 import it.unimi.dsi.fastutil.longs.LongArrayFIFOQueue;
 import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.util.Random;
 import java.lang.management.ManagementFactory;
 
@@ -65,7 +66,47 @@ public final class SkyQueue {
         return spans == null ? queue.size() : spans.storedWords();
     }
 
+    private static void reject(SkySpanQueue fifo, ByteBuffer buffer, long base, int offset, int count) {
+        try {
+            fifo.spans(base, buffer, offset, count);
+            throw new AssertionError("invalid span header accepted");
+        } catch (IllegalArgumentException expected) {
+            SkyGroup.require(fifo.isEmpty() && fifo.storedWords() == 0, "rejection left work");
+        }
+    }
+
+    private static void transitions() {
+        var worker = new SkyQueue(true);
+        var fifo = worker.spans;
+        var input = SkyGroup.buffer(16);
+        reject(fifo, input, 1, 0, 2);
+        reject(fifo, input, 0, -1, 2);
+        reject(fifo, input, 0, 12, 2);
+        reject(fifo, input, 0, 0, 1);
+        reject(fifo, SkyGroup.buffer((SkyGroup.LIMIT + 1) * 4), 0, 0, SkyGroup.LIMIT + 1);
+        reject(fifo, input.order(ByteOrder.BIG_ENDIAN), 0, 0, 2);
+        // An ordinary prefix and three spans of lengths 16, 3 and 1.
+        input.order(ByteOrder.LITTLE_ENDIAN).putInt(0, 0x0f04ff00).putInt(4, 0x0208f200).putInt(8, 0x0010f300);
+        for (int stop = 0; stop <= 42; stop++) {
+            worker.raw(-7, 2048);
+            fifo.spans(block(-16, -16, 16), input, 0, 3);
+            for (int j = 0; j < stop; j++) {
+                SkyGroup.require(fifo.size() == 42 - j, "wrong unread count");
+                long result = fifo.dequeueLong();
+                if (j == 0) SkyGroup.require(result == -7, "lost queued prefix");
+                if (j == 41) SkyGroup.require(result == 271, "lost last flag");
+            }
+            if (stop < 42) fifo.clear();
+            SkyGroup.require(fifo.isEmpty() && fifo.storedWords() == 0, "unfinished clear or drain");
+            worker.raw(-17, 0);
+            SkyGroup.require(worker.rawNext() && worker.position == -17 && worker.flags == 0
+                    && !worker.rawNext(), "stale span after reuse");
+        }
+        System.out.println("rejected=6 clearOrDrain=43");
+    }
+
     private static void check() {
+        transitions();
         var a = new SkyQueue(false);
         var b = new SkyQueue(true);
         var random = new Random(8192);

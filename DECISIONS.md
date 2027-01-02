@@ -160,6 +160,7 @@
 | D153 | [Keep dense live skylight floors](docs/phase5-performance-priorities.md#d153-island-skylight-cutoffs). | Compact layouts rejected (2027-01-02) | All four saved caller allocation but increased edit CPU beyond the trial limit. Keep the new full-height signed refresh and existing excluded roof tests mandatory. |
 | D154 | [Bind rendered keyboard reads to the same restart archive](docs/phase5-clipboard.md#d154-rendered-restart-selections). | Diagnostic (2027-01-02) | Check all four fields on 52 selections after the integrated return. Keep the separate X11 reader, real dispatch, platform and peer gates. |
 | D155 | [Keep Zig spans through queue storage and decode on demand](docs/phase5-performance-priorities.md#d155-compact-zig-output-through-the-increase-queue). | Diagnostic (2027-01-02) | Compare the actual two-word read protocol. Keep the blocked-control CPU regression and engine, RSS and gameplay checks open. |
+| D156 | [Leave the diagnostic decoder attached](docs/phase5-performance-priorities.md#d156-disconnecting-the-span-decoder). | Detachment rejected (2027-01-02) | Both blocked p95 runs regressed. Keep rejection and partial clear checks on the original two-read queue. |
 
 ## Open questions
 

@@ -4337,3 +4337,9 @@ The six shipped default preset selections now embed logical dimensions and use t
   overlay.log exhausted compiler heap indexing dependencies. Compile
   against the needed interfaces only. A classpath and layer check
   cannot establish actual FIFO reads in a transformed game.
+- **P5.8 D156 detaching the compact queue.** The decoder restored
+  the original writer but failed the blocked p95 screen twice.
+  See build/gates/phase5/research/3118667/queue/wave{Trial,Confirm}Stats.log.
+  Avoid using raw-only counters to claim the whole blocked path passed.
+  The retained standalone controls needed a missing ByteOrder import
+  in retainedCompile.log. See retainedTypes.log and retained.log.

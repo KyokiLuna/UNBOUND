@@ -232,6 +232,13 @@ writes and event preparation against D143. Include the cost of moving
 prior light into native memory, peak scratch space per worker, skipped
 sections and the final transfer into the native Minecraft queue.
 
+[D153](docs/phase5-performance-priorities.md#d153-island-skylight-cutoffs)
+retains full physical heights in the live profile. Four compact
+layouts reduced allocation but missed the edit CPU screen. Keep the
+signed 16-group regression. For another attempt, compare whole-group
+reads and actual edits through Java and Zig, including clipped roofs
+and the cost of converting to the neighbor grid.
+
 [D146](docs/phase5-performance-priorities.md#d146-zig-through-the-lighting-queue)
 tests the mixed Zig path through publication and block edits. Retain
 these checks when widening the boundary. Kyoki permits replacing

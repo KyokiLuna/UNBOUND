@@ -403,6 +403,15 @@ and the [P5.13 inventory](docs/phase5-clipboard.md) to track each claim.
   and identical normalized chunks, scattered positions and extension
   records. Run resource comparisons separately with capture disabled.
 
+- In P5.6 require the [D153](docs/phase5-performance-priorities.md#d153-island-skylight-cutoffs)
+  signed, clipped and editable island tests in all storage layouts.
+  Require
+  fullHeightIslandFloorsKeepSignedTopsAndClippedEditsAcrossRefresh,
+  emptyIslandSkyGroupsReadEachSectionOnceAndKeepExcludedRoofs,
+  logicalIslandGroupsHaveDaylightAndRespectNativeRoofEdits and
+  aRoofBeyondTheWindowShadesItsOwnLogicalGroup in CanonicalWindowLightingTest.
+  Keep real propagation, restart, timing and process memory checks.
+
 - In P5.6 require [D145](docs/phase5-performance-priorities.md#d145-private-light-snapshots)
   uniformSnapshotsProjectIndependentInitializedLight. Retain uniform
   SKY and BLOCK without backing arrays through two projections. Require

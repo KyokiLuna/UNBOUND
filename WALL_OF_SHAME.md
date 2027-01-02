@@ -4301,3 +4301,20 @@ The six shipped default preset selections now embed logical dimensions and use t
   one-byte tie tests. Even zero CPU on every 7/3 request would leave
   both D126 profiles above vanilla. Do not limit work to rare batches.
   D55 refused P5.8 and Phase 5 before launch.
+- 2027-01-02 P5.6 / P5.8 [D153](docs/phase5-performance-priorities.md#d153-island-skylight-cutoffs).
+  In research/26cfcdf/skylight/ the original dense layout failed
+  the storage target and lacked a checked local offset. The compact
+  helper passed independently. In mapped.log the 24 MiB interpreted
+  compiler exhausted heap while indexing the full runtime classpath.
+  Avoid that combination. D55 refused the direct classpath compilation
+  in lightingCompile.log and mappedDirect.log and the full build,
+  P5.6, P5.8 and Phase 5. Never infer engine or RSS success from
+  the bridge. Avoid recursive scans of build/ on this low-memory
+  system. One interrupted file search increased reclaimable slab,
+  reducing available job headroom.
+  The next compile needed 4 MiB direct and the Fabric interfaces.
+  See api.log and retained.log for successful compilation. With
+  ordinary tiered compilation even the lowest edit CPU regression
+  was +33.38%. All four variants also failed in C1. Keep the original
+  table and signed gameplay regression. Retain the experimental
+  layout and tests under rejected.patch for investigation only.

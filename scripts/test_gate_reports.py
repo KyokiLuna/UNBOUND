@@ -732,6 +732,10 @@ Path(props['unboundPerfLaunchFile']).write_text(json.dumps(dict(
                 'deepExtensionQueuesIndependentCompactInitializedSkyIncludingBothHalos',
                 'configuredDeepSkyStaysCompactThroughCanonicalSave'],
             'worldgen.CanonicalWindowLightingTest': [
+                'fullHeightIslandFloorsKeepSignedTopsAndClippedEditsAcrossRefresh',
+                'emptyIslandSkyGroupsReadEachSectionOnceAndKeepExcludedRoofs',
+                'logicalIslandGroupsHaveDaylightAndRespectNativeRoofEdits',
+                'aRoofBeyondTheWindowShadesItsOwnLogicalGroup',
                 'islandSourceRimMatchesNativeSkyAcrossUnevenNeighborRoofs',
                 'blockedSweepLeavesIndirectSkyAloneAndKeepsTheLastDirectCell'],
             'spatial.VerticalTerrainTest': [

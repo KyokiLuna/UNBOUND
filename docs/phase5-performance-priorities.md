@@ -7461,3 +7461,108 @@ Do not add isolated Zig gains to the archived baseline.
 M2 and M4–M8 passed separately. M4 inspected the prior JAR.
 D55 refused P5.8 and Phase 5 before launch. No new game,
 hardware frames, tick data or release comparison here.
+
+### D153 island skylight cutoffs
+
+**Rejected for deployment.** Keep dense live integer rows and the new
+P5.6 gameplay regression. D152 calls for savings that apply even outside the heavy neighbor
+requests. SkyIslandLight.refresh allocated one array of 256 integers
+per atmosphere group, even for empty groups. A 16-group table had
+16,384 bytes of element storage plus array headers and references.
+The frequency and retained count of these profiles on the full
+route remain to be measured.
+
+The first trial uses one array of shorts. Store the physical cutoff
+minus the group's bottom. The scanner returns its lower bound or y + 1 for a block in
+the group. Thus 0 through 256 inclusive are necessary and sufficient.
+Check the difference before casting. The last group can instead take
+a full integer from the excluded roof. In that case keep a separate
+256-int row for the whole last group. Keep it independent of the input
+roof and update individual cells after edits. Empty, partial and
+lower-clipped groups still start at the same physical height.
+
+The new table belongs to one Profile. Populate it before publishing
+the profile through NativeSkyCutoffMixin. The native refresh replaces
+the whole profile, and the normal edit hook recomputes just the
+affected cell. Neighbor lookup and propagation see the original full
+heights. The direct grid, queue, native missing-value behavior,
+light serialization and signed coordinate arithmetic are unchanged.
+
+Evidence in `build/gates/phase5/research/26cfcdf/skylight/`.
+In red.log the control wrapping the old int matrix used 16,880 bytes
+per table. The wrapper is part of this measurement. In old-array.log
+the same control failed both allocation and rejection of out-of-group
+values. In floors.log all three tests passed against the production
+storage class. Measurements include initialization and one update per
+group, 64 profiles in the third round. The 16-group allocation was
+8,248 bytes without external geometry and 8,784 bytes with a full
+final row. Both are under 60% of the old element payload. The test
+uses an interpreted 24 MiB JVM and includes neither chunk scanning
+nor the parent profile. This does not measure CPU or resident memory.
+
+In verifiedZig.log the D150 source and binary manifest matched.
+FloorBridge.java stored 16 groups in each of five independent tables
+and reconstructed the neighbor rim. Mixed.java used four signed
+fixtures, before and after edits. Compare the original input with
+each reconstructed grid. Use the D150 voxel oracle on both staged
+and borrowed transfers under checked JNI. Across both modes,
+bridge.log matched 4,096 section visits and 3,680,220 expanded events
+including ordering, flags, previous light and unused records.
+direction.log rejected the reversed horizontal directions. This
+exercise bypasses Minecraft's profile installation and provider.
+The Zig library stays outside production.
+
+In redGate.log the report test caught missing gate requirements.
+In required.log 62 script tests passed. The new ProtoChunk test
+builds a clipped bottom, 15 opaque group tops and one external
+roof. Verify a signed edit, no change on the repeated check and
+all 16 groups before and after an explicit refresh.
+
+**Cost screen.** See intent.txt, Meter.java, measure.sh, optimizing.sh
+and measure.py. Measure 32 profiles of 16 groups per batch including
+the wide final row. Compare the dense matrix with four alternatives.
+A batch constructs 32 tables, reads 131,072 cells or performs 8,192
+read-modify-write edits. Use 128 warmups then 128 measured batches
+per scene per fork, ABBA BAAB. Match checksums, compare 512 batches
+per arm and report all CPU results. The construction checksum itself
+is constant. Verify table contents independently with the three
+storage tests. No read or edit allocated at the median. Require
+at least 40% lower construction allocation and at most 10% higher
+read and edit median CPU in this trial. These are calling-thread
+comparisons on a single-processor 24 MiB JVM. They exclude block
+scanning, propagation and process RSS.
+
+The flat candidate stores group-relative offsets. The rows variant
+uses per-group offsets relative to the start of the profile. The
+absolute variant stores signed physical heights in local rows.
+Both row variants retain a wide last row when supplied a roof.
+Escape uses a short sentinel for exceptional values with a separate
+full-width final array. The absolute and escape trials assume the
+physical range of this fixture. Neither is a general replacement.
+
+| Candidate | Allocation | C1 read / edit CPU | C2 read / edit CPU | Tiered read / edit CPU | Tiered build CPU |
+|---|---:|---:|---:|---:|---:|
+| Flat | −47.96% | +429.86% / +222.79% | −0.04% / +2.86% | +384.57% / +77.97% | +26.68% |
+| Rows | −45.45% | +50.40% / +87.83% | −0.04% / +4.10% | +35.41% / +33.38% | −4.18% |
+| Absolute | −45.45% | +22.39% / +86.77% | −0.10% / +2.45% | −0.59% / +36.81% | −13.90% |
+| Escape | −42.27% | +50.37% / +87.45% | −0.09% / +3.37% | +125.04% / +46.00% | +95.79% |
+
+See stats*.log for C1, summary*.log for synchronous C2 and
+normal*.log for ordinary tiered compilation. Absolute tiered
+p95 elapsed per read batch rose from 92,510 to 196,640 ns
+despite similar median CPU. Every layout failed on edits in
+two profiles. Keep the original table. Avoid extrapolating
+either the C2 result or the allocation win to a live server.
+
+Compiler indexing exhausted the 24 MiB heap with the full classpath.
+After D55 refusals the direct subset needed a 4 MiB direct allowance
+and Fabric interfaces. See compileBoth.log, direct4.log, api.log
+and layers.log. Both D150 adapters matched 64 Minecraft light
+layers each under checked JNI. The compact patch and storage tests
+are archived in rejected.patch. The final caller and test class
+compiled against the mapped game and direct dependencies in
+retained.log. In scriptFinal.log 108 focused Python tests passed.
+M2 and M4–M8 passed individually. M4 inspected the existing JAR.
+D55 refused M1, P5.6, P5.8 and full Phase 5. The new Minecraft
+regression has compiled but has not run. Live publication, restart,
+process RSS and D57 remain open.

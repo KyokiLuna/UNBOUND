@@ -500,6 +500,39 @@ class CanonicalWindowLightingTest {
         assertEquals(15, actual.get(LightType.SKY).getLightLevel(new BlockPos(8, 285, 8)));
     }
 
+    @Test void fullHeightIslandFloorsKeepSignedTopsAndClippedEditsAcrossRefresh() {
+        // Sixteen groups. The first starts below the window and the last ends above it.
+        int first = -1984, bottom = first + 16, top = 2032;
+        var chunk = new ProtoChunk(new ChunkPos(0, 0), UpgradeData.NO_UPGRADE_DATA,
+                HeightLimitView.create(bottom, top - bottom), biomes(), null);
+        var domain = CanonicalSkyDomain.Domain.skyIslands(bottom, bottom);
+        var sky = chunk.getChunkSkyLight();
+        CanonicalSkyDomain.install(new LightingProvider(new View(Map.of(0L, chunk)), true, true), chunk, domain);
+        int[] outside = new int[256];
+        java.util.Arrays.fill(outside, Integer.MIN_VALUE);
+        outside[255] = top + 8;
+        ((SkyIslandLight.Tracked)sky).unbound$excludedIslandRoof(outside);
+        for (int group = 0; group < 15; group++) {
+            int lastY = first + 256 * group + 255;
+            chunk.setBlockState(new BlockPos(15, lastY, 15), Blocks.STONE.getDefaultState(), false);
+        }
+        chunk.refreshSurfaceY();
+        for (int pass = 0; pass < 3; pass++) {
+            for (int group = 0; group < 16; group++) {
+                int base = first + 256 * group, low = Math.max(base, bottom);
+                int expected = group == 15 ? top + 8 : group == 7 && pass != 0 ? low : base + 256;
+                assertEquals(expected, SkyIslandLight.floor(sky, domain, 15, low, 15, Integer.MIN_VALUE));
+                assertEquals(low, SkyIslandLight.floor(sky, domain, 0, low, 0, Integer.MIN_VALUE));
+            }
+            if (pass == 0) {
+                int y = first + 256 * 7 + 255;
+                chunk.setBlockState(new BlockPos(15, y, 15), Blocks.AIR.getDefaultState(), false);
+                assertTrue(sky.isSkyLightAccessible(chunk, 15, y, 15));
+                assertFalse(sky.isSkyLightAccessible(chunk, 15, y, 15));
+            } else if (pass == 1) chunk.refreshSurfaceY();
+        }
+    }
+
     @Test void emptyIslandSkyGroupsReadEachSectionOnceAndKeepExcludedRoofs() {
         var chunk = new ProtoChunk(new ChunkPos(0, 0), UpgradeData.NO_UPGRADE_DATA,
                 HeightLimitView.create(64, 384), biomes(), null) {

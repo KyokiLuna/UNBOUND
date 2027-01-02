@@ -7683,3 +7683,74 @@ and all 43 stop positions in a 42-word sequence. These include
 a clear with a pending flag, a complete drain and raw reuse after
 each stop. Its 3,239,663 source events and 148,722 retained words
 matched the prior diagnostic under checked JNI. No production decoder.
+
+### D157 staging only mixed island light
+
+Keep the full D153 cutoff rows. Read one center row at the first
+present section of an atmosphere. If its lowest cutoff exceeds the
+top voxel, no direct source can enter this or any lower section
+of that group. Continue descending without reading neighbor rows,
+allocating a grid or requesting a writable light array. Preserve the
+existing section and any indirect light. Check the next atmosphere
+independently. A missing profile row retains the group floor fallback.
+The minimum shortcut at cell zero is valid because the scanner's
+lower limit is at least the group floor and an excluded roof can
+only raise it.
+
+For a reachable group, compute the greatest cutoff across the
+center and the four touching faces. If it equals the group base,
+the existing full-light clear applies in every section including
+the bottom one. An older scratch grid, if present, is never sampled
+in that group. Otherwise copy 16 rows, gather the rim and reset
+the active masks before the first mixed sweep. Allocate the grid
+at most once per propagation call. No profile reference escapes
+to another call, queue or worker. Non-island sections still read
+native ChunkSkyLight values, including the missing-neighbor default.
+The Zig diagnostic counts reachable center columns directly from
+the same row. It still skips fully blocked and daylit sections.
+
+**Evidence.** Local archive build/gates/phase5/research/3118667/grid/.
+In red.log the helper was absent. In gateRed.log and lightingRed.log
+P5.6 lacked the required methods. Both new grid tests passed in
+lanesTest.log, including 512 generated grids with all combinations
+of missing rows, signed groups, clipping, masks and the last open
+column. In mixed.log the staged and borrowed D150 Zig workers ran
+under checked JNI using the new grids. Four signed fixtures of 15
+groups, before and after edits, matched the independent light and
+event oracle across 3,840 layers and 3,452,670 events in total.
+The production sweep and the new signed Minecraft regression compiled
+against named classes in mainCompile.log and gameCompile.log.
+In focused.log 147 Python tests passed. No live server here.
+
+**Cost of preparation.** GridMeter.java compares a model of the
+prior cell-by-cell reads against the new helper on dense 16-group
+profiles. It excludes Minecraft world lookup, actual mask consumption,
+light writes, queue work and publication. Use 128 columns per batch
+and 128 warmup and 128 measured batches in each scene. Compare
+medians of four fork statistics per side in ABBA BAAB order,
+Java 17 with one active processor and a 24 MiB Serial GC heap.
+The first version had one accumulator for each reduction and checked
+each minimum for equality with the base. Reject it on uneven (+26.68%)
+and last-opening (+48.48%) CPU in firstStats.log. Use four independent
+accumulators for each bound. Evaluate against the same 5% CPU and
+p95 regression limits, preserving the original mixed allocation cap
+and requiring no grid allocation in uniform groups.
+
+| Fixture | Median thread CPU change first / repeat | p95 elapsed change first / repeat | Median bytes per column before / after |
+|---|---:|---:|---:|
+| Fully sealed | −76.72% / −76.37% | −76.59% / −74.20% | 1,384 / 0 |
+| Fully daylit | −63.69% / −63.36% | −65.33% / −63.94% | 1,384 / 0 |
+| Uneven | −12.76% / −13.25% | −8.00% / −5.22% | 1,384 / 1,384 |
+| Last opening | −13.14% / −13.87% | −17.01% / −5.67% | 1,384 / 1,384 |
+| Alternating | −34.73% / −34.86% | −36.90% / −32.65% | 1,384 / 1,384 |
+| Mixed groups | −49.70% / −49.46% | −42.99% / −42.88% | 1,384 / 1,384 |
+
+See lanesStats.log and repeatStats.log. These comparisons concern
+preparation only. The D155 blocked FIFO result remains unresolved.
+The native part of a layered sweep can still require scratch.
+Confirm how often entire sweeps qualify, and measure the full process
+against vanilla before attributing any memory or timing gain to play.
+
+M2 and M4–M8 passed separately in meta.log. M4 used the existing
+JAR. D55 refused the updated engine overlay staging, full script
+discovery, M1, P5.6, P5.8 and Phase 5 before launch.

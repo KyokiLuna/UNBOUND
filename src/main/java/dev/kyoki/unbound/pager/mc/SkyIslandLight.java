@@ -20,8 +20,8 @@ import net.minecraft.world.chunk.light.SkyLightStorage;
 /** Native SKY sources partitioned by logical atmosphere groups, independent of the window. */
 public final class SkyIslandLight {
     private static final int GROUP = SkyIslands.CELL_BLOCKS;
-    private static final int STRIDE = 18;
-    private static final int ACTIVE_ROWS = STRIDE * STRIDE;
+    private static final int STRIDE = IslandLightGrid.STRIDE;
+    private static final int ACTIVE_ROWS = IslandLightGrid.ACTIVE_ROWS;
     private static final BlockState AIR = Blocks.AIR.getDefaultState();
     private SkyIslandLight() { }
 
@@ -183,6 +183,16 @@ public final class SkyIslandLight {
         return profile == null ? missing : profile.get(x, y, z);
     }
 
+    // Only borrow the row while preparing one group on this lighting writer.
+    // A missing profile or group has the same open floor as floor() above.
+    private static int[] islandRow(ChunkSkyLight sky, int y) {
+        if (sky == null) return null;
+        Profile profile = ((Tracked)sky).unbound$islandSky();
+        if (profile == null) return null;
+        int group = profile.group(y);
+        return group < 0 || group >= profile.floors.length ? null : profile.floors[group];
+    }
+
     /** The stock source sweep stops below a topmost roof. Independent groups restart the sweep. */
     public static boolean propagate(ChunkProvider chunks, SkyLightStorage storage, ChunkLightProvider<?, ?> provider,
                                     CanonicalSkyDomain.Domain domain, ChunkPos pos) {
@@ -197,7 +207,7 @@ public final class SkyIslandLight {
         var east = source(chunks, pos.x + 1, pos.z);
         // One row and column on each side for the four neighboring faces.
         // Diagonal corners are never sampled.
-        int[] floors = new int[ACTIVE_ROWS + 16];
+        int[] floors = null;
         int previousGroup = Integer.MIN_VALUE;
         int highest = Integer.MIN_VALUE;
         int lowestSource = Integer.MAX_VALUE;
@@ -209,26 +219,38 @@ public final class SkyIslandLight {
             if (group != previousGroup) {
                 if (!storage.hasSection(key)) continue;
                 previousGroup = group;
-                int defaultFloor = domain.island(y) ? group : Integer.MIN_VALUE;
-                Arrays.fill(floors, ACTIVE_ROWS, floors.length, 0xffff);
-                highest = Integer.MIN_VALUE;
-                lowestSource = Integer.MAX_VALUE;
-                for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
-                    int value = floor(center, domain, x, y, z, defaultFloor);
-                    floors[(z + 1) * STRIDE + x + 1] = value;
-                    lowestSource = Math.min(lowestSource, value);
-                    highest = Math.max(highest, value);
-                }
-                for (int i = 0; i < 16; i++) {
-                    int n = floor(north, domain, i, y, 15, defaultFloor);
-                    int s = floor(south, domain, i, y, 0, defaultFloor);
-                    int w = floor(west, domain, 15, y, i, defaultFloor);
-                    int e = floor(east, domain, 0, y, i, defaultFloor);
-                    floors[i + 1] = n;
-                    floors[17 * STRIDE + i + 1] = s;
-                    floors[(i + 1) * STRIDE] = w;
-                    floors[(i + 1) * STRIDE + 17] = e;
-                    highest = Math.max(highest, Math.max(Math.max(n, s), Math.max(w, e)));
+                if (domain.island(y)) {
+                    int[] row = islandRow(center, y);
+                    lowestSource = IslandLightGrid.lowest(row, group);
+                    // We descend from the highest present section. With no source
+                    // here, the entire remaining group is below all direct cutoffs.
+                    if (lowestSource > y + 15) continue;
+                    int[] n = islandRow(north, y), s = islandRow(south, y);
+                    int[] w = islandRow(west, y), e = islandRow(east, y);
+                    highest = IslandLightGrid.highest(group, row, n, s, w, e);
+                    floors = IslandLightGrid.stage(floors, group, highest, row, n, s, w, e);
+                } else {
+                    if (floors == null) floors = new int[ACTIVE_ROWS + 16];
+                    Arrays.fill(floors, ACTIVE_ROWS, floors.length, 0xffff);
+                    highest = Integer.MIN_VALUE;
+                    lowestSource = Integer.MAX_VALUE;
+                    for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
+                        int value = center.get(x, z);
+                        floors[(z + 1) * STRIDE + x + 1] = value;
+                        lowestSource = Math.min(lowestSource, value);
+                        highest = Math.max(highest, value);
+                    }
+                    for (int i = 0; i < 16; i++) {
+                        int n = north == null ? Integer.MIN_VALUE : north.get(i, 15);
+                        int s = south == null ? Integer.MIN_VALUE : south.get(i, 0);
+                        int w = west == null ? Integer.MIN_VALUE : west.get(15, i);
+                        int e = east == null ? Integer.MIN_VALUE : east.get(0, i);
+                        floors[i + 1] = n;
+                        floors[17 * STRIDE + i + 1] = s;
+                        floors[(i + 1) * STRIDE] = w;
+                        floors[(i + 1) * STRIDE + 17] = e;
+                        highest = Math.max(highest, Math.max(Math.max(n, s), Math.max(w, e)));
+                    }
                 }
             }
             // No direct source reaches this section. Leave indirect light intact

@@ -42,8 +42,11 @@ trial=change(base,'        int previousGroup =','''        boolean first = true;
 trial=change(trial,'                previousGroup = group;','''                first = true;
                 sources = 0;
                 previousGroup = group;''')
-trial=change(trial,'                    lowestSource = Math.min(lowestSource, value);','''                    if (trial != null && value <= y + 15) sources++;
-                    lowestSource = Math.min(lowestSource, value);''')
+trial=change(trial,'                    highest = IslandLightGrid.highest(group, row, n, s, w, e);','''                    if (trial != null) {
+                        if (row == null) sources = 256;
+                        else for (int cutoff : row) if (cutoff <= y + 15) sources++;
+                    }
+                    highest = IslandLightGrid.highest(group, row, n, s, w, e);''')
 trial=change(trial,'            emitMixed(provider, pos, output, floors, group, y);','''            if (trial != null && sources >= 2 && domain.island(y)) {
                 trial.emit(provider, pos, output, floors, group, y, first);
                 first = false;

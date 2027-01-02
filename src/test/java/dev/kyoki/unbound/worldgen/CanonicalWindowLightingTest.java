@@ -500,6 +500,34 @@ class CanonicalWindowLightingTest {
         assertEquals(15, actual.get(LightType.SKY).getLightLevel(new BlockPos(8, 285, 8)));
     }
 
+    @Test void mixedSealedAndOpenGroupsStayIndependentWhenAnOpeningMoves() {
+        for (int base : new int[]{-704, 320}) {
+            var work = chunks(biomes(), base, 768);
+            var ceiling = new BlockPos(15, base + 511, 15);
+            var upper = new BlockPos(8, base + 700, 8);
+            var lower = new BlockPos(8, base + 16, 8);
+            for (var chunk : work.values()) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
+                int bx = chunk.getPos().getStartX() + x, bz = chunk.getPos().getStartZ() + z;
+                chunk.setBlockState(new BlockPos(bx, ceiling.getY(), bz), Blocks.STONE.getDefaultState(), false);
+                chunk.setBlockState(new BlockPos(bx, upper.getY(), bz), Blocks.STONE.getDefaultState(), false);
+            }
+            var lighting = domainSolve(work, CanonicalSkyDomain.Domain.skyIslands(base, base));
+            var sky = lighting.get(LightType.SKY);
+            var center = work.get(0L);
+            for (int pass = 0; pass < 3; pass++) {
+                if (pass == 1) nativeEdit(work, lighting, ceiling, Blocks.AIR.getDefaultState());
+                if (pass == 2) nativeEdit(work, lighting, ceiling, Blocks.STONE.getDefaultState());
+                lighting.propagateLight(center.getPos());
+                publish(lighting);
+                assertEquals(15, sky.getLightLevel(upper.up()));
+                assertEquals(0, sky.getLightLevel(upper.down()));
+                assertEquals(pass == 1 ? 15 : 0, sky.getLightLevel(ceiling.down()));
+                assertEquals(pass == 1 ? 14 : 0, sky.getLightLevel(ceiling.down().west()));
+                assertEquals(15, sky.getLightLevel(lower));
+            }
+        }
+    }
+
     @Test void fullHeightIslandFloorsKeepSignedTopsAndClippedEditsAcrossRefresh() {
         // Sixteen groups. The first starts below the window and the last ends above it.
         int first = -1984, bottom = first + 16, top = 2032;

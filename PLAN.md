@@ -241,6 +241,9 @@ layouts reduced allocation but missed the edit CPU screen. Keep the
 signed 16-group regression. For another attempt, compare whole-group
 reads and actual edits through Java and Zig, including clipped roofs
 and the cost of converting to the neighbor grid.
+[D157](docs/phase5-performance-priorities.md#d157-staging-only-mixed-island-light)
+borrows the existing physical rows only while deciding which groups
+need a grid. Recheck propagation and publication after each roof edit.
 
 [D146](docs/phase5-performance-priorities.md#d146-zig-through-the-lighting-queue)
 tests the mixed Zig path through publication and block edits. Retain

@@ -4343,3 +4343,10 @@ The six shipped default preset selections now embed logical dimensions and use t
   Avoid using raw-only counters to claim the whole blocked path passed.
   The retained standalone controls needed a missing ByteOrder import
   in retainedCompile.log. See retainedTypes.log and retained.log.
+- **P5.6 / P5.8 D157 island grid.** Single-accumulator extrema cost
+  26.68% extra CPU on uneven inputs and 48.48% on the last opening.
+  See build/gates/phase5/research/3118667/grid/firstStats.log. Keep
+  the four independent reductions. The mapped compilation and direct
+  grid checks cannot establish restored SKY after edits. D55 refused
+  the initial overlay staging, full script run, M1, P5.6, P5.8 and
+  full Phase 5. Recheck the transformed game before promotion.

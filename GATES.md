@@ -409,6 +409,13 @@ and the [P5.13 inventory](docs/phase5-clipboard.md) to track each claim.
   and identical normalized chunks, scattered positions and extension
   records. Run resource comparisons separately with capture disabled.
 
+- For [D157](docs/phase5-performance-priorities.md#d157-staging-only-mixed-island-light)
+  require both IslandLightGridTest methods and
+  mixedSealedAndOpenGroupsStayIndependentWhenAnOpeningMoves in P5.6.
+  Cover the last direct cell, signed heights, clipped rows, all missing
+  neighbors, both Zig transfers and active mask reuse. Recheck the
+  light above and below a sealed group after opening and closing it.
+
 - In P5.6 require the [D153](docs/phase5-performance-priorities.md#d153-island-skylight-cutoffs)
   signed, clipped and editable island tests in all storage layouts.
   Require

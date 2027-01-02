@@ -716,6 +716,9 @@ Path(props['unboundPerfLaunchFile']).write_text(json.dumps(dict(
                 'privateVeinsKeepCustomIteratorCallbacks',
                 'resetAfterEarlyHitAndIndependentNestedIteration',
                 'privateOreShortcutsRequireKnownHooksOnTheLoadedFeature'],
+            'pager.mc.IslandLightGridTest': [
+                'sealedAndDaylitGroupsSkipScratchButKeepTheLastOpening',
+                'signedRowsMissingNeighborsAndReusedMasksMatchIndependentGrid'],
             'worldgen.GenerationLightQueueTest': [
                 'drainDoesNotCopyShrinkingLightQueues',
                 'expansionChargesTheNewWorkOnlyAndReleasesItOnClear',
@@ -732,6 +735,7 @@ Path(props['unboundPerfLaunchFile']).write_text(json.dumps(dict(
                 'deepExtensionQueuesIndependentCompactInitializedSkyIncludingBothHalos',
                 'configuredDeepSkyStaysCompactThroughCanonicalSave'],
             'worldgen.CanonicalWindowLightingTest': [
+                'mixedSealedAndOpenGroupsStayIndependentWhenAnOpeningMoves',
                 'fullHeightIslandFloorsKeepSignedTopsAndClippedEditsAcrossRefresh',
                 'emptyIslandSkyGroupsReadEachSectionOnceAndKeepExcludedRoofs',
                 'logicalIslandGroupsHaveDaylightAndRespectNativeRoofEdits',

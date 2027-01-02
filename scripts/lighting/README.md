@@ -480,3 +480,34 @@ The masks live in a single-writer disposable fixture. Every failed
 precondition discards that process. The real provider consumes the
 packed prefix before downstream appends. No native worker or buffer
 outlives the test JVM.
+
+### D172 Amplified reload with interior dispatch
+
+Use the repository root and JDK 17 on the Linux x86-64 host. This
+[diagnostic](../../docs/phase5-performance-priorities.md#d172-real-sky-repairs-at-the-loaded-perimeter)
+builds the freestanding Zig kernel and a private observer. A fresh
+896 MiB writer generates the 216 requests. Each later JVM reloads
+a separate copy of its completed world. No path to an existing save
+is accepted. The controls run the same preflight as the trial but
+let Minecraft handle the updates.
+
+```sh
+python3 scripts/memory_reserve.py --peak-mib 4096 -- env UNBOUND_PARITY_LOW_MEMORY=1 JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 python3 scripts/lighting/reload/run.py
+```
+
+Compare control with repeat, control with enabled, and the reversed
+pair. Every request must have the same ordered queue and write digest,
+notification-inclusive digest, final 5×5 storage window digest and
+event counts. Any mismatch fails the command, including a difference
+between controls. A failure after observation preserves the complete
+logs and comparisons. To recheck the archive on the same host, set
+archive to the absolute interior-reload directory printed by the
+runner and use the same guard.
+
+```sh
+python3 scripts/memory_reserve.py --peak-mib 512 -- python3 scripts/lighting/reload/verify.py "$archive"
+```
+
+Never use the measured times or RSS for release decisions. The
+probe reads ahead in the live queue, checks working light at every
+eligible source and hashes published data. It is strictly test-only.

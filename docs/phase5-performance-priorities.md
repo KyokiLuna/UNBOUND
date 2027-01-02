@@ -8400,3 +8400,109 @@ the same medians. packedPython.log records 225 passing tests including
 receipt corruption and truncation. D55 refused P5.8 and the full
 Phase 5 job before launch at about 8,005 MiB usable versus 11,776
 required. See d171P5.8.log and d171all.log. No paired result.
+
+### D172 Real SKY repairs at the loaded perimeter
+
+January 2, 2027. After D171, check whether the full section and
+air geometry assumptions actually occur. Local archive
+`build/gates/phase5/research/217aec9/real/`. On 217aec9 run an
+unmodified Amplified writer (8/5, 896 MiB, seed zero). Preserve the
+completed disposable save and copy it for each isolated reload.
+The 16 warmups retain their order. Traverse the 200 measured FULL
+requests in both directions. Check nonce, serial, PID, coordinate,
+completion, no generation during reload and private class identities.
+All timings on these observers are excluded from D34 and D57.
+
+**Shadow.** See route/unbound-plain-vz1cdxw2, writer.log, dry.log,
+testForward.log, testReverse.log, readForward.log, readReverse.log,
+counts.log and countsReverse.log. Inspect the real SKY increase FIFO
+after checks and decreases. Before considering any substitution, read
+ahead through the pages without consuming a word. Require the entire
+4,096 pairs in z/x/y order from the section corner with native direct
+source flags. Restrict to layered SKY geometry inside the chunk on a
+known provider, default AIR and an ordinary working nibble layer.
+Unwrap a native wrapper before reading its geometry. Stage levels
+below 14 using 256 shorts. Run D171 with all external directions
+disabled, capturing only the internal prediction. Compare every
+in-section secondary position and flag in order as Minecraft appends
+it. The input/output buffer is 2,592 direct bytes per participating
+provider, reused on its own thread. Zig keeps no pointer on return.
+
+| Measured reload count | Forward | Reverse |
+|---|---:|---:|
+| Requests with full air sections | 41 | 40 |
+| Of those with SKY decreases | 41 | 40 |
+| Of those with cross-section appends | 41 | 40 |
+| Eligible complete sections | 4,275 | 4,275 |
+| Internal predicted and observed appends | 15,520,285 | 15,531,752 |
+| Internal appends from strictly interior cells | 11,730,600 | 11,377,224 |
+| External appends handled by Minecraft | 2,108,016 | 2,098,082 |
+| All SKY increases | 54,224,872 | 53,794,267 |
+
+Counts refer to operations inside FULL requests and can include
+other work on the same provider. A decrease in the same request
+does not place it inside an eligible batch. No request is selected
+by location. The 4,275 complete sections cover 17,510,400 direct
+entries in each order. The new dispatch handles only the inner
+14 cubed (11,730,600 sources), leaving all six faces and subsequent
+propagation to the existing engine. The previous Z row in
+the traversal already sent light south to the east and upper neighbors of
+each inner source. Before acting on the Zig mask, check all six
+live levels at that source. Any unexpected condition after selection
+fails the disposable process. These are experimental preconditions,
+not a concurrency or compatibility proof.
+
+**First substitution.** route/interior/ added a private mixin
+dispatch, retaining the native provider, writes, append flags and
+notification calls. In realBase.log and realActive.log the control
+and enabled runs completed. The strict comparison in
+receiptsForward.log failed at request 1. diffCA.log showed 18 of
+216 combined streams differed, 11 with different notification counts
+and nine with different publication batch counts. Neither queue nor
+write counts changed on any request. Across the 200 measured requests
+both runs had 54,224,872 SKY increases, 1,919,167 decreases and
+55,531,924 writes. The original control repeated with the same classes
+and dispatch disabled (secondBase.log, diffCC.log) also changed 17
+combined streams, ten notification counts and ten publication batch
+counts. This establishes variation between Java-only runs and does
+not explain away any mismatch in the enabled run.
+
+**Separate the observations.** Retain the combined digest. Also hash
+the ordered SKY increase, decrease and write records separately from
+publication. At FULL capture one published directory and record the
+presence, initialization, values and bytes of all 256 vertical slots in
+each of 25 columns centered on the request. Missing, uniform and
+materialized layers have distinct encodings. This bounded snapshot
+does not inspect every loaded chunk. Serialize diagnostic access and
+reject late events or repeated receipt creation. Include a second
+Java control and a reversed control/substitution pair, all from the
+same fresh writer. Require the same compiled probes across each pair
+and compare all 216 requests including warmups.
+
+**Result.** [The reusable runner](../scripts/lighting/README.md#d172-amplified-reload-with-interior-dispatch)
+completed a new writer and all five server reloads under D55 in
+`build/gates/phase5/interior-reload-sj18v_du/`. See realTrial.log for
+all request indices. The combined comparison **failed**, with these
+counts out of 216 requests per pair. Columns overlap.
+
+| Pair | Ordered operations differed | FULL window differed | Combined stream differed | Batch count differed | Notification count differed |
+|---|---:|---:|---:|---:|---:|
+| Forward control vs repeat | 0 | 0 | 16 | 12 | 13 |
+| Forward control vs enabled | 0 | 0 | 15 | 9 | 10 |
+| Reverse control vs enabled | 0 | 0 | 35 | 21 | 21 |
+
+The enabled runs handled 11,730,600 interior sources per direction
+outside warmups. Forward had 55,531,924 writes and reverse had
+55,065,322. The operation digest includes ordered increases, decreases
+and writes. The wider stream also includes publication markers,
+notified positions and their then-published layer bytes. The FULL
+snapshot is taken at the result callback. Matching final data cannot
+prove identical intermediate publication. An unmeasured render or
+network consumer could see a different intermediate state.
+
+Keep the publication requirement. Next record PRE batch membership
+and compare the Java and substituted operations under the same delivery
+order, including callback reentry and changes between PRE tasks. The
+new controls still load Zig to calculate predictions and validate
+every working neighbor. They are unsuitable as timing controls.
+No production dispatch is installed.

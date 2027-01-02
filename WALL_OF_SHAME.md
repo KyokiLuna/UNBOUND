@@ -4470,3 +4470,10 @@ The six shipped default preset selections now embed logical dimensions and use t
   Preserve ordered checks and downstream appends. D55 refused the
   8,704 MiB P5.8 and full Phase 5 jobs before launch. Do not lower
   the reserve or substitute this fixture for matched vanilla results.
+- **P5.8 D172 publication drift.** See [D172](docs/phase5-performance-priorities.md#d172-real-sky-repairs-at-the-loaded-perimeter)
+  and research/217aec9/real/realTrial.log. All six lifetimes completed.
+  Queue operations, writes and final windows matched. Notification-inclusive
+  digests differed on 16 Java repeat requests and 15 forward and 35 reverse
+  substitution requests. Do not suppress these differences, pick a favorable
+  repeat or use instrumented timings. Capture actual PRE batch membership
+  before attributing a difference to the substitution.

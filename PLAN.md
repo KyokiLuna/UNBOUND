@@ -291,6 +291,11 @@ mixed terrain and live restart before any production use.
 [D171](docs/phase5-performance-priorities.md#d171-packed-secondary-light-updates)
 keeps a compact prefix while Minecraft propagates into a second chunk.
 Next establish eligibility on a real perimeter trace with decreases.
+[D172](docs/phase5-performance-priorities.md#d172-real-sky-repairs-at-the-loaded-perimeter)
+tests actual server dispatch only in complete interior air sections.
+Keep every edge native. Compare a repeated Java control separately
+from both route orders. Resolve publication differences before
+considering deployment or attributing gameplay performance.
 
 [D166](docs/phase5-clipboard.md#d166-independent-route-swap)
 requires both readers to reject the swapped walk.

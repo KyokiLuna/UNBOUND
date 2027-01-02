@@ -223,6 +223,14 @@ and compare two 1,248,897-pair mixed drains in order, including all
 native appends. Check 21,828 open and 5,564 blocked face cells each
 time. Retain raw storage, publication, edit and D167 timing checks.
 
+For [D172](scripts/lighting/README.md#d172-amplified-reload-with-interior-dispatch)
+validate all inputs, selectors and 216 FULL requests per route including
+warmups. Preserve the normal control, a second independent control, and
+enabled reloads in both orders. Verify the complete direct prefix
+before dispatch. Require agreement on ordered SKY operations, writes,
+publication, notification counts and the final 5×5 window. Report
+control drift as a failure. No observer timing or RSS earns D34 credit.
+
 For [P5.1 D168](docs/phase5-clipboard.md#d168-checkerboard-block-light-across-restart)
 both checkerboards must retain every recorded state, light level and
 biome through restart. Require each lifetime's original BLOCK capture

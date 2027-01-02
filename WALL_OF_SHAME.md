@@ -4483,3 +4483,6 @@ The six shipped default preset selections now embed logical dimensions and use t
   and redReceiptSwap.log. Pin the same fresh receipt through both
   lifetimes and all readers. Never combine historical server results
   with a newer prerequisite run.
+- **P5.8 and P5.13 D55 admission.** D55 refused the new linked server
+  run at 348dbf7 and both 8,704 MiB gate jobs. See [D173](docs/phase5-clipboard.md#d173-isolated-clipboard-prerequisites).
+  Preserve the estimates and reserve. No new linked or paired evidence.

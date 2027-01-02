@@ -8506,3 +8506,24 @@ order, including callback reentry and changes between PRE tasks. The
 new controls still load Zig to calculate predictions and validate
 every working neighbor. They are unsuitable as timing controls.
 No production dispatch is installed.
+
+#### D172 publication differences by eligibility
+
+On the same archive, split each of the 216 requests by whether
+`light_diag.eligible` is positive on both sides. Check that eligibility
+agrees and only an enabled reload records `handled`. Compare the
+combined digest and both event counts within each group. See
+`research/217aec9/real/byDispatch.py`, byDispatch.log and reVerify.log.
+
+| Comparison | Differences on eligible requests | Differences on remaining requests | Different digest with equal batch and notification counts |
+|---|---:|---:|---:|
+| Forward control vs repeat | 16/57 | 0/159 | 3 |
+| Forward control vs enabled | 15/57 | 0/159 | 5 |
+| Reverse control vs enabled | 35/56 | 0/160 | 14 |
+
+All 66 differences occurred on requests with eligible work, including
+the 16 disagreements between controls. In 22 comparisons even both
+counts matched. Counts alone cannot distinguish reordered delivery,
+different batch membership or differences in published data. Capture
+individual batch inputs and outputs starting at request zero, where
+all three comparisons diverged. Preserve the warmups in this check.

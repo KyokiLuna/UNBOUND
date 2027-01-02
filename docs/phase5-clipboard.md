@@ -709,3 +709,12 @@ for paste on the last pass. The three mixed writers allocated 4,637,864,
 redReceiptSwap.log reproduced the previously undetected replacement
 of the whole receipt between servers. The regression now rejects it.
 The earlier ca54441 replay remains separate from this validation.
+
+unitLatest.log repeats the 299 tests on a second fresh Gradle run
+(unit-replay-wouq0i38) with the same mutation rejection and intact
+shared directory. At 348dbf7 boundClasspath.log passed. D55 declined
+the 5,024 MiB server job before launch with 7,750 MiB usable against
+8,096 MiB required. See boundServer.log. Neither the new server run
+nor its downstream readers have a verdict. In the same research
+directory realP5.8.log and realall.log record the separate refusals
+of the 8,704 MiB comparison and full gate jobs.

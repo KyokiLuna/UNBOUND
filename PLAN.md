@@ -334,6 +334,12 @@ For [D118](docs/phase5-coordinate-alignment.md#d118-ordered-nether-division)
 consume terminating decimal runs and zero gaps in order when scaling
 to the Nether. Retain exact carries and compare canonical bytes.
 
+[D148](docs/phase5-coordinate-alignment.md#d148-ordered-portal-products)
+extends that scan to the return journey. Share known digit boundaries,
+handle signed carries across sparse gaps and check both directions
+against independent values. Keep sparse, ordinary and long-input
+timings separate when deciding whether to retain the change.
+
 For [D117](docs/phase5-coordinate-alignment.md#d117-compact-paste-scratch) reuse only
 the retired ASCII buffer of the same axis. Keep decoded bytes separate
 through the full canonical comparison and recheck native readback.

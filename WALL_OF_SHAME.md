@@ -4254,6 +4254,18 @@ The six shipped default preset selections now embed logical dimensions and use t
   duplicated or changed results. See research/0e417f9/selection/
   nativeRed.log and allScripts.log. Do not use the split X11 relay
   or the old Gradle report as a combined verdict.
+- 2027-01-02 P5.4 / P5.8 / P5.10–11 [D148](docs/phase5-coordinate-alignment.md#d148-ordered-portal-products).
+  In research/ebbeaf3/scaling/ the old scans failed both 8 MB checks.
+  The initial change raised ordinary Nether CPU by 30.68% and sparse
+  CPU by 68.37%. Reusing division tail boundaries and avoiding the
+  redundant exact step improved the ordinary result. Mixed sparse
+  CPU still rose 17.75% outbound and 23.18% returning. Outbound
+  sparse p95 rose 41.19%. Do not accept this candidate on large
+  inputs alone. D55 declined forks in sparse/ and isolated/ and
+  the steady and steady2 batches. Keep interrupted evidence separate.
+  The Zig hash check needs the original source manifest and the
+  separate library path. See verifiedFinal.log. D55 refused the D146
+  timed probe and P5.4 before launch. Keep both gates open.
 - 2027-01-02 P5.8 [D149](docs/phase5-performance-priorities.md#d149-separating-the-queue-costs).
   The first log reader accepted zero CPU and zero allocation deltas
   in the D146 fixtures. See research/2e51fac/queues/countersRed.log.

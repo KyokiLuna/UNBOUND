@@ -1102,6 +1102,15 @@ public final class ExactInteger extends Number implements Comparable<ExactIntege
         return readFrom(in, allowNamed, allowDecimal, null);
     }
 
+    /** Decimal scans already own both endpoints. A one-digit span needs no new cursor. */
+    static boolean knownAdjacentDigits(ExactInteger lower, ExactInteger upper) {
+        if (lower.dense != null && upper.dense != null && lower.sign > 0 && upper.sign > 0
+                && lower.dense.bitLength() < Integer.SIZE && upper.dense.bitLength() < Integer.SIZE)
+            return upper.dense.intValueExact() - 1 == lower.dense.intValueExact();
+        // Otherwise let the caller take one exact step with its existing cursor.
+        return false;
+    }
+
     /** Adjacent fractional runs often encode the same dense endpoint twice.
      * Share only byte-identical dense values. Other encodings retain their own identity. */
     static ExactInteger readRunStart(DataInput in, ExactInteger previousEnd) throws IOException {

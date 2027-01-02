@@ -91,7 +91,14 @@ PHASES = {
          " cancelledAndSupersededCopiesSkipQueuedFormatting"
          " queuedWorkerDoesNotReadClientStateAndRechecksAfterFormatting"),
         ("P5.3", "Initial spawn safety and spawn/respawn/lodestone/map anchors at 10^12", f"{C} gametest-passed logicalInitialSpawnPrefersOpenSurface logicalAnchorsWrite logicalAnchorsFarAway logicalRecoveryCompassAfterRemoteDeathAndRespawn legacyPlayerReturnedVehicleUsesCurrentFrame poiRemoteFramePurgeClearsDerivedCaches"),
-        ("P5.4", "Portal scaling exact, native travel and fire", f"{C} junit-passed PortalScalingTest EndArenaReadinessTest && {C} gametest-passed portalSearchPreload logicalPortalIgnition logicalScheduledFireSpread logicalPortalTravel logicalNetherScaleAtSymbolicDistance logicalEndFightLifecycle logicalEndGateways entityTransitWrite entityTransitVerify"),
+        ("P5.4", "Portal scaling exact, native travel and fire", f"{C} junit-passed PortalScalingTest EndArenaReadinessTest"
+         f" && {C} junit-methods dev.kyoki.unbound.spatial.PortalScalingTest"
+         " orderedNetherDivisionSharesEndpointsAndMatchesIndependentLongDivision"
+         " orderedOverworldProductReusesDigitBoundariesAndPreservesBothSigns"
+         f" && {C} junit-methods dev.kyoki.unbound.spatial.ExactDecimalTest"
+         " orderedDivisionPreservesCanonicalBytesAcrossGapsAndStableRemainders"
+         " reverseProductsMatchSignedBytesAcrossCarryAndBorrowGaps"
+         f" && {C} gametest-passed portalSearchPreload logicalPortalIgnition logicalScheduledFireSpread logicalPortalTravel logicalNetherScaleAtSymbolicDistance logicalEndFightLifecycle logicalEndGateways entityTransitWrite entityTransitVerify"),
         ("P5.5", "Void policy and mixed-chart recall", f"{C} junit-passed RecallLocationIndexTest LogicalProximityTest ExactPredicateRangesTest && {C} gametest-passed voidPolicy namedChartSafeGroundAndRecall"),
         ("P5.6", "Dimension baselines, sky islands and registered ores", f"{C} density-remap && {C} junit-passed NativeRingSearchTest NativeChartSamplingTest GenerationSeedPolicyTest GenerationStructureGridTest GenerationHaloTest GenerationAtlasTest PositionSeedKernelTest BiomeJitterSeedsTest PackagedDensityTest GenerationQuartCacheTest RawOffsetSamplesTest PaletteGuardTest GenerationPaletteCopyTest SectionPaletteNbtTest DryTerrainRegenerationTest PristineTerrainChunkTest FountainSearchTest DimensionGenerationProfileTest VanillaFeatureInventoryTest BoundedPatchTest PrivatePatchTest HugeFungusTest GenerationWritesNativeFeatureTest OreWritesTest OreBandGeometryTest OreBandWorkTest OreContributionTest NetherDeltasTest TwistingVinesTest VerticalTerrainTest VerticalTerrainInterpolationTest VerticalTerrainGenerationTest SkyIslandsTest LogicalBiomeQueriesTest CanonicalWindowStorageTest GenerationLightSerializationTest CanonicalLightingTest CanonicalWindowLightingTest CanonicalSavedLightTest"
          f" && {C} junit-methods dev.kyoki.unbound.worldgen.FeatureContributionTest"

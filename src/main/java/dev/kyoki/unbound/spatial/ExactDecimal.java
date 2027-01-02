@@ -34,7 +34,7 @@ public final class ExactDecimal extends Number implements Comparable<ExactDecima
     Rational explicitRatio() { return rational; }
 
     // Parsing, validated reads, translations and forward long division preserve
-    // order. Builders that emit runs in reverse order still need canonical().
+    // order. Multiplication coalesces in reverse and reverses once before freezing.
     private record OrderedRuns(List<Run> values) {
         OrderedRuns { values = List.copyOf(values); }
     }
@@ -152,20 +152,44 @@ public final class ExactDecimal extends Number implements Comparable<ExactDecima
     public ExactDecimal multiplySmall(int factor) {
         if(factor==0||signum()==0)return ZERO;
         if(rational!=null)return rational(rational.numerator.multiply(ExactInteger.of(factor)),rational.denominator);
-        if(factor<0 && factor!=Integer.MIN_VALUE)return multiplySmall(-factor).negate();
-        long positive=Math.abs((long)factor),carry=0;
-        var points=new ArrayList<>(boundaries(this));var out=new ArrayList<Run>();
-        for(int i=points.size()-2;i>=0;i--) {
-            ExactInteger start=points.get(i),cursor=points.get(i+1);int d=digit(start);
-            while(cursor.compareTo(start)>0) {
-                long value=d*positive+carry,next=value/10;int output=(int)(value%10);
-                ExactInteger previous=cursor.subtract(IONE);append(out,previous,cursor,output);cursor=previous;
-                if(next==carry){append(out,start,cursor,output);break;}carry=next;
+        // Multiply from the least significant digit. Use the same cursor at
+        // adjacent spans, including any implicit zero gap between stored runs.
+        var out = new ArrayList<Run>(runs.size());
+        long carry = 0;
+        ExactInteger cursor = runs.isEmpty() ? IONE : runs.get(runs.size() - 1).end;
+        for (int i = runs.size() - 1; i >= 0; i--) {
+            Run run = runs.get(i);
+            if (cursor.compareTo(run.end) > 0) {
+                if (carry != 0) carry = multiplySpan(out, run.end, cursor, 0, carry);
+                cursor = run.end;
             }
+            carry = multiplySpan(out, run.start, cursor, (long)run.digit * factor, carry);
+            cursor = run.start;
         }
-        ExactDecimal result=new ExactDecimal(integer.multiply(ExactInteger.of(positive)).add(ExactInteger.of(carry)),out);
-        return factor<0?result.negate():result;
+        if (carry != 0 && cursor.compareTo(IONE) > 0)
+            carry = multiplySpan(out, IONE, cursor, 0, carry);
+        java.util.Collections.reverse(out);
+        var whole = integer.multiply(ExactInteger.of(factor)).add(ExactInteger.of(carry));
+        return new ExactDecimal(whole, new OrderedRuns(out));
     }
+
+    private static long multiplySpan(List<Run> out, ExactInteger start, ExactInteger end, long product, long carry) {
+        do {
+            // A negative factor borrows from the next position to the left.
+            // The carry is bounded by the factor's magnitude, even at MIN_VALUE.
+            long value = product + carry;
+            long next = Math.floorDiv(value, 10);
+            int digit = (int)(value - 10 * next);
+            // If the carry repeats, the rest of this constant span emits the same digit.
+            var before = next == carry || ExactInteger.knownAdjacentDigits(start, end)
+                    ? start : end.subtract(IONE);
+            append(out, before, end, digit);
+            end = before;
+            carry = next;
+        } while (end.compareTo(start) > 0);
+        return carry;
+    }
+
     public ExactDecimal divideSmall(int divisor) {
         if(divisor==0)throw new ArithmeticException("Division by zero");
         if(divisor==Integer.MIN_VALUE)return divideSmall(1<<30).divideSmall(-2);
@@ -176,7 +200,7 @@ public final class ExactDecimal extends Number implements Comparable<ExactDecima
         var qr=integer.floorDivRem(divisor);long remainder=qr[1].longValueExact();
         // Long division consumes one ordered stream. Advance through implicit
         // zeros before each run and retain the same cursor across boundaries.
-        var out = new ArrayList<Run>();
+        var out = new ArrayList<Run>(Math.max(4, runs.size()));
         ExactInteger cursor = IONE;
         for (int index = 0; index < runs.size();) {
             Run run = runs.get(index);
@@ -189,13 +213,20 @@ public final class ExactDecimal extends Number implements Comparable<ExactDecima
                 long next = value % divisor;
                 // An unchanged remainder repeats the same output for the
                 // entire constant input span, even across a sparse gap.
-                ExactInteger after = next == remainder ? end : cursor.add(IONE);
+                ExactInteger after = next == remainder || ExactInteger.knownAdjacentDigits(cursor, end)
+                        ? end : cursor.add(IONE);
                 append(out, cursor, after, (int)(value / divisor));
                 cursor = after;
                 remainder = next;
             } while (cursor.compareTo(end) < 0);
         }
-        while(remainder!=0){long value=remainder*10;append(out,cursor,cursor.add(IONE),(int)(value/divisor));cursor=cursor.add(IONE);remainder=value%divisor;}
+        while (remainder != 0) {
+            long value = remainder * 10;
+            var after = cursor.add(IONE);
+            append(out, cursor, after, (int)(value / divisor));
+            cursor = after;
+            remainder = value % divisor;
+        }
         return new ExactDecimal(qr[0], new OrderedRuns(out));
     }
     public ExactDecimal multiply(ExactDecimal other) {

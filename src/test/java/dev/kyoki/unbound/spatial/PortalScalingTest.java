@@ -22,7 +22,7 @@ class PortalScalingTest {
         var result = PortalScaling.toNether(point, NETHER);
         long bytes = bean.getCurrentThreadAllocatedBytes() - start;
         System.out.println("UNBOUND_ORDERED_NETHER bytes=" + bytes);
-        assertTrue(bytes < 26_000_000L, "Nether division allocated " + bytes);
+        assertTrue(bytes < 8_000_000L, "Nether division allocated " + bytes);
         assertSame(point.y(), result.y());
         assertEquals(ExactInteger.ONE.negate(), result.x().absoluteBlock());
         assertEquals(ExactInteger.ONE, result.z().absoluteBlock());
@@ -30,9 +30,41 @@ class PortalScalingTest {
             assertEquals(expected, axis.fraction());
             var runs = axis.fraction().digitRuns();
             assertEquals(70000, runs.size());
-            for (int i = 1; i < runs.size(); i++) assertSame(runs.get(i - 1).end(), runs.get(i).start());
+            for (int i = 1; i < runs.size(); i++) {
+                assertSame(runs.get(i - 1).end(), runs.get(i).start());
+                assertSame(input.digitRuns().get(i).end(), runs.get(i).start());
+            }
         }
         assertEquals(point, PortalScaling.toOverworld(result, OVERWORLD));
+        assertEquals(result, CoordinateText.paste(CoordinateText.command(result), point, -1));
+    }
+
+    @Test void orderedOverworldProductReusesDigitBoundariesAndPreservesBothSigns() {
+        // Each 0.015 contributes 0.12 after multiplication, shifted by multiples of two digits.
+        var fraction = ExactDecimal.parse("0.0" + "15".repeat(35_000));
+        var point = new GameplayPosition(NETHER, LogicalAxis.ofBlock(ExactInteger.ONE.negate(), fraction),
+                LogicalVerticalAxis.ofBlock(ExactInteger.ONE, fraction), LogicalAxis.ofBlock(ExactInteger.ONE, fraction));
+        var bean = (com.sun.management.ThreadMXBean)java.lang.management.ManagementFactory.getThreadMXBean();
+        assertTrue(bean.isThreadAllocatedMemoryEnabled());
+        long start = bean.getCurrentThreadAllocatedBytes();
+        var result = PortalScaling.toOverworld(point, OVERWORLD);
+        long bytes = bean.getCurrentThreadAllocatedBytes() - start;
+        System.out.println("UNBOUND_ORDERED_OVERWORLD bytes=" + bytes);
+        assertTrue(bytes < 8_000_000L, "Overworld multiplication allocated " + bytes);
+        assertSame(point.y(), result.y());
+        assertEquals(ExactInteger.of(-8), result.x().absoluteBlock());
+        assertEquals(ExactInteger.of(8), result.z().absoluteBlock());
+        var expected = ExactDecimal.parse("0." + "12".repeat(35_000));
+        for (var axis : new LogicalAxis[]{result.x(), result.z()}) {
+            assertEquals(expected, axis.fraction());
+            var runs = axis.fraction().digitRuns();
+            assertEquals(70_000, runs.size());
+            for (int i = 1; i < runs.size(); i++) {
+                assertSame(runs.get(i - 1).end(), runs.get(i).start());
+                assertSame(fraction.digitRuns().get(i - 1).start(), runs.get(i).start());
+            }
+        }
+        assertEquals(point, PortalScaling.toNether(result, NETHER));
         assertEquals(result, CoordinateText.paste(CoordinateText.command(result), point, -1));
     }
 

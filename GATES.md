@@ -357,6 +357,14 @@ and the [P5.13 inventory](docs/phase5-clipboard.md) to track each claim.
   scaling both horizontal axes together to allocate under 26,000,000 bytes.
   In ExactDecimalTest check signed gaps, repeated digits and the terminating
   tail against BigDecimal and the canonical binary encoding.
+  [D148](docs/phase5-coordinate-alignment.md#d148-ordered-portal-products)
+  tightens the allocation limit to under 8,000,000 bytes per direction
+  for both axes together. Require both PortalScalingTest ordered scans
+  in P5.4, including shared input boundaries, unchanged Y, opposite
+  floors, exact inverse and command paste. Also require the ordered
+  division and reverse product cases in ExactDecimalTest. Check shared
+  tail boundaries, signed factors through both int extremes, gaps past
+  signed int range and independent canonical product bytes.
   Reopen materialized decimal coordinates through their compact
   expression. Keep this evidence separate from numerical TREE entry
   and from the real platform clipboard checks in P5.13.

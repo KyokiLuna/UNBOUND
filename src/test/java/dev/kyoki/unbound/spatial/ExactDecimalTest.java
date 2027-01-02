@@ -104,7 +104,42 @@ class ExactDecimalTest {
         }
     }
 
+    @Test void reverseProductsMatchSignedBytesAcrossCarryAndBorrowGaps() throws IOException {
+        for (String digits : new String[]{"0", "8", "0.00010008", "0.0099999999999000000000000008",
+                "2.123333333333333000000009", "6.2222222200000000011111111", "77.99999999999999999999"}) {
+            for (String sign : new String[]{"", "-"}) {
+                var source = new BigDecimal(sign + digits);
+                var value = ExactDecimal.of(source);
+                for (int factor : new int[]{0, 1, -1, 8, -8, 10, 125, -1024, Integer.MIN_VALUE, Integer.MAX_VALUE}) {
+                    var reference = source.multiply(BigDecimal.valueOf(factor));
+                    var product = value.multiplySmall(factor);
+                    equal(reference, product);
+                    var expected = new ByteArrayOutputStream();
+                    ExactDecimal.of(reference).writeTo(new DataOutputStream(expected));
+                    var actual = new ByteArrayOutputStream();
+                    product.writeTo(new DataOutputStream(actual));
+                    assertArrayEquals(expected.toByteArray(), actual.toByteArray(), source + " * " + factor);
+                }
+            }
+        }
+        for (var scale : new ExactInteger[]{ExactInteger.of(Integer.MAX_VALUE), ExactInteger.of(2147483648L),
+                ExactInteger.TEN.pow(100)}) {
+            var tiny = ExactDecimal.ONE.scaleByPowerOfTen(scale.negate());
+            var gap = ExactDecimal.ONE.subtract(tiny);
+            assertEquals(ExactDecimal.of(8).subtract(ExactDecimal.of(8).scaleByPowerOfTen(scale.negate())),
+                    gap.multiplySmall(8));
+            assertEquals(ExactDecimal.of(-8).add(ExactDecimal.of(8).scaleByPowerOfTen(scale.negate())),
+                    gap.multiplySmall(-8));
+            assertEquals(ExactDecimal.of(Integer.MIN_VALUE).scaleByPowerOfTen(scale.negate()),
+                    tiny.multiplySmall(Integer.MIN_VALUE));
+        }
+    }
+
     @Test void orderedDivisionPreservesCanonicalBytesAcrossGapsAndStableRemainders() throws IOException {
+        var tail = ExactDecimal.ONE.divideSmall(8).digitRuns();
+        assertEquals(3, tail.size());
+        assertSame(tail.get(0).end(), tail.get(1).start());
+        assertSame(tail.get(1).end(), tail.get(2).start());
         for (String digits : new String[]{"0", "7", "0.00010008", "6.444444444400000001",
                 "12.333333333399999999990001", "77.00000000000000000000000000999999"}) {
             for (String sign : new String[]{"", "-"}) {

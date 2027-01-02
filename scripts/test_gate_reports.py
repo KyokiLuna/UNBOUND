@@ -41,6 +41,15 @@ class GateReportTest(unittest.TestCase):
             with contextlib.redirect_stdout(io.StringIO()):
                 return checks.gametest_passed(names)
 
+    def test_portal_gate_requires_both_decimal_directions(self):
+        command = next(cmd for cid, _, cmd in gate.gate_defs.PHASES[5] if cid == 'P5.4')
+        self.assertIn('&& python3 scripts/checks.py junit-methods dev.kyoki.unbound.spatial.PortalScalingTest'
+                      ' orderedNetherDivisionSharesEndpointsAndMatchesIndependentLongDivision'
+                      ' orderedOverworldProductReusesDigitBoundariesAndPreservesBothSigns', command)
+        self.assertIn('&& python3 scripts/checks.py junit-methods dev.kyoki.unbound.spatial.ExactDecimalTest'
+                      ' orderedDivisionPreservesCanonicalBytesAcrossGapsAndStableRemainders'
+                      ' reverseProductsMatchSignedBytesAcrossCarryAndBorrowGaps', command)
+
     def test_portal_gate_requires_native_preload(self):
         command = next(cmd for cid, _, cmd in gate.gate_defs.PHASES[5] if cid == 'P5.4')
         self.assertIn('portalSearchPreload', command.split('gametest-passed ')[1].split())

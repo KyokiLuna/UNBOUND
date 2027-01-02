@@ -2224,3 +2224,91 @@ predecessor, general equality or migration follows from this replay.
 The focused P5.10 result in stale.log remains TODO. The same is true
 of P5.11–13 in outstanding-P5.*.log. D55 refused another full P5.8
 attempt before launch in d34-attempt.log.
+
+### D148 ordered portal products
+
+P5.4, P5.8, P5.10–11 and P5.13. PortalTravel hands the exact
+point to PortalScaling before looking up the physical exit.
+To return, multiply the X and Z fractions by eight, carry each
+floor into its local block and sector and reuse Y. The reverse
+operation divides the block remainder plus the fraction by eight.
+No origin, storage key, logical axis width or native exit rule changes.
+
+For a finite fraction, traverse nonzero runs from right to left,
+including zero gaps up to the decimal point. For digit d, factor f
+and carry c, put v = df + c. Emit v − 10 floor(v / 10) and carry
+floor(v / 10). Floor division handles borrowing for negative f.
+Starting at zero, the carry stays between min(0,f) and max(0,f)
+by induction. Thus |v| ≤ 10 × 2³¹, even for the most negative int.
+An unchanged carry on a constant digit repeats to the start of
+the span. With no incoming carry an entire gap contributes zero.
+Finish with the original floor times f plus the carry. Omit zero
+digits, coalesce neighbors in reverse, then reverse the list once
+before freezing. Preserve rational dispatch.
+
+Both directions reuse an immutable endpoint when two positive
+dense digit indices fit in signed int and differ by exactly one.
+Otherwise use the exact cursor step. The fast comparison never
+converts a logical axis. Terminating division also passes each
+new tail endpoint directly to its successor.
+
+**Evidence.** Local archive `build/gates/phase5/research/ebbeaf3/scaling/`.
+At ebbeaf3 red.log failed at 51,021,520 calling-thread bytes
+returning. The tightened division check failed at 22,989,328 in
+downRed.log. In tailRed.log 1/8 had distinct objects at the same
+digit boundary. reportRed.log caught the missing method requirements.
+See wide.log for 114 passing spatial tests, including signed random
+portal round trips, 140 signed product comparisons to BigDecimal
+with canonical bytes, sparse gaps around 2³¹ and at 10¹⁰⁰,
+and the independent D118 12/15 repeated-digit pair both ways.
+The two horizontal axes allocated 5,041,024 bytes going to the
+Nether and 5,041,456 returning. The budget is now strictly under
+8,000,000 in each direction. scripts.log has 190 passing tests.
+
+In archived.log 74 files matched the original signed and board
+archive. pack.py substitutes just the rebuilt spatial families
+in a diagnostic spatial JAR. archiveRead.log matched 52 selections
+including both portal transforms and rejected 208 clipped fields
+and 156 clipped parser arguments. archiveSwap.log caught the
+swapped board-1 destination. relayRead.log checked 223 previously
+transferred X11 texts and their clipped forms. This is an archived
+replay. Fresh client, server, remapped mod and native clipboard
+evidence remains required. No new numerical TREE alignment follows.
+
+**Mixed timings.** Both.java uses the D118 scenes and batches in
+eight fresh Java 17 processes per direction, ABBA BAAB. The return
+starts at the independently checked outbound result, so the integral
+source becomes fractional eighths. Check inverse and command digests.
+Use two processors, Serial GC, 76 MiB heap and D55 656 MiB. Retain
+20 rounds per process after 16 warmups, 80 observations per arm.
+Each value is per call. Elapsed p95 uses the nearest rank of batch
+averages. Compare only within this profile. The original mixed run
+in down/ and back/ missed ordinary outbound CPU by +30.68% and
+sparse CPU by +68.37% outbound and +18.61% returning. The table
+uses the revised tail/down/ and tail/back/ after sharing tail
+endpoints and avoiding duplicate sparse cursor steps.
+
+| Route and source | Median allocated B | Median CPU ns | Median elapsed ns | p95 elapsed ns |
+|---|---:|---:|---:|---:|
+| Nether, 70,000 digits | 22,989,336 → 5,040,992 | 5,852,457 → 3,743,061 | 41,208,734 → 4,076,761 | 85,976,511 → 17,002,006 |
+| Nether, ordinary | 4,008 → 2,480 | 1,114 → 1,143 | 1,246 → 1,217 | 17,540 → 5,930 |
+| Nether, sparse | 8,920 → 8,160 | 6,739 → 7,935 | 6,834 → 8,312 | 9,627 → 13,592 |
+| Nether, integral | 3,152 → 2,432 | 842 → 905 | 913 → 970 | 16,605 → 3,073 |
+| Return, 70,000 digits | 51,021,504 → 5,041,424 | 81,740,749 → 3,178,931 | 129,040,526 → 3,204,041 | 181,465,485 → 6,690,882 |
+| Return, ordinary | 7,560 → 2,248 | 2,660 → 873 | 17,970 → 912 | 18,877 → 1,238 |
+| Return, sparse | 11,216 → 7,224 | 4,499 → 5,542 | 4,554 → 5,563 | 52,340 → 8,085 |
+| Return, integral | 3,968 → 1,840 | 1,096 → 648 | 1,122 → 674 | 21,986 → 1,065 |
+
+**Performance screen failed.** Large allocation and CPU beat the
+15% criterion, but mixed sparse CPU increased 17.75% and 23.18%,
+both over the D118 10% limit. Sparse outbound p95 grew 41.19%.
+Keep the candidate under investigation. Do not promote it on the
+strength of the large fixture. D55 declined separate sparse forks
+in sparse/back/A4.log and isolated/back/A2.log. Exclude both
+incomplete sets. Neither caller bytes nor time in these JVMs
+establishes a gameplay, RSS or vanilla comparison.
+
+M2 and M4–M8 passed individually. M4 used the previous JAR.
+D55 refused M1, P5.4, P5.8, full Phase 5 and the timed D146
+queue probe before launch. The original group source, JNI and
+library digests matched in verifiedFinal.log.

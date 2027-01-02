@@ -6795,3 +6795,65 @@ Keep the D34 generation and reload runs and D57 playtest independent.
 
 M2 and M4–M8 passed separately. M4 still used the D132 binary.
 D55 declined M1, P5.8 and full Phase 5 before launch.
+
+### D138 heap residency
+
+[D137](#d137-vein-process-costs) flagged a 76.98 MiB p95 RSS increase
+in the vein trial. Distinguish retained heap usage, JVM commitment and
+physical pages in a new experiment. See
+`build/gates/phase5/research/d12eb46/heap/` for intent.txt, observe.py,
+VeinMeter.java, commands.txt, the 18 launches, console and GC logs,
+54 smaps snapshots, analyze.py, summary.csv and final.log. The meter
+uses the D137 scenes with extra checkpoints. All 5,400 batches matched
+the original seeded J reference, including the 60 warmup passes per
+scene. Run one JVM at a time with 448 MiB maximum heap, 64 MiB direct,
+192 MiB metadata, 96 MiB code cache, 544 MiB additional and 128 MiB
+for the driver. D55 minimum was 4,105 MiB after slab.
+
+J denotes the stock placement operation under UNBOUND, A the Java
+array control and Z the opt-in Zig path. Run the orders JAZ, AZJ and
+ZJA on default G1. Interleave with JZA, ZAJ and AJZ on the shared
+low-memory G1 flags in gen_perf.py. The worker reports heap usage and
+commitment via MemoryMXBean, direct pool memory and collection count.
+It waits on a private pipe after warmup, after STOP, and after one
+explicit GC outside the timed window. The observer captures Linux
+smaps each time. Verify the full collection in each JVM log.
+
+Use [heap_residency.py](../scripts/heap_residency.py) with that JVM's
+gc+heap+coops debug log, smaps and maximum heap bytes. The HotSpot
+reservation includes read/write pages from classes.jsa. The Linux
+mapping named [heap] is outside that range in these JVMs. Require
+complete coverage of the reservation. Count actual Rss in all its
+mappings and report the remaining process Rss separately. The first
+analysis incorrectly equated writable address space to commitment.
+All 36 warm and end snapshots agreed, but after GC in LZAJ-Z the JVM
+reported 194 MiB committed, also in the full GC log, while 195 MiB
+was still writable. Preserve this discrepancy. Read commitment from
+the JVM and never estimate it from permissions.
+
+Medians of three processes per cell. Each end snapshot is after
+the measured work and before explicit GC. Independent column medians
+need not add up. All memory figures are MiB.
+
+| G1 | Path | Committed | Heap RSS | Other RSS | Total RSS | Used after GC | Collections during work | Elapsed s | CPU s |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Default | J | 355 | 352.25 | 199.13 | 552.96 | 152.40 | 10 | 1.479 | 1.87 |
+| Default | A | 448 | 445.40 | 187.70 | 633.10 | 152.62 | 4 | 1.180 | 1.60 |
+| Default | Z | 448 | 445.54 | 199.57 | 645.11 | 152.51 | 4 | 1.131 | 1.56 |
+| Low memory | J | 188 | 185.50 | 203.87 | 388.67 | 152.66 | 183 | 1.639 | 2.13 |
+| Low memory | A | 190 | 185.25 | 195.89 | 380.50 | 152.48 | 90 | 1.214 | 1.40 |
+| Low memory | Z | 192 | 189.43 | 200.72 | 384.53 | 152.62 | 89 | 1.181 | 1.61 |
+
+With default G1 the Z heap had an extra 93.29 MiB resident at end.
+Most of this gap was already present at warmup. Across all launches
+heap used after full GC ranged from 152.29 to 152.66 MiB. The Z direct
+pool had 12,893 bytes at end versus 11,869 for J and A. The measured
+gap in these fresh processes therefore comes primarily from resident
+heap pages. The data cannot explain the policy's exact expansion
+decision or attribute every page in the earlier D137 run.
+
+Low-memory G1 narrowed the committed difference to 4 MiB. Collection
+frequency rose sharply. The smaller end RSS for Z under this policy
+cannot overturn D137. Snapshot totals are distinct from request p95.
+No new JVM flags for users. Profile shared heap policy during actual
+game generation and reload with both peers under identical limits.

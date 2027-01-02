@@ -4174,3 +4174,10 @@ The six shipped default preset selections now embed logical dimensions and use t
   Reusing Java arrays also raised RSS. Keep the native trial opt-in.
   Do not infer live memory savings from caller allocation or compare
   this placement loop to a vanilla server. See research/5073fb1/vein/.
+- 2027-01-01 P5.8 [D138](docs/phase5-performance-priorities.md#d138-heap-residency).
+  The first memory map analysis equated writable pages and JVM
+  commitment. LZAJ-Z after GC differed by 1 MiB. The initial retry
+  also loaded a stale local analyzer. Keep both logs in
+  research/d12eb46/heap/. Cross-check all post-GC commitments with
+  the VM logs. Use Rss for resident pages. Low-memory G1 held down
+  the heap but sharply increased collection frequency. No D34 credit.

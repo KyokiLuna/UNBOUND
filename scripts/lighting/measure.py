@@ -8,12 +8,17 @@ import sys
 import time
 
 out = Path(sys.argv[1]).resolve()
+entry = "SkyGroup" if sys.argv[2:] == ["group"] else "SkyBatch"
+if sys.argv[2:] and entry != "SkyGroup":
+    raise ValueError("unknown lighting experiment")
 cp = (out / 'cp').read_text()
 jar = out / 'libsky.so'
-command = ['java', '-XX:ActiveProcessorCount=2', '-Xmx128m', '-XX:+UseSerialGC', '-cp', f'{out}:{cp}', 'SkyBatch']
+command = ['java', '-XX:ActiveProcessorCount=2', '-Xmx128m', '-XX:+UseSerialGC', '-cp', f'{out}:{cp}', entry]
 data = out / 'measurements'
 data.mkdir()
 inputs = [out / 'SkyBatch.class', out / 'SkyBatch$Section.class', jar, out / 'cp']
+if entry == 'SkyGroup':
+    inputs.extend([out / 'SkyGroup.class', out / 'SkyGroup$Input.class'])
 
 
 def hashes():

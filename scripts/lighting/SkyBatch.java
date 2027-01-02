@@ -16,6 +16,10 @@ public final class SkyBatch {
         final byte[] previous = new byte[2048];
         final int bottom, group;
         int lowestSource = Integer.MAX_VALUE;
+        Section(int bottom, int group) {
+            this.bottom = bottom;
+            this.group = group;
+        }
         Section(Random r, int scene, int base) {
             bottom = base;
             group = base < 0 && r.nextBoolean() ? Integer.MIN_VALUE + 1 : base - Math.floorMod(base - 320, 256);

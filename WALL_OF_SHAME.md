@@ -4197,3 +4197,9 @@ The six shipped default preset selections now embed logical dimensions and use t
   declined the corrected launch. Budget the entire server run. Inspect
   array owners before repeating this heap profile. Keep contention test
   bootstrap independent. See research/653b51a/travel/.
+- 2027-01-02 P5.8 [D141](docs/phase5-performance-priorities.md#d141-descending-zig-skylight-groups).
+  A record per skylight event lost time. After compression the Java
+  control slowed down too, so separate the methods. The final compressed
+  run still lost on sparse columns and the extra grid pass made it
+  worse. Keep the exactness controls and measure source counts in the
+  existing height pass. See research/e0618e0/sky/.

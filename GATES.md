@@ -168,6 +168,11 @@ require PaletteGuardTest and GenerationPaletteCopyTest in P5.6. Check
 slot independence, native contention, subclass handling and emitter rows
 on transformed palettes. A capped gameplay replay cannot supply D34 data.
 
+For [D141](scripts/lighting/README.md#descending-skylight-groups) require
+exact light and ordered propagation across group resets, rejection with
+unchanged input and both corruption controls. Recheck sparse and dense
+costs in the actual game before promoting any Zig lighting change.
+
 ### P5.8 interactive performance (D57)
 
 Repeat the same route, seed, world state, render/simulation distances (8/8),

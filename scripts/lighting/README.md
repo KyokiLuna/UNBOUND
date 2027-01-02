@@ -65,3 +65,42 @@ fully blocked and a full queue. The benchmark does not model world
 lookups, layer allocation, growing a queue or draining it. The
 fully open shortcut bypasses this work in the game. See the
 [trial and integration criteria](../../docs/phase5-performance-priorities.md#d54-zig-sky-source-trial).
+
+## Descending skylight groups
+
+Run the D141 trial with the same named classpath and an existing
+evidence directory using `bash scripts/lighting/run.sh build/gates/phase5/lighting group`.
+The group builds use a single Zig worker, ReleaseSafe and a 1 GiB
+address-space limit under D55. The original section trial remains the
+default. Both are diagnostics outside the production JAR.
+
+For each synthetic 256-block group the worker starts with a fresh 18×18
+grid of physical heights including the four borders. Visit the 16
+sections once in descending order. Both implementations skip blocked
+sections and fill fully open sections on the Java side. At the first
+mixed section Java lends Zig a private direct buffer of 9,552 bytes.
+The 1,296-byte grid and 64 bytes of active row masks are staged once.
+Zig clears a column bit as soon as that column goes dark. No lower
+section can reopen that column with the same height. Start a new group
+after any change of heights, owner or direction.
+
+Each call exchanges 2,048 light bytes in each direction. A column
+can cross each of four neighboring heights once and gain a downward
+flag at its own floor once. Five changes give at most six constant
+runs. A 6,144-byte area can therefore hold every returned run.
+One 32-bit word stores a 12-bit section index for the top cell, ten
+packed light and direction bits starting at bit 12, and the number of
+additional cells below it starting at bit 24. Java expands only returned
+runs into the ordered position and propagation queue. No native heap
+allocations or retained pointers. On rejection the worker uses the
+unchanged Java inputs and rescans all columns for the rest of that group.
+
+The exactness run compares Java and Zig to the independent unpruned
+section loop. It includes arbitrary signed neighbor heights, uniform
+and sparse inputs, an off-range group, invalid masks and buffers,
+guard bytes, an east/west swap and a write past the returned run count.
+The timed scenes are rugged heights, one open column, all blocked,
+and alternating high and low columns. They use 16 groups per batch.
+Both sides receive prepared heights. The fixture excludes the live
+storage provider and downstream queue costs. Compare with the Java
+group worker in this experiment before drawing conclusions about speed.

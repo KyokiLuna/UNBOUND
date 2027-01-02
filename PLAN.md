@@ -197,6 +197,11 @@ keeps JVM synchronization with the on-heap palette and avoids an extra
 object per container. Check constructor, copy, contention and restart
 behavior before attributing changes to memory use in gameplay.
 
+[D141](docs/phase5-performance-priorities.md#d141-descending-zig-skylight-groups)
+tests the broader Zig scope on descending skylight groups. Use source
+counts from height discovery to evaluate sparse dispatch. Keep the
+Java oracle and require matched loaded behavior and costs before use.
+
 #### Interactive performance (D57)
 
 [D139](docs/phase5-clipboard.md#d139-queued-copy-cancellation) skips canceled selections before formatting. Keep view checks on the client and verify native readback.

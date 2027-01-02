@@ -6932,3 +6932,71 @@ passed. M2 and M4–M8 passed independently. The initial P5.6 budget
 missed the GameTest prerequisite and D55 aborted run-gywey2qk.
 D55 declined the corrected P5.6 budget, 896-tight chain, M1, P5.8
 and full gate. Keep this candidate separate from release acceptance.
+
+### D141 descending Zig skylight groups
+
+The [group trial](../scripts/lighting/README.md#descending-skylight-groups)
+extends D54 to a complete downward sweep of mixed skylight sections
+sharing one height grid. The Java worker still owns the bounded input,
+output and queue. It stages the grid once, skips dark sections, fills
+open ones, and expands ordered events. Zig tracks active columns across
+calls in that worker's buffer and writes light and contiguous runs of
+events. Only physical sections enter the trial. No production switch.
+
+Evidence under `build/gates/phase5/research/e0618e0/sky/` includes
+the first version in individual/ and measure.log. The old library
+failed to link the new call. Returning one record per event passed
+the oracle but took 3.29 vs 2.64 ms on rugged heights and 3.56 vs
+2.53 ms on alternating heights per 256 sections. See span/ for the
+first compressed result. That revision also shifted Java medians to
+4.70 and 4.99 ms. Separate the Java and Zig methods and retain the
+earlier, faster Java comparison as a check against overstatement.
+
+The final run in light-tlUETWhM used a fresh 9,552-byte direct buffer
+per Zig worker. The original section experiment used 23,552 bytes.
+Both use the same physical light format. The compressed output bound
+comes from four adjacent heights and one downward transition per
+column. Require matching nibbles and exact order against the original
+unpruned Java scan. Run four fresh JVMs per variant in ABBA BAAB order,
+32 warmup and 32 measured batches per scene. Each batch processes
+16 synthetic groups of 16 sections. Compare median elapsed, nearest
+rank p95 elapsed, and median calling-thread CPU in ms per batch.
+
+| Scene | Median Java → Zig | p95 Java → Zig | CPU Java → Zig |
+|---|---:|---:|---:|
+| Rugged | 2.619 → 2.156 | 2.833 → 2.364 | 2.616 → 2.153 |
+| One open column | 0.077 → 0.099 | 0.096 → 0.108 | 0.079 → 0.101 |
+| All blocked | 0.029 → 0.030 | 0.039 → 0.040 | 0.030 → 0.032 |
+| Alternating | 2.538 → 1.675 | 2.722 → 1.814 | 2.531 → 1.669 |
+
+The all-blocked case never calls Zig. Median thread allocation was zero
+in all measured scenes. Across the four forks per variant, median p95
+process RSS was 126,988,288 bytes for Java and 123,564,032 for Zig.
+One Java fork took 6.79 ms on rugged and 7.43 ms on alternating terrain.
+Even the fastest Java median in those scenes exceeded the slowest Zig
+median. Include this outlier in the record.
+
+The exact run matched all 4,096 sections and 3,239,663 ordered events
+with 2,388 native calls, plus the separate rejected group. Reversing
+west and east failed group 0 section 15. A write into the first unused
+record failed at byte 3,412. The old section fixture also matched
+6,684,061 events using the original library. See priorcheck.log.
+
+A separate experiment in sparse/ scanned the interior grid for a second
+column with a source at or below the group top. Stop at the second,
+or stay in Java with a single source. Native calls fell to 1,796 for
+the same output. The sparse median rose to 0.119 vs Java 0.076 ms,
+rugged p95 reached 3.747 vs 3.016 ms and p95 process RSS rose to
+126,464,000 vs 125,804,544 bytes. Reject the extra pass. Test source
+counts collected during actual height discovery before dispatching.
+
+Keep the compressed trial out of production. It measures a prepared grid,
+light transfer and queue expansion. It omits world lookup, live lighting
+publication and downstream queue growth and execution. The sparse case
+regressed. Actual group frequencies, mod compatibility, saved light,
+live process costs, D34 and D57 remain open. Do not extrapolate these
+per-batch differences to whole-game speed or FPS.
+
+The recorded source hashes matched the final code. All 55 launcher
+and gate report tests and independent M2 and M4–M8 passed. D55
+declined M1, P5.8 and full Phase 5 before launch.

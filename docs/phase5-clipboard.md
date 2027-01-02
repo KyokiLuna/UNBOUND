@@ -718,3 +718,38 @@ the 5,024 MiB server job before launch with 7,750 MiB usable against
 nor its downstream readers have a verdict. In the same research
 directory realP5.8.log and realall.log record the separate refusals
 of the 8,704 MiB comparison and full gate jobs.
+
+#### D173 fresh linked replay at 44e0cbb
+
+On January 2, 2027, the new run in
+`build/gates/phase5/coordinate-chain-n1o2u20_/` used candidate JAR
+`0834d089d0fe53f464215240949fb46fd922ad714ed05e1b49206e2122857dcd`.
+The raw guard and stage logs are under
+`build/gates/phase5/research/44e0cbb/batch/`. The linked prerequisites
+ran 299 tests in 43 classes. The two GameTest launches under
+gametest-1_j5iull-launch used the same build and isolated unit receipt.
+M4, P5.1 and P5.2 passed. All 19 P5.1 selectors ran, including both
+teleport paths, paste isolation, recovery and occupied return.
+The travel-placed, forced-restored, players-restored and occupied
+rebase errors in the verifier log are injected recovery cases.
+
+The eight signed routes recorded 49 writer steps and 97 reader
+steps each. Each of two checkerboards checked 2,080,768 BLOCK samples
+against twelve geometry owners before saving and again after restart.
+Both complete two-column captures matched, including 32,512 biome
+samples per board. The package read 52 selections, rejected all
+208 clipped fields and 156 clipped arguments and rejected the route
+swap. A named chart visit does not establish numerical entry.
+
+The writer logged catch-up of 2,642, 15,414 and 6,990 ms. The largest
+followed BoardAtlas capture, synchronous save and flush. The log
+does not isolate those costs. Preserve the warnings. This deliberately
+blocking fixture cannot establish sustained TPS or D57 frame pacing.
+
+native-clipboard-51a7ogl9 passed on private X11, including 1,088
+signed diagonal readbacks, axis and XYZ over 1 Mi characters, and
+the 65,535 through 65,537 byte boundaries. The integrated run in
+package-9c1qk70o **failed** in lifetime two. It acknowledged both
+same-pose corrections and rejected delayed START. After releasing
+the delayed CREDIT it timed out at step 45 without a terminal receipt.
+No successful rendered receipt or combined verdict was issued.

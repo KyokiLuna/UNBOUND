@@ -4486,3 +4486,8 @@ The six shipped default preset selections now embed logical dimensions and use t
 - **P5.8 and P5.13 D55 admission.** D55 refused the new linked server
   run at 348dbf7 and both 8,704 MiB gate jobs. See [D173](docs/phase5-clipboard.md#d173-isolated-clipboard-prerequisites).
   Preserve the estimates and reserve. No new linked or paired evidence.
+- **P5.13 delayed CREDIT at 44e0cbb.** [D173](docs/phase5-clipboard.md#d173-fresh-linked-replay-at-44e0cbb)
+  reached the second delayed upload on the new connection. The
+  integrated replay timed out at step 45. Preserve package-9c1qk70o.
+  Do not lengthen the timeout, drop the one-terminal-reply requirement
+  or substitute the earlier rendered run.

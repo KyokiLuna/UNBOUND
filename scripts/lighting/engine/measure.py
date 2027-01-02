@@ -5,7 +5,7 @@ import re
 from statistics import median
 
 
-def read_probe(text, short=False, borrowed=False):
+def read_probe(text, short=False, borrowed=False, spans=False):
     """Validate one alternating sweep. Correctness runs return no statistics."""
     rows = text.strip().splitlines()
     if not rows or 'ABORT:' in text:
@@ -23,13 +23,17 @@ def read_probe(text, short=False, borrowed=False):
     markers = re.findall(r'\bBORROWED\b[^\n]*', text)
     if markers != (['BORROWED scratch=7504'] if borrowed else []):
         raise ValueError('wrong transfer mode or scratch capacity')
-    records = iter(re.findall(r'\b(?:EVENTS|RESULT|COMPARED)\b[^\n]*', text))
+    if spans and not borrowed:
+        raise ValueError('expected borrowed layers with the compressed queue')
+    records = iter(re.findall(r'\b(?:SPANS|EVENTS|RESULT|COMPARED)\b[^\n]*', text))
     samples = {}
     # Each additional warmup or measurement adds 16 calls in each mixed
     # scene. The fixture setup, single event capture and edits stay fixed.
     extra = 0 if short else (32 + 64 - 2) * 16
     calls = 0
     for scene, (events, base_calls) in enumerate(zip((20394, 256, 0, 32768, 0), (207, 16, 0, 208, 16))):
+        if spans and scene in (0, 3) and next(records, None) != f'SPANS drained={events}':
+            raise ValueError(f'missing compressed queue drain in scene {scene}')
         if next(records, None) != f'EVENTS {scene} {events}':
             raise ValueError(f'wrong ordered event count or scene {scene}')
         for i in range(2 if short else 64):
@@ -62,9 +66,10 @@ if __name__ == '__main__':
     parser.add_argument('log', type=Path)
     parser.add_argument('--exact', action='store_true', help='check the short correctness run only')
     parser.add_argument('--borrowed', action='store_true', help='require the D150 borrowed layer probe')
+    parser.add_argument('--spans', action='store_true', help='require D155 compressed queue reads')
     args = parser.parse_args()
     try:
-        report = read_probe(args.log.read_text(), short=args.exact, borrowed=args.borrowed)
+        report = read_probe(args.log.read_text(), short=args.exact, borrowed=args.borrowed, spans=args.spans)
     except ValueError as error:
         parser.error(str(error))
     if report is None:

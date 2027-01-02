@@ -4326,3 +4326,14 @@ The six shipped default preset selections now embed logical dimensions and use t
   clipboardClasspath, M1, full discovery and game gates. Do not combine
   the archived in-memory reads or synthetic file checks with a separate
   rendered client to claim a fresh end-to-end result.
+- **D155 Zig SKY queue.** In build/gates/phase5/research/040643f/queues/
+  red.log used a relative library path. Pass an absolute path. Reject
+  the entire standard series because B1 reported two zero CPU samples.
+  Keep the longer sparse and blocked batches. Do not promote the faster
+  pair-at-once consumer. The two-read blocked CPU increase returned
+  on repeat even after the ordinary-entry shortcut. See confirmStats.log.
+  spanStage.log was refused. spanSecond.log staged the overlay but
+  fullEngineCompile.log and exactEngine.log were refused under D55.
+  overlay.log exhausted compiler heap indexing dependencies. Compile
+  against the needed interfaces only. A classpath and layer check
+  cannot establish actual FIFO reads in a transformed game.

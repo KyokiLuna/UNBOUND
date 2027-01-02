@@ -260,3 +260,68 @@ borrowed Java command. Require `--borrowed` on the corresponding
 D149 reader. The ordinary staged logs must fail this mode. Keep
 the exact and timed settings independent. Neither the smaller probe
 nor the transfer timings establish a full engine result.
+
+## D155 keep Zig spans through the SKY increase queue
+
+Use a completed D150 directory as TRANSFER and the absolute path to
+fastutil 8.5.9 from the named classpath as FASTUTIL. Keep the default
+package SkyGroup classes isolated from the engine probe. The following
+standalone run needs an existing disposable EVIDENCE directory. Run
+from the repository root, with these three environment variables exported.
+
+```sh
+python3 scripts/memory_reserve.py --peak-mib 512 -- bash -euo pipefail <<'RUN'
+out=$(mktemp -d "$EVIDENCE/queue-XXXXXXXX")
+echo "$out"
+src=scripts/lighting/transfer
+export MALLOC_ARENA_MAX=1
+sha256sum --quiet -c "$TRANSFER/sources" "$TRANSFER/binaries"
+sha256sum "$src"/{SkyQueue.java,SkySpanQueue.java,queue_report.py} "$FASTUTIL" \
+  src/main/java/dev/kyoki/unbound/worldgen/GenerationLightQueue.java > "$out/manifest"
+opts=(-XX:ActiveProcessorCount=1 -XX:+UseSerialGC -XX:ReservedCodeCacheSize=12m
+      -XX:MaxMetaspaceSize=22m -Xss448k -Xshare:off -XX:-UseCompressedClassPointers
+      -XX:VMThreadStackSize=512 -XX:CompilerThreadStackSize=512 -Xmx24m
+      -XX:MaxDirectMemorySize=4m -XX:-UsePerfData)
+cp="$out/main:$TRANSFER/main:$FASTUTIL"
+javac "${opts[@]/#/-J}" -proc:none -source 17 -target 17 -cp "$cp" -d "$out/main" \
+  src/main/java/dev/kyoki/unbound/worldgen/GenerationLightQueue.java "$src"/{SkyQueue,SkySpanQueue}.java
+for main in SkyGroup SkyQueue; do
+  java "${opts[@]}" -Xcheck:jni -cp "$cp" "$main" "$TRANSFER/check.so" > "$out/$main.log" 2>&1
+  cat "$out/$main.log"
+  if grep -q 'WARNING.*JNI' "$out/$main.log"; then exit 1; fi
+done
+for run in A1 B1 B2 A2 B3 A3 A4 B4; do
+  compact=false
+  if [[ $run == B* ]]; then compact=true; fi
+  java "${opts[@]}" -cp "$cp" SkyQueue "$TRANSFER/check.so" "$compact" > "$out/$run.log" 2>&1
+done
+sha256sum --quiet -c "$out/manifest" "$TRANSFER/sources" "$TRANSFER/binaries"
+python3 "$src/queue_report.py" "$out"
+RUN
+```
+
+The first three reported times are median elapsed, nearest-rank p95
+elapsed and median calling-thread CPU in ns per batch. The final two
+values are median bytes per batch and sum of measured bytes per fork.
+Take the median of each statistic across the four forks in each arm.
+Use the same fork order on a repeat. Count results only from complete
+runs. Reject missing or nonpositive timers, VM copies, mismatched drain
+hashes, interrupted processes and any missing geometry or voxel check.
+
+For the separate engine comparison follow D146 with these changes.
+
+- Add `--spans` to stage.py. Compile Check.java and **all** generated
+  Java files in the selected directory together. Do not include the
+  ordinary engine/SkyGroup.java. Keep this output first on the test
+  classpath. Only this disposable variant overrides LightQueueMixin.
+- Pass `-Dengine.borrow=true` and select the verified D150 check.so
+  using its absolute path. Use the same D55 budgets and run the red and
+  swapped-direction controls too. Keep failed outputs separate.
+- Pass both `--borrowed --spans` to measure.py. The trial must actually
+  insert compact batches and match the Java source sequence when the
+  provider drains its increase queue. Compare the drained prefix before
+  secondary propagation adds more work. Retain the complete field and
+  edit checks. This experiment assumes one writer thread, valid D150
+  spans, ordinary flags in the native nonnegative range, and the 1.20.1
+  pair protocol. No serialization, shared ownership or arbitrary deque
+  operations are supported by the wrapper. Never install it in a mod.

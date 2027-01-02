@@ -45,6 +45,18 @@ class LightQueueTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 read_probe(invalid, short=True, borrowed=True)
 
+    def test_span_queue_cannot_borrow_an_old_engine_log(self):
+        data = fixture(True).replace('EVENTS 0', 'BORROWED scratch=7504\nEVENTS 0')
+        good = data.replace('EVENTS 0', 'SPANS drained=20394\nEVENTS 0').replace(
+            'EVENTS 3', 'SPANS drained=32768\nEVENTS 3')
+        self.assertIsNone(read_probe(good, short=True, borrowed=True, spans=True))
+        with self.assertRaises(ValueError):
+            read_probe(good, short=True, borrowed=True)
+        for bad in (data, good.replace('drained=20394', 'drained=0'), good.replace(
+                'SPANS drained=32768', 'SPANS drained=32768\nSPANS drained=32768')):
+            with self.assertRaises(ValueError):
+                read_probe(bad, short=True, borrowed=True, spans=True)
+
     def test_incomplete_or_mispaired_evidence(self):
         data = fixture()
         for old, bad in (

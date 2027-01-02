@@ -7566,3 +7566,91 @@ M2 and M4–M8 passed individually. M4 inspected the existing JAR.
 D55 refused M1, P5.6, P5.8 and full Phase 5. The new Minecraft
 regression has compiled but has not run. Live publication, restart,
 process RSS and D57 remain open.
+
+### D155 compact Zig output through the increase queue
+
+D54 and D133 allow replacing several connected stages. In D150 the
+Zig sweep already produces ordered runs in one 32-bit word each.
+D146 immediately expanded each lit block into two longs even when a
+whole column had the same flags. This experiment carries the native
+format through queue storage and expands a single position and flags
+at the point of consumption. See [how to repeat it](../scripts/lighting/README.md#d155-keep-zig-spans-through-the-sky-increase-queue).
+All new code is diagnostic. The Zig binary is the unchanged D150
+check.so. Java handles the existing paged FIFO, its lifecycle and
+the interface to Minecraft. No additional native allocations.
+
+Use one worker and the 7,504-byte borrowed buffer. Copy only the
+completed prefix into GenerationLightQueue after JNI returns. For
+two or more spans enqueue a section base and a marked count followed
+by two spans per long, with one valid low half in the odd tail.
+A single span uses the existing expansion. The marker relies on
+ordinary light flags being nonnegative. Minecraft 1.20.1 named
+ChunkLightProvider.method_51566 appends a position then flags to
+field_44735. method_51567 reads them in pairs and may add work as it
+drains. Its other queue stays unchanged. BlockPos.asLong assigns
+26/12/26 bits to X/Y/Z. Assemble the low four physical bits of each
+axis only within an aligned section. The D150 oracle checks that
+downward steps never cross that section. No logical values enter
+this encoding. The decoder reports the expanded size even when the
+last storage page has been released. It must keep the final flag
+until the second read. A clear drops pending state.
+
+**Checks.** In build/gates/phase5/research/040643f/queues/ verified.log
+checks the D150 source and binary manifests. voxel.log checks 4,096
+sections under checked JNI. control.log failed the storage target on
+two ordinary queues. In passExact.log all 3,239,663 events matched,
+including additional raw traffic interleaved with the source batches
+and more enqueues during drain. Overwrite the staging words before
+reading. The sum of queued words before each drain, including the
+initial raw pairs, fell from 6,488,030 to 148,722 (97.71%).
+This sum measures neither peak queue capacity nor process memory.
+In controls.log six invalid shapes were refused and 41 clear points
+allowed exact reuse. In negative.log flipping a bit in each upper
+span failed on FIFO order. In focusedFinal.log 143 script tests passed.
+
+**Performance.** The initial pair-at-once reader in widerStats.log
+saved 63–79% CPU in active scenes. It does not model the two calls
+made by Minecraft. Use the two-read consumer for comparisons.
+fifoStats.log showed a 12.55% blocked CPU penalty. The revision in
+passManifest delegates ordinary reads to the existing queue until
+there is compressed work. Run two independent eight-process ABBA
+BAAB series, A expanding the Zig result and B keeping the spans.
+Linux x86-64, Java 17, one processor, 24 MiB Serial GC heap. Use
+128 warmups and 128 measured samples per scene, including previous
+layer copy, Zig borrow, queue growth and drain. Each uneven or
+alternating sample has eight groups of 16 sections. Sparse and
+blocked samples have 64 groups for timer resolution. Median of four
+fork statistics per arm. No VM copies observed. Both arms run Zig.
+
+| Scene | Median allocation per batch, bytes A to B | Median caller CPU change first / repeat | Elapsed p95 change first / repeat |
+|---|---:|---:|---:|
+| Uneven | 3,089,088 to 66,432 | −47.41% / −47.76% | −47.74% / −45.18% |
+| Alternating | 4,251,648 to 66,432 | −51.73% / −51.73% | −52.84% / −52.74% |
+| Two openings | 531,456 to 0 | −44.70% / −43.87% | −39.43% / −45.86% |
+| Fully blocked | 0 to 0 | +1.55% / +11.51% | −9.90% / +3.19% |
+
+See passStats.log and confirmStats.log. The active scenes met the
+predeclared allocation, CPU and p95 screen. Keep blocked CPU open.
+The fully blocked synthetic loop calls the kernel and appends raw
+traffic even though the actual source sweep skips those kernel calls.
+Compare raw traffic after a mixed group and providers that never
+need a compact batch in the engine. Neither timing series measures
+downstream propagation, live memory, vanilla parity or FPS.
+
+**Engine path.** spanSecond.log staged a private named overlay.
+Only the trial's SKY increase queue is wrapped. It captures the
+provider's actual dequeued prefix during publication and checks it
+against the Java source events. The reader requires two compressed
+batch receipts. hooks.log and probe.log compiled the staged classes
+in parts against the matching D146 sweep. layerRun.log checked 64
+Minecraft layers and 262,144 cells with checked JNI. D55 declined
+the full compilation and actual engine launch. The overlay has
+never loaded in a game. Require the full engine checks, ordinary
+queue compatibility, safe fallback on rejection, concurrency, GC,
+restart and paired RSS before considering production.
+
+M2 and M4–M8 passed individually in meta.log. M4 inspected the
+previous JAR. D55 refused M1, full script discovery, P5.8 and
+Phase 5 before launch. The standalone reproduction shell passed
+syntax checking. The two recorded series used separate supervised
+JVMs with an additional 104 MiB resident-memory stop per process.

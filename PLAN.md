@@ -184,6 +184,9 @@ gains and compatibility before shipping native changes.
 [D133](docs/phase5-performance-priorities.md#d133-zig-vein-batches)
 extends D54 to whole stages when profiling supports a broader change.
 Kyoki also authorizes trials spanning several stages of a subsystem.
+[D155](docs/phase5-performance-priorities.md#d155-compact-zig-output-through-the-increase-queue)
+keeps Zig output compact through the queue and measures the cost of
+decoding it at the consumer. Check raw traffic and publication too.
 Apply that scope across the mod. Include the producers, working
 storage and downstream consumers in a Zig trial when that can remove
 repeated conversion, copying or recalculation. Charge native scratch

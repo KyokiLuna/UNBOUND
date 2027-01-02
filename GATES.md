@@ -200,6 +200,12 @@ unchanged invalid inputs, both corruption controls, matching hashes,
 actual Minecraft layer ownership and separate D149 transfer modes.
 Do not count the standalone sweep as a live lighting comparison.
 
+For [D155](scripts/lighting/README.md#d155-keep-zig-spans-through-the-sky-increase-queue)
+check the exact ordered output from both reads, raw traffic and
+clear/reuse. Require the actual compact FIFO drain receipts before
+claiming engine coverage. Include blocked controls, propagation,
+publication, edits, restart and process RSS in deployment comparisons.
+
 ### P5.8 interactive performance (D57)
 
 Repeat the same route, seed, world state, render/simulation distances (8/8),

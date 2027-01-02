@@ -134,6 +134,7 @@
 | D127 | [Measure server tick margin by route stage](docs/phase5-performance-priorities.md#d127-tick-margin-during-the-packaged-flight). | Diagnostic (2027-01-01) | Match the replay CSV to independent tick observations. Keep pauses, wall-clock gaps, native work and frame delivery distinct. Preserve D34, D53 and D57. |
 | D128 | [Reuse pending light entries](docs/phase5-performance-priorities.md#d128-pending-light-sections) inside the native writer sweep. | Provisional (2027-01-01) | Keep the synchronized queue, underlying table, order, ownership and removal semantics. Require sharded storage and the original map. Measure small updates and reloads independently. |
 | D129 | [Check mixed scheduled priorities at signed boundaries](docs/phase5-coverage.md#d129-signed-scheduler-records). | Required (2027-01-01) | All-normal queues cannot detect lost priority. Preserve those ties, add non-default work, archive both observations and require all 74 replay inputs. |
+| D130 | [Report generation headroom and clustered overruns](docs/phase5-performance-priorities.md#d130-generation-headroom). | Diagnostic (2027-01-01) | Keep group percentiles independent of per-request gaps. Retain existing lighting after blocked, open or striped regressions. |
 
 ## Open questions
 

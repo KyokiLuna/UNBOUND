@@ -3,6 +3,8 @@
 
 Run on validated generation reports or isolated UNBOUND diagnostics.
 No acceptance verdict. Subgroups share the same process and cache history.
+Positive p95 margin is remaining time under the generation limit.
+Individual overruns describe clusters in request order, not frame stalls.
 """
 import argparse
 import collections
@@ -12,7 +14,7 @@ import statistics
 import sys
 from pathlib import Path
 
-from gen_perf import percentile95
+from gen_perf import RELEASE_GAP_NS, percentile95
 
 
 def summarize(pairs):
@@ -35,17 +37,30 @@ def summarize(pairs):
         resources = [r['unbound']['resources'] for r in rows]
         cpu = sum(r['cpu_ns'] for r in resources)
         excess_ms = excess_cpu_s = None
+        above = longest = margin = None
         if paired:
             # Keep negative deltas when UNBOUND was faster.
-            excess_ms = (sum(times) - sum(r['vanilla']['ns'] for r in rows)) / 1e6
+            baseline = [r['vanilla']['ns'] for r in rows]
+            excess_ms = (sum(times) - sum(baseline)) / 1e6
             excess_cpu_s = (cpu - sum(r['vanilla']['resources']['cpu_ns'] for r in rows)) / 1e9
+            margin = (percentile95(baseline) + RELEASE_GAP_NS - percentile95(times)) / 1e6
+            above = longest = run = 0
+            previous = -2
+            for row, elapsed, reference in zip(rows, times, baseline):
+                if elapsed - reference > RELEASE_GAP_NS:
+                    above += 1
+                    # A subgroup can omit intervening ordinals.
+                    run = run + 1 if row['index'] == previous + 1 else 1
+                    previous = row['index']
+                    longest = max(longest, run)
         return dict(private_calls=key[0], public_calls=key[1], count=len(rows),
                     slowest_5pct_count=sum(r['index'] in slow for r in rows),
                     median_ms=statistics.median(times) / 1e6, p95_ms=percentile95(times) / 1e6,
                     mean_ms=statistics.mean(times) / 1e6, cpu_s=cpu / 1e9,
                     rss_p95_mib=percentile95([r['rss_bytes'] for r in resources]) / 2**20,
                     io_mib=sum(r['io_bytes'] for r in resources) / 2**20,
-                    excess_ms=excess_ms, excess_cpu_s=excess_cpu_s)
+                    excess_ms=excess_ms, excess_cpu_s=excess_cpu_s,
+                    above_gap_count=above, longest_above_gap_run=longest, p95_margin_ms=margin)
 
     totals = [metrics(('all', 'all'), pairs)]
     return totals + [metrics(key, groups[key]) for key in sorted(groups)]

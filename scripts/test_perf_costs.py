@@ -56,3 +56,33 @@ class CostReportTest(unittest.TestCase):
         del rows[-1]['vanilla']
         with self.assertRaises(ValueError):
             perf_costs.summarize(rows)
+
+    def test_runs_use_original_order_and_strict_gap_before_rounding(self):
+        rows = [row(i) for i in range(200)]
+        # Exactly at the limit between two bursts. Split the second
+        # burst across two work categories without breaking the total.
+        rows[3]['unbound']['ns'] = 90_000_000
+        rows[4]['unbound']['ns'] = 90_000_001
+        rows[6]['unbound']['private_noise_chunk_calls'] = {'1,2': 1}
+        total, common, heavy = perf_costs.summarize(rows)
+        self.assertEqual(total['above_gap_count'], 9)
+        self.assertEqual(total['longest_above_gap_run'], 6)
+        self.assertEqual(common['longest_above_gap_run'], 1)
+        self.assertEqual(heavy['longest_above_gap_run'], 3)
+        self.assertEqual(heavy['above_gap_count'], 8)
+        # Compare the two p95s, even when the slowest requests differ.
+        self.assertEqual(total['p95_margin_ms'], 45)
+        self.assertEqual(heavy['p95_margin_ms'], -10)
+
+    def test_zero_overruns_and_solo_are_distinct(self):
+        rows = [row(i) for i in range(200)]
+        for r in rows:
+            r['vanilla']['ns'] = 40_000_000
+        total, *_ = perf_costs.summarize(rows)
+        self.assertEqual(total['above_gap_count'], 0)
+        self.assertEqual(total['longest_above_gap_run'], 0)
+        for r in rows:
+            del r['vanilla']
+        solo, *_ = perf_costs.summarize(rows)
+        for key in ('above_gap_count', 'longest_above_gap_run', 'p95_margin_ms'):
+            self.assertIsNone(solo[key])

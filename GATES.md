@@ -159,6 +159,10 @@ logical positions across borders, preserving natural cliffs (`D21`); vertical be
 | P5.13 | Every copied coordinate parses to the original exact position including fractions (D49) | TODO. Parser and real clipboard matrix below. |
 | P5.H | **Human gate:** Kyoki reviews a fresh paused Sodium/Iris client after tuning, including survival at large coordinates across dimensions. Preserve the prerelease record and require acceptance/phase5-d34.md too | `checks.py human-gate 5` |
 
+[D130](docs/phase5-performance-priorities.md#d130-generation-headroom)
+reports generation p95 margin and runs of individual overruns for diagnosis.
+Keep the original group statistics and paired release criteria above.
+
 ### P5.8 interactive performance (D57)
 
 Repeat the same route, seed, world state, render/simulation distances (8/8),

@@ -210,6 +210,12 @@ through the selected packaged reader and then private X11. Use the
 to detect changes between stages. Retain the rendered client, restart
 and server dispatch checks separately.
 
+For [D130](docs/phase5-performance-priorities.md#d130-generation-headroom)
+profile the common generation path for total CPU and the busiest neighbor
+requests for p95. Track runs of slower requests separately from tick work
+and actual presentation intervals. Keep the three rejected lighting trials
+out of the build.
+
 For [D129](docs/phase5-coverage.md#d129-signed-scheduler-records)
 keep both equal and mixed priority work at the same deadline in
 the signed travel fixture. Archive native queue observations before

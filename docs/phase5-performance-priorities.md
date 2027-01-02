@@ -6143,3 +6143,114 @@ JFR or whole-process performance credit. D55 also declined M1,
 P5.6, P5.8 and the full gate. M2 and M4–8 passed individually.
 Recheck elapsed time, tick intervals, process RSS and allocation
 sites on a fresh write and restart before relying on these savings.
+
+### D130 rejected queue packing
+
+Under `build/gates/phase5/research/ea8ea7d/lighting/` the prior
+5dfae94 Amplified 8/5 reload profile attributed 196,821,928 sampled
+bytes to growth of the increase queue and 22,922,368 to decreases.
+Try packing the physical X and Z sign extensions with the 12 native
+flag bits. The overlay expands a page on any out-of-range input.
+No logical coordinate conversions, queue ordering changes, persistent
+format changes or native calls. Keep production on the D123 queue.
+
+All eight queue tests passed, including outliers, intervening deque
+operations and serialization. On 131,072 physical pairs, warmed growth
+fell from 2,113,496 to 1,071,056 bytes. But on the D123 striped scene
+the reduction was only 11.45% (637,068 → 564,120 bytes) against a
+required 25%. CPU rose 0.17% and elapsed p95 rose 4.36%. All 24 final
+fields and the edge counts matched. See intent, red.log, green.log
+and compare.log. Do not accept a queue-only win as a scene-level win.
+
+### D130 primitive skylight cutoffs
+
+ProfileMeter.java exposed repeated boxing of the island floor in
+the striped scene. The initial JFR allocation sample included a
+large carried weight beyond the measured interval. Use that profile
+to identify sites, not to estimate bytes saved. In the actual 200
+Amplified reload windows at 5dfae94, 112 samples attributed 18,384,328
+bytes to Integer.valueOf under the island cutoff handler. See
+cutoff/cost-reload.log. This is a fraction of 2,479,134,272 sampled
+bytes. No such samples appeared in the writer. No process RAM or
+generation speed conclusion follows from the lighting fixture.
+
+Minecraft 1.20.1 calls method_51585 once for the center in method_51529
+and four more times for adjacent columns in method_51591. Redirect
+exactly these five primitive calls. Outside an island call the original
+private method. Inside an island keep the provider's original two-slot
+chunk lookup, exact local X/Z, source Y, live profile read and the
+caller's distinct missing-column sentinel. Avoid the cancellable
+return callback and its Integer. No field caches or new allocations.
+
+The two initial controls in red-cutoff.log and cutoff/green.log used
+an unconfigured provider and allocated 1,102,680 and 856,920 bytes.
+Both missed the server writer budget. The fixture now explicitly
+installs the server writer before configuring either signed domain
+in both variants. Other tests still use the unsharded provider.
+The old code then failed at 638,616 bytes. The changed provider
+reported 392,856 at Y 320 and 393,720 at Y −192. See sharded-A.log
+and sharded-B.log. Check 3,072 edge operations on every pass, direct
+and indirect light, the blocked cell and the layer below.
+
+Run SkyMeter.java in four fresh JVMs per implementation, ordered
+ABBA BAAB, with a 512 MiB heap and four processors. Require the same
+3×3×512 final fields and edge counts as the control. The initial
+100-pass comparison after 60 warmups matched all 24 fields and all
+2,400 counts. See cutoff/compare.log. The striped median allocation
+fell from 635,520 to 389,760 bytes (−38.67%), CPU fell 4.07% and
+p95 elapsed fell 1.73%. Open CPU rose 9.38% and solid allocation
+rose 6.20%. Repeat the comparison with longer warmup and measurement
+before drawing conclusions about sparse work.
+
+**Rejected.** With 500 warmups and 1,000 measured passes per scene
+in four new JVMs ordered BAAB, all 12 fields and 12,000 counts matched.
+Solid roof CPU rose 96.41% and p95 rose 97.68%. One candidate process
+spent much of the run around 0.52 ms and subsequently dropped near
+0.10 ms. Neither solid nor open queued edges during measurement.
+This shows variability, without proving the redirect caused it.
+Keep the failed comparison in cutoff/repeat/compare.log.
+
+Also tested checking exact native SKY bytes against zero or full
+before skipping a uniform face with matching geometry. Use only the
+effective bottom row on inherited sections. This second overlay passed
+32 tests, including mutations and both signed cutoffs. The same long
+BAAB comparison matched fields and counts but open CPU rose 13.51%
+against a 5% limit. See cutoff/dense/compare.log. No code from either
+trial ships. The proposed allocation assertion stays with the trial
+in headroom/rejected.patch. D55 declined assembly before launch.
+
+### D130 generation headroom
+
+Use the [D126 serial comparison](#d126-generation-and-reload-results)
+to estimate the size of the remaining problem on ffd67d8. It predates
+D128 and the rejected D130 trials. The 896 MiB processes ran separately.
+Match each of the 200 request ordinals and coordinates in each world.
+No pairing or alternation credit. No generation result predicts frame
+time. See build/gates/phase5/research/ea8ea7d/lighting/headroom/
+for budget.py, budget.log, verify.py, verify.log and history.csv.
+
+| Contiguous 8/5 | Median margin ms | Mean margin ms | p95 margin ms | Required p95 reduction | Requests over vanilla +60 ms | Longest run |
+|---|---:|---:|---:|---:|---:|---:|
+| Normal | +9.30 | −12.64 | −119.73 | 39.84% | 86/200 | 12 |
+| Amplified | +2.06 | −15.68 | −135.97 | 45.07% | 92/200 | 12 |
+
+The p95 reduction assumes unchanged vanilla timings. The 14 requests
+with seven private and three public noise calls included the ten slowest
+in each world. Their CPU excess was 18.27 and 18.87 seconds respectively.
+The common one-private, one-public group cost **more** excess CPU overall
+at 21.04 and 21.41 seconds, with 35/142 and 38/143 individual overruns.
+Profile shared work across both groups and the extra neighbor generation
+on the slowest requests. Recheck reload lighting separately. At least
+200 ms elapsed on 25/200 Normal and 28/200 Amplified reloads versus
+1/200 and 3/200 in vanilla. The release timing limit applies to generation.
+
+scripts/perf_costs.py now reports remaining p95 margin as vanilla p95
+plus RELEASE_GAP_NS minus UNBOUND p95. Count strictly greater individual
+gaps and the longest consecutive run on the original ordinal axis.
+Subgroups cannot bridge omitted requests. Solo reports leave these
+fields empty. This is diagnostic only. The original 3,200 validated
+pairs at 03153ca reproduced seven negative p95 margins. The two new
+tests failed before implementation and all 178 script tests passed
+afterwards. D55 declined P5.8 and the full Phase 5 gate. M2 and M5–8 passed
+individually. Repeat full paired timing,
+RSS, CPU, I/O and the hardware route before making a gameplay claim.

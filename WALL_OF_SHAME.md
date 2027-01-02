@@ -4108,3 +4108,13 @@ The six shipped default preset selections now embed logical dimensions and use t
   D55 declined M1, the combined clipboard server stage, P5.8 and
   the full gate. The private X11 diagnostic logged listener conflicts
   and a failed AMD probe. No combined or hardware credit.
+
+- 2027-01-01 P5.8 [D130](docs/phase5-performance-priorities.md#d130-rejected-queue-packing).
+  Queue packing missed the striped allocation threshold. Primitive
+  cutoffs reduced striped allocation but solid p95 rose 97.68% on
+  repeat. Adding exact dense row checks raised open CPU 13.51%.
+  All three remain rejected. Preserve the unconfigured-writer controls,
+  longer runs and failed comparisons under research/ea8ea7d/lighting.
+  Do not select the best fork or add isolated percentages to vanilla
+  results. D55 declined assembly, P5.8 and the full gate. The archived
+  generation comparison still exceeds CPU, RAM and timing limits.

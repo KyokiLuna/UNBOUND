@@ -333,6 +333,11 @@ and the [P5.13 inventory](docs/phase5-clipboard.md) to track each claim.
   on warmed growth, under 16 KiB each on drain and a steady moving wave,
   and at most 1,024 retained words when empty. Check both ends, interleaved
   order, trim, serialization and exclusion of custom or nonempty queues.
+- In P5.6 require the two [D124 source tests](docs/phase5-performance-priorities.md#d124-blocked-sky).
+  Compare uneven roofs against vanilla at signed heights. A repeated
+  direct source sweep must preserve the published section and indirect
+  light below a closed roof. Exercise the last direct cell, a neighboring
+  shaft, roof changes and the separate atmosphere below.
 - Require [D109](docs/phase5-performance-priorities.md#c3-island-light-at-fbdc0ff) in
   CanonicalWindowLightingTest. Close and reopen a cross-edge island
   shaft on all four faces at positive and negative physical floors.

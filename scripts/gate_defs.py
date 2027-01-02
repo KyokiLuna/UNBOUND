@@ -95,6 +95,8 @@ PHASES = {
          " 'queuedDarkSkySurvivesAPagerReopenBesideEditedLight(Path)'"
          f" && {C} junit-methods dev.kyoki.unbound.worldgen.CanonicalLightingTest"
          " deepExtensionQueuesIndependentCompactInitializedSkyIncludingBothHalos configuredDeepSkyStaysCompactThroughCanonicalSave"
+         f" && {C} junit-methods dev.kyoki.unbound.worldgen.CanonicalWindowLightingTest"
+         " islandSourceRimMatchesNativeSkyAcrossUnevenNeighborRoofs blockedSweepLeavesIndirectSkyAloneAndKeepsTheLastDirectCell"
          f" && {C} junit-methods dev.kyoki.unbound.spatial.VerticalTerrainTest"
          " mixedSeamsAllocateOnlyReturnedSamplesAfterSeedWarmup signedSeamsMatchAnIndependentTwoTileBlendAtEveryBlock"
          f" && {C} gametest-passed genNativeRingDemand presetDefaultsDecode genSymbolicMagnitudeFull genEntityLogicalDimension genTemplateEntityFrameIndependent genDeepOverworldFull genUpperNetherFull genDefaultUpperFull genAmplifiedUpperFull genAmplifiedUpperNativeMobSpawns genRegisteredExtensionOreFull genRegisteredExtensionPatchFull genMineshaftLootContinuity pristineTerrainRegeneratesBesideEdits pristineVoidElisionKeepsEdits genEndVerticalVoidFull endBreakableFountainLifecycle canonicalBeaconSavedRoof canonicalBeaconBelowWindowBase canonicalBeaconNetherProceduralRoof canonicalBeaconAmplifiedProceduralRoof activeFixtureLeaseDoesNotExpire idleDimensionUnloadsRetire allDimensionsBaseline genNativePopulationRequestsLightOnlyOnDemand genNativeCompleteBandRetainsUnsavedLowerHalo genAmplifiedCompleteBandUsesNativeInitialization genProjectedBiomesSurviveCacheEvictionBeforeNoise && {C} nether-inventory"),

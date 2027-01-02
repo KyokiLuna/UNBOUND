@@ -4030,3 +4030,18 @@ The six shipped default preset selections now embed logical dimensions and use t
 - **P5.8, 210cfee.** [D55 refused both comparison sizes](docs/phase5-coverage.md#p56-restart-on-d123).
   The focused restart pass cannot replace the timing and process
   measurements. Keep the same admission budgets for the next build.
+- **P5.6 / P5.8, D124.** [Longer roof trials](docs/phase5-performance-priorities.md#d124-warm-roof-comparison)
+  reversed the apparent win from the smaller array on its own.
+  Reject the minimum-only and rim-only variants. The floor-only
+  fill missed uneven p95 and the general fill hurt sparse holes.
+  Keep six warm scenes, the original three and signed correctness
+  controls. In light-Vsx29K45 the direction mutant stopped on the
+  last-cell test before mask 8. Run both controls in the corrected
+  order as in light-M7iq0IjL.
+- **P5.8, sparse shafts.** The split lighting loop and row minima
+  missed p95 by the trial rules. Separating cutoff collection still
+  missed CPU. See [the measured regressions](docs/phase5-performance-priorities.md#d124-warm-roof-comparison).
+  The instrumented split run reproduced a spike every seventh
+  pass. The post-run reader had a stray space in its filename.
+  Preserve compiler.log and jit.xml. Do not assign a cause from
+  periodicity or treat the later mask win as a JVM diagnosis.

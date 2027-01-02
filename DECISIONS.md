@@ -128,6 +128,7 @@
 | D121 | [Generate compact extension SKY](docs/phase5-performance-priorities.md#d121-generating-dark-sky) with one initialized zero object per section. | Provisional (2027-01-01). Keep independent mutation, native propagation and packet masks. Retest ordinary gameplay and matched RSS before crediting P5.8. |
 | D122 | [Reuse verified continuation links](docs/phase5-performance-priorities.md#d122-continuation-reads) and retire the reader on failed validation. | Provisional implementation (2027-01-01) | [Measured on isolated readers](docs/phase5-performance-priorities.md#d122-measured-continuation-reads). Preserve immutable records, cycle detection timing, full integrity checks and publication order. |
 | D123 | [Grow light queues in pages](docs/phase5-performance-priorities.md#d123-light-queue-growth) without copying pending work. | Provisional (2027-01-01) | Keep event order, single-writer ownership and native propagation. Reuse at most one consumed page during a wave. Retain one page at idle. Verify generation, reload and matched process costs before crediting P5.8. |
+| D124 | [Skip blocked direct sky columns](docs/phase5-performance-priorities.md#d124-descending-columns) for the rest of a descending group sweep. | Provisional (2027-01-01) | Read the local cutoffs and four edges once per group. Reset all row masks on every group and every sweep. Preserve indirect light, ordered events, signed seams and independent atmospheres. Verify combined gameplay and D53 separately. |
 
 ## Open questions
 

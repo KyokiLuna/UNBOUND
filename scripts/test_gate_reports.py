@@ -606,6 +606,9 @@ Path(props['unboundPerfLaunchFile']).write_text(json.dumps(dict(
             'worldgen.CanonicalLightingTest': [
                 'deepExtensionQueuesIndependentCompactInitializedSkyIncludingBothHalos',
                 'configuredDeepSkyStaysCompactThroughCanonicalSave'],
+            'worldgen.CanonicalWindowLightingTest': [
+                'islandSourceRimMatchesNativeSkyAcrossUnevenNeighborRoofs',
+                'blockedSweepLeavesIndirectSkyAloneAndKeepsTheLastDirectCell'],
             'spatial.VerticalTerrainTest': [
                 'mixedSeamsAllocateOnlyReturnedSamplesAfterSeedWarmup',
                 'signedSeamsMatchAnIndependentTwoTileBlendAtEveryBlock'],

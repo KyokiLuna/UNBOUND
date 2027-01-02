@@ -42,6 +42,69 @@ import net.minecraft.world.chunk.light.ChunkSkyLightProvider;
 import org.junit.jupiter.api.Test;
 
 class CanonicalWindowLightingTest {
+    @Test void islandSourceRimMatchesNativeSkyAcrossUnevenNeighborRoofs() {
+        for (int floor : new int[]{320, -192}) {
+            var registry = biomes();
+            var work = chunks(registry, floor, 96);
+            for (var chunk : work.values()) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
+                int bx = chunk.getPos().getStartX() + x, bz = chunk.getPos().getStartZ() + z;
+                int height = 16 + Math.floorMod(7 * bx + 13 * bz, 48);
+                if (Math.floorMod(5 * bx - 3 * bz, 11) == 0) continue;
+                chunk.setBlockState(new BlockPos(bx, floor + height, bz), Blocks.STONE.getDefaultState(), false);
+            }
+            var reference = cropByBlocks(work, registry, floor, 96);
+            var expected = nativeSolve(reference, true);
+            readySource(reference, expected);
+            var actual = domainSolve(work, CanonicalSkyDomain.Domain.skyIslands(floor, floor));
+            assertSourceSky(expected, actual, floor, floor + 96);
+        }
+    }
+
+    @Test void blockedSweepLeavesIndirectSkyAloneAndKeepsTheLastDirectCell() {
+        for (int floor : new int[]{320, -192}) {
+            var work = chunks(biomes(), floor - 256, 512);
+            var center = work.get(0L);
+            var roof = new BlockPos(15, floor + 127, 15);
+            for (var chunk : work.values()) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
+                var pos = new BlockPos(chunk.getPos().getStartX() + x, roof.getY(), chunk.getPos().getStartZ() + z);
+                chunk.setBlockState(pos, Blocks.STONE.getDefaultState(), false);
+            }
+            var lighting = domainSolve(work, CanonicalSkyDomain.Domain.skyIslands(floor - 256, floor - 256));
+            var sky = lighting.get(LightType.SKY);
+            var section = ChunkSectionPos.from(0, (floor >> 4) + 1, 0);
+            var original = sky.getLightSection(section);
+            assertNotNull(original);
+            assertEquals(0, sky.getLightLevel(roof.down()));
+            lighting.propagateLight(center.getPos());
+            publish(lighting);
+            assertSame(original, sky.getLightSection(section), "fully blocked sweep requested a writable section");
+            assertEquals(15, sky.getLightLevel(new BlockPos(15, floor - 1, 15)));
+            // A single direct source touches only the top voxel of the section, in the last column.
+            nativeEdit(work, lighting, roof.down(), Blocks.STONE.getDefaultState());
+            nativeEdit(work, lighting, roof, Blocks.AIR.getDefaultState());
+            lighting.propagateLight(center.getPos());
+            publish(lighting);
+            assertEquals(15, sky.getLightLevel(roof));
+            assertEquals(0, sky.getLightLevel(roof.down()));
+            nativeEdit(work, lighting, roof.down(), Blocks.AIR.getDefaultState());
+            assertEquals(15, sky.getLightLevel(new BlockPos(15, floor + 16, 15)));
+            assertEquals(14, sky.getLightLevel(new BlockPos(14, floor + 16, 15)));
+            var east = work.get(ChunkPos.toLong(1, 0));
+            var indirect = new BlockPos(16, floor + 16, 15);
+            assertEquals(14, sky.getLightLevel(indirect));
+            var neighbor = ChunkSectionPos.from(1, (floor >> 4) + 1, 0);
+            var borrowed = sky.getLightSection(neighbor);
+            lighting.propagateLight(east.getPos());
+            publish(lighting);
+            assertSame(borrowed, sky.getLightSection(neighbor));
+            assertEquals(14, sky.getLightLevel(indirect));
+            nativeEdit(work, lighting, roof, Blocks.STONE.getDefaultState());
+            assertEquals(0, sky.getLightLevel(indirect));
+            assertEquals(0, sky.getLightLevel(roof.down()));
+            assertEquals(15, sky.getLightLevel(new BlockPos(15, floor - 1, 15)));
+        }
+    }
+
     @Test void completeNativeSkyAndExcludedEmittersMatchIndependentVanillaAtBothCuts() {
         var biomes = biomes();
         var work = chunks(biomes, -96, 448);

@@ -5511,3 +5511,149 @@ the input, guard, unused output and rejected height checks, plus
 mixed CPU 9.193 → 3.583 ms and blocked CPU 0.114 → 0.169 ms per
 256 sections. Keep this Zig kernel diagnostic only. D123 uses Java
 for the existing fastutil event interface.
+
+## D124 blocked sky
+
+The game gathers the source cutoffs once per atmosphere group. A
+section can emit direct sky only if at least one local cutoff reaches
+its top voxel or lower. A neighbor can illuminate it indirectly, so
+skip only direct emission. Keep the existing light, neighbor updates
+and lower atmospheres. Compute a fresh minimum in the same pass on
+each sweep. The maximum across both local and neighboring columns
+continues to control the fully open case.
+
+In Minecraft 1.20.1 LightStorage.method_51547 copies a clean section
+on the first request for writable storage. Check for an existing
+section with hasSection when first entering a group and ask for the
+writable view only after the direct source check. Store the 256 local
+cutoffs and the 64 cardinal neighbors in one 18×18 array, leaving
+the four corners unused. That reduces floor reads per group from
+1,280 to 320 and scratch payload per sweep from 5,120 to 1,296
+bytes. No cross-call cache or new saved state.
+
+### Measured source sweeps
+
+See `build/gates/phase5/research/210cfee/blocked/`. The original A
+failed both the blocked scratch test and the published row identity
+test. In the first trial, adding the minimum alone increased open
+CPU by 11.0%, solid CPU by 6.24% and mixed p95 by 14.02%. Reject
+that version. See analyze.log and details.log. The second trial
+in edge/ used the smaller array. Both trials ran the actual
+configured 1.20.1 writer on a 3×3 grid spanning Y 64 through 575,
+with roofs at 544. Time the center column's source sweep through
+publication including cutoff collection. Use ABBA BAAB, 60 warmups
+then 100 measurements per scene per JVM, four processors and a
+512 MiB heap. Report medians across four fork statistics on each side.
+Each trial matched 24 packed SKY and BLOCK fields of 1,179,648
+positions each.
+
+| D123 → smaller array | Elapsed median ms | Elapsed p95 ms | Caller CPU ms | Allocation B |
+|---|---:|---:|---:|---:|
+| Open | 0.495 → 0.382 | 0.708 → 0.532 | 0.493 → 0.380 | 16,096 → 12,256 |
+| Solid | 0.499 → 0.414 | 0.677 → 0.595 | 0.493 → 0.410 | 19,168 → 18,064 |
+| Striped | 1.649 → 1.671 | 2.444 → 1.913 | 1.639 → 1.661 | 235,248 → 231,408 |
+
+In edge/widecase-game.log all 19 window lighting tests passed.
+The irregular roof comparison checked 49,152 center voxels against
+unmodified native sky at group bases 320 and −192. The edit test
+opened and closed the last shaft, checked a top-cell-only source
+and retained a level 14 indirect neighbor across another sweep.
+
+### Zig dispatch
+
+The diagnostic now records the minimum during fixture construction
+and skips staging and JNI on a blocked section. It still tests the
+raw kernel separately. The first swapped-direction build failed the
+new last-cell assertion before the expected mask assertion. Run
+the original direction checks first and keep both controls.
+In light-M7iq0IjL the altered kernels failed mask 8 and offset
+7,168. The original passed 4,096 sections and 6,684,061 events.
+Per 256 sections the hybrid path cut blocked caller CPU from
+0.223 to 0.030 ms, median elapsed from 0.223 to 0.029 ms and p95
+from 0.237 to 0.046 ms. Mixed CPU fell from 5.388 to 3.657 ms.
+The blocked saving comes entirely from skipping work on the caller.
+These numbers exclude cutoff construction. The Zig kernel remains
+outside the production JAR. The game trial above includes the cost
+of gathering cutoffs and uses the JVM event path.
+
+### D124 warm roof comparison
+
+The short trial omitted several roof shapes. Under edge/shapes/
+compare the original game code and the smaller array in BAAB ABBA
+order on striped roofs, sparse holes, uneven roofs, scattered blocks,
+one shaft and a solid roof. Use 200 warmups then 200 measured sweeps
+per scene per process. Retain the 5% CPU and 10% p95 regression
+limits, require lower solid roof CPU and allocation and check that
+the sum of the six median CPU totals improves. Treat this equal
+workload mix as a diagnostic. Each trial compares 48 complete fields
+and records 9,600 measured passes. The timings include publication.
+
+| Trial under edge/ | Sum of median CPU totals, D123 → trial | Result |
+|---|---:|---|
+| shapes | 1,093.38 → 1,166.92 ms | Reject the rim alone. Solid CPU +103.85% despite 25.98% lower allocation. |
+| bottom | 1,109.27 → 1,068.36 ms | Fill a whole section if the maximum equals the group floor. Uneven p95 +10.58% breaches the limit. |
+| bright | 990.27 → 991.22 ms | Extending the fill to other exact base rows and emitting just the downward events raised sparse-hole CPU by 32.13%. Reject. |
+| split | 1,037.50 → 863.74 ms | Moving the mixed loop into its own method and reading each neighbor once per column lowered median CPU in every scene. Sparse-hole p95 rose 13.25%. Reject this version. |
+| rows | 1,026.65 → 880.94 ms | A minimum per row still raised sparse-hole p95 by 16.48%. Reject. |
+| collect | 1,022.55 → 888.89 ms | Separating group collection from the sweep raised sparse-hole CPU by 12.79%. Reject. |
+| mask | 1,108.97 → 848.72 ms | Descending row masks reduced CPU in every scene. See below. |
+
+These trials matched every packed byte. Compare only within each trial
+because control timings varied between runs.
+VmHWM is a high water observation through the last field, distinct
+from D53's sampled process p95 RSS.
+
+In rows/stagecost.log and split/compiler.log the sparse scene showed
+an expensive source pass each seventh iteration. In rows/B1.log
+passes 202, 209 and 216 took 228, 335 and 314 microseconds before
+publication. The usual time was around 96 microseconds. In the
+instrumented split run the pattern persisted without one matching
+compiler event per spike. The final shell reader used a leading space
+in the filename. Read the intact compiler.log and jit.xml directly.
+The cause remains open.
+
+### D124 descending columns
+
+The mask trial keeps one 16-bit set in an int for each row after
+the 324 heights, for 1,360 bytes of scratch payload. A set bit means
+the source still needs examination. If its cutoff exceeds this
+section's top it must also exceed all lower tops in this group.
+Remove the bit until the next group. Visit low bits first to keep
+the original queue order. Every call starts with new scratch. A
+fully bright section at the group floor can use a uniform fill
+because no downward update can cross the floor. Equality elsewhere
+still uses the ordered emitter. Each candidate must match all
+fields against D123 with the existing native writer and light engine.
+
+| Warm scene | Median CPU change | p95 time change | Median allocation change |
+|---|---:|---:|---:|
+| Striped | −22.90% | −20.11% | −3.36% |
+| Sparse holes | −20.24% | −0.84% | −9.15% |
+| Uneven | −33.37% | −28.99% | −4.25% |
+| Scattered blocks | −19.81% | −7.29% | −1.40% |
+| One shaft | −34.42% | −44.41% | −3.91% |
+| Solid | −56.65% | −58.55% | −51.27% |
+
+See edge/mask/analyze.log and B-game.log for the 48 field
+comparisons and 19 window tests. The median process high water
+through the last scene fell from 580,198 to 564,472 KiB across
+four forks. Treat the sparse p95 result as near parity. This is a
+source replay, without a vanilla server peer or a rendered route.
+
+In edge/mask/short/analyze.log the independent original ABBA BAAB
+trial matched 24 further fields. In open, solid and striped scenes
+respectively, median CPU fell 71.36%, 44.53% and 30.77%. P95 elapsed
+fell 52.82%, 55.05% and 44.38%. Caller allocations fell 61.93%,
+13.02% and 3.36%. Keep these measurements separate from the longer
+reverse-order trials. No estimated FPS or generation gain follows.
+
+### D124 build evidence
+
+At 56d4757 with the mask candidate, run-792f81g7 passed M1 with
+one Gradle worker, a 768 MiB daemon, the normal 2 GiB test heap,
+four active processors and physical GPU tests enabled. All 1,294
+tests in 237 suites passed including five AMD VANGOGH checks. M2 and
+M4–M8 passed separately. See edge/mask/build/ for the previous XML
+rejection, both required new methods, 165 Python tests, commands
+and d124.jar. Its SHA-256 is
+`ff6b2fed7e3f64e3ff4896c2e6e8fc47b2af8235e259a988b2b80b18dd7de4bd`.

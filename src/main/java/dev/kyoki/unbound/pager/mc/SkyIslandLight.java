@@ -12,6 +12,7 @@ import net.minecraft.world.BlockView;
 import net.minecraft.world.HeightLimitView;
 import net.minecraft.world.chunk.Chunk;
 import net.minecraft.world.chunk.ChunkProvider;
+import net.minecraft.world.chunk.ChunkNibbleArray;
 import net.minecraft.world.chunk.light.ChunkLightProvider;
 import net.minecraft.world.chunk.light.ChunkSkyLight;
 import net.minecraft.world.chunk.light.SkyLightStorage;
@@ -19,6 +20,8 @@ import net.minecraft.world.chunk.light.SkyLightStorage;
 /** Native SKY sources partitioned by logical atmosphere groups, independent of the window. */
 public final class SkyIslandLight {
     private static final int GROUP = SkyIslands.CELL_BLOCKS;
+    private static final int STRIDE = 18;
+    private static final int ACTIVE_ROWS = STRIDE * STRIDE;
     private static final BlockState AIR = Blocks.AIR.getDefaultState();
     private SkyIslandLight() { }
 
@@ -192,48 +195,87 @@ public final class SkyIslandLight {
         var south = source(chunks, pos.x, pos.z + 1);
         var west = source(chunks, pos.x - 1, pos.z);
         var east = source(chunks, pos.x + 1, pos.z);
-        int[] own = new int[256], adjacent = new int[4 * 256];
+        // One row and column on each side for the four neighboring faces.
+        // Diagonal corners are never sampled.
+        int[] floors = new int[ACTIVE_ROWS + 16];
         int previousGroup = Integer.MIN_VALUE;
         int highest = Integer.MIN_VALUE;
+        int lowestSource = Integer.MAX_VALUE;
         for (int section = storage.getTopSectionForColumn(column) - 1; section >= storage.getMinSectionY(); section--) {
             int y = section * 16;
             if (!domain.light(y)) continue;
-            var output = storage.method_51547(ChunkSectionPos.asLong(pos.x, section, pos.z));
-            if (output == null) continue;
+            long key = ChunkSectionPos.asLong(pos.x, section, pos.z);
             int group = domain.island(y) ? groupBottom(y) : Integer.MIN_VALUE + 1;
             if (group != previousGroup) {
+                if (!storage.hasSection(key)) continue;
                 previousGroup = group;
                 int defaultFloor = domain.island(y) ? group : Integer.MIN_VALUE;
+                Arrays.fill(floors, ACTIVE_ROWS, floors.length, 0xffff);
                 highest = Integer.MIN_VALUE;
+                lowestSource = Integer.MAX_VALUE;
                 for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
-                    int cell = index(x, z);
-                    own[cell] = floor(center, domain, x, y, z, defaultFloor);
-                    adjacent[cell * 4] = floor(z == 0 ? north : center, domain, x, y, (z - 1) & 15, defaultFloor);
-                    adjacent[cell * 4 + 1] = floor(z == 15 ? south : center, domain, x, y, (z + 1) & 15, defaultFloor);
-                    adjacent[cell * 4 + 2] = floor(x == 0 ? west : center, domain, (x - 1) & 15, y, z, defaultFloor);
-                    adjacent[cell * 4 + 3] = floor(x == 15 ? east : center, domain, (x + 1) & 15, y, z, defaultFloor);
-                    highest = Math.max(highest, Math.max(own[cell], Math.max(Math.max(adjacent[cell * 4], adjacent[cell * 4 + 1]),
-                            Math.max(adjacent[cell * 4 + 2], adjacent[cell * 4 + 3]))));
+                    int value = floor(center, domain, x, y, z, defaultFloor);
+                    floors[(z + 1) * STRIDE + x + 1] = value;
+                    lowestSource = Math.min(lowestSource, value);
+                    highest = Math.max(highest, value);
+                }
+                for (int i = 0; i < 16; i++) {
+                    int n = floor(north, domain, i, y, 15, defaultFloor);
+                    int s = floor(south, domain, i, y, 0, defaultFloor);
+                    int w = floor(west, domain, 15, y, i, defaultFloor);
+                    int e = floor(east, domain, 0, y, i, defaultFloor);
+                    floors[i + 1] = n;
+                    floors[17 * STRIDE + i + 1] = s;
+                    floors[(i + 1) * STRIDE] = w;
+                    floors[(i + 1) * STRIDE + 17] = e;
+                    highest = Math.max(highest, Math.max(Math.max(n, s), Math.max(w, e)));
                 }
             }
-            if (highest < y) {
+            // No direct source reaches this section. Leave indirect light intact
+            // and avoid asking the storage for a writable copy of a published row.
+            if (lowestSource > y + 15) continue;
+            var output = storage.method_51547(key);
+            if (output == null) continue;
+            // At the group floor equality also fills every voxel. No downward
+            // event may cross the floor and no neighbor is darker here.
+            if (highest < y || (highest == y && y == group)) {
                 output.clear(15);
                 continue;
             }
-            for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
-                int cell = index(x, z), a = cell * 4, source = own[cell];
-                for (int blockY = y + 15; blockY >= Math.max(y, source); blockY--) {
+            emitMixed(provider, pos, output, floors, group, y);
+        }
+        return true;
+    }
+
+    private static void emitMixed(ChunkLightProvider<?, ?> provider, ChunkPos pos, ChunkNibbleArray output,
+                                  int[] floors, int group, int y) {
+        int top = y + 15;
+        // Descending within this group, a blocked column can never reopen.
+        // Consume low bits first to preserve the native Z, X, descending Y order.
+        for (int z = 0; z < 16; z++) {
+            int active = floors[ACTIVE_ROWS + z];
+            for (int bits = active; bits != 0; bits &= bits - 1) {
+                int x = Integer.numberOfTrailingZeros(bits);
+                int cell = (z + 1) * STRIDE + x + 1, source = floors[cell];
+                if (source > top) {
+                    active &= ~(1 << x);
+                    continue;
+                }
+                int north = floors[cell - STRIDE], south = floors[cell + STRIDE];
+                int west = floors[cell - 1], east = floors[cell + 1];
+                int bottom = Math.max(y, source);
+                for (int blockY = top; blockY >= bottom; blockY--) {
                     output.set(x, blockY & 15, z, 15);
                     boolean down = blockY == source && blockY > group;
-                    boolean n = blockY < adjacent[a], s = blockY < adjacent[a + 1];
-                    boolean w = blockY < adjacent[a + 2], e = blockY < adjacent[a + 3];
+                    boolean n = blockY < north, s = blockY < south;
+                    boolean w = blockY < west, e = blockY < east;
                     if (down || n || s || w || e)
                         provider.method_51566(BlockPos.asLong(pos.getStartX() + x, blockY, pos.getStartZ() + z),
                                 ChunkLightProvider.class_8531.method_51578(down, n, s, w, e));
                 }
             }
+            floors[ACTIVE_ROWS + z] = active;
         }
-        return true;
     }
 
     private static ChunkSkyLight source(ChunkProvider chunks, int x, int z) {

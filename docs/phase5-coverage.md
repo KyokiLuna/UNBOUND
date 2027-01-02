@@ -586,3 +586,36 @@ general numerical entry, a performance gate or human acceptance.
 All 55 gate report tests passed. The separate P5.1 gate request
 was declined by D55 before it could launch. Keep the focused
 restart result separate from that request.
+
+### P5.1 combined restart at 168fe05
+
+January 2. `build/gates/phase5/run-39ei2x86/` and the independent
+reader in `build/gates/phase5/research/2f463e1/lighting/travelCopy.log`.
+D55 admitted 5,120 MiB for the focused gate, minimum sample 7,789 MiB
+after slab. Each standalone server had a 1,920 MiB heap. No saves
+or installations were reused. Retain the earlier small-heap failures.
+
+P5_1.log accepted all 19 selectors including both teleport commands,
+paste isolation, interrupted placement and occupied recovery. The
+filtered writer and verifier XML contain 10 and 20 executed tests
+respectively, including the boot checks. The injected failures at
+placement, before commit and after commit exercised the recovery
+fixtures. The writer logged a 16,284 ms backlog. These tests cannot
+establish active TPS or frame pacing.
+
+All eight signed routes completed 49 writer and 97 reader steps each.
+The finite, radix and TREE(3) origin markers also appeared. The
+named chart starts from a supplied expression. This does not prove
+independent construction of a predecessor for TREE(3).
+
+Replayed the independent [D160 reader](phase5-clipboard.md#d160-independent-restart-positions)
+against `gametest-rm43039b/`. The signed tick pairs and both reopened
+checkerboard columns matched. The 52 commands and 156 individual
+selections agreed byte for byte, including 144 compact axes and
+12 literal axes. Ordered payload length 99,433 bytes, SHA-256
+`c7592370e1df11a930b81f3345f1102885c60b047b95d0d0b8fc1982a5caeed4`.
+This establishes the server portion only. The fresh package,
+platform clipboard and client remain separate checks.
+
+`GATE 5: PASS (1 pass, 0 fail, 0 todo) | human gate: PENDING`
+for P5.1 only.

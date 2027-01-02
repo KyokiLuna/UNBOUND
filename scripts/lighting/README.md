@@ -464,3 +464,19 @@ queue in order, applies writes to Minecraft storage and hands queued
 secondary increases back to Minecraft. Every unexpected condition
 discards the process. Never attach this overlay to a live save.
 See [D170](../../docs/phase5-performance-priorities.md#d170-direct-sky-propagation).
+
+### D171 Packed secondary light updates
+
+Use the D170 classpath. The [packed trial](../../docs/phase5-performance-priorities.md#d171-packed-secondary-light-updates)
+repeats the closed-column check, rejects a corrupt direction flag and
+checks the receiving chunk with a partly blocked face. Only the mixed
+fixture is timed. Add --exact-only for verification without timing.
+
+```sh
+python3 scripts/memory_reserve.py --peak-mib 1800 -- python3 scripts/lighting/repair/packed.py "$parent" "$classpath_file"
+```
+
+The masks live in a single-writer disposable fixture. Every failed
+precondition discards that process. The real provider consumes the
+packed prefix before downstream appends. No native worker or buffer
+outlives the test JVM.

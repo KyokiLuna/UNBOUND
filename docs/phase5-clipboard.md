@@ -648,3 +648,31 @@ directory. In checkArchive.log the unmodified gate commands for P5.1
 and P5.2 passed independently with this XML and the existing archive.
 That recheck includes all 19 travel selectors. A new run must still
 bind the build, both server lifetimes and all three readers together.
+
+#### Fresh linked replay on ca54441
+
+On January 2 the complete run in
+`build/gates/phase5/coordinate-chain-49jzp830/` passed. The receipt
+pins ca54441bfda39007b10d60610d96ad32c0575874 and the JAR SHA-256
+0834d089d0fe53f464215240949fb46fd922ad714ed05e1b49206e2122857dcd.
+M4, P5.1 and P5.2 passed in order. gametest-ghh0d6_u includes
+the two fresh captures, both independent twelve-owner BLOCK solves
+and both byte-identical reopens with eight steps each. The injected
+players-restored failure belonged to logicalTravelRecoveryAtomic,
+which passed. The eight signed paths recorded 49 writer and 97
+verifier steps apiece.
+
+The packaged reader matched 52 selections, rejected 208 clipped
+fields and 156 clipped arguments, and caught the swapped route.
+native-clipboard-u707b_mn bound the independent X11 reader to the same
+inputs. package-mv4z3vks/rendered.log in build/gates/phase5 records
+208 fields after the Overworld return, 70,164 characters for restart
+F3+C, three stale response rejections and normal saved shutdown.
+
+See boundClasspath.log through boundVerify.log in the D169 research
+directory. The final verifier reported
+`Verified 52 server selections through the packaged, X11 and rendered readers`.
+All stages ran sequentially under D55 in disposable directories.
+The display was private Xvfb. This covers the D125, D154 and D166
+linked replay. P5.13 still needs the full copy-path and movement
+matrix. No hardware performance or human acceptance is inferred.

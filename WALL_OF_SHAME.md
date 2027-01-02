@@ -4462,3 +4462,11 @@ The six shipped default preset selections now embed logical dimensions and use t
   generated an unresolved memcpy in research/cbb4820/east/onebuild.log.
   Consume the disposable scratch in place and refill every layer.
   twobuild.log verifies the freestanding link without a C dependency.
+- **P5.8 D170 and D171.** The closed trial saved time but process
+  p95 rose 16.3 MiB. Do not count caller allocation as RSS. The
+  [mixed trial](docs/phase5-performance-priorities.md#d171-packed-secondary-light-updates)
+  recovered a small median RSS margin with overlapping ranges. Its
+  intentional flag swap failed despite unchanged immediate masks.
+  Preserve ordered checks and downstream appends. D55 refused the
+  8,704 MiB P5.8 and full Phase 5 jobs before launch. Do not lower
+  the reserve or substitute this fixture for matched vanilla results.

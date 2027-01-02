@@ -175,6 +175,7 @@
 | D168 | [Check both checkerboard lifetimes against freshly propagated block light](docs/phase5-clipboard.md#d168-checkerboard-block-light-across-restart). | Decided (2027-01-02) | Keep byte equality across restart. Compare each original observation against an independent installation over the complete initialized halo. Do not treat a later matching run as a fix. |
 | D169 | [Deliver fresh projection writes and repair together](docs/phase5-clipboard.md#d169-fresh-light-import-ordering). | Candidate (2027-01-02) | Preserve the existing native PRE batch and POST completion. Prevent priority-zero imports from erasing a donor ahead of its own repair. Revalidate restart and performance. |
 | D170 | [Batch direct SKY propagation in Zig](docs/phase5-performance-priorities.md#d170-direct-sky-propagation). | Diagnostic (2027-01-02) | Compute secondary writes in bounded section masks. Preserve native mutation order, queue consumption, notification and publication. Measure the whole repair on an isolated provider. |
+| D171 | [Retain secondary masks through the SKY increase drain](docs/phase5-performance-priorities.md#d171-packed-secondary-light-updates). | Diagnostic (2027-01-02) | Check a partly obstructed west face, require FIFO order for native appends and preserve the measured RAM range. Keep out of production pending lifecycle and workload evidence. |
 
 ## Open questions
 

@@ -288,6 +288,9 @@ The tall trial regressed median total cost and stays experimental.
 moves the open-column secondary write decisions into Zig. Require a
 preflight before mutation, exclusive ownership and evidence from
 mixed terrain and live restart before any production use.
+[D171](docs/phase5-performance-priorities.md#d171-packed-secondary-light-updates)
+keeps a compact prefix while Minecraft propagates into a second chunk.
+Next establish eligibility on a real perimeter trace with decreases.
 
 [D166](docs/phase5-clipboard.md#d166-independent-route-swap)
 requires both readers to reject the swapped walk.

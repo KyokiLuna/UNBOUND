@@ -217,6 +217,12 @@ against a scalar model and check ordered publication notifications
 through both drains and all three placement/removal pairs. Keep the
 D167 process and RSS requirements. This fixture cannot pass P5.8.
 
+For [D171](scripts/lighting/README.md#d171-packed-secondary-light-updates)
+keep the closed case, reject incorrect flags with unchanged counts
+and compare two 1,248,897-pair mixed drains in order, including all
+native appends. Check 21,828 open and 5,564 blocked face cells each
+time. Retain raw storage, publication, edit and D167 timing checks.
+
 For [P5.1 D168](docs/phase5-clipboard.md#d168-checkerboard-block-light-across-restart)
 both checkerboards must retain every recorded state, light level and
 biome through restart. Require each lifetime's original BLOCK capture

@@ -8326,3 +8326,77 @@ reverse requests also had SKY increases above Y 319. These totals
 cannot establish simultaneous queue contents, group eligibility or
 ownership. Capture real mixed sections and outward transfers, including
 checks and decreases, before choosing a production dispatch condition.
+
+### D171 Packed secondary light updates
+
+January 2, 2027. Repeat the D170 closed case, then load a second
+dark chunk west of the imported column. Put stone at the receiving
+face where (z + (y & 3)) is a multiple of five. Require level 14
+in every air cell on that face and 0 in every stone cell after
+publication. The source is still an isolated, direct, open column.
+The receiving chunk is mixed. This is a synthetic provider and
+does not reproduce the full Amplified restart trace.
+
+Store four direction bits per source Y. Each Zig dispatch consumes
+a 2,592-byte scratch area, including 16 west-face masks. The writer
+retains 107 × 256 longs (214 KiB payload) and reuses them across
+repairs. The direct scan emits 438,265 internal transfers and 21,828
+west transfers. A raw sequence of 460,093 pairs of longs would need
+7,361,488 bytes before queue overhead. Decode the masks while
+Minecraft consumes the queue. Append the next 323,140 native pairs
+to the ordinary queue behind the compact prefix. Restore the original
+queue on the last flag, even with appended work pending.
+
+Check positions and flags in order in a separate verification process.
+The bad control changed only the replayed direction flags of westward
+exits. The checker detected a different SKY increase stream. The
+correct variant matched 903,929 pairs twice on the original closed
+fixture, then 1,248,897 twice with an outward face. In each mixed
+round the new face had 21,828 lit cells and 5,564 blocked cells.
+Compare raw and effective fields, storage presence, ordered
+notifications and three placements plus removals as in D170.
+
+Local evidence under `build/gates/phase5/research/cbb4820/east/`.
+See badWest.log, passClosed.log, passWest.log, packedTime.log and
+packed/live-iq9mb6jo/. The mixed exact and six timing runs used the
+same classes and library, with source and artifact hashes checked
+after each run. Use the D167 warmups, sample counts and fork order.
+Each row is the median of three per-process statistics.
+
+| Metric | Java UNBOUND | Packed trial | Change |
+|---|---:|---:|---:|
+| Preparation ms | 5.544 | 1.803 | −67.48% |
+| Drain and publication ms | 141.422 | 88.097 | −37.71% |
+| Total median ms | 147.113 | 90.074 | −38.77% |
+| Total p95 ms | 154.513 | 93.436 | −39.53% |
+| Caller CPU ms | 146.340 | 89.618 | −38.76% |
+| Caller allocated bytes | 8,868,136 | 1,410,816 | −84.09% |
+| Process p95 KiB | 560,520 | 555,860 | −0.83% |
+| Process high water KiB | 560,600 | 556,108 | −0.80% |
+
+The p95 RSS ranges overlap. Java ranged from 558,492 to 561,200 KiB
+and the trial from 523,440 to 558,504 KiB. The observed median saving
+of 4.55 MiB is too small to establish sustained RAM headroom. The CPU
+and allocation reductions are clearer. Timing includes preparation,
+direct storage changes, replay, subsequent propagation and publication.
+This compares the entire candidate with Java UNBOUND on the same
+fixture. The D170 column had a different halo. Neither test measures
+a change in vanilla-relative performance or isolates the cost of
+packing from the cost of propagation.
+
+Keep test-only. Require general detection of input eligibility before
+any write, checks and decreases, multiple irregular faces, sparse
+sections, nontrivial opacity and shapes, callbacks, worker ownership,
+cancellation, restart and a fresh matched D34 comparison. Test a
+real perimeter import before using the isolated improvement to
+predict changes in gameplay.
+
+The reusable [driver](../scripts/lighting/README.md#d171-packed-secondary-light-updates)
+reproduced the closed case in live-18futbre and the wrong-flag rejection
+and correct mixed case in live-fehu8kwc. packedRecheck.log confirms
+byte equality for 27 Java source, class and library files with the
+timed mixed run. Re-reading the six archived logs and RSS series gave
+the same medians. packedPython.log records 225 passing tests including
+receipt corruption and truncation. D55 refused P5.8 and the full
+Phase 5 job before launch at about 8,005 MiB usable versus 11,776
+required. See d171P5.8.log and d171all.log. No paired result.

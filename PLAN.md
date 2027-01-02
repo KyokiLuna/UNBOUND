@@ -266,6 +266,12 @@ the next wider Zig comparison. Instrument actual lease and fence outcomes
 and queue work on the target and its dependencies. Compare the whole
 operation through publication. Treat the contiguous route perimeter
 as a profiling clue only. Keep writer and reload costs separate.
+[D163](docs/phase5-performance-priorities.md#d163-island-repairs-on-reload)
+found that adjacent island sections often need thousands of source
+corrections on restore. Compare a Zig section classifier and compact
+increase queue through native propagation. Preserve stale-source checks,
+unknown roofs, edge ordering and publication. Do not infer reuse from
+route shape.
 
 [D150](docs/phase5-performance-priorities.md#d150-borrowed-skylight-sections)
 compares staged and borrowed light arrays through the same Zig sweep.

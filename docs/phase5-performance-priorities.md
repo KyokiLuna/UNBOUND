@@ -7961,3 +7961,70 @@ The fresh M1 build in run-0w6i9368 passed 1,320 tests with zero ignored
 and 10,000 distinct P4.3 boundaries including 628 corners. See
 M1-index.html and gradle.log in the archive. scripts.log passed 216
 Python tests. M1 and the native experiment are independent.
+
+### D163 island repairs on reload
+
+P5.8 diagnostic, January 2. Local archive under
+`build/gates/phase5/research/2f463e1/lighting/`. See observe.log,
+replay.log and `unbound-plain-z5caxtaj/` for the first pass. The
+second pass in `bands/unbound-plain-tgeycifk/` adds section counts
+and a reversed route. See observeBands.log, readBands.log,
+readReverse.log and dist.log. The standalone D162 staged worker
+also matched 3,239,663 ordered events in groupExact.log.
+
+Both writers used the normal benchmark path with an 896 MiB heap,
+Amplified, seed zero, 8/5, 16 warmups and 200 contiguous FULL
+requests. The second writer closed before we copied the disposable
+save for the second reload. Preserve the first 16 requests in order
+and reverse only the remaining 200. The replay checks server nonce,
+request serial, PID, coordinate, completion, no generation calls on
+reload, selected observer classes and launch hashes. Each observer
+used private classes. Ignore its times. D161 defines the perimeter
+using all 216 coordinates including the warmups.
+
+**Which restore path ran?** On each of the 200 timed coordinates
+in every replay the server took the saved-light path without a
+lease and ran edge repair once. This is consistent with the format
+4 compact slabs in `unbound/perf_launch_amplified`, bottom −2,032,
+height 4,064. SectionStorageFormat.Opened.canonical excludes slabs.
+CanonicalChunkAdmissionMixin attaches the lease only on canonical
+section admission. No evidence points to a failed fence or bad
+proof. Enabling lease reuse without the corresponding ownership,
+neighbor and persistence checks would be unsafe.
+
+**Where did the queue drain?** Count each position and flag pair
+removed from the active world's SKY increase FIFO during the FULL
+request. Classify positions by horizontal chunk relative to the
+target. Other activity on that provider can contribute. Counts
+are neither unique blocks nor measurements of CPU time. The
+first forward replay and the instrumented forward replay agree
+on the total and perimeter counts.
+
+| Measured requests | Forward pairs | Reverse pairs |
+|---|---:|---:|
+| All 200 | 54,224,872 | 53,794,267 |
+| 41 missing a cardinal neighbor | 52,034,973 | 51,604,368 |
+| 158 with all eight neighbors | 2,162,112 | 2,162,112 |
+| One missing just a diagonal | 27,787 | 27,787 |
+| Perimeter share | 95.961% | 95.929% |
+| Perimeter, outside requested chunk | 50,639,455 | 50,211,870 |
+| Perimeter, Y ≥ 320, one horizontal chunk away | 35,383,093 | 35,408,843 |
+| Of those, source bit set | 17,954,609 | 17,954,605 |
+
+All 41 of the largest forward counts and 40 of the largest 41
+reverse counts were on the perimeter. The two orders differed
+on 41 coordinates. Route shape cannot predict the exact work or
+authorize a skip. Both orders recorded 4,443 neighbor section scans
+inside repairIslandSources. All were on perimeter requests. Each order
+queued 17,953,899 corrections out of 18,198,528 cells examined. These
+include checks for obsolete sources as well as missing source increases.
+Do not identify them one for one with the source-bit counts. The
+latter also include directional work. A level-15 source can generate
+further increases before the next source is published.
+
+Compare classification, storage of direct increases, ordered
+consumer drain and the resulting light fields together. Preserve
+native check ordering, unknown roof behavior and sparse boundaries.
+The 896 MiB observations cannot establish release parity. D55 refused
+the 7,168 MiB headless pair and both 8,704 MiB release jobs before
+launch (paired.log, p58.log, phase.log).

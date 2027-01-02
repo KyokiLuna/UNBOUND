@@ -4403,3 +4403,10 @@ The six shipped default preset selections now embed logical dimensions and use t
   without Zig calls. fifo1.log and fifo2.log also show worse blocked
   p95. Keep both full drain and bypass costs in the decision. Do not
   install the experimental wrapper in the mod on mixed results alone.
+
+- **P5.8 D163 reload diagnosis.** All 200 Amplified reloads followed
+  the compact slab path without canonical saved-light leases in each
+  of three replays. Do not weaken fence checks or assume that lighting
+  outside a route is disposable. Changing request order changed some
+  counts. D55 refused the headless pair, P5.8 and the complete gate
+  before launch. See [D163](docs/phase5-performance-priorities.md#d163-island-repairs-on-reload).

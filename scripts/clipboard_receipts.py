@@ -31,8 +31,17 @@ REQUIRED = (
     'Independent X11 command and parser round trip at 65535 bytes',
     'Independent X11 command and parser round trip at 65536 bytes',
     'Independent X11 command and parser round trip at 65537 bytes',
+    # Pinned fixture lengths. A change here requires checking the exact wire
+    # text and the independent readbacks on both sides of each threshold.
+    'Independent X11 large selection axis 2 characters 279304',
+    'Independent X11 large selection axis -1 characters 279408',
+    'Independent X11 large selection axis 2 characters 1217185',
+    'Independent X11 large selection axis -1 characters 1217289',
     'Independent X11 clipboard unchanged after a missed inspection',
     'Independent X11 skipped retired formatter and verified exact replacement',
+    'Independent X11 stale placement and superseded block rejected, entity inspection characters 70325',
+    'Independent X11 inspection with control characters and literal escapes 186',
+    'Independent X11 inspection with control characters and literal escapes 70365',
 )
 
 

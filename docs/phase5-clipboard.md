@@ -267,3 +267,124 @@ against the updated checkout. M4 and density-remap checked the new
 binary. D55 declined the combined clipboard server, M1, P5.8 and
 full Phase 5 before launch. Keep fresh rendered and network validation
 and the D43 review open.
+
+### D147 assembling exact selections
+
+The inspector and F3+C share CoordinateClipboard.copy. F3+I queues
+an exact command through InspectionClipboard. Workers format a
+captured position before the client checks ownership, writes the
+native selection and reads it back. D139 avoided formatting retired
+copies. For a live selection the compact writer used to grow a
+64-byte buffer, then join the prefix and encoded string and copy
+the result into a quoted selection. Inspection copied the whole
+destination again to attach its native action.
+
+Keep the prefix separate until the final concatenation. Start the
+private buffer with 64 bytes for small inputs. At five or more runs
+estimate another 14 bytes per run, enough for two three-byte signed
+endpoints with tags, widths, run marker and digit. Limit the initial
+reservation to 1 MiB. Growth still works for wider endpoints and
+larger payloads. A compact exponent with one run still starts with
+64 bytes regardless of scale. Retain the canonical binary encoder,
+CRC, unpadded URL Base64, independent parser verification and quoting.
+There is no shared mutable buffer and no change in selection lifetime.
+
+The first version added allocation for a common literal XYZ.
+Use the existing exact plain decimal conversion only after verifying
+a dense floor of at most 192 magnitude bits, a non-rational run
+representation and at most 64 decimal places. A negative floor plus
+the positive fraction gives the exact signed value. No rounding
+or bounded conversion of a symbolic coordinate is involved.
+
+Under build/gates/phase5/research/0e417f9/selection/ the initial
+red.log measured 6,974,344 bytes for a quoted axis, 6,983,256 for
+XYZ and 8,202,584 for inspection. The first change met the new
+5 MiB targets, then failed the ordinary allocation check with 11,408
+bytes in limits.log. The final plain.log passed 66 tests in ten
+suites. The new limit cases check six signed floors at scales 0–65
+against separately constructed BigDecimal sums and compact prefix
+expectations. For the 70,000-digit input compare each output with
+independently framed bytes, check paste and reject truncation.
+Both gate report controls failed before adding the required methods.
+All 56 report tests passed afterwards.
+
+Write.java checks text and paste before timing. Each process ran
+16 warmup and 24 measured rounds with rotated selection order.
+Use one writer call for each large value and 128 per short sample.
+The first comparison used eight fresh JVMs in ABBA BAAB order.
+The final trial repeated the four B positions against the recorded
+four A controls. Compare medians of fork medians and nearest-rank
+fork p95s. The process schedule and shared host make these timing
+figures provisional. See profile.log and plainProfile.log.
+
+| Selection | Allocated bytes before → after | Median µs before → after | p95 µs before → after |
+|---|---:|---:|---:|
+| 70,000-digit axis | 6,974,232 → 4,637,792 | 10,032 → 9,365 | 10,596 → 9,924 |
+| Large XYZ | 6,978,140 → 4,641,312 | 10,132 → 9,407 | 10,984 → 10,167 |
+| Large inspection | 8,197,496 → 4,641,552 | 10,273 → 9,392 | 11,041 → 10,119 |
+| Ordinary axis | 2,192 → 1,136 | 0.87 → 0.46 | 1.32 → 1.38 |
+| Ordinary XYZ | 10,416 → 3,900 | 4.52 → 1.18 | 6.46 → 2.81 |
+| Ordinary inspection | 10,776 → 4,148 | 4.92 → 1.52 | 10.88 → 9.07 |
+| Sparse axis | 1,208 → 944 | 0.97 → 0.59 | 1.62 → 1.46 |
+| Sparse XYZ | 5,116 → 4,464 | 2.97 → 1.65 | 4.54 → 3.60 |
+| Sparse inspection | 5,544 → 4,704 | 3.77 → 1.96 | 8.85 → 9.68 |
+
+Two p95s rose. The harness excludes native and worker handoff costs.
+It cannot establish gameplay RAM, generation parity or frame rate.
+
+**Consumer checks.** focused.log omitted Fabric Loader's JUnit
+integration and missed the transformed Keyboard method. The full
+18-class Fabric process exhausted 160 MiB heap in hud.log. D55
+refused the three-class launch in keyboard.log. Run the actual
+CoordinateClipboardTest alone with Fabric Loader, two processors,
+a 96 MiB heap, 64 MiB metaspace, 8 MiB direct, 16 MiB code and the
+existing 544 MiB native allowance. keyboardOnly.log passed all five
+tests including keyboard injection. This is separate from the 66
+direct tests. The old Gradle report correctly fails P5.2 in
+run-i3ughpbw/P5_2.log because neither new method is present.
+
+For an independent compatibility check, verify all 74 inputs from
+the D139 private archive against packaged-coordinates-hopk92m9.
+Check both saved and reopened columns and signed reports. Build
+spatial-only diagnostic archives from the same named classes, changing
+only the CoordinateText family. Run PackagedCoordinateReplay with
+each archive alone. Both readers matched all 52 selections and
+rejected 208 clipped fields and 156 clipped arguments. The new reader
+rejected the swapped route at board-1. See isolated.py, archived.log,
+archive-red.log, archive-plain.log and swapped.log. These archives
+are unsuitable for installation or a release verdict.
+
+D55 refused the full private test in native.log. Split the new
+transport diagnostic into three sequential processes under D55.
+
+1. Selection.java reconstructs 208 texts from all 52 historical
+   records and checks each against its archived text. Add all three
+   axes, XYZ and an inspection for each input from Write.java.
+2. In a fresh socket-verified Xvfb display, Transfer.java writes each
+   text using the actual Minecraft Clipboard, verifies GLFW readback
+   and pumps events until a new xclip process saves its own read.
+   Check every byte. The display uses a hidden window with no graphics
+   context. Busy display sockets and a denied AMD query were logged.
+3. In a new JVM, regenerate every expected string. Parse the xclip
+   files, check replacements against the independent base axes
+   and reject the last-character truncation of every input.
+
+All 223 passed, including the 1,219,120-character inspection.
+See relay/, relayWrite.log, relayDisplay.log and relayRead.log.
+The transport JVM used 32 MiB heap, 4 MiB direct, 16 MiB metaspace,
+12 MiB code and 544 MiB other allowance plus 128 MiB for display
+and helpers. This split excludes worker scheduling, complete
+terminal-state checks, native NBT execution and server gameplay.
+
+The D125 XML reader previously accepted missing results for four
+large selections, one inspection replacement and two escaped-data
+inspections. Pin their fixture lengths alongside the original 14
+controls. Each line must occur once. Before the change all 21
+mutations escaped detection in nativeRed.log. All 189 Python tests
+passed in allScripts.log. markers.log confirmed all 21 markers in
+D139's original console. This retrospective check does not count
+as a fresh native replay. Keep the combined chain and D43 open.
+
+M2 and M4–M8 passed separately. M4 inspected an earlier JAR.
+D55 declined the interleaved timing repeat, M1, the full Gradle
+clipboard replay, P5.8 and full Phase 5 before launch.

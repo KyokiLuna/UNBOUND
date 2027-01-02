@@ -4243,3 +4243,14 @@ The six shipped default preset selections now embed logical dimensions and use t
   passed within the same whole-job budget. Ignore its timings.
   A loaded library can still be unused, as initial.log demonstrated.
   Always check dispatch and keep wrong.log as a separate control.
+- 2027-01-02 P5.2 / P5.8 / P5.13 [D147](docs/phase5-clipboard.md#d147-assembling-exact-selections).
+  The first prefix change raised ordinary XYZ allocation and missed
+  the 8 KiB test. The bounded exact decimal writer corrected it.
+  The final provisional comparison still has slower p95 for ordinary
+  axis and sparse inspection. D55 declined the repeat in repeat/red1.log.
+  A bare JUnit classpath missed the Keyboard mixin and a combined
+  Fabric process exhausted 160 MiB. Keep keyboardOnly.log separate
+  from the 66 pure tests. The old XML reader accepted 21 missing,
+  duplicated or changed results. See research/0e417f9/selection/
+  nativeRed.log and allScripts.log. Do not use the split X11 relay
+  or the old Gradle report as a combined verdict.

@@ -151,6 +151,7 @@
 | D144 | [Share the physical chunk and native states across frozen feature writes](docs/phase5-performance-priorities.md#d144-freezing-feature-writes). | Candidate (2027-01-02) | Keep identity and guard order on overflow. Charge retained arrays accurately. Measure CPU, resident memory, cache occupancy and restart on the revised path. |
 | D145 | [Compact private light snapshots](docs/phase5-performance-priorities.md#d145-private-light-snapshots). | Candidate (2027-01-02) | Expand only the independently owned copies for live projection. Keep initialization and packet masks unchanged. Under D54 and D133, consider broader Zig replacements wherever measurements justify them. |
 | D146 | [Drive Zig spans through the real light queue](docs/phase5-performance-priorities.md#d146-zig-through-the-lighting-queue). | Diagnostic (2027-01-02) | Keep the disposable sweep outside the mod. Compare ordered events, publication and edits before looking at timing. |
+| D147 | [Assemble exact axis, XYZ and inspection selections once](docs/phase5-clipboard.md#d147-assembling-exact-selections). | Candidate (2027-01-02) | Keep the same canonical bytes, CRC, quotes and prefix. Size initial scratch by stored digit runs. Use exact plain decimals only inside the literal policy. |
 
 ## Open questions
 

@@ -44,6 +44,26 @@ class NativeReplayTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 replay.require_xml(self.report, 'current')
 
+    def test_native_large_and_inspection_evidence_cannot_disappear(self):
+        # Explicitly independent of the validator's expected lines.
+        expected = [
+            'Independent X11 large selection axis 2 characters 279304',
+            'Independent X11 large selection axis -1 characters 279408',
+            'Independent X11 large selection axis 2 characters 1217185',
+            'Independent X11 large selection axis -1 characters 1217289',
+            'Independent X11 stale placement and superseded block rejected, entity inspection characters 70325',
+            'Independent X11 inspection with control characters and literal escapes 186',
+            'Independent X11 inspection with control characters and literal escapes 70365',
+        ]
+        ordinary = list(replay.MARKERS) + [line for line in replay.REQUIRED if line not in expected]
+        self.write('current', ordinary + expected)
+        replay.require_xml(self.report, 'current')
+        for i, marker in enumerate(expected):
+            for replacement in ([], [marker, marker], [marker.rsplit(' ', 1)[0] + ' 1']):
+                self.write('current', ordinary + expected[:i] + replacement + expected[i+1:])
+                with self.subTest(index=i, replacement=replacement), self.assertRaises(ValueError):
+                    replay.require_xml(self.report, 'current')
+
     def test_archive_and_source_changes_never_publish(self):
         reports = self.root / 'server'
         reports.mkdir()

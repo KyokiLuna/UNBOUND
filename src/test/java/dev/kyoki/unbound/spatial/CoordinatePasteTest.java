@@ -36,6 +36,70 @@ class CoordinatePasteTest {
         }
     }
 
+    @Test void largeSelectionsMatchIndependentBytesWithoutIntermediateCommandCopies() throws Exception {
+        var point = CoordinateText.parse(base.space(), "-0.125", "80.75", "4." + "12".repeat(35_000));
+        var payload = new ByteArrayOutputStream();
+        try (var out = new DataOutputStream(payload)) {
+            ExactInteger.of(4).writeTo(out);
+            point.z().fraction().writeTo(out);
+        }
+        String axis = "\"" + envelope(payload.toByteArray()) + "\"";
+        String args = "\"-0.125\" \"80.75\" " + axis;
+        String action = "setblock ~ ~ ~ minecraft:stone";
+        String[] expected = {axis, "/execute in test:base run unbound tp " + args,
+                "/execute in test:base run unbound inspect " + args + " \"" + action + "\""};
+        var bean = (com.sun.management.ThreadMXBean)java.lang.management.ManagementFactory.getThreadMXBean();
+        assertTrue(bean.isThreadAllocatedMemoryEnabled());
+        long[] allocated = new long[3];
+        for (int pass = 0; pass < 3; pass++) for (int kind = 0; kind < 3; kind++) {
+            long start = bean.getCurrentThreadAllocatedBytes();
+            String text = switch (kind) {
+                case 0 -> CoordinateText.quotedAxis(point, 2);
+                case 1 -> CoordinateText.command(point);
+                default -> CoordinateText.inspect(point, action);
+            };
+            allocated[kind] = bean.getCurrentThreadAllocatedBytes() - start;
+            assertEquals(expected[kind], text);
+            if (pass == 2) {
+                assertEquals(point, CoordinateText.paste(text, base, 2));
+                var clipped = text.substring(0, text.length() - 1);
+                assertThrows(IllegalArgumentException.class, () -> CoordinateText.paste(clipped, base, 2));
+            }
+        }
+        System.out.println("UNBOUND_COPY_WRITERS axis/tp/inspect " + java.util.Arrays.toString(allocated));
+        for (long bytes : allocated) assertTrue(bytes < 5L * 1024 * 1024, "writer allocated " + bytes);
+    }
+
+    @Test void literalCopyMatchesSignedDecimalAtBothFormattingLimits() {
+        var limit = BigInteger.ONE.shiftLeft(192);
+        var random = new Random(147);
+        for (BigInteger floor : new BigInteger[]{limit.negate(), limit.negate().add(BigInteger.ONE),
+                BigInteger.ONE.negate(), BigInteger.ZERO, limit.subtract(BigInteger.ONE), limit}) {
+            for (int scale = 0; scale <= 65; scale++) {
+                String tail = scale == 0 ? "" : "." + "0".repeat(scale / 2)
+                        + Integer.toString(1 + random.nextInt(9)).repeat(scale - scale / 2);
+                var residual = ExactDecimal.parse("0" + tail);
+                var point = new GameplayPosition(base.space(), LogicalAxis.ofBlock(floor, residual), base.y(), base.z());
+                String axis = CoordinateText.axis(point, 0);
+                if (floor.abs().bitLength() <= 192 && scale <= 64) {
+                    String expected = new java.math.BigDecimal(floor).add(new java.math.BigDecimal("0" + tail)).toPlainString();
+                    assertEquals(expected, axis);
+                } else assertTrue(axis.startsWith("ub1_"));
+                assertEquals(point, CoordinateText.paste(CoordinateText.command(point), base, -1));
+            }
+        }
+        var player = CoordinateText.parse(base.space(), "-0.125", "80.75", "1234.5");
+        var bean = (com.sun.management.ThreadMXBean)java.lang.management.ManagementFactory.getThreadMXBean();
+        assertTrue(bean.isThreadAllocatedMemoryEnabled());
+        for (int pass = 0; pass < 3; pass++) {
+            long start = bean.getCurrentThreadAllocatedBytes();
+            String command = CoordinateText.command(player);
+            long bytes = bean.getCurrentThreadAllocatedBytes() - start;
+            assertEquals("/execute in test:base run unbound tp \"-0.125\" \"80.75\" \"1234.5\"", command);
+            if (pass == 2) assertTrue(bytes < 8192, "ordinary writer allocated " + bytes);
+        }
+    }
+
     @Test void signedCompactCommandsMatchIndependentEnvelopesAtBufferEdges() throws Exception {
         var fraction = ExactDecimal.parse("1e-2147483649");
         var tails = new java.util.HashSet<Integer>();

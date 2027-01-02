@@ -82,6 +82,11 @@ PHASES = {
          " valueBeyondOldOneMiBFieldLimitStreamsAcrossDurableReopen changedOrTruncatedContinuationFailsInsteadOfReturningAnotherValue"
          " referenceIsNotPublishedWhenWriterFails cycleDetectionStopsAtTheSamePageAndCannotBeBypassedByRetrying"
          " failedLookaheadNeverReleasesTheUncheckedPageToABulkReader"
+         f" && {C} junit-methods dev.kyoki.unbound.spatial.CoordinatePasteTest"
+         " megabyteClipboardRoundTripUsesBoundedVerificationScratch"
+         " largeSelectionsMatchIndependentBytesWithoutIntermediateCommandCopies"
+         " literalCopyMatchesSignedDecimalAtBothFormattingLimits"
+         " signedCompactCommandsMatchIndependentEnvelopesAtBufferEdges"
          f" && {C} junit-methods dev.kyoki.unbound.client.ClipboardLifetimeTest"
          " cancelledAndSupersededCopiesSkipQueuedFormatting"
          " queuedWorkerDoesNotReadClientStateAndRechecksAfterFormatting"),

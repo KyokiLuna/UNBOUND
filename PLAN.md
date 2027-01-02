@@ -268,6 +268,12 @@ through the selected packaged reader and then private X11. Use the
 to detect changes between stages. Retain the rendered client, restart
 and server dispatch checks separately.
 
+[D147](docs/phase5-clipboard.md#d147-assembling-exact-selections)
+sizes compact output from the stored runs and assembles the selection
+once. Keep the literal conversion behind the existing magnitude and
+scale checks. Compare all three writers with independent text and
+signed binary envelopes, then check actual receiver behavior.
+
 [D135](docs/phase5-performance-priorities.md#d135-private-ore-callback-compatibility)
 retires D131 cursor reuse in production. Preserve the original iterator
 and third-party operations. Only shortcut an isolated floor lookup or

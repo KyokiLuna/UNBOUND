@@ -5,7 +5,6 @@ import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
-import java.io.StringWriter;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
@@ -16,6 +15,8 @@ import java.util.zip.CRC32C;
 /** Exact clipboard arguments. Display summaries are never inputs to the writer. */
 public final class CoordinateText {
     private static final String PREFIX = "ub1_";
+    private static final ExactInteger LITERAL_BITS = ExactInteger.of(192);
+    private static final ExactInteger LITERAL_SCALE = ExactInteger.of(64);
     private static final Base64.Encoder ENCODER = Base64.getUrlEncoder().withoutPadding();
     private static final Pattern COPY = Pattern.compile(
             "/execute in ([a-z0-9_.:/-]++) run unbound (tp|inspect) \"([^\"]++)\" \"([^\"]++)\" \"([^\"]++)\"(.*+)");
@@ -27,24 +28,35 @@ public final class CoordinateText {
     public static String command(GameplayPosition point) {
         // Quote even plain decimals. If chat clips the last digit, Brigadier must
         // see an unterminated argument rather than a different valid destination.
-        return destination(point, "tp");
+        return destination(point, null);
     }
 
-    private static String destination(GameplayPosition point, String operation) {
-        // Include the quotes in the final concatenation. An axis can be several MiB.
-        return "/execute in " + point.space().value() + " run unbound " + operation
-                + " \"" + axis(point, 0) + "\" \"" + axis(point, 1) + "\" \"" + axis(point, 2) + "\"";
+    // Keep the prefix separate until the final string concatenation. Otherwise each
+    // compact axis, and then the whole inspection destination, is copied again.
+    private record Encoded(String prefix, String body) {
+        String token() { return prefix.isEmpty() ? body : prefix + body; }
+    }
+
+    private static String destination(GameplayPosition point, String escapedAction) {
+        var x = encodedAxis(point, 0);
+        var y = encodedAxis(point, 1);
+        var z = encodedAxis(point, 2);
+        boolean inspect = escapedAction != null;
+        return "/execute in " + point.space().value() + " run unbound " + (inspect ? "inspect" : "tp")
+                + " \"" + x.prefix + x.body + "\" \"" + y.prefix + y.body + "\" \"" + z.prefix + z.body + "\""
+                + (inspect ? " \"" : "") + (inspect ? escapedAction : "") + (inspect ? "\"" : "");
     }
 
     /** A standalone decimal also needs an end marker. A clipped 80.5 could otherwise become 80. */
     public static String quotedAxis(GameplayPosition point, int index) {
-        return "\"" + axis(point, index) + "\"";
+        var axis = encodedAxis(point, index);
+        return "\"" + axis.prefix + axis.body + "\"";
     }
 
     /** Keep the entire native action in a required, quoted argument so a clipped copy cannot run. */
     public static String inspect(GameplayPosition point, String action) {
         String argument = InspectionText.encode(action);
-        return destination(point, "inspect") + " \"" + argument.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
+        return destination(point, argument.replace("\\", "\\\\").replace("\"", "\\\""));
     }
 
     /** Decode only after the outer quoted Brigadier argument has been read. */
@@ -69,6 +81,10 @@ public final class CoordinateText {
     }
 
     public static String axis(GameplayPosition point, int index) {
+        return encodedAxis(point, index).token();
+    }
+
+    private static Encoded encodedAxis(GameplayPosition point, int index) {
         return switch (index) {
             case 0 -> encode(point.x().absoluteBlock(), point.x().fraction());
             case 1 -> encode(point.y().absoluteBlock(), point.y().fraction());
@@ -116,7 +132,7 @@ public final class CoordinateText {
             throw new IllegalArgumentException("Expected one copied coordinate");
         var token = text.substring(start, end);
         var value = parseBare(token);
-        if (!encode(value.block, value.fraction).equals(token))
+        if (!encode(value.block, value.fraction).token().equals(token))
             throw new IllegalArgumentException("Not a canonical clipboard coordinate");
         return value;
     }
@@ -160,18 +176,17 @@ public final class CoordinateText {
 
     private static boolean usesLiteral(ExactInteger block, ExactDecimal fraction) {
         // A formatting budget only. Never expand a symbolic floor or sparse decimal.
-        return block.isDense() && block.bitLength().compareTo(ExactInteger.of(192)) <= 0 && fraction.explicitRatio() == null
-                && fraction.scaleExact().compareTo(ExactInteger.of(64)) <= 0;
+        return block.isDense() && block.bitLength().compareTo(LITERAL_BITS) <= 0 && fraction.explicitRatio() == null
+                && fraction.scaleExact().compareTo(LITERAL_SCALE) <= 0;
     }
 
-    private static String encode(ExactInteger block, ExactDecimal fraction) {
+    private static Encoded encode(ExactInteger block, ExactDecimal fraction) {
         if (usesLiteral(block, fraction)) {
-            var text = new StringWriter();
-            try { ExactDecimal.of(block).add(fraction).writeExactText(text); }
-            catch (IOException impossible) { throw new AssertionError(impossible); }
-            return text.toString();
+            // The literal guard bounds the exact BigDecimal conversion. Adding the
+            // positive residual to a negative floor handles sub-block borrows directly.
+            return new Encoded("", ExactDecimal.of(block).add(fraction).toPlainString());
         }
-        return compact(block, fraction);
+        return new Encoded(PREFIX, compactBody(block, fraction));
     }
 
     /** Private to one axis. Never expose or retain the backing array across clipboard requests. */
@@ -184,14 +199,14 @@ public final class CoordinateText {
             fraction.writeTo(out);
         }
 
-        String token() throws IOException {
+        String body() throws IOException {
             var crc = new CRC32C();
             crc.update(buf, 0, count);
             new DataOutputStream(this).writeInt((int)crc.getValue());
             // Give the encoder only the live bytes. The view never escapes this call.
             var encoded = ENCODER.encode(ByteBuffer.wrap(buf, 0, count));
-            if (!encoded.hasArray()) return PREFIX + StandardCharsets.US_ASCII.decode(encoded);
-            return PREFIX + new String(encoded.array(), encoded.arrayOffset() + encoded.position(),
+            if (!encoded.hasArray()) return StandardCharsets.US_ASCII.decode(encoded).toString();
+            return new String(encoded.array(), encoded.arrayOffset() + encoded.position(),
                     encoded.remaining(), StandardCharsets.ISO_8859_1);
         }
 
@@ -201,8 +216,13 @@ public final class CoordinateText {
     }
 
     // Encode floor and residual separately, avoiding a common denominator with a named origin.
-    private static String compact(ExactInteger block, ExactDecimal fraction) {
-        try { return new Payload(new byte[64], block, fraction).token(); }
+    private static String compactBody(ExactInteger block, ExactDecimal fraction) {
+        // A run with two three-byte endpoints costs 14 bytes including tags and digit.
+        // Budget by stored runs, never by the logical scale. Cap only the initial
+        // reservation. Payload still grows for wider endpoints and large integers.
+        int runs = fraction.digitRuns().size();
+        int initial = runs < 5 ? 64 : (int)Math.min(1L << 20, 64L + 14L * runs);
+        try { return new Payload(new byte[initial], block, fraction).body(); }
         catch (IOException impossible) { throw new AssertionError(impossible); }
     }
 

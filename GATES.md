@@ -814,6 +814,15 @@ and the [P5.13 inventory](docs/phase5-clipboard.md) to track each claim.
 
 **P5.13 — lossless copy and paste**
 
+- Require [D147](docs/phase5-clipboard.md#d147-assembling-exact-selections)
+  in P5.2. Check both signs at the 192-bit and scale-64 literal
+  boundaries, exact parsed destinations and all three large writers
+  against independent envelopes. On pass three require under 5 MiB
+  per 70,000-digit quoted axis, XYZ or inspection in the mixed fixture
+  and under 8 KiB for its ordinary XYZ control. Retain D104 and D117.
+  Require all 21 independent X11 controls in the same fresh report,
+  including the four large reads and three inspection lengths.
+
 - Require [D139](docs/phase5-clipboard.md#d139-queued-copy-cancellation) in P5.2. Cancel a direct copy or supersede an inspection before the worker starts. Neither may run the formatter. Retain client ownership checks after formatting. Verify the untouched selection and exact replacement over 65,536 characters through independent X11.
 
 - Use the [copy path and evidence map](docs/phase5-clipboard.md) to

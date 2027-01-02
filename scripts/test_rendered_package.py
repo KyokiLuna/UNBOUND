@@ -37,6 +37,17 @@ class RenderedPackageTest(unittest.TestCase):
         for primary, key in ((True, 'primary'), (False, 'clipboard')):
             self.assertIn(f'-Dunbound.test.{key}=true', rendered.command(self.work, primary))
 
+    def test_binding_is_only_for_the_matching_clipboard_file(self):
+        path = self.work / 'clipboard-inputs.txt'
+        path.write_bytes(b'frozen')
+        token = hashlib.sha256(path.read_bytes()).hexdigest()
+        self.assertIn('-Dunbound.test.clipboardRun=' + token, rendered.command(self.work, binding=token))
+        with self.assertRaises(ValueError):
+            rendered.command(self.work, True, binding=token)
+        path.write_bytes(b'stale')
+        with self.assertRaises(ValueError):
+            rendered.command(self.work, binding=token)
+
     def test_flight_requires_dedicated_helper_and_no_prior_readings(self):
         with self.assertRaises(ValueError):
             rendered.command(self.work, flight=True)

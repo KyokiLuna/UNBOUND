@@ -4318,3 +4318,11 @@ The six shipped default preset selections now embed logical dimensions and use t
   was +33.38%. All four variants also failed in C1. Keep the original
   table and signed gameplay regression. Retain the experimental
   layout and tests under rejected.patch for investigation only.
+- **P5.13 D154.** The rendered diagnostic previously had no link to
+  the other three stages. See build/gates/phase5/research/29067de/clipboard/.
+  In compile.log the 24 MiB compiler ran out of heap. In medium.log
+  the review fixture reused inspection step 61 and lacked Netty transport.
+  Use step 79 and the mapped classpath in mapped.log. D55 declined
+  clipboardClasspath, M1, full discovery and game gates. Do not combine
+  the archived in-memory reads or synthetic file checks with a separate
+  rendered client to claim a fresh end-to-end result.

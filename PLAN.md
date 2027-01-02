@@ -286,8 +286,9 @@ For [P5.13](docs/phase5-clipboard.md) track every copy path through
 readback, parsing and real gameplay. Replay a single frozen P5.1 archive
 through the selected packaged reader and then private X11. Use the
 [D125 restart records](docs/phase5-clipboard.md#d125-restart-records)
-to detect changes between stages. Retain the rendered client, restart
-and server dispatch checks separately.
+to detect changes between stages. [D154](docs/phase5-clipboard.md#d154-rendered-restart-selections)
+binds the same 52 selections to the rendered client after its return.
+Keep restart, server dispatch and independent clipboard ownership checks.
 
 [D147](docs/phase5-clipboard.md#d147-assembling-exact-selections)
 sizes compact output from the stored runs and assembles the selection

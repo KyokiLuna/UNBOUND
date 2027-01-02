@@ -873,6 +873,10 @@ and the [P5.13 inventory](docs/phase5-clipboard.md) to track each claim.
   evidence. Run the server, package and native stages in order under D55.
   Reject mismatched classes, changed launch inputs, stale reports and
   incomplete stages. A successful standalone reader cannot satisfy this check.
+  Follow with [D154](docs/phase5-clipboard.md#d154-rendered-restart-selections)
+  rendered and verify on the same build. Require 208 exact keyboard
+  fields after the Overworld return, both scale directions, the original
+  selection restored, an ordered run receipt and normal saved shutdown.
 - [D116](docs/phase5-coordinate-alignment.md#d116-packaged-coordinate-reader).
   Run `python3 scripts/packaged_coordinate_replay.py JAR REPORTS`
   under D55 on the selected JAR and matching P5.1 restart evidence.

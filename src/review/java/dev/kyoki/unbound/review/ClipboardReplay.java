@@ -60,6 +60,8 @@ final class ClipboardReplay {
     private boolean stopped;
     private volatile boolean exactOnServer;
     private String copy;
+    private ClipboardSelections selections;
+    private final String run = System.getProperty("unbound.test.clipboardRun");
     private static final String SERVER = "unbound_server_selection\0\n  \u00a7a";
     private static final String LOCAL = "unbound_local_selection\\u0000\t  \ud83e\udd8a";
     private CompletableFuture<UUID> stand;
@@ -89,13 +91,17 @@ final class ClipboardReplay {
         if (!check) throw new IllegalStateException(message);
     }
 
-    private void press(MinecraftClient game, String shortcut) throws IOException {
+    private static void requirePrivateDisplay() {
         String display = System.getenv("UNBOUND_XVFB_DISPLAY");
         require(display != null && display.matches(":[0-9]+") && display.equals(System.getenv("DISPLAY"))
                 && System.getenv("WAYLAND_DISPLAY") == null, "Private display required");
         long pid = Long.parseLong(System.getenv("UNBOUND_XVFB_PID"));
         require(ProcessHandle.of(pid).orElseThrow().info().command().orElseThrow().endsWith("/Xvfb"),
                 "Display server exited");
+    }
+
+    private void press(MinecraftClient game, String shortcut) throws IOException {
+        requirePrivateDisplay();
         long window = GLFWNativeX11.glfwGetX11Window(game.getWindow().getHandle());
         keys = new ProcessBuilder("xdotool", "windowfocus", Long.toString(window),
                 "key", "--delay", "80", shortcut).inheritIO().start();
@@ -748,6 +754,18 @@ final class ClipboardReplay {
                     require(copy.equals(value) && target.equals(CoordinateText.paste(value, end, 0)),
                             "Overworld return changed the exact copy");
                     Unbound.LOGGER.info("UNBOUND_CLIPBOARD Overworld return verified");
+                    stage = 79;
+                    return;
+                }
+                case 79 -> {
+                    if (run != null) {
+                        requirePrivateDisplay();
+                        if (selections == null) selections = new ClipboardSelections(game.runDirectory.toPath(), run);
+                        if (!selections.step(game.keyboard::setClipboard, game.keyboard::getClipboard)) return;
+                        game.keyboard.setClipboard(copy);
+                        require(copy.equals(game.keyboard.getClipboard()), "Return selection lost");
+                        Unbound.LOGGER.info("UNBOUND_CLIPBOARD server selections 52 fields 208 run {}", run);
+                    }
                     finish(game, "PASS F3+C, F3+I block, F3+I server entity, Shift+F3+I local entity, "
                             + "inspector cancellation, axis, XYZ, confirmed travel, server and HUD, "
                             + copy.length() + " characters copied back, X replacement preserved " + axisLength + "-character Z, "

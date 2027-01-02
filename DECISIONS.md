@@ -158,6 +158,7 @@
 | D151 | [Split compact sectors on binary grids](docs/phase5-coordinate-alignment.md#d151-compact-binary-grid-steps) and reuse the local Nether remainder. | Candidate (2027-01-02) | Preserve general affine division for other denominators and widths. Keep logical arithmetic in the exact Java core. Verify both directions against expanded values, archived commands and independent timings. |
 | D152 | [Calculate all six generation margins](docs/phase5-performance-priorities.md#d152-resource-margins). | Diagnostic (2027-01-02) | Compare p95 RSS before rounding and charge one byte for strict inequality. Prioritize Zig trials that remove shared work. Keep serial and historical comparisons separate from current acceptance. |
 | D153 | [Keep dense live skylight floors](docs/phase5-performance-priorities.md#d153-island-skylight-cutoffs). | Compact layouts rejected (2027-01-02) | All four saved caller allocation but increased edit CPU beyond the trial limit. Keep the new full-height signed refresh and existing excluded roof tests mandatory. |
+| D154 | [Bind rendered keyboard reads to the same restart archive](docs/phase5-clipboard.md#d154-rendered-restart-selections). | Diagnostic (2027-01-02) | Check all four fields on 52 selections after the integrated return. Keep the separate X11 reader, real dispatch, platform and peer gates. |
 
 ## Open questions
 

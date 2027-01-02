@@ -25,6 +25,12 @@ def inputs(reports):
     return {name: digest(reports / name) for name in sorted(names)}
 
 
+def verification(before, reports):
+    return dict(scope='packaged parser and scaling only', jar=before[0], fixture=before[1],
+                driver=before[2], checkerboard=before[3], signed=before[4], selections=52,
+                clipped_rejected=208, clipped_arguments_rejected=156, swapped_rejected=True, reports=str(reports))
+
+
 def replay(jar, reports):
     if not jar.is_file():
         raise ValueError('Expected a packaged JAR')
@@ -71,9 +77,7 @@ def replay(jar, reports):
     run('negative', control, negative=True)
     if inputs(reports) != manifest or [digest(p) for p in sources] != before:
         raise RuntimeError('Coordinate replay inputs changed')
-    summary = dict(scope='packaged parser and scaling only', jar=before[0], fixture=before[1],
-                   driver=before[2], checkerboard=before[3], signed=before[4], selections=52,
-                   clipped_rejected=208, clipped_arguments_rejected=156, swapped_rejected=True, reports=str(reports))
+    summary = verification(before, reports)
     (work / 'verified.json').write_text(json.dumps(summary, indent=2) + '\n')
     print(SUCCESS, flush=True)
     return work

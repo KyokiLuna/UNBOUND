@@ -119,6 +119,7 @@ def stage(prism, instance, *, flight=False):
                                       'pauseOnLostFocus:true\nonboardAccessibility:false\n')
     sha = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
     (work / 'launch.json').write_text(json.dumps(dict(args=args, mods=hashes, source_sha=sha, flight=flight), indent=2))
+    return work
 
 
 if __name__ == '__main__':

@@ -28,6 +28,17 @@ class ClipboardReplayTest(unittest.TestCase):
                 + self.boot + self.reopened + self.returned + '[Render thread/INFO] UNBOUND_CLIPBOARD '
                 + receipt + '\n' + self.saved)
 
+    def test_server_fields_are_bound_once_after_the_return(self):
+        token = 'b' * 64
+        marker = f'UNBOUND_CLIPBOARD server selections 52 fields 208 run {token}\n'
+        normal = self.console(self.receipt)
+        log = normal.replace(self.returned, self.returned + marker)
+        self.assertTrue(valid_result(self.receipt, log, token))
+        self.assertFalse(valid_result(self.receipt, log))
+        for bad in (normal, marker + normal, log + marker, log.replace(token, 'a' * 64),
+                    log.replace('208 run', '207 run'), log + marker.replace(token, 'c' * 64)):
+            self.assertFalse(valid_result(self.receipt, bad, token))
+
     def test_requires_actual_inspection_races_before_first_shutdown(self):
         log = self.console(self.receipt)
         self.assertTrue(valid_result(self.receipt, log))

@@ -45,6 +45,118 @@ class ChainTest(unittest.TestCase):
         self.lifetime('verify')
         chain.seal(self.work, self.binding)
 
+    def selections(self):
+        for name in chain.native.SELECTIONS:
+            path = self.reports / name
+            path.write_bytes(b'cmd\nx\ny\nz')
+            self.archive[name] = chain.digest(path)
+        self.complete()
+
+    def test_client_inputs_freeze_original_order_and_every_byte(self):
+        self.selections()
+        frozen = chain.selection_bytes(self.reports, self.archive, 'a' * 64)
+        self.assertEqual(frozen.splitlines()[1::5], [n.encode() for n in chain.native.SELECTIONS])
+        path = self.reports / 'board-1.nether'
+        path.write_bytes(b'cmd\nx\ny\nz\n')
+        with self.assertRaises(ValueError):
+            chain.selection_bytes(self.reports, self.archive, 'a' * 64)
+        self.archive[path.name] = chain.digest(path)
+        with self.assertRaises(ValueError):
+            chain.selection_bytes(self.reports, self.archive, 'a' * 64)
+
+    def test_no_render_without_both_readers(self):
+        self.selections()
+        with patch.object(chain.stage, 'stage') as stage:
+            with self.assertRaises(FileNotFoundError):
+                chain.render(self.work)
+            stage.assert_not_called()
+
+    def prepare_readers(self):
+        from clipboard import rendered, run
+        from test_clipboard_replay import ClipboardReplayTest
+
+        self.selections()
+        self.enterContext(patch.object(chain.stage, 'BASE', self.root))
+        self.enterContext(patch.object(chain.native, 'sources', return_value={'reader': 'digest'}))
+        parser = self.root / 'packaged-coordinates-control'
+        parser.mkdir()
+        packaged = chain.packaged
+        sources = ['jar', chain.digest(packaged.FIXTURE), chain.digest(Path(packaged.__file__)),
+                   chain.digest(Path(packaged.board.__file__)), chain.digest(Path(packaged.receipts.__file__))]
+        chain.publish(parser / 'inputs.json', self.archive)
+        chain.publish(parser / 'verified.json', packaged.verification(sources, self.reports))
+        (parser / 'compile.log').touch()
+        (parser / 'negative.log').write_text('AssertionError: board-1 wrong scaled destination')
+        (parser / 'read.log').write_text(packaged.SUCCESS)
+        with patch.object(chain, 'run_packaged', return_value=list(parser.iterdir())):
+            chain.reader(self.work, 'package')
+
+        def native(reports, folder, display, launch):
+            import xml.etree.ElementTree as tree
+            for name in self.archive:
+                path = folder / 'server' / name
+                path.parent.mkdir(exist_ok=True)
+                path.write_text('dummy')
+            chain.publish(folder / 'inputs.json', dict(reports=str(reports), inputs=self.archive,
+                          sources=chain.native.sources(), nonce='1' * 32))
+            token = chain.digest(folder / 'inputs.json')
+            xml = folder / 'xml' / ('TEST-' + chain.native.SUITE + '.xml')
+            xml.parent.mkdir()
+            suite = tree.Element('testsuite', name=chain.native.SUITE, tests='1', failures='0', errors='0', skipped='0')
+            tree.SubElement(suite, 'testcase', name=chain.native.METHOD, classname=chain.native.SUITE)
+            tree.SubElement(suite, 'system-out').text = '\n'.join(
+                [*chain.native.MARKERS, *chain.native.REQUIRED, 'Independent X11 run ' + token])
+            tree.ElementTree(suite).write(xml)
+            (folder / 'gradle.log').touch()
+            chain.publish(folder / 'verified.json', dict(scope='named X11 diagnostic only', selections=52,
+                          inputs_sha256=token, xml_sha256=chain.digest(xml)))
+
+        with patch.object(chain.native, 'replay', native):
+            chain.reader(self.work, 'native')
+
+        def client(folder, env, *, binding):
+            fixture = ClipboardReplayTest()
+            marker = 'UNBOUND_CLIPBOARD server selections 52 fields 208 run ' + binding + '\n'
+            log = fixture.console(fixture.receipt).replace(fixture.returned, fixture.returned + marker)
+            (folder / 'rendered.log').write_text(log)
+            (folder / 'clipboard-result.txt').write_text(fixture.receipt)
+            return 1000
+
+        self.folder = self.root / 'package-fixture'
+        self.folder.mkdir()
+        (self.folder / 'launch.json').write_text('{}')
+        self.enterContext(patch.object(chain.stage, 'stage', return_value=self.folder))
+        self.enterContext(patch.object(rendered, 'verify_package'))
+        self.enterContext(patch.object(run, 'private_display', lambda callback: callback({})))
+        return self.enterContext(patch.object(rendered, 'replay', side_effect=client))
+
+    def test_verify_rechecks_the_entire_chain(self):
+        self.prepare_readers()
+        chain.render(self.work)
+        chain.verify(self.work)
+        with self.assertRaises(FileExistsError):
+            chain.render(self.work)
+        for path in (self.folder / 'clipboard-inputs.txt', self.folder / 'rendered.log', self.folder / 'launch.json',
+                     self.root / 'packaged-coordinates-control/negative.log', self.work / 'package.json',
+                     next(self.work.glob('native-clipboard-*/xml/*.xml')), self.reports / 'board-4.nether'):
+            with self.subTest(path=path):
+                saved = path.read_bytes()
+                path.write_bytes(saved + b' ')
+                with self.assertRaises(ValueError):
+                    chain.verify(self.work)
+                path.write_bytes(saved)
+
+    def test_render_interruption_or_changed_native_evidence_cannot_publish(self):
+        replay = self.prepare_readers()
+        replay.side_effect = InterruptedError()
+        with self.assertRaises(InterruptedError):
+            chain.render(self.work)
+        self.assertFalse((self.work / 'rendered.json').exists())
+        next(self.work.glob('native-clipboard-*/gradle.log')).write_text('stale')
+        with self.assertRaises(ValueError):
+            chain.render(self.work)
+        replay.assert_called_once()
+
     def test_stale_missing_reordered_or_partial_lifetimes(self):
         with self.assertRaises(ValueError):
             self.lifetime('verify')

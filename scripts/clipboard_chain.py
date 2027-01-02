@@ -1,7 +1,9 @@
-"""Join P5.1 and P5.2 to two independent P5.13 readers. Never a complete phase verdict."""
+"""Join P5.1 and P5.2 to packaged, X11 and rendered P5.13 readers. Never a complete phase verdict."""
 import argparse
 from contextlib import contextmanager
+import hashlib
 import json
+import re
 import os
 from pathlib import Path
 import secrets
@@ -48,6 +50,11 @@ def build():
             if not files:
                 raise ValueError(f'Missing compiled {tree}/{name}')
             classes.update(files)
+    review = ROOT / 'build/classes/java/review'
+    for file in [*review.rglob('*.class'), stage.BASE / 'clipboard-classpath.txt']:
+        classes[str(file.relative_to(ROOT))] = digest(file)
+    if not (review / 'dev/kyoki/unbound/review/ClipboardSelections.class').is_file():
+        raise ValueError('Compile the review helper before the server stage')
     sha = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
     return dict(sha=sha, sources=sources, classes=classes, jar=digest(stage.production_jar(ROOT)))
 
@@ -204,9 +211,107 @@ def reader(work, mode):
     print('Bound', mode, 'replay to', work / 'server.json', flush=True)
 
 
+def selection_bytes(reports, manifest, native_hash):
+    lines = [native_hash.encode('ascii')]
+    for name in native.SELECTIONS:
+        raw = (reports / name).read_bytes()
+        if (hashlib.sha256(raw).hexdigest() != manifest[name] or b'\r' in raw
+                or len(raw.split(b'\n')) != 4 or not all(raw.split(b'\n'))):
+            raise ValueError('Changed or incomplete selection ' + name)
+        lines.extend((name.encode('ascii'), raw))
+    return b'\n'.join(lines) + b'\n'
+
+
+def require_files(record, parent, prefix, names):
+    folder = stage.one({Path(name).parent for name in record['files'] if Path(name).name == 'verified.json'})
+    if (folder.parent != parent or not folder.name.startswith(prefix) or folder.resolve() != folder
+            or record['files'] != {str(folder / name): digest(folder / name) for name in names}):
+        raise ValueError('Missing, unrelated or changed reader files')
+    return folder
+
+
+def bound_inputs(work):
+    reports, server_hash, package_hash = prerequisites(work, 'native')
+    manifest = read(work / 'server.json')['inputs']
+    package = read(work / 'package.json')
+    parser = require_files(package, stage.BASE, 'packaged-coordinates-',
+                           ('inputs.json', 'compile.log', 'read.log', 'negative.log', 'verified.json'))
+    sources = [read(work / 'build.json')['build']['jar'], digest(packaged.FIXTURE), digest(Path(packaged.__file__)),
+               digest(Path(packaged.board.__file__)), digest(Path(packaged.receipts.__file__))]
+    if (package['package'] is not None or read(parser / 'inputs.json') != manifest
+            or read(parser / 'verified.json') != packaged.verification(sources, reports)
+            or (parser / 'read.log').read_text().splitlines().count(packaged.SUCCESS) != 1
+            or 'AssertionError: board-1 wrong scaled destination' not in (parser / 'negative.log').read_text()):
+        raise ValueError('Wrong packaged replay or missing negative control')
+
+    record = read(work / 'native.json')
+    if (record['mode'], record['server'], record['package']) != ('native', server_hash, package_hash):
+        raise ValueError('Unrelated native replay')
+    xml = 'xml/TEST-' + native.SUITE + '.xml'
+    folder = require_files(record, work, 'native-clipboard-',
+                           ['inputs.json', 'verified.json', 'gradle.log', xml, *('server/' + n for n in manifest)])
+    frozen = read(folder / 'inputs.json')
+    token = digest(folder / 'inputs.json')
+    native.require_xml(folder / xml, token)
+    if (frozen['reports'] != str(reports) or frozen['inputs'] != manifest or frozen['sources'] != native.sources()
+            or not re.fullmatch('[0-9a-f]{32}', frozen['nonce']) or packaged.inputs(folder / 'server') != manifest
+            or read(folder / 'verified.json') != dict(scope='named X11 diagnostic only', selections=52,
+                                                       inputs_sha256=token, xml_sha256=digest(folder / xml))):
+        raise ValueError('Wrong native clipboard replay')
+    return selection_bytes(reports, manifest, digest(work / 'native.json'))
+
+
+def rendered_record(work, folder, peak):
+    from clipboard import rendered
+    if (folder.parent != stage.BASE or not folder.name.startswith('package-') or folder.resolve() != folder
+            or type(peak) is not int or not 0 < peak < 4 * 1024 * 1024):
+        raise ValueError('Invalid rendered client directory or peak RSS')
+    binding = hashlib.sha256(bound_inputs(work)).hexdigest()
+    rendered.verify_package(folder, read(folder / 'launch.json'))
+    files = {name: digest(folder / name) for name in
+             ('launch.json', 'clipboard-inputs.txt', 'clipboard-result.txt', 'rendered.log')}
+    if (files['clipboard-inputs.txt'] != binding or not rendered.valid_result(
+            (folder / 'clipboard-result.txt').read_text(), (folder / 'rendered.log').read_text(), binding)):
+        raise ValueError('Rendered client did not replay the frozen server selections')
+    return dict(folder=str(folder), files=files, sampled_peak_kib=peak, native=digest(work / 'native.json'))
+
+
+def render(work):
+    from clipboard import rendered, run
+    output = work / 'rendered.json'
+    if output.exists():
+        raise FileExistsError(output)
+    frozen = bound_inputs(work)
+    folder = stage.stage((Path.home() / '.local/share/PrismLauncher').resolve(), '1.20.1')
+    launch = digest(folder / 'launch.json')
+    with (folder / 'clipboard-inputs.txt').open('xb') as stream:
+        stream.write(frozen)
+    if bound_inputs(work) != frozen:
+        raise ValueError('Reader inputs changed during staging')
+    peak = None
+
+    def client(env):
+        nonlocal peak
+        peak = rendered.replay(folder, env, binding=hashlib.sha256(frozen).hexdigest())
+
+    run.private_display(client)
+    record = rendered_record(work, folder, peak)
+    if record['files']['launch.json'] != launch or record['files']['clipboard-inputs.txt'] != hashlib.sha256(frozen).hexdigest():
+        raise ValueError('Rendered inputs changed during replay')
+    publish(output, record)
+    print('Bound rendered selections to', work / 'native.json')
+
+
+def verify(work):
+    record = read(work / 'rendered.json')
+    if record != rendered_record(work, Path(record['folder']), record['sampled_peak_kib']):
+        raise ValueError('Changed rendered evidence')
+    print('Verified 52 server selections through the packaged, X11 and rendered readers')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('mode', choices=['server', 'package', 'native'])
+    parser.add_argument('mode', choices=['server', 'package', 'native', 'rendered', 'verify'])
     parser.add_argument('work', type=Path, nargs='?')
     args = parser.parse_args()
     os.chdir(ROOT)
@@ -221,7 +326,11 @@ def main():
     else:
         if not args.work:
             parser.error('Expected the new server run directory')
-        reader(args.work.resolve(strict=True), args.mode)
+        work = args.work.resolve(strict=True)
+        if args.mode in ('rendered', 'verify'):
+            (render if args.mode == 'rendered' else verify)(work)
+        else:
+            reader(work, args.mode)
 
 
 if __name__ == '__main__':

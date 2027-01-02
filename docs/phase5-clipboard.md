@@ -122,7 +122,8 @@ the same server record and unchanged packaged output files when running
 the native stage. Only a successful reader writes its stage record.
 
 These records detect stale or mixed runs. They do not authenticate every
-dependency, prove a reproducible remap or bind the separate rendered client.
+dependency or prove a reproducible remap. The rendered client now has
+an additional [D154 stage](#d154-rendered-restart-selections).
 M1 test XML is still consumed by the existing gate checks.
 
 ### D125 results on D124 lighting
@@ -388,3 +389,43 @@ as a fresh native replay. Keep the combined chain and D43 open.
 M2 and M4–M8 passed separately. M4 inspected an earlier JAR.
 D55 declined the interleaved timing repeat, M1, the full Gradle
 clipboard replay, P5.8 and full Phase 5 before launch.
+
+### D154 rendered restart selections
+
+After M1 run the clipboardClasspath command in the
+[private staging instructions](phase5-resume.md)
+under D55 with 4096 MiB. This builds the review classes and production
+JAR and captures the classpath before the D125 server stage. Follow
+[D125](#d125-restart-records) through native on the same revision. Then
+use the same absolute RUN path, with local Prism 1.20.1 assets and
+xdotool available. The rendered step stages its own new offline package.
+
+```sh
+python3 scripts/memory_reserve.py --peak-mib 5120 -- python3 scripts/clipboard_chain.py rendered RUN
+python3 scripts/memory_reserve.py --peak-mib 1024 -- python3 scripts/clipboard_chain.py verify RUN
+```
+
+Recheck the two GameTest launches, gate logs, package controls,
+independent X11 XML and native archive. Bind the ordered selection bytes
+to the digest of native.json, which links the two earlier receipts and
+their run identifiers. The review helper reads this file once after
+the integrated Overworld return. For each command and three quoted
+axes, write and read the private keyboard, check exact parser results
+and reject clipped inputs. Verify forward and reverse Nether scaling,
+then restore the return command. Require the one matching console
+receipt before PASS, a saved shutdown and a successful process exit.
+Recheck the package and reader files before publishing rendered.json.
+Verification detects subsequent changes to the inputs or logs. These
+local hashes are consistency checks, not authentication.
+
+Local evidence in build/gates/phase5/research/29067de/clipboard/.
+Three missing checks failed in red.log. In mapped.log the two review
+classes compiled against the named game. Fields.java used an in-memory
+keyboard with the archived d12eb46/clipboard/x/server inputs and
+1db2d57/powers/spatial.jar. In fields.log 52 selections round-tripped,
+208 fields matched and 208 clipped fields failed. Wrong digest, changed
+readback, route label, incomplete archive, command mismatch and swapped
+Nether destination all failed. The 91 focused tests in focused.log
+include synthetic lifecycle and file mutation controls. No rendered
+game or current remap was exercised. D55 refused clipboardClasspath,
+M1, full script discovery, P5.8 and Phase 5. P5.13 is still TODO.

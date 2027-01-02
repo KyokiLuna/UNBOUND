@@ -33,7 +33,7 @@ def verify_package(work, launch):
         raise ValueError('Packaged UNBOUND differs from the selected remap')
 
 
-def command(work, primary=False, *, flight=False):
+def command(work, primary=False, *, flight=False, binding=None):
     if work.parent != ROOT / 'build/gates/phase5' or not work.name.startswith('package-'):
         raise ValueError('Expected a disposable packaged review directory')
     if any((work / name).exists() for name in ('saves', 'logs', 'rendered.log', 'clipboard-result.txt',
@@ -51,11 +51,16 @@ def command(work, primary=False, *, flight=False):
         route = ['-Xmx1024m', '-Dunbound.perf.playtest=true', '-Dunbound.perf.travel=true', '-Dunbound.perf.map=true']
     else:
         route = ['-Xmx1600m', '-Dunbound.test.primary=true' if primary else '-Dunbound.test.clipboard=true']
+    if binding is not None:
+        if (primary or flight or not re.fullmatch('[a-f0-9]{64}', binding)
+                or hashlib.sha256((work / 'clipboard-inputs.txt').read_bytes()).hexdigest() != binding):
+            raise ValueError('Expected matching clipboard inputs')
+        route.append('-Dunbound.test.clipboardRun=' + binding)
     args[1:2] = [*route, '-XX:ActiveProcessorCount=4', *LOW_MEMORY_ARGS, '-Xlog:gc:file=gc.log:time,uptime:filesize=8M,filecount=2']
     return args + ['--width', '854', '--height', '540']
 
 
-def valid_result(report, console):
+def valid_result(report, console, binding=None):
     line = report.strip()
     match = re.fullmatch(
         r'PASS F3\+C, F3\+I block, F3\+I server entity, Shift\+F3\+I local entity, '
@@ -77,8 +82,15 @@ def valid_result(report, console):
     end = 'UNBOUND_CLIPBOARD exact End paste verified'
     reopened = 'UNBOUND_CLIPBOARD exact End restart verified'
     returned = 'UNBOUND_CLIPBOARD Overworld return verified'
+    archive = []
+    if binding is not None:
+        if not re.fullmatch('[a-f0-9]{64}', binding):
+            return False
+        archive.append('UNBOUND_CLIPBOARD server selections 52 fields 208 run ' + binding)
+    if console.count('UNBOUND_CLIPBOARD server selections ') != len(archive):
+        return False
     lifecycle = [start, join, *inspections, stop, saved, start, join, *corrections, *delays, end, stop, saved,
-                 start, join, reopened, returned, result, stop, saved]
+                 start, join, reopened, returned, *archive, result, stop, saved]
     lines = console.splitlines()
     entries = iter(lines)
     return (all(console.count(marker) == 3 for marker in (start, join, stop))
@@ -168,9 +180,9 @@ def flight_report(work):
                 presentation_by_stage={stage: playtest.pacing(batch) for stage, batch in frames.items()})
 
 
-def replay(work, env, primary=False, *, flight=False):
+def replay(work, env, primary=False, *, flight=False, binding=None):
     manifest = (work / 'launch.json').read_bytes()
-    args = command(work, primary, flight=flight)
+    args = command(work, primary, flight=flight, binding=binding)
     env.update(ALSOFT_DRIVERS='null', LIBGL_ALWAYS_SOFTWARE='1', LP_NUM_THREADS='3', SDL_VIDEODRIVER='x11')
     with (work / 'options.txt').open('a') as options:
         options.write('maxFps:30\nenableVsync:false\n')
@@ -218,9 +230,11 @@ def replay(work, env, primary=False, *, flight=False):
         return
     report = (work / ('primary-result.txt' if primary else 'clipboard-result.txt')).read_text()
     console = (work / 'rendered.log').read_text()
-    if not (valid_primary if primary else valid_result)(report, console):
+    valid = valid_primary(report, console) if primary else valid_result(report, console, binding)
+    if not valid:
         raise RuntimeError(f'Replay did not complete cleanly. See {work}')
     print(report.strip())
+    return peak
 
 
 if __name__ == '__main__':

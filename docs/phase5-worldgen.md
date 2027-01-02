@@ -3570,3 +3570,28 @@ positions and all extension records. Replaying the surviving bytes cannot
 prove what existed at writer shutdown in an older run. D55 refused
 the new P5.6, P5.8 and Phase 5 launches. Fresh generation, all other
 P5.12 compatibility cases and process performance remain open.
+
+### D158 fresh restart at c564793
+
+On 2027-01-02 the filtered P5.6 invocation in
+`build/gates/phase5/run-2cq7jiu_/` passed. See GAMETEST_RUN.log,
+P5_6.log, gametest-epuzc_m4/extension-restart/verified.json and
+the two sibling XML reports. The 1,920 MiB isolated GameTest servers
+ran sequentially. The writer ran seven cases, the verifier 29,
+including the harness in each. Both exited cleanly. The D55 minimum
+was 7,915 MiB after slab. This set ran with production Java lighting.
+The D162 private queue is absent from both servers.
+
+All 12 captured files matched the original writer evidence after
+reopen. The patch comparison found 346 patch blocks and 331 ore
+blocks, including a cross-chunk patch and the independent edit in
+the foreign dimension. Both translated Nether plans matched all 91
+vanilla assignments. The looted mineshaft fixture kept its identifier.
+The Nether and End each completed 1,000 fresh FULL comparisons with
+entity checks, then three 32×32 checksum passes with an occupied
+horizontal shift and return. The End also checked its central spike.
+
+The verifier reported up to 10,247 ms behind during the batch.
+Measure sustained ticks independently. The result covers the named
+P5.6 fixtures. It leaves general P5.12 registration, new custom
+generators, dynamic dimensions, migration and performance open.

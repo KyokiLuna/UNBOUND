@@ -7754,3 +7754,56 @@ against vanilla before attributing any memory or timing gain to play.
 M2 and M4–M8 passed separately in meta.log. M4 used the existing
 JAR. D55 refused the updated engine overlay staging, full script
 discovery, M1, P5.6, P5.8 and Phase 5 before launch.
+
+### D159 tight skylight span bound
+
+D141 reserves six 32-bit runs per column. For the current Zig
+`sweep`, **800 runs suffice for a whole 16 by 16 section**.
+This is a bound on the compressed output for one call, independent
+of the number of expanded propagation events or downstream writes.
+
+* Descend one active column from the section top to its illuminated
+  floor. Each horizontal bit only turns on. It requires a neighbor
+  strictly higher than the current block, which is at least as high
+  as the source floor. Hence at most the lower endpoint of each
+  internal edge can use that edge. A bit already set on entry also
+  consumes that edge. There are 2 × 16 × 15 internal edges and 64
+  outer edges. Each corner contributes two different outer faces.
+* The downward bit can turn on at most once per column. The sweep
+  skips zero flags. Each returned run starts with at least one new
+  bit, including the first nonempty run. Ties can only merge starts.
+  An inactive column adds no runs. The bound is 480 + 64 + 256.
+* The bound is tight. In 1-based interior coordinates set the height
+  above the section bottom to `1 + 2 * ((x + 2*z) % 5)`. Use 11 on
+  the west and east rim, 13 on north and south. The four neighbor
+  residues differ from the source and one another. Every higher
+  neighbor contributes a distinct transition, separated from the
+  downward bit by at least one block. All floors exceed the group
+  base and all transitions fit. Every source and edge contributes.
+
+The new transfer fixture checks the maximum with both workers at
+the first and last section of four signed groups. It also runs the
+independent full voxel comparison on each. Keep check.so and Java
+from the same layout. A changed capacity requires rebuilding every
+consumer, including the engine overlay, its log reader and the FIFO.
+
+Evidence in `build/gates/phase5/research/aed8618/spans/` on January 2.
+Checked the original D150 source and binary hashes. In oldKernel.log
+the existing ReleaseSafe Zig library emitted exactly 800 spans in both
+modes on eight worst cases. Another 256 signed sections included random
+active masks and extreme cutoffs. Compared expanded events, masks,
+packed light, unchanged inputs and all unused bytes against an
+independent voxel scan. The Python harness supplies five JNI memory
+callbacks in isolation. It cannot check JVM borrowing or collection.
+In red.log the original library rejected the smaller layout as expected.
+The two D150 negative libraries failed on swapped horizontal events
+(badDirection.log) and the first unused word (badWrite.log).
+
+The proposed `narrow.patch` would use 3,200 bytes for events. That
+would reduce borrowed direct scratch from 7,504 to 4,560 bytes and
+staged scratch from 9,552 to 6,608 per worker. Five reader tests
+passed against the candidate in newReader.log. D55 declined isolated
+compilation. Keep the current capacities pending the rebuild, checked
+JNI controls, full queue and engine comparisons. No RSS, gameplay or
+vanilla gain is credited. A larger Zig propagation trial must account
+for all scratch per worker and the full drain and publication cost.

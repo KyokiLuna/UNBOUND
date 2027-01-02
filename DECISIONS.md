@@ -163,6 +163,7 @@
 | D156 | [Leave the diagnostic decoder attached](docs/phase5-performance-priorities.md#d156-disconnecting-the-span-decoder). | Detachment rejected (2027-01-02) | Both blocked p95 runs regressed. Keep rejection and partial clear checks on the original two-read queue. |
 | D157 | [Stage the island light grid only for mixed groups](docs/phase5-performance-priorities.md#d157-staging-only-mixed-island-light). | Candidate (2027-01-02) | Skip sealed groups before rim collection. Use the daylit clear when the center and all four neighbors permit it. Keep native cutoffs, edits and each group's independence. Recheck gameplay and matched RSS. |
 | D158 | [Keep registered placements and writes with both server lifetimes](docs/phase5-worldgen.md#d158-registered-placement-restart-evidence). | Required (2027-01-02) | Compare both copies with the original writer hashes. Check board and translated Nether recipe order against the vanilla ledger independently of frame agreement. |
+| D159 | [Test a tight bound of 800 compressed SKY runs per section](docs/phase5-performance-priorities.md#d159-tight-skylight-span-bound). | Diagnostic (2027-01-02) | Require both signed endpoints and both transfers. Keep the old buffer sizes until Java, Zig and the queue agree on the reduced layout. |
 
 ## Open questions
 

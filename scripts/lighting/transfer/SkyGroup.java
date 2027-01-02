@@ -152,8 +152,30 @@ public final class SkyGroup {
         return events;
     }
 
+    // Distinct neighbor heights give a transition on every internal edge.
+    // The rim is higher on all sides, including two different heights at corners.
+    static void maximum(SkyGroup worker) {
+        for (int base : new int[]{-2048, -256, 0, 1792}) {
+            for (int layer : new int[]{0, 15}) {
+                int[] grid = new int[340];
+                for (int z = 0; z < 18; z++) for (int x = 0; x < 18; x++) {
+                    int height = x == 0 || x == 17 ? 11 : z == 0 || z == 17 ? 13 : 1 + 2 * ((x + 2 * z) % 5);
+                    grid[z * 18 + x] = base + 16 * layer + height;
+                }
+                Arrays.fill(grid, 324, 340, 65535);
+                var input = new Input(base, grid, new byte[16][LIGHT]);
+                worker.words.put(0, grid);
+                require(worker.section(input, layer) == 800, "expected one span per edge and source");
+                worker.words.put(0, grid);
+                worker.verify(input, layer);
+            }
+        }
+    }
+
     static void check() {
         rejection();
+        maximum(new SkyGroup(false));
+        maximum(new SkyGroup(true));
         var random = new Random(8192);
         var staged = new SkyGroup(false);
         var direct = new SkyGroup(true);

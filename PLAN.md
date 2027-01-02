@@ -252,7 +252,9 @@ interacting stages across the mod in Zig. For lighting, profile queue
 expansion and draining alongside source discovery. If they dominate,
 compare a group that owns its propagation scratch in Zig with the
 current per-section transfer. Account for retained memory on every
-worker. Keep exact logical axes in the Java spatial core.
+worker. Check the [maximum span count](docs/phase5-performance-priorities.md#d159-tight-skylight-span-bound)
+on both transfers before changing native buffer sizes. Keep exact
+logical axes in the Java spatial core.
 
 [D150](docs/phase5-performance-priorities.md#d150-borrowed-skylight-sections)
 compares staged and borrowed light arrays through the same Zig sweep.

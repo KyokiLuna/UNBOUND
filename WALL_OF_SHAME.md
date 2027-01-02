@@ -4358,3 +4358,11 @@ The six shipped default preset selections now embed logical dimensions and use t
   agreement between two frames as an independent order oracle.
   D55 declined overlay staging, M1, P5.6, P5.8 and full Phase 5.
   Keep historical replay separate from a new two-server run.
+- **P5.8 D159 reduced span capacity.** The old kernel rejected an
+  800-word buffer before writing. D55 declined the new compiler
+  jobs, the later meta run and the initial negative controls. See red.log, narrow.log
+  and compileMax.log in build/gates/phase5/research/aed8618/spans/.
+  The two old negative libraries failed as intended in badDirection.log
+  and badWrite.log. Rebuild matching endpoints before any queue or
+  performance claim. The standalone memory callbacks cannot prove
+  correct critical-region behavior inside a JVM.

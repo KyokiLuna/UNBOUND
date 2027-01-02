@@ -87,7 +87,10 @@ after any change of heights, owner or direction.
 Each call exchanges 2,048 light bytes in each direction. A column
 can cross each of four neighboring heights once and gain a downward
 flag at its own floor once. Five changes give at most six constant
-runs. A 6,144-byte area can therefore hold every returned run.
+runs. The current interface allocates 6,144 bytes. The tighter
+[section bound](../../docs/phase5-performance-priorities.md#d159-tight-skylight-span-bound)
+is 800 returned runs. The D150 transfer fixture reaches it on both
+signed extremes. Keep both endpoints on the same buffer layout.
 One 32-bit word stores a 12-bit section index for the top cell, ten
 packed light and direction bits starting at bit 12, and the number of
 additional cells below it starting at bit 24. Java expands only returned

@@ -634,3 +634,17 @@ focused.log and focused/ contain the successful repeat of both
 lighting classes, the GameTest compilation and remapped JAR build.
 The six focused meta checks M2 and M4 through M8 passed individually.
 The full server and clipboard chain must use the same commit and JAR.
+
+On fa2f095 both fresh lifetimes in coordinate-chain-l_a2ccio passed.
+In gametest-0w5w374c both 32,512-biome captures reopened byte for byte
+and passed the independent BLOCK solve. See independent.log. The
+chain stopped at P5.1 because the previous focused Gradle invocation
+left no XML for ExactIntegerTest. Do not reuse this run as a sealed
+server receipt.
+
+The full build in run-6cwccosk restored all 1,321 tests with zero
+failures or skips. See M1.log and M1-index.html in the D169 research
+directory. In checkArchive.log the unmodified gate commands for P5.1
+and P5.2 passed independently with this XML and the existing archive.
+That recheck includes all 19 travel selectors. A new run must still
+bind the build, both server lifetimes and all three readers together.

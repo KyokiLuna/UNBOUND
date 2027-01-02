@@ -284,6 +284,10 @@ permits deeper Zig implementations within measured physical engine
 work. Start with secondary propagation, including downstream effects
 and resource accounting. Keep exact logical arithmetic in spatial.
 The tall trial regressed median total cost and stays experimental.
+[D170](docs/phase5-performance-priorities.md#d170-direct-sky-propagation)
+moves the open-column secondary write decisions into Zig. Require a
+preflight before mutation, exclusive ownership and evidence from
+mixed terrain and live restart before any production use.
 
 [D166](docs/phase5-clipboard.md#d166-independent-route-swap)
 requires both readers to reject the swapped walk.

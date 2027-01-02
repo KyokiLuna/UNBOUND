@@ -8255,3 +8255,74 @@ trial and reproduced the ordered traces in live-lfcj2guo with
 and RSS series with the new reader. scriptsColumn.log records 222
 passing Python tests including invalid counters, incomplete drains
 and out-of-order RSS series.
+
+### D170 Direct SKY propagation
+
+January 2, 2027. The D167 compact queue reduced preparation time
+but increased median total time. Test the next operation on the same
+107-section fixture. Compare Java UNBOUND against the D165 classifier
+and FIFO plus the new [Zig transfer](../scripts/lighting/repair/dense.zig).
+Both providers publish through Minecraft. This is an isolated
+comparison with no vanilla arm.
+
+In this fixture every incoming direct cell reaches 15. Its first
+eligible neighbor transfer raises that neighbor to 14. Later direct
+sources suppress duplicate transfers. Decreasing directions already
+point at completed cells or protected faces. At a vertical group
+boundary the first cell of the new group receives no carry.
+For each section Zig consumes 512 bytes of eligible bits and writes
+1,536 bytes of UP, SOUTH and EAST masks. Java checks each direct
+record and applies writes in order to Minecraft light storage.
+Minecraft drains the actual 438,265 secondary entries and publishes
+the result. Include geometry checks, dispatch, native writes and
+publication in total time.
+
+A fresh closed halo, isolated writer, no pending checks or decreases,
+and known complete direct stream are fixture assumptions. Some
+checks happen during mutation. A mismatch aborts the disposable JVM.
+Before adoption, establish eligibility before any mutation, preserve
+normal handling of other input, verify mixed and partially blocked
+sections, interleaved work, edits, restart and ownership under load.
+Retain the full D34 comparison and the D55 reserve.
+
+See `build/gates/phase5/research/cbb4820/east/` for denseTrial.log,
+live-dh7i8mvq/ and pythonDense.log (223 passing tests). The swapped
+south/east kernel failed the scalar oracle. The correct version matched
+all 256 input patterns with 835,121 secondary transfers. Also checked
+malformed buffer and carry arguments. Both 903,929-entry SKY drains
+matched in order. Both light fields, raw layers and publication calls
+agreed after initialization, the two repairs and each of six edits.
+Ordered notification counts were 10,878, 981, 981, 20, 20, 80, 80, 60,
+60. Disable the trace for timing, keep the actual propagation and
+publication. Use the D167 sampling rules, 16 warmups and 64 repairs
+in each of six fresh JVMs in order Java, trial, trial, Java, trial, Java.
+
+| Median across three forks | Java UNBOUND | Trial | Change |
+|---|---:|---:|---:|
+| Preparation ms | 5.482 | 2.515 | −54.12% |
+| Drain and publication ms | 84.575 | 29.294 | −65.36% |
+| Total median ms | 90.130 | 32.080 | −64.41% |
+| Total p95 ms | 95.396 | 34.288 | −64.06% |
+| CPU ms | 89.803 | 31.947 | −64.43% |
+| Caller allocated bytes | 8,267,072 | 7,811,952 | −5.51% |
+| Process p95 KiB | 539,728 | 556,452 | +3.10% |
+| Process high water KiB | 539,964 | 556,552 | +3.07% |
+
+Every trial fork finished the median repair faster than every Java
+fork. Total p95 varied between 34.234 and 43.313 ms in trial forks.
+The process p95 ranges overlap (Java 514,212–547,840 KiB, trial
+542,112–560,100 KiB). The observed median penalty was 16.3 MiB.
+Do not infer a sustained RSS saving from lower caller allocation.
+Retain the trial outside production. No credit for vanilla parity,
+frame delivery, whole chunk generation or reload.
+
+**How representative was the fixture?** fit.py and fit.log check
+the two D163 detail.json files by request. In each order only eight
+of 41 perimeter requests had 107 neighbor section scans with 438,272
+corrections and that many source increases above Y 319 one horizontal
+step away. All eight involved SKY decreases somewhere in the request.
+At horizontal Manhattan distance two, all eight forward and six
+reverse requests also had SKY increases above Y 319. These totals
+cannot establish simultaneous queue contents, group eligibility or
+ownership. Capture real mixed sections and outward transfers, including
+checks and decreases, before choosing a production dispatch condition.

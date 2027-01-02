@@ -211,6 +211,12 @@ keep the 107-section open-neighbor diagnostic separate from D34 and
 D57. Require both exact drains and six complete process logs with
 RSS samples to report this comparison.
 
+For [D170](scripts/lighting/README.md#d170-direct-sky-propagation)
+also reject a swapped-axis kernel, compare each secondary direction
+against a scalar model and check ordered publication notifications
+through both drains and all three placement/removal pairs. Keep the
+D167 process and RSS requirements. This fixture cannot pass P5.8.
+
 For [P5.1 D168](docs/phase5-clipboard.md#d168-checkerboard-block-light-across-restart)
 both checkerboards must retain every recorded state, light level and
 biome through restart. Require each lifetime's original BLOCK capture

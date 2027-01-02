@@ -4453,3 +4453,12 @@ The six shipped default preset selections now embed logical dimensions and use t
   needed registry bootstrap. The small fixture then needed a live
   provider on the initialized donor before exercising edits. Retain
   the full field observations and the level-13 regression.
+- **P5.1 / P5.13 D169 incomplete prerequisites.** Both lifetimes of
+  coordinate-chain-l_a2ccio passed on fa2f095. The focused Gradle
+  run had replaced general XML with two classes. ExactIntegerTest
+  was absent, so P5.1 stopped before a server receipt. Keep this
+  archive unsealed. Restore the full M1 report before a fresh chain.
+- **P5.8 D170 freestanding link.** Copying the 512-byte input
+  generated an unresolved memcpy in research/cbb4820/east/onebuild.log.
+  Consume the disposable scratch in place and refill every layer.
+  twobuild.log verifies the freestanding link without a C dependency.

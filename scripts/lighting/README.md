@@ -445,3 +445,22 @@ The 107-section fixture measures a uniform open neighbor. The Java
 and trial paths use different JVMs for timing. Compare the three
 medians for each arm and inspect each individual result. RSS includes
 startup and warmup. See [D167](../../docs/phase5-performance-priorities.md#d167-tall-neighbor-propagation).
+
+### D170 Direct SKY propagation
+
+Use the same runtime classpath file and working directory as D167.
+The driver compiles both Zig kernels and an intentionally faulty one
+with the south and east results interchanged. A wrong direction must
+fail even if its population count still matches. Use --exact-only to
+stop after the negative control and instrumented JVM.
+
+```sh
+python3 scripts/memory_reserve.py --peak-mib 1800 -- python3 scripts/lighting/repair/dense.py "$parent" "$classpath_file"
+```
+
+This is a private single-writer fixture. It assumes a known dark,
+open column and a closed halo. The candidate consumes the direct
+queue in order, applies writes to Minecraft storage and hands queued
+secondary increases back to Minecraft. Every unexpected condition
+discards the process. Never attach this overlay to a live save.
+See [D170](../../docs/phase5-performance-priorities.md#d170-direct-sky-propagation).

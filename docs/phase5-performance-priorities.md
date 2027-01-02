@@ -5657,3 +5657,22 @@ M4–M8 passed separately. See edge/mask/build/ for the previous XML
 rejection, both required new methods, 165 Python tests, commands
 and d124.jar. Its SHA-256 is
 `ff6b2fed7e3f64e3ff4896c2e6e8fc47b2af8235e259a988b2b80b18dd7de4bd`.
+
+### D124 packed writes rejected
+
+At 9dc4bd4 compare the current descending masks (A) with an isolated
+change to the mixed section loop (B). Minecraft 1.20.1 ChunkNibbleArray
+stores adjacent X levels in one byte. In the trial only, obtain the
+writable array once per section, OR the source nibble with 15 and
+preserve its neighbor. Keep the setter on subclasses. The direct
+event order, cutoffs and group lifetime are unchanged.
+
+See `build/gates/phase5/research/9dc4bd4/packed/` for intent, run.sh,
+commands.txt, both game logs, all fields and analyze.log. Both passed
+19 window tests. All 48 fields matched across BAAB ABBA with the same
+six scenes, 200 warmups and 200 samples per scene per JVM. The sum of
+scene median caller CPU totals fell from 875.29 to 825.01 ms (5.74%).
+Median caller allocation was unchanged in every scene. Striped roofs
+breached the 10% p95 limit at 1.307 to 1.464 ms (+11.97%). Reject B
+and retain D124. The measurements cannot establish a gain in FPS,
+whole-server RAM or generation time against vanilla.

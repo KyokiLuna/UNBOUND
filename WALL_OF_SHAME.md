@@ -4057,3 +4057,6 @@ The six shipped default preset selections now embed logical dimensions and use t
   D55 found 6,975,932 KiB after slab against 7,340,032 required. No
   native record. Keep the reserve and rerun the full chain on any
   changed revision. See [D125](docs/phase5-clipboard.md#d125-restart-records).
+- **P5.8, 9dc4bd4.** [Packed direct sky writes](docs/phase5-performance-priorities.md#d124-packed-writes-rejected)
+  reduced combined CPU but regressed striped roof p95 by 11.97%. Keep
+  D124. Do not substitute an average saving for each scene's limit.

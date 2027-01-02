@@ -3,8 +3,16 @@ package dev.kyoki.unbound.worldgen;
 import static org.junit.jupiter.api.Assertions.*;
 
 import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
+import it.unimi.dsi.fastutil.longs.Long2ObjectMaps;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import net.minecraft.util.math.ChunkSectionPos;
+import net.minecraft.world.BlockView;
+import net.minecraft.world.EmptyBlockView;
+import net.minecraft.world.LightType;
+import net.minecraft.world.chunk.ChunkProvider;
+import net.minecraft.world.chunk.light.ChunkLightProvider;
+import net.minecraft.world.chunk.light.LightSourceView;
+import net.minecraft.world.chunk.light.LightingProvider;
 import net.minecraft.world.chunk.ChunkNibbleArray;
 import net.minecraft.world.chunk.ChunkToNibbleArrayMap;
 import net.minecraft.world.chunk.light.BlockLightStorage;
@@ -12,6 +20,129 @@ import net.minecraft.world.chunk.light.SkyLightStorage;
 import org.junit.jupiter.api.Test;
 
 class GenerationLightColumnsTest {
+    @Test void pendingCursorMatchesNativeTraversalAndFallbacks() {
+        var lighting = nativeProvider();
+        var storage = ((ChunkLightProvider<?, ?>)lighting.get(LightType.SKY)).lightStorage;
+        var table = new Long2ObjectOpenHashMap<ChunkNibbleArray>();
+        var pending = new PendingLightSections(table);
+        var nativeQueue = Long2ObjectMaps.synchronize(new Long2ObjectOpenHashMap<ChunkNibbleArray>());
+        var data = new ChunkNibbleArray(5);
+        for (int i = -512; i < 512; i++) {
+            long key = ChunkSectionPos.asLong(i, -i, i * 7);
+            pending.queue().put(key, data);
+            nativeQueue.put(key, data);
+        }
+        var ordinary = pending.cursor(storage, pending.queue());
+        assertNotSame(ordinary.next(), ordinary.next());
+        GenerationLightColumns.configureWriters(lighting, true);
+        var actual = pending.cursor(storage, pending.queue());
+        var expected = Long2ObjectMaps.fastIterator(nativeQueue);
+        while (expected.hasNext()) {
+            var row = expected.next();
+            var got = actual.next();
+            assertEquals(row.getLongKey(), got.getLongKey());
+            assertSame(row.getValue(), got.getValue());
+            if ((row.getLongKey() & 1) == 0) {
+                expected.remove();
+                actual.remove();
+            }
+        }
+        assertFalse(actual.hasNext());
+        assertEquals(nativeQueue, pending.queue());
+        // A replacement queue must be traversed through its own entry set.
+        nativeQueue.clear();
+        assertFalse(pending.cursor(storage, nativeQueue).hasNext());
+        var custom = new PendingLightSections(new Long2ObjectOpenHashMap<ChunkNibbleArray>() {});
+        custom.queue().put(1L, data);
+        custom.queue().put(2L, data);
+        var cursor = custom.cursor(storage, custom.queue());
+        assertNotSame(cursor.next(), cursor.next());
+    }
+
+    private static LightingProvider nativeProvider() {
+        WorldgenSampling.registries();
+        return new LightingProvider(new ChunkProvider() {
+            @Override public LightSourceView getChunk(int x, int z) { return null; }
+            @Override public BlockView getWorld() { return EmptyBlockView.INSTANCE; }
+        }, true, true);
+    }
+
+    private static LightingProvider queuedWriter() {
+        var lighting = nativeProvider();
+        GenerationLightColumns.configureWriters(lighting, true);
+        return lighting;
+    }
+
+    @Test void parkedLightSectionsDoNotAllocateEntriesOnEverySweep() {
+        var lighting = queuedWriter();
+        var bean = assertInstanceOf(com.sun.management.ThreadMXBean.class,
+                java.lang.management.ManagementFactory.getThreadMXBean());
+        assertTrue(bean.isThreadAllocatedMemoryEnabled());
+        var pending = new ChunkNibbleArray(11);
+        var key = ChunkSectionPos.from(0, 0, 0);
+        for (var type : LightType.values()) {
+            for (int i = -4096; i < 4096; i++)
+                lighting.enqueueSectionData(type, ChunkSectionPos.from(i >> 8, (i & 255) - 128, 0), pending);
+            for (int i = 0; i < 12; i++) {
+                lighting.enqueueSectionData(type, key, pending);
+                lighting.doLightUpdates();
+            }
+            long start = bean.getCurrentThreadAllocatedBytes();
+            for (int i = 0; i < 16; i++) {
+                lighting.enqueueSectionData(type, key, pending);
+                lighting.doLightUpdates();
+            }
+            long bytes = bean.getCurrentThreadAllocatedBytes() - start;
+            System.out.println("Parked " + type + " scan bytes " + bytes);
+            assertTrue(bytes >= 0 && bytes < 65536, "allocations scanning queued " + type + " sections: " + bytes);
+            assertSame(pending, lighting.get(type).getLightSection(key));
+        }
+    }
+
+    @Test void pendingLightKeepsReplacementsCancellationsAndRetainedSections() {
+        var lighting = queuedWriter();
+        var active = ChunkSectionPos.from(0, 0, 0);
+        var later = ChunkSectionPos.from(-17, -42, 31);
+        var cancelled = ChunkSectionPos.from(23, 5, -19);
+        var original = new ChunkNibbleArray(3);
+        var replacement = new ChunkNibbleArray(13);
+        for (var type : LightType.values()) {
+            lighting.enqueueSectionData(type, active, original);
+            lighting.enqueueSectionData(type, later, original);
+            lighting.enqueueSectionData(type, cancelled, original);
+        }
+        lighting.doLightUpdates();
+        lighting.setSectionStatus(active, false);
+        lighting.doLightUpdates();
+        for (var type : LightType.values()) {
+            var engine = (ChunkLightProvider<?, ?>)lighting.get(type);
+            assertSame(original, engine.lightStorage.uncachedStorage.get(active.asLong()));
+            assertNull(engine.lightStorage.uncachedStorage.get(later.asLong()));
+            assertSame(original, engine.getLightSection(later));
+            lighting.enqueueSectionData(type, later, replacement);
+            lighting.enqueueSectionData(type, cancelled, null);
+        }
+        lighting.setRetainData(active.toChunkPos(), true);
+        lighting.setSectionStatus(active, true);
+        lighting.setSectionStatus(later, false);
+        lighting.doLightUpdates();
+        for (var type : LightType.values()) {
+            var engine = (ChunkLightProvider<?, ?>)lighting.get(type);
+            assertNull(engine.lightStorage.uncachedStorage.get(active.asLong()));
+            assertSame(original, engine.getLightSection(active));
+            assertNull(engine.getLightSection(cancelled));
+            assertSame(replacement, engine.lightStorage.uncachedStorage.get(later.asLong()));
+        }
+        lighting.setSectionStatus(active, false);
+        lighting.setSectionStatus(later, true);
+        lighting.doLightUpdates();
+        for (var type : LightType.values()) {
+            var engine = (ChunkLightProvider<?, ?>)lighting.get(type);
+            assertSame(original, engine.lightStorage.uncachedStorage.get(active.asLong()));
+            assertNull(engine.getLightSection(later));
+        }
+    }
+
     private static SkyLightStorage.Data sky() {
         return new SkyLightStorage.Data(new Long2ObjectOpenHashMap<>(), new Long2IntOpenHashMap(), -127);
     }

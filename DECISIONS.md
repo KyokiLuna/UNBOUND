@@ -132,6 +132,7 @@
 | D125 | [Bind both clipboard readers to the same restart](docs/phase5-clipboard.md#d125-restart-records). | Provisional (2027-01-01) | Record both launches and verify the revision, source files, class trees, resources, production JAR and 58 replay inputs before combining evidence. Keep rendered and multiplayer coverage separate. |
 | D126 | [Skip empty island margins](docs/phase5-performance-priorities.md#d126-clipped-island-groups) during private ore searches. | Provisional (2027-01-01) | Use only the current generator's shape bounds. Keep biome queries independent. Allocate the private sky density grid on first access inside a shape. Preserve shared band ownership and mixed windows. |
 | D127 | [Measure server tick margin by route stage](docs/phase5-performance-priorities.md#d127-tick-margin-during-the-packaged-flight). | Diagnostic (2027-01-01) | Match the replay CSV to independent tick observations. Keep pauses, wall-clock gaps, native work and frame delivery distinct. Preserve D34, D53 and D57. |
+| D128 | [Reuse pending light entries](docs/phase5-performance-priorities.md#d128-pending-light-sections) inside the native writer sweep. | Provisional (2027-01-01) | Keep the synchronized queue, underlying table, order, ownership and removal semantics. Require sharded storage and the original map. Measure small updates and reloads independently. |
 
 ## Open questions
 

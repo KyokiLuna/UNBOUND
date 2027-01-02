@@ -6071,3 +6071,75 @@ and busy X sockets logged errors. The private server passed the socket
 ownership check and used llvmpipe. No graphics verdict. D55 sampled
 at least 4,565 MiB after slab during the client. It declined the full
 gate, P5.8 and a standard paired Normal run before launch.
+
+### D128 pending light sections
+
+At 5dfae94 the serial Amplified 8/5 writer and restart each completed
+16 warmups and 200 requests at 896 MiB with JFR. The reload never
+generated terrain. Of 1,079 execution samples in its measurement
+windows, 941 included GenerationLightBatch, 670 ChunkSkyLightProvider,
+566 LightStorage and 44 ChunkSerializer.deserialize. These overlap.
+JFR estimated 229.15 MB allocated under LightStorage.updateLight and
+228.95 MB by map entry type across the run. These are independent
+sample totals, neither retained memory nor attribution of a pause.
+
+In 1.20.1 LightStorage.updateLight asks for a fast cursor but fastutil
+8.5.9 wraps the entry set in a synchronized set without FastEntrySet.
+The ordinary iterator allocates an entry even for a section that has
+to stay queued. Use the native fast iterator on the same backing table
+only for sharded writers. Acquire it under the queue monitor. Vanilla
+already traverses the iterator on the writer outside that monitor.
+Each entry dies before the next step. Keep get, put, removal, wrapping,
+cache invalidation, dirty marking, retention and publication in place.
+Any other map class, replaced view or unsharded writer keeps the original
+path. Each storage keeps one additional pair of references in a helper.
+
+Local evidence is in `build/gates/phase5/research/5dfae94/restore/`.
+Keep profile.log, raw recordings, reload.log, javap.log, commands.txt,
+red.log, greenB.log and focused.log. The first summary treated distinct
+recording output paths as policy differences. check_recording.py verifies
+the full expected recording option per lifetime before comparing all
+other flags. The first class overlay left the prior Fabric descriptor
+active. Use the full resources directory and check Gradle output separately.
+
+With the same 8,192 pending keys, the original SKY writer allocated
+3,149,056 bytes across 16 scans. The new writer used 3,712 bytes for
+each light type over those scans. The focused Gradle-class replay passed
+85 tests. P5.6 now requires the allocation bound and both native-order
+and lifecycle controls. The missing-method control failed before that
+requirement was added. All 175 Python tests then passed.
+
+PendingMeter.java runs enqueue and native updates with sharded writers
+in both variants, checks live and published rows after each pass and
+compares the second pass in four new JVMs ordered ABBA. A is 5dfae94,
+B enables the cursor. See meter.txt and compare.log. The following
+values average two process results per build. CPU is current thread
+time per sweep. Latency is the mean of the process p95s.
+
+| Keys and type | CPU µs A → B | Allocated bytes A → B | p95 µs A → B |
+|---|---:|---:|---:|
+| 8,192 pending SKY | 192.11 → 177.02 | 196816 → 192 | 216.52 → 207.02 |
+| 8,192 pending BLOCK | 191.38 → 175.60 | 196736 → 269 | 225.98 → 197.54 |
+| 256 installed SKY | 22.13 → 20.88 | 24400 → 18248 | 31.03 → 27.48 |
+| 256 installed BLOCK | 21.54 → 21.21 | 23824 → 17716 | 28.43 → 28.90 |
+
+One installed BLOCK initially went from 760 to 818 ns CPU (+7.64%).
+SingleMeter.java repeated that case in BAAB order with 120,000 iterations
+per pass and the median of three measured passes per JVM. CPU rose
+from 722 to 730 ns (+1.18%) and p95 from 925 to 1025 ns. The 5% CPU
+regression did not repeat. One installed SKY went from 881 to 768 ns
+on repeat. Do not assume a gain on tiny queues. No native boundary
+crossing is needed to reuse an existing Java iterator.
+
+The remapped JAR assembled. A fresh development server using the built
+classes passed genAmplifiedUpperFull and genDefaultUpperFull, then
+saved every dimension. Both reported rock 19483, air 1020901 and ores
+540. See live/B-live/single.log, single.verified.json and reports.
+Count only those selected cases. The missing initial server.properties
+message came from a disposable first boot. This checks generation
+and teardown, without a reload or frame comparison. D55 declined
+the candidate 2,944 MiB profiling job before launch. No candidate
+JFR or whole-process performance credit. D55 also declined M1,
+P5.6, P5.8 and the full gate. M2 and M4–8 passed individually.
+Recheck elapsed time, tick intervals, process RSS and allocation
+sites on a fresh write and restart before relying on these savings.

@@ -328,6 +328,12 @@ and the [P5.13 inventory](docs/phase5-clipboard.md) to track each claim.
 
 **P5.12 — creation, generation and migration**
 
+- In P5.6 require the three [D128](docs/phase5-performance-priorities.md#d128-pending-light-sections)
+  pending section checks in GenerationLightColumnsTest. Check signed
+  traversal order, selective removal, fallback, replacement, cancellation,
+  retention, unload and publication. After warmup, 16 sweeps of 8,192
+  parked rows must allocate under 64 KiB per light type on the writer.
+  Continue to require independent D34 and D57 results.
 - In P5.6 require all five OreBandGeometryTest methods for
   [D126](docs/phase5-performance-priorities.md#d126-clipped-island-groups).
   Check signed seams, shared samples, sky-only and mixed overlaps,

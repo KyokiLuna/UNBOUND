@@ -69,6 +69,7 @@
     "BlockLightTaskMixin",
     "NativeCompleteBandInitializeMixin",
     "LightStorageNotificationsMixin",
+    "PendingLightSectionsMixin",
     "LightColumnMapMixin",
     "LightColumnOwnerMixin",
     "LightQueueMixin",

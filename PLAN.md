@@ -210,6 +210,11 @@ through the selected packaged reader and then private X11. Use the
 to detect changes between stages. Retain the rendered client, restart
 and server dispatch checks separately.
 
+For [D128](docs/phase5-performance-priorities.md#d128-pending-light-sections)
+reuse entries during the server's pending light sweep. Measure parked
+and installed rows separately, then check mixed live reloads against
+vanilla. Keep all ordinary readers and unsharded writers unchanged.
+
 For [D126](docs/phase5-performance-priorities.md#d126-clipped-island-groups)
 avoid allocating density samples for private island queries that need
 only the silhouette, biome or empty space. Verify the generator's

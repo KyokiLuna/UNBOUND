@@ -4088,3 +4088,12 @@ The six shipped default preset selections now embed logical dimensions and use t
   the full gate, P5.8 and paired Normal. The private client used
   software rendering and logged offline asset errors. Keep its tick
   data separate from hardware FPS and general dimension enrollment.
+- **P5.6 / P5.8 [D128](docs/phase5-performance-priorities.md#d128-pending-light-sections).**
+  The first profile validator compared different JFR output paths.
+  Verify the precise path for each process before comparing policy.
+  Putting just a mixin JSON ahead of Fabric's resources left the
+  original allocation failure intact. Use the full descriptor tree.
+  Single BLOCK caller CPU rose 7.64% initially and 1.18% on repeat.
+  Its p95 still rose by 100 ns. D55 declined the follow-up JFR,
+  M1, P5.6, P5.8 and full gate. Do not extrapolate the parked
+  queue result to steady FPS, reload speed or retained RAM.

@@ -183,6 +183,10 @@ gains and compatibility before shipping native changes.
 
 [D133](docs/phase5-performance-priorities.md#d133-zig-vein-batches)
 extends D54 to whole stages when profiling supports a broader change.
+Kyoki also authorizes trials spanning several stages of a subsystem.
+Choose the boundary by measuring the whole path. For example, compare
+height discovery, blocked-column detection, propagation and queue
+preparation together if a smaller call spends its gains on transfers.
 For generation and lighting, consider moving interdependent loops and
 their scratch data together. Compare end-to-end costs before choosing
 the boundary. Leave logical coordinates exact in Java and keep world
@@ -203,8 +207,10 @@ object per container. Check constructor, copy, contention and restart
 behavior before attributing changes to memory use in gameplay.
 
 [D141](docs/phase5-performance-priorities.md#d141-descending-zig-skylight-groups)
-tests the broader Zig scope on descending skylight groups. Use source
-counts from height discovery to evaluate sparse dispatch. Keep the
+tests the broader Zig scope on descending skylight groups.
+[D143](docs/phase5-performance-priorities.md#d143-counting-skylight-sources-during-discovery)
+counts possible sources during height discovery. Test both short
+and sustained use. Keep the
 Java oracle and require matched loaded behavior and costs before use.
 
 #### Interactive performance (D57)

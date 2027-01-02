@@ -15,13 +15,11 @@ public final class SkyGroup {
     static final class Input {
         final int[] heights = new int[GRID];
         final byte[][] previous = new byte[16][2048];
-        final int base, low, high;
+        final int base;
 
         Input(Random r, int scene, int base) {
             this.base = base;
-            int min = Integer.MAX_VALUE, max = Integer.MIN_VALUE;
             for (int z = 0; z < 18; z++) for (int x = 0; x < 18; x++) {
-                boolean interior = x > 0 && x < 17 && z > 0 && z < 17;
                 int y = switch (scene) {
                     case 0 -> base + r.nextInt(288) - 16;
                     case 1 -> x == 16 && z == 16 ? base : base + 256;
@@ -32,11 +30,7 @@ public final class SkyGroup {
                     default -> base + 15;
                 };
                 heights[z * 18 + x] = y;
-                if (interior) min = Math.min(min, y);
-                max = Math.max(max, y);
             }
-            low = min;
-            high = max;
             for (byte[] data : previous) r.nextBytes(data);
         }
     }
@@ -53,7 +47,31 @@ public final class SkyGroup {
         words = zig ? scratch.asIntBuffer() : null;
     }
 
-    void start() {
+    final int[] grid = new int[GRID];
+    int low, high, sources, sourceCell, direct;
+
+    // Include gathering the 320 sampled heights. World lookups are still external.
+    // Only the hybrid worker counts potential sources, using the whole group top.
+    void start(Input input) {
+        low = Integer.MAX_VALUE;
+        high = Integer.MIN_VALUE;
+        int count = 0, top = input.base + 255;
+        for (int z = 1; z <= 16; z++) for (int x = 1; x <= 16; x++) {
+            int cell = z * 18 + x;
+            int value = grid[cell] = input.heights[cell];
+            low = Math.min(low, value);
+            high = Math.max(high, value);
+            if (scratch != null && value <= top) { sourceCell = cell; count++; }
+        }
+        for (int i = 1; i <= 16; i++) {
+            int n = grid[i] = input.heights[i];
+            int s = grid[17*18+i] = input.heights[17*18+i];
+            int w = grid[i*18] = input.heights[i*18];
+            int e = grid[i*18+17] = input.heights[i*18+17];
+            high = Math.max(high, Math.max(Math.max(n,s), Math.max(w,e)));
+        }
+        sources = count;
+        direct = 0;
         Arrays.fill(active, 65535);
         staged = false;
         calls = rejected = 0;
@@ -64,9 +82,21 @@ public final class SkyGroup {
         int bottom = input.base + 16 * index;
         result.size = 0;
         System.arraycopy(input.previous[index], 0, result.bytes, 0, 2048);
-        if (input.low > bottom + 15) return;
-        if (input.high < bottom || (input.high == bottom && bottom == input.base)) {
+        if (low > bottom + 15) return;
+        if (high < bottom || (high == bottom && bottom == input.base)) {
             Arrays.fill(result.bytes, (byte)255);
+            return;
+        }
+        if (sources == 1) {
+            direct++;
+            int cell = sourceCell;
+            int z = cell / 18 - 1, x = cell % 18 - 1;
+            int north = grid[cell-18], south = grid[cell+18], west = grid[cell-1], east = grid[cell+1];
+            for (int y = bottom + 15; y >= Math.max(bottom, low); y--) {
+                result.output.set(x, y & 15, z, 15);
+                // At least two adjacent interior columns are blocked everywhere in this group.
+                result.append(x, y, z, y == low && y > input.base, y < north, y < south, y < west, y < east);
+            }
             return;
         }
         if (scratch != null && rejected == 0 && nativeSection(input, bottom)) return;
@@ -75,7 +105,7 @@ public final class SkyGroup {
 
     private boolean nativeSection(Input input, int bottom) {
         if (!staged) {
-            words.put(0, input.heights).put(GRID, active);
+            words.put(0, grid).put(GRID, active);
             staged = true;
         }
         scratch.put(LIGHT, result.bytes);
@@ -101,7 +131,7 @@ public final class SkyGroup {
     }
 
     private void javaSection(Input input, int bottom) {
-        int[] heights = input.heights;
+        int[] heights = grid;
         for (int z = 0; z < 16; z++) {
             for (int bits = active[z]; bits != 0; bits &= bits - 1) {
                 int x = Integer.numberOfTrailingZeros(bits);
@@ -163,9 +193,20 @@ public final class SkyGroup {
         var fixture = new SkyBatch.Section(0, 0);
         long events = 0;
         int calls = 0;
-        for (int n = 0; n <= 256; n++) {
+        // Also exercise every single-source position and the switch back to
+        // Zig with two sources. Vary open border heights and the source floor.
+        for (int n = 0; n < 257 + 512; n++) {
             int scene = n == 256 ? 3 : n % 7;
             var input = new Input(random, scene, (n % 16 - 8) * 256 + (n == 256 ? 4096 : 0));
+            if (n > 256) {
+                int k = (n - 257) % 256;
+                for (int z = 0; z < 18; z++) for (int x = 0; x < 18; x++) {
+                    input.heights[z*18+x] = z == 0 || z == 17 || x == 0 || x == 17
+                            ? input.base + random.nextInt(288) - 16 : input.base + 256;
+                }
+                input.heights[(k / 16 + 1) * 18 + k % 16 + 1] = input.base + k;
+                if (n >= 513) input.heights[(k / 16 + 1) * 18 + (k % 16 ^ 1) + 1] = input.base + 255;
+            }
             // Independent unpruned oracle, with each adjacent column explicitly materialized.
             for (int k = 0; k < 256; k++) {
                 int i = (k / 16 + 1) * 18 + k % 16 + 1;
@@ -175,8 +216,8 @@ public final class SkyGroup {
                 fixture.adjacent[4*k+2] = input.heights[i-1];
                 fixture.adjacent[4*k+3] = input.heights[i+1];
             }
-            java.start();
-            zig.start();
+            java.start(input);
+            zig.start(input);
             for (int j = 15; j >= 0; j--) {
                 var oracle = new SkyBatch.Section(input.base + j * 16, input.base);
                 System.arraycopy(fixture.own, 0, oracle.own, 0, 256);
@@ -192,12 +233,21 @@ public final class SkyGroup {
                 }
                 if (n < 256) events += expected.size / 2;
             }
+            if (n > 256) {
+                boolean single = n < 513;
+                if (zig.rejected != 0 || zig.sources != (single ? 1 : 2)
+                        || zig.direct != (single ? 16 - (n - 257) / 16 : 0)
+                        || (single ? zig.staged || zig.calls != 0 : !zig.staged || zig.calls == 0))
+                    throw new AssertionError("source threshold " + n);
+                continue;
+            }
             if (zig.rejected != (n == 256 ? 1 : 0)
-                    || (scene == 2 || scene == 5 ? zig.calls != 0 : zig.calls == 0))
+                    || (scene == 1 || scene == 2 || scene == 5 ? zig.calls != 0 : zig.calls == 0))
                 throw new AssertionError("dispatch " + n);
+            if (scene == 1 && (zig.sources != 1 || zig.staged || zig.direct != 16)) throw new AssertionError("sparse " + n);
             if (n < 256) calls += zig.calls;
         }
-        System.out.println("exact groups=256 sections=4096 events=" + events + " calls=" + calls + " plus fallback");
+        System.out.println("exact groups=256 sections=4096 events=" + events + " calls=" + calls + " plus fallback and 512 threshold groups");
     }
 
     public static void main(String[] args) {
@@ -207,15 +257,17 @@ public final class SkyGroup {
         var worker = new SkyGroup(zig);
         var bean = (com.sun.management.ThreadMXBean) ManagementFactory.getThreadMXBean();
         if (!bean.isThreadAllocatedMemoryEnabled() || !bean.isThreadCpuTimeEnabled()) throw new AssertionError();
+        boolean longer = Boolean.getBoolean("sky.longRun");
         Random r = new Random(8192);
         for (int scene = 0; scene < 4; scene++) {
             Input[] batch = new Input[16];
             for (int i = 0; i < batch.length; i++) batch[i] = new Input(r, scene, (i - 8) * 256);
-            for (int rep = -32; rep < 32; rep++) {
+            int warmup = longer ? (scene == 1 || scene == 2 ? 512 : 96) : 32;
+            for (int rep = -warmup; rep < (longer ? 128 : 32); rep++) {
                 long hash = 0, tid = Thread.currentThread().getId();
                 long alloc = bean.getThreadAllocatedBytes(tid), cpu = bean.getCurrentThreadCpuTime(), start = System.nanoTime();
                 for (Input input : batch) {
-                    worker.start();
+                    worker.start(input);
                     for (int j = 15; j >= 0; j--) {
                         worker.section(input, j);
                         var result = worker.result;

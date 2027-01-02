@@ -7000,3 +7000,66 @@ per-batch differences to whole-game speed or FPS.
 The recorded source hashes matched the final code. All 55 launcher
 and gate report tests and independent M2 and M4–M8 passed. D55
 declined M1, P5.8 and full Phase 5 before launch.
+
+### D143 counting skylight sources during discovery
+
+D54 allows testing connected stages together. Extend D141 upstream
+through gathering the height grid. Keep world lookup, publication
+and draining the propagation queue outside this diagnostic. Gather
+all 320 heights used by the real loop and ignore the corners. Only
+the hybrid counts possible interior sources at the top of the whole
+group during this pass. It needs no second scan. When there is just
+one source, every illuminated cell has at least two blocked interior
+neighbors, even at a corner. Emit the actual direction flags for this
+column directly in Java. Continue to use the Zig kernel for mixed
+sections with multiple potential sources. Zero and one never cross JNI.
+
+Under build/gates/phase5/research/6f5ea88/discovery/ see sources.log,
+commands.txt and the per-trial directories. Check the D141 kernel,
+JNI and classpath hashes and reuse the matching diagnostic library.
+The first source count with a generic Java rescan cost 171 µs per
+sparse batch vs 80 µs. Initializing active rows during discovery
+still cost 142 vs 98 µs. A direct visit reduced the prototype to
+126 vs 100 µs. The longer prototype reversed the result at 36.5
+vs 59.7 µs. Java fork medians varied substantially. Keep the short
+series and add a separate longer series. Do not select a warmup
+schedule by which variant wins.
+
+The final SkyGroup tests first match 4,096 sections and 3,239,663
+ordered events with 1,796 native calls vs D141's 2,388. Rejection
+still falls back. Check another 512 groups, varying every single
+source position, floor and border data, then adding a second source
+at the top. Check all bytes, queue order and dispatch. The two
+mutants still fail at group 0 section 15 and byte 3,412 respectively.
+See exact-final.log and final-{wrong,extra}.log.
+
+Results from final.log and final-long.log, four fresh processes per
+variant per series in ABBA BAAB order. Elapsed µs per 256 sections.
+The short series has 32 warmups and 32 measured batches. The longer
+series has 96 warmups for rugged and alternating, 512 for sparse and
+blocked, and 128 measured batches per scene. Take the median of fork
+medians and of nearest-rank fork p95s. One longer Java fork took
+6.72 ms on rugged and 7.42 ms on alternating. Include all forks.
+
+| Scene | Short median Java → hybrid | Short p95 | Longer median Java → hybrid | Longer p95 |
+|---|---:|---:|---:|---:|
+| Rugged | 2,674 → 2,167 | 3,067 → 2,411 | 2,637 → 2,155 | 2,901 → 2,394 |
+| One open column | 84.9 → 122.0 | 101.4 → 176.3 | 58.4 → 45.9 | 74.3 → 56.9 |
+| All blocked | 34.4 → 35.4 | 36.1 → 41.5 | 18.6 → 19.1 | 20.7 → 21.8 |
+| Alternating | 2,533 → 1,605 | 2,808 → 1,850 | 2,518 → 1,604 | 3,240 → 1,730 |
+
+Median measured thread allocation was zero in every scene. Median
+p95 process RSS changed from 124,127,232 to 123,125,760 bytes in
+the short series and from 124,596,224 to 126,613,504 in the longer
+one. No reliable RAM saving. The blocked case regressed under both
+schedules. Keep this trial out of production. Investigate sharing
+the sparse and blocked paths with Java and measure group frequency
+before taking on any permanent native staging costs. No D34 or
+D57 credit and no implied whole-game speedup over vanilla.
+
+The original section-only path still matched 6,684,061 events plus
+fallback and completed its eight-process comparison. The driver
+passed bash syntax validation. These runs reused the compiled Zig
+libraries. A clean kernel build through run.sh has not been repeated.
+M2 and M4–M8 passed individually. M4 inspected the existing JAR.
+D55 declined M1, P5.8 and full Phase 5 before launch.

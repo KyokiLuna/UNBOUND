@@ -60,3 +60,7 @@ guard exact 768 "${args[@]}" check "$(realpath "$dir/libsky.so")"
 grep -F "$success" "$dir/exact.log"
 guard cost 768 python3 "$src/measure.py" "$dir" "${@:2}"
 tail -11 "$dir/cost.log"
+if [[ $entry == SkyGroup ]]; then
+    guard cost-long 768 python3 "$src/measure.py" "$dir" group-long
+    tail -11 "$dir/cost-long.log"
+fi

@@ -4214,3 +4214,10 @@ The six shipped default preset selections now embed logical dimensions and use t
   redrun/, retireRedRun/ and bounded448.log. Inspect the surviving
   owners or use an admitted larger heap before retrying the same batch.
   Never count these packet bytes as gameplay savings.
+- 2027-01-02 P5.8 [D143](docs/phase5-performance-priorities.md#d143-counting-skylight-sources-during-discovery).
+  Counting during height discovery and seeding active masks both left
+  sparse input slower. Direct single-column work helped after warmup,
+  but short sparse and both blocked trials regressed. Longer process
+  p95 RSS rose 2,017,280 bytes. Neither schedule can replace the
+  other. Keep both, and measure actual group frequency before adoption.
+  Evidence under research/6f5ea88/discovery/final/.

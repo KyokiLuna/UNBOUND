@@ -68,7 +68,7 @@ fully open shortcut bypasses this work in the game. See the
 
 ## Descending skylight groups
 
-Run the D141 trial with the same named classpath and an existing
+Run the D141 group trial with D143 source discovery with the same named classpath and an existing
 evidence directory using `bash scripts/lighting/run.sh build/gates/phase5/lighting group`.
 The group builds use a single Zig worker, ReleaseSafe and a 1 GiB
 address-space limit under D55. The original section trial remains the
@@ -78,7 +78,7 @@ For each synthetic 256-block group the worker starts with a fresh 18×18
 grid of physical heights including the four borders. Visit the 16
 sections once in descending order. Both implementations skip blocked
 sections and fill fully open sections on the Java side. At the first
-mixed section Java lends Zig a private direct buffer of 9,552 bytes.
+mixed section with multiple potential sources Java lends Zig a private direct buffer of 9,552 bytes.
 The 1,296-byte grid and 64 bytes of active row masks are staged once.
 Zig clears a column bit as soon as that column goes dark. No lower
 section can reopen that column with the same height. Start a new group
@@ -104,3 +104,25 @@ and alternating high and low columns. They use 16 groups per batch.
 Both sides receive prepared heights. The fixture excludes the live
 storage provider and downstream queue costs. Compare with the Java
 group worker in this experiment before drawing conclusions about speed.
+
+### Source discovery in the group trial
+
+Both workers gather the same 256 interior and 64 border heights from
+the synthetic inputs into reusable grids inside the timer. Ignore the
+four unused corners. The hybrid counts interior heights at or below
+the group top during this pass. With exactly one such column, it
+visits that column directly in Java. Every lit cell has at least two
+blocked neighbors within the group, even at a corner. Compute all
+four direction flags from the actual grid. With multiple potential
+sources use the D141 kernel for mixed sections. A source count for
+one section cannot be reused above it.
+
+Check each of 256 positions at a different floor and with randomized
+border heights. Repeat with a second source at the top to check
+native dispatch. Keep the independent unpruned oracle and negative
+controls. The group script runs two separate eight-process series.
+The original uses 32 warmups and 32 measured batches per scene.
+The longer series uses 96 warmups on rugged and alternating input,
+512 on sparse and blocked input and 128 measured batches per scene.
+Preserve every sample under measurements/ and measurements-long/.
+The section-only script retains its original schedule.

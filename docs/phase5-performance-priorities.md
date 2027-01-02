@@ -6679,3 +6679,119 @@ M2 and M4–M8 passed individually. M4 checked the previous D132
 archive. The RAM guard declined M1, P5.6, P5.8 and full Phase 5.
 The bounded controls and unsupported fill_layer warning for
 unbound_test:valley/reef remain visible in both server logs.
+
+### D137 vein process costs
+
+Run the same [D133 workload](#d133-zig-vein-batches) in separate
+JVMs to test whether a smaller allocation count translates to lower
+resident memory. Local evidence is under
+`build/gates/phase5/research/5073fb1/vein/`. See intent.txt,
+VeinMeter.java, ArrayTrial.java, sample.py, results.py and the per-JVM
+console, log and JSON files. D135 production hooks are active in J.
+A and Z invoke the placement function directly on the same recording
+world. A uses reusable Java scratch arrays and Z uses D134 Zig through
+the direct buffer. Both reuse target cursors. Only Z loads the library.
+J invokes Minecraft's generateVeinPart. These timings include section
+lookup, random draws, target and exposure checks and ordered simulated
+writes. Dispatch, actual terrain, asynchronous neighbors, persistence
+and game rendering are outside the measured loop.
+
+Use each order exactly once, JAZ, AZJ, ZJA, ZAJ, AJZ and JZA. Each
+of the 18 sequential JVMs has a 448 MiB heap, G1 and three active
+processors. D55 budgets 1,664 MiB. Each processes 1,000 attempts per
+batch at sizes 8, 16 and 32. Exclude 60 rounds per size from timing
+before measuring 40 rounds. Reset the same seed for each batch.
+Check placement counts, reads, writes, ordered access fingerprint,
+lock balance and the next random value on warmup and measured work.
+The first launcher missed the Fabric prefix on START after its JVM
+finished. The failed-parse directory retains that run. Restart the
+entire schedule with corrected marker parsing.
+
+For each process, read Linux VmRSS and I/O counters about every 20 ms.
+Use the first through last sample inside the measured interval. Record
+the JVM process CPU delta across that interval, including GC and JIT.
+Compute nearest-rank p95 per JVM, then take medians over the six JVMs
+per implementation. Keep lifetime peak RSS and total CPU from child
+resource usage separate from these windows. These short experiments
+are sensitive to heap growth, compilation and collection timing. File
+counters sample a synthetic world that performs no region-file saves.
+
+All 5.4 million attempts matched the semantic checks across the 300
+distinct seeded scene batches. This includes 2.16 million measured
+attempts. The system reserve bottomed at 4,125 MiB after slab. See
+costs.log and metrics.csv. An independent reader in verify.py
+checked the batch identities, timing boundaries, scene p95s and
+RSS p95s. Each measured interval contained 55–75 samples.
+
+| Median over six JVMs | J stock | A arrays | Z Zig | Z vs J | Z vs A |
+|---|---:|---:|---:|---:|---:|
+| Measured elapsed s | 1.450 | 1.182 | 1.132 | −21.96% | −4.22% |
+| Measured process CPU s | 1.795 | 1.395 | 1.500 | −16.43% | +7.53% |
+| Measured p95 RSS MiB | 567.89 | 642.85 | 644.87 | +13.56% | +0.31% |
+| Lifetime CPU s | 38.38 | 35.70 | 35.99 | −6.23% | +0.81% |
+| Lifetime ru_maxrss MiB | 568.24 | 643.36 | 646.08 | +13.70% | +0.42% |
+
+Elapsed and measured process CPU both fell against J in all six
+orders. Z's p95 RSS fell in just two, and increased in four. The
+difference of medians was **+76.98 MiB**. Against A, Z had lower
+elapsed time in five orders and lower process CPU in three. Read
+counters had a zero median in each arm. Median writes were 12, 12
+and 8 KiB respectively. These include console activity.
+
+| Per 1,000 attempts | J p95 ms | A p95 ms | Z p95 ms | Z vs J caller allocation | Z vs A caller allocation |
+|---|---:|---:|---:|---:|---:|
+| Size 8 | 1.909 | 1.712 | 1.625 | −48.96% | 0.00% |
+| Size 16 | 6.714 | 5.696 | 4.866 | −54.88% | 0.00% |
+| Size 32 | 29.382 | 25.132 | 23.315 | −48.71% | 0.00% |
+
+The table below gives each order's results in fixed J / A / Z
+column order. Linux child ru_maxrss sometimes fell below the
+observed VmRSS. See peak.log. Taking the greater of sampled VmHWM
+and ru_maxrss per process gives medians of 568.24, 643.36 and
+646.12 MiB. Neither peak metric participates in the p95 calculation.
+
+| Launch order | CPU s | Elapsed s | p95 RSS MiB | ru_maxrss MiB |
+|---|---|---|---|---|
+| JAZ | 1.82 / 1.66 / 1.22 | 1.45 / 1.27 / 1.12 | 558.72 / 638.60 / 533.39 | 559.04 / 639.26 / 533.62 |
+| AZJ | 2.24 / 1.25 / 1.83 | 1.43 / 1.14 / 1.15 | 657.24 / 634.93 / 648.38 | 657.91 / 635.49 / 648.69 |
+| ZJA | 1.62 / 1.76 / 1.49 | 1.53 / 1.18 / 1.11 | 481.30 / 518.12 / 641.73 | 481.20 / 518.38 / 642.42 |
+| ZAJ | 1.77 / 1.27 / 1.55 | 1.43 / 1.15 / 1.14 | 481.62 / 650.68 / 644.94 | 481.18 / 650.63 / 645.17 |
+| AJZ | 2.00 / 1.50 / 1.35 | 1.45 / 1.22 / 1.14 | 577.06 / 656.11 / 644.80 | 577.45 / 656.11 / 646.99 |
+| JZA | 1.58 / 1.29 / 1.51 | 1.49 / 1.18 / 1.11 | 587.82 / 647.10 / 650.74 | 587.96 / 647.46 / 652.74 |
+
+Reject production deployment from this screen. The difference
+between J and Z includes the common placement rewrite, target
+cursor and scratch reuse. The array control shows much of the
+gain is shared. The measurements cannot isolate why RSS increased
+or establish a comparison with a vanilla game. Preserve both
+controls when evaluating the next candidate.
+
+#### Where the larger Zig trial can help
+
+[D131's profile](#d131-private-ore-targets) puts substantial work
+on two stacks. The D136 deployment experiment reaches the private
+extension owner. It does not reach the other major contributor,
+FeatureIsolation.buildRecipe. Keep these costs separate.
+
+1. First identify retained bytes and heap expansion during real
+   writes. Attribute repeated section construction and transient
+   target allocations separately. A process can reach a high water
+   mark while a previous allocation is waiting for GC.
+2. For extension terrain, test a bounded batch of pristine host
+   queries against the existing lazy OreBandGeometry implementation.
+   Count unused samples and all staging bytes. OreWrites owns the
+   mutable overlay. Every read still needs to observe earlier writes,
+   exposure draws and callbacks in order.
+3. For isolated feature recipes, preserve GenerationWrites registration,
+   the prior host rule through nested calls and failure, and the
+   independent owner merge. The current packed scan assumes a small
+   local origin. Confirm exact local indexing and unchanged floating
+   point decisions at shifted origins before considering that caller.
+   Require loaded-handler veto tests and translated server comparisons
+   on this path too. No expansion to public generation is implied.
+
+These are investigation targets. Neither new path has been timed.
+Keep the D34 generation and reload runs and D57 playtest independent.
+
+M2 and M4–M8 passed separately. M4 still used the D132 binary.
+D55 declined M1, P5.8 and full Phase 5 before launch.

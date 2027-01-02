@@ -141,6 +141,7 @@
 | D134 | [Share Zig JNI bindings](docs/phase5-performance-priorities.md#d134-shared-zig-bindings) across grid, palette and vein experiments. | Diagnostic (2027-01-01) | Keep every trial outside production. Verify symbols, input bounds, exact outputs and caller ownership before comparing costs. |
 | D135 | [Restore native ore iteration](docs/phase5-performance-priorities.md#d135-private-ore-callback-compatibility) and check loaded ore handlers. | Supersedes production D131 (2027-01-01) | The private wrapper skipped other mods and two fixes missed the original performance screen. Keep cursor reuse in the optional trial only. |
 | D136 | [Compare actual Java and Zig terrain](docs/phase5-performance-priorities.md#d136-matched-ore-evidence) through save and restart. | Diagnostic (2027-01-01) | Require matching normalized FULL chunks and ordered placements with confirmed native execution. Keep Zig opt-in pending process costs and wider compatibility. |
+| D137 | [Separate vein process costs](docs/phase5-performance-priorities.md#d137-vein-process-costs) across stock Java, reusable arrays and Zig. | Diagnostic, deployment rejected (2027-01-01) | Keep the broader Zig scope. Both trials increased p95 RSS despite lower caller allocation. Require actual resident memory evidence. |
 
 ## Open questions
 

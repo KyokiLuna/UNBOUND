@@ -4167,3 +4167,10 @@ The six shipped default preset selections now embed logical dimensions and use t
   M1, P5.6, P5.8 and the full gate. The smaller servers show output
   equivalence on the selected cases only. Their catch-up warnings
   cannot establish native performance or tick stability.
+- 2027-01-01 P5.8 [D137](docs/phase5-performance-priorities.md#d137-vein-process-costs).
+  The first sampler missed a Fabric log prefix. Preserve failed-parse/
+  separately. All 18 corrected JVMs completed. Zig reduced elapsed
+  time 21.96% versus the stock ore method but p95 RSS rose 13.56%.
+  Reusing Java arrays also raised RSS. Keep the native trial opt-in.
+  Do not infer live memory savings from caller allocation or compare
+  this placement loop to a vanilla server. See research/5073fb1/vein/.

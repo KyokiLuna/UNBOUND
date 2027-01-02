@@ -185,6 +185,9 @@ mutation, randomness and mod callbacks under their existing owners.
 Use the [D136 server comparison](scripts/terrain/README.md#whole-chunk-comparison-for-the-vein-experiment)
 to check the Java and Zig paths across independent worlds and restarts.
 Keep snapshot I/O out of performance measurements.
+[D137](docs/phase5-performance-priorities.md#d137-vein-process-costs)
+found higher process RSS with both scratch reuse and Zig. Separate
+heap growth from retained data before widening the private ore path.
 
 #### Interactive performance (D57)
 

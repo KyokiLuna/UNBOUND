@@ -4060,3 +4060,11 @@ The six shipped default preset selections now embed logical dimensions and use t
 - **P5.8, 9dc4bd4.** [Packed direct sky writes](docs/phase5-performance-priorities.md#d124-packed-writes-rejected)
   reduced combined CPU but regressed striped roof p95 by 11.97%. Keep
   D124. Do not substitute an average saving for each scene's limit.
+- **P5.8, c94fbf7, private placement.** [Two growth trials](docs/phase5-performance-priorities.md#first-page-of-private-ore-writes)
+  saved allocations in the dense replay. The denser lookup cost 7.41%
+  more CPU. Faster early growth cost extra bytes on 2,299 of 12,644
+  checkerboard owners and whole-process CPU rose in all three comparisons.
+  Keep D80. The size meter first omitted the control classes from its
+  compile path. Use sizes-compile.log. Discard the truncated shutdown
+  log and its zero estimate. Check all growth counts against the completed
+  size file as in [the census](docs/phase5-performance-priorities.md#placement-size-census).

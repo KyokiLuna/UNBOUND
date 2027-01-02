@@ -5676,3 +5676,96 @@ Median caller allocation was unchanged in every scene. Striped roofs
 breached the 10% p95 limit at 1.307 to 1.464 ms (+11.97%). Reject B
 and retain D124. The measurements cannot establish a gain in FPS,
 whole-server RAM or generation time against vanilla.
+
+## First page of private ore writes
+
+P5.8 and P5.12 at c94fbf7. See `build/gates/phase5/research/c94fbf7/overlay/`.
+OreFeature appeared in 1,440 of 3,015 [Amplified generation samples](#d122-attribution-on-the-same-coordinates).
+Only 72 samples started at OreWrites.bucket. Leave native vein geometry,
+host checks, random draws and placement wrappers intact. Test two changes
+to the temporary lookup table inside one private owner. The table is
+discarded after freezing. Cache accounting uses the final contribution.
+
+In the first screen, use fourfold growth after 32 and 128 entries,
+skipping two reallocations before the first 512-entry page is full.
+In the second, also halve the 32,768-slot index and allow 75% occupancy
+before widening it. The second screen saved 12.43% on allocations but
+cost 7.41% more CPU, so reject the denser index (fill-summary.log).
+The first screen saved 3.08% on allocations and 8.21% on CPU
+(early-summary.log).
+
+### Independent forks
+
+Replay the recorded 256 owners from section-299c2f3. Require identical
+state identities for 3,275,318 reads and 1,917,150 writes and the same
+1,844,729 ordered keys with their original and final states. Each of
+eight separate Java 17 processes in ABBA BAAB order verified those
+controls, warmed 16 times, then timed 40 repetitions. The control and
+candidate used the same class and method names. See confirm.sh, score.py
+and score.log. Median of four fork statistics per side, per replay.
+
+| Measurement | D80 | Earlier fourfold growth | Change |
+|---|---:|---:|---:|
+| Median elapsed | 86.234 ms | 81.556 ms | −5.42% |
+| p95 elapsed | 109.209 ms | 107.283 ms | −1.76% |
+| Median caller CPU | 85.328 ms | 80.570 ms | −5.58% |
+| Median allocated | 43,354,528 B | 42,019,232 B | −3.08% |
+
+In sizes.log, including growth, allocation stayed flat through 32
+positions, rose 1,024 bytes at 33–64, fell 1,072 bytes at 65–128,
+rose 3,024 bytes at 129–256 and fell 5,216 bytes at every tested
+size from 257 through 65,537. The recording contains 1,651–14,209
+positions per owner. Its distribution does not cover sparse owners.
+The final capacity and live array sizes are unchanged from 257 on.
+These measures exclude the costs of native generation, publication,
+GC on other threads and the lifetime of the process.
+
+### Live placement and restart
+
+Use both compiled versions on separate copies of the named class
+tree, changing only OreWrites. See live/runner.py, both registered
+feature reports, both board worlds and their raw samples. Each server
+had an 896 MiB heap, four active processors and a 2,688 MiB D55
+budget. Only the checkerboard writers had profiling enabled.
+
+The registered fixture used control then trial. Both found 89 ore
+and 254 excluded hosts, with matching translated positions. The
+checkerboard ran trial then control. Both 32,512-cell columns
+matched across restart. Both compressed files and all 18 route
+selections matched across arms. Whole-process changes in report.log
+include boot and shutdown. Sample the process at about 50 ms intervals.
+
+| Server | Wall | CPU | p95 RSS | Read | Written |
+|---|---:|---:|---:|---:|---:|
+| Registered ores | +12.67% | +2.81% | −0.93% | −4.86% | −0.04% |
+| Checkerboard writer | −1.65% | +2.19% | −1.33% | −5.41% | +0.07% |
+| Checkerboard restart | −14.86% | +1.31% | −1.00% | +8.05% | −2.53% |
+
+The writer's JFR sampled 389,277,520 → 405,075,856 bytes on stacks
+that included OreWrites and 12,260,435,880 → 12,036,719,576 overall.
+The first figure includes geometry reached through the overlay.
+Neither weighted estimate directly counts array allocations. See
+sampled.log. The registration and board runs are different workloads.
+One pair each cannot establish causality, FPS or vanilla parity.
+
+### Placement size census
+
+A separate diagnostic counted index growth and recorded frozen sizes.
+The initial console stream cut off after five categories during shutdown.
+Discard board-histogram.log. The corrected writer used a private file
+with a completion marker and a second set of counts at every growth
+edge. The summed distribution matches each counter independently.
+See census/inject and live/sizes.py, with results at
+`../skyfields/stats-ore.log` and `../skyfields/stats-board.log`.
+The two new fixtures matched the registration markers and the control's
+compressed checkerboard respectively. Exclude instrumented server
+timings. The distribution is specific to those executions.
+
+All 375 registration owners exceeded 256 positions. Of 12,644
+checkerboard owners, 2,028 stopped by 32, 472 at 33–64, 1,320 at
+65–128, 1,827 at 129–256 and 6,997 above 256. Applying the measured
+size differences estimates 1,956,000 and 31,903,216 fewer allocated
+bytes respectively. The two most expensive intervals affected 2,299
+checkerboard owners. Keep D80 unchanged. All three server CPU
+observations moved against the trial and the registration wall
+time rose 12.67%. Only the experiments use these growth policies.

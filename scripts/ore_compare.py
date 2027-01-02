@@ -7,13 +7,12 @@ import xml.etree.ElementTree as ET
 
 from extension_inventory import NETHER_FILE, verify_nether_pair
 from minecraft_console import runtime_failure
+import extension_replay
 
 WRITE = {"serverbootsandrunstests", "genregisteredextensionpatchfull"}
 VERIFY = WRITE | {"genregisteredextensionorefull", "gendeepoverworldfull", "genuppernetherfull",
                   "genamplifiedupperfull", "gendefaultupperfull", "genendverticalvoidfull"}
 PROFILES = {"overworld", "nether", "normal", "amplified", "end", "scattered"}
-RECORDS = {"board-flora", "board-fungi", "board-mushrooms", "board-pillars", "board-vines",
-           "ember-mushrooms", "embers", "fire", "glowstone", "patch", "springs"}
 
 
 def check_log(log, zig):
@@ -101,9 +100,9 @@ def read_arm(reports, zig):
         data[path.name] = payload
 
     world = launch / "runtime" / "world"
-    names = {f"extension-{name}.txt" for name in RECORDS} | {"extension-inventory.json", NETHER_FILE}
-    if {p.name for p in world.glob("extension-*")} != names - {NETHER_FILE}:
-        raise ValueError("Incomplete or unexpected extension records")
+    names = extension_replay.FILES | {NETHER_FILE}
+    extension_replay.fingerprints(world)
+    extension_replay.validate(world)
     for name in names:
         raw = (world / name).read_bytes()
         if not raw:

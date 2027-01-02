@@ -90,6 +90,10 @@ class ExtensionInventoryTest(unittest.TestCase):
                                   modifiers=modifiers, children=[]))
             slots.append(dict(biome=keys.index(biome), step=step, index=ordinal, node=ids[name],
                               recipe=ids[name], reason=None, seedKey=name))
+        slots.sort(key=lambda s: (s['biome'], s['step'], s['index']))
+        order = extension_inventory.vanilla_order(keys)
+        for slot in slots:
+            slot['recipe'] = order[slot['biome'], slot['step'], slot['index']]
         pair = [copy.deepcopy(dict(dimension=name, biomes=keys, nodes=nodes, assignments=slots))
                 for name in extension_inventory.NETHER_PAIR]
         verify = extension_inventory.verify_nether_pair
@@ -103,3 +107,42 @@ class ExtensionInventoryTest(unittest.TestCase):
                 slot['recipe'] = 1 - slot['recipe']
         with self.assertRaisesRegex(ValueError, 'disagree'):
             verify(pair)
+        pair[0]['assignments'] = copy.deepcopy(pair[1]['assignments'])
+        with self.assertRaisesRegex(ValueError, 'recipe order'):
+            verify(pair)
+
+    def test_registered_patch_requires_order_ownership_bands_and_a_shared_edge(self):
+        placements = '[ExtensionPlacement[step=6, key=Optional[unbound_test:extension_test_ore], biomeFilter=true], ' \
+                     'ExtensionPlacement[step=6, key=Optional[unbound_test:extension_test_patch], biomeFilter=true]]'
+        prefix = ['123', 'I unbound:testpatcha unbound_test:cavern ' + placements,
+                  'I unbound:testpatchb unbound_test:cavern ' + placements,
+                  'I unbound:testpatchcontrol unbound_test:excluded []',
+                  'I unbound_test:valley/deep unbound_test:cavern ' + placements]
+        positions = ['P 15 -320 4', 'O 0 128 1', 'P 16 -320 4']
+        verify = extension_inventory.verify_patch
+        verify(prefix + positions)
+        for index, bad in [(0, '0'), (3, prefix[1]), (5, 'P 14 -320 4'), (6, 'O 0 64 0'),
+                           (6, 'O -1 128 1'), (6, 'O 0 128 16'), (7, 'P 16 -320 5')]:
+            rows = prefix + positions
+            rows[index] = bad
+            with self.assertRaises(ValueError):
+                verify(rows)
+        for changed in (positions[::-1], positions[::2], positions + positions[-1:], []):
+            with self.assertRaises(ValueError):
+                verify(prefix + changed)
+
+    def test_three_biome_board_retains_the_recorded_native_recipe_order(self):
+        # Independent 1.20.1 GameTest capture, not the alphabetical placement ledger.
+        expected = """basalt_pillar spring_open patch_fire patch_soul_fire glowstone_extra glowstone
+                      patch_crimson_roots brown_mushroom_nether red_mushroom_nether ore_magma
+                      spring_closed ore_soul_sand ore_gravel_nether ore_blackstone ore_gold_nether
+                      ore_quartz_nether ore_ancient_debris_large ore_debris_small spring_lava
+                      brown_mushroom_normal red_mushroom_normal weeping_vines crimson_fungi
+                      crimson_forest_vegetation""".split()
+        biomes = extension_inventory.BOARD
+        slots = extension_inventory.vanilla_slots(biomes)
+        order = extension_inventory.vanilla_order(biomes)
+        self.assertEqual(53, len(order))
+        self.assertEqual(set(range(24)), set(order.values()))
+        for (biome, step, ordinal), recipe in order.items():
+            self.assertEqual('minecraft:' + expected[recipe], slots[biomes[biome], step, ordinal][0])

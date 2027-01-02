@@ -18,6 +18,7 @@ import xml.etree.ElementTree as ET
 
 import checkerboard_replay
 import coordinate_receipts
+import extension_replay
 from extension_inventory import NETHER_FILE
 from gen_perf import atomic_json, freeze_java_launch
 from memory_reserve import ReserveError, require_memory_reserve
@@ -235,7 +236,8 @@ def main(argv=None):
         reports = tempfile.mkdtemp(prefix='gametest-', dir=parent)
     reports = Path(reports)
     reports.mkdir(parents=True, exist_ok=True)
-    if (list(reports.glob('*.xml')) or list(reports.glob('*-reopened.gz')) or (reports / NETHER_FILE).exists()
+    if ((reports / extension_replay.ARCHIVE).exists() or list(reports.glob('*.xml'))
+            or list(reports.glob('*-reopened.gz')) or (reports / NETHER_FILE).exists()
             or any(reports.glob('Crossing*.coordinates')) or any(reports.glob('Crossing*.nether'))
             or any(reports.glob('Crossing*.*ticks')) or any(reports.glob('*board-saved.gz'))
             or any(reports.glob('*board-*.coordinates')) or any(reports.glob('*board-*.nether'))):
@@ -262,8 +264,9 @@ def main(argv=None):
     selected = set((args.only or '').split(','))
     restart_cases = selected & {'logicalSignedBoundaryTravel', 'logicalCompactCoordinateFull', 'logicalCompactTallPresetFull', 'logicalAutomaticNoiseFull', 'logicalAutomaticParentFull',
                                 'logicalAutomaticShortFull', 'logicalCheckerboardFull', 'logicalTaggedCheckerboardFull', 'logicalAutomaticFlatFull',
-                                'genRegisteredExtensionPatchFull', 'genMineshaftLootContinuity',
+                                extension_replay.METHOD, 'genMineshaftLootContinuity',
                                 'pristineTerrainRegeneratesBesideEdits', 'pristineVoidElisionKeepsEdits'}
+    extension_writer = None
     for phase, filename in (('write', 'GAMETEST_JUNIT_WRITE.xml'), ('verify', 'GAMETEST_JUNIT.xml')):
         report.unlink(missing_ok=True)  # A missing report must never reuse an earlier lifetime's XML.
         kwargs = dict(runtime=runtime, report=report) if isolated else {}
@@ -277,6 +280,11 @@ def main(argv=None):
             shutil.copy(report, runtime / 'junit-write.xml')
         if rc != 0 or not valid:
             print(f"FAIL: {phase}-phase run failed")
+            return 1
+        try:
+            extension_writer = extension_replay.lifetime(world, reports, phase, extension_writer)
+        except (OSError, ValueError, KeyError, TypeError, ET.ParseError) as error:
+            print(f'FAIL: {phase} extension evidence: {error}')
             return 1
         if coordinate_receipts.SIGNED in restart_cases:
             try:

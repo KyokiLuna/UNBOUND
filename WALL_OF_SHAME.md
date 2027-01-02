@@ -4350,3 +4350,11 @@ The six shipped default preset selections now embed logical dimensions and use t
   grid checks cannot establish restored SKY after edits. D55 refused
   the initial overlay staging, full script run, M1, P5.6, P5.8 and
   full Phase 5. Recheck the transformed game before promotion.
+- **P5.6 / P5.12 D158 registered patch evidence.** Executed XML
+  passed without the six real placement plans or any writes. Two
+  translated Nether plans with the same permuted recipe numbers also
+  passed. See build/gates/phase5/research/69961c9/inventory/red.log
+  and redOrder.log. Never certify restart from XML alone or use
+  agreement between two frames as an independent order oracle.
+  D55 declined overlay staging, M1, P5.6, P5.8 and full Phase 5.
+  Keep historical replay separate from a new two-server run.

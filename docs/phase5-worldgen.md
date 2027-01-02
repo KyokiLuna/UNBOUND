@@ -1439,7 +1439,7 @@ an unfamiliar implementation. This inventory covers placement selection
 only. It cannot certify generation, side effects or persistence.
 
 The P5.6 patch fixture emits `world/extension-inventory.json` in its
-disposable GameTest world. Its five entries cover two translated fixed
+disposable GameTest world. The original five entries covered two translated fixed
 worlds, an excluded control, a foreign dimension sharing the sampling
 salt and a three-biome Nether checkerboard. The last uses Crimson Forest
 in place of the legacy group's Basalt Deltas. Both groups contain 53
@@ -3525,3 +3525,48 @@ region control. packaged-coordinates-ivgj2j3c checked 52 earlier
 selections, 208 clipped fields and 156 clipped arguments. Require
 the ordinary Gradle artifact, fresh gameplay lifetimes, integrated
 and dedicated servers, D34 and D57 before acceptance.
+
+### D158 registered placement restart evidence
+
+The P5.6 runner now keeps the complete writer output of
+`genRegisteredExtensionPatchFull` under `extension-restart/` beside
+the executed GameTest XML. Check the six plans in
+`extension-inventory.json`, the ordered patch and ore positions in
+`extension-patch.txt` and the ten other nonempty position and event
+files. The Java fixture checks the detailed side effects of those ten
+files. The archive checks their presence and byte identity.
+
+Before launching the reader, copy the files and keep the writer hashes
+in memory. After the second server exits, compare both copies with
+that first record. Require exactly one successful case in each lifetime.
+Bind the files, both XML reports and the invocation directory in
+`verified.json`. Recheck that record when consuming the gate. A missing
+reader, stale folder or altered writer fails even on unfiltered runs.
+Historical XML alone cannot satisfy the new gate.
+
+These expectations apply only to this named fixture. Check all 231
+vanilla registrations against the golden ledger, the named selector
+branches by configured parent, and seven custom registrations against
+the test datapack. Check custom patch children, shared children,
+source biomes, selected keys and the empty control. The 53 checkerboard
+slots have 24 recipes. For these slots and both 91-slot Nether plans,
+reconstruct the order from biome slots in the ledger. Follow the
+1.20.1 PlacedFeatureIndexer and TopologicalSorts traversal, including
+first encounter, stage, ordered successors and reversed postorder.
+These fixtures use distinct keyed placements. Extending the check to
+arbitrary packs requires accounting for different keys whose placed
+features compare equal. This check makes no general equivalence claim.
+
+Evidence on 2027-01-02 in `build/gates/phase5/research/69961c9/inventory/`.
+The red tests accepted XML alone and the same recipe permutation in both
+Nether frames. In suiteFinal.log 76 focused tests passed. In replay.log
+the three archived e544013 captures each had 12 raw files, 295 nodes
+and 64 assignments across six plans. Replayed each in a temporary
+directory without changing the original. Rejected ten mutations including
+foreign seed substitution, leaked control assignments, a broken patch
+dependency and an identical branch change in every plan. In oldore.log
+the Java and Zig archives still matched on five FULL snapshots, scattered
+positions and all extension records. Replaying the surviving bytes cannot
+prove what existed at writer shutdown in an older run. D55 refused
+the new P5.6, P5.8 and Phase 5 launches. Fresh generation, all other
+P5.12 compatibility cases and process performance remain open.

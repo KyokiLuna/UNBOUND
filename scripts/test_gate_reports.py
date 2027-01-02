@@ -41,6 +41,61 @@ class GateReportTest(unittest.TestCase):
             with contextlib.redirect_stdout(io.StringIO()):
                 return checks.gametest_passed(names)
 
+    def test_registered_patch_xml_alone_is_insufficient(self):
+        name = 'genRegisteredExtensionPatchFull'
+        for filename in ('GAMETEST_JUNIT_WRITE.xml', 'GAMETEST_JUNIT.xml'):
+            (self.reports / filename).write_text(xml(name))
+        self.assertEqual(checks.FAIL, self.check([name], UNBOUND_GAMETEST_REPORTS=str(self.reports)))
+
+    def test_registered_patch_two_lifetimes(self):
+        import extension_replay as replay
+        runtime = self.root / 'runtime'
+        runtime.mkdir()
+        world = runtime / 'world'
+        name = replay.METHOD
+        for mode in ('complete', 'stale', 'missing', 'mutated', 'both', 'only_write', 'only_verify', 'duplicate'):
+            with self.subTest(mode=mode):
+                reports = self.root / mode
+                archive = reports / replay.ARCHIVE
+                if mode == 'stale':
+                    archive.mkdir(parents=True)
+                def launch(phase, only):
+                    world.mkdir(exist_ok=True)
+                    names = [name, name] if mode == 'duplicate' else [name]
+                    if mode.startswith('only_') and mode != 'only_' + phase:
+                        names = ['other']
+                    (runtime / 'junit.xml').write_text(xml(*names))
+                    if phase == 'write':
+                        for item in replay.FILES:
+                            if mode != 'missing' or item != 'extension-fire.txt':
+                                (world / item).write_text(item)
+                    elif mode in ('mutated', 'both'):
+                        (world / 'extension-fire.txt').write_text('changed')
+                        if mode == 'both':
+                            (archive / 'extension-fire.txt').write_text('changed')
+                    return 0, set()
+                env = {'UNBOUND_GAMETEST_REPORTS': str(reports)}
+                with patch.object(run_gametest, 'RUN', str(runtime)), patch.dict(os.environ, env, clear=True), \
+                        patch.object(run_gametest, 'gradle', side_effect=launch) as gradle, \
+                        patch.object(replay, 'validate') as validate, contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(0 if mode == 'complete' else 1, run_gametest.main([]))
+                    if mode == 'stale':
+                        gradle.assert_not_called()
+                    if mode != 'complete':
+                        self.assertFalse((archive / 'verified.json').exists())
+                        continue
+                    self.assertEqual(12, len(replay.FILES))
+                    self.assertEqual(checks.PASS, self.check([name], **env))
+                    self.assertTrue(validate.called)
+                    for path in [reports / 'GAMETEST_JUNIT_WRITE.xml', reports / 'GAMETEST_JUNIT.xml',
+                                 *(archive / item for item in replay.FILES)]:
+                        original = path.read_bytes()
+                        path.write_bytes(original + b' ')
+                        self.assertEqual(checks.FAIL, self.check([name], **env))
+                        path.write_bytes(original)
+                    (archive / 'verified.json').unlink()
+                    self.assertEqual(checks.FAIL, self.check([name], **env))
+
     def test_portal_gate_requires_both_decimal_directions(self):
         command = next(cmd for cid, _, cmd in gate.gate_defs.PHASES[5] if cid == 'P5.4')
         self.assertIn('&& python3 scripts/checks.py junit-methods dev.kyoki.unbound.spatial.PortalScalingTest'

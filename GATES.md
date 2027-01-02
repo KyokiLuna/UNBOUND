@@ -747,7 +747,10 @@ and the [P5.13 inventory](docs/phase5-clipboard.md) to track each claim.
   and restart. Check the two legacy worlds independently for leaked
   placements from unrelated biomes and unattached registry entries.
   In `genRegisteredExtensionPatchFull`, retain the [live inventory](docs/phase5-worldgen.md#live-extension-inventory)
-  across eviction and independent restart. Compare the real dimension
+  across eviction and independent restart. Require [both executed reports
+  and all twelve raw writer files](docs/phase5-worldgen.md#d158-registered-placement-restart-evidence).
+  Independently check checkerboard and translated Nether recipe order,
+  ordered patch and ore writes and the shared edge. Compare the real dimension
   key, source biome slots, selected seed keys, rejected assignments and
   nested patch dependency. A reproducible exclusion is still an open
   compatibility case. Keep the inventory separate from generated blocks.

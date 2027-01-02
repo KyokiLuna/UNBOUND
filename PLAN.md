@@ -610,6 +610,9 @@ release work is authorized by this addition.
    Reject substituted links even when two saves have identical policies.
 6. **World generation with enrollment (D48, D56, P5.12).** Follow the
    [world-generation plan and coverage matrix](docs/phase5-worldgen.md).
+   [Preserve the six registered plans and placement records](docs/phase5-worldgen.md#d158-registered-placement-restart-evidence)
+   before restarting the server. Compare the two lifetimes and check
+   vanilla execution order independently for both Nether fixtures.
    Capture the [terrain band and horizontal chunk origin](docs/phase5-performance-priorities.md#frame-local-terrain-projection)
    with each generation frame. Check delayed generation against the
    original owner after a new frame is selected. Compare native and

@@ -4254,3 +4254,10 @@ The six shipped default preset selections now embed logical dimensions and use t
   duplicated or changed results. See research/0e417f9/selection/
   nativeRed.log and allScripts.log. Do not use the split X11 relay
   or the old Gradle report as a combined verdict.
+- 2027-01-02 P5.8 [D149](docs/phase5-performance-priorities.md#d149-separating-the-queue-costs).
+  The first log reader accepted zero CPU and zero allocation deltas
+  in the D146 fixtures. See research/2e51fac/queues/countersRed.log.
+  Disabled counters can produce the same difference. Require positive
+  measurements on these fixtures. Never subtract separate medians
+  or use short correctness samples to justify another native stage.
+  D55 declined full script discovery. Keep the 60 focused tests separate.

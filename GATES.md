@@ -184,6 +184,10 @@ actual Zig calls on the mixed fixtures, exact queue order, published
 SKY and BLOCK values, layer state and edits in both signed bands.
 Reject a no-dispatch build and an east/west swap. Run repeated
 sweep timing separately from correctness and matched gameplay.
+For [D149](scripts/lighting/README.md#d149-queue-timing-evidence)
+require all 640 alternating measurements and comparison markers
+before reporting scan, drain and total costs. Exclude short runs,
+incomplete dispatch and unavailable counters.
 
 ### P5.8 interactive performance (D57)
 

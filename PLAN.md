@@ -230,7 +230,12 @@ sections and the final transfer into the native Minecraft queue.
 
 [D146](docs/phase5-performance-priorities.md#d146-zig-through-the-lighting-queue)
 tests the mixed Zig path through publication and block edits. Retain
-these checks when widening the boundary.
+these checks when widening the boundary. Kyoki permits replacing
+interacting stages across the mod in Zig. For lighting, profile queue
+expansion and draining alongside source discovery. If they dominate,
+compare a group that owns its propagation scratch in Zig with the
+current per-section transfer. Account for retained memory on every
+worker. Keep exact logical axes in the Java spatial core.
 
 #### Interactive performance (D57)
 

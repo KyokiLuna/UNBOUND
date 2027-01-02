@@ -172,3 +172,33 @@ python3 scripts/memory_reserve.py --peak-mib 888 -- java -XX:ActiveProcessorCoun
 This measures repeated source sweeps on initialized providers. Profile
 new chunks separately. No paired process memory conclusion follows
 from two providers within one JVM.
+
+## D149 queue timing evidence
+
+Capture stdout and stderr of the whole supervised command in a fresh
+log. Check its exit status before reading it. Analyze one JVM at a
+time from the repository root.
+
+```sh
+python3 scripts/memory_reserve.py --peak-mib 320 -- python3 scripts/lighting/engine/measure.py --exact "$STAGE/exact.log"
+python3 scripts/memory_reserve.py --peak-mib 320 -- python3 scripts/lighting/engine/measure.py "$STAGE/trial.log"
+```
+
+The short mode checks the five event totals, alternating order, two
+sweeps per variant, comparison markers, cumulative Zig dispatch and
+successful test and guard completion. It emits no timing. The full
+mode requires 64 measured sweeps per variant per scene. Relative to
+the short probe, each of the two mixed scenes adds 94 sweeps including
+warmups, with 16 calls apiece. The final count must be 3,455. Keep
+the command, input hashes, Java settings and negative controls with
+the log. This reader cannot establish their provenance on its own.
+
+For each scene and arm, scan includes the source sweep through
+enqueue. Drain is the remaining time through the final light update,
+calculated inside each sample. Medians of these intervals need not
+sum to the median total. Report total p95 at rank 61 of 64 and median
+thread CPU and allocation across the whole sweep. In these fixtures
+both counters must advance. A zero delta can mean two unavailable
+readings. If a future probe truly allocates nothing, provide separate
+counter availability evidence before interpreting zero. No process
+memory, world generation or frame performance is measured here.

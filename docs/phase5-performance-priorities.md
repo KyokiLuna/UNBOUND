@@ -7322,3 +7322,24 @@ out of performance results.
 The full timed sweep remains unmeasured. The 55 gate report tests
 and M2 and M4–M8 passed separately. M4 used the previous JAR. D55
 declined M1, P5.8 and full Phase 5 before launch.
+
+### D149 separating the queue costs
+
+Kyoki authorizes broader and deeper Zig replacements across connected
+stages wherever profiling supports them. For D146, distinguish source
+work through enqueue from draining and publishing. Use the per-sweep
+difference before taking medians. If propagation dominates elapsed
+time, compare ownership of a whole group's propagation scratch in
+Zig. Include any conversion back into Minecraft's queue, thread
+ownership, fallback and resident memory in that comparison. Keep
+D54 and D133. See the [reader and protocol](../scripts/lighting/README.md#d149-queue-timing-evidence).
+
+In `build/gates/phase5/research/2e51fac/queues/`, finalExact.log
+validates the D146 archive with 447 calls and 53,418 ordered events.
+reject-exactBalanced.log, reject-initial.log, reject-wrong.log and
+reject-one.log reject short timing, missing dispatch, the direction
+swap and the failed launch respectively. countersRed.log caught two
+zero counter deltas that previously passed. finalTests.log records
+60 focused tests. The 640 MiB script collection was refused in
+scripts.log. The full 640-row case is covered only by synthetic test
+data. No engine timing or deployment decision follows yet.

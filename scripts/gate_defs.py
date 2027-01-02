@@ -118,6 +118,7 @@ PHASES = {
          " savingInitializedDarkSectionsDoesNotExpandTheLiveRows initializedSkySavesOwnTheirBytesAcrossLiveAndQueuedChanges"
          " 'queuedDarkSkySurvivesAPagerReopenBesideEditedLight(Path)'"
          f" && {C} junit-methods dev.kyoki.unbound.worldgen.CanonicalLightingTest"
+         " uniformSnapshotsProjectIndependentInitializedLight"
          " deepExtensionQueuesIndependentCompactInitializedSkyIncludingBothHalos configuredDeepSkyStaysCompactThroughCanonicalSave"
          f" && {C} junit-methods dev.kyoki.unbound.worldgen.CanonicalWindowLightingTest"
          " islandSourceRimMatchesNativeSkyAcrossUnevenNeighborRoofs blockedSweepLeavesIndirectSkyAloneAndKeepsTheLastDirectCell"

@@ -365,6 +365,13 @@ and the [P5.13 inventory](docs/phase5-clipboard.md) to track each claim.
   and identical normalized chunks, scattered positions and extension
   records. Run resource comparisons separately with capture disabled.
 
+- In P5.6 require [D145](docs/phase5-performance-priorities.md#d145-private-light-snapshots)
+  uniformSnapshotsProjectIndependentInitializedLight. Retain uniform
+  SKY and BLOCK without backing arrays through two projections. Require
+  initialized, independently writable live copies at both halos and
+  every interior section. Compare mixed and sparse snapshots against
+  the published voxel field even with pending imports.
+
 - In P5.6 require the six [D144](docs/phase5-performance-priorities.md#d144-freezing-feature-writes)
   FeatureContributionTest cases for signed physical positions, state
   identity and overflow, owner changes, native order and rejected

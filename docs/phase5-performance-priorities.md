@@ -7203,3 +7203,65 @@ benchmark for the final layout yet.
 M2 and M4–M8 passed individually. M4 used the prior JAR. D55 refused
 M1, P5.1, P5.6, P5.8 and full Phase 5 before launch. The direct
 unit runs do not substitute for those gates.
+
+### D145 private light snapshots
+
+A completed source solve supplies a retained lighting provider to
+population and a private projection to visible chunks. The projection
+used to expand every effective BLOCK and SKY layer to 2,048 bytes
+when capturing the center. Even an empty Overworld column held
+52 arrays, including the halos. Keep the retained provider unchanged.
+Use its published data, independent of pending writes. Honor the SKY
+domain, upper override and sparse inheritance before choosing a copy.
+
+A missing native BLOCK layer is uniform zero. Copy a native compact
+layer without expanding it. For a materialized vanilla array check
+for all zero or all fifteen using the existing import logic. Copy
+mixed rows independently. A sparse mixed SKY layer still replicates
+its effective bottom plane. Keep the byte copy for custom layers
+and the voxel fallback for other views. Cache accounting already
+charges only the arrays actually held. The resulting eviction order
+may change. Do not share a writable array across projections.
+Explicitly initialize each projected copy before enqueueing it so
+that native column enabling and packet masks see the original state.
+No change to persistence, extension light or logical coordinates.
+
+Evidence in build/gates/phase5/research/904674f/light/. initial.log
+found zero of 26 compact SKY rows. reportRed.log caught omission of
+the new method from P5.6. With the change, light.log passed 52 tests,
+lighting.log passed 109 including cache eviction, population and
+saved light, and reports.log passed all 55 report checks. Direct
+Java 17 tests used the existing named dependencies and recompiled
+the changed sources with D144's feature writes. Compiler warnings
+included missing annotation metadata and unchecked operations.
+
+LightProbe.java in that directory replays 26 signed sections of
+both channels after each real 3×3 solve. Compare the old byte path
+and the compact path byte for byte before timing. Each of three
+fresh JVMs alternates 512 warmup captures per scene then measures
+eight batches of 256 in ABBA BAAB order. Report the median across
+processes of the within-process medians. See probe1.log through
+probe3.log and summary.log. CPU and allocation are per capture on
+the calling thread. The saved array payload excludes object headers.
+
+| Scene | Arrays avoided | Payload saved | Allocated bytes before → after | CPU µs before → after |
+|---|---:|---:|---:|---:|
+| Empty | 52 | 104 KiB | 109,200 → 1,248 | 34.16 → 4.35 |
+| Stone floor | 51 | 102 KiB | 109,440 → 3,480 | 28.67 → 5.86 |
+| Uneven roof and emitters | 7 | 14 KiB | 110,448 → 94,752 | 20.24 → 18.74 |
+
+The probe excludes solving, map insertion, subsequent projection,
+native queue processing and cache turnover. The three fixture
+frequencies in gameplay are unknown. Projecting a uniform layer now
+fills a fresh live array instead of cloning an existing one. Measure
+the combined cost in the server and client before drawing conclusions
+about RSS, frame pacing, generation or parity with vanilla.
+
+worldtests.log passed 576 tests from the 113 non-device worldgen
+classes. The 10,000 distinct boundaries included 628 corners and
+matched both the fields and reconstructed surfaces. These tests used
+a 192 MiB heap and a 912 MiB job limit. The smallest D55 sample
+after slab was 3,442 MiB. The two GPU suites were excluded.
+
+M2 and M4–M8 passed separately. M4 used the existing JAR. D55
+refused the M1 build, P5.6, P5.8 and full Phase 5 before launch.

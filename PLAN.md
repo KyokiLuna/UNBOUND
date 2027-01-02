@@ -219,6 +219,15 @@ transient generation and the pager. Keep placement order, exact host
 predicates, callback ownership and metadata intact across eviction
 and regeneration. Check both small and diverse state palettes.
 
+[D145](docs/phase5-performance-priorities.md#d145-private-light-snapshots)
+keeps uniform light compact in private cached projections. Account for
+the cost of expanding writable copies on publication. Apply D54 across
+the mod wherever profiles warrant it. For the next Zig lighting trial,
+compare passing one descending group through classification, light
+writes and event preparation against D143. Include the cost of moving
+prior light into native memory, peak scratch space per worker, skipped
+sections and the final transfer into the native Minecraft queue.
+
 #### Interactive performance (D57)
 
 [D139](docs/phase5-clipboard.md#d139-queued-copy-cancellation) skips canceled selections before formatting. Keep view checks on the client and verify native readback.

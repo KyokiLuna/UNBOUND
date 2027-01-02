@@ -256,7 +256,7 @@ public final class CanonicalLighting {
     private static void drain(LightingProvider provider) { while (provider.hasUpdates()) provider.doLightUpdates(); }
 
     private static ChunkNibbleArray section(LightingProvider provider, LightType type, ChunkPos chunk, int section) {
-        return new ChunkNibbleArray(GenerationLightSerialization.effectiveSection(provider.get(type), type, chunk, section));
+        return GenerationLightSerialization.snapshotSection(provider.get(type), type, chunk, section);
     }
 
     static final class Completed {
@@ -363,6 +363,13 @@ public final class CanonicalLighting {
                     target.getTopSectionCoord(), geometry(target.getTopSectionCoord() + shift)));
         }
 
+        private static ChunkNibbleArray projectedLayer(ChunkNibbleArray source) {
+            // Native initialization and packet masks distinguish an explicit zero from missing light.
+            var owned = source.copy();
+            owned.asByteArray();
+            return owned;
+        }
+
         /** Called after native INITIALIZE_LIGHT; native LIGHT must then retain these results by excluding propagation. */
         public void projectTo(LightingProvider lighting, GenerationContext context, Chunk target) {
             if (!center.equals(target.getPos())) throw new IllegalArgumentException("Canonical light belongs to another chunk");
@@ -383,8 +390,8 @@ public final class CanonicalLighting {
                 int physical = source - sections;
                 if (physical < lighting.getBottomY() || physical >= lighting.getTopY()) continue;
                 var pos = ChunkSectionPos.from(center, physical);
-                if (hasSkyLight) lighting.enqueueSectionData(LightType.SKY, pos, sky.get(source).copy());
-                lighting.enqueueSectionData(LightType.BLOCK, pos, block.get(source).copy());
+                if (hasSkyLight) lighting.enqueueSectionData(LightType.SKY, pos, projectedLayer(sky.get(source)));
+                lighting.enqueueSectionData(LightType.BLOCK, pos, projectedLayer(block.get(source)));
             }
             // Bind the completed source cutoff before native SKY checks; a clipped physical
             // heightmap alone cannot represent a roof above this native window.

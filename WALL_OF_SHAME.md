@@ -4230,3 +4230,9 @@ The six shipped default preset selections now embed logical dimensions and use t
   lists took longer in both replays. Keep summaryReplay.log alongside
   the allocation results. Do not infer RSS or gameplay speed from
   retained size, or rerun the same combined profile unchanged.
+- 2027-01-02 P5.6 / P5.8 [D145](docs/phase5-performance-priorities.md#d145-private-light-snapshots).
+  Expanding effective light for private snapshots retained 104 KiB of
+  arrays even in a completely empty column. See research/904674f/light/
+  initial.log and summary.log. Do not transfer the compact representation
+  into live queues without preserving initialized flags and independent
+  writable copies. D55 refused the full comparison and remap.

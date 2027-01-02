@@ -702,6 +702,7 @@ Path(props['unboundPerfLaunchFile']).write_text(json.dumps(dict(
                 'initializedSkySavesOwnTheirBytesAcrossLiveAndQueuedChanges',
                 'queuedDarkSkySurvivesAPagerReopenBesideEditedLight(Path)'],
             'worldgen.CanonicalLightingTest': [
+                'uniformSnapshotsProjectIndependentInitializedLight',
                 'deepExtensionQueuesIndependentCompactInitializedSkyIncludingBothHalos',
                 'configuredDeepSkyStaysCompactThroughCanonicalSave'],
             'worldgen.CanonicalWindowLightingTest': [

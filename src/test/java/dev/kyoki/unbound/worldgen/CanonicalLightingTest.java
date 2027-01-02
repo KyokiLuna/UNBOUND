@@ -614,6 +614,50 @@ class CanonicalLightingTest {
         }
     }
 
+    @Test void uniformSnapshotsProjectIndependentInitializedLight() throws ReflectiveOperationException {
+        var sampling = new WorldgenSampling(0x71ca1);
+        var biomes = new SimpleRegistry<Biome>(RegistryKeys.BIOME, Lifecycle.stable());
+        Registry.register(biomes, BiomeKeys.PLAINS, sampling.lookup.getWrapperOrThrow(RegistryKeys.BIOME).getOrThrow(BiomeKeys.PLAINS).value());
+        Map<Long, ProtoChunk> chunks = new HashMap<>();
+        for (int z = -1; z <= 1; z++) for (int x = -1; x <= 1; x++)
+            chunks.put(ChunkPos.toLong(x, z), chunk(biomes, x, z, -64, 384));
+        var snapshot = CanonicalLighting.solve(new ChunkPos(0, 0), chunks);
+        var context = sampling.logical.context(FrameState.zero(WorldgenSampling.SPACE));
+        class Projection extends LightingProvider {
+            final Map<Integer, ChunkNibbleArray> sky = new HashMap<>(), block = new HashMap<>();
+            Projection(ProtoChunk target) {
+                super(new View(target), true, true);
+                target.refreshSurfaceY();
+                snapshot.projectTo(this, context, target);
+            }
+            @Override public void enqueueSectionData(LightType type, ChunkSectionPos section, ChunkNibbleArray data) {
+                (type == LightType.SKY ? sky : block).put(section.getSectionY(), data);
+                super.enqueueSectionData(type, section, data);
+            }
+        }
+        var first = new Projection(chunk(biomes, 0, 0, -64, 384));
+        var second = new Projection(chunk(biomes, 0, 0, -64, 384));
+        for (var type : new LightType[]{LightType.SKY, LightType.BLOCK}) {
+            int expected = type == LightType.SKY ? 15 : 0;
+            var field = CanonicalLighting.Snapshot.class.getDeclaredField(type == LightType.SKY ? "sky" : "block");
+            field.setAccessible(true);
+            @SuppressWarnings("unchecked") var rows = (Map<Integer, ChunkNibbleArray>) field.get(snapshot);
+            assertEquals(26, rows.size());
+            for (int section = -5; section <= 20; section++) {
+                var a = (type == LightType.SKY ? first.sky : first.block).get(section);
+                var b = (type == LightType.SKY ? second.sky : second.block).get(section);
+                assertFalse(a.isArrayUninitialized());
+                assertFalse(b.isArrayUninitialized());
+                assertEquals(expected, a.get(3, 5, 7));
+                a.set(3, 5, 7, 7);
+                assertEquals(expected, b.get(3, 5, 7));
+                assertEquals(expected, snapshot.light(type, 3, section * 16 + 5, 7));
+            }
+            assertEquals(26, rows.values().stream().filter(row -> row.isUninitialized(expected)).count(),
+                    type + " private rows should remain compact after both projections");
+        }
+    }
+
     @Test void deepExtensionQueuesIndependentCompactInitializedSkyIncludingBothHalos() {
         var sampling = new WorldgenSampling(0x71ca1);
         var biomes = new SimpleRegistry<Biome>(RegistryKeys.BIOME, Lifecycle.stable());

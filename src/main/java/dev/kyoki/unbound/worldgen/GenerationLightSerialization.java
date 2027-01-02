@@ -132,22 +132,42 @@ public final class GenerationLightSerialization {
         }
     }
 
+    private static ChunkNibbleArray publishedBlock(ChunkBlockLightProvider block, ChunkPos chunk, int section) {
+        ChunkToNibbleArrayMap<?> published = block.lightStorage.uncachedStorage;
+        return published.get(ChunkSectionPos.asLong(chunk.x, section, chunk.z));
+    }
+
     /** Independently owned effective published values; queued arrays never substitute for the current field. */
     public static byte[] effectiveSection(ChunkLightingView view, LightType type, ChunkPos chunk, int section) {
         if (type == LightType.BLOCK && view.getClass() == ChunkBlockLightProvider.class) {
-            var nativeBlock = (ChunkBlockLightProvider)view;
-            ChunkToNibbleArrayMap<?> published = nativeBlock.lightStorage.uncachedStorage;
-            var data = published.get(ChunkSectionPos.asLong(chunk.x, section, chunk.z));
+            var data = publishedBlock((ChunkBlockLightProvider)view, chunk, section);
             return data == null ? new byte[2048] : data.copy().asByteArray();
         }
-        if (type == LightType.SKY) return effectiveSky(view, chunk, section);
+        if (type == LightType.SKY && view instanceof ChunkSkyLightProvider sky)
+            return publishedSky(sky, chunk, section).copyBytes();
         return sampled(view, chunk, section);
     }
 
-    private static byte[] effectiveSky(ChunkLightingView sky, ChunkPos chunk, int section) {
-        return sky instanceof ChunkSkyLightProvider nativeSky
-                ? publishedSky(nativeSky, chunk, section).copyBytes()
-                : sampled(sky, chunk, section);
+    /** Private snapshot only. Uniform values need no byte storage until they enter a live provider. */
+    static ChunkNibbleArray snapshotSection(ChunkLightingView view, LightType type, ChunkPos chunk, int section) {
+        if (type == LightType.BLOCK && view.getClass() == ChunkBlockLightProvider.class) {
+            var data = publishedBlock((ChunkBlockLightProvider)view, chunk, section);
+            if (data == null) return new ChunkNibbleArray();
+            if (data.getClass() == ChunkNibbleArray.class) return snapshotCopy(data);
+            return new ChunkNibbleArray(data.copy().asByteArray());
+        }
+        if (type == LightType.SKY && view instanceof ChunkSkyLightProvider sky) {
+            var data = publishedSky(sky, chunk, section);
+            if (data.layer.getClass() == ChunkNibbleArray.class && (!data.repeatedBottom || data.layer.isArrayUninitialized()))
+                return snapshotCopy(data.layer);
+            return new ChunkNibbleArray(data.copyBytes());
+        }
+        return new ChunkNibbleArray(sampled(view, chunk, section));
+    }
+
+    private static ChunkNibbleArray snapshotCopy(ChunkNibbleArray data) {
+        var compact = compactImported(data);
+        return compact == data ? data.copy() : compact;
     }
 
     private static final PublishedSky FULL_SKY = new PublishedSky(new ChunkNibbleArray(15), false);

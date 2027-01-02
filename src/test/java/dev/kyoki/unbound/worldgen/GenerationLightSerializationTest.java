@@ -162,6 +162,9 @@ class GenerationLightSerializationTest {
         lighting.enqueueSectionData(LightType.BLOCK, pos, new ChunkNibbleArray());
         byte[] saved = GenerationLightSerialization.effectiveSection(view, LightType.BLOCK, pos.toChunkPos(), 0);
         assertArrayEquals(expected, saved, "a later queued import is not the published native field");
+        var snapshot = GenerationLightSerialization.snapshotSection(view, LightType.BLOCK, pos.toChunkPos(), 0);
+        assertArrayEquals(expected, snapshot.asByteArray());
+        snapshot.set(0, 0, 0, 12);
         saved[0] ^= 0x7f;
         assertArrayEquals(expected, GenerationLightSerialization.effectiveSection(view, LightType.BLOCK, pos.toChunkPos(), 0));
         assertArrayEquals(new byte[2048], GenerationLightSerialization.effectiveSection(view, LightType.BLOCK, new ChunkPos(40, -20), 0));
@@ -467,6 +470,8 @@ class GenerationLightSerializationTest {
             int ySection = section.getByte("Y");
             var expectedSection = expected[ySection - lighting.getBottomY()];
             assertArrayEquals(expectedSection, section.getByteArray("SkyLight"));
+            var snapshot = GenerationLightSerialization.snapshotSection(sky, LightType.SKY, chunk.getPos(), ySection);
+            assertArrayEquals(expectedSection, snapshot.copy().asByteArray());
             // Edge repair borrows the same section without copying and reads only the four faces.
             var borrowed = GenerationLightSerialization.publishedSky(sky, chunk.getPos(), ySection);
             for (int y = 0; y < 16; y++) for (int lateral = 0; lateral < 16; lateral++) {

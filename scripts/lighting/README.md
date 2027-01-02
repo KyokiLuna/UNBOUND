@@ -126,3 +126,49 @@ The longer series uses 96 warmups on rugged and alternating input,
 512 on sparse and blocked input and 128 measured batches per scene.
 Preserve every sample under measurements/ and measurements-long/.
 The section-only script retains its original schedule.
+
+## D146 engine check
+
+Use the group library from a verified group run above. Run from the repo
+root with the named Java 17 test runtime classpath in TEST_CP, including
+test and main outputs, Fabric Loader's JUnit support and JUnit Platform
+Launcher. Set GROUP_DIR to the absolute directory containing libsky.so
+and wrong.so. The diagnostic uses the default-package SkyGroup JNI name.
+Keep these classes separate from the standalone SkyGroup benchmark.
+
+The staging script prints a fresh directory. Set STAGE to that path.
+The directories red, exact and trial each contain independent copies
+of the probe and source sweep. Use one JVM at a time. The Java static
+selector is single-threaded test state. Never put these classes into
+a mod, world or shared build output.
+
+```sh
+mkdir -p build/gates/phase5/lighting
+python3 scripts/memory_reserve.py --peak-mib 256 -- python3 scripts/lighting/engine/stage.py build/gates/phase5/lighting
+# After setting STAGE to the path printed above
+probe=scripts/lighting/engine
+out="$STAGE/exact"
+python3 scripts/memory_reserve.py --peak-mib 768 -- javac -J-Xmx192m --release 17 -proc:none -cp "$TEST_CP" -d "$out" "$probe/Check.java" "$probe/SkyGroup.java" "$out/SkyIslandLight.java" "$out/EngineProbe.java"
+python3 scripts/memory_reserve.py --peak-mib 808 -- java -XX:ActiveProcessorCount=2 -XX:+UseG1GC -XX:+ExitOnOutOfMemoryError -XX:TieredStopAtLevel=1 -Xmx160m -XX:MaxDirectMemorySize=8m -XX:MaxMetaspaceSize=80m -XX:ReservedCodeCacheSize=16m -Dengine.kernel="$GROUP_DIR/libsky.so" -cp "$out:$TEST_CP" Check worldgen.EngineProbe
+```
+
+Repeat exact with wrong.so. Require a light or ordered queue mismatch.
+Compile the red directory instead of exact to verify that disabling
+the actual JNI call fails the dispatch assertion. Use the two-processor
+trial settings for red. Keep rejected jobs separate from controls.
+
+The trial directory includes 32 warmups and 64 paired repetitions in
+each of five scenes. Compile as above with out="$STAGE/trial". Use
+the command below for each fresh process. RESULT contains scene,
+variant (0 Java or 1 hybrid), iteration, nanoseconds through enqueue,
+nanoseconds through publication, thread CPU nanoseconds and thread
+allocation in bytes. The shorter exact run only checks correctness.
+Do not use its two samples to estimate performance.
+
+```sh
+python3 scripts/memory_reserve.py --peak-mib 888 -- java -XX:ActiveProcessorCount=2 -Xmx168m -XX:MaxDirectMemorySize=16m -XX:MaxMetaspaceSize=112m -XX:ReservedCodeCacheSize=48m -Dengine.kernel="$GROUP_DIR/libsky.so" -cp "$out:$TEST_CP" Check worldgen.EngineProbe
+```
+
+This measures repeated source sweeps on initialized providers. Profile
+new chunks separately. No paired process memory conclusion follows
+from two providers within one JVM.

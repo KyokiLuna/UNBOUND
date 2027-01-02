@@ -7265,3 +7265,60 @@ after slab was 3,442 MiB. The two GPU suites were excluded.
 
 M2 and M4–M8 passed separately. M4 used the existing JAR. D55
 refused the M1 build, P5.6, P5.8 and full Phase 5 before launch.
+
+### D146 Zig through the lighting queue
+
+The [engine check](../scripts/lighting/README.md#d146-engine-check)
+moves beyond collecting events into an array. Use the real source
+sweep in a disposable copy, two independent Minecraft lighting
+providers, logical server queue and column settings, actual storage
+writes, propagation and publication. Check the Java event sequence
+against the events entering the second provider. Each record carries
+the packed block position and native light direction flags.
+
+For a mixed island group with at least two possible sources, stage
+the 324 heights and 16 active masks on the first mixed section.
+Reuse one 9,552-byte direct buffer on one owner thread. Copy the
+2,048 prior bytes in and updated bytes out per call. Decode the
+bounded Zig spans directly into the provider in native order. The
+diagnostic fails on an unsupported layer, rejected call or count
+outside the span bound. Production would require a validated
+fallback and safe ownership across reentrant and concurrent calls.
+The sparse case uses the ordinary Java sweep. D143's single-column
+shortcut was excluded to isolate the mixed path. This experiment
+does not modify the shipped source sweep.
+
+In build/gates/phase5/research/904674f/engine/ verified.log checks
+the D141 group kernel, JNI source and existing library. initial.log
+rejects the copy that never calls Zig. exactBalanced.log passed on
+five separate 3×3 fixtures using bases −192 and 320. For each scene
+compare effective SKY and BLOCK at every position across 288 layers,
+including both halos. Also compare section presence, allocation state
+and bytes. Repeat after two sweeps and after edits. Check one complete
+center sweep's ordered event list per scene.
+
+| Roof | Ordered events checked | Zig calls per repeated center sweep |
+|---|---:|---:|
+| Uneven | 20,394 | 16 |
+| One opening | 256 | 0 |
+| Fully blocked | 0 | 0 |
+| Alternating | 32,768 | 16 |
+| Open sky | 0 | 0 |
+
+All 53,418 ordered events matched. The worker executed 447 calls
+including initial lighting and edits. The swapped east/west library
+failed on SKY at (−15, −192, −14) in wrong.log. The staged copies
+matched the tested sources byte for byte. No server restart, hardware
+frame or native deployment claim.
+
+D55 declined the 888 MiB timed job before launch in one.log. The
+short check in exact.log exhausted 136 MiB of heap during a Fabric
+transformation. For the same 808 MiB overall correctness budget,
+use G1 with a 160 MiB heap, 80 MiB metaspace, 8 MiB direct, 16 MiB
+code and the same 544 MiB native allowance. The lowest sample after
+slab was 3,628 MiB in the successful run. Keep those two C1 samples
+out of performance results.
+
+The full timed sweep remains unmeasured. The 55 gate report tests
+and M2 and M4–M8 passed separately. M4 used the previous JAR. D55
+declined M1, P5.8 and full Phase 5 before launch.

@@ -179,6 +179,12 @@ exact light and ordered propagation across group resets, rejection with
 unchanged input and both corruption controls. Recheck sparse and dense
 costs in the actual game before promoting any Zig lighting change.
 
+For [D146](scripts/lighting/README.md#d146-engine-check) require
+actual Zig calls on the mixed fixtures, exact queue order, published
+SKY and BLOCK values, layer state and edits in both signed bands.
+Reject a no-dispatch build and an east/west swap. Run repeated
+sweep timing separately from correctness and matched gameplay.
+
 ### P5.8 interactive performance (D57)
 
 Repeat the same route, seed, world state, render/simulation distances (8/8),

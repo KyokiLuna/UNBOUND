@@ -4236,3 +4236,10 @@ The six shipped default preset selections now embed logical dimensions and use t
   initial.log and summary.log. Do not transfer the compact representation
   into live queues without preserving initialized flags and independent
   writable copies. D55 refused the full comparison and remap.
+- 2027-01-02 P5.8 [D146](docs/phase5-performance-priorities.md#d146-zig-through-the-lighting-queue).
+  D55 declined the timed comparison in research/904674f/engine/one.log.
+  The shorter Serial GC fixture exhausted 136 MiB during class
+  transformation in exact.log. The 160 MiB G1 correctness profile
+  passed within the same whole-job budget. Ignore its timings.
+  A loaded library can still be unused, as initial.log demonstrated.
+  Always check dispatch and keep wrong.log as a separate control.

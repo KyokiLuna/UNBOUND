@@ -228,6 +228,10 @@ writes and event preparation against D143. Include the cost of moving
 prior light into native memory, peak scratch space per worker, skipped
 sections and the final transfer into the native Minecraft queue.
 
+[D146](docs/phase5-performance-priorities.md#d146-zig-through-the-lighting-queue)
+tests the mixed Zig path through publication and block edits. Retain
+these checks when widening the boundary.
+
 #### Interactive performance (D57)
 
 [D139](docs/phase5-clipboard.md#d139-queued-copy-cancellation) skips canceled selections before formatting. Keep view checks on the client and verify native readback.

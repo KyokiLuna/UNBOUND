@@ -344,6 +344,12 @@ and the [P5.13 inventory](docs/phase5-clipboard.md) to track each claim.
   native exposure, custom iteration and nested failures. Require real
   private execution, restart and matched performance before deployment.
 
+- In P5.6 require privateOreShortcutsRequireKnownHooksOnTheLoadedFeature.
+  [D135](docs/phase5-performance-priorities.md#d135-private-ore-callback-compatibility)
+  retires the production iterator override. For P5.12 require the
+  [separate callback fixtures](scripts/terrain/README.md#third-party-ore-callbacks)
+  at priorities 900 and 1100. A foreign wrapper or redirect must see
+  each loop and may veto writes without affecting the next replay.
 - In P5.6 require all three [D131](docs/phase5-performance-priorities.md#d131-private-ore-targets)
   target checks in GenerationWritesNativeFeatureTest. Keep the native
   and private section states, success and next random draw identical

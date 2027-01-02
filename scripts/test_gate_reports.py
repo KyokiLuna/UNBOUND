@@ -658,7 +658,8 @@ Path(props['unboundPerfLaunchFile']).write_text(json.dumps(dict(
             'worldgen.GenerationWritesNativeFeatureTest': [
                 'nativePrivateVeinsMatchPublicTargetsOnNestedFailureAndRetry',
                 'privateVeinsKeepCustomIteratorCallbacks',
-                'resetAfterEarlyHitAndIndependentNestedIteration'],
+                'resetAfterEarlyHitAndIndependentNestedIteration',
+                'privateOreShortcutsRequireKnownHooksOnTheLoadedFeature'],
             'worldgen.GenerationLightQueueTest': [
                 'drainDoesNotCopyShrinkingLightQueues',
                 'expansionChargesTheNewWorkOnlyAndReleasesItOnClear',

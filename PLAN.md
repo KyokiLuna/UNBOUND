@@ -217,10 +217,11 @@ through the selected packaged reader and then private X11. Use the
 to detect changes between stages. Retain the rendered client, restart
 and server dispatch checks separately.
 
-For [D131](docs/phase5-performance-priorities.md#d131-private-ore-targets)
-keep target iteration local to one native vein on private ore bands.
-Recheck the public path and mods intercepting the iterator before
-widening the optimization. Verify FULL terrain and restart together.
+[D135](docs/phase5-performance-priorities.md#d135-private-ore-callback-compatibility)
+retires D131 cursor reuse in production. Preserve the original iterator
+and third-party operations. Only shortcut an isolated floor lookup or
+enter the private Zig diagnostic with the known ore handlers. Recheck
+callbacks, FULL terrain, restart and resource use together.
 Use the [D132 capped server](docs/phase5-performance-priorities.md#d132-capped-gameplay-on-d131)
 for gameplay when constrained. Keep matched performance runs separate.
 

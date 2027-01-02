@@ -95,7 +95,7 @@ PHASES = {
          " privateColumnsMatchAcrossSignedSeamsHalosAndDistantBiomeReads"
          f" && {C} junit-methods dev.kyoki.unbound.worldgen.GenerationWritesNativeFeatureTest"
          " nativePrivateVeinsMatchPublicTargetsOnNestedFailureAndRetry privateVeinsKeepCustomIteratorCallbacks"
-         " resetAfterEarlyHitAndIndependentNestedIteration"
+         " resetAfterEarlyHitAndIndependentNestedIteration privateOreShortcutsRequireKnownHooksOnTheLoadedFeature"
          f" && {C} junit-methods dev.kyoki.unbound.worldgen.GenerationLightQueueTest"
          " drainDoesNotCopyShrinkingLightQueues expansionChargesTheNewWorkOnlyAndReleasesItOnClear"
          " advancingWaveReusesConsumedPages bothEndsTrimAndSerializationPreservePendingWork"

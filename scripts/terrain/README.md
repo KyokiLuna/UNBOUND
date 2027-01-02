@@ -61,3 +61,19 @@ Use LLD as in the build scripts. Check the exported Java entry points
 with `nm -D --defined-only`. Only use fresh builds. The grid binding
 requires a writable full-range buffer in native order. It validates all
 grid origins before writing any samples.
+
+## Third-party ore callbacks
+
+Run the compatibility suite separately from timing. Each test adds a
+disposable Fabric mod in a fresh JVM. Nothing in `compat/` is packaged.
+
+```bash
+python3 scripts/memory_reserve.py --peak-mib 4096 -- ./gradlew --no-daemon --offline --max-workers=1 \
+    -I scripts/terrain/ore-compat.gradle oreCallbacks
+```
+
+Require four passing tests. A wrapper and a redirect each intercept
+the same List.iterator call, first at priority 900 and then at 1100.
+Both must see each read and must be able to veto placement on private
+and public paths. Keep these probes out of the stock generator suite,
+which independently requires the expected UNBOUND hooks.

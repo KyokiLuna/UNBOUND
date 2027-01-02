@@ -49,7 +49,7 @@ public final class VeinTrial {
     private boolean reported;
 
     public static boolean enabled(StructureWorldAccess world, OreFeatureConfig config) {
-        return LIBRARY != null && world instanceof ExtensionOreGeneration.OreRegion
+        return LIBRARY != null && OreFeatureHooks.canReplace() && world instanceof ExtensionOreGeneration.OreRegion
                 && config.getClass() == OreFeatureConfig.class && config.size >= 0 && config.size <= MAX_SIZE
                 && GenerationWrites.checkingHosts() == null;
     }

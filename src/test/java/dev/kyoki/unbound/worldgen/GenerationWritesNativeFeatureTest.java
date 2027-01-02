@@ -34,6 +34,22 @@ import net.minecraft.world.gen.feature.util.FeatureContext;
 import org.junit.jupiter.api.Test;
 
 class GenerationWritesNativeFeatureTest {
+    @Test void privateOreShortcutsRequireKnownHooksOnTheLoadedFeature() {
+        WorldgenSampling.registries();
+        assertTrue(OreFeatureHooks.canReplace(), "the unmodified test mod set must exercise the optimized path");
+        String host = "dev.kyoki.unbound.worldgen.mixin.OreFeatureHostMixin";
+        String height = "dev.kyoki.unbound.worldgen.mixin.OreHeightWitnessMixin";
+        String trial = "dev.kyoki.unbound.perf.mixin.VeinTrialMixin";
+        assertTrue(OreFeatureHooks.knownOnly(List.of(height, host, host, trial)));
+        assertFalse(OreFeatureHooks.knownOnly(List.of()));
+        assertFalse(OreFeatureHooks.knownOnly(List.of(host)));
+        assertFalse(OreFeatureHooks.knownOnly(List.of(height)));
+        for (String other : List.of("example.compat.SiteMixin", "other.OreFeatureHostMixin", host + "2")) {
+            assertFalse(OreFeatureHooks.knownOnly(List.of(other, host, height)));
+            assertFalse(OreFeatureHooks.knownOnly(List.of(height, host, trial, other)));
+        }
+    }
+
     @Test void nativePrivateVeinsMatchPublicTargetsOnNestedFailureAndRetry() {
         var ore = Blocks.IRON_ORE.getDefaultState();
         var registry = biomes();

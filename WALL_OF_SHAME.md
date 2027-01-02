@@ -4149,3 +4149,13 @@ The six shipped default preset selections now embed logical dimensions and use t
   Java reported UnsatisfiedLinkError. Use -flld and check defined
   symbols before invoking all three libraries. Checked runs passed
   but the native packing JVMs had higher p95 RSS in all six cases.
+- 2027-01-01 P5.6 / P5.8 / P5.12 [D135](docs/phase5-performance-priorities.md#d135-private-ore-callback-compatibility).
+  D131 skipped all 3,944 immutable private callbacks with a priority
+  900 wrapper or a redirect in either order. A veto probe saw no
+  callback on 20 reads. The loader's applied-mixin lookup returned
+  an empty set. Two guarded cursor fixes restored callbacks but
+  missed performance limits against original iteration, including
+  +25.71% public p95 and +10.04% public CPU respectively. Keep the
+  original operation in production. Test both priorities and vetoes
+  before revisiting. D55 denied the aggregate, remap, server and
+  full comparison jobs. See research/039556a/compat/ and scope/.

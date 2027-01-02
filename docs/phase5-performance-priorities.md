@@ -6520,3 +6520,99 @@ separately under -Xcheck:jni. Keep these results as correctness data.
 - The revised shared binding passed all 44 ore tests with the same
   release-safe geometry. No JNI warning in these logs. The D133
   timings predate the shared binding.
+
+### D135 private ore callback compatibility
+
+D131 reused an immutable list cursor by returning early from a
+MixinExtras wrapper. Depending on priority this can skip another
+mod's operation. At 039556a a separate Fabric probe wrapping the
+same List.iterator call saw 986 of 986 callbacks per scene at
+priority 1100. At 900 it saw zero callbacks in each of the first
+four scenes, missing 3,944 total. A Redirect at either priority
+also missed all 3,944. Mutable and public controls still saw 986
+callbacks each. Using Redirect for UNBOUND would introduce a new
+conflict with those mods. Keep the original operation chain.
+
+Evidence under `build/gates/phase5/research/039556a/compat/` includes
+base-wrap, redirbase-redirect, candidate-wrap and candidateR-redirect
+logs. The standalone loader's Mixins.getMixinsForClass returned an
+empty set even for the instrumented class. The loaded methods carried
+the runtime MixinMerged annotations, including the probe. See
+metaprobe-wrap-900.log. Inspect once after transformation. Require
+both known production owners. Permit the separate diagnostic hook.
+Preserve native iteration, height calls and placement when another
+owner is present or inspection fails. Host tracking remains active.
+This conservative choice can forgo savings even with an unrelated
+handler on the class. It does not detect bytecode changes outside
+Mixin or a transformer selectively removing its own markers.
+
+With the guard, both kinds and both priorities observed all 986
+calls in each of the six scenes. Keep separate JVMs for composition
+and cost. The tests cover stock lists, mutable lists and order at
+the named site. They do not certify arbitrary generators or mods.
+
+A veto fixture also failed before the fix. In the first private
+placement it observed zero calls for 20 reads. Run
+`scripts/terrain/ore-compat.gradle` separately from the stock
+JUnit suite. Each fixture tests private and public generation,
+one and two immutable targets and a mutable pair. It observes the
+actual list and iterator, rejects any borrowed cursor, allows all
+writes, vetoes all writes on replay and allows them again. Each
+attempt checks read and callback counts, success, writes, lock
+balance and the next draw. Exposure chance is zero in this fixture.
+
+#### D135 placement cost
+
+Compare original iteration (A, ed97946), D131 (B) and a candidate
+(C) in fresh JVMs. Use the six D131 scenes, 60 warmup batches and
+40 measured batches of 1,000 placements for each. Four JVMs per
+variant. Require matching placement counts, read/write fingerprints,
+lock cleanup and next random draw. Use the original limits against
+A. Also require no more than 5% additional allocation and caller
+CPU and 10% additional p95 time against B per scene.
+
+The first version checked the cached compatibility flag inside both
+wrappers. Reject this version. Public p95 rose 25.71% versus A and
+18.81% versus B. Public CPU rose 8.88% versus A. Mutable allocation
+and CPU rose 5.42% and 6.05% versus A. Single-target private allocation
+fell only 4.15–4.23%. Some JVMs differed considerably even on the same
+variant. See compare.log and the twelve raw logs. Keep these results
+separate from the second experiment under scope/.
+
+The second version consulted the flag at cursor creation and on
+eligible height reads. All six scenes stayed within the limits
+against B. Against A it still missed four scenes. Single-target
+allocation fell only 4.49% and 4.56%, mutable allocation increased
+5.06% and public caller CPU increased 10.04%. Two-target allocation
+fell 7.65% and 7.63%. Across both comparisons 5,760 measured batches
+(5.76 million placements) matched the semantic checks. Retire the
+production iterator override. Retain the cursor only for the D133
+diagnostic. This relinquishes the two-target savings. The retained
+guard applies to isolated floor lookup and admission to the opt-in
+vein trial. The iterator now follows the original Minecraft call in
+every production world. Recheck actual process costs on this build.
+
+#### D135 validation
+
+See grad-compile.log, grad-final.log, select.gradle and the four
+oreWrapProbe and oreRedirectProbe logs. Gradle prepared the actual
+test classes, classpaths and mod descriptors. Run each in a fresh
+JUnit Platform process with a 512 MiB heap after the compiler
+terminates. All four veto probes passed with the expected handler
+logged. The stock suite requires the known handlers to be recognized,
+so disabling the shortcuts globally would fail. All 45 ore and Zig
+cases passed under -Xcheck:jni in vanilla-ore.log. The new method
+requirement first failed in gate-red.log. All 53 report tests then
+passed. All 312 cases from the 39 required P5.6 suites passed without
+skips in suite.log, minimum sampled RAM after slab 4,308 MiB. These
+direct JUnit runs do not replace the XML or the server gate.
+
+The development JAR SHA-256 was
+`f95dacc38f70abfd708564366252a350d78d9162634faefb20a1b167cdf2ea30`.
+archive.py matched four class files and checked that test probes,
+cursor and vein trial are absent. Compilation reported existing
+mapping and deprecation warnings. M2 and M4–M8 passed individually.
+M4 still inspected the earlier remapped archive. D55 declined the
+new remap, aggregate Gradle test command, P5.6, P5.8, M1 and full
+gate before launch. The server needed 5,373,952 KiB after slab and
+had 5,071,108 KiB. Keep D132 server results attached to 560d894.

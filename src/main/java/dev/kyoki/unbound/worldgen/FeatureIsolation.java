@@ -125,6 +125,7 @@ public final class FeatureIsolation {
     public static Integer oreFloor(StructureWorldAccess world, Heightmap.Type type,
             FeatureContext<OreFeatureConfig> placement, int x, int z) {
         if (!(world instanceof IsolatedRegion region) || type != Heightmap.Type.OCEAN_FLOOR_WG) return null;
+        if (!OreFeatureHooks.canReplace()) return null;
         Integer witness = region.oreFloorWitness(placement, x, z);
         if (witness != null) return witness;
         var snapshot = region.unopenedTerrain(x >> 4, z >> 4);

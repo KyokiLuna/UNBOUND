@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.NoSuchElementException;
 import net.minecraft.world.gen.feature.OreFeatureConfig.Target;
 
-/** Borrowed for a single native vein. The target loop is sequential even if a rule generates a nested vein. */
+/** Diagnostic only. Borrowed for a single native vein. The target loop is sequential even if a rule generates a nested vein. */
 public final class OreTargetCursor implements Iterator<Target> {
     private static final Class<?> ONE = ImmutableList.of(0).getClass();
     private static final Class<?> PAIR = ImmutableList.of(0, 1).getClass();

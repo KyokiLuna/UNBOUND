@@ -1,0 +1,52 @@
+// Optional fixture mod. Every probe needs a separate classloader and untransformed OreFeature.
+gradle.projectsEvaluated {
+    def p = gradle.rootProject
+    def out = p.layout.buildDirectory.dir('ore-compat').get().asFile
+    def classes = new File(out, 'classes')
+    def fixture = p.tasks.register('compileOreCallbacks', JavaCompile) {
+        dependsOn p.tasks.named('testClasses')
+        source p.fileTree('scripts/terrain/compat') { include '*.java' }
+        classpath = p.sourceSets.test.runtimeClasspath
+        destinationDirectory.set(classes)
+        options.compilerArgs.add('-proc:none')
+        options.release.set(17)
+    }
+    def suite = p.tasks.register('oreCallbacks')
+    def previous = null
+    ['WrapProbe', 'RedirectProbe'].each { kind ->
+        [900, 1100].each { priority ->
+            def name = "ore${kind}${priority}"
+            def mod = new File(out, name)
+            def probe = p.tasks.register(name, Test) {
+                dependsOn fixture
+                testClassesDirs = p.files(classes)
+                classpath = p.files(mod, classes) + p.sourceSets.test.runtimeClasspath
+                useJUnitPlatform()
+                filter { includeTestsMatching 'dev.kyoki.unbound.worldgen.OreCallbackTest' }
+                maxHeapSize = '512m'
+                jvmArgs '-XX:ActiveProcessorCount=4'
+                outputs.upToDateWhen { false }
+                testLogging { events 'failed', 'passed'; showStandardStreams = true }
+            }
+            def setup = p.tasks.register("${name}Mod") {
+                outputs.dir(mod)
+                inputs.properties([kind: kind, priority: priority])
+                doLast {
+                    mod.mkdirs()
+                    new File(mod, 'fabric.mod.json').text = groovy.json.JsonOutput.toJson([
+                        schemaVersion: 1, id: 'ore_probe', version: '1.0.0', mixins: ['ore-probe.mixins.json']])
+                    new File(mod, 'ore-probe.mixins.json').text = groovy.json.JsonOutput.toJson([
+                        required: true, minVersion: '0.8', compatibilityLevel: 'JAVA_17',
+                        'package': 'probe.ore', mixinPriority: priority, mixins: [kind]])
+                }
+            }
+            probe.configure { dependsOn setup }
+            if (previous != null) {
+                def before = previous
+                probe.configure { mustRunAfter before }
+            }
+            suite.configure { dependsOn probe }
+            previous = probe
+        }
+    }
+}

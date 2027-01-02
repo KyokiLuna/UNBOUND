@@ -325,6 +325,13 @@ and the [P5.13 inventory](docs/phase5-clipboard.md) to track each claim.
 
 **P5.12 — creation, generation and migration**
 
+- In P5.6 require all five OreBandGeometryTest methods for
+  [D126](docs/phase5-performance-priorities.md#d126-clipped-island-groups).
+  Check signed seams, shared samples, sky-only and mixed overlaps,
+  both ends of clipped shapes and gaps across groups. Enlarging the
+  unqueried space from a 432-row window to 4,064 rows must add at most
+  16 KiB across the 64 host probes including explicit air checks.
+  Preserve the independent SkyIslandsTest separation bounds.
 - In P5.6 require the [seven lighting and seam methods](docs/phase5-coverage.md#stale-lighting-reports-and-counters)
   in the corresponding Gradle reports. Require a measured mixed-seam
   allocation. Fail if the JVM cannot supply valid counter samples.

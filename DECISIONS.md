@@ -130,6 +130,7 @@
 | D123 | [Grow light queues in pages](docs/phase5-performance-priorities.md#d123-light-queue-growth) without copying pending work. | Provisional (2027-01-01) | Keep event order, single-writer ownership and native propagation. Reuse at most one consumed page during a wave. Retain one page at idle. Verify generation, reload and matched process costs before crediting P5.8. |
 | D124 | [Skip blocked direct sky columns](docs/phase5-performance-priorities.md#d124-descending-columns) for the rest of a descending group sweep. | Provisional (2027-01-01) | Read the local cutoffs and four edges once per group. Reset all row masks on every group and every sweep. Preserve indirect light, ordered events, signed seams and independent atmospheres. Verify combined gameplay and D53 separately. |
 | D125 | [Bind both clipboard readers to the same restart](docs/phase5-clipboard.md#d125-restart-records). | Provisional (2027-01-01) | Record both launches and verify the revision, source files, class trees, resources, production JAR and 58 replay inputs before combining evidence. Keep rendered and multiplayer coverage separate. |
+| D126 | [Skip empty island margins](docs/phase5-performance-priorities.md#d126-clipped-island-groups) during private ore searches. | Provisional (2027-01-01) | Use only the current generator's shape bounds. Keep biome queries independent. Allocate the private sky density grid on first access inside a shape. Preserve shared band ownership and mixed windows. |
 
 ## Open questions
 

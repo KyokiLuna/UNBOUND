@@ -5769,3 +5769,167 @@ bytes respectively. The two most expensive intervals affected 2,299
 checkerboard owners. Keep D80 unchanged. All three server CPU
 observations moved against the trial and the registration wall
 time rose 12.67%. Only the experiments use these growth policies.
+
+## Sky island ore density rows
+
+P5.6, P5.8 and P5.12 from c94fbf7. Local evidence lives in
+`build/gates/phase5/research/c94fbf7/skyfields/`. The private
+extension owner checks whether any island surface intersects the
+band and its halo. An empty neighborhood can exit before any block
+query. The shape table and sky biomes use SkyIslands directly.
+The first trial built the sampler on the first block query. Explicit
+air reads still allocated 788,096 extra bytes in clip/red.log. D126
+waits for the first block inside a shape in a sky-only column and
+reuses the sampler thereafter.
+Keep mixed windows and D92 shared bands eager. The same captured
+context, geometry bounds, coordinate identity and biome source
+remain with one worker. No shared cursor, saved data or change to
+the shape test.
+
+The original 64-column test in red.log allocated 1,049,600 extra
+bytes when the unused extent grew from 432 to 4,064 rows. Both
+sample the same physical Y interval [432,848). The first focused
+run passed 27 tests. In edge.log the four geometry methods included
+a separate overlap with a window starting 256 lower, inside the
+native band. Check 46,080 block reads, first biome and shape access,
+and 768 height lookups across opposite signs of googolplex and zero
+horizontal sectors. This is a local alignment and sampling check.
+
+### First trial in real upper worlds
+
+See live-check.log and live/ for four fresh servers. Each used the
+isolated D125 launch with an 896 MiB heap under D55 at 2,688 MiB.
+Only the compiled OreGeometry class was exchanged between arms.
+Run Amplified control first and Normal trial first. In all four,
+the FULL fixture at a vertical sector of 10^30 recorded 19,483
+non-air blocks including 540 ores and 1,020,901 air blocks. Translated-frame
+snapshot, biome, decoration and light assertions ran in the fixture.
+The counts alone cannot establish identical world bytes.
+
+| Server | Wall s | CPU s | p95 RSS bytes | Read bytes | Written bytes |
+|---|---:|---:|---:|---:|---:|
+| Amplified control | 64.89 | 140.98 | 811,683,840 | 195,698,688 | 41,721,856 |
+| Amplified trial | 72.94 | 138.70 | 828,874,752 | 204,500,992 | 41,758,720 |
+| Normal control | 56.60 | 134.79 | 872,611,840 | 189,415,424 | 41,721,856 |
+| Normal trial | 64.88 | 138.48 | 809,832,448 | 187,195,392 | 41,693,184 |
+
+Both trial lifetimes increased by about eight seconds. From
+"Saving worlds" until all dimensions finished, Amplified took
+30 → 38 s and Normal 22 → 31 s by second-resolution console
+timestamps. The longest gap in each was while saving the primary
+Overworld. Keep these observations open. There is only one pair
+per profile and no matched vanilla result or causal attribution.
+
+### Diagnostic controls
+
+A first benchmark compared raw biome IDs across JVMs. Even two
+control JVMs disagreed on all 1,024 numbers. See score.log and
+diff.log. The per-process fixture registry was built in iteration
+order. Reject that trial. In keyed/ sort only the test registry
+by identifier, require identical ID maps across processes, then
+compare the actual results again. Preserve production registry order.
+
+In keyed/score.log the first variant had 11.91% higher median CPU
+in the shape-only sweep and 23.49% higher mixed elapsed p95.
+Reject it. In air/ skip the cached EMPTY_GROUP and test shape
+membership before creating the sampler. This also avoids allocating
+a density grid on a miss when a caller explicitly reads air.
+Mixed p95 still rose 10.47%. Reject that variant as well. Preserve
+the 5% median CPU and 10% elapsed p95 regression thresholds per
+scene. No changes to the workloads between these runs and clip/.
+
+### D126 clipped island groups
+
+The final change also skips groups where the entire requested interval
+falls outside the possible solid shape. This uses the existing
+SkyIslandsTest separation bounds. Within a 256-block group the
+elevation is 92–131, depth 30–56 and relief 20–72. The depth term
+cannot put the bottom below 92 − 2 − 56 = 34. Check the other possible
+bottom, surface minus one, separately. Lattice values are in [−1,1].
+The quintic smoothing polynomial has derivative 30t²(t−1)² on [0,1].
+Noise interpolation gives hills and local variation in [−1,1] and
+ridges in [0,1] in real arithmetic. The surface variation before
+applying the ramp lies between −31.04 and 80. The ramp is in [0,1].
+These bounds have ample room for rounding. Even widening each noise
+and ramp endpoint by 0.001 puts the surface between 60 and 212 after
+flooring. Inputs to each smooth and lerp operation are bounded and
+the products and sums have absolute rounding error below 1e-12 per
+operation here. Both possible bottoms exceed 32 and the surface is
+below 224. Combining shapes takes the minimum bottom and maximum
+surface, preserving both inequalities.
+
+Only skip a group for a half-open host or height interval ending
+at or before base + 32 or starting at or after base + 224. Use the
+captured group's actual base, including partial groups below the
+local origin. No global height limit follows. Keep biome lookup
+outside the solid shape and density sampling inside it. Preserve
+authored island biomes. Revisit this bound if the generator changes.
+
+In clip/score.log, eight fresh JVMs in ABBA BAAB order verified
+identical biome ID maps and identical result buffers. Each case
+covers 64 signed columns at the same Y range, with 100 warmup and
+160 measured passes per process. The mixed case adds 1,024 biome,
+1,024 height and 2,048 block reads per pass. Four active processors,
+512 MiB heap, D55 1,408 MiB per fork. Medians of four fork statistics
+per side follow.
+
+| Sweep | Median elapsed ms | p95 ms | Median CPU ms | Allocated bytes |
+|---|---:|---:|---:|---:|
+| Host presence | 1.860 → 1.150 | 2.411 → 1.839 | 1.837 → 1.143 | 1,308,744 → 717,136 |
+| Mixed queries | 2.422 → 1.555 | 3.264 → 2.184 | 2.411 → 1.544 | 1,648,296 → 749,504 |
+
+For presence only, increasing the unused extent cost an extra 3,584
+bytes. The mixed case still needed the grid on some columns and
+cost 248,744 extra bytes. Performance depends on the overlap with
+empty margins. This particular 416-row interval ends just 16 blocks
+into a new group. Do not extrapolate to full groups or game FPS.
+
+### D126 build and server checks
+
+In clip/ see missing-guard.log and stale.log. The original gate
+command omitted all five required method names. The regular Gradle
+report predates the three new tests and correctly returns TODO.
+After adding the gate, all 172 Python tests passed. D55 declined
+M1 at 4,096 MiB and the first compile-only launch at 2,688 MiB.
+With more RAM available, the same 2,688 MiB compilation completed
+assemble, gametestClasses and testClasses. JAR SHA-256 in package.sha256
+is `019f5044c80995a82d49c5f5b784d02a37d7db74809502f3382cca884b7d8ef8`.
+In isolated.log, eight Gradle suites passed all 55 tests with one
+768 MiB worker and a 512 MiB daemon under a 3,200 MiB D55 budget.
+The five-method check passed on that suite's own XML in checked.log.
+The regular reports remain untouched.
+
+M2 and M4–M8 passed separately, including the JAR inspection.
+The density remap check passed. P5.6 and P5.8 both stopped before
+launch under D55 at 3,584 and 8,704 MiB respectively. No full build
+verdict, restart, release comparison or new vanilla result follows.
+
+Four single-stage development servers ran in ABBA order using the
+same heap and processor count as the previous live trial. A used the
+original classes and B overlaid the candidate SkyIslands and
+VerticalTerrainGeneration classes, including their nested classes.
+See clip/live/*/single.verified.json, single.log and single.tsv.
+Both Normal and Amplified FULL passed in every server, including
+the translated snapshot checks. Each reported the same 19,483
+non-air blocks, 540 ores and 1,020,901 air blocks as before.
+Normal ran first in B-both only. Keep the two pairs separate.
+
+| Run | Wall s | CPU s | p95 RSS bytes | Read bytes | Written bytes |
+|---|---:|---:|---:|---:|---:|
+| A-both | 57.496 | 141.251 | 895,451,136 | 185,720,832 | 42,180,608 |
+| B-both | 54.700 | 144.119 | 827,154,432 | 205,582,336 | 42,205,184 |
+| B-reverse | 54.505 | 149.298 | 800,796,672 | 227,917,824 | 42,180,608 |
+| A-reverse | 60.914 | 148.373 | 847,540,224 | 221,913,088 | 42,217,472 |
+
+The candidate's p95 RSS fell 7.63% and 5.52%, with CPU up 2.03%
+and 0.62% and reads up 10.69% and 2.71%. In clip/windows.log, at
+20 seconds before either FULL fixture, B had already read 30,334,976
+more bytes in the first pair but 8,261,632 fewer in the second.
+Whole-process reads include startup noise. Count them in full.
+The interval from server ready to saving worlds took nine seconds
+in all four logs at one-second resolution. From saving to shutdown
+the two comparisons were 22 → 18 and 21 → 17 seconds. These data
+do not establish faster chunk generation. Batch backlog reached
+5,207 ms. Retain D126 provisionally for the sampler and memory
+results. Require the matched D34 CPU and I/O checks and separate
+active-play TPS and FPS measurements before acceptance.

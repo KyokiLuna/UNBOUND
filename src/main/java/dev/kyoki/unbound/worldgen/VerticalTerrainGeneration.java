@@ -392,6 +392,10 @@ public final class VerticalTerrainGeneration {
         private BlockState block(Field field, int x, int y, int z) {
             var shape = column(x, y, z);
             if (!shape.contains(y)) return Blocks.AIR.getDefaultState();
+            return inside(shape, field, x, y, z);
+        }
+
+        private static BlockState inside(SkyIslands.Column shape, Field field, int x, int y, int z) {
             int cover = shape.surface() - y;
             if (cover == 0) return switch (shape.biome()) {
                 case MUSHROOM_FIELDS -> Blocks.MYCELIUM.getDefaultState();
@@ -544,7 +548,7 @@ public final class VerticalTerrainGeneration {
         private final VerticalTerrain.Profile profile;
         private final VerticalTerrain.Window window;
         private final int x0, y0, z0, end;
-        private final Field field;
+        private Field field;
         private final UpperColumns upper;
 
         OreGeometry(GenerationContext context, Registry<Biome> biomes, int x0, int y0, int z0, int end) {
@@ -561,8 +565,11 @@ public final class VerticalTerrainGeneration {
             var generator = context.generator();
             profile = generator.verticalProfile();
             window = context.terrainWindow(y0, end);
-            field = new Field(context, window, x0, y0, z0, end - y0, null, band);
             upper = upper(context, window, x0, y0, z0, end);
+            // A private island column can finish after just a shape or biome
+            // query. Keep the shared band and mixed windows on their eager path.
+            if (band || !window.skyIslands(y0))
+                field = new Field(context, window, x0, y0, z0, end - y0, null, band);
         }
 
         BlockState block(int x, int y, int z) {
@@ -573,8 +580,15 @@ public final class VerticalTerrainGeneration {
                     return bedrockReplacement(profile);
                 return Blocks.AIR.getDefaultState();
             }
-            return window.skyIslands(y) ? upper.block(field, x - x0, y - y0, z - z0)
-                    : VerticalTerrainGeneration.block(profile, field, x - x0, y - y0, z - z0, window.below(y), window.join(y));
+            if (window.skyIslands(y)) {
+                var shape = upper.column(x - x0, y - y0, z - z0);
+                if (!shape.contains(y - y0)) return Blocks.AIR.getDefaultState();
+                // Like the shape table, the mutable interpolation cursor belongs
+                // only to this worker's column in this captured frame.
+                if (field == null) field = new Field(context, window, x0, y0, z0, end - y0, null);
+                return UpperColumns.inside(shape, field, x - x0, y - y0, z - z0);
+            }
+            return VerticalTerrainGeneration.block(profile, field, x - x0, y - y0, z - z0, window.below(y), window.join(y));
         }
 
         RegistryEntry<Biome> biome(int x, int y, int z) {
@@ -585,12 +599,21 @@ public final class VerticalTerrainGeneration {
         }
 
         boolean hasSkyHost(int bottom, int top) {
-            for (int y = upper.islands.groupBottom(bottom - y0); y < top - y0; y += SkyIslands.CELL_BLOCKS)
+            for (int y = upper.islands.groupBottom(bottom - y0); y < top - y0; y += SkyIslands.CELL_BLOCKS) {
+                if (outsideHosts(y, bottom, top)) continue;
+                if (upper.group(y) == UpperColumns.EMPTY_GROUP) continue;
                 for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
                     var shape = upper.column(x, y, z);
                     if (shape.bottom() <= shape.surface() && shape.bottom() < top - y0 && shape.surface() >= bottom - y0) return true;
                 }
+            }
             return false;
+        }
+
+        private boolean outsideHosts(int group, int min, int max) {
+            int base = y0 + group;
+            return max <= base + SkyIslands.HOST_MARGIN
+                    || min >= base + SkyIslands.CELL_BLOCKS - SkyIslands.HOST_MARGIN;
         }
 
         int top(Heightmap.Type type, int x, int z, int min, int max) {
@@ -598,6 +621,7 @@ public final class VerticalTerrainGeneration {
             if (upper != null && window.skyIslands(min)) {
                 // Skip hundreds of empty Y samples when the source chart crosses an open atmosphere group.
                 for (int y = upper.islands.groupBottom(max - 1 - y0); y + SkyIslands.CELL_BLOCKS > min - y0; y -= SkyIslands.CELL_BLOCKS) {
+                    if (outsideHosts(y, min, max)) continue;
                     var shape = upper.column(x - x0, y, z - z0);
                     int surface = Math.min(shape.surface() + y0, max - 1);
                     for (int at = surface; at >= Math.max(shape.bottom() + y0, min); at--)

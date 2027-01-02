@@ -4068,3 +4068,16 @@ The six shipped default preset selections now embed logical dimensions and use t
   compile path. Use sizes-compile.log. Discard the truncated shutdown
   log and its zero estimate. Check all growth counts against the completed
   size file as in [the census](docs/phase5-performance-priorities.md#placement-size-census).
+- **P5.6 and P5.8, c94fbf7, sky ore geometry.** [D126 controls](docs/phase5-performance-priorities.md#diagnostic-controls)
+  found different raw biome IDs even across controls. Sort the test
+  registry and require identical ID maps before comparing samples.
+  The first lazy variant still allocated 788,096 excess bytes on air
+  reads, raised host CPU 11.91% and mixed p95 23.49%. Skipping empty
+  groups and air still raised mixed p95 10.47%. Reject both variants.
+  Require the three new tests by name alongside the two earlier ones.
+  A class-level check alone allowed the pre-change XML through.
+- **P5.8, D126.** [Both server pairs](docs/phase5-performance-priorities.md#d126-build-and-server-checks)
+  used more CPU and reads, despite lower RSS. Time savings included
+  shutdown. Do not infer faster generation from process lifetime.
+  D55 declined M1, the first assembly and both P5.6 and P5.8. The
+  later compile and isolated Gradle tests leave those gates open.

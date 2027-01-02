@@ -7,6 +7,12 @@ import java.util.Objects;
 /** Logical landmasses in separated atmosphere groups, sampled in bounded local charts. */
 public final class SkyIslands {
     public static final int CELL_BLOCKS = 256;
+    // Relative to a group base, elevation is 92..131 and depth at most
+    // 56. Even full depth starts at 92 - 2 - 56 = 34. Relief <= 72,
+    // hills/local in [-1,1] and ridges in [0,1] put surfaces well
+    // inside 32..223, including the surface - 1 bottom constraint.
+    // Only for the solid shape. Biomes can extend into the air.
+    public static final int HOST_MARGIN = 32;
     public static final int BASE_Y = 320;
     private static final int HORIZONTAL_CELL = 512;
     private static final int PLACEMENT_BAND = 2 * CELL_BLOCKS;

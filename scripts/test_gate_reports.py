@@ -589,9 +589,15 @@ Path(props['unboundPerfLaunchFile']).write_text(json.dumps(dict(
             path.write_text(report(list(reversed(methods))))
             self.assertEqual(checks.PASS, check())
 
-    def test_phase5_requires_light_and_mixed_seam_methods(self):
+    def test_phase5_requires_lighting_ore_geometry_and_mixed_seam_methods(self):
         command = next(cmd for cid, _, cmd in gate.gate_defs.PHASES[5] if cid == 'P5.6')
         required = {
+            'worldgen.OreBandGeometryTest': [
+                'skyHostChecksAvoidUnusedDensityRows',
+                'firstSkyBlockAfterHostAndBiomeQueriesMatchesOverlappingMixedWindow',
+                'clippedSkyHostSearchMatchesIndependentColumnExtents',
+                'overlappingPrivateOwnersReuseTheSameCorners',
+                'privateColumnsMatchAcrossSignedSeamsHalosAndDistantBiomeReads'],
             'worldgen.GenerationLightQueueTest': [
                 'drainDoesNotCopyShrinkingLightQueues',
                 'expansionChargesTheNewWorkOnlyAndReleasesItOnClear',

@@ -207,6 +207,11 @@ through the selected packaged reader and then private X11. Use the
 to detect changes between stages. Retain the rendered client, restart
 and server dispatch checks separately.
 
+For [D126](docs/phase5-performance-priorities.md#d126-clipped-island-groups)
+avoid allocating density samples for private island queries that need
+only the silhouette, biome or empty space. Verify the generator's
+vertical separation bounds before skipping any host searches.
+
 For [D122](docs/phase5-performance-priorities.md#d122-continuation-reads)
 reuse the verified successor in paged coordinate reads. Require identical
 cycle detection, terminal errors, HUD cleanup and cross-version reopens.

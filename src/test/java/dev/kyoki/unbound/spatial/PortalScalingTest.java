@@ -102,6 +102,60 @@ class PortalScalingTest {
         assertEquals(ExactDecimal.of(remainder), actual.fraction().multiplySmall(denominator));
     }
 
+    @Test void localRemaindersEnterTheFractionScanWithoutWholeDivision() {
+        var bean = (com.sun.management.ThreadMXBean) java.lang.management.ManagementFactory.getThreadMXBean();
+        assertTrue(bean.isThreadAllocatedMemoryEnabled());
+        var source = GameplayPosition.blocks(OVERWORLD, BigInteger.ONE.negate(), BigInteger.TWO, BigInteger.valueOf(15));
+        var values = new GameplayPosition[1024];
+        var expected = CoordinateText.parse(NETHER, "-0.125", "2", "1.875");
+        for (int round = 0; round < 3; round++) {
+            long before = bean.getCurrentThreadAllocatedBytes();
+            for (int i = 0; i < values.length; i++) values[i] = PortalScaling.toNether(source, NETHER);
+            long allocated = bean.getCurrentThreadAllocatedBytes() - before;
+            for (var value : values) assertEquals(expected, value);
+            System.out.println("UNBOUND_BLOCK_EIGHTHS bytes per position=" + allocated / values.length);
+            if (round == 2) assertTrue(allocated < 2048L * values.length, "whole block split allocated " + allocated);
+        }
+    }
+
+    @Test void sparseEighthsCrossTheCompactSectorFoldWithExactOwners() {
+        // Dividing 10^e by a 2^17 sector and then by eight subtracts twenty
+        // decimal places. The compact power folds at exponent 4096.
+        var tiny = ExactDecimal.parse("1e-2147483649");
+        var tinyEighth = ExactDecimal.parse("125e-2147483652");
+        var y = LogicalVerticalAxis.ofBlock(ExactInteger.of(-17), tiny);
+        for (int exponent : new int[]{4113, 4114, 4115, 4116, 4117, 4120}) {
+            var compact = ExactInteger.parse("10^" + exponent);
+            var reference = BigInteger.TEN.pow(exponent);
+            for (int offset = -8; offset <= 8; offset++) {
+                var x = compact.add(ExactInteger.of(offset));
+                var position = new GameplayPosition(OVERWORLD, LogicalAxis.ofBlock(x, tiny), y,
+                        LogicalAxis.ofBlock(x.negate(), tiny));
+                var scaled = PortalScaling.toNether(position, NETHER);
+                var expectedX = reference.add(BigInteger.valueOf(offset));
+                var expected = new GameplayPosition(NETHER, expectedEighth(expectedX, tinyEighth), y,
+                        expectedEighth(expectedX.negate(), tinyEighth));
+                assertEquals(expected, scaled);
+                assertSame(y, scaled.y());
+                var pasted = CoordinateText.paste(CoordinateText.command(scaled), position, -1);
+                assertEquals(expected, pasted);
+                assertEquals(position, PortalScaling.toOverworld(pasted, OVERWORLD));
+                var key = LogicalSectionKey.containing(expected);
+                var actual = LogicalSectionKey.containing(pasted);
+                assertEquals(key, actual);
+                assertEquals(key.hashCode(), actual.hashCode());
+                assertEquals(LogicalAnvilAddress.regionDigest(key.column().regionAddress().region(), CoordinateIdentity.COMPACT_NUMERIC),
+                        LogicalAnvilAddress.regionDigest(actual.column().regionAddress().region(), CoordinateIdentity.COMPACT_NUMERIC));
+            }
+        }
+    }
+
+    private static LogicalAxis expectedEighth(BigInteger floor, ExactDecimal tinyEighth) {
+        var eighths = floor.mod(BigInteger.valueOf(8));
+        var fraction = new BigDecimal(eighths).divide(BigDecimal.valueOf(8));
+        return LogicalAxis.ofBlock(floor.shiftRight(3), ExactDecimal.of(fraction).add(tinyEighth));
+    }
+
     @Test void independentlyConstructedGoogolplexEighthsSelectTheSameSectionsAndRegions() {
         // 10^e / 8 = 125 × 10^(e-3). Build the expected address without a
         // division, then approach each region boundary from either side.

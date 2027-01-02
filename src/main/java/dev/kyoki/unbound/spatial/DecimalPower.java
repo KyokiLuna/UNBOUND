@@ -105,8 +105,8 @@ final class DecimalPower implements Comparable<DecimalPower> {
         int width = finiteWidth(terms);
         var foldUpTo = INLINE_EXPONENT.max(BigInteger.valueOf(2L * (width + 1L)));
         // BigInteger is an optional native adapter for this operation. Retain the exact terms if it cannot hold the product.
-        var nativeExponent = BigInteger.valueOf((Integer.MAX_VALUE - 2L - width) / 4);
-        if (exponent.compareTo(foldUpTo.min(nativeExponent)) <= 0) {
+        if (exponent.compareTo(foldUpTo) <= 0
+                && exponent.compareTo(BigInteger.valueOf((Integer.MAX_VALUE - 2L - width) / 4)) <= 0) {
             return ordinary(exactDivide(terms.coefficient().multiply(TEN.pow(exponent.intValueExact())).add(terms.offset()),
                     terms.denominator()));
         }
@@ -226,8 +226,47 @@ final class DecimalPower implements Comparable<DecimalPower> {
         return gap.compareTo(alignment.min(nativeAlignment)) <= 0;
     }
 
+    // Only allocated by compact binary splits or joins. No coordinate keys.
+    private static final class GridPowers {
+        private static final BigInteger[] FIVES = new BigInteger[Integer.SIZE - 1];
+        static {
+            FIVES[0] = ONE;
+            for (int i = 1; i < FIVES.length; i++) FIVES[i] = FIVES[i - 1].multiply(FIVE);
+        }
+    }
+
+    // Positive power-of-two grid widths fitting an int. Require enough
+    // decimal places for the leading power to absorb the entire shift.
+    // Other widths and denominators keep the general affine operations.
+    private int binaryGridShift(BigInteger width) {
+        if (isOrdinary() || !terms.denominator().equals(ONE) || width.signum() <= 0
+                || width.bitLength() >= Integer.SIZE) return 0;
+        int shift = width.getLowestSetBit();
+        return shift == width.bitLength() - 1 && terms.exponent().compareTo(BigInteger.valueOf(shift)) > 0
+                ? shift : 0;
+    }
+
     DecimalPower scale(BigInteger factor) {
         if (factor.equals(ONE)) return this;
+        int shift = binaryGridShift(factor);
+        if (shift > 0) {
+            // Match each introduced two with a five already in the normalized
+            // coefficient. The common grid inverse cancels all of them at once.
+            var coefficient = terms.coefficient();
+            int digits = 0;
+            if (coefficient.testBit(0)) {
+                var qr = coefficient.divideAndRemainder(GridPowers.FIVES[shift]);
+                if (qr[1].signum() == 0) {
+                    coefficient = qr[0];
+                    digits = shift;
+                } else {
+                    digits = fives(coefficient.abs(), shift);
+                    if (digits > 0) coefficient = coefficient.divide(GridPowers.FIVES[digits]);
+                }
+            }
+            return finish(new Terms(coefficient.shiftLeft(shift - digits),
+                    terms.exponent().add(BigInteger.valueOf(digits)), terms.offset().shiftLeft(shift), ONE), false);
+        }
         return normalize(terms.coefficient().multiply(factor), terms.exponent(), terms.offset().multiply(factor),
                 terms.denominator(), false);
     }
@@ -241,6 +280,19 @@ final class DecimalPower implements Comparable<DecimalPower> {
     }
 
     DivMod floorDivMod(BigInteger positiveDivisor) {
+        int shift = binaryGridShift(positiveDivisor);
+        if (shift > 0) {
+            // Only the signed offset contributes a remainder. Cancel leading
+            // twos, then trade each remaining divisor two for 5 / 10.
+            var coefficient = terms.coefficient();
+            int twos = Math.min(shift, coefficient.getLowestSetBit());
+            int digits = shift - twos;
+            coefficient = coefficient.shiftRight(twos);
+            if (digits > 0) coefficient = coefficient.multiply(GridPowers.FIVES[digits]);
+            var quotient = finish(new Terms(coefficient, terms.exponent().subtract(BigInteger.valueOf(digits)),
+                    terms.offset().shiftRight(shift), ONE), false);
+            return new DivMod(quotient, terms.offset().and(positiveDivisor.subtract(ONE)));
+        }
         BigInteger remainder = mod(positiveDivisor);
         if (positiveDivisor.equals(ONE)) return new DivMod(this, remainder);
         var quotient = normalize(terms.coefficient(), terms.exponent(), terms.offset().subtract(remainder.multiply(terms.denominator())),

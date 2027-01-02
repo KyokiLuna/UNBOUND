@@ -197,7 +197,20 @@ public final class ExactDecimal extends Number implements Comparable<ExactDecima
         if(rational!=null)return rational(rational.numerator,rational.denominator.multiply(ExactInteger.of(divisor)));
         int remaining=divisor;while(remaining%2==0)remaining/=2;while(remaining%5==0)remaining/=5;
         if(remaining!=1){Rational value=ratio();return rational(value.numerator,value.denominator.multiply(ExactInteger.of(divisor)));}
-        var qr=integer.floorDivRem(divisor);long remainder=qr[1].longValueExact();
+        var qr = integer.floorDivRem(divisor);
+        return divideTerminating(divisor, qr[0], qr[1].longValueExact());
+    }
+
+    /** (whole + this) / 8 for a block remainder and a canonical axis fraction. */
+    ExactDecimal eighthWithRemainder(int whole) {
+        if (whole < 0 || whole >= 8 || integer.signum() != 0)
+            throw new IllegalArgumentException("Expected an eighth and a unit fraction");
+        if (rational != null) return of(whole).add(this).divideSmall(8);
+        // The whole quotient is already known. Start the scan with the three low bits.
+        return divideTerminating(8, ExactInteger.ZERO, whole);
+    }
+
+    private ExactDecimal divideTerminating(int divisor, ExactInteger quotient, long remainder) {
         // Long division consumes one ordered stream. Advance through implicit
         // zeros before each run and retain the same cursor across boundaries.
         var out = new ArrayList<Run>(Math.max(4, runs.size()));
@@ -227,7 +240,7 @@ public final class ExactDecimal extends Number implements Comparable<ExactDecima
             cursor = after;
             remainder = value % divisor;
         }
-        return new ExactDecimal(qr[0], new OrderedRuns(out));
+        return new ExactDecimal(quotient, new OrderedRuns(out));
     }
     public ExactDecimal multiply(ExactDecimal other) {
         if(signum()==0||other.signum()==0)return ZERO;

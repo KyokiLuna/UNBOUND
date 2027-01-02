@@ -155,6 +155,7 @@
 | D148 | [Share exact portal digit boundaries in both directions](docs/phase5-coordinate-alignment.md#d148-ordered-portal-products). | Candidate, mixed CPU screen failed (2027-01-02) | Verify canonical signed products and terminating tails. Keep sparse CPU and p95 regressions open. No promotion from allocation results alone. |
 | D149 | [Separate source and queue costs](docs/phase5-performance-priorities.md#d149-separating-the-queue-costs). | Diagnostic (2027-01-02) | Kyoki authorizes wider Zig work. Require paired per-sweep measurements through publication. Keep the short D146 probe out of timing comparisons. |
 | D150 | [Borrow one physical light layer at a time in Zig](docs/phase5-performance-priorities.md#d150-borrowed-skylight-sections). | Diagnostic (2027-01-02) | Release before enqueue. Report JVM copies separately. Keep default staging in the probe and Java in production pending allocation, GC and engine measurements. |
+| D151 | [Split compact sectors on binary grids](docs/phase5-coordinate-alignment.md#d151-compact-binary-grid-steps) and reuse the local Nether remainder. | Candidate (2027-01-02) | Preserve general affine division for other denominators and widths. Keep logical arithmetic in the exact Java core. Verify both directions against expanded values, archived commands and independent timings. |
 
 ## Open questions
 

@@ -365,6 +365,15 @@ and the [P5.13 inventory](docs/phase5-clipboard.md) to track each claim.
   division and reverse product cases in ExactDecimalTest. Check shared
   tail boundaries, signed factors through both int extremes, gaps past
   signed int range and independent canonical product bytes.
+  For [D151](docs/phase5-coordinate-alignment.md#d151-compact-binary-grid-steps)
+  require both binary grid tests in DecimalPowerTest. Compare signed
+  quotient, remainder, product, inverse and hash against independent
+  expanded values and the canonical terms against general normalization.
+  In PortalScalingTest require both signed compact fold crossings and
+  local block remainder checks. Verify inverse paste, unchanged Y and
+  exact section and region ownership. Require under 2,048 allocated
+  caller bytes each per compact sector round trip and per whole-block
+  destination in the fixed fixtures. Keep D118 CPU and p95 screens.
   Reopen materialized decimal coordinates through their compact
   expression. Keep this evidence separate from numerical TREE entry
   and from the real platform clipboard checks in P5.13.

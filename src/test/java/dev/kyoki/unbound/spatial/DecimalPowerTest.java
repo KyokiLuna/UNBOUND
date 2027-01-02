@@ -20,6 +20,68 @@ import org.junit.jupiter.api.Test;
 class DecimalPowerTest {
     private static final BigInteger GOOGOL = TEN.pow(100);
 
+    @Test void binaryGridStepsMatchExpandedFloorsAndCanonicalTerms() {
+        for (int exponent : new int[]{97, 128, 4120}) {
+            var e = BigInteger.valueOf(exponent);
+            var power = TEN.pow(exponent);
+            for (int multiplier : new int[]{-125, -64, -25, -6, -1, 1, 4, 15, 125, 1024}) {
+                var c = BigInteger.valueOf(multiplier);
+                for (int step : new int[]{1, 3, 4, 9, 17, 30, 31}) {
+                    var width = ONE.shiftLeft(step);
+                    for (var offset : new BigInteger[]{width.negate().subtract(ONE), ONE.negate(), ZERO,
+                            ONE, width.subtract(ONE), width, ONE.shiftLeft(45).negate().add(ONE)}) {
+                        var input = DecimalPower.of(c, e, offset, ONE);
+                        var whole = c.multiply(power).add(offset);
+                        var floor = input.floorDivMod(width);
+                        var reference = whole.shiftRight(step);
+                        var remainder = whole.subtract(reference.multiply(width));
+                        assertEquals(remainder, floor.remainder());
+                        assertEquals(reference, floor.quotient().tryMaterialize(20_000).orElseThrow());
+                        assertEquals(DecimalPower.of(c, e, offset.subtract(remainder), width).terms(),
+                                floor.quotient().terms());
+                        // A quotient near the inline threshold can fold to ordinary and stay
+                        // ordinary on reinflation. Equality and hashing must survive the fold.
+                        var joined = floor.quotient().scale(width).add(remainder);
+                        assertEquals(input, joined);
+                        assertEquals(input.hashCode(), joined.hashCode());
+                        assertEquals(whole, joined.tryMaterialize(20_000).orElseThrow());
+                        if (!joined.isOrdinary()) assertEquals(input.terms(), joined.terms());
+                        assertEquals(whole.shiftLeft(step), input.scale(width).tryMaterialize(20_000).orElseThrow());
+                        assertEquals(DecimalPower.of(c.multiply(width), e, offset.multiply(width), ONE).terms(),
+                                input.scale(width).terms());
+                    }
+                }
+            }
+        }
+        // A non-unit denominator cannot use just the offset's low bits.
+        var thirds = DecimalPower.of(ONE, GOOGOL, ONE.negate(), BigInteger.valueOf(3));
+        var eight = BigInteger.valueOf(8);
+        var split = thirds.floorDivMod(eight);
+        assertEquals(BigInteger.valueOf(5), split.remainder());
+        assertEquals(thirds.terms(), split.quotient().scale(eight).add(split.remainder()).terms());
+    }
+
+    @Test void compactSectorEighthsStayWithinAllocationBudget() {
+        var bean = (com.sun.management.ThreadMXBean) java.lang.management.ManagementFactory.getThreadMXBean();
+        assertTrue(bean.isThreadAllocatedMemoryEnabled());
+        var sector = DecimalPower.powerOfTen(GOOGOL).subtract(ONE)
+                .floorDivMod(ONE.shiftLeft(17)).quotient();
+        var eight = BigInteger.valueOf(8);
+        var seven = BigInteger.valueOf(7);
+        var products = new DecimalPower[1024];
+        for (int round = 0; round < 3; round++) {
+            long before = bean.getCurrentThreadAllocatedBytes();
+            for (int i = 0; i < products.length; i++) {
+                var split = sector.floorDivMod(eight);
+                products[i] = split.quotient().scale(eight).add(seven);
+            }
+            long allocated = bean.getCurrentThreadAllocatedBytes() - before;
+            for (var product : products) assertEquals(sector.terms(), product.terms());
+            System.out.println("UNBOUND_SECTOR_EIGHTHS bytes per round trip=" + allocated / products.length);
+            if (round == 2) assertTrue(allocated < 2048L * products.length, "sector split and join allocated " + allocated);
+        }
+    }
+
     @Test void normalizedGoogolplexArithmeticAgreesWithModularOracle() {
         var power = DecimalPower.powerOfTen(GOOGOL);
         assertEquals(power.terms(), DecimalPower.of(TEN, GOOGOL.subtract(ONE), ZERO, ONE).terms());

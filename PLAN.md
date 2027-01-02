@@ -184,6 +184,10 @@ gains and compatibility before shipping native changes.
 [D133](docs/phase5-performance-priorities.md#d133-zig-vein-batches)
 extends D54 to whole stages when profiling supports a broader change.
 Kyoki also authorizes trials spanning several stages of a subsystem.
+Apply that scope across the mod. Include the producers, working
+storage and downstream consumers in a Zig trial when that can remove
+repeated conversion, copying or recalculation. Charge native scratch
+at the maximum concurrent worker count and check peak process memory.
 Choose the boundary by measuring the whole path. For example, compare
 height discovery, blocked-column detection, propagation and queue
 preparation together if a smaller call spends its gains on transfers.
@@ -339,6 +343,12 @@ extends that scan to the return journey. Share known digit boundaries,
 handle signed carries across sparse gaps and check both directions
 against independent values. Keep sparse, ordinary and long-input
 timings separate when deciding whether to retain the change.
+
+[D151](docs/phase5-coordinate-alignment.md#d151-compact-binary-grid-steps)
+uses integer shifts for compact decimal sectors on binary grids.
+Start the Nether fraction scan with the local block remainder.
+Require canonical signed split and join, including where a compact
+value folds to an ordinary integer. Retain the D118 timing screens.
 
 For [D117](docs/phase5-coordinate-alignment.md#d117-compact-paste-scratch) reuse only
 the retired ASCII buffer of the same axis. Keep decoded bytes separate

@@ -16,7 +16,7 @@ public final class PortalScaling {
         if (divide) {
             var sector = GridMath.split(source.sector(), 8);
             int block = sector.offset() * (size / 8) + source.block() / 8;
-            var fraction = ExactDecimal.of(source.block() % 8).add(source.fraction()).divideSmall(8);
+            var fraction = source.fraction().eighthWithRemainder(source.block() % 8);
             return new LogicalAxis(sector.index(), block, fraction);
         }
         var fraction = source.fraction().multiplySmall(8);

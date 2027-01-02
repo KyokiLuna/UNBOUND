@@ -4284,3 +4284,14 @@ The six shipped default preset selections now embed logical dimensions and use t
   allocations. Retain the original target. Do not promote the borrow
   from reduced transfer time or a critical-array copy flag. D55
   also declined the D146 engine run before launch.
+- 2027-01-02 P5.4 / P5.8 / P5.10 [D151](docs/phase5-coordinate-alignment.md#d151-compact-binary-grid-steps).
+  In research/1db2d57/powers/ the first oracle confused representation
+  with equality after ordinary folding. The old grid and block paths
+  failed the two allocation tests in oracle.log and blockRed2.log.
+  The 432 MiB address limit produced two JVM compiler failures in
+  combined.log and blockRed.log. Do not reuse those samples. Keep
+  the 464 MiB limit and 512 MiB estimate for the matched profile.
+  Isolated grid-only sparse p95 rose 102.43% outbound. A separate
+  C1-only diagnostic lacks the same spike and cannot clear that miss.
+  D55 refused the joined timing in joins.log, split.log and
+  matchedSparse.log. Keep all measured batches, including slow starts.

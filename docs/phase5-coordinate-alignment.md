@@ -2312,3 +2312,88 @@ M2 and M4–M8 passed individually. M4 used the previous JAR.
 D55 refused M1, P5.4, P5.8, full Phase 5 and the timed D146
 queue probe before launch. The original group source, JNI and
 library digests matched in verifiedFinal.log.
+
+### D151 compact binary grid steps
+
+PortalTravel scales logical X and Z before exit lookup. In D148 the
+sparse Z input crosses two binary grids, first 131,072 blocks per
+sector and then eight sectors per Nether sector. Repeated general
+normalization on this path does more work than a signed split needs.
+
+For normalized c × 10^e + o, divisor 2^k, 1 ≤ k ≤ 30 and e > k,
+the leading term is divisible by the entire grid width. Let
+a = min(k, v₂(|c|)) and d = k − a. The quotient has coefficient
+(c / 2^a) × 5^d, exponent e − d and offset floor(o / 2^k).
+The remainder is the low k bits of o, including for negative offsets.
+If d is positive the reduced coefficient is odd. Otherwise removing
+twos cannot introduce a factor of ten. For multiplication take
+b = min(k, v₅(|c|)). Use (c / 5^b) × 2^(k − b), exponent e + b
+and offset o × 2^k. An even normalized coefficient has b = 0.
+These steps preserve normalized terms before the usual fold.
+
+The lazy table retains 31 powers of five, independent of position.
+Other widths and non-unit denominators keep the general arithmetic.
+The local block remainder r lies in [0,7]. For fraction f in [0,1),
+(r + f) / 8 has integer part zero, so seed terminating long division
+with r. Keep rational division separate. No origin, numeric identity,
+persisted encoding, TREE alignment or exit placement changes.
+
+Evidence under `build/gates/phase5/research/1db2d57/powers/`.
+In red.log the first oracle assumed an expanded value must recompact
+on rejoining. Require equal value, hash and expanded digits even
+when it stays expanded. Compare normalized terms directly on split
+and product. Cover 1,470 signed expanded cases and a compact third
+of ten to the googol minus one. At 102 other positions check both
+signs, tiny fractions, Y, command paste, inverse and storage owners
+around the ExactInteger fold at exponent 4,096. See joined.log for
+30 passing tests. The 70,000-place pair allocated 5,040,736 bytes
+outbound and 5,041,488 returning. On the same JVM settings the
+whole-block test went from 2,496 (blockRed2.log) to 1,456 bytes.
+On the separate uncompressed class pointer profile sector round
+trips fell from 7,736 to 1,648 bytes (oracle.log and powers.log).
+The final joined.log sector measurement was 1,464 bytes.
+
+Clean spatial-only compilation and archive replay matched all 74
+input files, 52 selections and 223 prior X11 texts. The reader
+rejected 208 clipped fields, 156 clipped arguments and swapped
+board-1 destinations. See archive.log, freshRead.log and
+negativeRelay.log. The independent single-processor consumer
+run passed 122 tests in dependent.log, including map geometry,
+region addressing and structure placement. The report coverage
+test failed before adding the four P5.4 methods. The focused
+Python set passed 87 tests in consumersPy.log. These checks
+exclude a fresh game, remapped mod and native clipboard session.
+
+**Performance remains provisional.** Use D148's fork order, fixtures,
+sample sizes and JVM settings, one malloc arena per process and a
+464 MiB address limit. D55 supervises each series at 512 MiB.
+The intermediate grid change reduced mixed sparse median CPU
+24.99% outbound and 40.14% returning against pre-D148. Outbound
+whole blocks rose 15.76%. Against D148 alone, isolated sparse CPU
+fell 20.40% and 21.82%, but outbound p95 rose from 3,784 to
+7,660 ns, failing the 10% limit. See paired-summary.log and
+isolated-summary.log. Keep all measurements. In B1 and B3, CPU
+medians for the first 30 measured batches were 7,536 and 6,587 ns
+against 2,152 and 2,077 ns for the remaining 90.
+
+In earlyRead.log compare the same sparse outbound input in nine
+separate single-processor, 56 MiB, C1-only JVMs, rotating A B C,
+B C A, C A B. For each arm use all 360 measured batches after
+60 warmups per fork. Match all four command digests. Per-call
+results below use batch averages. This isolates a different
+compiler profile and does not establish the cause of the slow
+batches or replace the two-direction D118 timing comparison.
+
+| Version | Median allocated B | Median CPU ns | Median elapsed ns | p95 elapsed ns |
+|---|---:|---:|---:|---:|
+| A D148 | 9,488 | 5,784 | 5,988 | 6,379 |
+| B Grid only | 6,080 | 4,069 | 4,211 | 4,422 |
+| C Grid and local remainder | 4,928 | 3,670 | 3,814 | 4,027 |
+
+M2 and M4–M8 passed individually in reporting.log. M4 used the
+existing mod JAR. D55 refused full Python discovery, M1, P5.4,
+P5.8, Phase 5 and the combined change's matched timing before
+launch. Initial reader compilation and negative control also met
+preflight refusals. Both ran later under their original budget.
+Keep D148 and D151 local pending matched results. No conclusion
+about vanilla, frame times, process RAM or gameplay acceptance.

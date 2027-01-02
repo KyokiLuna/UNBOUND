@@ -50,6 +50,15 @@ class GateReportTest(unittest.TestCase):
                       ' orderedDivisionPreservesCanonicalBytesAcrossGapsAndStableRemainders'
                       ' reverseProductsMatchSignedBytesAcrossCarryAndBorrowGaps', command)
 
+    def test_portal_gate_requires_compact_grid_consumers(self):
+        command = next(cmd for cid, _, cmd in gate.gate_defs.PHASES[5] if cid == 'P5.4')
+        self.assertIn('&& python3 scripts/checks.py junit-methods dev.kyoki.unbound.spatial.DecimalPowerTest'
+                      ' binaryGridStepsMatchExpandedFloorsAndCanonicalTerms'
+                      ' compactSectorEighthsStayWithinAllocationBudget', command)
+        self.assertIn(' sparseEighthsCrossTheCompactSectorFoldWithExactOwners'
+                      ' localRemaindersEnterTheFractionScanWithoutWholeDivision',
+                      command.split('spatial.PortalScalingTest ', 1)[1].split(' &&')[0])
+
     def test_portal_gate_requires_native_preload(self):
         command = next(cmd for cid, _, cmd in gate.gate_defs.PHASES[5] if cid == 'P5.4')
         self.assertIn('portalSearchPreload', command.split('gametest-passed ')[1].split())

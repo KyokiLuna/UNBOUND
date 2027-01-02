@@ -192,6 +192,15 @@ Path(props['unboundPerfLaunchFile']).write_text(json.dumps(dict(
                        '-XX:ReservedCodeCacheSize=96m', '-Dunbound.perf.side=vanilla'):
             self.check_compact_launch('example', 'verify', [option], heap=768, bounded=768, valid=False)
 
+    def test_tight_512_pools_are_explicit_and_only_for_isolated_gameplay(self):
+        for phase in ('write', 'verify'):
+            self.check_compact_launch('logicalSignedBoundaryTravel', phase, heap=512, bounded='512-tight')
+        for heap in (640, 768, 896, 1280, 1536, 1920):
+            self.check_compact_launch('example', 'write', heap=heap, bounded='512-tight', valid=False)
+        for option in ('-XX:MaxDirectMemorySize=64m', '-XX:MaxMetaspaceSize=192m',
+                       '-XX:ReservedCodeCacheSize=96m', '-Dunbound.perf.side=vanilla'):
+            self.check_compact_launch('example', 'verify', [option], heap=512, bounded='512-tight', valid=False)
+
     def test_reduced_metadata_pool_for_full_travel_replay(self):
         for phase in ('write', 'verify'):
             self.check_compact_launch('logicalSignedBoundaryTravel', phase, heap=896, bounded='896-tight')
@@ -234,7 +243,8 @@ Path(props['unboundPerfLaunchFile']).write_text(json.dumps(dict(
                 return
             self.assertEqual(0, status)
             wait.assert_called_once_with(43)
-            budget = heap + {False: 1280, True: 1024, 896: 1024, 768: 864, '896-tight': 800}[bounded]
+            budget = heap + {False: 1280, True: 1024, 896: 1024, 768: 864,
+                             '896-tight': 800, '512-tight': 768}[bounded]
             self.assertEqual([call(budget), call(budget)], reserve.call_args_list)
             self.assertEqual('-Xmx3g', cmd[1])
             limits = ['-XX:MaxDirectMemorySize=128m', '-XX:MaxMetaspaceSize=256m',
@@ -244,6 +254,9 @@ Path(props['unboundPerfLaunchFile']).write_text(json.dumps(dict(
                           '-XX:ReservedCodeCacheSize=64m']
             if bounded == '896-tight':
                 limits = ['-XX:MaxDirectMemorySize=64m', '-XX:MaxMetaspaceSize=128m',
+                          '-XX:ReservedCodeCacheSize=64m']
+            if bounded == '512-tight':
+                limits = ['-XX:MaxDirectMemorySize=32m', '-XX:MaxMetaspaceSize=128m',
                           '-XX:ReservedCodeCacheSize=64m']
             expected = ['java', *limits, f'-Xmx{heap}m', *cmd[2:]]
             self.assertEqual(expected, start.call_args.args[0])
@@ -883,7 +896,8 @@ Path(props['unboundPerfLaunchFile']).write_text(json.dumps(dict(
         command = next(cmd for cid, _, cmd in gate.gate_defs.PHASES[5] if cid == 'P5.6')
         for method in ('genRegisteredExtensionOreFull', 'genRegisteredExtensionPatchFull', 'genMineshaftLootContinuity',
                        'pristineTerrainRegeneratesBesideEdits', 'pristineVoidElisionKeepsEdits',
-                       'SectionPaletteNbtTest', 'DryTerrainRegenerationTest', 'PristineTerrainChunkTest'):
+                       'PaletteGuardTest', 'GenerationPaletteCopyTest', 'SectionPaletteNbtTest',
+                       'DryTerrainRegenerationTest', 'PristineTerrainChunkTest'):
             self.assertIn(method, command.split())
 
     def test_phase5_includes_d35_before_the_matrix(self):

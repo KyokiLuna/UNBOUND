@@ -7,6 +7,8 @@ import dev.kyoki.unbound.worldgen.GenerationPaletteCopies;
 import dev.kyoki.unbound.worldgen.LocalPaletteCounts;
 import dev.kyoki.unbound.worldgen.NativePaletteEncoding;
 import dev.kyoki.unbound.worldgen.PaletteGuard;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.VarHandle;
 import net.minecraft.util.collection.IndexedIterable;
 import net.minecraft.util.thread.LockHelper;
 import net.minecraft.world.chunk.PalettedContainer;
@@ -30,7 +32,8 @@ public abstract class GenerationPaletteMixin<T> implements GenerationPaletteAcce
     @Shadow public abstract void lock();
     @Shadow public abstract void unlock();
 
-    @Unique private final PaletteGuard unbound$guard = new PaletteGuard();
+    @Unique @PaletteGuard.Slot private volatile LockHelper unbound$guardState;
+    @Unique private static final VarHandle unbound$guardAccess = PaletteGuard.access(MethodHandles.lookup());
 
     // The private vanilla field is read only at the two call sites below.
     // Leave custom subclasses and their native helpers alone.
@@ -48,13 +51,13 @@ public abstract class GenerationPaletteMixin<T> implements GenerationPaletteAcce
     @Redirect(method = "lock", at = @At(value = "INVOKE", target = "Lnet/minecraft/util/thread/LockHelper;lock()V"))
     private void unbound$acquirePalette(LockHelper nativeGuard) {
         if (nativeGuard != PaletteGuard.placeholder()) nativeGuard.lock();
-        else unbound$guard.lock();
+        else PaletteGuard.lock(unbound$guardAccess, this);
     }
 
     @Redirect(method = "unlock", at = @At(value = "INVOKE", target = "Lnet/minecraft/util/thread/LockHelper;unlock()V"))
     private void unbound$releasePalette(LockHelper nativeGuard) {
         if (nativeGuard != PaletteGuard.placeholder()) nativeGuard.unlock();
-        else unbound$guard.unlock();
+        else PaletteGuard.unlock(unbound$guardAccess, this);
     }
 
     @Inject(method = "serialize", at = @At("HEAD"), cancellable = true)

@@ -2,24 +2,74 @@ package dev.kyoki.unbound.worldgen;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.VarHandle;
 import java.lang.management.ManagementFactory;
 import java.util.concurrent.atomic.AtomicReference;
 import net.minecraft.block.Block;
 import net.minecraft.block.Blocks;
+import net.minecraft.block.BlockState;
 import net.minecraft.world.chunk.PalettedContainer;
 import net.minecraft.util.crash.CrashException;
 import net.minecraft.util.thread.LockHelper;
 import org.junit.jupiter.api.Test;
 
 class PaletteGuardTest {
+    private static final class Owner {
+        @PaletteGuard.Slot private volatile LockHelper state;
+        private static final VarHandle SLOT = PaletteGuard.access(MethodHandles.lookup());
+
+        void lock() { PaletteGuard.lock(SLOT, this); }
+        void unlock() { PaletteGuard.unlock(SLOT, this); }
+    }
+
+    @Test void missingOrAmbiguousSlotCannotShareState() {
+        class Ambiguous {
+            @PaletteGuard.Slot volatile LockHelper left, right;
+            static VarHandle access() { return PaletteGuard.access(MethodHandles.lookup()); }
+        }
+        assertThrows(IllegalStateException.class, () -> PaletteGuard.access(MethodHandles.lookup()));
+        assertThrows(IllegalStateException.class, Ambiguous::access);
+        assertThrows(IllegalStateException.class, new Owner()::unlock);
+    }
+
+    @Test void noSeparateDetectorPerTransformedPalette() throws Exception {
+        WorldgenSampling.registries();
+        for (var field : PalettedContainer.class.getDeclaredFields()) {
+            assertNotEquals(PaletteGuard.class, field.getType(), field.toString());
+        }
+        var slot = PaletteGuard.access(MethodHandles.privateLookupIn(PalettedContainer.class, MethodHandles.lookup()));
+        var first = new PalettedContainer<>(Block.STATE_IDS, Blocks.AIR.getDefaultState(),
+                PalettedContainer.PaletteProvider.BLOCK_STATE);
+        var copy = first.copy();
+        assertNull(slot.getVolatile(first));
+        first.lock();
+        try {
+            assertSame(PaletteGuard.placeholder(), slot.getVolatile(first));
+            assertNull(slot.getVolatile(copy));
+        } finally { first.unlock(); }
+        assertNull(slot.getVolatile(first));
+
+        var custom = new PalettedContainer<BlockState>(Block.STATE_IDS, Blocks.AIR.getDefaultState(),
+                PalettedContainer.PaletteProvider.BLOCK_STATE) {};
+        custom.lock();
+        try { assertNull(slot.getVolatile(custom)); }
+        finally { custom.unlock(); }
+        assertEquals(contend(custom::lock, custom::unlock), contend(first::lock, first::unlock));
+        assertNull(slot.getVolatile(custom));
+        assertNotNull(slot.getVolatile(first));
+        assertNotSame(PaletteGuard.placeholder(), slot.getVolatile(first));
+        assertNull(slot.getVolatile(copy));
+    }
+
     @Test void idleAndUncontendedPalettesStayCompact() {
         if (!(ManagementFactory.getThreadMXBean() instanceof com.sun.management.ThreadMXBean bean)
                 || !bean.isThreadAllocatedMemoryEnabled()) return;
-        var guards = new PaletteGuard[32768];
+        var guards = new Owner[32768];
         long thread = Thread.currentThread().getId();
         for (int round = 0; round < 2; round++) {
             long start = bean.getThreadAllocatedBytes(thread);
-            for (int i = 0; i < guards.length; i++) guards[i] = new PaletteGuard();
+            for (int i = 0; i < guards.length; i++) guards[i] = new Owner();
             for (var guard : guards) guard.lock();
             for (var guard : guards) guard.unlock();
             long bytes = bean.getThreadAllocatedBytes(thread) - start;
@@ -29,8 +79,9 @@ class PaletteGuardTest {
     }
 
     @Test void contendedOwnerAndWaiterSeeOneNativeCrash() throws Exception {
+        WorldgenSampling.registries();
         var nativeGuard = new LockHelper("PalettedContainer");
-        var guard = new PaletteGuard();
+        var guard = new Owner();
         String control = contend(nativeGuard::lock, nativeGuard::unlock);
         assertEquals(control, contend(guard::lock, guard::unlock));
     }

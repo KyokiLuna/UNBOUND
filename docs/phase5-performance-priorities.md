@@ -6857,3 +6857,78 @@ frequency rose sharply. The smaller end RSS for Z under this policy
 cannot overturn D137. Snapshot totals are distinct from request p95.
 No new JVM flags for users. Profile shared heap policy during actual
 game generation and reload with both peers under identical limits.
+
+### D140 palette guard state
+
+The P5.1 writer on 653b51a ran the 19 P5.1 selectors with the same
+disposable launch as D125, with three active processors and class
+histograms. The explicit gameplay-only profile `512-tight` needs
+512 MiB heap, 32 MiB direct buffers, 128 MiB metaspace and 64 MiB code
+cache. D55 includes 544 MiB other native costs and 160 MiB for the driver,
+1,440 MiB total. Existing profiles and benchmark options are unchanged.
+Evidence is in `build/gates/phase5/research/653b51a/travel/`.
+
+The first run reached the signed terrain Crossing0 marker after the
+five compact FULL writers. A region delete failed to allocate file
+attributes on IO-Worker-7. That stack identifies the failed allocation
+only. In hist.log, GC(1084) still held 377,736 chunk sections, 755,484
+paletted containers and 755,484 independent guard wrappers. The wrappers
+alone consumed 12,087,744 shallow bytes. Byte arrays and long arrays
+accounted for 153,058,376 and 59,663,160 bytes respectively. This
+histogram does not identify their owners.
+
+Keep the original native helper and constructor redirects for subclasses
+and unrelated names. Move the private volatile guard state from a separate
+wrapper into its owning vanilla container. Resolve the single marked field
+at class initialization, including after private mixin renaming. Missing
+or ambiguous fields fail initialization. Acquire and release still use
+atomic compare-and-set. The first collision still promotes exactly one
+detector for that container. This removes a reference traversal and one
+allocation per container. Java retains ownership of these on-heap objects.
+No changes to palettes, resize ownership, serialization or logical keys.
+
+The isolated contention test previously depended on another test
+initializing Minecraft's game version. After explicit bootstrap,
+redguard2.log failed only the new transformed field check. In the first
+combined smoke timing the revised lock loop was slower. Isolate timing
+from the intentionally thrown crash tests and additional receiver types.
+For each fresh Fabric JVM in the table, construct 32,768 real single-state
+block palettes per round and sweep them 48 times, locking and unlocking
+each once per sweep. Use the last 12 of 24 rounds. Measure thread
+allocation and median elapsed time per pair. See Measure.java, the
+pair logs and screen.py.
+
+| Launch order | Bytes per construction | Bytes per sweep | ns per lock and unlock |
+|---|---:|---:|---:|
+| Inline | 88 | 0 | 12.22 |
+| Separate | 104 | 0 | 12.80 |
+| Separate | 104 | 0 | 12.33 |
+| Inline | 88 | 0 | 10.80 |
+
+Both orders saved 512 KiB per batch. This measures caller allocation.
+Keep process RSS, generation, turnarounds and presentation checks separate.
+
+The same 19 selectors on the revised classes reached all eight
+49-step signed writer markers. The writer then exhausted heap during
+the reef fixture. The first failed allocation was in VerticalTerrain
+normalization during GPU result collection. After further I/O and
+worker heap failures the failed JVM was stopped. There was no verifier.
+In revisedtrial/ GC(1887) after collection held 631,311 containers
+at 40 bytes each, no PaletteGuard wrappers and 527,978,040 total
+shallow bytes. These snapshots cover different fixture stages. Do not
+subtract them for a matched memory comparison or infer the cause of
+the failure from one stack. Trace byte and long array ownership next.
+The instrumented server reported a 21,805 ms backlog during crossings.
+
+The capped Gradle compile, testClasses, gametestClasses and remapJar
+succeeded. Production JAR SHA-256
+`e322928758552c74436e66a9568316bacd1dd05c16c0c7ae4a3fdea1d44adf93`
+passed palette-refmap and density-remap. The sources archive predates
+this change. The final standalone run with the added subclass and
+promotion assertions passed 55 tests in nine palette and lighting
+suites. The gate inclusion test failed before adding PaletteGuardTest
+and GenerationPaletteCopyTest to P5.6. All 55 gate report tests then
+passed. M2 and M4–M8 passed independently. The initial P5.6 budget
+missed the GameTest prerequisite and D55 aborted run-gywey2qk.
+D55 declined the corrected P5.6 budget, 896-tight chain, M1, P5.8
+and full gate. Keep this candidate separate from release acceptance.

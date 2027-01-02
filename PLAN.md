@@ -192,6 +192,11 @@ traced the isolated difference to resident heap pages. Check heap
 growth, post-collection usage and collection frequency on the actual
 server workload before widening the private ore path.
 
+[D140](docs/phase5-performance-priorities.md#d140-palette-guard-state)
+keeps JVM synchronization with the on-heap palette and avoids an extra
+object per container. Check constructor, copy, contention and restart
+behavior before attributing changes to memory use in gameplay.
+
 #### Interactive performance (D57)
 
 [D139](docs/phase5-clipboard.md#d139-queued-copy-cancellation) skips canceled selections before formatting. Keep view checks on the client and verify native readback.

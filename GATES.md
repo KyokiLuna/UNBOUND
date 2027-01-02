@@ -163,6 +163,11 @@ logical positions across borders, preserving natural cliffs (`D21`); vertical be
 reports generation p95 margin and runs of individual overruns for diagnosis.
 Keep the original group statistics and paired release criteria above.
 
+For [D140](docs/phase5-performance-priorities.md#d140-palette-guard-state)
+require PaletteGuardTest and GenerationPaletteCopyTest in P5.6. Check
+slot independence, native contention, subclass handling and emitter rows
+on transformed palettes. A capped gameplay replay cannot supply D34 data.
+
 ### P5.8 interactive performance (D57)
 
 Repeat the same route, seed, world state, render/simulation distances (8/8),

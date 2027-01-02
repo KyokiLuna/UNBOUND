@@ -4188,3 +4188,12 @@ The six shipped default preset selections now embed logical dimensions and use t
   Separate compilation from Gradle test. Raw byte comparison also failed
   on remapped class pool indices. Verify instructions and execute the
   packaged classes. See research/d12eb46/clipboard/ for these failures.
+- 2027-01-02 P5.1 / P5.6 / P5.8 [D140](docs/phase5-performance-priorities.md#d140-palette-guard-state).
+  Both 512-tight travel writers exhausted heap. The first reached
+  Crossing0 terrain. The revised run completed the eight signed writer
+  markers before terrain, I/O and worker failures. Stopped the failed
+  process. Neither verified restart. The 896 MiB P5.6 estimate missed
+  the automatic server prerequisite. D55 stopped run-gywey2qk and
+  declined the corrected launch. Budget the entire server run. Inspect
+  array owners before repeating this heap profile. Keep contention test
+  bootstrap independent. See research/653b51a/travel/.

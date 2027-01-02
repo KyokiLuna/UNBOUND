@@ -70,11 +70,12 @@ import org.spongepowered.asm.mixin.Unique;''')
     probe += (here/'RepairProbe.inc').read_text() + compare + helpers
     for name, body in [('RepairProbe', probe), ('GenerationLightRestore', restore), ('LightQueueMixin', hook)]:
         (out/f'{name}.java').write_text(body)
-    print(out)
+    return out
+
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('parent', type=Path)
     parser.add_argument('--disabled', action='store_true')
     args = parser.parse_args()
-    stage(args.parent, disabled=args.disabled)
+    print(stage(args.parent, disabled=args.disabled))

@@ -8192,3 +8192,66 @@ increased from 5.306 to 5.689 ms. Small median differences need more
 replication. Keep the queue experimental. Test repeated adjacent
 sections, distinguish new FIFO page allocation from field copying and
 measure real server memory before deciding how far to extend it.
+
+### D167 tall neighbor propagation
+
+January 2, 2027. The D163 Amplified trace included imports of 107
+adjacent sections. Exercise that depth in a synthetic open volume
+from Y 320 through 2031. This isolates a large repair and does not
+recreate the terrain. Compare the existing UNBOUND provider with
+the D165 Zig classifier and compact FIFO. Neither arm is vanilla.
+
+See `build/gates/phase5/research/2e09b2f/live/` for tallCheck.log,
+tallTime.log, tall/exact and tall/timed. The original one-off driver,
+fixture, launch arguments, SHA manifests, individual Java logs and
+20 ms process samples remain in tall/. The [reusable driver](../scripts/lighting/README.md#d167-whole-column-through-propagation)
+uses the same fixture with stricter receipt checks.
+
+The verifier checked both ordered lanes twice. Each round included
+465,664 submitted edges, no decreases and 903,929 increases including
+secondary work. Each of 438,272 missing direct cells reached 15.
+Check both types of light, raw section bytes and layer presence in
+the complete 3×3 region including the two vertical halos. Repeat
+the comparison after each glowstone addition and removal at three
+heights. No change to production code or saves.
+
+Run each arm in three fresh JVMs, order Java, trial, trial, Java,
+trial, Java. Per JVM use 16 warmups then 64 measurements, rank 61
+for p95. Time reconciliation through publication with incoming dark
+arrays queued before the timer. Take the median of each statistic
+across forks. Process RSS covers startup through shutdown, including
+warmups, using Linux VmRSS and VmHWM. CPU and allocated bytes are for
+the caller only. Allocation is cumulative per operation.
+
+| Metric | Java | Trial | Change |
+|---|---:|---:|---:|
+| Preparation ms | 5.442 | 1.730 | −68.22% |
+| Drain and publication ms | 87.144 | 92.171 | +5.77% |
+| Total median ms | 92.718 | 93.927 | +1.30% |
+| Total p95 ms | 104.060 | 100.035 | −3.87% |
+| CPU ms | 92.085 | 93.012 | +1.01% |
+| Allocated bytes | 8,287,592 | 7,811,976 | −5.74% |
+| Process p95 KiB | 564,008 | 542,012 | −3.90% |
+| Process high water KiB | 564,260 | 542,260 | −3.90% |
+
+The component medians need not sum to median total. Java p95 RSS
+ranged from 542,752 to 565,920 KiB and the trial from 533,324 to
+545,192 KiB. One Java fork allocated 15,279,312 bytes per call at
+median. Inspect the outlying fork before attributing the spread to a
+particular queue. The observed RAM ranges overlap. Keep this trial
+out of production. There is no supported claim of a faster complete
+repair, smaller server RSS or vanilla parity.
+
+Kyoki authorized extending Zig deeper into the engine where useful.
+Prioritize secondary propagation. Preparation now takes only
+1.73 ms. Require agreement on native event order,
+changes to neighbors, partially occupied sections, decrease work,
+edit and reload behavior before deployment. Keep logical coordinate
+arithmetic exact in the spatial layer. D34, D53, D55 and D57 stand.
+
+The committed runner staged identical Java overlays to the original
+trial and reproduced the ordered traces in live-lfcj2guo with
+--exact-only. columnReceipt.log rechecked all seven original logs
+and RSS series with the new reader. scriptsColumn.log records 222
+passing Python tests including invalid counters, incomplete drains
+and out-of-order RSS series.

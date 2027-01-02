@@ -429,3 +429,19 @@ allocated lazily. The short trace arrays are diagnostic-only costs.
 The helper tests 15 interruption points before touching the world.
 A passing comparison does not cover concurrent server lifetimes,
 other light mods, shader clients or process memory.
+
+### D167 whole column through propagation
+
+Run from the repository root with the D165 classpath and a verified
+D164 directory holding correct.so and its source manifest. The guard
+covers compilation, a tapped verification JVM and six sequential timing
+JVMs. Append --exact-only to stop after verification.
+
+```sh
+python3 scripts/memory_reserve.py --peak-mib 1800 -- python3 scripts/lighting/repair/column.py "$parent" "$classpath_file" "$library_directory"
+```
+
+The 107-section fixture measures a uniform open neighbor. The Java
+and trial paths use different JVMs for timing. Compare the three
+medians for each arm and inspect each individual result. RSS includes
+startup and warmup. See [D167](../../docs/phase5-performance-priorities.md#d167-tall-neighbor-propagation).

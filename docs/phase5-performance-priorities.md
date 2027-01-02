@@ -8108,3 +8108,87 @@ not represent freed resident memory. Compare the actual provider
 under identical saved fields through edits and publication next.
 Preserve native checks and test both decrease-heavy and sparse
 fallback workloads before considering production use.
+
+### D165 repair through native publication
+
+P5.8 diagnostic, January 2. The [D164](#d164-zig-saved-light-classifier-and-queue)
+replay ended at the decoded pair and saved 25.27% of caller CPU on
+captured repair inputs. This experiment instead measures each
+reconciliation from installing imports through native decreases,
+increases, secondary propagation and publication. It uses two
+independent, single-threaded providers in the same Fabric process.
+Setup and edits are correctness checks outside the timer. Neither
+the operating system nor another server is simulated by this test.
+
+Archive in `build/gates/phase5/research/2e09b2f/live/`. Both providers
+use GenerationLightColumns.configureWriters with the logical server
+queue and sharded table. Install fresh incoming arrays at the
+shared face of two adjacent columns. At both signed group bases
+exercise actual layer lookup and initialized geometry. In one JVM
+compare the exact order of every SKY decrease and increase pair
+consumed during two rounds in each scene, including new work
+appended during the drain. The table gives counts per round.
+Compare published SKY and BLOCK levels, layer presence, initialization
+and bytes over 3×3 columns including the halos before repair, after
+the series, after adding glowstone at the edge and after its removal.
+
+| Scene | Physical group base | Queued edges | Decreases | Increases |
+|---|---:|---:|---:|---:|
+| Open, two dark imports | −192 | 8,960 | 0 | 17,150 |
+| Uneven roofs | 320 | 6,569 | 2,623 | 18,505 |
+| Single opening | −192 | 4,754 | 22,480 | 39,645 |
+| Stale bright under solid roof | 320 | 9,472 | 8,192 | 0 |
+| Mixed corrections | −192 | 7,744 | 3,072 | 22,648 |
+| Unchanged | 320 | 0 | 0 | 0 |
+
+Each timing series uses three fresh JVMs without taps. Run 24
+alternating warmup pairs per scene per JVM and measure 64 more pairs.
+Take medians of per-JVM medians and of rank 61 p95s for each arm.
+The Java reference uses the same fixture and engine settings. Report
+changes from those values. The arms share a JVM and GC history.
+Do not infer separate process RSS, gameplay or release parity.
+
+**Always installed.** In a/, liveA.log and timeA1–3.log, dense
+preparation fell 39.89% but drain time rose 10.44%. Total CPU rose
+0.48%. Uneven CPU fell 0.73%. The single opening, stale bright and
+mixed correction cases used 4.65%, 2.68% and 5.65% more CPU.
+The unchanged case dispatched nothing. Dense caller allocation fell
+only 9.41% despite D164's much larger isolated reduction. An unrelated
+disk search overlapped part of these initial trials. Retain them as
+diagnostics only. Do not infer the exact cost of dispatch from the
+other costs of this wrapper.
+
+**Attach only on demand.** The second trial leaves the original
+queue in place until it accepts a batch. Its owner keeps track of
+the unconsumed original prefix and new secondary work separately.
+A check-only bright import and fewer than 16 possibly direct columns
+cannot supply 256 missing direct cells. Both stay on the scalar path
+without JNI. Stage initialized native layer bytes directly, without
+calling asByteArray on an uninitialized or custom layer. Preserve
+the effective bottom row on repeated layers. Only the mixed
+correction case calls Zig and then falls back in this fixture.
+
+See provider-MzExT3kc/. disabled.log caught a missing kernel call
+and swapped.log detected the wrong increase order at the uneven
+roof. In exact.log, all 15 clear boundaries passed and both rounds
+matched on all six scenes. Both native dispatch and successful batch
+counts are checked separately. fork1–3.log and summary.log record
+the longer comparison. The initial geometry and timing
+windows are identical between arms within each run.
+
+| Scene | Java → trial ms | CPU change | p95 change | Caller bytes change |
+|---|---:|---:|---:|---:|
+| Open | 2.416 → 2.286 | −5.54% | −3.83% | −9.44% |
+| Uneven | 5.485 → 5.430 | −0.89% | +0.29% | +3.67% |
+| Single opening | 12.787 → 12.790 | +0.16% | −0.81% | 0% |
+| Stale bright | 3.294 → 3.277 | −0.55% | −4.28% | 0% |
+| Mixed | 4.515 → 4.536 | +0.54% | +7.23% | 0% |
+| Unchanged | 0.01181 → 0.01177 | −0.16% | −3.74% | 0% |
+
+The open case recovered a measurable improvement through publication.
+Its preparation fell 46.21%, but drain still rose 4.01%. The uneven
+fixture allocated 20,680 more caller bytes per repair. Mixed p95
+increased from 5.306 to 5.689 ms. Small median differences need more
+replication. Keep the queue experimental. Test repeated adjacent
+sections, distinguish new FIFO page allocation from field copying and
+measure real server memory before deciding how far to extend it.

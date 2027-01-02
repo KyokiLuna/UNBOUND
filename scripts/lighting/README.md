@@ -392,3 +392,40 @@ gathering the original fields, native propagation and publication.
 The timing harness hashes stale checks in order instead of invoking
 the live checkBlock method. Allocation counts cover the calling
 thread. The sum of stored words across drains cannot establish RSS.
+
+## D165 live provider comparison
+
+First run D164 to build both libraries and pass the independent
+oracle. Use a test runtime classpath including the JUnit launcher as
+for D146. Pass the directory containing correct.so and swapped.so,
+not its parent. The script supervises every job sequentially under D55.
+
+```bash
+bash scripts/lighting/repair/provider.sh "$evidence" "$classpath_file" "$library_directory"
+```
+
+This stages a separate named classpath for a single-threaded Fabric
+test. Never install it in a mod. The disabled overlay must fail
+when the first real kernel call is missing. The nibble swap must
+fail at the uneven scene's ordered increase drain. The short run
+records each SKY decrease and increase word on both providers and
+checks every raw layer and every effective SKY and BLOCK level in
+the fixture. The longer runs omit both recording wrappers. The
+reported time includes import installation, reconciliation and
+the subsequent native updates through publication. Array creation,
+fixture construction, verification and edits are outside the timer.
+
+The trial attaches a compact queue only after the first accepted
+batch. Count the words already in the original queue as a prefix.
+Keep further input with the compact batches until the drain starts.
+During the drain, append new work to the original queue behind the
+prefix. Restore that queue when the compact portion is exhausted.
+This assumes a single owner, paired native appends, no queue alias
+held by another component and no reentrant submission during drain.
+Check owner identity on both changes. Clearing outstanding work
+must restore the original empty queue even during a partial pair.
+One trial writer retains at most one 4,096-byte native input buffer,
+allocated lazily. The short trace arrays are diagnostic-only costs.
+The helper tests 15 interruption points before touching the world.
+A passing comparison does not cover concurrent server lifetimes,
+other light mods, shader clients or process memory.

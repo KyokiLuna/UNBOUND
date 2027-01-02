@@ -4428,3 +4428,13 @@ The six shipped default preset selections now embed logical dimensions and use t
   [D166](docs/phase5-clipboard.md#d166-independent-route-swap).
   Require the exact failure from each checker separately. Never
   reuse that server receipt after changing the driver.
+
+- **P5.8 D165 live provider.** In
+  `build/gates/phase5/research/2e09b2f/live/`, red.log caught missing
+  dispatch. compilereal.log required the mixin access cast through
+  Object on the final native provider. corruptA.log caught swapped
+  nibbles. The always-installed decoder lost most of the isolated
+  savings during propagation. In provider-WxYGe8RL/ the disabled
+  probe failed at the new earlier kernel assertion. The runner now
+  checks that exact error. The [on-demand comparison](docs/phase5-performance-priorities.md#d165-repair-through-native-publication)
+  still regressed uneven allocation and mixed p95. Do not ship it.

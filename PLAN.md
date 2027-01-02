@@ -276,6 +276,9 @@ route shape.
 verified the compact queue alongside the real repair loop. Compare
 the live provider through publication with all consumer costs included
 before changing the shipped path.
+[D165](docs/phase5-performance-priorities.md#d165-repair-through-native-publication)
+matched ordered provider drains and edits. Check page allocation and
+mixed p95 under repeated adjacent imports before deployment.
 
 [D150](docs/phase5-performance-priorities.md#d150-borrowed-skylight-sections)
 compares staged and borrowed light arrays through the same Zig sweep.

@@ -169,6 +169,7 @@
 | D162 | [Use the 800-span limit in the experimental Zig workers and engine queue](docs/phase5-performance-priorities.md#d162-bounded-zig-queue-in-the-engine). | Diagnostic (2027-01-02) | Both transfers and the compact FIFO matched. Keep the production path unchanged. Sparse, open and blocked scenes regressed in CPU. Verify process memory and gameplay before adoption. |
 | D163 | [Measure neighboring island repairs through SKY propagation](docs/phase5-performance-priorities.md#d163-island-repairs-on-reload). | Diagnostic (2027-01-02) | Forward and reverse replay locate the largest counts on the perimeter. Preserve the slab repair path, native checks and dependent increases. Test compact Zig source masks against the Java order and resulting fields. |
 | D164 | [Classify island repairs in Zig and encode dense increases through FIFO drain](docs/phase5-performance-priorities.md#d164-zig-saved-light-classifier-and-queue). | Diagnostic (2027-01-02) | All 17,953,243 selected pairs matched in the measured reloads. Offline replay saved CPU and allocations. Keep the game on Java pending a live consumer comparison including propagation, fallback, edits, publication and process RSS. |
+| D165 | [Compare compact repairs through real light publication](docs/phase5-performance-priorities.md#d165-repair-through-native-publication). | Diagnostic (2027-01-02) | Attach on first accepted batch, then restore the original queue. Keep production unchanged. Uneven allocation and mixed p95 increased. |
 
 ## Open questions
 

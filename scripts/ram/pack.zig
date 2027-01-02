@@ -64,3 +64,17 @@ export fn pack_dictionaries(data: [*]u64, n: usize) void {
         data[i * 257] = dictionary(data[i * 257 ..][1..257]);
     }
 }
+
+const jni = @import("jni17");
+
+export fn Java_PackBatch_packNative(env: jni.Env, _: jni.Handle, array: jni.Handle, n: i32, use_dictionary: u8) i32 {
+    if (array == null or n <= 0 or n > 256 or env.*.length(env, array) < n * 257) return -1;
+    var copied: u8 = 0;
+    const raw = env.*.acquire(env, array, &copied) orelse return -2;
+    // No allocation, blocking or other JNI calls while the array is borrowed.
+    defer env.*.release(env, array, raw, 0);
+    if (@intFromPtr(raw) % @alignOf(u64) != 0) return -3;
+    const data: [*]u64 = @ptrCast(@alignCast(raw));
+    if (use_dictionary != 0) pack_dictionaries(data, @intCast(n)) else pack_sections(data, @intCast(n));
+    return copied;
+}

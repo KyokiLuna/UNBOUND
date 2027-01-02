@@ -33,14 +33,9 @@ inline fn term(pos: i32, center: f64, radius: f64) f64 {
     return square((@as(f64, @floatFromInt(pos)) + 0.5 - center) / radius);
 }
 
-// Java 17 JNI slots 230 and 231, Linux x86_64. The Java worker retains ownership.
-const Handle = ?*anyopaque;
-const Env = *const *const Table;
-const Table = extern struct {
-    unused: [230]usize,
-    address: *const fn (Env, Handle) callconv(.c) ?*anyopaque,
-    capacity: *const fn (Env, Handle) callconv(.c) i64,
-};
+const jni = @import("jni17");
+const Env = jni.Env;
+const Handle = jni.Handle;
 
 const max_size = 64;
 const header = max_size * @sizeOf(f64);

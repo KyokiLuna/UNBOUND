@@ -11,6 +11,22 @@ final class PackBatch {
     static final int STRIDE = 257;
     static native int packNative(long[] words, int n, boolean dictionary);
 
+    private static void checkNativeBounds() {
+        for (boolean dictionary : new boolean[]{false, true}) {
+            long[] words = new long[STRIDE + 1];
+            Arrays.fill(words, 0x1111111111111111L);
+            long[] original = words.clone();
+            if (packNative(null, 1, dictionary) >= 0 || packNative(words, 0, dictionary) >= 0
+                    || packNative(words, 2, dictionary) >= 0 || packNative(words, -1, dictionary) >= 0
+                    || packNative(new long[STRIDE * 257], 257, dictionary) >= 0
+                    || !Arrays.equals(words, original)) throw new AssertionError("Invalid section batch accepted");
+            int copied = packNative(words, 1, dictionary);
+            if ((copied != 0 && copied != 1) || words[0] != 1 || words[STRIDE] != original[STRIDE])
+                throw new AssertionError("Bad copy flag, header or sentinel");
+        }
+    }
+
+
     private static long pairs(long x) {
         x = (x | x >>> 2) & 0x0f0f0f0f0f0f0f0fL;
         x = (x | x >>> 4) & 0x00ff00ff00ff00ffL;
@@ -102,6 +118,7 @@ final class PackBatch {
             throw new IllegalArgumentException("Usage: PackBatch java|zig palette-file batch-size");
         boolean nativeCode = args[0].equals("zig");
         if (nativeCode) System.load(Path.of("libpack.so").toAbsolutePath().toString());
+        if (nativeCode) checkNativeBounds();
         LongBuffer input;
         try (var file = FileChannel.open(Path.of(args[1]))) {
             if (file.size() == 0 || file.size() % 2048 != 0 || file.size() > Integer.MAX_VALUE)

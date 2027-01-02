@@ -21,8 +21,8 @@ export ZIG_LOCAL_CACHE_DIR="$root/build/ram/zig-cache"
 export ZIG_GLOBAL_CACHE_DIR="$root/build/ram/zig-global"
 zig version
 "$jdk/bin/javac" -J-Xmx64m -d "$out" "$src/PackBatch.java" "$src/Dictionary.java"
-zig build-lib -dynamic -lc -O ReleaseFast -I"$jdk/include" -I"$jdk/include/linux" \
-    "$src/pack.zig" "$src/pack_jni.c" -femit-bin="$out/libpack.so"
+zig build-lib -dynamic -flld -j1 -O ReleaseFast --dep jni17 -Mroot="$src/pack.zig" \
+    -Mjni17="$root/scripts/jni17.zig" -femit-bin="$out/libpack.so"
 if (( $# == 0 )); then
     python3 "$src/fixture.py" "${fixture[@]}" > "$out/fixture.bin"
     set -- "$out/fixture.bin"

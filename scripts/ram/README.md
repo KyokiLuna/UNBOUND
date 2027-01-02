@@ -1,12 +1,12 @@
 # Palette packing diagnostic
 
-Run `scripts/ram/compare.sh` with Linux, JDK 17, Python 3 and Zig (tested
+Run `scripts/ram/compare.sh` with Linux x86_64, JDK 17, Python 3 and Zig (tested
 with 0.17.1). The default 257 sections cover constant indices, single
 outliers, random indices and partial batches. Pass one or more paths
 to replay real captures instead.
 
 ```sh
-scripts/ram/compare.sh path/to/write/palettes.bin path/to/reload/palettes.bin
+python3 scripts/memory_reserve.py --peak-mib 2048 -- scripts/ram/compare.sh path/to/write/palettes.bin path/to/reload/palettes.bin
 ```
 
 A capture contains consecutive 2,048-byte records with no header.
@@ -86,3 +86,11 @@ density, landmass density and material. All four files for each coordinate
 must agree byte for byte. The logs under `build/ram/` measure elapsed
 time including output and cumulative main-thread allocation. They cannot
 establish live memory usage, server tick times or vanilla parity.
+
+## Zig bindings
+
+Use the shared Java 17 JNI table in `scripts/jni17.zig`. Reject invalid
+counts and short arrays before borrowing memory. The Zig packing loops
+run synchronously with no allocation, blocking or Java calls. Release
+the critical array on every exit. Zero copies in one JVM does not mean
+all collectors avoid copying. Budget more for large mapped captures.

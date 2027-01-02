@@ -6486,3 +6486,37 @@ Zig game, registry, restart, compatibility and cost checks open.
 M2 and M4–M8 passed individually. M4 inspected the existing D132
 archive. D55 declined M1, P5.8 and the full Phase 5 command before
 launch. The review remains pending.
+
+### D134 shared Zig bindings
+
+The grid, palette and private ore diagnostics now use one Linux x86_64
+Java 17 JNI table in scripts/jni17.zig. Verified the slots against
+the local JDK 17 jni.h. Slots 171, 222 and 223 handle array length,
+acquire and release. Slots 230 and 231 borrow direct memory. The
+packer checks bounds before acquiring the array. It runs only bounded
+numerical loops and releases even on the alignment error path. The
+grid rejects a partial or read-only view before passing the buffer to
+Zig and validates every origin before writing. No tracked C source
+remains in these diagnostics.
+
+See `build/gates/phase5/research/12ab7bd/jni/`. D55 refused the
+combined grid comparison. Separate javac, compiler and JVM stages.
+Cap the single-worker Zig compiler with prlimit --as=1610612736,
+budget 1,792 MiB for that stage, and use LLD. The non-LLD experiment
+left the JNI symbols undefined. See grid-jni.log and the corrected
+lld/commands.txt, lld/grid-final.log, lld/pack-final.log and
+lld/veins-jni.log. Verified the three defined entry points with nm.
+The comparison scripts passed shell syntax checks. The components ran
+separately under -Xcheck:jni. Keep these results as correctness data.
+
+- For each batch size 1, 16 and 256, all 331,776 grid double bit
+  patterns matched Java. An invalid second record left the first
+  untouched. A sentinel after a valid grid survived.
+- The 257 width cases and 271 dictionary cases matched at every
+  size. Checksums were 7bc6e350ec99235d and 3d288a821f722685.
+  All six native JVMs reported zero copies. Each had higher p95 RSS
+  than the corresponding Java process by 484–2,144 KiB. Do not
+  activate either packing method to reduce RAM on this evidence.
+- The revised shared binding passed all 44 ore tests with the same
+  release-safe geometry. No JNI warning in these logs. The D133
+  timings predate the shared binding.

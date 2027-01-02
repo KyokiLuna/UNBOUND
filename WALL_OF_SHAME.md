@@ -4143,3 +4143,9 @@ The six shipped default preset selections now embed logical dimensions and use t
   passed. Versus reusable Java geometry, size 8 p95 regressed in two
   JVMs. Do not assign combined allocation savings to native code.
   D55 refused the Gradle and fresh server trials. Keep this disabled.
+- 2027-01-01 P5.8 [D134 Zig bindings](docs/phase5-performance-priorities.md#d134-shared-zig-bindings).
+  The guard refused the combined grid job. In the split run the
+  non-LLD linker emitted undefined JNI symbols despite exiting zero.
+  Java reported UnsatisfiedLinkError. Use -flld and check defined
+  symbols before invoking all three libraries. Checked runs passed
+  but the native packing JVMs had higher p95 RSS in all six cases.

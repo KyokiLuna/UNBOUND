@@ -13,8 +13,29 @@ final class TerrainBatch {
     private static final ByteBuffer data = ByteBuffer.allocateDirect(STRIDE * COUNT).order(ByteOrder.nativeOrder());
     private static final VerticalTerrain.Context[] inputs = new VerticalTerrain.Context[COUNT];
     private static final VerticalTerrain.Sample[] output = new VerticalTerrain.Sample[COUNT * POINTS];
-    private static native int generate(ByteBuffer buffer, int count);
+    private static native int generateNative(ByteBuffer buffer, int count);
+    private static int generate(ByteBuffer buffer, int count) {
+        if (buffer == null || !buffer.isDirect() || buffer.isReadOnly() || buffer.order() != ByteOrder.nativeOrder()
+                || buffer.position() != 0 || buffer.limit() != buffer.capacity()) return -1;
+        return generateNative(buffer, count);
+    }
     private static volatile long sink;
+
+    private static void checkBounds() {
+        var pair = ByteBuffer.allocateDirect(2 * STRIDE).order(ByteOrder.nativeOrder());
+        pair.putInt(8, 2048).putInt(12, 2048).putInt(16, 2048).putLong(24, 1234567L);
+        if (generate(null, 1) == 0 || generate(ByteBuffer.allocate(STRIDE), 1) == 0
+                || generate(pair.asReadOnlyBuffer().order(ByteOrder.nativeOrder()), 1) == 0
+                || generate(pair.duplicate().order(ByteOrder.nativeOrder()).limit(STRIDE - 1), 1) == 0
+                || generate(pair.slice(0, STRIDE - 1).order(ByteOrder.nativeOrder()), 1) == 0
+                || generate(pair.duplicate().order(ByteOrder.nativeOrder()).position(1), 1) == 0
+                || generate(pair.slice(1, STRIDE).order(ByteOrder.nativeOrder()), 1) == 0
+                || generate(pair, 2) == 0 || pair.getLong(24) != 1234567L)
+            throw new AssertionError("Invalid input accepted or partially written");
+        pair.putLong(STRIDE, 7654321L);
+        if (generate(pair, 1) != 0 || pair.getLong(STRIDE) != 7654321L)
+            throw new AssertionError("Grid overflow");
+    }
 
     private static void fixtures() {
         Random r = new Random(8619234);
@@ -45,6 +66,7 @@ final class TerrainBatch {
                 data.position(i * STRIDE);
                 data.putLong(grid.seed(13)).putInt(grid.x()).putInt(grid.y()).putInt(grid.z()).putInt(0);
             }
+            data.clear();
             if (generate(data, n) != 0) throw new AssertionError("Native grid rejected");
             for (int i = 0; i < n; i++) {
                 data.position(i * STRIDE + 24);
@@ -61,6 +83,7 @@ final class TerrainBatch {
 
     public static void main(String[] args) {
         System.load(args[0]);
+        checkBounds();
         fixtures();
         reference();
         var oracle = output.clone();

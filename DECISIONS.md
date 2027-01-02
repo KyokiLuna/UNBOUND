@@ -138,6 +138,7 @@
 | D131 | [Reuse one target cursor inside a private vein](docs/phase5-performance-priorities.md#d131-private-ore-targets). | Provisional (2027-01-01) | Only exact immutable one- and two-target lists in stock OreFeature on PrivatePatchRegion. Require independent nested calls, native order, public fallback and mixed-workload profiling. |
 | D132 | [Run P5.6 on capped disposable servers](docs/phase5-coverage.md#p56-restart-on-d131). | Verified (2027-01-01) | The 896 MiB profile passes gameplay on D131. Keep D34 and D57 at their existing settings. |
 | D133 | [Widen Zig trials to connected stages](docs/phase5-performance-priorities.md#d133-zig-vein-batches). | Direction decided by Kyoki, implementation experimental (2027-01-01) | Include bindings and staging costs. Test larger transfers where useful. Keep the private ore trial opt-in pending gameplay, compatibility and resource gates. |
+| D134 | [Share Zig JNI bindings](docs/phase5-performance-priorities.md#d134-shared-zig-bindings) across grid, palette and vein experiments. | Diagnostic (2027-01-01) | Keep every trial outside production. Verify symbols, input bounds, exact outputs and caller ownership before comparing costs. |
 
 ## Open questions
 

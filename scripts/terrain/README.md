@@ -1,6 +1,6 @@
 # P5.8 Zig diagnostics
 
-These experiments require Linux, Java 17, the project toolchain and Zig
+These experiments require Linux x86_64, Java 17, the project toolchain and Zig
 (tested with 0.17.1). Keep builds and runs sequential under the RAM guard.
 Build the library locally from this checkout. Never load a downloaded library.
 Neither diagnostic belongs in the production JAR.
@@ -9,7 +9,7 @@ Neither diagnostic belongs in the production JAR.
 
 ```bash
 python3 scripts/memory_reserve.py --peak-mib 4608 -- ./gradlew --offline --no-daemon --max-workers=1 compileJava
-python3 scripts/memory_reserve.py --peak-mib 1536 -- scripts/terrain/compare.sh
+python3 scripts/memory_reserve.py --peak-mib 2048 -- scripts/terrain/compare.sh
 ```
 
 This tests only complete interior grids. It cannot justify replacing lazy
@@ -55,3 +55,9 @@ then the caller grows storage and retries with the original radii.
 The diagnostic also compares ordered section writes, exposure, custom
 target lists, next draws and nested failure recovery against Minecraft.
 The host recorder keeps the regular generator. See the [trial record](../../docs/phase5-performance-priorities.md#d133-zig-vein-batches).
+
+Both libraries now use the shared Java 17 JNI table in `scripts/jni17.zig`.
+Use LLD as in the build scripts. Check the exported Java entry points
+with `nm -D --defined-only`. Only use fresh builds. The grid binding
+requires a writable full-range buffer in native order. It validates all
+grid origins before writing any samples.

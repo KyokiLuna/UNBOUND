@@ -99,3 +99,14 @@ export fn grid_batch(data: [*]Grid, bytes: u64, n: u32) c_int {
     for (data[0..n]) |*g| fill(g);
     return 0;
 }
+
+const jni = @import("jni17");
+
+export fn Java_TerrainBatch_generateNative(env: jni.Env, _: jni.Handle, buffer: jni.Handle, n: i32) i32 {
+    if (buffer == null or n <= 0 or n > 256) return -1;
+    const bytes = env.*.capacity(env, buffer);
+    if (bytes <= 0) return -2;
+    const raw = env.*.address(env, buffer) orelse return -3;
+    if (@intFromPtr(raw) % @alignOf(Grid) != 0) return -3;
+    return grid_batch(@ptrCast(@alignCast(raw)), @intCast(bytes), @intCast(n));
+}

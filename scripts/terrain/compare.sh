@@ -10,7 +10,7 @@ export ZIG_LOCAL_CACHE_DIR="$PWD/build/ram/zig-cache"
 export ZIG_GLOBAL_CACHE_DIR="$PWD/build/ram/zig-global"
 zig version
 "$jdk/bin/javac" -J-Xmx96m -cp build/classes/java/main -d "$out" scripts/terrain/TerrainBatch.java
-zig build-lib -dynamic -lc -O ReleaseFast -I"$jdk/include" -I"$jdk/include/linux" \
-    scripts/terrain/grid.zig scripts/terrain/grid_jni.c -femit-bin="$out/libterrain.so"
+zig build-lib -dynamic -flld -j1 -O ReleaseFast --dep jni17 -Mroot=scripts/terrain/grid.zig \
+    -Mjni17=scripts/jni17.zig -femit-bin="$out/libterrain.so"
 "$jdk/bin/java" -XX:ActiveProcessorCount=2 -Xms96m -Xmx128m -cp "$out:build/classes/java/main" \
     TerrainBatch "$out/libterrain.so" | tee "$out/results.txt"

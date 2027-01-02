@@ -202,3 +202,61 @@ both counters must advance. A zero delta can mean two unavailable
 readings. If a future probe truly allocates nothing, provide separate
 counter availability evidence before interpreting zero. No process
 memory, world generation or frame performance is measured here.
+
+## D150 borrowing the light layer
+
+Compare the same Zig sweep with two Java 17 JNI transfers. The staged
+path copies the section into direct storage and copies it back.
+The borrowed path uses a critical byte array for that section.
+Both use a private writable buffer for heights, masks and spans.
+Never give these entry points an arbitrary or read-only buffer.
+A D150 worker owns the buffer and array throughout the call and
+uses no other thread. A pending JVM exception must propagate.
+
+From the repo root on Linux x86-64 with Zig 0.17.1, LLD and JDK 17,
+supply a disposable parent directory. Keep the standalone SkyGroup
+off all Minecraft and D141 classpaths.
+
+```sh
+mkdir -p build/gates/phase5/lighting
+bash scripts/lighting/transfer/run.sh build/gates/phase5/lighting
+```
+
+The driver supervises the entire sequential job under D55 at 512 MiB.
+Each compiler, linker, Java process and reader has a 464 MiB address
+space limit. It builds a freestanding ReleaseSafe probe with traps for
+safety failures. Only generated compiler caches under the fresh run
+are disposable. Check the exit code, run.log including the final guard
+line, both negative logs, exact.log, commands.txt, sources, binaries,
+paired/ and report.log together. Never reuse an interrupted series.
+
+Each fork checks 128 batches after 96 warmups per scene. Each batch
+loads 16 grids and processes all 16 sections of each. Both paths copy
+the prior fixture into a working light array and consume every span
+into a hash. The reader checks that the hashes agree and that each
+fork verified every timed input with the voxel oracle after measurement.
+Scene IDs 0, 3 and 7 mean uneven, alternating and two openings. The
+report shows median elapsed, p95 elapsed and median CPU in ns per
+batch, then total measured thread allocation and JVM-reported copies.
+Read the first three as medians over four JVM summaries per arm.
+
+### Check the D146 adapter
+
+Set LIB to the absolute path of the verified check.so. Compile the
+D146 exact probe as above using the current engine/SkyGroup.java.
+Use the same TEST_CP and the named Minecraft classes. Compile this
+test separately from the transfer benchmark's SkyGroup.
+
+```sh
+python3 scripts/memory_reserve.py --peak-mib 768 -- javac -J-Xmx192m --release 17 -proc:none -cp "$STAGE/exact:$TEST_CP" -d "$STAGE/exact" scripts/lighting/transfer/LayerCheck.java
+for borrowed in false true; do
+  python3 scripts/memory_reserve.py --peak-mib 808 -- java -XX:ActiveProcessorCount=2 -Xmx160m -Xcheck:jni -Dengine.borrow="$borrowed" -Dengine.kernel="$LIB" -cp "$STAGE/exact:$TEST_CP" LayerCheck || exit 1
+done
+```
+
+LayerCheck stops before event publication. To check the whole engine
+repeat D146 using this library and add `-Dengine.borrow=true` to each
+borrowed Java command. Require `--borrowed` on the corresponding
+D149 reader. The ordinary staged logs must fail this mode. Keep
+the exact and timed settings independent. Neither the smaller probe
+nor the transfer timings establish a full engine result.

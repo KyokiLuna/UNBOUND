@@ -237,6 +237,11 @@ compare a group that owns its propagation scratch in Zig with the
 current per-section transfer. Account for retained memory on every
 worker. Keep exact logical axes in the Java spatial core.
 
+[D150](docs/phase5-performance-priorities.md#d150-borrowed-skylight-sections)
+compares staged and borrowed light arrays through the same Zig sweep.
+Keep each borrow local to one mixed section. Measure GC, queue drain
+and publication before judging the transfer change on gameplay.
+
 #### Interactive performance (D57)
 
 [D139](docs/phase5-clipboard.md#d139-queued-copy-cancellation) skips canceled selections before formatting. Keep view checks on the client and verify native readback.

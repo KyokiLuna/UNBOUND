@@ -189,6 +189,12 @@ require all 640 alternating measurements and comparison markers
 before reporting scan, drain and total costs. Exclude short runs,
 incomplete dispatch and unavailable counters.
 
+For [D150](scripts/lighting/README.md#d150-borrowing-the-light-layer)
+require matching signed layers and ordered events on both paths,
+unchanged invalid inputs, both corruption controls, matching hashes,
+actual Minecraft layer ownership and separate D149 transfer modes.
+Do not count the standalone sweep as a live lighting comparison.
+
 ### P5.8 interactive performance (D57)
 
 Repeat the same route, seed, world state, render/simulation distances (8/8),

@@ -34,6 +34,17 @@ class LightQueueTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             read_probe(fixture(True).replace('808 MiB job', '888 MiB job'))
 
+    def test_borrowed_log_needs_explicit_mode_and_matching_scratch(self):
+        data = fixture(True)
+        direct = data.replace("EVENTS 0", "BORROWED scratch=7504\nEVENTS 0")
+        self.assertIsNone(read_probe(direct, short=True, borrowed=True))
+        with self.assertRaises(ValueError):
+            read_probe(direct, short=True)
+        for invalid in (data, direct.replace("7504", "9552"), direct.replace(
+                "BORROWED", "BORROWED scratch=7504\nBORROWED")):
+            with self.assertRaises(ValueError):
+                read_probe(invalid, short=True, borrowed=True)
+
     def test_incomplete_or_mispaired_evidence(self):
         data = fixture()
         for old, bad in (

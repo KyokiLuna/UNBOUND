@@ -4261,3 +4261,14 @@ The six shipped default preset selections now embed logical dimensions and use t
   measurements on these fixtures. Never subtract separate medians
   or use short correctness samples to justify another native stage.
   D55 declined full script discovery. Keep the 60 focused tests separate.
+- 2027-01-02 P5.8 [D150](docs/phase5-performance-priorities.md#d150-borrowed-skylight-sections).
+  At research/4474a2a/skylight/ the original 384 MiB address cap
+  failed JVM startup and Zig compilation. Freestanding objects still
+  needed runtime symbols. Keep ReleaseSafe with the test trap handler,
+  one compiler CPU and explicit LLD symbol checks. D55 declined
+  separate stages after compilation. Keep the four partial transfer
+  directories separate from transfer-N6prMoX7. transfer-o93RMF5l
+  failed the positive CPU check. Final run had seven 256-byte
+  allocations. Retain the original target. Do not promote the borrow
+  from reduced transfer time or a critical-array copy flag. D55
+  also declined the D146 engine run before launch.

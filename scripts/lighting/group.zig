@@ -8,15 +8,42 @@ const Group = extern struct {
     events: [256 * 6]u32,
 };
 
+const Borrowed = extern struct {
+    heights: [18 * 18]i32,
+    active: [16]u32,
+    events: [256 * 6]u32,
+};
+
+fn checked(comptime T: type, env: jni.Env, buffer: jni.Handle, bottom: i32, group: i32) ?*T {
+    if (bottom < -2048 or bottom > 2032 or bottom & 15 != 0) return null;
+    if (group > bottom or group < bottom - 240 or group & 15 != 0) return null;
+    if (buffer == null or env.*.capacity(env, buffer) != @sizeOf(T)) return null;
+    const raw = env.*.address(env, buffer) orelse return null;
+    if (@intFromPtr(raw) % @alignOf(T) != 0) return null;
+    const batch: *T = @ptrCast(@alignCast(raw));
+    for (batch.active) |row| if (row > 0xffff) return null;
+    return batch;
+}
+
 export fn Java_SkyGroup_scan(env: jni.Env, _: jni.Handle, buffer: jni.Handle, bottom: i32, group: i32) i32 {
-    if (bottom < -2048 or bottom > 2032 or bottom & 15 != 0) return -1;
-    if (group > bottom or group < bottom - 240 or group & 15 != 0) return -1;
-    if (buffer == null or env.*.capacity(env, buffer) != @sizeOf(Group)) return -1;
-    const raw = env.*.address(env, buffer) orelse return -1;
-    if (@intFromPtr(raw) % @alignOf(Group) != 0) return -1;
-    const batch: *Group = @ptrCast(@alignCast(raw));
-    // Validate every row before making any change, even to earlier rows.
-    for (batch.active) |row| if (row > 0xffff) return -1;
+    const batch = checked(Group, env, buffer, bottom, group) orelse return -1;
+    return sweep(batch, &batch.light, bottom, group);
+}
+
+// Diagnostic only. All validation precedes the critical region. Return bit 16
+// separately from the span count so a VM copy cannot be mistaken for pinning.
+export fn Java_SkyGroup_borrow(env: jni.Env, _: jni.Handle, buffer: jni.Handle, array: jni.Handle, bottom: i32, group: i32) i32 {
+    const batch = checked(Borrowed, env, buffer, bottom, group) orelse return -1;
+    if (array == null or env.*.length(env, array) != 2048) return -1;
+    var copied: u8 = 0;
+    const raw = env.*.acquire(env, array, &copied) orelse return -2;
+    defer env.*.release(env, array, raw, 0);
+    // No other JNI calls, allocation or blocking while this section is borrowed.
+    const count = sweep(batch, @ptrCast(raw), bottom, group);
+    return count | (@as(i32, @intFromBool(copied != 0)) << 16);
+}
+
+fn sweep(batch: anytype, light: *[2048]u8, bottom: i32, group: i32) i32 {
     var count: usize = 0;
     for (0..16) |z| {
         var bits = batch.active[z];
@@ -34,7 +61,7 @@ export fn Java_SkyGroup_scan(env: jni.Env, _: jni.Handle, buffer: jni.Handle, bo
             var y = bottom + 15;
             while (y >= low) : (y -= 1) {
                 const pos = @as(usize, @intCast(y - bottom)) * 256 + z * 16 + x;
-                batch.light[pos >> 1] |= mask;
+                light[pos >> 1] |= mask;
             }
             // A descending column changes direction flags at most five times:
             // one threshold per neighbor and a downward event at the source.

@@ -7343,3 +7343,69 @@ zero counter deltas that previously passed. finalTests.log records
 60 focused tests. The 640 MiB script collection was refused in
 scripts.log. The full 640-row case is covered only by synthetic test
 data. No engine timing or deployment decision follows yet.
+
+### D150 borrowed skylight sections
+
+The D146 diagnostic stages 2,048 light bytes in each direction on every
+mixed section. Try lending the actual byte array to the same Zig sweep.
+The caller still owns the direct grid, active masks and ordered spans.
+Borrowing reduces that buffer from 9,552 to 7,504 bytes per worker.
+A VM may still choose to copy. Pinning may also interfere with GC.
+
+See the [driver](../scripts/lighting/README.md#d150-borrowing-the-light-layer).
+Validate geometry, direct size and alignment, all masks and the exact
+array length before acquisition. Acquire once and release with mode zero
+before returning, including when the VM supplied a copy. No allocation,
+wait or other JNI entry inside that region. Each call handles at most
+4,096 cells and 1,536 spans. The caller consumes spans after release.
+On rejection or acquisition failure abort the disposable probe. Keep the
+default staged D146 mode and leave production on the existing Java path.
+
+Local evidence under `build/gates/phase5/research/4474a2a/skylight/`.
+The previous library lacked the new symbol in red.log. In
+transfer-N6prMoX7 the independent oracle matched all 4,096 layers
+and 3,239,663 ordered events under checked JNI, including heights,
+masks, previous light and unused slots. Both wrong-direction and
+extra-write controls failed. The corresponding library hash matched
+the earlier check.so. In finalLayer-false.log and finalLayer-true.log
+the D146 adapter used the same binary and real 1.20.1 ChunkNibbleArray
+instances. Each mode checked 64 layers at four signed bases and 262,144
+cells, preserving the prior copy and untouched nibbles. Wrong owner
+and custom class failed before materialization. D55 refused the full
+engine probe in borrowedEngine.log. No claim of queue or save coverage.
+
+**Transfer measurement.** See intent.txt and transfer-N6prMoX7/report.log.
+Eight fresh Java processes in ABBA BAAB order. Measure 128 batches
+per scene after 96 warmups, 256 sections per batch. The standalone
+48 MiB Serial GC JVM has one active processor and uncompressed pointers.
+Use the median of four fork medians and of four nearest-rank p95s.
+Units are microseconds per batch. The baseline here is staged Zig.
+
+| Input | Elapsed median | Elapsed p95 | Thread CPU median |
+|---|---:|---:|---:|
+| Uneven | 1,138.2 → 1,105.3 | 1,302.9 → 1,267.9 | 1,134.0 → 1,101.9 |
+| Alternating | 902.1 → 842.2 | 997.2 → 885.7 | 899.7 → 839.7 |
+| Two openings | 63.1 → 54.0 | 67.0 → 60.3 | 63.9 → 54.8 |
+
+CPU fell 2.83%, 6.66% and 14.25%. The VM indicated no copies in
+393,216 measured borrows. No proof of a lower peak or p95 RSS.
+Across the 512 measured alternating batches per arm, three staged
+and four borrowed batches each allocated 256 bytes. All other
+measured batches recorded zero. Keep the zero-allocation target
+open. All three preliminary series in report.log, stats.log and
+uniformStats.log showed one such allocation per JVM. Moving output
+after a scene and keeping instrumentation identical across warmup
+and measurement did not remove it. In uniformStats.log elapsed p95
+increased 3.11% on uneven and 2.13% on alternating. Do not infer
+a consistent improvement in the tail. transfer-o93RMF5l had zero
+CPU at A3 scene 7 sample 96. Exclude the entire series.
+
+Retain as diagnostic only. Require evidence of the VM copy path,
+collector impact, concurrent ownership and reentry, ordered replay
+through publication, edits and restart, actual costs including
+falling back and all gameplay gates before deployment. The 61 focused
+reader tests in reportTests.log include four queue report tests.
+The old D146 log passed default mode and failed borrowed mode.
+M2 and M4–M8 passed individually. M4 used the existing JAR.
+D55 declined the first M6 attempt, full script discovery, M1,
+P5.8 and full Phase 5. The phase remains open.

@@ -153,6 +153,7 @@
 | D146 | [Drive Zig spans through the real light queue](docs/phase5-performance-priorities.md#d146-zig-through-the-lighting-queue). | Diagnostic (2027-01-02) | Keep the disposable sweep outside the mod. Compare ordered events, publication and edits before looking at timing. |
 | D147 | [Assemble exact axis, XYZ and inspection selections once](docs/phase5-clipboard.md#d147-assembling-exact-selections). | Candidate (2027-01-02) | Keep the same canonical bytes, CRC, quotes and prefix. Size initial scratch by stored digit runs. Use exact plain decimals only inside the literal policy. |
 | D149 | [Separate source and queue costs](docs/phase5-performance-priorities.md#d149-separating-the-queue-costs). | Diagnostic (2027-01-02) | Kyoki authorizes wider Zig work. Require paired per-sweep measurements through publication. Keep the short D146 probe out of timing comparisons. |
+| D150 | [Borrow one physical light layer at a time in Zig](docs/phase5-performance-priorities.md#d150-borrowed-skylight-sections). | Diagnostic (2027-01-02) | Release before enqueue. Report JVM copies separately. Keep default staging in the probe and Java in production pending allocation, GC and engine measurements. |
 
 ## Open questions
 

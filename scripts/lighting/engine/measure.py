@@ -5,7 +5,7 @@ import re
 from statistics import median
 
 
-def read_probe(text, short=False):
+def read_probe(text, short=False, borrowed=False):
     """Validate one alternating sweep. Correctness runs return no statistics."""
     rows = text.strip().splitlines()
     if not rows or 'ABORT:' in text:
@@ -20,6 +20,9 @@ def read_probe(text, short=False):
             or re.findall(r'\[\s*(\d+) tests failed\s*\]', text) != ['0']):
         raise ValueError('expected one successful engine test')
 
+    markers = re.findall(r'\bBORROWED\b[^\n]*', text)
+    if markers != (['BORROWED scratch=7504'] if borrowed else []):
+        raise ValueError('wrong transfer mode or scratch capacity')
     records = iter(re.findall(r'\b(?:EVENTS|RESULT|COMPARED)\b[^\n]*', text))
     samples = {}
     # Each additional warmup or measurement adds 16 calls in each mixed
@@ -58,9 +61,10 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('log', type=Path)
     parser.add_argument('--exact', action='store_true', help='check the short correctness run only')
+    parser.add_argument('--borrowed', action='store_true', help='require the D150 borrowed layer probe')
     args = parser.parse_args()
     try:
-        report = read_probe(args.log.read_text(), short=args.exact)
+        report = read_probe(args.log.read_text(), short=args.exact, borrowed=args.borrowed)
     except ValueError as error:
         parser.error(str(error))
     if report is None:

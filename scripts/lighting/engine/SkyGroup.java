@@ -8,25 +8,44 @@ import java.nio.*;
 
 public final class SkyGroup implements SkyIslandLight.Sweep {
     private static native int scan(ByteBuffer batch, int bottom, int group);
-    private static final int LIGHT = (18*18+16)*4, EVENTS = LIGHT+2048;
-    private final ByteBuffer batch = ByteBuffer.allocateDirect(EVENTS+256*6*4).order(ByteOrder.nativeOrder());
+    private static native int borrow(ByteBuffer batch, byte[] light, int bottom, int group);
+    private static final int LIGHT = (18*18+16)*4;
+    private final boolean borrowed = Boolean.getBoolean("engine.borrow");
+    private final int events = borrowed ? LIGHT : LIGHT + 2048;
+    private final ByteBuffer batch = ByteBuffer.allocateDirect(events+256*6*4).order(ByteOrder.nativeOrder());
     private final IntBuffer words = batch.asIntBuffer();
     private final Thread owner = Thread.currentThread();
     private int calls;
-    public SkyGroup() { System.load(System.getProperty("engine.kernel")); }
+    public SkyGroup() {
+        System.load(System.getProperty("engine.kernel"));
+        if (borrowed) System.out.println("BORROWED scratch=" + scratchBytes());
+    }
+    int scratchBytes() { return batch.capacity(); }
     public int calls(){return calls;}
+    int write(ChunkNibbleArray output, int[] floors, int group, int y, boolean first) {
+        if (owner != Thread.currentThread() || output.getClass() != ChunkNibbleArray.class
+                || floors.length != 340) throw new AssertionError();
+        if (first) words.put(0, floors);
+        var bytes = output.asByteArray();
+        int count;
+        if (borrowed) {
+            int status = borrow(batch, bytes, y, group);
+            if (status < 0 || (status >>> 16) > 1) throw new AssertionError("borrow rejected");
+            count = status & 65535;
+        } else {
+            batch.put(LIGHT, bytes);
+            count = scan(batch, y, group);
+            if (count >= 0) batch.get(LIGHT, bytes);
+        }
+        if (count < 0 || count > 256 * 6) throw new AssertionError("rejection or overflow");
+        calls++;
+        return count;
+    }
     public void emit(ChunkLightProvider<?,?> provider, ChunkPos pos, ChunkNibbleArray output,
                      int[] floors, int group, int y, boolean first) {
-        if(owner!=Thread.currentThread() || output.getClass()!=ChunkNibbleArray.class)throw new AssertionError();
-        if(first) words.put(0,floors);
-        var bytes = output.asByteArray();
-        batch.put(LIGHT,bytes);
-        int count = scan(batch,y,group);
-        if(count<0||count>256*6)throw new AssertionError("rejection or overflow");
-        calls++;
-        batch.get(LIGHT,bytes);
+        int count = write(output, floors, group, y, first);
         for(int i=0;i<count;i++){
-            int value=words.get(EVENTS/4+i);
+            int value=words.get(events/4+i);
             int top=(value>>>8)&15, last=top-(value>>>24);
             if(last<0)throw new AssertionError("span");
             for(int h=top;h>=last;h--)

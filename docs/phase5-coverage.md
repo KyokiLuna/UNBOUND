@@ -457,3 +457,132 @@ and the registered patch restart. These focused development servers
 cover the selected profiles and one extension setup. They leave the
 full generation and migration matrix, third-party runtime combinations
 and packaged resource comparison open.
+
+### D142 terrain delivery in the travel fixtures
+
+P5.1, P5.11–13. On 6f5ea88, three independent disposable GameTest
+writers used the same 19 P5.1 selectors, three active processors and
+the D140 native pools. Reuse only the frozen development launch inputs
+and classes, always creating a new directory and world. Replace the
+launcher with the JVM by exec, without a Gradle or Python parent under
+the supervisor. Budget the heap plus 32 MiB direct, 128 MiB metadata,
+64 MiB code and 544 MiB other native space under D55. Capture on heap
+exhaustion and exit immediately. Never use this procedure on a player
+save. See `build/gates/phase5/research/6f5ea88/ownership/` for capture.py,
+commands.txt, the three GC logs, ArraysAt.java, Chains.java and the
+aggregate reports. Heap dumps are temporary and private.
+
+The 320 MiB startup control failed while preparing spawn. At 448 MiB
+the original writer reached the first checkerboard capture. At 512 MiB
+it passed the signed writers and reef, then exhausted heap with
+CompactAtlas. These phases differ. Do not infer rates from snapshot
+differences. A read of the HotSpot dumps followed instance fields
+and reference arrays, matching object IDs to nonempty byte and long
+arrays. Count a body once, track aliases separately and exclude array
+headers from payload bytes. Only the direct reference paths establish
+the following queue counts.
+
+| Heap | Queued chunk packets | Chunk section payload bytes |
+|---|---:|---:|
+| 448 MiB | 360 | 17,569,231 |
+| 512 MiB | 1,045 | 28,711,810 |
+
+In Yarn 1.20.1 ClientConnection.send queues packets until a channel
+opens. RebaseHarness mock players have no channel. Their old connection
+therefore retained chunk sections and copied light arrays throughout the
+fixture. This observation cannot be credited to an actual client's RSS.
+
+The PathsTo.java join also follows LightData through the sky and block
+ArrayLists to their backing arrays. The 2,090 lists on 1,045 queued
+chunk packets contained 59,631,616 bytes in unique 2,048-byte rows
+(14,205 full, 7,854 zero, 122 other repeated planes and 6,936 mixed).
+The 448 MiB snapshot had 11,726,848 bytes of light rows in 720 lists.
+These are payload sizes, not retained sizes of the entire graphs.
+The class counts alone could not distinguish live lighting from packet
+copies. Saved the digests in dighash.log and removed only the three
+diagnostic dumps.
+
+Only the signed route and compact FULL mock players now use
+TerrainPacketConnection. Send normal vanilla chunk and incremental
+lighting packets through the actual packet writers and constructors.
+Compare physical positions, heightmaps, section bytes, light masks,
+cardinality and every light row. Reject trailing data. Release both
+section views and the wire buffer even on failure. Pass through callback
+traffic and other packet types. Keep all existing movement, ticket,
+persistence, signed scheduler and coordinate checks. The specialized
+network probes still own their own connections. No production,
+benchmark or real network behavior changes.
+
+A delivery assertion in both lifetimes requires an actual chunk and
+incremental light packet for a known FULL chunk on each compact route.
+With inherited ClientConnection behavior the short-world test failed
+this assertion in redrun/write.xml. With the receiver, the 448 MiB
+writer passed the checkerboard save, all eight signed writer routes
+and the reef. It exhausted heap on CompactAtlas. See green448.log and
+midgreen/write-gc.log. The server waited for chunk work during save.
+The largest backlog was 39,409 ms. No restart credit for this run.
+
+### D142 travel world retirement
+
+With delivery alone, launch480.log reached TaggedBoardAtlas and exhausted
+heap during the last checkerboard save. A new assertion immediately
+after the old fixture release failed in retireRedRun/write.xml. Exiting
+the fixture had not established zero loaded holders and a drained
+storage manager. TestServer can exhaust the unload budget before
+ThreadedAnvilChunkStorage.unloadChunks processes the remaining callbacks.
+Leaving a player and removing tickets alone does not wait for those writes.
+
+The compact tests now finish disconnect and ticket release, restore
+distances and require an idle, unforced secondary world. Reuse the
+P5.6 post-fountain routine on this world alone. It gives native tick
+and unload processing bounded windows with no extra gameplay tick.
+Join the storage worker's write fence and check both holder count
+and shouldDelayShutdown. Keep the final assertion and timeout.
+No forced eviction or cache clearing. Existing P5.6 stage labels on
+post-travel entries identify the shared helper. No P5.6 credit.
+
+D55 declined the next standard-pool launch. A separate 416 MiB trial
+ran out of heap preparing primary spawn. The next 448 MiB diagnostic
+used a 16 MiB direct cap, 112 MiB metadata cap, 48 MiB code cache and
+the same 544 MiB other native allowance, for 1,168 MiB including heap.
+The unchanged reserve and headroom apply. Keep the comparison to the
+earlier 448 MiB failure qualitative because the native pool caps differ.
+The direct Java 17 compilation and classpath overlay cover just the four
+changed GameTest classes and nested classes. No production overlay.
+
+In bounded448.log all eight signed writer markers and seven compact
+save and retirement pairs completed, including CompactAtlas. The
+tagged checkerboard captured 2,080,768 samples before the JVM ran
+out of heap. G1 reported 445 MiB live after a full collection. The
+largest server backlog was 25,368 ms. No writer XML or restart credit.
+D55 refused the planned two-processor 448, 432 and 432 MiB variants.
+The 19-selector suite remains open on these changes.
+
+### D142 focused restart
+
+Two fresh processes ran logicalAutomaticShortFull and
+logicalSignedBoundaryTravel plus the server boot check. See soft424.log,
+smallverify.log, soft424/executed/ and smallchecks.log. Each lifetime
+used a 424 MiB heap, two active processors, G1 with string deduplication,
+SoftRefLRUPolicyMSPerMB=0, first-tier compilation and a 24 MiB code
+cache. Other caps match bounded448. D55 budget 1,120 MiB, minimum
+passing samples 3,572 and 3,646 MiB after slab. Both exited zero
+after saving all dimensions. The largest reported tick backlogs were
+5,234 and 3,225 ms. This is a functional test only.
+
+Filter skipped harness methods before counting cases. Three remain in
+each XML. Freeze the writer selections and tick records before restart.
+The short world preserved the exact player position, frame and block
+edit. Packet checks and retirement passed in both lifetimes. All eight
+signed routes completed 49 writer and 97 reader steps each, including
+compact representation on two reader routes. All 64 scheduled records
+matched, including 32 mixed priorities. The 34 archived files include
+both XML reports, 16 selections and eight pairs of tick records.
+The standard checks.py result for these two methods was
+`PASS: logicalAutomaticShortFull, logicalSignedBoundaryTravel`.
+This does not cover the other 17 P5.1 selectors, a live socket,
+general numerical entry, a performance gate or human acceptance.
+
+All 55 gate report tests passed. The separate P5.1 gate request
+was declined by D55 before it could launch. Keep the focused
+restart result separate from that request.

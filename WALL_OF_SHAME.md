@@ -4203,3 +4203,14 @@ The six shipped default preset selections now embed logical dimensions and use t
   run still lost on sparse columns and the extra grid pass made it
   worse. Keep the exactness controls and measure source counts in the
   existing height pass. See research/e0618e0/sky/.
+- 2027-01-02 P5.1 / P5.11 [D142](docs/phase5-coverage.md#d142-terrain-delivery-in-the-travel-fixtures).
+  A channel-less travel actor can retain every terrain packet. The
+  512 MiB dump showed 1,045 queued chunk packets with 84.25 MiB of
+  section and light payloads. The short-world delivery assertion
+  failed on the old actor. Delivery alone still left unfinished world
+  retirement and the new idle-world assertion failed. Even with both
+  fixes, the combined 448 MiB writer ran out of heap on the last
+  tagged board. See research/6f5ea88/ownership/ for pathfull.log,
+  redrun/, retireRedRun/ and bounded448.log. Inspect the surviving
+  owners or use an admitted larger heap before retrying the same batch.
+  Never count these packet bytes as gameplay savings.

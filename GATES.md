@@ -159,6 +159,12 @@ logical positions across borders, preserving natural cliffs (`D21`); vertical be
 | P5.13 | Every copied coordinate parses to the original exact position including fractions (D49) | TODO. Parser and real clipboard matrix below. |
 | P5.H | **Human gate:** Kyoki reviews a fresh paused Sodium/Iris client after tuning, including survival at large coordinates across dimensions. Preserve the prerelease record and require acceptance/phase5-d34.md too | `checks.py human-gate 5` |
 
+[D142](docs/phase5-coverage.md#d142-terrain-delivery-in-the-travel-fixtures)
+adds native terrain packet delivery to P5.1. In the compact FULL
+writer and verifier, require decoded section bytes, heightmaps and
+all lighting masks and rows for a chunk and a light update. Retain
+the independent packet captures, player and world restart checks.
+
 [D130](docs/phase5-performance-priorities.md#d130-generation-headroom)
 reports generation p95 margin and runs of individual overruns for diagnosis.
 Keep the original group statistics and paired release criteria above.

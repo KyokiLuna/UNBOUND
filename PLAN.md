@@ -148,6 +148,11 @@ ordinary movement at extreme coordinates, lighting and shadows, spawning and mob
 in-memory coordinate checks and bounded disposable movement fixtures. The planned
 text-based save storage is separate.
 
+[D142](docs/phase5-coverage.md#d142-terrain-delivery-in-the-travel-fixtures)
+keeps compact and signed travel fixtures from retaining chunk packets
+for channels that never open. Require packet decoding on the simulated
+connection. Keep the actual multiplayer, client and resource gates.
+
 #### Additional requirements for the Phase 5 review
 
 Under D55, keep at least 2 GiB for the host throughout builds, tests

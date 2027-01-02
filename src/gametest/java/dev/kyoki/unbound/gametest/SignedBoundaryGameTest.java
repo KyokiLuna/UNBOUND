@@ -197,8 +197,9 @@ public final class SignedBoundaryGameTest implements FabricGameTest {
                             world.setBlockState(new BlockPos(x, y, z), Blocks.AIR.getDefaultState());
                     }
                 }
-                player = verify ? connect(world.getServer(), world, name)
-                        : player(world.getServer(), world, name, start, start, start);
+                var receiver = new TerrainPacketConnection();
+                player = verify ? player(world.getServer(), world, name, Double.NaN, 0, 0, receiver)
+                        : player(world.getServer(), world, name, start, start, start, receiver);
                 joined = c.getTick();
             }));
             script.add(until(() -> c.getTick() > joined && player.getServerWorld() == world && !TeleportService.hasPending(player)));

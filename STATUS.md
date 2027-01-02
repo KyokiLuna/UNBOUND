@@ -24,7 +24,7 @@ P5.8 FAIL. [D121](docs/phase5-performance-priorities.md#d121-generating-dark-sky
 
 | Check | Latest focused evidence | Still open |
 |---|---|---|
-| P5.1 earlier focused PASS | [D125](docs/phase5-clipboard.md#d125-results-on-d124-lighting) 10 writer and 20 verifier cases, 1,168 signed movement steps. Both teleport command paths passed. | Largest batch backlog 28,003 ms. Measure active-play TPS separately. |
+| P5.1 earlier focused PASS | [D142](docs/phase5-coverage.md#d142-focused-restart) short world and 1,168 signed steps passed restart with packet checks. [D125](docs/phase5-clipboard.md#d125-results-on-d124-lighting) previously passed both commands. | Combined 448 MiB writer exhausted heap on the tagged board. Retest all 19 and active-play TPS. |
 | P5.2 focused PASS | [D139](docs/phase5-clipboard.md#d139-queued-copy-cancellation) skipped obsolete copy work. 94 tests in 18 Gradle suites. No worker allocation for either retired case in the packaged diagnostic. | Full gameplay, matched D34 and D57. |
 | P5.6 earlier PASS | [D132 at 560d894](docs/phase5-coverage.md#p56-restart-on-d131) 7 writer and 29 verifier cases. Each dimension matched 1,000 FULL pairs and three checksum passes. | 40,034 ms batch backlog. Active TPS and D34 remain separate. |
 | P5.8 FAIL | [D126 serial 896 MiB](docs/phase5-performance-priorities.md#d126-generation-and-reload-results) Normal and Amplified 8/5 p95 generation gaps +180 and +196 ms. RAM +301 and +261 MiB. I/O lower. | Full paired D34, stable D57 and hardware evidence pending. |

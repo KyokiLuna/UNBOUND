@@ -146,6 +146,7 @@
 | D139 | [Skip retired coordinate formatting](docs/phase5-clipboard.md#d139-queued-copy-cancellation). | Implemented (2027-01-01) | The worker checks cancellation and the volatile inspection ticket. Keep ownership checks and exact native readback on the client. |
 | D140 | [Store guard state directly in each palette](docs/phase5-performance-priorities.md#d140-palette-guard-state). | Candidate (2027-01-02) | Preserve per-container atomic ownership and the native collision path. Measure process costs separately from object counts. |
 | D141 | [Batch descending skylight groups in Zig](docs/phase5-performance-priorities.md#d141-descending-zig-skylight-groups). | Diagnostic (2027-01-02) | Retain the shared grid and compressed events for investigation. Reject a separate sparse scan. Require live costs before deployment. |
+| D142 | [Consume terrain packets on simulated travel connections](docs/phase5-coverage.md#d142-terrain-delivery-in-the-travel-fixtures). | GameTest only (2027-01-02) | Keep every gameplay assertion. Round-trip native chunk and light updates on channel-less compact and signed travel actors. Leave packet probes, real clients and performance peers unchanged. |
 
 ## Open questions
 

@@ -446,9 +446,13 @@ public class AllDimensionsGameTest implements FabricGameTest {
     /** A synchronous arena scan can return with 1,681 holders. Let storage catch up
      * between small unload windows. A holder count of zero does not fence queued NBT. */
     static Step retireArena(ServerWorld world) {
+        return retireSavedFixture(world, "post-fountain");
+    }
+
+    static Step retireSavedFixture(ServerWorld world, String name) {
         var chunks = world.getChunkManager();
         var storage = chunks.threadedAnvilChunkStorage;
-        return awaitStage(world, "post-fountain", new Step() {
+        return awaitStage(world, name, new Step() {
             private CompletableFuture<Void> writes;
             @Override public boolean run() {
                 if (writes != null) {

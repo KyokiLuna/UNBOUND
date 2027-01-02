@@ -195,6 +195,7 @@ public final class CompactCoordinateGameTest implements FabricGameTest {
         private CompletableFuture<Chunk> eastChunk;
         private CompletableFuture<Chunk> westChunk;
         private ServerPlayerEntity player;
+        private final TerrainPacketConnection receiver = new TerrainPacketConnection();
         private int view = -1;
         private int simulation = -1;
         private long joinTick;
@@ -236,6 +237,15 @@ public final class CompactCoordinateGameTest implements FabricGameTest {
             }));
             steps.addAll(verify ? reopen() : generate());
             steps.add(once(this::release));
+            // TestServer can end a batch with the native unload budget exhausted.
+            // Let this fixture's own writes and callbacks retire before handing off.
+            steps.add(once(() -> context.assertTrue(world != world.getServer().getOverworld()
+                            && world.getPlayers().isEmpty() && world.getForcedChunks().isEmpty(),
+                    "only an idle travel fixture may enter retirement")));
+            steps.add(AllDimensionsGameTest.retireSavedFixture(world, "post-travel-" + playerName));
+            steps.add(once(() -> context.assertTrue(world.getChunkManager().getLoadedChunkCount() == 0
+                            && !world.getChunkManager().threadedAnvilChunkStorage.shouldDelayShutdown(),
+                    "the completed travel world must retire its chunk holders and native unload callbacks")));
             return steps.stream().<Step>map(step -> () -> {
                 try { return step.run(); }
                 catch (Exception | Error failure) {
@@ -263,6 +273,7 @@ public final class CompactCoordinateGameTest implements FabricGameTest {
                     waitFor("normal Overworld FULL terrain", () -> eastChunk.isDone() && westChunk.isDone()),
                     once(() -> {
                         assertFull(eastChunk.join());
+                        receiver.checkDelivery(context, world, EAST);
                         assertFull(westChunk.join());
                         // After sampling genuine FULL, prepare the swept player box. Integer
                         // feet positions straddle the blocks on both sides of each grid line.
@@ -271,7 +282,7 @@ public final class CompactCoordinateGameTest implements FabricGameTest {
                             if (pos.getY() == 80) world.setBlockState(pos.down(), Blocks.STONE.getDefaultState());
                             world.setBlockState(pos.toImmutable(), Blocks.AIR.getDefaultState());
                         });
-                        player = player(world.getServer(), world, playerName, 0, 80, 8);
+                        player = player(world.getServer(), world, playerName, 0, 80, 8, receiver);
                         player.changeGameMode(GameMode.SURVIVAL);
                         player.setNoGravity(true);
                         joinTick = context.getTick();
@@ -319,7 +330,7 @@ public final class CompactCoordinateGameTest implements FabricGameTest {
                     waitFor("persisted compact storage owner", () -> inspection.isDone()),
                     once(() -> {
                         context.assertTrue(inspection.join(), "the independently expressed frame finds its persisted owner");
-                        player = connect(world.getServer(), world, playerName);
+                        player = player(world.getServer(), world, playerName, Double.NaN, 0, 0, receiver);
                     }),
                     waitFor("native exact relog", () -> player.getServerWorld() == world && TeleportService.position(player).equals(east)),
                     once(() -> {
@@ -330,6 +341,7 @@ public final class CompactCoordinateGameTest implements FabricGameTest {
                     waitFor("reopened FULL terrain", () -> eastChunk.isDone() && (westChunk == null || westChunk.isDone())),
                     () -> {
                         assertFull(eastChunk.join());
+                        receiver.checkDelivery(context, world, EAST);
                         if (westChunk != null) assertFull(westChunk.join());
                         context.assertTrue(state(world).equals(expectedFrame) && player.getX() == 0
                                         && world.getBlockState(EDIT).isOf(editBlock()),
@@ -457,6 +469,8 @@ public final class CompactCoordinateGameTest implements FabricGameTest {
             if (westResident) world.getChunkManager().removeTicket(RESIDENCY, WEST, 0, WEST);
             if (view >= 0) manager.setViewDistance(view);
             if (simulation >= 0) manager.setSimulationDistance(simulation);
+            eastResident = westResident = false;
+            view = simulation = -1;
         }
     }
 }

@@ -504,3 +504,74 @@ failure before the fix. The focused parser replay against that same
 archive succeeded in packaged-coordinates-ykkqig2p, including both
 swap rejections, 208 clipped fields and 156 clipped arguments. That
 parser run has a changed driver and cannot complete the older chain.
+
+### D168 checkerboard block light across restart
+
+The fresh combined clipboard chain on d595236 stopped at P5.1.
+In `build/gates/phase5/coordinate-chain-n2yl321p/`, M4 passed.
+Both Java processes completed successfully, yet P5_1.log rejected
+the direct checkerboard at decompressed byte 6,065,535. The archive
+is gametest-ef55eev6. No experimental lighting overlays were active.
+Keep this failure separate from the D166 parser replay.
+
+In `build/gates/phase5/research/2e09b2f/live/`, statsboard.py
+and statsBoard.log decode the original files. The direct board
+differed at 2,398 positions, all in BLOCK, none in SKY, block
+states, palette or sampled biomes. The first was air at physical
+(15, −1716, 8), level 0 before save and 10 on reopen. All affected
+positions are in the east column at X 2 through 15. Of these,
+2,003 were dark before save. The tagged board matched. Proximity
+to the east face suggests incoming light. It does not identify a
+specific faulty task, missing source or publication order.
+
+Strengthen both lifetimes in CheckerboardReplay. Keep the same
+native barriers, captures and byte comparison. After closing each
+capture, compare its original BLOCK values with a new, empty
+BLOCK-only provider fed from the two columns and their one-chunk
+halo. Include all 12 initialized geometry owners, unwrapping FULL
+columns for emitter enumeration. A level-15 source can contribute
+positive light up to 14 steps away. No additional tickets, edits,
+saved arrays, relighting of the live world or retries on mismatch.
+The two providers share Minecraft propagation code. The fresh
+calculation independently checks installation and publication,
+without proving the underlying propagation rules themselves.
+
+In the same research directory, boardOracleA.log and the two
+boardOracleA-launch console logs cover a focused two-lifetime
+run with the new check. Each board matched the 12-owner reference
+at all 2,080,768 positions per lifetime. boardOracleAread.log
+independently verified both lifetime pairs, including 32,512 biome
+samples per board. The direct digest again began 5ce82764, as in
+the reopened side of the failed chain. The writer in that chain
+began 4ed19e8c. This focused test includes only the two board
+selectors and the harness. The original P5.1 failure remains open.
+
+**East neighbor controls.** Two separate diagnostic writers built
+private variants of the reference after the live capture. The variants
+are archived as CheckerboardReplay.east and CheckerboardReplay.halo.
+Neither variant is part of a gate. In boardBlind/write-console.log
+and boardHalo/write-console.log, withholding sources in (1,0) changed
+2,398 samples relative to full propagation. Compare the six raw fields
+in boardHalo/runtime against both archived lifetimes with halo.py,
+digestHalo.log and haloResidual.log. Only the first row uses all
+geometry and emitters.
+
+| Reference inputs | Differences from failed writer | Differences from reopen |
+|---|---:|---:|
+| All 12 owners | 2,398 | 0 |
+| Withhold (1,0) sources | 331 | 2,398 |
+| Omit (1,0) geometry and sources | 331 | 2,398 |
+| Withhold (1,0) and (1,−1) sources | 1,267 | 3,271 |
+| Withhold (1,0) and (1,1) sources | 625 | 2,692 |
+| Omit the entire eastern neighbor strip | 1,561 | 3,565 |
+
+The all-owner solve matched every archived reopened BLOCK level.
+Withholding just the east sources changed the exact same set of
+positions as the failure. Of those positions, 2,067 matched the
+failed writer. The other 331 had strictly intermediate levels in
+the failed writer, in physical sections −40, −39, 77 and 78.
+A completely absent donor alone fails to reproduce those levels.
+Trace the east donor through initialization, projected imports,
+secondary propagation and publication. Establish which state the
+server was reading at capture before changing production ordering.
+The unmodified reference was restored and rebuilt in restoredBuild.log.

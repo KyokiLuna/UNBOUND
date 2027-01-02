@@ -206,6 +206,16 @@ clear/reuse. Require the actual compact FIFO drain receipts before
 claiming engine coverage. Include blocked controls, propagation,
 publication, edits, restart and process RSS in deployment comparisons.
 
+For [D167](scripts/lighting/README.md#d167-whole-column-through-propagation)
+keep the 107-section open-neighbor diagnostic separate from D34 and
+D57. Require both exact drains and six complete process logs with
+RSS samples to report this comparison.
+
+For [P5.1 D168](docs/phase5-clipboard.md#d168-checkerboard-block-light-across-restart)
+both checkerboards must retain every recorded state, light level and
+biome through restart. Require each lifetime's original BLOCK capture
+to match a fresh native solve using all 12 initialized geometry owners.
+
 ### P5.8 interactive performance (D57)
 
 Repeat the same route, seed, world state, render/simulation distances (8/8),

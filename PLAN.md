@@ -279,6 +279,18 @@ before changing the shipped path.
 [D165](docs/phase5-performance-priorities.md#d165-repair-through-native-publication)
 matched ordered provider drains and edits. Check page allocation and
 mixed p95 under repeated adjacent imports before deployment.
+[D167](docs/phase5-performance-priorities.md#d167-tall-neighbor-propagation)
+permits deeper Zig implementations within measured physical engine
+work. Start with secondary propagation, including downstream effects
+and resource accounting. Keep exact logical arithmetic in spatial.
+The tall trial regressed median total cost and stays experimental.
+
+[D166](docs/phase5-clipboard.md#d166-independent-route-swap)
+requires both readers to reject the swapped walk.
+[D168](docs/phase5-clipboard.md#d168-checkerboard-block-light-across-restart)
+adds a separate BLOCK solve over initialized terrain to both captures.
+Trace the missing light at the eastern edge and pin the triggering
+schedule before accepting the combined P5.1 and clipboard chain.
 
 [D150](docs/phase5-performance-priorities.md#d150-borrowed-skylight-sections)
 compares staged and borrowed light arrays through the same Zig sweep.

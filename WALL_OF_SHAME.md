@@ -4438,3 +4438,12 @@ The six shipped default preset selections now embed logical dimensions and use t
   probe failed at the new earlier kernel assertion. The runner now
   checks that exact error. The [on-demand comparison](docs/phase5-performance-priorities.md#d165-repair-through-native-publication)
   still regressed uneven allocation and mixed p95. Do not ship it.
+- **P5.8 D167 tall imports.** [Whole-column comparison](docs/phase5-performance-priorities.md#d167-tall-neighbor-propagation).
+  The 68.22% preparation saving lost to slower propagation. CPU rose
+  1.01% and median total time rose 1.30%. Do not ship the classifier
+  on the basis of isolated queue or process RAM measurements.
+- **P5.1 D168 restart.** [Direct checkerboard](docs/phase5-clipboard.md#d168-checkerboard-block-light-across-restart)
+  in coordinate-chain-n2yl321p changed 2,398 BLOCK values despite
+  both server runs passing. Never use Java exits alone to validate
+  the lifetime pair. Preserve both captures. A later matching pair
+  cannot close this failure without establishing the cause.

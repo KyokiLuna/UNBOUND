@@ -7807,3 +7807,87 @@ compilation. Keep the current capacities pending the rebuild, checked
 JNI controls, full queue and engine comparisons. No RSS, gameplay or
 vanilla gain is credited. A larger Zig propagation trial must account
 for all scratch per worker and the full drain and publication cost.
+
+### D161 reload perimeter and G1 pauses
+
+P5.8, January 2. Archive under `build/gates/phase5/research/f0ed3b8/heap/`.
+This reanalysis uses the [D126 serial runs](#d126-generation-and-reload-results)
+at ffd67d8, 896 MiB G1, seed 0, 8/5. Eight JVMs, 16 warmups and 200
+timed requests per JVM. Preserve every timing, including the slowest
+requests. No new client, server, native binary or release comparison.
+
+**Could the recorded pauses explain the misses?** In pauses.py and
+mixed.log, check each raw result against the grant and acknowledgement,
+including process, nonce, serial, coordinates and completed work. All
+reload generation counters were empty. Each JVM had one G1 log spanning
+the observations. The range of wall clock minus uptime was 1 ms in
+each. For a sensitivity check, deduct the *whole* duration of each
+logged G1 pause touching the grant through acknowledgement, with
+10 ms extra on each side, flooring the result at zero. This is wider
+than the chunk timer. A pause can count against multiple requests.
+The CPU cost of concurrent collection, allocation, unlogged stalls and
+other contention remain unknown. Never apply the deduction to a gate.
+
+| Profile | Work | Vanilla p95 ms | UNBOUND p95 ms | UNBOUND p95 after deduction ms |
+|---|---|---:|---:|---:|
+| Normal | Generate | 120.79 | 300.51 | 284.28 |
+| Amplified | Generate | 105.71 | 301.67 | 285.22 |
+| Normal | Reload | 2.85 | 242.31 | 233.66 |
+| Amplified | Reload | 3.17 | 231.06 | 222.99 |
+
+The same UNBOUND p95s result with 2 ms slack. Even the generous
+deduction leaves generation 103.50 and 119.52 ms above unadjusted
+vanilla plus 60 ms. The respective reload counts above 200 ms are
+24 and 22. The generation allowance does not apply to reload.
+
+**Where do stalls repeat?** cohorts.py and cohorts.log join the two
+serial reloads to the [D122](#d122-attribution-on-the-same-coordinates)
+and [D128](#d128-pending-light-sections) Amplified JFR replays by
+ordinal and chunk position. Use raw times for the JFR replays.
+Eighteen requests exceeded 200 ms in all four series. Ordinals
+0–4, 43–44, 63, 83–84, 104, 144, 164 and 184–188 accounted for
+33.30% and 34.00% of the serial residual totals and 33.20% and
+33.15% of the recorded totals. This is a retrospective intersection.
+
+The 216 requested targets form ten 20-wide rows plus 16 on the last
+row. Include the warmup locations in that shape. Of the 200 measured
+targets, 41 lacked at least one cardinal neighbor in the shape.
+All 18 recurring stalls were among the 41. Ordinal 168 at (16015,
+16009) alone lacked only a diagonal. Its four raw times were 41.95,
+54.41, 39.83 and 40.86 ms. Neither the route nor request order proves
+which adjacent chunks were saved, loaded or eligible for light reuse.
+
+In jfr.awk, jfr6df.log and jfr5df.log, split each recording's 200
+request windows by position on that fixed route. Read the execution
+counts from the original Probe output. Use the inclusive stack totals
+from the same recording. Even assigning every other sample to a given
+method leaves at least the following number of hits at the perimeter.
+
+| Replay | Perimeter / total samples | Other samples | GenerationLightBatch minimum | ChunkSkyLightProvider minimum |
+|---|---:|---:|---:|---:|
+| D122 | 837 / 1,138 | 301 | 999 − 301 = 698 | 693 − 301 = 392 |
+| D128 | 785 / 1,079 | 294 | 941 − 294 = 647 | 670 − 294 = 376 |
+
+The bounds can overlap. These are samples inside grants, not elapsed
+time shares. GenerationLightBatch wraps native work too. Neither
+reload recording sampled SkyIslandLight.propagate. The D155 queue
+result alone therefore cannot predict the change in this workload.
+
+**Next Zig comparison.** Count actual reuse, missing leases, failed
+3×3 fences, repairs and directional queue work per grant. Separate
+the target from dependency work. Retain lease validation through
+PRE_UPDATE, provider identity, revision invalidation and edit order.
+Compare a batch spanning face classification, increases and downstream
+propagation with the original Java provider. Keep decreases before
+increases, preserve domain and shape checks, and check complete fields,
+edits, publication, restart and all worker scratch. Do not infer
+light validity from the benchmark footprint. Replay the identical route
+and a different order separately before attributing cost to geometry.
+Keep generation profiling separate. D122 counted 1,440 of 3,015 write
+samples in OreFeature and only 82 in ChunkSkyLightProvider.
+
+D55 declined route.log, route2.log and red.log before launch.
+The proposed footprint reader and tests remain unverified in the
+archive only. The sample counts above come from the completed
+jfr6df.log and jfr5df.log runs. See commands.txt. D55 also refused
+the D159 compiler and transfer, P5.8 and Phase 5. No gate changed.

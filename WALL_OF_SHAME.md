@@ -4378,3 +4378,18 @@ The six shipped default preset selections now embed logical dimensions and use t
   A mutation that changed Y too failed at the earlier scale check.
   Use the actual compact X and Z to isolate the horizontal check.
   D55 declined the combined scripts, meta, P5.1, P5.8 and full gate.
+- **P5.8 D161 pause attribution.** In
+  build/gates/phase5/research/f0ed3b8/heap/ the first trace ran
+  out of address space (initial.log). The next assumed GC event
+  IDs were monotonic (trace.log). GC(9) Pause Remark followed
+  GC(10). Check ID coverage separately from timestamp overlap.
+  mixed.log completed all eight archived lifetimes. Do not remove
+  GC pauses from release timings. Route positions and aggregate
+  stack samples cannot identify a failed 3×3 fence. Instrument the
+  live restore decision before changing the repair. The /tmp
+  inventory also exhausted its address limit in cacheList.log.
+  Streamed enumeration under the original cap worked. Removing
+  81 stale scratch directories freed 72.4 MiB on disk (cleared.log).
+  D55 still lacked RAM for the
+  compiler, P5.8 or the complete phase (currentNarrow.log in
+  aed8618/spans/, zigTransfer.log, p58.log and phase.log).

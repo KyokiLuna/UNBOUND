@@ -256,6 +256,13 @@ worker. Check the [maximum span count](docs/phase5-performance-priorities.md#d15
 on both transfers before changing native buffer sizes. Keep exact
 logical axes in the Java spatial core.
 
+[D161](docs/phase5-performance-priorities.md#d161-reload-perimeter-and-g1-pauses)
+prioritizes saved-light repair through downstream SKY propagation for
+the next wider Zig comparison. Instrument actual lease and fence outcomes
+and queue work on the target and its dependencies. Compare the whole
+operation through publication. Treat the contiguous route perimeter
+as a profiling clue only. Keep writer and reload costs separate.
+
 [D150](docs/phase5-performance-priorities.md#d150-borrowed-skylight-sections)
 compares staged and borrowed light arrays through the same Zig sweep.
 Keep each borrow local to one mixed section. Measure GC, queue drain

@@ -40,7 +40,7 @@ def linux_library(lib):
     return allowed
 
 
-def build_helper(work, mods):
+def build_helper(work, mods, *, flight=False):
     cache = Path(os.environ.get('GRADLE_USER_HOME', Path.home() / '.gradle')) / 'caches'
     repo = cache / 'modules-2/files-2.1'
     tools = [one(repo.glob(f'net.fabricmc/{name}/{version}/*/{name}-{version}.jar'))
@@ -50,21 +50,35 @@ def build_helper(work, mods):
     deps = (BASE / 'clipboard-classpath.txt').read_text().split(os.pathsep)
     classes = ROOT / 'build/classes/java/review'
     descriptor = json.loads((REVIEW / 'fabric.mod.json').read_text())
-    # Keep profiler accessors out. Only the private replay installs the delay probes.
-    name = 'unbound_clipboard.mixins.json'
+    # Only the flight observer needs the buffer swap endpoint. Keep the
+    # instrumentation for generation and the private delay probes separate.
+    name = 'unbound_perf.mixins.json' if flight else 'unbound_clipboard.mixins.json'
     descriptor['mixins'] = [name]
+    endpoint = Path('dev/kyoki/unbound/perf/mixin/NativePresentationProbeMixin.class')
     with zipfile.ZipFile(work / 'named.jar', 'x') as jar:
         for f in classes.rglob('*.class'):
-            if 'mixin' not in f.relative_to(classes).parts:
-                jar.write(f, f.relative_to(classes))
-        jar.write(REVIEW / name, name)
+            relative = f.relative_to(classes)
+            if 'mixin' not in relative.parts:
+                jar.write(f, relative)
+        if flight:
+            config = json.loads((ROOT / 'src/perf/resources' / name).read_text())
+            refmap = 'review-minecraft-unbound-refmap.json'
+            mappings = json.loads((classes / refmap).read_text())['mappings']
+            if 'swapBuffers' not in mappings.get(str(endpoint.with_suffix('')), {}):
+                raise ValueError('Missing presentation endpoint mapping')
+            config.update(mixins=[], client=[endpoint.stem], refmap=refmap)
+            jar.write(classes / endpoint, endpoint)
+            jar.write(classes / refmap, refmap)
+            jar.writestr(name, json.dumps(config))
+        else:
+            jar.write(REVIEW / name, name)
         jar.writestr('fabric.mod.json', json.dumps(descriptor))
     subprocess.run(['java', '-XX:ActiveProcessorCount=2', '-Xmx1g', '-cp', os.pathsep.join(map(str, tools)),
                     'net.fabricmc.tinyremapper.Main', str(work / 'named.jar'), str(mods / 'unbound-review.jar'),
                     str(mapping), 'named', 'intermediary', *[p for p in deps if Path(p).exists()]], check=True)
 
 
-def stage(prism, instance):
+def stage(prism, instance, *, flight=False):
     instance = prism / 'instances' / instance
     cp = []
     main = entry = index = None
@@ -94,7 +108,7 @@ def stage(prism, instance):
         shutil.copy(one((instance / 'minecraft/mods').glob(pattern)), mods)
     production = production_jar(ROOT)
     shutil.copy(production, mods)
-    build_helper(work, mods)
+    build_helper(work, mods, flight=flight)
     hashes = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in mods.glob('*.jar')}
     if hashes[production.name] != hashlib.sha256(production.read_bytes()).hexdigest():
         raise ValueError('Production JAR changed during staging')
@@ -104,12 +118,13 @@ def stage(prism, instance):
     (work / 'options.txt').write_text('renderDistance:2\nsimulationDistance:5\nguiScale:2\nfullscreen:false\n'
                                       'pauseOnLostFocus:true\nonboardAccessibility:false\n')
     sha = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
-    (work / 'launch.json').write_text(json.dumps(dict(args=args, mods=hashes, source_sha=sha), indent=2))
+    (work / 'launch.json').write_text(json.dumps(dict(args=args, mods=hashes, source_sha=sha, flight=flight), indent=2))
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--prism', type=Path, default=Path.home() / '.local/share/PrismLauncher')
     parser.add_argument('--instance', default='1.20.1')
+    parser.add_argument('--flight', action='store_true', help='stage only the presentation observer for the travel replay')
     options = parser.parse_args()
-    stage(options.prism.resolve(), options.instance)
+    stage(options.prism.resolve(), options.instance, flight=options.flight)

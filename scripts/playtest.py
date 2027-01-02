@@ -9,6 +9,8 @@ import math
 from pathlib import Path
 import statistics
 
+from travel_replay import stage_samples
+
 
 def intervals(lines, session=1):
     rows = {}
@@ -53,24 +55,49 @@ def summarize(rows, *, minimum_epoch=0):
     longest = elapsed.index(max(elapsed))
     n = len(selected)
     p95 = math.ceil(0.95 * n) - 1
+    p95_work = sorted(work)[p95]
     return dict(ticks=n, excluded=len(rows) - n, active_seconds=sum(elapsed) / 1e9,
                 tps=n * 1e9 / sum(elapsed), median_work_ms=statistics.median(work) / 1e6,
-                p95_work_ms=sorted(work)[p95] / 1e6, p95_interval_ms=sorted(elapsed)[p95] / 1e6,
+                p95_work_ms=p95_work / 1e6, p95_interval_ms=sorted(elapsed)[p95] / 1e6,
+                p95_work_margin_ms=(50_000_000 - p95_work) / 1e6,
+                work_over_50ms=sum(t > 50_000_000 for t in work),
                 max_interval_ms=elapsed[longest] / 1e6, longest_interval_tick=ticks[longest],
                 work_at_longest_interval_ms=work[longest] / 1e6)
+
+
+def observed_tick(rows, sample):
+    tick = int(sample['tick'])
+    if tick not in rows or rows[tick][2] != int(sample['work_ns']):
+        raise ValueError(f'playtest observation disagrees at tick {tick}')
+    return tick
 
 
 def verify_replay(rows, path):
     count = 0
     with path.open() as stream:
         for row in csv.DictReader(stream):
-            tick = int(row['tick'])
-            if tick not in rows or rows[tick][2] != int(row['work_ns']):
-                raise ValueError(f'playtest observation disagrees at tick {tick}')
+            observed_tick(rows, row)
             count += 1
     if not count:
         raise ValueError('empty travel replay')
     return count
+
+
+def replay_timing(rows, path):
+    """Join the route to the independent server clock. Never charge map controls to flight."""
+    stages = defaultdict(dict)
+    active_epoch = None
+    for sample in stage_samples(path):
+        tick = observed_tick(rows, sample)
+        stage = sample['stage']
+        epoch = rows[tick][0]
+        if stage != 'SPAWN':
+            if active_epoch is None:
+                active_epoch = epoch
+            if epoch < 0 or epoch != active_epoch:
+                raise ValueError(f'pause crossed active replay at tick {tick}')
+        stages[stage][tick] = rows[tick]
+    return {stage: summarize(ticks) for stage, ticks in stages.items()}
 
 
 def presentation_intervals(lines, session, minimum_epoch, *, by_stage=False):
@@ -217,7 +244,9 @@ def main():
         if frames and any('UNBOUND_PLAY_STAGE ' in line for line in lines):
             stages = presentation_intervals(lines, args.session, first, by_stage=True)
             result['presentation_by_stage'] = {name: pacing(batch) for name, batch in stages.items()}
-        result['matched_replay_ticks'] = verify_replay(rows, args.directory / 'travel-ticks.csv')
+        timing = replay_timing(rows, args.directory / 'travel-ticks.csv')
+        result['timing_by_stage'] = timing
+        result['matched_replay_ticks'] = sum(s['ticks'] + s['excluded'] for s in timing.values())
     print(json.dumps(result, indent=2))
 
 

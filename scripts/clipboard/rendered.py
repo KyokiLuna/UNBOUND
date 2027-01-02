@@ -1,4 +1,5 @@
-"""Run the opt-in packaged clipboard replay on a fresh private X11 display."""
+"""Run a packaged regression on a fresh private X11 display."""
+import argparse
 import hashlib
 import json
 import os
@@ -13,6 +14,8 @@ sys.path.insert(0, str(ROOT / 'scripts'))
 from clipboard.run import private_display
 from clipboard.stage import MOD_PATTERNS, one, production_jar
 from gen_perf import LOW_MEMORY_ARGS
+import playtest
+import travel_replay
 
 
 def verify_package(work, launch):
@@ -30,19 +33,25 @@ def verify_package(work, launch):
         raise ValueError('Packaged UNBOUND differs from the selected remap')
 
 
-def command(work, primary=False):
+def command(work, primary=False, *, flight=False):
     if work.parent != ROOT / 'build/gates/phase5' or not work.name.startswith('package-'):
         raise ValueError('Expected a disposable packaged review directory')
-    if any((work / name).exists() for name in ('saves', 'logs', 'rendered.log', 'clipboard-result.txt', 'primary-result.txt')):
+    if any((work / name).exists() for name in ('saves', 'logs', 'rendered.log', 'clipboard-result.txt',
+            'primary-result.txt', 'console.log', 'travel-result.txt', 'travel-ticks.csv', 'map-result.txt', 'flight.json')):
         raise ValueError('Create a new package for each replay')
     launch = json.loads((work / 'launch.json').read_text())
+    if (primary and flight) or launch.get('flight', False) is not flight:
+        raise ValueError('Stage a dedicated package for the selected replay')
     args = launch['args']
     if (args[:3] != ['java', '-Xmx6g', '-cp'] or args[4] != 'net.fabricmc.loader.impl.launch.knot.KnotClient'
             or args[args.index('--gameDir') + 1] != str(work) or args[args.index('--accessToken') + 1] != '0'):
         raise ValueError('Expected the isolated offline Fabric review launch')
     verify_package(work, launch)
-    args[1:2] = ['-Xmx1600m', '-XX:ActiveProcessorCount=4', *LOW_MEMORY_ARGS,
-                 '-Dunbound.test.primary=true' if primary else '-Dunbound.test.clipboard=true', '-Xlog:gc:file=gc.log:time,uptime:filesize=8M,filecount=2']
+    if flight:
+        route = ['-Xmx1024m', '-Dunbound.perf.playtest=true', '-Dunbound.perf.travel=true', '-Dunbound.perf.map=true']
+    else:
+        route = ['-Xmx1600m', '-Dunbound.test.primary=true' if primary else '-Dunbound.test.clipboard=true']
+    args[1:2] = [*route, '-XX:ActiveProcessorCount=4', *LOW_MEMORY_ARGS, '-Xlog:gc:file=gc.log:time,uptime:filesize=8M,filecount=2']
     return args + ['--width', '854', '--height', '540']
 
 
@@ -134,13 +143,38 @@ def valid_primary(report, console):
                          'UNBOUND dimension minecraft:the_nether remains bounded', 'UNBOUND dimension minecraft:the_end remains bounded')))
 
 
-def replay(work, env, primary=False):
+def flight_report(work):
+    travel_replay.validate(work, require_map=True)
+    lines = (work / 'console.log').read_text().splitlines()
+    stages = [line.split('UNBOUND_PLAY_STAGE ', 1)[1] for line in lines if 'UNBOUND_PLAY_STAGE ' in line]
+    expected = ['SPAWN', 'BEFORE', 'TRAVEL', 'AFTER', 'NATIVE', 'EXPLORE', 'DONE']
+    if stages != expected or [s.split('UNBOUND_PLAY_SERVER ')[1] for s in lines if 'UNBOUND_PLAY_SERVER ' in s] != ['1']:
+        raise ValueError('Expected one complete travel session')
+    result = (work / 'travel-result.txt').read_text().splitlines()[0]
+    if not re.fullmatch(r'PASS distance=[0-9]+(?:\.[0-9]+)?', result) or float(result.split('=')[1]) < 64:
+        raise ValueError('Missing flight distance')
+    markers = ['UNBOUND_PLAY_STAGE DONE', 'UNBOUND_TRAVEL_REPLAY ' + result, 'Stopping server',
+               'ThreadedAnvilChunkStorage: All dimensions are saved']
+    remaining = iter(lines)
+    if not all(any(line.endswith(marker) for line in remaining) for marker in markers):
+        raise ValueError('Missing travel result or complete shutdown')
+    views = [s.split('UNBOUND_PLAY_VIEW ')[1].split()[-2:] for s in lines if 'UNBOUND_PLAY_VIEW ' in s]
+    if not views or any(view != ['8', '8'] for view in views):
+        raise ValueError('Flight requires 8/8 distances')
+    frames = playtest.presentation_intervals(lines, 1, 0, by_stage=True)
+    if not all(frames.get(stage) for stage in ('BEFORE', 'TRAVEL', 'AFTER', 'EXPLORE')):
+        raise ValueError('Missing active flight presentations')
+    return dict(route=result, timing_by_stage=playtest.replay_timing(playtest.intervals(lines), work / 'travel-ticks.csv'),
+                presentation_by_stage={stage: playtest.pacing(batch) for stage, batch in frames.items()})
+
+
+def replay(work, env, primary=False, *, flight=False):
     manifest = (work / 'launch.json').read_bytes()
-    args = command(work, primary)
+    args = command(work, primary, flight=flight)
     env.update(ALSOFT_DRIVERS='null', LIBGL_ALWAYS_SOFTWARE='1', LP_NUM_THREADS='3', SDL_VIDEODRIVER='x11')
     with (work / 'options.txt').open('a') as options:
         options.write('maxFps:30\nenableVsync:false\n')
-    with (work / 'rendered.log').open('x') as log:
+    with (work / ('console.log' if flight else 'rendered.log')).open('x') as log:
         start = time.monotonic()
         peak = 0
         with subprocess.Popen(args, cwd=work, env=env, stdout=log, stderr=subprocess.STDOUT) as proc:
@@ -172,6 +206,16 @@ def replay(work, env, primary=False):
     if (work / 'launch.json').read_bytes() != manifest:
         raise ValueError('Launch manifest changed during replay')
     verify_package(work, json.loads(manifest))
+    if flight:
+        if not peak:
+            raise RuntimeError('Missing flight RSS observation')
+        report = flight_report(work)
+        report.update(sampled_peak_kib=peak, command=args, launch_sha256=hashlib.sha256(manifest).hexdigest(),
+                      diagnostic='Private software renderer, 30 FPS cap, 1 GiB heap. No D34 or D57 verdict.')
+        with (work / 'flight.json').open('x') as output:
+            json.dump(report, output, indent=2)
+        print(report['route'], 'and map replay verified')
+        return
     report = (work / ('primary-result.txt' if primary else 'clipboard-result.txt')).read_text()
     console = (work / 'rendered.log').read_text()
     if not (valid_primary if primary else valid_result)(report, console):
@@ -180,10 +224,17 @@ def replay(work, env, primary=False):
 
 
 if __name__ == '__main__':
-    args = sys.argv[1:]
-    if '--private-display' not in args:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--private-display', action='store_true', help=argparse.SUPPRESS)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--primary', action='store_true')
+    mode.add_argument('--flight', action='store_true')
+    parser.add_argument('work', type=Path)
+    args = parser.parse_args()
+    if not args.private_display:
+        # Single flight JVM with 1 GiB heap plus 2 GiB allowance for native
+        # memory, software rendering, the private display and controller.
         os.execv(sys.executable, [sys.executable, str(ROOT / 'scripts/memory_reserve.py'), '--peak-mib',
-                                 '4610', '--', sys.executable, __file__, '--private-display', *args])
-    if args[:-1] not in (['--private-display'], ['--private-display', '--primary']):
-        raise SystemExit('usage: python3 scripts/clipboard/rendered.py [--primary] FRESH_PACKAGE_DIRECTORY')
-    private_display(lambda env: replay(Path(args[-1]).resolve(), env, '--primary' in args))
+                                 '3072' if args.flight else '4610', '--', sys.executable, __file__,
+                                 '--private-display', *sys.argv[1:]])
+    private_display(lambda env: replay(args.work.resolve(), env, args.primary, flight=args.flight))

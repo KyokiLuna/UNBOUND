@@ -153,3 +153,36 @@ class PlaytestTiming(unittest.TestCase):
                 else:
                     with self.assertRaises(ValueError):
                         playtest.verify_replay(data, path)
+
+    def test_replay_headroom_uses_active_tick_work_and_keeps_dispatch_stalls(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'travel-ticks.csv'
+            lines = ['stage,tick,interval_ns,work_ns']
+            clock = {}
+            for stage, count in (('SPAWN', 2), ('BEFORE', 200), ('TRAVEL', 1),
+                                 ('AFTER', 200), ('NATIVE', 1), ('EXPLORE', 400)):
+                for n in range(count):
+                    tick = len(lines)
+                    elapsed = 300_000_000 if stage == 'TRAVEL' else 50_000_000
+                    work = 60_000_000 if stage == 'EXPLORE' and n < 21 else 10_000_000
+                    clock[tick] = (-1 if tick == 1 else 2, elapsed, work)
+                    # The two START observers have independent wall clocks.
+                    lines.append(f'{stage},{tick},{elapsed+10},{work}')
+            path.write_text('\n'.join(lines))
+            report = playtest.replay_timing(clock, path)
+            self.assertEqual(1, report['SPAWN']['excluded'])
+            self.assertEqual(300, report['TRAVEL']['max_interval_ms'])
+            self.assertEqual(10, report['TRAVEL']['work_at_longest_interval_ms'])
+            self.assertEqual(20, report['BEFORE']['tps'])
+            self.assertEqual(40, report['BEFORE']['p95_work_margin_ms'])
+            self.assertEqual(-10, report['EXPLORE']['p95_work_margin_ms'])
+            self.assertEqual(21, report['EXPLORE']['work_over_50ms'])
+            for damage in (lines[:-1], lines[:30]+lines[31:], lines[:4]+lines[3:],
+                           [s.replace('NATIVE', 'AFTER') for s in lines]):
+                path.write_text('\n'.join(damage))
+                with self.assertRaises(ValueError):
+                    playtest.replay_timing(clock, path)
+            path.write_text('\n'.join(lines))
+            for invalid in ((2, 50_000_000, 123), (-1, 50_000_000, 10_000_000)):
+                with self.assertRaises(ValueError):
+                    playtest.replay_timing(clock | {203: invalid}, path)

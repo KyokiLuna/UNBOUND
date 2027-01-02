@@ -4081,3 +4081,10 @@ The six shipped default preset selections now embed logical dimensions and use t
   shutdown. Do not infer faster generation from process lifetime.
   D55 declined M1, the first assembly and both P5.6 and P5.8. The
   later compile and isolated Gradle tests leave those gates open.
+- **P5.8 at ffd67d8.** [Normal and Amplified](docs/phase5-performance-priorities.md#d126-generation-and-reload-results)
+  exceeded the timing reference at p95 and mean, CPU and p95 RAM
+  in both serial comparisons. Avoid combining percentages from private
+  samplers or treating slow reloads as noise generation. D55 declined
+  the full gate, P5.8 and paired Normal. The private client used
+  software rendering and logged offline asset errors. Keep its tick
+  data separate from hardware FPS and general dimension enrollment.

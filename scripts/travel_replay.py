@@ -25,19 +25,19 @@ def validate_transfer(console):
         raise ValueError(f'integrated server paused {pauses} times during automatic travel')
 
 
-def validate(directory, *, require_map=False):
-    report = (directory / 'travel-result.txt').read_text()
-    if not report.startswith('PASS distance='):
-        raise ValueError(report)
-    console = (directory / 'console.log').read_text()
-    validate_transfer(console)
-    with (directory / 'travel-ticks.csv').open() as stream:
-        samples = list(csv.DictReader(stream))
+def stage_samples(path):
+    """One complete flight, including both command dispatches."""
+    with path.open() as stream:
+        reader = csv.DictReader(stream)
+        if reader.fieldnames != ['stage', 'tick', 'interval_ns', 'work_ns']:
+            raise ValueError('unexpected travel timing columns')
+        samples = list(reader)
     stages = []
     counts = {}
-    max_interval = {}
     previous = None
     for sample in samples:
+        if None in sample or None in sample.values():
+            raise ValueError('malformed travel timing row')
         tick = int(sample['tick'])
         if previous is not None and tick != previous + 1:
             raise ValueError(f'missing tick between {previous} and {tick}')
@@ -48,12 +48,24 @@ def validate(directory, *, require_map=False):
         if not stages or stages[-1] != stage:
             stages.append(stage)
         counts[stage] = counts.get(stage, 0) + 1
-        max_interval[stage] = max(max_interval.get(stage, 0), int(sample['interval_ns']))
     if stages != ['SPAWN', 'BEFORE', 'TRAVEL', 'AFTER', 'NATIVE', 'EXPLORE']:
         raise ValueError(f'incomplete stage sequence {stages}')
     for stage, size in [('BEFORE', 200), ('AFTER', 200), ('EXPLORE', 400)]:
         if counts[stage] < size:
             raise ValueError(f'insufficient {stage} samples')
+    return samples
+
+
+def validate(directory, *, require_map=False):
+    report = (directory / 'travel-result.txt').read_text()
+    if not report.startswith('PASS distance='):
+        raise ValueError(report)
+    console = (directory / 'console.log').read_text()
+    validate_transfer(console)
+    max_interval = {}
+    for sample in stage_samples(directory / 'travel-ticks.csv'):
+        stage = sample['stage']
+        max_interval[stage] = max(max_interval.get(stage, 0), int(sample['interval_ns']))
     if require_map:
         _, boundary, controls = console.partition('UNBOUND_TRAVEL_REPLAY PASS distance=')
         if not boundary or 'Saving and pausing game...' in controls:
@@ -65,7 +77,7 @@ def validate(directory, *, require_map=False):
         report += receipt
     # Tick work alone misses stalls during network dispatch between server ticks.
     return report.rstrip() + '\n' + ''.join(
-        f'{stage} max_interval_ms={max_interval[stage] / 1e6:.3f}\n' for stage in stages)
+        f'{stage} max_interval_ms={elapsed / 1e6:.3f}\n' for stage, elapsed in max_interval.items())
 
 
 def main():

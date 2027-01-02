@@ -170,6 +170,9 @@ native memory at most 4 GiB. Compare cold and contiguous generation median,
 p95 and mean with the played build, targeting a 30–50% reduction in elapsed
 time. Keep vanilla comparisons, TPS, reload, D53 and D55 independent.
 Do not promote a kernel benchmark or a sampled FPS counter to a pass.
+The [D127 private replay](docs/phase5-performance-priorities.md#d127-flight-on-ffd67d8)
+checks active TPS and map controls. Its software renderer and the
+serial low-heap generation probes cannot earn D57 or D34 credit.
 
 ### Required alongside remaining P5.8 validation and before review
 

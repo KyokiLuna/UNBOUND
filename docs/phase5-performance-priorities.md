@@ -5933,3 +5933,141 @@ do not establish faster chunk generation. Batch backlog reached
 5,207 ms. Retain D126 provisionally for the sampler and memory
 results. Require the matched D34 CPU and I/O checks and separate
 active-play TPS and FPS measurements before acceptance.
+
+## D126 comparison under memory pressure
+
+The combined build at ffd67d8 includes the light queue, descending sky
+column and island ore work. Measure the whole request rather than adding
+their individual percentages. The earlier 3 GiB runs used different
+code and memory conditions. They cannot serve as the other arm here.
+
+On January 1, run separate 896 MiB G1 development JVMs serially, with
+2,048 MiB additional allowance inside each 2,944 MiB D55 estimate.
+No other build, test or client runs alongside them. Use the same eight
+processors, Java 17, seed zero, contiguous FULL route, 8/5 distances,
+16 warmups and 200 measured requests. Reload those targets from the
+same disposable save in a fresh JVM. UNBOUND uses 4,064 rows, compact
+numeric identity and v4 slab storage. Vanilla uses 384 rows without
+production resources, mixins, access widener or entry points.
+Start with UNBOUND for Amplified and vanilla for Normal.
+
+The local archive is `build/gates/phase5/research/ffd67d8/limited/`.
+Keep host.txt, intent.txt, each profile's solo.py, summary.py, commands,
+prepared class and JVM inputs, ordered grants and acknowledgments,
+actual command.json, logs and raw results. Loom exports the standard
+3 GiB plan. Only the isolated diagnostic changes the launched heap
+and enables GC logging. Check both running heaps against 896 MiB.
+Every figure below is a serial diagnostic, outside the alternating
+3 GiB D34 comparison. The earlier matched failures remain in force.
+
+### D126 generation and reload results
+
+Eight lifetimes completed, including 800 measured generations and
+800 measured reloads. Each reload had zero generation calls. The
+two UNBOUND writers recorded 228 GPU terrain columns each and up to
+three private workers. See compare.log, each summary.log, cost.csv,
+the raw results, status.txt and GC logs. The process RSS below is
+the generation requests' p95. CPU and I/O sum those same 200 requests.
+
+| Contiguous 8/5 | Median ms | p95 ms | Mean ms | Max ms | CPU s | p95 RSS MiB | I/O MiB |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Normal vanilla | 60.79 | 120.79 | 66.44 | 269.43 | 32.97 | 652.98 | 10.50 |
+| Normal UNBOUND | 111.49 | 300.51 | 139.08 | 567.90 | 81.74 | 953.73 | 5.71 |
+| Amplified vanilla | 53.95 | 105.71 | 60.41 | 264.57 | 28.20 | 712.97 | 11.39 |
+| Amplified UNBOUND | 111.89 | 301.67 | 136.09 | 531.31 | 75.95 | 973.85 | 5.41 |
+
+Median differences of 50.705 and 57.942 ms leave just 9.295 and
+2.058 ms against the 60 ms reference. Both p95 and mean differences
+exceed it. The RAM excess is 300.75 MiB and 260.88 MiB respectively.
+I/O is lower in both runs. Keep the process figures separate from
+allocation counts and the 4 GiB interactive limit.
+
+| Reload 8/5 | Median ms | p95 ms | Mean ms | Max ms |
+|---|---:|---:|---:|---:|
+| Normal vanilla | 1.03 | 2.85 | 3.41 | 210.09 |
+| Normal UNBOUND | 31.06 | 242.31 | 69.11 | 390.72 |
+| Amplified vanilla | 1.04 | 3.17 | 4.73 | 249.15 |
+| Amplified UNBOUND | 30.06 | 231.06 | 69.40 | 386.29 |
+
+As in the [D122 control](#d122-amplified-control), all ten slowest
+generations per profile fell among the 14 requests with seven private
+and three public noise calls. Those requests consumed 26.33 s of CPU
+on Normal and 25.54 s on Amplified. The 142 and 143 requests with
+one of each consumed 39.60 and 37.53 s. A faster rare path alone
+would still leave most CPU spent elsewhere. Four of the ten slowest
+writes per profile also ranked among the slowest ten reloads.
+Profile the shared neighbor loading, lighting and storage costs
+separately. A server FULL request can span several frames without
+blocking the renderer. Never infer FPS or tick latency from this table.
+
+### D127 tick margin during the packaged flight
+
+TravelReplay and PlaytestTiming observe the same integrated server.
+The route assigns each interval to the stage at its start. Match the
+tick number and native work duration, then use PlaytestTiming's own
+wall clock to include between-tick dispatch stalls. The callbacks run
+at different instants. Requiring equal wall-clock intervals would
+reject real data. Exclude observed pause crossings during setup and
+reject a change of pause epoch during the active route. Keep the map
+interaction after DONE outside the flight measurement. Subtract the
+p95 work from 50 ms to describe tick margin. Also count ticks over
+budget and retain the longest interval with the work at that tick.
+The 16.67 ms frame budget at 60 FPS is independent.
+
+The private check uses a fresh remapped JAR and review helper.
+Run these jobs sequentially from the repository root with Xvfb
+available on PATH. Substitute the new directory printed by stage.py.
+The last command supervises itself at 3,072 MiB, including 2 GiB
+beyond the 1 GiB heap for the launcher, private X server, graphics
+and native memory. Keep the standard clipboard and primary budgets.
+
+```sh
+python3 scripts/memory_reserve.py --peak-mib 2688 -- ./gradlew --offline --no-daemon --max-workers=1 -Dorg.gradle.jvmargs=-Xmx512m -I scripts/clipboard/stage.gradle clipboardClasspath
+python3 scripts/memory_reserve.py --peak-mib 1792 -- python3 scripts/clipboard/stage.py --flight
+python3 scripts/clipboard/rendered.py --flight FRESH_PACKAGE_DIRECTORY
+```
+
+The helper enables only the presentation mixin. Require the 8/8
+view records, complete route, two commands, flight of at least 64
+blocks, held map receipt, active presentation batches, server stop
+and saved dimensions. Retain the manifest and hashes, console.log,
+travel-ticks.csv, travel-result.txt, map-result.txt and flight.json.
+The private display uses software rendering capped at 30 FPS. The
+frame records check the instrumentation only. Reserve D57 for the
+hardware comparison at playtest settings.
+
+### D127 flight on ffd67d8
+
+The private Sodium/Iris 8/8 replay in `build/gates/phase5/package-uxwmwoqw/`
+used the [D126 remap](#d126-build-and-server-checks). The comparison
+archive above includes stage.log, flight.log, past.log, cli.log and
+current.log. Each historical 8/8 hardware replay also passed the new
+clock join. Their old frame rates still describe those builds only.
+The private run observed 1,613,240 KiB peak RSS. It saved all
+dimensions and exited zero. Both command destinations matched the
+server, HUD and visible client. From dispatch to visible arrival,
+`/unbound tp 0 60000 0` took 5,765 ms and `/tp ~1 ~ ~` took 67 ms.
+Flight covered 212.27 blocks. The held-map test passed both slider
+edges, reopen, tracking, held key and ground reset.
+
+| Stage | Active ticks | TPS | p95 work ms | Margin ms | Work above 50 ms | Longest interval ms | Work on that tick ms |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Before command | 201 | 19.865 | 59.101 | −9.101 | 16 | 233.324 | 221.163 |
+| Logical travel | 115 | 20.245 | 57.743 | −7.743 | 14 | 190.107 | 6.107 |
+| After travel | 201 | 19.997 | 42.095 | 7.905 | 6 | 76.716 | 12.126 |
+| Flight | 400 | 20.000 | 32.775 | 17.225 | 1 | 87.962 | 28.621 |
+
+All 1,385 native work readings matched. Exclude three startup pause
+crossings. The native relative command covered just one tick and
+cannot estimate a distribution. Short windows can include catch-up.
+The large gap during logical travel occurred with little tick work.
+The long interval before dispatch included 221 ms of work. Investigate
+those separately. One 20-second flight does not certify sustained play.
+
+This fixture uses the separate unbound:overworld. Vanilla dimension
+warnings apply to this run. It does not test D48 primary enrollment.
+Prism's offline login, missing local assets, narrator, AMD display probe
+and busy X sockets logged errors. The private server passed the socket
+ownership check and used llvmpipe. No graphics verdict. D55 sampled
+at least 4,565 MiB after slab during the client. It declined the full
+gate, P5.8 and a standard paired Normal run before launch.

@@ -37,10 +37,62 @@ class RenderedPackageTest(unittest.TestCase):
         for primary, key in ((True, 'primary'), (False, 'clipboard')):
             self.assertIn(f'-Dunbound.test.{key}=true', rendered.command(self.work, primary))
 
+    def test_flight_requires_dedicated_helper_and_no_prior_readings(self):
+        with self.assertRaises(ValueError):
+            rendered.command(self.work, flight=True)
+        path = self.work / 'launch.json'
+        path.write_text(json.dumps(dict(json.loads(path.read_text()), flight=True)))
+        args = rendered.command(self.work, flight=True)
+        for name in ('playtest', 'travel', 'map'):
+            self.assertIn(f'-Dunbound.perf.{name}=true', args)
+        self.assertEqual(['-Xmx1024m'], [s for s in args if s.startswith('-Xmx')])
+        for primary, flight in ((True, True), (True, False), (False, False)):
+            with self.assertRaises(ValueError):
+                rendered.command(self.work, primary, flight=flight)
+        for name in ('travel-result.txt', 'travel-ticks.csv', 'map-result.txt', 'console.log', 'flight.json'):
+            stale = self.work / name
+            stale.touch()
+            with self.assertRaises(ValueError):
+                rendered.command(self.work, flight=True)
+            stale.unlink()
+
     def test_stale_commit_with_identical_mods(self):
         self.manifest('b' * 40)
         with self.assertRaises(ValueError):
             rendered.command(self.work)
+
+    def test_flight_requires_active_views_swaps_and_save(self):
+        report = 'PASS distance=212.27'
+        (self.work / 'travel-result.txt').write_text(report + '\n')
+        (self.work / 'map-result.txt').write_text('PASS held map, M, default 200, higher slider 270, '
+                'reopen 270, tracking, held up, ground, reopen 200\n')
+        csv = ['stage,tick,interval_ns,work_ns']
+        lines = ['UNBOUND_PLAY_SERVER 1', 'UNBOUND_PLAY_VIEW 100 2 23 8 8']
+        previous = 'BOOT'
+        for i, (stage, count) in enumerate((('SPAWN', 2), ('BEFORE', 200), ('TRAVEL', 1),
+                                         ('AFTER', 200), ('NATIVE', 1), ('EXPLORE', 400))):
+            lines.extend([f'UNBOUND_TRAVEL_REPLAY {previous} -> {stage}', f'UNBOUND_PLAY_STAGE {stage}',
+                          f'UNBOUND_PLAY_FRAMES 1 2 {i} 40000000'])
+            previous = stage
+            for _ in range(count):
+                lines.append(f'UNBOUND_PLAY_TICKS {len(csv)} 2,50000000,4000000')
+                csv.append(f'{stage},{len(csv)},50000000,4000000')
+        lines.extend(['UNBOUND_PLAY_STAGE DONE', 'UNBOUND_TRAVEL_REPLAY ' + report, 'Stopping server',
+                      'ThreadedAnvilChunkStorage: All dimensions are saved'])
+        (self.work / 'travel-ticks.csv').write_text('\n'.join(csv))
+        path = self.work / 'console.log'
+        text = '\n'.join(lines)
+        path.write_text(text)
+        parsed = rendered.flight_report(self.work)
+        self.assertEqual(400, parsed['timing_by_stage']['EXPLORE']['ticks'])
+        self.assertEqual(25, parsed['presentation_by_stage']['AFTER']['fps'])
+        for old, new in [('All dimensions are saved', ''), ('23 8 8', '23 8 5'),
+                         ('UNBOUND_PLAY_STAGE AFTER', 'UNBOUND_PLAY_STAGE TRAVEL'),
+                         ('UNBOUND_PLAY_FRAMES 1 2 5', 'missing'), ('212.27', '12.7'),
+                         ('UNBOUND_PLAY_SERVER 1', 'UNBOUND_PLAY_SERVER 2')]:
+            with self.subTest(old=old), self.assertRaises(ValueError):
+                path.write_text(text.replace(old, new))
+                rendered.flight_report(self.work)
 
     def test_consistent_manifest_for_a_different_build(self):
         (self.mods / self.jar.name).write_bytes(b'old package')

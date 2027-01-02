@@ -180,7 +180,10 @@ gains and compatibility before shipping native changes.
 
 For D57 compare to the December 22 8/8 playtest build. Target stable
 60 FPS and 30–50% less generation time within 4 GiB peak client RSS.
-Profile frame delivery and generation together. Test Zig batches on
+Profile frame delivery and generation together. Use the [D127 tick
+diagnostic](docs/phase5-performance-priorities.md#d127-tick-margin-during-the-packaged-flight)
+to separate server work from between-tick stalls across both commands
+and subsequent flight. Test Zig batches on
 bounded terrain data with the exact Java reference before integration.
 
 Under the January 1 brief, start with the [ordinary and tail costs](docs/phase5-performance-priorities.md#january-1-amplified-control).

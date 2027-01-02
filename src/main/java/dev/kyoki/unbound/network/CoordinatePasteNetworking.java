@@ -45,7 +45,10 @@ public final class CoordinatePasteNetworking {
                     var id = buffer.readUuid();
                     server.execute(() -> {
                         var session = ACTIVE.get(handler);
-                        if (session != null && session.id().equals(id)) remove(handler);
+                        // A correction can reach the client before END_SERVER_TICK checks
+                        // the retired view. Let check() finish that transfer with its
+                        // terminal rejection. Only a still-current cancel closes silently.
+                        if (session != null && session.id().equals(id) && session.check()) remove(handler);
                     });
                 }
             } catch (IllegalArgumentException | IndexOutOfBoundsException | io.netty.handler.codec.DecoderException badFrame) {

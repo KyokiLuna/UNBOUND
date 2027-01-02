@@ -753,3 +753,35 @@ package-9c1qk70o **failed** in lifetime two. It acknowledged both
 same-pose corrections and rejected delayed START. After releasing
 the delayed CREDIT it timed out at step 45 without a terminal receipt.
 No successful rendered receipt or combined verdict was issued.
+
+### D175 correction racing a paste cancellation
+
+The client can see a new HUD view and send CANCEL while the previous
+transfer still owns a credit. On the server a placement already retired
+that view. If CANCEL wins the race with END_SERVER_TICK, the old
+handler called remove directly. That closed the upload without the
+empty reply that PasteSession.check would have sent on the next tick.
+The missing terminal result matches the D173 timeout. That client log
+does not establish the ordering of the original server packets.
+
+The real Fabric regression in coordinatePasteTravel requests an
+identical-pose correction while holding a credit. It delivers CANCEL
+in the same turn, waits for the next view and requires exactly one
+terminal rejection. A second correction waits for the tick rejection
+before delivering CANCEL. Also check silent cancellation while the
+view is current, an unrelated transfer ID, no unintended movement,
+and exact arrival on the subsequent multi-page retry.
+
+On the server thread check the transfer ID before querying authority.
+For a retired view the existing check closes the upload and sends its
+terminal result through the same connected-player guard as expiration.
+A current transfer still closes silently. The session's closed flag
+guards late callbacks. Retain disconnect, replacement and stop cleanup.
+The wire protocol, permission checks, tick callback and timeouts stay
+unchanged.
+
+In `build/gates/phase5/research/44e0cbb/batch/`, cancelRed.log and
+cancel-ym6r59kj/executed.xml reproduce the missing rejection.
+cancelGreen.log and cancel-1tqlfp4x/executed.xml are the focused retry.
+Use the filtered XML for scope. The raw harness marks unselected cases
+complete too.

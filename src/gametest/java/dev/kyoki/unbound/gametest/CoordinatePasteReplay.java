@@ -143,6 +143,20 @@ final class CoordinatePasteReplay extends ClientConnection {
         return reply.credit();
     }
 
+    private void cancel(UUID transfer) {
+        var message = PacketByteBufs.create();
+        message.writeByte(CANCEL);
+        message.writeUuid(transfer);
+        send(CHANNEL, message);
+    }
+
+    private void cancelAfterCorrection() {
+        context.assertTrue(credit() != null && replies.isEmpty(), "hold one outstanding credit");
+        correct();
+        // Same server turn, before END_SERVER_TICK can retire the stale upload.
+        cancel(prepared.join().get(0).transfer());
+    }
+
     private void sendNext() {
         UUID key = credit();
         context.assertTrue(key != null, "server accepted the preceding page");
@@ -312,6 +326,37 @@ final class CoordinatePasteReplay extends ClientConnection {
                     context.assertTrue(credit() == null, "delayed START cannot adopt the new view");
                     unchanged();
                     start();
+                }),
+                until(() -> !replies.isEmpty()),
+                once(this::cancelAfterCorrection),
+                until(this::viewReady),
+                once(() -> {
+                    unchanged();
+                    context.assertTrue(replies.size() == 1 && credit() == null,
+                            "client CANCEL before the tick must not swallow the correction rejection");
+                    start();
+                }),
+                until(() -> !replies.isEmpty()),
+                once(() -> {
+                    context.assertTrue(credit() != null && replies.isEmpty(), "hold credit across tick");
+                    correct();
+                }),
+                until(() -> viewReady() && !replies.isEmpty()),
+                once(() -> {
+                    cancel(prepared.join().get(0).transfer());
+                    context.assertTrue(replies.size() == 1 && credit() == null,
+                            "late CANCEL must not duplicate the tick rejection");
+                    unchanged();
+                    start();
+                }),
+                until(() -> !replies.isEmpty()),
+                once(() -> {
+                    context.assertTrue(credit() != null, "retry earned a fresh credit");
+                    cancel(prepared.join().get(0).transfer());
+                    context.assertTrue(replies.isEmpty(), "ordinary cancellation remains silent");
+                    unchanged();
+                    start();
+                    cancel(UUID.randomUUID()); // A different transfer cannot retire this retry.
                 }),
                 until(this::pump),
                 once(this::terminal),

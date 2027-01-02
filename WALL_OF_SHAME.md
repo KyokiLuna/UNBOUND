@@ -4491,3 +4491,8 @@ The six shipped default preset selections now embed logical dimensions and use t
   integrated replay timed out at step 45. Preserve package-9c1qk70o.
   Do not lengthen the timeout, drop the one-terminal-reply requirement
   or substitute the earlier rendered run.
+- **P5.1 / P5.13 D175.** The real CANCEL packet after correction
+  consumed a stale upload before the tick could reject it. See
+  [D175](docs/phase5-clipboard.md#d175-correction-racing-a-paste-cancellation).
+  Keep both orderings and the matching-ID check. Never remove a
+  corrected upload silently or double-send a result after the tick.

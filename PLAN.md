@@ -305,6 +305,7 @@ Trace the missing light at the eastern edge and pin the triggering
 schedule before accepting the combined P5.1 and clipboard chain.
 [D169](docs/phase5-clipboard.md#d169-fresh-light-import-ordering) reproduced the failed field during split imports. Require the combined task to preserve the published gradient through adjacent repairs, edits and the full restart chain.
 [D173](docs/phase5-clipboard.md#d173-isolated-clipboard-prerequisites) runs the travel and clipboard unit prerequisites in a fresh directory before the server. Retain the same unit evidence through restart, packaging, X11 and rendered verification.
+[D175](docs/phase5-clipboard.md#d175-correction-racing-a-paste-cancellation) checks both delivery orders of CANCEL and the end-of-tick view check. Require the live handler and the delayed rendered reply on a fresh build.
 
 [D150](docs/phase5-performance-priorities.md#d150-borrowed-skylight-sections)
 compares staged and borrowed light arrays through the same Zig sweep.

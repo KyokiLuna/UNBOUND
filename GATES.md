@@ -1072,6 +1072,10 @@ and the [P5.13 inventory](docs/phase5-clipboard.md) to track each claim.
   two identical-pose corrections on one connection. Reject the earlier
   confirmation. Independently [hold START, credit and final delivery](docs/phase5-resume.md#p513-delayed-play-messages)
   across corrections and verify exactly one terminal reply per attempt.
+  Require [D175](docs/phase5-clipboard.md#d175-correction-racing-a-paste-cancellation)
+  through coordinatePasteTravel. CANCEL before or after the tick must
+  leave exactly one correction rejection. Require silence for valid
+  cancellation, isolation by transfer ID and exact retry arrival.
   Paste into the End, restart there, read F3+C through
   the parser, return and verify the original Overworld position. See
   [the extended replay](docs/phase5-resume.md#p513-corrections-and-end-restart).

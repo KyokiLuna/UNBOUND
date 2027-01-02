@@ -178,6 +178,7 @@
 | D171 | [Retain secondary masks through the SKY increase drain](docs/phase5-performance-priorities.md#d171-packed-secondary-light-updates). | Diagnostic (2027-01-02) | Check a partly obstructed west face, require FIFO order for native appends and preserve the measured RAM range. Keep out of production pending lifecycle and workload evidence. |
 | D172 | [Check real interior SKY propagation against a repeated Java control](docs/phase5-performance-priorities.md#d172-real-sky-repairs-at-the-loaded-perimeter). | Diagnostic (2027-01-02) | A private reload provider may use the verified Zig mask only after a complete direct FIFO prefix, working light and AIR geometry checks. Keep edges native. Preserve all publication mismatches and measure separately from D34. |
 | D173 | [Isolate Gradle prerequisites for clipboard replays](docs/phase5-clipboard.md#d173-isolated-clipboard-prerequisites). | Required (2027-01-02) | Bind the P5.1 and P5.2 suites, required methods and allocation evidence to one build, both server lifetimes and every reader. Preserve the ordinary M1 output. |
+| D175 | [Reject corrected pastes before cancellation](docs/phase5-clipboard.md#d175-correction-racing-a-paste-cancellation). | Required (2027-01-02) | On matching CANCEL check the live session first. A stale view receives its single terminal rejection in either tick ordering. Preserve silent current cancellation and unrelated transfers. |
 
 ## Open questions
 

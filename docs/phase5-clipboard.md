@@ -93,6 +93,65 @@ It supplies no hardware rendering verdict. A subsequent standalone
 synthetic run passed in resume-1535/clip-synthetic.log, including a
 1,217,289-character XYZ selection. It used no server receipts.
 
+### D125 restart records
+
+Start with a successful M1 build including GameTest classes and the
+production JAR. Use an unchanged checkout and set
+`UNBOUND_PARITY_LOW_MEMORY=1`, `UNBOUND_COMPACT_GAMETEST=1`,
+`JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4`, `MALLOC_ARENA_MAX=2` and
+`UNBOUND_GRADLE_ARGS="--offline --max-workers=1 -Dorg.gradle.jvmargs=-Xmx512m"`.
+Use an available Xvfb and xclip for the last stage. Run sequentially,
+replacing RUN with the absolute Evidence directory printed by the first job.
+
+```sh
+python3 scripts/memory_reserve.py --peak-mib 3584 -- python3 scripts/clipboard_chain.py server
+python3 scripts/memory_reserve.py --peak-mib 1024 -- python3 scripts/clipboard_chain.py package RUN
+python3 scripts/memory_reserve.py --peak-mib 4096 -- python3 scripts/clipboard_chain.py native RUN
+```
+
+The first job runs M4, P5.1 and P5.2. It checks the effective classpath
+before each Java process starts. The writer and verifier each record
+the frozen launch inputs, command and console. Check the build before
+and after each process. Bind the verifier to the writer, then bind the
+58 replay inputs and gate logs to both launches in `server.json`.
+The packaged reader uses the remapped JAR. The named clipboard test
+uses a new private X11 server and a copy of the replay inputs. Require
+the same server record and unchanged packaged output files when running
+the native stage. Only a successful reader writes its stage record.
+
+These records detect stale or mixed runs. They do not authenticate every
+dependency, prove a reproducible remap or bind the separate rendered client.
+M1 test XML is still consumed by the existing gate checks.
+
+### D125 results on D124 lighting
+
+At 9dc4bd4 the JAR matched the [D124 digest](phase5-performance-priorities.md#d124-build-evidence).
+Under `build/gates/phase5/coordinate-chain-kjeno65f`, M4, P5.1 and P5.2
+passed. See `gametest-whij8j0_` and its sibling launch directory. The
+10 writer and 20 verifier cases include both command paths, the injected
+travel recovery failure and 392 outbound plus 776 restart steps across
+eight signed routes. Each of the two checkerboards matched its own
+32,512 cells on reopen. The largest writer backlog was 28,003 ms,
+the verifier's 2,843 ms. These batch warnings do not measure active TPS.
+
+`packaged-coordinates-nnobtp0o` matched all 52 selections and rejected
+208 clipped fields, 156 clipped arguments and the swapped destinations.
+See `research/026f65e/chain/` for the 172 script tests, command list,
+route counts, server and package logs. The 4,096 MiB native stage was
+refused before launch. No combined verdict.
+
+In `research/9dc4bd4/standalone-x11/`, a separate javac job compiled
+the same isolated test. A single JUnit Platform JVM with a 768 MiB heap
+and a new private Xvfb ran it without Gradle. D55 supervised the compiler
+at 1,024 MiB and the JVM plus display at 2,048 MiB. All 52 server selections
+and 13 additional controls matched in order where required. The standalone
+reader rechecked the server and package records, private copy, source
+files, test classes and run identifier. See standalone.py, console.log and
+diagnostic.log. The X server reported listener conflicts before finding a
+private display and an AMD probe failed. The socket owner check succeeded.
+This run produced no Gradle XML or native.json. Keep it as supplemental
+clipboard evidence only.
+
 ## Remaining acceptance work
 
 Keep the ordinary X11 diagnostic for independent synthetic checks.

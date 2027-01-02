@@ -202,8 +202,10 @@ live world creation and restart on the same measured candidate.
 
 For [P5.13](docs/phase5-clipboard.md) track every copy path through
 readback, parsing and real gameplay. Replay a single frozen P5.1 archive
-through private X11 and the selected packaged reader. Retain the rendered
-client, restart and server dispatch checks separately.
+through the selected packaged reader and then private X11. Use the
+[D125 restart records](docs/phase5-clipboard.md#d125-restart-records)
+to detect changes between stages. Retain the rendered client, restart
+and server dispatch checks separately.
 
 For [D122](docs/phase5-performance-priorities.md#d122-continuation-reads)
 reuse the verified successor in paged coordinate reads. Require identical

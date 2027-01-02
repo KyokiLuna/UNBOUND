@@ -730,6 +730,10 @@ and the [P5.13 inventory](docs/phase5-clipboard.md) to track each claim.
 - Use the [copy path and evidence map](docs/phase5-clipboard.md) to
   check coverage. Require all 52 real selections from one P5.1 archive
   in a fresh private replay. Keep the independent synthetic checks.
+- Require [D125](docs/phase5-clipboard.md#d125-restart-records) for combined
+  evidence. Run the server, package and native stages in order under D55.
+  Reject mismatched classes, changed launch inputs, stale reports and
+  incomplete stages. A successful standalone reader cannot satisfy this check.
 - [D116](docs/phase5-coordinate-alignment.md#d116-packaged-coordinate-reader).
   Run `python3 scripts/packaged_coordinate_replay.py JAR REPORTS`
   under D55 on the selected JAR and matching P5.1 restart evidence.

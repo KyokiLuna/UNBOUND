@@ -4049,3 +4049,11 @@ The six shipped default preset selections now embed logical dimensions and use t
   Neither 7,168 nor 5,120 MiB fit above the reserve. Wait for real
   headroom. Never infer process RSS or vanilla parity from the
   reduced caller allocations or the six-scene CPU result.
+- **P5.13, D125.** Independent packaged and X11 successes could refer
+  to an old server archive. Require both server lifetimes, the effective
+  classpath, selected build and unchanged reports. Keep the initial
+  missing-module, malformed test and missing-reader logs separate from
+  the 172 passing controls under `research/026f65e/chain/`. In native.log
+  D55 found 6,975,932 KiB after slab against 7,340,032 required. No
+  native record. Keep the reserve and rerun the full chain on any
+  changed revision. See [D125](docs/phase5-clipboard.md#d125-restart-records).

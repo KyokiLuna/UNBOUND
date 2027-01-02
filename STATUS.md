@@ -24,7 +24,7 @@ P5.8 FAIL. [D121](docs/phase5-performance-priorities.md#d121-generating-dark-sky
 
 | Check | Latest focused evidence | Still open |
 |---|---|---|
-| P5.1 focused PASS | [D122](docs/phase5-coverage.md#p51-restart-on-d122) 10 writer and 20 verifier cases, 1,168 signed movement steps. Both teleport command paths passed. | Largest batch backlog 25,482 ms. Measure active-play TPS separately. |
+| P5.1 focused PASS | [D125](docs/phase5-clipboard.md#d125-results-on-d124-lighting) 10 writer and 20 verifier cases, 1,168 signed movement steps. Both teleport command paths passed. | Largest batch backlog 28,003 ms. Measure active-play TPS separately. |
 | P5.2 focused PASS | [D122](docs/phase5-performance-priorities.md#d122-build-and-cross-reopen) fixed both reader retries. 1,284 ordinary and five separate GPU tests passed. 129-page caller allocation fell 33.59%. | Full gameplay, matched D34 and D57. |
 | P5.6 focused PASS | [D124](docs/phase5-coverage.md#p56-restart-on-d124) 7 writer and 29 verifier cases, 1,000 FULL pairs each for Nether and End. Both Nether inventories matched 91 assignments. | Largest batch backlog 24,071 ms. D55 declined both performance launches. |
 | P5.8 FAIL | [D122 solo Amplified 8/5](docs/phase5-performance-priorities.md#d122-amplified-control) median +52.5 ms, p95 +188.6 ms, mean +72.5 ms, CPU +46.89 s. Sampled p95 RSS 5.8% lower. Unpaired. | Matched vanilla matrix, CPU, disk, strictly lower p95 RSS, 8/8 client route and hardware. |
@@ -34,7 +34,7 @@ P5.8 FAIL. [D121](docs/phase5-performance-priorities.md#d121-generating-dark-sky
 | P5.10 TODO | [169 modules rebuilt and linked](docs/phase5-coordinate-alignment.md#d107-fresh-index-control-and-rebuild), wrong index and boundary rejected. [42 finite owners](docs/phase5-coverage.md#p510-and-p511-finite-product-owners-on-d122) reopened twice. | General equality proofs, independent predecessor and identity across representations. |
 | P5.11 TODO | [Gameplay and restart](docs/phase5-checkpoints.md#gameplay-and-restart) covers selected travel, ownership and restart cases. | Continuous numerical entry, persistent edits and independent player envelopes across the matrix. |
 | P5.12 TODO | [D122 primary](docs/phase5-coverage.md#p512-integrated-primary-on-d122) passed two boots, remote edit, Nether and End round trips. Dragon max gap 544 ms. | Presets, custom generators, dynamic dimensions, safe migration and affected performance. |
-| P5.13 TODO | [D122 private and packaged replays](docs/phase5-clipboard.md#d122-replay-results) matched 52 selections from the same P5.1 archive. Packaged reader rejected 364 clipped inputs. | [Private rendered](docs/phase5-clipboard.md#rendered-d122-clients) passed. Remaining network, platform and build-bound aggregate. |
+| P5.13 TODO | [D125](docs/phase5-clipboard.md#d125-results-on-d124-lighting) packaged and standalone X11 readers matched 52 selections from the fresh restart. Packaged reader rejected 364 clipped inputs. | D55 declined the Gradle X11 stage. [D122 rendered](docs/phase5-clipboard.md#rendered-d122-clients) is earlier evidence. Network, platform and combined verdict open. |
 
 See [enrollment and clipboard history](docs/phase5-checkpoints.md#enrollment-and-clipboard) and [earlier gameplay results](docs/phase5-checkpoints.md#gameplay-and-restart).
 Historical prerelease approval covers an earlier build. The fresh paused D43 review is pending.

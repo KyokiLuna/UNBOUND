@@ -345,3 +345,16 @@ and standalone Amplified 8/5 launches failed admission before either
 could start. Available memory after slab was 7,218,840 KiB against
 10,485,760 required for the pair and 7,217,844 against 8,388,608 for
 the single process. There is no replacement D34 or D53 measurement.
+
+### D125 finite ownership and restart
+
+At 9dc4bd4 the [D125 server and clipboard run](phase5-clipboard.md#d125-results-on-d124-lighting)
+also exercised automatic noise, parent, short, flat and both checkerboard
+fixtures. The packaged product replay in
+`build/gates/phase5/research/026f65e/chain/products-7skhqimq/` used the
+same D124 JAR. It rejected the stale verifier without changing storage,
+edited four regions each in the normal and forced collision stores,
+and rechecked 40 compact and two legacy records on two further JVM starts.
+This covers the tested finite product aliases only. General equivalence,
+continuous entry at exceptional magnitudes and complete registry coverage
+remain open.

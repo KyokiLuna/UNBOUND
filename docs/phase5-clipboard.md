@@ -478,3 +478,29 @@ cells each. See archive.log. The earlier D154 input file matched all
 208 fields in order in renderer.log. This comparison used files only.
 Rebuild and repeat the full server, packaged, X11 and rendered chain
 before acceptance.
+
+### D166 independent route swap
+
+At 2e09b2f, the fresh server, M4, P5.1 and P5.2 succeeded in
+`build/gates/phase5/coordinate-chain-w9wur3i8/`. The packaged Java
+reader accepted the real 52 selections. The driver then stopped
+during setup of the swapped Nether walk in packaged-coordinates-tszo14vm.
+D160 had started checking the exact independent pose even on the
+deliberately wrong copy. The negative test still expected only a
+structural check from Python.
+
+Keep both checks. Require all real selections to pass unmodified.
+Swap steps 1 and 2 and the corresponding return steps 6 and 7 in a
+separate directory. The independent checker must first validate
+the structure of both walks and then reject board-1.nether as the
+first incorrect position. Require the packaged reader to reject the
+same control at board-1's scaled destination. Reject an unexpectedly
+accepted swap, a different error, or the wrong failing step. The
+verification record requires both results.
+
+See `build/gates/phase5/research/2e09b2f/live/` for redSwap.log,
+scripts.log and swapRescue.log. The new control reproduced the
+failure before the fix. The focused parser replay against that same
+archive succeeded in packaged-coordinates-ykkqig2p, including both
+swap rejections, 208 clipped fields and 156 clipped arguments. That
+parser run has a changed driver and cannot complete the older chain.

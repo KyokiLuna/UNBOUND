@@ -4421,3 +4421,10 @@ The six shipped default preset selections now embed logical dimensions and use t
   Read records through a buffered stream and reuse one 4,112-byte
   packet. Keep that failed run separate. Do not equate cumulative
   queue allocations with peak process savings.
+
+- **P5.13 D166 swapped walk.** In coordinate-chain-w9wur3i8 the
+  independent Python checker rejected the negative fixture before
+  the packaged Java negative test could run. See
+  [D166](docs/phase5-clipboard.md#d166-independent-route-swap).
+  Require the exact failure from each checker separately. Never
+  reuse that server receipt after changing the driver.

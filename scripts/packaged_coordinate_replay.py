@@ -28,7 +28,8 @@ def inputs(reports):
 def verification(before, reports):
     return dict(scope='packaged parser and scaling only', jar=before[0], fixture=before[1],
                 driver=before[2], checkerboard=before[3], signed=before[4], selections=52,
-                clipped_rejected=208, clipped_arguments_rejected=156, swapped_rejected=True, reports=str(reports))
+                clipped_rejected=208, clipped_arguments_rejected=156, swapped_rejected=True,
+                independent_swap_rejected=True, reports=str(reports))
 
 
 def replay(jar, reports):
@@ -73,7 +74,15 @@ def replay(jar, reports):
     for name in manifest:
         if name.endswith(('.nether', '.coordinates')):
             (control / name).write_bytes((reports / replacements.get(name, name)).read_bytes())
-    board.check_selections(control, 'board')
+    # D160 validates the absolute position after validating the entire walk.
+    # Require this specific rejection, then challenge the packaged reader too.
+    try:
+        board.check_selections(control, 'board')
+    except ValueError as error:
+        if str(error) != 'board-1.nether: wrong position or noncanonical selection':
+            raise RuntimeError('Unexpected independent route failure') from error
+    else:
+        raise RuntimeError('Swapped routes passed the independent position check')
     run('negative', control, negative=True)
     if inputs(reports) != manifest or [digest(p) for p in sources] != before:
         raise RuntimeError('Coordinate replay inputs changed')

@@ -434,3 +434,17 @@ as did M2 and M4–8 individually. D55 declined M1, the combined
 clipboard server stage, P5.8 and the full gate before launch.
 This is supplemental evidence without a D125 combined verdict,
 hardware measurements or performance parity.
+
+### P5.6 restart on D131
+
+D132 repeated P5.6 at 560d894 under the [capped gameplay profile](phase5-performance-priorities.md#d132-capped-gameplay-on-d131).
+See `build/gates/phase5/run-k_byb7fg/`, P5_6.log, the gametest-efviqztr
+reports and corresponding launch logs. All seven writer and 29 verifier
+cases completed, including both 91-assignment Nether plans. The End
+and Nether each matched 1,000 fresh FULL pairs and three passes of
+1,024 checksum cells through occupied rebases. Minimum sampled memory
+after slab was 3,932 MiB. A batch catch-up warning reached 40,034 ms.
+Do not use this batch as evidence for gameplay TPS or numerical entry
+into a symbolic coordinate. The optional Zig trial was disabled.
+
+`GATE 5: PASS (1 pass, 0 fail, 0 todo) | human gate: PENDING`

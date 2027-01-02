@@ -4128,3 +4128,10 @@ The six shipped default preset selections now embed logical dimensions and use t
   composition test. D55 refused assembly and the FULL server trial.
   D55 also declined M1, P5.6, P5.8 and the full gate before launch.
   See research/ed97946/shared/assembly.log and recheck/live.log.
+- 2027-01-01 P5.6 / P5.8 [D132 capped gameplay](docs/phase5-performance-priorities.md#d132-capped-gameplay-on-d131).
+  The 320 MiB daemon exhausted heap on sources after remapping the
+  binary. Retained remap.log. The separate 512 MiB run passed with
+  2,240 MiB reserved. Comparing raw Yarn to intermediary sources
+  failed. Verify referenced names with the matching mappings before
+  comparing files. The 896 MiB server passed P5.6 with up to 40,034
+  ms of batch backlog. Do not treat this as smooth active play.

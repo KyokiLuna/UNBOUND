@@ -344,6 +344,8 @@ and the [P5.13 inventory](docs/phase5-clipboard.md) to track each claim.
   and private section states, success and next random draw identical
   through nested failure. Test reset after early success, independent
   cursors, exhaustion and custom iterator callbacks.
+[D132 gameplay evidence](docs/phase5-coverage.md#p56-restart-on-d131)
+  covers restart on the private cursor build. Keep resource checks open.
 - In P5.6 require the three [D128](docs/phase5-performance-priorities.md#d128-pending-light-sections)
   pending section checks in GenerationLightColumnsTest. Check signed
   traversal order, selective removal, fallback, replacement, cancellation,

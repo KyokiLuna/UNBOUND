@@ -6337,3 +6337,53 @@ and recheck/finaltests.log. Standalone javac logged missing API
 Guardian annotation warnings. M2 and M5–8 passed individually.
 D55 declined Gradle assembly, the fresh FULL server, M1, P5.6,
 P5.8 and the full gate. No remapped JAR or integrated result yet.
+
+### D132 capped gameplay on D131
+
+At 560d894 the uncapped exporter and runtime profiles still need
+more memory than the host can spare under D55. Use the existing
+[bounded restart server](#bounded-restart-server) for gameplay.
+This changes neither the parity workers nor the reserve. Keep
+a single offline Gradle worker at 320 MiB heap for launch export.
+Wait for its process to terminate before each headless server.
+Set UNBOUND_PARITY_LOW_MEMORY and UNBOUND_COMPACT_GAMETEST to 1,
+UNBOUND_GAMETEST_HEAP_MIB and UNBOUND_GAMETEST_NATIVE_LIMITS to
+896. The supervisor budgets 2,176 MiB including 896 heap, 128
+direct, 256 metadata, 96 code, 544 additional and 256 for the driver.
+These are development launches. The game processes use compiled
+classes rather than the packaged JAR.
+
+Evidence in `build/gates/phase5/research/560d894/ore/` includes
+profile.txt, commands.txt, compact.log, private, private-launch,
+fixtures.py and fixtures.log. The first fresh server matched 346
+patch blocks and 331 ore blocks across generation and eviction,
+then the second matched them again on restart. The registered
+scattered fixture matched 89 ores across independent worlds with
+254 eligible hosts in the excluded biome. The translated deep
+Overworld and upper Nether reported 12,366 and 3,254 ores. Normal
+and Amplified each reported 540. The first three and second eight
+filtered cases include a harness each. Minimum observed usable RAM
+was 4,535 MiB after slab. The default properties file was absent on
+first boot. The intentional bounded controls and unsupported reef
+placement warnings remain on record. These runs do not isolate the
+cursor's cost or measure sustained gameplay.
+
+Remapping the binary completed before the 320 MiB daemon exhausted
+heap on remapSourcesJar. Keep remap.log and the interrupted sources.
+The separate 512 MiB daemon with capped native pools and an increased
+2,240 MiB job estimate completed remapSourcesJar. See source.log.
+M4 and density-remap passed. The first source check compared Yarn
+directly to intermediary names and failed. Compare after reversing
+the referenced 1.20.1 build 10 class and field mappings and accounting
+for Loom's extra RuleTest import. Do not accept the partial archive.
+The 256 MiB build daemon and 448 MiB test worker produced 311 passing
+cases across 39 required suites with no skipped, failed or errored
+cases. See requirements.py, test.init.gradle, actual-xml and test.log.
+
+Both archives passed checks for corruption. The two mapped source
+files matched after normalization. The binary included the cursor
+and host injection. See sibling zig/mapped.log. SHA-256 for the
+binary was `4b8e2ba91136b8d6a4586e9f802ee71ee5179acf3522dec3347338e3b95dc910`
+and sources `013bb1e2231700a12f2648c90920c593a050ea7aa0687253639cab39874eca32`.
+The [focused P5.6 restart](phase5-coverage.md#p56-restart-on-d131)
+also passed. Run the whole matrix separately for performance.

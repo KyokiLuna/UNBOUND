@@ -214,6 +214,8 @@ For [D131](docs/phase5-performance-priorities.md#d131-private-ore-targets)
 keep target iteration local to one native vein on private ore bands.
 Recheck the public path and mods intercepting the iterator before
 widening the optimization. Verify FULL terrain and restart together.
+Use the [D132 capped server](docs/phase5-performance-priorities.md#d132-capped-gameplay-on-d131)
+for gameplay when constrained. Keep matched performance runs separate.
 
 For [D130](docs/phase5-performance-priorities.md#d130-generation-headroom)
 profile the common generation path for total CPU and the busiest neighbor

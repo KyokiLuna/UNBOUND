@@ -166,6 +166,7 @@
 | D159 | [Test a tight bound of 800 compressed SKY runs per section](docs/phase5-performance-priorities.md#d159-tight-skylight-span-bound). | Diagnostic (2027-01-02) | Require both signed endpoints and both transfers. Keep the old buffer sizes until Java, Zig and the queue agree on the reduced layout. |
 | D160 | [Check restart copy bytes against independently calculated positions](docs/phase5-clipboard.md#d160-independent-restart-positions). | Required (2027-01-02) | Use signed integer thirty-seconds and exact googolplex offsets for the fixed P5.1 routes. Preserve separate parser, X11, live movement and persistence checks. |
 | D161 | [Profile saved light through propagation by request location](docs/phase5-performance-priorities.md#d161-reload-perimeter-and-g1-pauses). | Diagnostic (2027-01-02) | Kyoki authorizes broader Zig replacements across the mod. Measure interdependent stages together where profiles justify it. Preserve D54 ownership and D55 admission. Route adjacency cannot certify saved light. |
+| D162 | [Use the 800-span limit in the experimental Zig workers and engine queue](docs/phase5-performance-priorities.md#d162-bounded-zig-queue-in-the-engine). | Diagnostic (2027-01-02) | Both transfers and the compact FIFO matched. Keep the production path unchanged. Sparse, open and blocked scenes regressed in CPU. Verify process memory and gameplay before adoption. |
 
 ## Open questions
 

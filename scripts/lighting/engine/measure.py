@@ -21,7 +21,7 @@ def read_probe(text, short=False, borrowed=False, spans=False):
         raise ValueError('expected one successful engine test')
 
     markers = re.findall(r'\bBORROWED\b[^\n]*', text)
-    if markers != (['BORROWED scratch=7504'] if borrowed else []):
+    if markers != (['BORROWED scratch=4560'] if borrowed else []):
         raise ValueError('wrong transfer mode or scratch capacity')
     if spans and not borrowed:
         raise ValueError('expected borrowed layers with the compressed queue')

@@ -9,10 +9,10 @@ import java.nio.*;
 public final class SkyGroup implements SkyIslandLight.Sweep {
     private static native int scan(ByteBuffer batch, int bottom, int group);
     private static native int borrow(ByteBuffer batch, byte[] light, int bottom, int group);
-    private static final int LIGHT = (18*18+16)*4;
+    private static final int LIMIT = 800, LIGHT = (18*18+16)*4;
     private final boolean borrowed = Boolean.getBoolean("engine.borrow");
     private final int events = borrowed ? LIGHT : LIGHT + 2048;
-    private final ByteBuffer batch = ByteBuffer.allocateDirect(events+256*6*4).order(ByteOrder.nativeOrder());
+    private final ByteBuffer batch = ByteBuffer.allocateDirect(events+LIMIT*4).order(ByteOrder.nativeOrder());
     private final IntBuffer words = batch.asIntBuffer();
     private final Thread owner = Thread.currentThread();
     private int calls;
@@ -37,7 +37,7 @@ public final class SkyGroup implements SkyIslandLight.Sweep {
             count = scan(batch, y, group);
             if (count >= 0) batch.get(LIGHT, bytes);
         }
-        if (count < 0 || count > 256 * 6) throw new AssertionError("rejection or overflow");
+        if (count < 0 || count > LIMIT) throw new AssertionError("rejection or overflow");
         calls++;
         return count;
     }

@@ -34,7 +34,7 @@ public final class SkySpanQueue extends LongArrayFIFOQueue {
 
     /** Copy the valid Zig prefix before the owner recycles the direct buffer. */
     public void spans(long base, ByteBuffer grid, int offset, int count) {
-        if (count < 2 || count > 1536 || offset < 0 || offset > grid.limit() - 4 * count
+        if (count < 2 || count > 800 || offset < 0 || offset > grid.limit() - 4 * count
                 || grid.order() != ByteOrder.LITTLE_ENDIAN || ((size() + (pending ? 1 : 0)) & 1) != 0
                 || (base & ((15L << 38) | (15L << 12) | 15L)) != 0)
             throw new IllegalArgumentException("bad span batch");

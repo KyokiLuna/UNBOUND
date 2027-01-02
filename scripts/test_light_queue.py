@@ -36,17 +36,17 @@ class LightQueueTest(unittest.TestCase):
 
     def test_borrowed_log_needs_explicit_mode_and_matching_scratch(self):
         data = fixture(True)
-        direct = data.replace("EVENTS 0", "BORROWED scratch=7504\nEVENTS 0")
+        direct = data.replace("EVENTS 0", "BORROWED scratch=4560\nEVENTS 0")
         self.assertIsNone(read_probe(direct, short=True, borrowed=True))
         with self.assertRaises(ValueError):
             read_probe(direct, short=True)
-        for invalid in (data, direct.replace("7504", "9552"), direct.replace(
-                "BORROWED", "BORROWED scratch=7504\nBORROWED")):
+        for invalid in (data, direct.replace("4560", "7504"), direct.replace("4560", "6608"), direct.replace(
+                "BORROWED", "BORROWED scratch=4560\nBORROWED")):
             with self.assertRaises(ValueError):
                 read_probe(invalid, short=True, borrowed=True)
 
     def test_span_queue_cannot_borrow_an_old_engine_log(self):
-        data = fixture(True).replace('EVENTS 0', 'BORROWED scratch=7504\nEVENTS 0')
+        data = fixture(True).replace('EVENTS 0', 'BORROWED scratch=4560\nEVENTS 0')
         good = data.replace('EVENTS 0', 'SPANS drained=20394\nEVENTS 0').replace(
             'EVENTS 3', 'SPANS drained=32768\nEVENTS 3')
         self.assertIsNone(read_probe(good, short=True, borrowed=True, spans=True))

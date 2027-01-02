@@ -4393,3 +4393,13 @@ The six shipped default preset selections now embed logical dimensions and use t
   D55 still lacked RAM for the
   compiler, P5.8 or the complete phase (currentNarrow.log in
   aed8618/spans/, zigTransfer.log, p58.log and phase.log).
+- **P5.8 D162 compact FIFO.** The D159 library and Java layout
+  must change together. See red.log in
+  build/gates/phase5/research/2f463e1/lighting/. The absence of
+  dispatch failed noDispatch.log. Swapped directions corrupted SKY
+  in wrong.log. A local script named numbers.py shadowed the standard
+  library (numbers.log). Renaming it allowed the existing raw logs
+  to be read. comparison.log shows higher CPU in all three scenes
+  without Zig calls. fifo1.log and fifo2.log also show worse blocked
+  p95. Keep both full drain and bypass costs in the decision. Do not
+  install the experimental wrapper in the mod on mixed results alone.

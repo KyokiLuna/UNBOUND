@@ -6,7 +6,7 @@ import java.util.Arrays;
 import java.util.Random;
 
 public final class SkyGroup {
-    static final int ROWS = 324 * 4, GRID = ROWS + 16 * 4, LIGHT = 2048, LIMIT = 256 * 6;
+    static final int ROWS = 324 * 4, GRID = ROWS + 16 * 4, LIGHT = 2048, LIMIT = 800;
     static final int SIZE = GRID + LIMIT * 4;
     static native int scan(ByteBuffer batch, int bottom, int group);
     static native int borrow(ByteBuffer batch, byte[] light, int bottom, int group);
@@ -40,6 +40,8 @@ public final class SkyGroup {
         reject(batch, new byte[LIGHT + 1], 0, 0);
         reject(ByteBuffer.allocate(SIZE), light, 0, 0);
         reject(buffer(SIZE - 1), light, 0, 0);
+        reject(buffer(7504), light, 0, 0); // previous borrowed layout
+        require(scan(buffer(9552), 0, 0) == -1, "accepted previous staged layout");
         reject(buffer(SIZE + 1).slice(1, SIZE), light, 0, 0);
         reject(batch, light, 1, 0);
         reject(batch, light, 0, -1);

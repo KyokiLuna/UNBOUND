@@ -9,7 +9,7 @@ import net.minecraft.util.math.BlockPos;
 
 public final class SkyGroup {
     static final int GRID = 18 * 18, LIGHT = (GRID + 16) * 4;
-    static final int EVENTS = LIGHT + 2048, CAPACITY = EVENTS + 256 * 6 * 4;
+    static final int LIMIT = 800, EVENTS = LIGHT + 2048, CAPACITY = EVENTS + LIMIT * 4;
     private static native int scan(ByteBuffer batch, int bottom, int group);
 
     static final class Input {
@@ -111,7 +111,7 @@ public final class SkyGroup {
         scratch.put(LIGHT, result.bytes);
         calls++;
         int count = scan(scratch, bottom, input.base);
-        if (count < -1 || count > 256 * 6) throw new AssertionError("count " + count);
+        if (count < -1 || count > LIMIT) throw new AssertionError("count " + count);
         if (count >= 0) {
             scratch.get(LIGHT, result.bytes);
             for (int i = 0; i < count; i++) {

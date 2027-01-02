@@ -11,7 +11,7 @@ final class LayerCheck {
     public static void main(String[] args) throws Exception {
         SkyGroup worker = new SkyGroup();
         boolean borrowed = Boolean.getBoolean("engine.borrow");
-        require(worker.scratchBytes() == (borrowed ? 7504 : 9552));
+        require(worker.scratchBytes() == (borrowed ? 4560 : 6608));
         int[] heights = new int[340];
         int calls = 0;
         for (int base : new int[]{-2048, -192, 320, 1792}) {

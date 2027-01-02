@@ -7891,3 +7891,73 @@ The proposed footprint reader and tests remain unverified in the
 archive only. The sample counts above come from the completed
 jfr6df.log and jfr5df.log runs. See commands.txt. D55 also refused
 the D159 compiler and transfer, P5.8 and Phase 5. No gate changed.
+
+### D162 bounded Zig queue in the engine
+
+January 2, at 2f463e1 with the D159 capacity change in the diagnostic
+sources. Archive in `build/gates/phase5/research/2f463e1/lighting/`.
+No production classes, saves or installed libraries changed. Zig 0.17.1
+ReleaseSafe, Java 17.0.21.1. All runs supervised and sequential.
+
+**Storage.** The previous library rejected the smaller input (red.log).
+Rebuilt the Zig kernel, both transfers, standalone FIFO, overlay and
+reader together. Reserve 800 four-byte events. The height and mask
+area stays at 1,360 bytes. The borrowed worker now takes 4,560 bytes
+and the staged worker 6,608. Each saves 2,944 bytes of direct scratch.
+These are capacities, not RSS.
+
+* In transfer-BwCOryHP, both negative kernels failed on the intended
+  check. The valid kernel matched 4,096 sections and 3,239,663 events
+  under checked JNI with no reported copy. Eight maximum cases per
+  transfer covered high and low layers and signed coordinates. Old
+  capacities were rejected. See also witness.log for the independent
+  scan including 256 additional signed cases.
+* layerfalse.log and layertrue.log covered 64 real ChunkNibbleArray
+  layers and 262,144 cells each with checked JNI. The other-thread
+  and custom-array probes were refused. The unmodified engine without
+  dispatch failed the expected assertion in noDispatch.log. Swapping
+  horizontal flags changed SKY at (−15, −192, −14) in wrong.log.
+* The isolated engine overlay in engine-0h99ojog exercised the
+  D155 compact increase queue. actual.log and actualRead.log checked
+  five scenes, 447 calls and 53,418 ordered events. Both mixed scenes
+  drained the actual compressed prefix (20,394 and 32,768 events).
+  Compare raw layer presence, initialization, bytes and effective
+  SKY and BLOCK across 3×3 columns at initialization, after publication
+  and after edits. No timing from the short probe.
+
+**Separate queue workload.** fifo1.log and fifo2.log use D155's two
+reads per event. Both arms use Zig. The compact queue retained 148,722
+words against 6,488,030 before drain, summed over all batches. Six
+invalid submissions failed and 43 drain or clear points allowed reuse.
+CPU fell 42.71–46.08% on uneven, 48.40–50.57% on alternating and
+30.62–33.38% on two openings. Fully blocked CPU rose 3.00% and
+1.91%. Blocked p95 rose 8.90% and 26.05%. Keep the regression open.
+
+**Engine timing.** Each of three fresh JVMs ran 32 warmups and 64
+alternating pairs per scene on initialized providers, 640 timed
+sweeps per process. Java here is the UNBOUND reference. The hybrid
+uses the borrowed Zig sweep and compact FIFO. Take the median of
+the three per-JVM values for each arm, then compute percentage
+changes from those medians. p95 is rank 61 per arm per JVM.
+See trial1–3.log, read1–3.log and comparison.log.
+
+| Scene | Enqueue time | Drain time | Total µs Java → hybrid | p95 µs Java → hybrid | CPU | Caller allocation B Java → hybrid |
+|---|---:|---:|---:|---:|---:|---:|
+| Uneven | −62.29% | +1.72% | 1,678.73 → 1,404.63 | 2,779.18 → 2,031.39 | −15.39% | 365,464 → 42,856 |
+| One opening | +5.17% | +6.41% | 103.97 → 112.54 | 131.87 → 175.91 | +7.76% | 44,552 → 44,552 |
+| Blocked | −0.96% | +5.04% | 12.57 → 12.73 | 16.93 → 19.13 | +1.34% | 4,976 → 4,976 |
+| Alternating | −77.47% | +3.87% | 3,800.46 → 3,462.19 | 4,756.40 → 3,900.06 | −8.92% | 563,920 → 46,920 |
+| Open | +5.56% | +3.04% | 16.25 → 17.08 | 28.80 → 27.33 | +4.90% | 5,360 → 5,360 |
+
+The two mixed scenes saved CPU, elapsed and p95 in each process.
+The other three scenes regressed in median CPU in all three processes.
+No Zig sweeps were dispatched in those three scenes. They still pay
+for the hybrid's Java selection and queue configuration. The comparison
+cannot attribute overhead to either in isolation. Keep the compact
+queue experimental. It does not establish process RSS, sustained FPS,
+world generation, restart or vanilla parity. D161 still applies.
+
+The fresh M1 build in run-0w6i9368 passed 1,320 tests with zero ignored
+and 10,000 distinct P4.3 boundaries including 628 corners. See
+M1-index.html and gradle.log in the archive. scripts.log passed 216
+Python tests. M1 and the native experiment are independent.

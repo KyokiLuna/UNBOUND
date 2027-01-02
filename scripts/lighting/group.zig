@@ -1,17 +1,22 @@
 // A Java worker owns this grid for one descending group. No address escapes the call.
 const jni = @import("jni17");
 
+// Each descending column can start one downward span. A horizontal bit
+// can turn on only at the lower endpoint of a strict edge. Charge each
+// internal edge once and each exterior face once (two at each corner).
+const max_spans = 16 * 16 + 2 * 16 * 15 + 4 * 16;
+
 const Group = extern struct {
     heights: [18 * 18]i32,
     active: [16]u32,
     light: [2048]u8,
-    events: [256 * 6]u32,
+    events: [max_spans]u32,
 };
 
 const Borrowed = extern struct {
     heights: [18 * 18]i32,
     active: [16]u32,
-    events: [256 * 6]u32,
+    events: [max_spans]u32,
 };
 
 fn checked(comptime T: type, env: jni.Env, buffer: jni.Handle, bottom: i32, group: i32) ?*T {

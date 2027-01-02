@@ -78,7 +78,7 @@ For each synthetic 256-block group the worker starts with a fresh 18×18
 grid of physical heights including the four borders. Visit the 16
 sections once in descending order. Both implementations skip blocked
 sections and fill fully open sections on the Java side. At the first
-mixed section with multiple potential sources Java lends Zig a private direct buffer of 9,552 bytes.
+mixed section with multiple potential sources Java lends Zig a private direct buffer of 6,608 bytes.
 The 1,296-byte grid and 64 bytes of active row masks are staged once.
 Zig clears a column bit as soon as that column goes dark. No lower
 section can reopen that column with the same height. Start a new group
@@ -86,8 +86,8 @@ after any change of heights, owner or direction.
 
 Each call exchanges 2,048 light bytes in each direction. A column
 can cross each of four neighboring heights once and gain a downward
-flag at its own floor once. Five changes give at most six constant
-runs. The current interface allocates 6,144 bytes. The tighter
+flag at its own floor once. Only nonempty runs need storage.
+The interface allocates 3,200 bytes for events. The tight
 [section bound](../../docs/phase5-performance-priorities.md#d159-tight-skylight-span-bound)
 is 800 returned runs. The D150 transfer fixture reaches it on both
 signed extremes. Keep both endpoints on the same buffer layout.
@@ -212,6 +212,10 @@ Compare the same Zig sweep with two Java 17 JNI transfers. The staged
 path copies the section into direct storage and copies it back.
 The borrowed path uses a critical byte array for that section.
 Both use a private writable buffer for heights, masks and spans.
+Rebuild Java and Zig together. The staged worker takes 6,608 bytes
+and the borrowed worker 4,560. A D159 build rejects both previous
+layouts. Require the 800-run fixture at both ends of each signed
+group, as well as the regular 4,096-section comparison.
 Never give these entry points an arbitrary or read-only buffer.
 A D150 worker owns the buffer and array throughout the call and
 uses no other thread. A pending JVM exception must propagate.

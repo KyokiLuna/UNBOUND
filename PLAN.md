@@ -255,6 +255,10 @@ current per-section transfer. Account for retained memory on every
 worker. Check the [maximum span count](docs/phase5-performance-priorities.md#d159-tight-skylight-span-bound)
 on both transfers before changing native buffer sizes. Keep exact
 logical axes in the Java spatial core.
+[D162](docs/phase5-performance-priorities.md#d162-bounded-zig-queue-in-the-engine)
+verified the 800-span worker through publication and edits. Retain the
+Java path while investigating slower queue drains and the regressions
+on workloads with no native dispatch.
 
 [D161](docs/phase5-performance-priorities.md#d161-reload-perimeter-and-g1-pauses)
 prioritizes saved-light repair through downstream SKY propagation for

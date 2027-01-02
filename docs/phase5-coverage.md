@@ -324,3 +324,24 @@ In `build/gates/phase5/research/210cfee/generation/` D55 refused
 the 7,168 MiB comparison at 8,344,032 KiB after slab and the 5,120
 MiB standalone diagnostic at 8,330,960 KiB. Their required budgets
 including reserve were 10,485,760 and 8,388,608 KiB. Neither launched.
+
+### P5.6 restart on D124
+
+At 9dfd13e the fresh writer and verifier completed seven and 29
+filtered cases respectively. See `build/gates/phase5/run-712zrcy0/`,
+`gametest-con3hjtg`, the two launch logs and P5_6.log. The configured
+1,920 MiB server used the 3,584 MiB D55 supervisor profile. Both
+dimensions completed 1,000 fresh FULL pairs, then 1,024 cells in
+each of the three comparisons. Both Nether inventories matched all
+91 assignments. All 15 required lighting and seam methods passed.
+The largest batch backlog warning reached 24,071 ms. This leaves
+active gameplay TPS open. The [build digest](phase5-performance-priorities.md#d124-build-evidence)
+matched before and after the run.
+
+`GATE 5: PASS (1 pass, 0 fail, 0 todo) | human gate: PENDING`
+
+Under `build/gates/phase5/research/9dfd13e/generation/` the paired
+and standalone Amplified 8/5 launches failed admission before either
+could start. Available memory after slab was 7,218,840 KiB against
+10,485,760 required for the pair and 7,217,844 against 8,388,608 for
+the single process. There is no replacement D34 or D53 measurement.

@@ -4045,3 +4045,7 @@ The six shipped default preset selections now embed logical dimensions and use t
   pass. The post-run reader had a stray space in its filename.
   Preserve compiler.log and jit.xml. Do not assign a cause from
   periodicity or treat the later mask win as a JVM diagnosis.
+- **P5.8, 9dfd13e.** [D124 restart and memory receipts](docs/phase5-coverage.md#p56-restart-on-d124).
+  Neither 7,168 nor 5,120 MiB fit above the reserve. Wait for real
+  headroom. Never infer process RSS or vanilla parity from the
+  reduced caller allocations or the six-scene CPU result.

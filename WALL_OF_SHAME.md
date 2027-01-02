@@ -4159,3 +4159,11 @@ The six shipped default preset selections now embed logical dimensions and use t
   original operation in production. Test both priorities and vetoes
   before revisiting. D55 denied the aggregate, remap, server and
   full comparison jobs. See research/039556a/compat/ and scope/.
+- 2027-01-01 P5.6 / P5.8 / P5.12 [D136](docs/phase5-performance-priorities.md#d136-matched-ore-evidence).
+  A log-only check accepted mismatched library flags and native work
+  after the terrain result. Require a matching path across restart
+  and early execution in the verifier. See beforeflags.log, regression.log
+  and matchfinal.log in research/e544013/registered/. D55 declined
+  M1, P5.6, P5.8 and the full gate. The smaller servers show output
+  equivalence on the selected cases only. Their catch-up warnings
+  cannot establish native performance or tick stability.

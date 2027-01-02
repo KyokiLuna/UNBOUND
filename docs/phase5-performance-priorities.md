@@ -6616,3 +6616,66 @@ M4 still inspected the earlier remapped archive. D55 declined the
 new remap, aggregate Gradle test command, P5.6, P5.8, M1 and full
 gate before launch. The server needed 5,373,952 KiB after slab and
 had 5,071,108 KiB. Keep D132 server results attached to 560d894.
+
+### D136 matched ore evidence
+
+Following D135, replay the six affected GameTests on the isolated
+512 MiB gameplay profile before adding snapshot output. See
+`build/gates/phase5/research/e544013/registered/`, native.log,
+fixtures.py and fixtures.log. The writer and verifier passed two and
+seven cases including one harness each, saved all dimensions and
+exited cleanly. The fresh writer reported a missing server.properties
+before initial creation. Minimum memory after slab was 4,076 MiB.
+The largest batch catch-up warning was 14,146 ms.
+
+Run the [seven-fixture comparison](../scripts/terrain/README.md#whole-chunk-comparison-for-the-vein-experiment)
+with the End void case included. Budget 512 MiB heap, 128 direct,
+256 metadata, 96 code and 544 additional, plus 160 for the driver.
+The offline 256 MiB exporter exits before each server starts. Cap the
+jobs at three active Java processors. D55 remains in force at 1,696
+MiB per job. Use independent fresh directories and close both Java
+lifetimes before starting the trial. Keep memory and launch settings
+equal across these two arms. This is a correctness comparison in
+development GameTest servers. It neither runs vanilla nor measures
+gameplay FPS, steady TPS, production RAM or the D34 matrix.
+
+Both arms passed two writer and eight verifier cases each, including
+the server harness in each process. Each saved and exited cleanly.
+Both fresh writers reported the initial missing server.properties.
+Minimum sampled system RAM after slab was 4,084 MiB for the Java
+pair and 4,030 MiB for Zig. Catch-up warnings peaked at 13,084 and
+2,171 ms respectively. The scripted test batches block the server.
+Do not interpret those two warnings as a speedup.
+
+The two input inventories matched, including D134 libveins.so
+SHA-256 `982e5e6f5cd87eca4f94152bfc3286c3b48daf1fbc8c4d4e4d52fb90666d5d79`.
+The trial writer reported native batches on three workers after
+the initial patch checks. The verifier reported two workers before
+the first FULL result and later the server thread. Java reported
+none. This establishes execution in both processes. It cannot
+attribute individual features to a specific batch. Scattered ore
+uses a separate generator. Retain it as a compatibility control.
+
+Each profile compared two horizontal frames in the game. After
+post-processing and the lighting barrier, the existing serializer
+shifts the chunk to local coordinates and removes LastUpdate and
+InhabitedTime. Compare those results byte for byte between engines.
+All five matched. Deep Overworld had 12,366 ore blocks, upper Nether
+3,254, upper Amplified and Normal 540 each and End zero. The two
+upper Overworld snapshots were identical, so these are four unique
+payloads. All 89 scattered positions matched in order. The excluded
+control retained 254 hosts. Restart reported 346 patch blocks and
+331 ore blocks. All eleven text records and two inventories matched
+after removing only the writer PID from extension-patch.txt.
+
+See control.log, trial.log, their launch directories, matchfinal.log
+and negativefinal.log. The comparator rejected 31 one-byte changes
+across six NBT payloads, 13 records and 12 sets of launch inputs. It
+rejected both reversed engine labels. See red.log, missing-checker.log
+and beforeflags.log for initial test failures. Two Java capture tests
+and all 183 Python tests passed. Leave the trial disabled by default.
+
+M2 and M4–M8 passed individually. M4 checked the previous D132
+archive. The RAM guard declined M1, P5.6, P5.8 and full Phase 5.
+The bounded controls and unsupported fill_layer warning for
+unbound_test:valley/reef remain visible in both server logs.

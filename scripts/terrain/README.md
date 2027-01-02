@@ -77,3 +77,42 @@ the same List.iterator call, first at priority 900 and then at 1100.
 Both must see each read and must be able to veto placement on private
 and public paths. Keep these probes out of the stock generator suite,
 which independently requires the expected UNBOUND hooks.
+
+## Whole-chunk comparison for the vein experiment
+
+Build the Zig library from the current checkout as above. Run from
+the repository root. Use a new directory for each pair. Both arms
+use the isolated 512 MiB GameTest profile. The Gradle exporter exits
+before the server starts. Do not use these settings for D34.
+
+```bash
+(
+set -euo pipefail
+root=$(mktemp -d "$PWD/build/terrain/ore-XXXXXXXX")
+echo "$root"
+export UNBOUND_PARITY_LOW_MEMORY=1 UNBOUND_COMPACT_GAMETEST=1
+export UNBOUND_GAMETEST_NATIVE_LIMITS=1 UNBOUND_GAMETEST_HEAP_MIB=512
+export UNBOUND_GRADLE_ARGS="--offline --max-workers=1 -Dorg.gradle.jvmargs=-Xmx256m"
+only=genRegisteredExtensionPatchFull,genRegisteredExtensionOreFull,genDeepOverworldFull,genDefaultUpperFull,genAmplifiedUpperFull,genUpperNetherFull,genEndVerticalVoidFull
+for arm in control trial; do
+    export UNBOUND_GAMETEST_REPORTS="$root/$arm"
+    export JAVA_TOOL_OPTIONS="-XX:ActiveProcessorCount=3 -Dunbound.test.oreSnapshots=true"
+    if [[ "$arm" == trial ]]; then
+        JAVA_TOOL_OPTIONS+=" -Dunbound.zig.veins=$PWD/build/terrain/libveins.so"
+    fi
+    python3 scripts/memory_reserve.py --peak-mib 1696 -- python3 scripts/run_gametest.py --only "$only" \
+        | tee "$root/$arm.log"
+done
+python3 scripts/memory_reserve.py --peak-mib 512 -- python3 scripts/ore_compare.py "$root/control" "$root/trial"
+)
+```
+
+The test compares the full normalized NBT already produced and
+validated across two frames, including light, biomes, structures,
+heightmaps and pending ticks. It also records the ordered local
+positions of registered scattered ore. Check the saved extension
+records after each independent restart. Only the writer PID line
+is excluded from the patch marker. Keep both runtime directories.
+The comparison checks JVM inputs and execution markers. Use one
+unchanged build throughout. A classpath alone cannot prove that
+the files it names stayed unchanged between server lifetimes.

@@ -448,3 +448,12 @@ Do not use this batch as evidence for gameplay TPS or numerical entry
 into a symbolic coordinate. The optional Zig trial was disabled.
 
 `GATE 5: PASS (1 pass, 0 fail, 0 todo) | human gate: PENDING`
+
+### P5.6 and P5.12 ore replay on D136
+
+[Java and Zig](phase5-performance-priorities.md#d136-matched-ore-evidence)
+matched five vertical FULL snapshots, a scattered placement sequence
+and the registered patch restart. These focused development servers
+cover the selected profiles and one extension setup. They leave the
+full generation and migration matrix, third-party runtime combinations
+and packaged resource comparison open.

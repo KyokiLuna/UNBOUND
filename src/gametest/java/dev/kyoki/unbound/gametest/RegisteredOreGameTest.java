@@ -114,6 +114,7 @@ public class RegisteredOreGameTest implements FabricGameTest, ModInitializer {
                     c.assertTrue(expected.stream().anyMatch(p -> p.getY() == LAYER),
                             "the biome-linked datapack ore reaches the selected native Y0 projection");
                     c.assertTrue(expected.equals(relocated), "independently generated ore positions match across the horizontal frame shift");
+                    dev.kyoki.unbound.worldgen.OreSnapshot.scattered(expected);
                     var control = full(c, a, excluded);
                     int hosts = 0;
                     for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {

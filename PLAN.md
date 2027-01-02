@@ -182,6 +182,9 @@ For generation and lighting, consider moving interdependent loops and
 their scratch data together. Compare end-to-end costs before choosing
 the boundary. Leave logical coordinates exact in Java and keep world
 mutation, randomness and mod callbacks under their existing owners.
+Use the [D136 server comparison](scripts/terrain/README.md#whole-chunk-comparison-for-the-vein-experiment)
+to check the Java and Zig paths across independent worlds and restarts.
+Keep snapshot I/O out of performance measurements.
 
 #### Interactive performance (D57)
 

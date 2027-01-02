@@ -1050,6 +1050,7 @@ public class VerticalTerrainGameTest implements FabricGameTest {
                     snapshots[0] = GenerationGameTest.generated(a, ax, az);
                     snapshots[1] = GenerationGameTest.generated(b, bx, bz);
                     GenerationGameTest.compare(c, snapshots[0], snapshots[1], profile + " extension FULL frame pair");
+                    dev.kyoki.unbound.worldgen.OreSnapshot.capture(profile, snapshots[0]);
                     if (profile.equals("nether")) {
                         var plans = List.of(checkNetherClimate(c, a, ax, az), checkNetherClimate(c, b, bx, bz));
                         var root = a.getServer().getSavePath(net.minecraft.util.WorldSavePath.ROOT);

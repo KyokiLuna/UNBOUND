@@ -343,6 +343,11 @@ and the [P5.13 inventory](docs/phase5-clipboard.md) to track each claim.
   check capacity recovery without redrawing, ordered visits and edits,
   native exposure, custom iteration and nested failures. Require real
   private execution, restart and matched performance before deployment.
+  Run the [D136 comparison](scripts/terrain/README.md#whole-chunk-comparison-for-the-vein-experiment)
+  in fresh directories. Require successful writer and verifier cases,
+  Zig batches in both trial lifetimes and before the first FULL result,
+  and identical normalized chunks, scattered positions and extension
+  records. Run resource comparisons separately with capture disabled.
 
 - In P5.6 require privateOreShortcutsRequireKnownHooksOnTheLoadedFeature.
   [D135](docs/phase5-performance-priorities.md#d135-private-ore-callback-compatibility)

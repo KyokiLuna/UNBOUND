@@ -124,7 +124,7 @@ the native stage. Only a successful reader writes its stage record.
 These records detect stale or mixed runs. They do not authenticate every
 dependency or prove a reproducible remap. The rendered client now has
 an additional [D154 stage](#d154-rendered-restart-selections).
-M1 test XML is still consumed by the existing gate checks.
+Standalone gate checks consume M1 XML. [D173](#d173-isolated-clipboard-prerequisites) isolates the linked replay.
 
 ### D125 results on D124 lighting
 
@@ -676,3 +676,36 @@ All stages ran sequentially under D55 in disposable directories.
 The display was private Xvfb. This covers the D125, D154 and D166
 linked replay. P5.13 still needs the full copy-path and movement
 matrix. No hardware performance or human acceptance is inferred.
+
+### D173 isolated clipboard prerequisites
+
+The D169 failure at fa2f095 depended on the last Gradle test selection.
+The linked replay now reads its class and method selectors from P5.1
+and P5.2. Before spending either server lifetime it runs those classes
+once with one worker, a new output directory, no build cache and a
+fresh build token. The task records the actual runtime classpath.
+The regular test task retains its own reports and the full M1 gate.
+
+Require exactly one XML file per selected class, all required methods,
+positive case counts and zero errors, skips or failures. Check all three
+large round trips above 1 Mi characters and the final allocation limits
+of under 8 MiB for copy, 14,000,000 bytes for paste and 32 MiB combined.
+Require all three mixed writers below 5 MiB each. The ordinary literal
+copy assertion remains below 8 KiB. These are caller allocations,
+independent of process RSS.
+
+The receipt covers the class list, Gradle log, launch record and every
+XML file. Each lifetime checks the receipt before and after execution.
+The second launch must match the first receipt. The sealed server and
+subsequent readers recheck the same evidence. A bound check cannot
+fall back to the shared test directory.
+
+Under `build/gates/phase5/research/217aec9/real/`, unitTrial.log records
+299 passing tests from 43 classes in unit-replay-i70wgobu. All 236
+existing XML reports retained identical hashes. CoordinatePasteTest
+recorded 1,219,082 characters, 4,641,672 bytes for copy and 13,635,600
+for paste on the last pass. The three mixed writers allocated 4,637,864,
+4,641,008 and 4,641,256 bytes. The verifier rejected a changed XML file.
+redReceiptSwap.log reproduced the previously undetected replacement
+of the whole receipt between servers. The regression now rejects it.
+The earlier ca54441 replay remains separate from this validation.

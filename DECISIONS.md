@@ -177,6 +177,7 @@
 | D170 | [Batch direct SKY propagation in Zig](docs/phase5-performance-priorities.md#d170-direct-sky-propagation). | Diagnostic (2027-01-02) | Compute secondary writes in bounded section masks. Preserve native mutation order, queue consumption, notification and publication. Measure the whole repair on an isolated provider. |
 | D171 | [Retain secondary masks through the SKY increase drain](docs/phase5-performance-priorities.md#d171-packed-secondary-light-updates). | Diagnostic (2027-01-02) | Check a partly obstructed west face, require FIFO order for native appends and preserve the measured RAM range. Keep out of production pending lifecycle and workload evidence. |
 | D172 | [Check real interior SKY propagation against a repeated Java control](docs/phase5-performance-priorities.md#d172-real-sky-repairs-at-the-loaded-perimeter). | Diagnostic (2027-01-02) | A private reload provider may use the verified Zig mask only after a complete direct FIFO prefix, working light and AIR geometry checks. Keep edges native. Preserve all publication mismatches and measure separately from D34. |
+| D173 | [Isolate Gradle prerequisites for clipboard replays](docs/phase5-clipboard.md#d173-isolated-clipboard-prerequisites). | Required (2027-01-02) | Bind the P5.1 and P5.2 suites, required methods and allocation evidence to one build, both server lifetimes and every reader. Preserve the ordinary M1 output. |
 
 ## Open questions
 

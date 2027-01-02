@@ -1,0 +1,29 @@
+// The ordinary test task owns its reports. Give each replay a new XML and binary directory.
+gradle.projectsEvaluated {
+    def p = rootProject
+    def folder = p.file(p.property('unboundUnitFolder'))
+    def token = p.property('unboundUnitToken')
+    def selectors = new File(folder, 'suites.txt').readLines('UTF-8')
+    p.tasks.register('clipboardPrerequisites', Test) {
+        testClassesDirs = p.sourceSets.test.output.classesDirs
+        classpath = p.sourceSets.test.runtimeClasspath
+        useJUnitPlatform()
+        filter {
+            selectors.each { suite -> includeTestsMatching suite }
+            failOnNoMatchingTests = true
+        }
+        reports.junitXml.outputLocation.set(new File(folder, 'xml'))
+        reports.html.outputLocation.set(new File(folder, 'html'))
+        binaryResultsDirectory.set(new File(folder, 'binary'))
+        maxHeapSize = '2g'
+        maxParallelForks = 1
+        jvmArgs '-XX:ActiveProcessorCount=4'
+        outputs.upToDateWhen { false }
+        testLogging { events 'failed', 'passed'; showStandardStreams = true }
+        doFirst {
+            def execution = new File(folder, 'execution.txt')
+            if (!execution.createNewFile()) throw new GradleException('Repeated clipboard prerequisite')
+            execution.text = token + '\n' + classpath.asPath + '\n'
+        }
+    }
+}

@@ -4477,3 +4477,9 @@ The six shipped default preset selections now embed logical dimensions and use t
   substitution requests. Do not suppress these differences, pick a favorable
   repeat or use instrumented timings. Capture actual PRE batch membership
   before attributing a difference to the substitution.
+- **P5.13 D173.** The shared test directory lost ExactIntegerTest
+  after a focused run. An initial isolated check also accepted a
+  complete receipt swap between servers. See [D173](docs/phase5-clipboard.md#d173-isolated-clipboard-prerequisites)
+  and redReceiptSwap.log. Pin the same fresh receipt through both
+  lifetimes and all readers. Never combine historical server results
+  with a newer prerequisite run.

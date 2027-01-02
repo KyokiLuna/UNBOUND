@@ -10,7 +10,7 @@ import secrets
 import subprocess
 import tempfile
 
-from clipboard import stage
+from clipboard import stage, units
 import clipboard_receipts as native
 from density_copy import digest, distinct_fields
 import gate
@@ -98,14 +98,19 @@ def lifetime(folder, phase, token, plan):
     if phase not in ('write', 'verify') or path.exists() or (phase == 'verify') != previous.exists():
         raise ValueError('Missing, repeated or out-of-order GameTest lifetime')
     require_build(folder.parent, token)
+    unit_hash = units.require(folder.parent, token)
+    if phase == 'verify' and read(previous).get('units') != unit_hash:
+        raise ValueError('Unit evidence changed between server lifetimes')
     frozen = plan['frozen_inputs']
     files = launch_files(folder, phase, frozen)
     writer = digest(previous) if phase == 'verify' else None
     yield
     require_build(folder.parent, token)
+    if units.require(folder.parent, token) != unit_hash:
+        raise ValueError('Unit evidence changed during server execution')
     if launch_files(folder, phase, frozen) != files:
         raise ValueError('GameTest launch changed during execution')
-    publish(path, dict(build=token, phase=phase, files=files, frozen=frozen, writer=writer,
+    publish(path, dict(build=token, phase=phase, units=unit_hash, files=files, frozen=frozen, writer=writer,
                        console=digest(folder / f'{phase}-console.log')))
 
 
@@ -115,16 +120,19 @@ def snapshot(work, token):
     folder = reports.with_name(reports.name + '-launch')
     previous = None
     lifetimes = {}
+    unit_hash = units.require(work, token)
     for phase in ('write', 'verify'):
         path = folder / f'{phase}-bound.json'
         record = read(path)
         if (record['build'] != token or record['phase'] != phase or record['writer'] != previous
+                or record.get('units') != unit_hash
                 or record['files'] != launch_files(folder, phase, record['frozen'])
                 or record['console'] != digest(folder / f'{phase}-console.log')):
             raise ValueError(f'Invalid {phase} GameTest record')
         previous = lifetimes[phase] = digest(path)
     logs = {name: digest(work / (name.replace('.', '_') + '.log')) for name in ('GAMETEST_RUN', *GATES)}
-    return dict(build=token, lifetimes=lifetimes, reports=reports.name, inputs=packaged.inputs(reports), logs=logs)
+    return dict(build=token, lifetimes=lifetimes, reports=reports.name, units=unit_hash,
+                inputs=packaged.inputs(reports), logs=logs)
 
 
 def seal(work, token):
@@ -145,6 +153,9 @@ def run_checks(work, token):
         raise ValueError('Unexpected clipboard prerequisites')
     if TOKEN in os.environ:
         raise ValueError('Unexpected inherited clipboard build')
+    units.prepare(work, token)
+    require_build(work, token)
+    units.require(work, token)
     os.environ[TOKEN] = token
     try:
         results = gate.evaluate(selected, str(work), extra_pre=True, stop_on_failure=True)

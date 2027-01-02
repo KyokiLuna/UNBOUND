@@ -237,6 +237,12 @@ biome through restart. Require each lifetime's original BLOCK capture
 to match a fresh native solve using all 12 initialized geometry owners.
 [D169](docs/phase5-clipboard.md#d169-fresh-light-import-ordering) also checks the visible gradient before a pending donor runs and after its repair, removal and replacement. No projected arrays may escape before their PRE task.
 
+For [D173](docs/phase5-clipboard.md#d173-isolated-clipboard-prerequisites)
+run every P5.1 and P5.2 prerequisite suite in a fresh Gradle task for the
+linked replay. Require the selected methods and allocation checks. Reject
+missing, extra, modified or skipped reports and changes of receipt between
+lifetimes. Preserve M1 as an independent full build requirement.
+
 ### P5.8 interactive performance (D57)
 
 Repeat the same route, seed, world state, render/simulation distances (8/8),

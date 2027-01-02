@@ -27,6 +27,8 @@ class ChainTest(unittest.TestCase):
         self.inputs.start()
         self.addCleanup(self.inputs.stop)
         self.binding = chain.begin(self.work)
+        self.enterContext(patch.object(chain.units, 'manifest', side_effect=lambda _, token: dict(build=token)))
+        chain.publish(self.work/'units.json', dict(build=self.binding))
         self.entry = self.launch / 'classpath.args'
         self.entry.write_text('original')
         self.plan = {'frozen_inputs': {str(self.entry): chain.digest(self.entry)}}
@@ -185,7 +187,7 @@ class ChainTest(unittest.TestCase):
         with patch.dict(self.archive, {'board-1.nether': 'different'}), self.assertRaises(ValueError):
             chain.require_server(self.work)
         for path in (self.launch / 'write-console.log', self.entry, self.work / 'GAMETEST_RUN.log',
-                     self.work / 'build.json', self.launch / 'verify-bound.json'):
+                     self.work / 'build.json', self.work / 'units.json', self.launch / 'verify-bound.json'):
             original = path.read_bytes()
             path.write_bytes(original + b' ')
             with self.assertRaises(ValueError, msg=path.name):
@@ -196,6 +198,16 @@ class ChainTest(unittest.TestCase):
         (self.work / 'gametest-second').mkdir()
         with self.assertRaises(ValueError):
             chain.require_server(self.work)
+
+    def test_unit_receipt_cannot_be_rebound_between_server_lifetimes(self):
+        self.lifetime('write')
+        new = dict(build=self.binding, other='new')
+        (self.work/'units.json').write_text(chain.json.dumps(new))
+        with patch.object(chain.units, 'manifest', return_value=new):
+            self.assertTrue(chain.units.require(self.work, self.binding))
+            with self.assertRaises(ValueError):
+                self.lifetime('verify')
+        self.assertFalse((self.launch/'verify-bound.json').exists())
 
     def test_no_summary_after_failed_gate(self):
         with patch.object(chain, 'run_checks', return_value=False):

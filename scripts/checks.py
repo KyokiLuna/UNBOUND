@@ -246,10 +246,20 @@ def junit_count(args):
     return out(PASS if ok else FAIL, f"{len(cases)} cases, {bad} failed, {skip} skipped (min {mn})")
 
 
+def junit_directory():
+    token = os.environ.get('UNBOUND_CLIPBOARD_BUILD')
+    if token is None:
+        return Path(ROOT)/'build/test-results/test'
+    from clipboard import units
+    reports = Path(os.environ['UNBOUND_GAMETEST_REPORTS']).resolve(strict=True)
+    units.require(reports.parent, token)
+    return reports.parent/'units/xml'
+
+
 def junit_passed(args):
     code = PASS
     # A display suite such as DebugCoordinateTextTest cannot prove CoordinateTextTest ran.
-    results = list(junit_cases("build/test-results/test"))
+    results = list(junit_cases(junit_directory()))
     for name in args:
         cases = [c for c in results if c[0] == name or c[0].rsplit(".", 1)[-1] == name]
         if not cases:
@@ -264,7 +274,7 @@ def junit_methods(args):
     if len(args) < 2:
         return out(FAIL, "expected a fully qualified class and required test methods")
     suite, *methods = args
-    path = Path(ROOT) / "build/test-results/test" / f"TEST-{suite}.xml"
+    path = junit_directory() / f"TEST-{suite}.xml"
     try:
         report = ET.parse(path).getroot()
     except FileNotFoundError:

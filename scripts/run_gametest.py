@@ -5,6 +5,7 @@ The shared build/gametest XML is scratch output: restart/kill drivers replace it
 Checks consume the invocation directory in UNBOUND_GAMETEST_REPORTS instead.
 """
 import argparse
+from contextlib import nullcontext
 import os
 from pathlib import Path
 import re
@@ -142,7 +143,12 @@ def standalone(cmd, phase, runtime, *, only, report):
         atomic_json(runtime.parent / f'{phase}-gameplay-command.json', command)
         print(f'Standalone gameplay server heap capped at {gameplay_heap_mib()} MiB', flush=True)
     print(f'Running standalone GameTest, log at {console}', flush=True)
-    with console.open('x') as log:
+    receipt = nullcontext()
+    if token := os.environ.get("UNBOUND_CLIPBOARD_BUILD"):
+        from clipboard_chain import lifetime, require_classpath
+        require_classpath(plan, command)
+        receipt = lifetime(runtime.parent, phase, token, plan)
+    with receipt, console.open("x") as log:
         proc = subprocess.Popen(command, cwd=runtime, stdout=log, stderr=subprocess.STDOUT)
         try:
             while proc.poll() is None:

@@ -76,6 +76,7 @@ def replay(jar, reports):
                    clipped_rejected=208, clipped_arguments_rejected=156, swapped_rejected=True, reports=str(reports))
     (work / 'verified.json').write_text(json.dumps(summary, indent=2) + '\n')
     print(SUCCESS, flush=True)
+    return work
 
 
 if __name__ == '__main__':

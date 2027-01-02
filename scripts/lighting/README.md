@@ -14,7 +14,10 @@ Each Zig-enabled SkyBatch owns one 23,552-byte direct buffer. Java
 allocates it once and reuses it. Its lifetime ends with the Java
 owner and its integer view, so budget the whole buffer even between
 calls. Both paths first copy the 2,048 previous light bytes into the
-Java output. For each section Java then writes 5,120 bytes of cutoff
+Java output. The caller keeps the lowest local cutoff while preparing
+the input. When that height exceeds the top block, it returns without
+touching the direct buffer. A cutoff exactly at the top still emits
+light. For each remaining section Java writes 5,120 bytes of cutoff
 heights and 2,048 light bytes into the buffer before calling Zig.
 
 Zig borrows that buffer synchronously, allocates no heap storage and
@@ -49,6 +52,10 @@ queue entry. Each section starts with distinct prior data. Include
 a full queue, arbitrary cutoffs, signed heights, a group edge, malformed
 buffers and fallback. Only bounded physical positions reach Zig.
 
+The diagnostic compares the original Java scan with a hybrid path.
+It times dispatch after cutoff discovery. The separately measured
+game sweep includes cutoff collection and publication. A skipped
+section measures the caller's early return, with no Zig execution.
 For each 256-section batch, sample elapsed and caller CPU nanoseconds
 and allocated bytes. Retain all input signatures, commands, artifact
 hashes and 10 ms RSS samples. Report the median of four fork medians,

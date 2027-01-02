@@ -15,6 +15,7 @@ public final class SkyBatch {
         final int[] own = new int[256], adjacent = new int[1024];
         final byte[] previous = new byte[2048];
         final int bottom, group;
+        int lowestSource = Integer.MAX_VALUE;
         Section(Random r, int scene, int base) {
             bottom = base;
             group = base < 0 && r.nextBoolean() ? Integer.MIN_VALUE + 1 : base - Math.floorMod(base - 320, 256);
@@ -25,8 +26,10 @@ public final class SkyBatch {
                     case 1 -> i == 0 ? base + 15 : base - 1;
                     case 2 -> base + 16;
                     case 3 -> Integer.MIN_VALUE;
+                    case 5 -> i == 255 ? base + 15 : base + 16;
                     default -> r.nextInt();
                 };
+                lowestSource = Math.min(lowestSource, own[i]);
             }
             for (int i = 0; i < 256; i++) {
                 int a = i * 4;
@@ -71,12 +74,17 @@ public final class SkyBatch {
         }
     }
 
+    void stage(Section s) {
+        words.put(0, s.own).put(256, s.adjacent);
+        scratch.put(LIGHT, bytes);
+    }
+
     void run(Section s, boolean zig) {
         size = 0;
         System.arraycopy(s.previous, 0, bytes, 0, bytes.length);
         if (!zig) { reference(s); return; }
-        words.put(0, s.own).put(256, s.adjacent);
-        scratch.put(LIGHT, bytes);
+        if (s.lowestSource > s.bottom + 15) return;
+        stage(s);
         int n = scan(scratch, s.bottom, s.group);
         if (n == -1) { reference(s); return; }
         if (n < 0 || n > 4096) throw new AssertionError("invalid native count " + n);
@@ -117,6 +125,14 @@ public final class SkyBatch {
         for (int bottom : new int[]{-2064, 1, 2048}) checkWrites(bottom, -1);
         var control = new SkyBatch(false);
         var test = new SkyBatch(true);
+        Section blocked = new Section(new Random(123), 2, -192);
+        byte[] untouched = new byte[CAPACITY];
+        Arrays.fill(untouched, (byte)0x55);
+        test.scratch.put(0, untouched);
+        test.run(blocked, true);
+        if (test.size != 0 || !Arrays.equals(blocked.previous, test.bytes)
+                || !test.scratch.equals(ByteBuffer.wrap(untouched)))
+            throw new AssertionError("blocked section touched native scratch");
         for (ByteBuffer rejected : new ByteBuffer[]{null, ByteBuffer.allocate(CAPACITY),
                 ByteBuffer.allocateDirect(CAPACITY - 1), ByteBuffer.allocateDirect(CAPACITY + 1).position(1).slice()}) {
             if (scan(rejected, 0, 0) != -1) throw new AssertionError("accepted invalid buffer");
@@ -127,6 +143,7 @@ public final class SkyBatch {
         for (int bits = 0; bits < 32; bits++) {
             Arrays.fill(single.own, 336);
             single.own[0] = (bits & 1) != 0 ? 335 : 320;
+            single.lowestSource = single.own[0];
             Arrays.fill(single.adjacent, 320);
             for (int dir = 0; dir < 4; dir++)
                 if ((bits & (2 << dir)) != 0) single.adjacent[dir] = 336;
@@ -136,12 +153,20 @@ public final class SkyBatch {
                     || !Arrays.equals(control.queue, 0, control.size, test.queue, 0, test.size))
                 throw new AssertionError("section mask " + bits);
         }
+        Section last = new Section(new Random(123), 5, -192);
+        control.run(last, false);
+        test.run(last, true);
+        if (test.size != 2 || control.size != test.size || !Arrays.equals(control.bytes, test.bytes)
+                || !Arrays.equals(control.queue, 0, control.size, test.queue, 0, test.size))
+            throw new AssertionError("last direct source");
         long events = 0;
         for (int i = 0; i < 4096; i++) {
             int scene = i % 5;
             Section s = new Section(r, scene, (i % 256 - 128) * 16);
             control.run(s, false);
             test.run(s, true);
+            // Exercise the raw kernel even when the caller skipped this section.
+            if (s.lowestSource > s.bottom + 15) test.stage(s);
             if (scan(test.scratch, s.bottom, s.group) != control.size / 2) throw new AssertionError("unexpected fallback " + i);
             if (scene == 3 && control.size != 8192) throw new AssertionError("capacity control");
             if (!Arrays.equals(control.bytes, test.bytes) || control.size != test.size

@@ -4027,3 +4027,6 @@ The six shipped default preset selections now embed logical dimensions and use t
   events. [The guarded slice](scripts/lighting/README.md#reproduction)
   caught the changed byte at offset 7,168. Do not rely on returned
   values alone. The blocked scene still rules out adoption.
+- **P5.8, 210cfee.** [D55 refused both comparison sizes](docs/phase5-coverage.md#p56-restart-on-d123).
+  The focused restart pass cannot replace the timing and process
+  measurements. Keep the same admission budgets for the next build.

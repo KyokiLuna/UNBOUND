@@ -305,3 +305,22 @@ after slab and found 8,874,048. The two-server comparison needed
 (complete.log and paired.log). No combined verdict or new paired
 performance measurements were generated. Preserve the existing
 phase result and both historical failures and focused passes.
+
+### P5.6 restart on D123
+
+At 210cfee the supervised 1,920 MiB standalone server profile
+passed the focused gate. See `build/gates/phase5/run-yw17ltsc/`,
+`gametest-cl9oogmr`, its launch directory and P5_6.log. The filtered
+reports contain seven writer and 29 verifier cases. Nether and End
+each generated 1,000 fresh FULL pairs and completed 1,024 cells
+before the shift, after the shift and on return. Both translated Nether
+inventories matched all 91 assignments. The six new queue checks and
+the existing seven lighting and seam checks passed. The largest
+stress backlog warning was 31,790 ms. Active gameplay TPS remains open.
+
+`GATE 5: PASS (1 pass, 0 fail, 0 todo) | human gate: PENDING`
+
+In `build/gates/phase5/research/210cfee/generation/` D55 refused
+the 7,168 MiB comparison at 8,344,032 KiB after slab and the 5,120
+MiB standalone diagnostic at 8,330,960 KiB. Their required budgets
+including reserve were 10,485,760 and 8,388,608 KiB. Neither launched.

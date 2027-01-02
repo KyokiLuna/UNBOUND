@@ -12,6 +12,7 @@ import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
 import net.minecraft.block.entity.BlockEntity;
 import net.minecraft.fluid.FluidState;
+import net.minecraft.server.world.ServerLightingProvider;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.ChunkPos;
 import net.minecraft.util.math.ChunkSectionPos;
@@ -23,6 +24,8 @@ import net.minecraft.world.chunk.ChunkNibbleArray;
 import net.minecraft.world.chunk.ChunkProvider;
 import net.minecraft.world.chunk.ProtoChunk;
 import net.minecraft.world.chunk.PalettedContainer;
+import net.minecraft.world.chunk.light.ChunkLightProvider;
+import net.minecraft.world.chunk.light.ChunkLightingView;
 import net.minecraft.world.chunk.light.LightSourceView;
 import net.minecraft.world.chunk.light.LightingProvider;
 
@@ -81,7 +84,7 @@ public final class CanonicalLighting {
     /** Unsupported light engines retain the existing import path, including its native repair. */
     public static boolean nativeCompleteBand(LightingProvider lighting, GenerationContext context, Chunk chunk) {
         if (!nativeCompleteBand(context, chunk)
-                || lighting.getClass() != LightingProvider.class && lighting.getClass() != net.minecraft.server.world.ServerLightingProvider.class
+                || lighting.getClass() != LightingProvider.class && lighting.getClass() != ServerLightingProvider.class
                 || lighting.get(LightType.BLOCK).getClass() != net.minecraft.world.chunk.light.ChunkBlockLightProvider.class) return false;
         var sky = lighting.get(LightType.SKY);
         return context.generator().hasSkyLight() ? sky.getClass() == net.minecraft.world.chunk.light.ChunkSkyLightProvider.class
@@ -91,7 +94,7 @@ public final class CanonicalLighting {
     /** Capture range/owner before native enqueue; the existing INITIALIZE POST future is the barrier. */
     public static void initializeCompleteBand(LightingProvider lighting, Chunk chunk) {
         GenerationContext context = GenerationContext.current();
-        if (lighting instanceof net.minecraft.server.world.ServerLightingProvider) {
+        if (lighting instanceof ServerLightingProvider) {
             var world = lighting instanceof dev.kyoki.unbound.pager.mc.CanonicalSkyLight.GuardTracked owner ? owner.unbound$skyWorld() : null;
             if (world == null || !(world.getChunkManager().getChunkGenerator() instanceof LogicalChunkGenerator generator)) return;
             if (context == null || context.generator() != generator) context = generator.context();
@@ -139,23 +142,72 @@ public final class CanonicalLighting {
                 && context.generator().stratum().physicalBand(context.frame().verticalOrigin(), window.getBottomY(), window.getTopY()).isPresent();
     }
 
-    /** Start extension caves dark. The subsequent BLOCK reconciliation seeds actual emitters. */
+    public static void projectExtensions(LightingProvider lighting, GenerationContext context, Chunk target) {
+        GenerationLightRestore.enqueuePreUpdate(lighting, target.getPos(), target.getBottomY(),
+                extensionTask(lighting, context, target));
+    }
+
+    static Runnable extensionTask(LightingProvider lighting, GenerationContext context, Chunk target) {
+        var writes = extensionWrites(new ImportWriter(lighting), context, target);
+        return GenerationLightRestore.projectedTask(lighting, target, writes, context);
+    }
+
+    /** Standalone solvers can prepare their own batch. Live imports must include the repair. */
     public static void prepareExtensions(LightingProvider lighting, GenerationContext context, Chunk target) {
-        var window = context.terrainWindow(target.getBottomY(), target.getTopY());
-        var nativeBand = context.generator().nativeStratum().physicalBand(context.frame().verticalOrigin(), target.getBottomY(), target.getTopY());
-        boolean all = nativeBand.isEmpty();
-        boolean hasSkyLight = context.generator().hasSkyLight();
-        for (int section = lighting.getBottomY(); section < lighting.getTopY(); section++) {
-            int y = section * 16;
-            if (!all && (nativeBand.orElseThrow().minY() <= y && y < nativeBand.orElseThrow().maxYExclusive() || !window.terrain(y))) continue;
-            var pos = ChunkSectionPos.from(target.getPos(), section);
-            if (section >= target.getBottomSectionCoord() && section < target.getTopSectionCoord()) lighting.setSectionStatus(pos, false);
-            // Native column enabling treats uniform/uninitialized zero SKY as missing data and
-            // fills sections above the physical surface with 15. These zeros are authoritative.
-            if (hasSkyLight) lighting.enqueueSectionData(LightType.SKY, pos, new InitializedDarkSky());
-            lighting.enqueueSectionData(LightType.BLOCK, pos, new ChunkNibbleArray());
+        if (lighting instanceof ServerLightingProvider) projectExtensions(lighting, context, target);
+        else extensionWrites(new ImportWriter(lighting), context, target).run();
+    }
+
+    // Only touch the engines in the existing PRE callback. Invoking the server facade
+    // here would enqueue a second, independently scheduled set of priority-zero writes.
+    private record ImportWriter(LightingProvider lighting) {
+        void ready(ChunkSectionPos pos) {
+            if (lighting instanceof ServerLightingProvider) {
+                lighting.get(LightType.BLOCK).setSectionStatus(pos, false);
+                lighting.get(LightType.SKY).setSectionStatus(pos, false);
+            } else lighting.setSectionStatus(pos, false);
         }
-        lighting.setColumnEnabled(target.getPos(), true);
+
+        void enable(ChunkPos pos) {
+            if (lighting instanceof ServerLightingProvider) {
+                lighting.get(LightType.BLOCK).setColumnEnabled(pos, true);
+                lighting.get(LightType.SKY).setColumnEnabled(pos, true);
+            } else lighting.setColumnEnabled(pos, true);
+        }
+
+        void put(LightType type, ChunkSectionPos pos, ChunkNibbleArray data) {
+            if (lighting instanceof ServerLightingProvider) {
+                var view = lighting.get(type);
+                if (view == ChunkLightingView.Empty.INSTANCE) return;
+                if (!(view instanceof ChunkLightProvider<?, ?> engine))
+                    throw new IllegalStateException("Cannot install projected " + type + " into " + view.getClass());
+                engine.enqueueSectionData(pos.asLong(), data);
+            } else lighting.enqueueSectionData(type, pos, data);
+        }
+    }
+
+    private static Runnable extensionWrites(ImportWriter writer, GenerationContext context, Chunk target) {
+        // Resolve the exact frame on the submitting worker. Only the bounded physical
+        // interval, policy and column identity travel to the light thread.
+        var window = context.terrainWindow(target.getBottomY(), target.getTopY());
+        var band = context.generator().nativeStratum().physicalBand(context.frame().verticalOrigin(),
+                target.getBottomY(), target.getTopY()).orElse(null);
+        boolean sky = context.generator().hasSkyLight();
+        int bottom = target.getBottomSectionCoord(), top = target.getTopSectionCoord();
+        int first = writer.lighting().getBottomY(), end = writer.lighting().getTopY();
+        ChunkPos column = target.getPos();
+        return () -> {
+            for (int section = first; section < end; section++) {
+                int y = section * 16;
+                if (band != null && (band.minY() <= y && y < band.maxYExclusive() || !window.terrain(y))) continue;
+                var pos = ChunkSectionPos.from(column, section);
+                if (section >= bottom && section < top) writer.ready(pos);
+                // Native enabling treats uniform uninitialized SKY as missing.
+                if (sky) writer.put(LightType.SKY, pos, new InitializedDarkSky());
+                writer.put(LightType.BLOCK, pos, new ChunkNibbleArray());
+            }
+            writer.enable(column);
+        };
     }
 
     public static LightingProvider solveProvider(ChunkPos center, Map<Long, ProtoChunk> neighbors) {
@@ -370,36 +422,47 @@ public final class CanonicalLighting {
             return owned;
         }
 
-        /** Called after native INITIALIZE_LIGHT; native LIGHT must then retain these results by excluding propagation. */
+        private record Layer(ChunkSectionPos pos, ChunkNibbleArray sky, ChunkNibbleArray block) { }
+
+        /** Called after native INITIALIZE_LIGHT. Native LIGHT excludes its redundant propagation. */
         public void projectTo(LightingProvider lighting, GenerationContext context, Chunk target) {
+            GenerationLightRestore.enqueuePreUpdate(lighting, target.getPos(), target.getBottomY(),
+                    projectionTask(lighting, context, target));
+        }
+
+        Runnable projectionTask(LightingProvider lighting, GenerationContext context, Chunk target) {
             if (!center.equals(target.getPos())) throw new IllegalArgumentException("Canonical light belongs to another chunk");
-            prepareExtensions(lighting, context, target);
             int offset = context.yOffset();
             if (Math.floorMod(offset, 16) != 0) throw new IllegalArgumentException("Vertical frame is not section aligned");
             int sections = offset / 16;
-            // Track the visible source band even when a section contains only incoming boundary light.
-            // Only real world sections are marked ready; native storage allocates its one-section halo itself.
-            for (int source = Math.floorDiv(bottom, 16); source < Math.floorDiv(bottom + height, 16); source++) {
-                int physical = source - sections;
-                if (physical >= target.getBottomSectionCoord() && physical < target.getTopSectionCoord())
-                    lighting.setSectionStatus(ChunkSectionPos.from(center, physical), false);
-            }
-            lighting.setColumnEnabled(center, true);
+            var writer = new ImportWriter(lighting);
+            var extensions = extensionWrites(writer, context, target);
+            int first = Math.max(target.getBottomSectionCoord(), Math.floorDiv(bottom, 16) - sections);
+            int end = Math.min(target.getTopSectionCoord(), Math.floorDiv(bottom + height, 16) - sections);
             boolean hasSkyLight = context.generator().hasSkyLight();
+            // Stage owned copies here. Do not pin the source snapshot or its geometry in the queue.
+            var layers = new ArrayList<Layer>(sky.size());
             for (int source : sky.keySet()) {
                 int physical = source - sections;
                 if (physical < lighting.getBottomY() || physical >= lighting.getTopY()) continue;
-                var pos = ChunkSectionPos.from(center, physical);
-                if (hasSkyLight) lighting.enqueueSectionData(LightType.SKY, pos, projectedLayer(sky.get(source)));
-                lighting.enqueueSectionData(LightType.BLOCK, pos, projectedLayer(block.get(source)));
+                layers.add(new Layer(ChunkSectionPos.from(center, physical),
+                        hasSkyLight ? projectedLayer(sky.get(source)) : null, projectedLayer(block.get(source))));
             }
-            // Bind the completed source cutoff before native SKY checks; a clipped physical
-            // heightmap alone cannot represent a roof above this native window.
             int[] floors = externalFloors(context, target);
             if (hasSkyLight) bindBoundaryGeometry(context, target);
-            Runnable setup = () -> { if (hasSkyLight) dev.kyoki.unbound.pager.mc.NativeSkyCutoff.replace(target, floors); };
-            GenerationLightRestore.enqueuePreUpdate(lighting, target.getPos(), target.getBottomY(),
-                    GenerationLightRestore.projectedTask(lighting, target, setup, context));
+            var column = target.getPos();
+            return GenerationLightRestore.projectedTask(lighting, target, () -> {
+                extensions.run();
+                // Include real source AIR rows. The native engine manages its own one-section halo.
+                for (int section = first; section < end; section++)
+                    writer.ready(ChunkSectionPos.from(column, section));
+                writer.enable(column);
+                for (var layer : layers) {
+                    if (layer.sky() != null) writer.put(LightType.SKY, layer.pos(), layer.sky());
+                    writer.put(LightType.BLOCK, layer.pos(), layer.block());
+                }
+                if (hasSkyLight) dev.kyoki.unbound.pager.mc.NativeSkyCutoff.replace(target, floors);
+            }, context);
         }
     }
 

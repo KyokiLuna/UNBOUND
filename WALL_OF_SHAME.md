@@ -4447,3 +4447,9 @@ The six shipped default preset selections now embed logical dimensions and use t
   both server runs passing. Never use Java exits alone to validate
   the lifetime pair. Preserve both captures. A later matching pair
   cannot close this failure without establishing the cause.
+- **P5.1 D169 partial imports.** The [paired replay](docs/phase5-clipboard.md#d169-fresh-light-import-ordering)
+  reproduced the failure on 12 schedules. Never submit a fresh dark
+  array separately from its repair. The first standalone replay
+  needed registry bootstrap. The small fixture then needed a live
+  provider on the initialized donor before exercising edits. Retain
+  the full field observations and the level-13 regression.

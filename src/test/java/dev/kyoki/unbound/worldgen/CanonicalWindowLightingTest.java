@@ -316,6 +316,41 @@ class CanonicalWindowLightingTest {
         }
     }
 
+    @Test void pendingEastImportCannotDarkenPublishedCenterWhenWestSolvesFirst() {
+        var geometry = chunks(biomes(), 0, 48);
+        var east = geometry.get(ChunkPos.toLong(1, 0));
+        var west = geometry.get(ChunkPos.toLong(-1, 0));
+        var emitter = new BlockPos(17, 20, 8);
+        east.setBlockState(emitter, Blocks.SHROOMLIGHT.getDefaultState(), false);
+        for (var chunk : geometry.values()) chunk.setStatus(ChunkStatus.INITIALIZE_LIGHT);
+        var context = new WorldgenSampling(1234).logical.context(FrameState.zero(WorldgenSampling.SPACE).movedPages(-8));
+        assertTrue(CanonicalLighting.extensionOnly(context, east));
+        var lighting = nativeSolve(geometry, false);
+        var block = lighting.get(LightType.BLOCK);
+        var edge = new BlockPos(15, 20, 8);
+        assertEquals(13, block.getLightLevel(edge));
+        // The server can process priority-zero arrays before the donor's ordinary PRE task.
+        // A neighboring PRE can then reconcile the visible center without reaching the donor.
+        var pending = CanonicalLighting.extensionTask(lighting, context, east);
+        GenerationLightRestore.reconcileEdgesOnLightThread(lighting, west);
+        publish(lighting);
+        assertEquals(13, block.getLightLevel(edge), "pending donor must not interrupt the visible gradient");
+        GenerationLightBatch.scoped(lighting, () -> {
+            pending.run();
+            GenerationLightBatch.flush(lighting);
+        });
+        publish(lighting);
+        assertEquals(13, block.getLightLevel(edge));
+        // INITIALIZE_LIGHT makes ProtoChunk itself forward status changes and block checks.
+        east.setLightingProvider(lighting);
+        east.setBlockState(emitter, Blocks.AIR.getDefaultState(), false);
+        publish(lighting);
+        assertEquals(0, block.getLightLevel(edge));
+        east.setBlockState(emitter, Blocks.GLOWSTONE.getDefaultState(), false);
+        publish(lighting);
+        assertEquals(13, block.getLightLevel(edge));
+    }
+
     @Test void extensionOnlyZeroImportsRetainNativeBlockLightFromAnAlreadyLoadedEmitter() {
         var biomes = biomes(); var geometry = chunks(biomes, 0, 32);
         geometry.get(ChunkPos.toLong(-1, 0)).setBlockState(new BlockPos(-1, 16, 8), Blocks.SHROOMLIGHT.getDefaultState(), false);

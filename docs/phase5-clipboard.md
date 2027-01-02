@@ -575,3 +575,62 @@ Trace the east donor through initialization, projected imports,
 secondary propagation and publication. Establish which state the
 server was reading at capture before changing production ordering.
 The unmodified reference was restored and rebuilt in restoredBuild.log.
+
+### D169 fresh light import ordering
+
+On January 2 a private writer at cbb4820 captured the 12 initialized
+geometry owners after the direct board observation. The fresh solve
+passed. See `build/gates/phase5/research/cbb4820/east/` for geom.log,
+geometry/runtime/geometry.gz, fields.py and fields.log. The reader
+checked the names of all captured block states after decoding the
+Minecraft state IDs. Its first attempt initialized registry keys too
+early. Calling WorldgenSampling.registries first fixed that setup.
+The resulting provider matched all 2,080,768 archived reopened BLOCK
+values. Each lifetime's original bytes are separate inputs.
+
+With the donor previously lit, clearing the middle field and hiding
+the donor during the scan reproduced the failed writer including
+all 331 intermediate levels. See retrytest.log. Removing geometry
+was unnecessary. In sidetest.log, queuing the east dark import and
+running the west scan before the east repair also reproduced the
+writer. The center is in the western scan's 3×3 halo. Its eastern
+neighbor is outside it. The scan can remove support with no eastern
+source available to restore the full gradient until the next batch.
+
+**Paired control.** In paired/EastReplay.java and pairedtest.log,
+use native providers with UNBOUND's server writer configuration
+and the captured blocks. Initialize and repair center then west.
+Stage the east extension import, reconcile one western column and
+observe both board columns before and after the delayed east PRE.
+Vary western Z across −1, 0 and 1, a fresh western import versus
+rescan, and an explicit donor disable versus no disable. In all 12
+schedules the old split reproduced every failed writer level. The
+combined task matched the reopened field at every position in all
+12 intermediate observations. All 24 final observations matched
+the reopened reference. The experiment reproduces a sufficient
+ordering. The failed writer did not record its exact executor trace.
+
+**Production change.** The pinned ServerLightingProvider sends
+section status and arrays at priority zero, while checkBlock uses
+the chunk's completed level. runTasks also splits at 1,000 entries.
+Prepare owned source copies and bounded extension policy on the
+generation worker. Install statuses, arrays, enables and cutoff from
+one existing projected PRE callback. In that callback use the
+underlying native engines, preserving the order in LightingProvider.
+Going through the server facade again would enqueue a second set
+of commands. The existing batch performs reconciliation before the
+native solve and POST. Retain saved-light restore and the existing
+source, edit and publication checks. No speed or memory gain is
+credited from the reduction in task submissions.
+
+red.xml records the new small regression on split delivery, with
+level 0 instead of 13. green.xml reached the later edit but the
+initialized ProtoChunk lacked a lighting provider. Attach the native
+provider and use the chunk's own edit callbacks for removal and
+replacement. The projected source test also requires zero writes
+to either engine before the task runs.
+
+focused.log and focused/ contain the successful repeat of both
+lighting classes, the GameTest compilation and remapped JAR build.
+The six focused meta checks M2 and M4 through M8 passed individually.
+The full server and clipboard chain must use the same commit and JAR.

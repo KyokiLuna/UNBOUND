@@ -173,6 +173,7 @@
 | D166 | [Require independent and packaged swap rejection](docs/phase5-clipboard.md#d166-independent-route-swap). | Decided (2027-01-02) | Preserve each positive route and require both readers to reject the same swapped Nether positions. |
 | D167 | [Measure whole-column propagation in separate JVMs](docs/phase5-performance-priorities.md#d167-tall-neighbor-propagation). | Diagnostic (2027-01-02) | Kyoki authorized broader Zig work. Target the native propagation cost next. Keep the compact queue experimental because the 107-section trial lost median time and CPU. |
 | D168 | [Check both checkerboard lifetimes against freshly propagated block light](docs/phase5-clipboard.md#d168-checkerboard-block-light-across-restart). | Decided (2027-01-02) | Keep byte equality across restart. Compare each original observation against an independent installation over the complete initialized halo. Do not treat a later matching run as a fix. |
+| D169 | [Deliver fresh projection writes and repair together](docs/phase5-clipboard.md#d169-fresh-light-import-ordering). | Candidate (2027-01-02) | Preserve the existing native PRE batch and POST completion. Prevent priority-zero imports from erasing a donor ahead of its own repair. Revalidate restart and performance. |
 
 ## Open questions
 

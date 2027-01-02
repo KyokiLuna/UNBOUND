@@ -291,6 +291,7 @@ requires both readers to reject the swapped walk.
 adds a separate BLOCK solve over initialized terrain to both captures.
 Trace the missing light at the eastern edge and pin the triggering
 schedule before accepting the combined P5.1 and clipboard chain.
+[D169](docs/phase5-clipboard.md#d169-fresh-light-import-ordering) reproduced the failed field during split imports. Require the combined task to preserve the published gradient through adjacent repairs, edits and the full restart chain.
 
 [D150](docs/phase5-performance-priorities.md#d150-borrowed-skylight-sections)
 compares staged and borrowed light arrays through the same Zig sweep.

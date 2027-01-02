@@ -215,6 +215,7 @@ For [P5.1 D168](docs/phase5-clipboard.md#d168-checkerboard-block-light-across-re
 both checkerboards must retain every recorded state, light level and
 biome through restart. Require each lifetime's original BLOCK capture
 to match a fresh native solve using all 12 initialized geometry owners.
+[D169](docs/phase5-clipboard.md#d169-fresh-light-import-ordering) also checks the visible gradient before a pending donor runs and after its repair, removal and replacement. No projected arrays may escape before their PRE task.
 
 ### P5.8 interactive performance (D57)
 

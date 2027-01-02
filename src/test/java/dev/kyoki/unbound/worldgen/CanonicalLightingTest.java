@@ -628,7 +628,10 @@ class CanonicalLightingTest {
             Projection(ProtoChunk target) {
                 super(new View(target), true, true);
                 target.refreshSurfaceY();
-                snapshot.projectTo(this, context, target);
+                var pending = snapshot.projectionTask(this, context, target);
+                assertTrue(sky.isEmpty() && block.isEmpty() && !hasUpdates(),
+                        "neither light engine may receive writes before the projection task");
+                pending.run();
             }
             @Override public void enqueueSectionData(LightType type, ChunkSectionPos section, ChunkNibbleArray data) {
                 (type == LightType.SKY ? sky : block).put(section.getSectionY(), data);

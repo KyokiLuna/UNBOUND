@@ -79,8 +79,7 @@ public abstract class ChunkStatusFeatureBarrierMixin {
         // overwrite legitimate lateral light from live edited neighbors after native propagation.
         if (CanonicalLighting.nativeCompleteBand(lighting, context, chunk)) return lighting.light(chunk, excludeBlocks);
         if (CanonicalLighting.extensionOnly(context, chunk)) {
-            CanonicalLighting.prepareExtensions(lighting, context, chunk);
-            GenerationLightRestore.reconcileProjectedBlockLight(lighting, chunk);
+            CanonicalLighting.projectExtensions(lighting, context, chunk);
             return lighting.light(chunk, true);
         }
         if (!CanonicalLighting.needsSourceLight(lighting, context, chunk)) return lighting.light(chunk, excludeBlocks);

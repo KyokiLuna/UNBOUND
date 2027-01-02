@@ -7409,3 +7409,55 @@ The old D146 log passed default mode and failed borrowed mode.
 M2 and M4–M8 passed individually. M4 used the existing JAR.
 D55 declined the first M6 attempt, full script discovery, M1,
 P5.8 and full Phase 5. The phase remains open.
+
+### D152 resource margins
+
+Use [perf_costs.py](../scripts/perf_costs.py) to choose the scope
+of the next Zig comparison. For a validated generation group,
+each margin is the budget minus the measured value. A negative
+number gives the minimum reduction needed at an unchanged reference.
+Median, mean and p95 allow 60 ms above the corresponding vanilla
+statistic. CPU and I/O use sums. The p95 RSS budget is vanilla
+p95 minus one byte. A zero margin therefore means exactly one
+byte below vanilla. Compute each percentile separately. Do not
+sum subgroup margins for RSS, or attribute process memory to
+an individual task. The subgroup shares the JVM and its history.
+The release decision stays with gen_perf.py.
+
+Local archive in `build/gates/phase5/research/50c4f4c/budget/`.
+In red.log the reporter lacked median margin and accepted bad
+counters. In focused.log 110 tests passed. In history.csv and
+validation.log all 135 old rows retained every prior field from
+D130. Checked the six margins independently on all 16 groups
+of 200 pairs at 03153ca. Negative counts were 6 median, 6 mean,
+7 p95, 14 CPU, 16 memory and 2 disk. This is the earlier full
+generation archive. Its reload failure remains on record.
+
+**Separate serial diagnostic.** At ffd67d8 use the D126 896 MiB
+8/5 results. Match seed, ordinals and coordinates in memory only.
+Verify each total and noise subgroup against the raw requests.
+Units are signed margins. RSS is exact bytes. All other units
+are rounded for presentation.
+
+| Profile and private/public calls | Requests | Median ms | Mean ms | p95 ms | CPU s | RSS bytes | I/O MiB |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Normal all | 200 | +9.30 | −12.64 | −119.73 | −48.77 | −315,363,329 | +4.78 |
+| Normal 1/1 | 142 | +17.16 | +12.06 | −16.34 | −21.04 | −315,383,809 | +2.47 |
+| Normal 7/3 | 14 | −143.43 | −181.10 | −238.47 | −18.27 | −306,696,193 | −0.31 |
+| Amplified all | 200 | +2.06 | −15.68 | −135.97 | −47.75 | −273,551,361 | +5.99 |
+| Amplified 1/1 | 143 | +16.04 | +8.13 | −18.53 | −21.41 | −273,432,577 | +5.38 |
+| Amplified 7/3 | 14 | −160.74 | −180.07 | −206.74 | −18.87 | −261,754,881 | −0.79 |
+
+At that reference, Normal and Amplified require roughly 31.53%
+and 26.79% less p95 RSS and 59.66% and 62.87% less CPU.
+Even setting CPU for all 14 of the 7/3 requests to zero while
+holding everything else fixed would leave 22.44 and 22.21 seconds
+above the complete vanilla CPU totals. Profile shared work as well
+as neighbor generation. Test the full lighting path and the placement
+and storage path in both workloads. D137 and D138 show why to
+measure process residency before extending the lifetime of scratch.
+Do not add isolated Zig gains to the archived baseline.
+
+M2 and M4–M8 passed separately. M4 inspected the prior JAR.
+D55 refused P5.8 and Phase 5 before launch. No new game,
+hardware frames, tick data or release comparison here.

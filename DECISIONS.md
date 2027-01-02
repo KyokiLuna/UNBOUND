@@ -156,6 +156,7 @@
 | D149 | [Separate source and queue costs](docs/phase5-performance-priorities.md#d149-separating-the-queue-costs). | Diagnostic (2027-01-02) | Kyoki authorizes wider Zig work. Require paired per-sweep measurements through publication. Keep the short D146 probe out of timing comparisons. |
 | D150 | [Borrow one physical light layer at a time in Zig](docs/phase5-performance-priorities.md#d150-borrowed-skylight-sections). | Diagnostic (2027-01-02) | Release before enqueue. Report JVM copies separately. Keep default staging in the probe and Java in production pending allocation, GC and engine measurements. |
 | D151 | [Split compact sectors on binary grids](docs/phase5-coordinate-alignment.md#d151-compact-binary-grid-steps) and reuse the local Nether remainder. | Candidate (2027-01-02) | Preserve general affine division for other denominators and widths. Keep logical arithmetic in the exact Java core. Verify both directions against expanded values, archived commands and independent timings. |
+| D152 | [Calculate all six generation margins](docs/phase5-performance-priorities.md#d152-resource-margins). | Diagnostic (2027-01-02) | Compare p95 RSS before rounding and charge one byte for strict inequality. Prioritize Zig trials that remove shared work. Keep serial and historical comparisons separate from current acceptance. |
 
 ## Open questions
 

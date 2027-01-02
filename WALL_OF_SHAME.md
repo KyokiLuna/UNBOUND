@@ -4295,3 +4295,9 @@ The six shipped default preset selections now embed logical dimensions and use t
   C1-only diagnostic lacks the same spike and cannot clear that miss.
   D55 refused the joined timing in joins.log, split.log and
   matchedSparse.log. Keep all measured batches, including slow starts.
+- 2027-01-02 P5.8 [D152](docs/phase5-performance-priorities.md#d152-resource-margins).
+  The old diagnostic accepted zero RSS and omitted five margins in
+  research/50c4f4c/budget/red.log. Keep raw integer validation and
+  one-byte tie tests. Even zero CPU on every 7/3 request would leave
+  both D126 profiles above vanilla. Do not limit work to rare batches.
+  D55 refused P5.8 and Phase 5 before launch.

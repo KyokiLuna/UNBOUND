@@ -168,6 +168,11 @@ the independent packet captures, player and world restart checks.
 [D130](docs/phase5-performance-priorities.md#d130-generation-headroom)
 reports generation p95 margin and runs of individual overruns for diagnosis.
 Keep the original group statistics and paired release criteria above.
+For [D152](docs/phase5-performance-priorities.md#d152-resource-margins)
+retain signed margins for median, mean, p95, CPU time, p95 resident
+bytes and disk I/O. A tie in p95 resident bytes must show a one-byte
+deficit. Reject incomplete resource counters. Leave margins empty for
+solo runs. Noise call subgroups cannot replace a matched group.
 
 For [D140](docs/phase5-performance-priorities.md#d140-palette-guard-state)
 require PaletteGuardTest and GenerationPaletteCopyTest in P5.6. Check

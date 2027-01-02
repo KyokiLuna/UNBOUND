@@ -3,7 +3,8 @@
 
 Run on validated generation reports or isolated UNBOUND diagnostics.
 No acceptance verdict. Subgroups share the same process and cache history.
-Positive p95 margin is remaining time under the generation limit.
+Margins are permitted minus observed. A negative value is the required
+reduction. Strict RSS allows at most vanilla p95 minus one byte.
 Individual overruns describe clusters in request order, not frame stalls.
 """
 import argparse
@@ -21,10 +22,16 @@ def summarize(pairs):
     if len(pairs) != 200 or any(row['index'] != i for i, row in enumerate(pairs)):
         raise ValueError('Expected 200 measured requests in ordinal order')
     paired = 'vanilla' in pairs[0]
+    sides = ('unbound', 'vanilla') if paired else ('unbound',)
     groups = collections.defaultdict(list)
     for row in pairs:
         if ('vanilla' in row) != paired:
             raise ValueError('Incomplete baseline')
+        for side in sides:
+            counters = row[side].get('resources')
+            if (not isinstance(counters, dict) or any(type(counters.get(k)) is not int or counters[k] < 0
+                    for k in ('cpu_ns', 'rss_bytes', 'io_bytes')) or counters['rss_bytes'] == 0):
+                raise ValueError(f"Invalid {side} resource reading at request {row['index']}")
         u = row['unbound']
         key = (sum(u['private_noise_chunk_calls'].values()), sum(u['public_noise_chunk_calls'].values()))
         groups[key].append(row)
@@ -36,13 +43,22 @@ def summarize(pairs):
         times = [r['unbound']['ns'] for r in rows]
         resources = [r['unbound']['resources'] for r in rows]
         cpu = sum(r['cpu_ns'] for r in resources)
+        rss = percentile95([r['rss_bytes'] for r in resources])
+        io = sum(r['io_bytes'] for r in resources)
         excess_ms = excess_cpu_s = None
         above = longest = margin = None
+        median_margin = mean_margin = cpu_margin = rss_margin = io_margin = None
         if paired:
             # Keep negative deltas when UNBOUND was faster.
             baseline = [r['vanilla']['ns'] for r in rows]
             excess_ms = (sum(times) - sum(baseline)) / 1e6
-            excess_cpu_s = (cpu - sum(r['vanilla']['resources']['cpu_ns'] for r in rows)) / 1e9
+            reference_use = [r['vanilla']['resources'] for r in rows]
+            cpu_margin = sum(r['cpu_ns'] for r in reference_use) - cpu
+            excess_cpu_s = -cpu_margin / 1e9
+            io_margin = sum(r['io_bytes'] for r in reference_use) - io
+            rss_margin = percentile95([r['rss_bytes'] for r in reference_use]) - 1 - rss
+            median_margin = (statistics.median(baseline) + RELEASE_GAP_NS - statistics.median(times)) / 1e6
+            mean_margin = (sum(baseline) + len(rows) * RELEASE_GAP_NS - sum(times)) / (len(rows) * 1e6)
             margin = (percentile95(baseline) + RELEASE_GAP_NS - percentile95(times)) / 1e6
             above = longest = run = 0
             previous = -2
@@ -57,10 +73,11 @@ def summarize(pairs):
                     slowest_5pct_count=sum(r['index'] in slow for r in rows),
                     median_ms=statistics.median(times) / 1e6, p95_ms=percentile95(times) / 1e6,
                     mean_ms=statistics.mean(times) / 1e6, cpu_s=cpu / 1e9,
-                    rss_p95_mib=percentile95([r['rss_bytes'] for r in resources]) / 2**20,
-                    io_mib=sum(r['io_bytes'] for r in resources) / 2**20,
+                    rss_p95_mib=rss / 2**20, io_mib=io / 2**20,
                     excess_ms=excess_ms, excess_cpu_s=excess_cpu_s,
-                    above_gap_count=above, longest_above_gap_run=longest, p95_margin_ms=margin)
+                    above_gap_count=above, longest_above_gap_run=longest, p95_margin_ms=margin,
+                    median_margin_ms=median_margin, mean_margin_ms=mean_margin,
+                    cpu_margin_ns=cpu_margin, rss_p95_margin_bytes=rss_margin, io_margin_bytes=io_margin)
 
     totals = [metrics(('all', 'all'), pairs)]
     return totals + [metrics(key, groups[key]) for key in sorted(groups)]

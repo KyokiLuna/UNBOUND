@@ -302,6 +302,12 @@ requests for p95. Track runs of slower requests separately from tick work
 and actual presentation intervals. Keep the three rejected lighting trials
 out of the build.
 
+[D152](docs/phase5-performance-priorities.md#d152-resource-margins)
+compares all six generation budgets for each workload. Prioritize
+shared work across ordinary and neighbor-heavy requests when widening
+Zig trials. Check changes in process residency alongside time saved.
+Keep rare-work optimizations separate from gains on common requests.
+
 For [D129](docs/phase5-coverage.md#d129-signed-scheduler-records)
 keep both equal and mixed priority work at the same deadline in
 the signed travel fixture. Archive native queue observations before

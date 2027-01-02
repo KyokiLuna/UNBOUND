@@ -86,3 +86,50 @@ class CostReportTest(unittest.TestCase):
         solo, *_ = perf_costs.summarize(rows)
         for key in ('above_gap_count', 'longest_above_gap_run', 'p95_margin_ms'):
             self.assertIsNone(solo[key])
+
+    def test_resource_room_includes_the_strict_rss_byte(self):
+        pairs = [row(i) for i in range(200)]
+        for pair in pairs:
+            pair['vanilla']['resources'] = pair['unbound']['resources'].copy()
+        # Equal bytes fail for RSS only. Use the separate p95s, never a
+        # percentile of pairwise differences or a sum of group percentiles.
+        pairs[0]['vanilla']['resources']['rss_bytes'] -= 1
+        pairs[10]['vanilla']['resources']['cpu_ns'] += 7
+        pairs[11]['vanilla']['resources']['io_bytes'] -= 3
+        total, common, heavy = perf_costs.summarize(pairs)
+        self.assertEqual(total['median_margin_ms'], 45)
+        self.assertEqual(total['mean_margin_ms'], 42.25)
+        self.assertEqual(total['cpu_margin_ns'], 7)
+        self.assertEqual(total['io_margin_bytes'], -3)
+        self.assertEqual(heavy['io_margin_bytes'], 0)
+        self.assertEqual(heavy['cpu_margin_ns'], 0)
+        self.assertEqual(total['rss_p95_margin_bytes'], -1)
+        self.assertEqual(common['rss_p95_margin_bytes'], -1)
+        for pair in pairs[10:]:
+            pair['vanilla']['resources']['rss_bytes'] += 1
+        total, common, heavy = perf_costs.summarize(pairs)
+        self.assertEqual(total['rss_p95_margin_bytes'], 0)
+        self.assertEqual(common['rss_p95_margin_bytes'], 0)
+        self.assertEqual(heavy['rss_p95_margin_bytes'], -1)
+        pairs[0]['unbound']['resources']['rss_bytes'] += 1
+        total, common, heavy = perf_costs.summarize(pairs)
+        self.assertEqual(total['rss_p95_margin_bytes'], 0)
+        self.assertEqual(heavy['rss_p95_margin_bytes'], -2)
+        for pair in pairs:
+            del pair['vanilla']
+        for group in perf_costs.summarize(pairs):
+            for key in ('median_margin_ms', 'mean_margin_ms', 'cpu_margin_ns',
+                        'io_margin_bytes', 'rss_p95_margin_bytes'):
+                self.assertIsNone(group[key])
+
+    def test_missing_or_invalid_counter_is_not_resource_headroom(self):
+        for side in ('vanilla', 'unbound'):
+            for key, bad in [('rss_bytes', 0), ('cpu_ns', False), ('io_bytes', -1), ('rss_bytes', 1.0)]:
+                pairs = [row(i) for i in range(200)]
+                pairs[139][side]['resources'][key] = bad
+                with self.assertRaisesRegex(ValueError, side):
+                    perf_costs.summarize(pairs)
+            pairs = [row(i) for i in range(200)]
+            del pairs[190][side]['resources']['io_bytes']
+            with self.assertRaisesRegex(ValueError, side):
+                perf_costs.summarize(pairs)

@@ -26,6 +26,106 @@ import net.minecraft.world.tick.TickPriority;
 import org.junit.jupiter.api.Test;
 
 class FeatureContributionTest {
+    @Test void freezingDiverseWriteBatchesAllocatesLessThanTheOldPositionArraysAlone() {
+        var bean = assertInstanceOf(com.sun.management.ThreadMXBean.class,
+                java.lang.management.ManagementFactory.getThreadMXBean());
+        assertTrue(bean.isThreadAllocatedMemoryEnabled());
+        long thread = Thread.currentThread().getId();
+        var states = Blocks.REDSTONE_WIRE.getStateManager().getStates();
+        var writes = new LinkedHashMap<BlockPos, BlockState>();
+        for (int i = 0; i < 1024; i++) {
+            var pos = new BlockPos(16 + (i & 15), -64 + i / 256, -16 + (i >> 4 & 15));
+            writes.put(pos, states.get(i / 7 % 55));
+        }
+        var frozen = new PackedFeatureChanges[64];
+        for (int i = 0; i < frozen.length; i++) frozen[i] = PackedFeatureChanges.copyOf(writes);
+        long start = bean.getThreadAllocatedBytes(thread);
+        for (int i = 0; i < frozen.length; i++) frozen[i] = PackedFeatureChanges.copyOf(writes);
+        long allocated = bean.getThreadAllocatedBytes(thread) - start;
+        assertTrue(allocated >= 0 && allocated < (long) Long.BYTES * writes.size() * frozen.length,
+                "bytes allocated freezing 65,536 writes with 55 distinct states: " + allocated);
+        writes.clear();
+        for (int i = 0; i < frozen.length; i++) {
+            assertEquals(1024, frozen[i].size());
+            assertSame(states.get(i * 16 / 7 % 55), frozen[i].get(i * 16).state());
+        }
+    }
+
+    @Test void largeSingleChunkIntentSharesItsOwnerAndExactStatesAcrossTheWholePhysicalHeight() {
+        var intent = new LinkedHashMap<BlockPos, BlockState>();
+        var rules = new LinkedHashMap<BlockPos, net.minecraft.structure.rule.RuleTest>();
+        var expected = new ArrayList<FeatureIsolation.Change>();
+        var rule = new net.minecraft.structure.rule.BlockMatchRuleTest(Blocks.STONE);
+        for (int i = 0; i < 4096; i++) {
+            var pos = new BlockPos(-33554432 + (i & 15), i - 2048, 33554416 + (i >> 4 & 15));
+            var state = (i % 3 == 0 ? Blocks.AIR : Blocks.IRON_ORE).getDefaultState();
+            intent.put(pos, state);
+            if (i % 17 == 0) rules.put(pos, rule);
+            expected.add(new FeatureIsolation.Change(pos, state, rules.get(pos)));
+        }
+        var packed = PackedFeatureChanges.copyOf(intent, rules);
+        var plain = PackedFeatureChanges.copyOf(intent);
+        intent.clear();
+        rules.clear();
+        assertEquals(expected, packed);
+        for (int i = 4095; i >= 0; i--) {
+            assertSame(expected.get(i).state(), plain.get(i).state());
+            assertEquals(expected.get(i).pos(), plain.get(i).pos());
+            assertSame(expected.get(i).host(), packed.get(i).host());
+        }
+        assertTrue(plain.retainedBytes() <= 4096 * 4 + 512,
+                "a common single-chunk write needs one word and a bounded shared table");
+        assertEquals(24L + 4096 * 8, packed.retainedBytes() - plain.retainedBytes());
+    }
+
+    @Test void lateOwnerOrStateChangesCannotAliasEarlierEntries() {
+        var intent = new LinkedHashMap<BlockPos, BlockState>();
+        for (int i = 0; i < 256; i++)
+            intent.put(new BlockPos(-16 + i % 16, -100, i / 16), Blocks.STONE.getDefaultState());
+        var wide = new LinkedHashMap<>(intent);
+        wide.put(new BlockPos(0, -100, 0), Blocks.AIR.getDefaultState());
+        var many = new LinkedHashMap<>(intent);
+        var distinct = Blocks.REDSTONE_WIRE.getStateManager().getStates();
+        for (int i = 0; i < 64; i++) many.put(new BlockPos(-16, i, 0), distinct.get(i));
+        for (var source : List.of(wide, many)) {
+            var expected = new ArrayList<FeatureIsolation.Change>();
+            source.forEach((pos, state) -> expected.add(new FeatureIsolation.Change(pos, state)));
+            var result = PackedFeatureChanges.copyOf(source);
+            source.clear();
+            assertEquals(expected, result);
+        }
+        for (var bad : List.of(new BlockPos(-33554433, 0, 0), new BlockPos(0, 0, 33554432),
+                new BlockPos(-16, -2049, 0), new BlockPos(-16, 2048, 0))) {
+            intent.put(bad, Blocks.STONE.getDefaultState());
+            assertThrows(IllegalArgumentException.class, () -> PackedFeatureChanges.copyOf(intent));
+            intent.remove(bad);
+        }
+    }
+
+    @Test void diverseOwnersKeepExactStateObjectsAndHostRulesOnBothSidesOfOverflow() {
+        var states = Blocks.REDSTONE_WIRE.getStateManager().getStates();
+        var rule = new net.minecraft.structure.rule.BlockMatchRuleTest(Blocks.STONE);
+        for (int count : new int[]{16, 17, 32, 33, 55, 64, 65}) {
+            var intent = new LinkedHashMap<BlockPos, BlockState>();
+            var hosts = new LinkedHashMap<BlockPos, net.minecraft.structure.rule.RuleTest>();
+            for (int i = 0; i < 1024; i++) {
+                var pos = new BlockPos(-320 + (i & 15), -2048 + i, -1);
+                intent.put(pos, states.get(i == 1023 ? count - 1 : (i / 7) % (count - 1)));
+                if (i % 3 == 0) hosts.put(pos, rule);
+            }
+            var frozen = PackedFeatureChanges.copyOf(intent, hosts);
+            int index = 0;
+            for (var entry : intent.entrySet()) {
+                var write = frozen.get(index++);
+                assertEquals(entry.getKey(), write.pos());
+                assertSame(entry.getValue(), write.state());
+                assertSame(hosts.get(entry.getKey()), write.host());
+            }
+            assertEquals(intent.size(), frozen.size());
+            if (count <= 64) assertTrue(frozen.retainedBytes() <= 1024 * 12 + 768, "state count " + count);
+        }
+    }
+
     @Test void packedWritesOwnPhysicalCoordinatesAndPreserveFinalNativeOrderWithinTheSameBudget() {
         var before = chunk(-64); var after = chunk(-64);
         var intent = new LinkedHashMap<BlockPos, BlockState>();

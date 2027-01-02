@@ -213,6 +213,12 @@ counts possible sources during height discovery. Test both short
 and sustained use. Keep the
 Java oracle and require matched loaded behavior and costs before use.
 
+[D144](docs/phase5-performance-priorities.md#d144-freezing-feature-writes)
+tracks the memory held by completed feature recipes separately from
+transient generation and the pager. Keep placement order, exact host
+predicates, callback ownership and metadata intact across eviction
+and regeneration. Check both small and diverse state palettes.
+
 #### Interactive performance (D57)
 
 [D139](docs/phase5-clipboard.md#d139-queued-copy-cancellation) skips canceled selections before formatting. Keep view checks on the client and verify native readback.

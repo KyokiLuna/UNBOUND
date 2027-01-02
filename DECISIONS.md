@@ -148,6 +148,7 @@
 | D141 | [Batch descending skylight groups in Zig](docs/phase5-performance-priorities.md#d141-descending-zig-skylight-groups). | Diagnostic (2027-01-02) | Retain the shared grid and compressed events for investigation. Reject a separate sparse scan. Require live costs before deployment. |
 | D142 | [Consume terrain packets on simulated travel connections](docs/phase5-coverage.md#d142-terrain-delivery-in-the-travel-fixtures). | GameTest only (2027-01-02) | Keep every gameplay assertion. Round-trip native chunk and light updates on channel-less compact and signed travel actors. Leave packet probes, real clients and performance peers unchanged. |
 | D143 | [Count skylight sources during height discovery](docs/phase5-performance-priorities.md#d143-counting-skylight-sources-during-discovery). | Diagnostic (2027-01-02) | Test the broader path with short and long warmups. Keep direct single-column handling experimental given blocked and short-run regressions and mixed RSS. |
+| D144 | [Share the physical chunk and native states across frozen feature writes](docs/phase5-performance-priorities.md#d144-freezing-feature-writes). | Candidate (2027-01-02) | Keep identity and guard order on overflow. Charge retained arrays accurately. Measure CPU, resident memory, cache occupancy and restart on the revised path. |
 
 ## Open questions
 

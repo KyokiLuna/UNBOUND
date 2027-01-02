@@ -664,6 +664,17 @@ Path(props['unboundPerfLaunchFile']).write_text(json.dumps(dict(
     def test_phase5_requires_lighting_ore_geometry_and_mixed_seam_methods(self):
         command = next(cmd for cid, _, cmd in gate.gate_defs.PHASES[5] if cid == 'P5.6')
         required = {
+            'worldgen.FeatureContributionTest': [
+                'freezingDiverseWriteBatchesAllocatesLessThanTheOldPositionArraysAlone',
+                'largeSingleChunkIntentSharesItsOwnerAndExactStatesAcrossTheWholePhysicalHeight',
+                'lateOwnerOrStateChangesCannotAliasEarlierEntries',
+                'diverseOwnersKeepExactStateObjectsAndHostRulesOnBothSidesOfOverflow',
+                'packedWritesOwnPhysicalCoordinatesAndPreserveFinalNativeOrderWithinTheSameBudget',
+                'rejectedHostCannotOverwriteExistingMetadataOrScheduleItsOwnUpdates'],
+            'worldgen.FeatureRecipeCacheTest': [
+                'parallelOwnerRecipesRetainOrderedNativeChangesWithinTheSameByteBudget',
+                'byteBudgetEvictsLeastRecentlyUsedRecipesBeforeTheUnchangedCountLimit',
+                'rebuildingAnEvictedRecipePreservesNativeChangesQueuesAndExplicitRestoration'],
             'worldgen.GenerationLightColumnsTest': [
                 'parkedLightSectionsDoNotAllocateEntriesOnEverySweep',
                 'pendingLightKeepsReplacementsCancellationsAndRetainedSections',

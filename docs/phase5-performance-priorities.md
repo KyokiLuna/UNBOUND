@@ -7063,3 +7063,143 @@ passed bash syntax validation. These runs reused the compiled Zig
 libraries. A clean kernel build through run.sh has not been repeated.
 M2 and M4–M8 passed individually. M4 inspected the existing JAR.
 D55 declined M1, P5.8 and full Phase 5 before launch.
+
+### D144 freezing feature writes
+
+[The D142 heap analysis](phase5-coverage.md#d142-terrain-delivery-in-the-travel-fixtures)
+found 8,401,224 bytes in 1,344 PackedFeatureChanges.positions arrays
+across 1,050,153 recorded writes in the failed 512 MiB writer. This
+excludes state references, guards and headers. The snapshot predates
+D142 and cannot predict either the hit rate or resident memory savings
+of this change. Other owners included 10,813,966 bytes of warm pager
+payloads and 9,906,424 bytes in fastutil LongOpenHashSet keys. Dropping
+warm entries could add I/O. The set total spans multiple owners.
+Start with the records whose chunk ownership is already known.
+
+GenerationWrites.record captures ordered native writes, including
+same-state restores, in per-chunk maps. freeze receives final states
+and first-input host predicates. FeatureIsolation.Contribution.between
+preserves these alongside metadata. The recipe cache charges each
+immutable result by retained size, evicts by both count and bytes
+and can rebuild an owner. Merges apply in the existing owner and
+insertion order. A rejected host also suppresses dependent metadata.
+No registry lookup, random draw or predicate runs during decoding.
+
+A candidate layout for 32 or more writes stores a common physical
+chunk origin, a state table keyed by identity and one int
+per write. Bits 31–20 hold signed physical Y, 19–16 and 15–12 hold
+local Z and X. The remaining field selects the state. Check every
+native BlockPos round trip before packing. Keep guards indexed in
+their original order. The table starts with 16 slots. At 128 or more
+writes it can grow to 64. Reuse the preceding slot on a repeated
+state. On a different chunk or exhaustion of the applicable table,
+expand all previous records once into the existing long and reference
+arrays and continue without rereading the input. Use that layout
+directly for small maps and if the physical Y field is not 12 bits.
+The cache still charges references at eight bytes and counts owned
+state-match guards. Logical coordinates, block storage on disk,
+native callbacks and worker lifetimes are unchanged.
+
+Evidence under build/gates/phase5/research/19bb265/memory/. Before
+the change, initial.log failed the one-word budget for 4,096
+ordered writes across every signed physical Y. The first fixed
+16-slot implementation passed 62 tests in seven suites. It ran
+all 19 P5.1 selectors in writer mode with a copy of the existing
+named main classes, replacing PackedFeatureChanges, and the four
+compiled D142 GameTest classes. Reuse D142's isolated two-processor
+settings with a 440 MiB heap, a 1,136 MiB whole-process budget and
+an OOM dump on the disposable save only. See compact440.log and
+server440/write-cmd.json. Seven worlds saved and retired. Eight
+signed writer markers completed. The last tagged board captured
+2,080,768 samples and then exhausted heap while saving. Largest
+backlog 63,511 ms, minimum passing host sample 3,508 MiB after slab.
+No restart, gameplay timing or P5.1 gate credit.
+
+OwnerScan.java and Tables.java inspected this failed JVM. In
+parsed.log, queued terrain payloads were zero. Live nibble arrays
+held 37,488,640 bytes of mixed light, 4,925,440 full and 2,785,280
+zero. Warm pager payloads held 28,702,820 bytes. These are leading
+targets for investigation. Measure ownership, active use and I/O
+before considering compression or eviction. This heap snapshot
+cannot stand in for RSS.
+
+In tables.log 1,061 compact lists held 333,158 writes. Another
+273 small lists held 3,113. The remaining 187 were the expensive
+ones. The 118 lists with 17–32 distinct states accounted for 444,807
+writes and 69 lists with 33–55 states had 312,597 more. In those two
+groups 687,804 of 757,404 writes repeated the previous state by
+identity. This explains the growth policy and last-slot check. The
+fixed table failed the new budget at 17 states in wideRedRun.log.
+The coverage now includes 16, 17, 32, 33, 55, 64 and 65 distinct
+native states with guard checks across late overflow. A separate
+fixture exercises a late chunk change. The prior P5.6 method
+requirements also failed the new check in reportred.log.
+
+Profile.java measured construction and traversal for 64 lists of
+1,024 writes at 2, 8, 16 and 23 states. The fixed 16-slot version
+allocated 1,059,840 bytes on construction at 23 states, up from
+790,528 in the control. The revision allocated 288,768. CPU was
+variable. See widesummary.log. These are synthetic runs.
+
+Patterns.java extracted anonymous state equality sequences within
+the 187 diverse lists. No absolute coordinates, block IDs or NBT.
+Replay.java used the sequences with fresh physical positions and
+distinct vanilla wire states as objects. This tests repeated states
+and traversal order. It does not reconstruct the world. Compare two
+fresh JVMs per layout in original, revised, revised, original order,
+11 batches of 17 lists each, 24 warmups and 32 measured passes per
+batch. Verify the independent position and state signature on every
+pass. Sum the batch medians. See summaryReplay.log.
+
+| Layout | Allocated during freeze (bytes) | Cache charge (bytes) | Freeze ms | Traversal ms | Thread CPU ms |
+|---|---:|---:|---:|---:|---:|
+| Original A | 9,101,192 | 12,142,400 | 8.81 | 11.52 | 20.20 |
+| Revised A | 3,107,928 | 3,149,296 | 11.97 | 13.59 | 25.42 |
+| Revised B | 3,107,784 | 3,149,296 | 9.50 | 9.13 | 18.53 |
+| Original B | 9,101,192 | 12,142,400 | 8.67 | 10.16 | 18.70 |
+
+Both revised freezes were slower. CPU varied and the highest p95
+batch CPU rose to 5.53 ms vs 3.37 ms. Allocation on construction
+fell about 66%. A smaller cache charge may let additional recipes
+remain resident. No claim of a process memory reduction, timing
+parity or a win over vanilla. Measure the full generation consumer
+and process RSS before adoption.
+
+EqualBytes.java compared full byte contents within each group in a
+third pass over the same dump. Of 12,172 warm payloads exactly two
+matched each other, for 206 duplicate bytes. Avoid adding a deduplication
+index there. The mixed light rows had 14,495 distinct contents among
+18,305 rows, leaving 7,802,880 repeated bytes. The zero and full groups
+had another 2,783,232 and 4,923,392 respectively. This counts one copy
+per distinct value, without headers or indexes. It is an upper bound
+on payload savings from sharing identical rows in this snapshot.
+ChunkNibbleArray.asByteArray exposes mutable storage. Check ownership
+at publication, mutation, packet construction and serialization before
+sharing anything. See equal.log. Verified the recorded digest and
+removed the temporary 647,281,470-byte dump.
+
+Java 17 direct compilation and Fabric JUnit launcher checks used the
+named development classpath and fresh classes for this change. The
+25 P5.1 suites passed 202 tests (p51unit.log). The 113 worldgen
+suites outside the physical GPU tag passed 574 tests (worldtests.log)
+with no skipped or aborted tests. Minimum passing host sample 3,438
+MiB after slab. All 10,000 terrain boundaries, including 628 corners,
+matched in production fields and reconstructed surface heights.
+Eligible structure counts near origin and far away were 225 and 245
+villages, 1,501 and 1,465 desert pyramids, 2,503 and 2,504 jungle
+temples and 4,148 and 4,117 mineshafts. Equal areas for each pair.
+No new hardware compatibility claim.
+
+The subsequent allocation regression failed on the original layout
+at 792,576 bytes in allocold.log. Require less than 524,288 bytes
+on 64 batches of 1,024 writes with 55 identities. D55 declined
+the 256 MiB heap for that rerun. With a 208 MiB heap and unchanged
+native allowance, all 64 focused tests passed in limited208.log.
+This includes the new allocation check and overlaps worldtests.log.
+All 55 gate-report checks passed after the P5.6 changes. Preserve
+the earlier failure in methodRed.log. No combined restart or packaged
+benchmark for the final layout yet.
+
+M2 and M4–M8 passed individually. M4 used the prior JAR. D55 refused
+M1, P5.1, P5.6, P5.8 and full Phase 5 before launch. The direct
+unit runs do not substitute for those gates.

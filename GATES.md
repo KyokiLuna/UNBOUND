@@ -365,6 +365,14 @@ and the [P5.13 inventory](docs/phase5-clipboard.md) to track each claim.
   and identical normalized chunks, scattered positions and extension
   records. Run resource comparisons separately with capture disabled.
 
+- In P5.6 require the six [D144](docs/phase5-performance-priorities.md#d144-freezing-feature-writes)
+  FeatureContributionTest cases for signed physical positions, state
+  identity and overflow, owner changes, native order and rejected
+  metadata. After warmup, freezing 64 batches of 1,024 writes with
+  55 states must allocate less than the old 512 KiB position arrays
+  alone on the calling thread. Require FeatureRecipeCacheTest coverage of parallel
+  recipes, eviction by byte budget and exact reconstruction.
+  Keep the production performance comparison separate.
 - In P5.6 require privateOreShortcutsRequireKnownHooksOnTheLoadedFeature.
   [D135](docs/phase5-performance-priorities.md#d135-private-ore-callback-compatibility)
   retires the production iterator override. For P5.12 require the

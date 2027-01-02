@@ -4221,3 +4221,12 @@ The six shipped default preset selections now embed logical dimensions and use t
   p95 RSS rose 2,017,280 bytes. Neither schedule can replace the
   other. Keep both, and measure actual group frequency before adoption.
   Evidence under research/6f5ea88/discovery/final/.
+- 2027-01-02 P5.1 / P5.6 / P5.8 [D144](docs/phase5-performance-priorities.md#d144-freezing-feature-writes).
+  The first 16-state layout missed 757,404 writes on 187 diverse
+  owners. The combined 440 MiB server still exhausted heap saving
+  the tagged checkerboard. Zero queued terrain payloads in this dump.
+  See research/19bb265/memory/compact440.log, parsed.log and tables.log.
+  The growing layout passed the new 17-state budget but building the
+  lists took longer in both replays. Keep summaryReplay.log alongside
+  the allocation results. Do not infer RSS or gameplay speed from
+  retained size, or rerun the same combined profile unchanged.

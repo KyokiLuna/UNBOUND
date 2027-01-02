@@ -8028,3 +8028,83 @@ native check ordering, unknown roof behavior and sparse boundaries.
 The 896 MiB observations cannot establish release parity. D55 refused
 the 7,168 MiB headless pair and both 8,704 MiB release jobs before
 launch (paired.log, p58.log, phase.log).
+
+### D164 Zig saved-light classifier and queue
+
+P5.8, January 2. See the [replay procedure](../scripts/lighting/README.md#d164-saved-island-source-repairs)
+and `build/gates/phase5/research/2f463e1/lighting/`. No production
+class, save format, acceptance rule or test resource changed. The
+native code handles only bounded, physical, 16×16×16 sections.
+Classification uses a Java-owned 4,096-byte direct buffer per
+writer. Zig reads the 256 floor values and the packed effective
+light and emits masks for missing direct sources and obsolete
+15s. The Java consumer preserves the scalar path for any checks
+or fewer than 256 increases. The other sections use a two-word
+header, with 64 additional words if partial. Reconstruct each
+position and flag pair in the original order. The compact path
+retains no pointer into the scratch.
+
+**Controls.** See compileRepair.log, repair-5mmZuknV/ and
+repairActual.log. Rejecting a swapped-nibble build is expected.
+The standalone Java 17 oracle compared 4,443 generated sections,
+9,835,799 increases and 2,272,226 checks. It also exercised signed
+section extremes, unknown geometry, invalid buffers, queue clears,
+source alignment, trailing empty masks, chained batches and raw
+appends during drain. For 1,792 selected synthetic batches the
+FIFO held 69,120 words for 14,401,298 logical words before drain.
+These are counts across all batches. No process memory conclusion
+follows from them.
+
+**Live observer.** See mirror/solo.py, observe.py, replay.py,
+tally.py, `mirror/unbound-plain-i3gl8ztb/`, mirrorRead.log and
+mirrorTally.log. Repeat the D163 forward route from a fresh writer.
+The disposable class overlay on reload checks the classification
+against each resolved cell in the Java loop. For selected sections
+it checks the shadow drain position and flags against each source
+before the original method enqueues it. It leaves the real queue
+and update loop entirely in Java. The capture includes warmups.
+Discard all instrumented timings.
+
+All 4,443 repair calls during the measured 200 reloads were for
+neighbors. Of 17,953,899 corrections, all were increases. The
+classifier selected 4,275 full sections and 163 partial sections.
+All 17,953,243 decoded pairs matched. Five sections with 656
+remaining sources used the scalar path. The corresponding encoded
+word count including fallback is 20,620 against 35,907,798.
+The whole Java SKY increase queue still drained 54,224,872 pairs.
+Subsequent propagation and unrelated work remain substantial.
+No live stale-source case was present on this route.
+
+Including warmups, the capture in `reload/sections.dat` has
+6,262 records, 25,749,344 bytes, SHA-256
+`3a5f7c47bd193210e39d03760defb1b9b7d8e60a7db45582bfc7a9e45fa83f77`.
+The offline reader checks both masks and counts against the
+capture before timing. Replay 25,404,523 source pairs per arm,
+draining every 107 sections and at the tail. Each of three fresh
+JVMs ran 4 warmup and 12 measured pairs, reversing order on
+alternate pairs. Compare median per JVM then median across JVMs.
+See repairStream.log and verdict/repair-yVfPFK7D/bench1–3.log.
+
+| Full trace replay | Java | Zig classifier + compact Java FIFO | Change |
+|---|---:|---:|---:|
+| Elapsed ms | 327.90 | 240.62 | −26.62% |
+| Calling thread CPU ms | 321.08 | 239.92 | −25.27% |
+| Calling thread allocated bytes | 410,262,248 | 78,584 | −99.98% |
+| Words summed before each drain | 50,809,046 | 24,258 | −99.95% |
+
+The two arms emitted the same counts and ordered digest in all 36
+measured pairs. corrupt.log rejected a short record, misaligned
+base, wrong counts and each corrupted mask. repairPython.log passed
+217 tests. The initial trace loader exhausted its 16 MiB direct
+buffer allowance before timing. Streaming fixed it at the same
+limit. Keep that run separate in repairActual.log.
+
+These figures cover pre-resolved inputs through FIFO drain including
+copy, native dispatch, any fallback and reconstruction. They combine
+the representation change with the Zig classification. There is
+no independent estimate of the language contribution. Allocation
+counts are cumulative for one calling thread. The difference does
+not represent freed resident memory. Compare the actual provider
+under identical saved fields through edits and publication next.
+Preserve native checks and test both decrease-heavy and sparse
+fallback workloads before considering production use.

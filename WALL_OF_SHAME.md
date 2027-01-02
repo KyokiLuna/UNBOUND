@@ -4410,3 +4410,14 @@ The six shipped default preset selections now embed logical dimensions and use t
   outside a route is disposable. Changing request order changed some
   counts. D55 refused the headless pair, P5.8 and the complete gate
   before launch. See [D163](docs/phase5-performance-priorities.md#d163-island-repairs-on-reload).
+
+- **P5.8 D164 saved-light prototype.** Local archive in
+  `build/gates/phase5/research/2f463e1/lighting/`. mirrorDry.log
+  detected a new nested class. mirrorDry2.log explicitly permits
+  the observer and its queue on the private classpath. The
+  swapped-nibble control failed the oracle as intended. In
+  repairActual.log Files.readAllBytes attempted a 25,749,344-byte
+  temporary direct allocation under a 16 MiB cap before timing.
+  Read records through a buffered stream and reuse one 4,112-byte
+  packet. Keep that failed run separate. Do not equate cumulative
+  queue allocations with peak process savings.

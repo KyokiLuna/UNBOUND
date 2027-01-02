@@ -272,6 +272,10 @@ corrections on restore. Compare a Zig section classifier and compact
 increase queue through native propagation. Preserve stale-source checks,
 unknown roofs, edge ordering and publication. Do not infer reuse from
 route shape.
+[D164](docs/phase5-performance-priorities.md#d164-zig-saved-light-classifier-and-queue)
+verified the compact queue alongside the real repair loop. Compare
+the live provider through publication with all consumer costs included
+before changing the shipped path.
 
 [D150](docs/phase5-performance-priorities.md#d150-borrowed-skylight-sections)
 compares staged and borrowed light arrays through the same Zig sweep.

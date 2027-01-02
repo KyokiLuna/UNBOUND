@@ -332,3 +332,63 @@ For the separate engine comparison follow D146 with these changes.
   spans, ordinary flags in the native nonnegative range, and the 1.20.1
   pair protocol. No serialization, shared ownership or arbitrary deque
   operations are supported by the wrapper. Never install it in a mod.
+
+## D164 saved island source repairs
+
+This diagnostic runs outside the mod. It needs the same Java 17
+test runtime classpath file as the standalone group comparison,
+including the compiled GenerationLightQueue. Run from the repo root
+on Linux x86-64. Use a fresh evidence directory and a local trace
+from a private D163 observer for the optional third argument.
+
+```bash
+python3 scripts/memory_reserve.py --peak-mib 1280 -- \
+    bash scripts/lighting/repair/run.sh "$evidence" "$classpath_file" "$trace"
+```
+
+Omitting the trace runs the negative control, JNI validation,
+synthetic comparisons and FIFO interruptions only. Never time the
+instrumented game or include the probe classes in production.
+The synthetic set contains 4,443 sections to match the size of a
+D163 pass. Its distribution is deliberately different.
+
+The Java writer owns a single aligned, writable, little-endian
+4,096-byte direct buffer. Bytes 0–1,023 contain 256 signed int
+floors in Z then X order. An unavailable profile uses INT_MAX.
+Bytes 1,024–3,071 contain effective published SKY nibbles, even X
+first, in Y, Z, X order. Resolve repeated bottoms before capture.
+For each column Zig returns two 16-bit Y masks. Increases start at
+3,072 and checks at 3,584. No pointer survives the synchronous call.
+The low 16 result bits count increases and the next 16 count checks.
+Reject negative results. Use only trusted buffers and submit the
+unaltered result and masks together before reusing the scratch.
+
+A section with any checks or fewer than 256 increases takes the
+original Java loop. The prototype FIFO stores an aligned physical
+base and a negative count followed by 64 words of masks. Full
+sections imply all masks and need just the two header words.
+Dequeue reconstructs positions in ascending Z, X, Y order with
+method_51573(15, false) flags. The ordinary path accepts complete
+position/flag pairs with nonnegative flags. One thread owns each
+queue. No other deque operations, sharing or serialization.
+
+To record a section in a disposable observer, copy the current
+group floors and PublishedSky.copyBytes() in repairIslandSources
+after the domain check. Append one 4,112-byte little-endian record
+per call containing the aligned BlockPos base (long), physical
+section bottom (int), result (int) and whole scratch buffer. Check
+the masks and decoded pairs against the original loop before
+accepting the file. Keep the game's own queues untouched. The
+local observer source and receipts are listed in the D164 evidence.
+
+The offline replay prevalidates every mask, alternates the two
+arms for 4 warmup and 12 measured pairs per JVM and compares
+the ordered source and check streams. Each sample replays the
+whole trace. Drain every 107 sections and at the tail. This grouping
+approximates a physical column and does not reconstruct live queue
+occupancy. Include copying from the resolved grids and effective
+bytes to Zig, classification, fallback, enqueue and decode. Exclude
+gathering the original fields, native propagation and publication.
+The timing harness hashes stale checks in order instead of invoking
+the live checkBlock method. Allocation counts cover the calling
+thread. The sum of stored words across drains cannot establish RSS.
